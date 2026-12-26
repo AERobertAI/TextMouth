@@ -12,6 +12,8 @@ package struct OfficeRun: Equatable {
     /// Whether the text is hidden (a paragraph style hides its text, and a
     /// span can show it again): hidden text is not kept.
     package var hidden = false
+    /// Destination of the enclosing link, inherited by its styled spans.
+    package var link: String?
 
     /// This run with the properties given put over it; a nil one is
     /// inherited. `size` is in half points.

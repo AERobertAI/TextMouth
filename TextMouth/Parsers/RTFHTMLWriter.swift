@@ -217,14 +217,24 @@ package enum RTFHTMLWriter {
         /// as `br`, and the page breaks as spans when pages are written.
         private func inline(_ paragraph: RTFParagraph, emphasis: Bool) -> String {
             var html = ""
+            // A change of emphasis doesn't end the link. A break does:
+            // the shared converter can mark a label on one line only.
+            var openLink: String?
+            func changeLink(to address: String?) {
+                guard address != openLink else { return }
+                if openLink != nil { html += "</a>" }
+                if let address { html += "<a href=\"\(XMLEscaping.attribute(address))\">" }
+                openLink = address
+            }
             // The last character written, so that a picture's words and the
             // words beside it stay apart, and whether a picture was last.
             var last: Unicode.Scalar?
             var followsPicture = false
             for part in paragraph.inlines {
                 switch part {
-                case .text(let words, let bold, let italic, _):
+                case .text(let words, let bold, let italic, _, let link):
                     if followsPicture, let first = words.first, first.isLetter || first.isNumber { html += " " }
+                    changeLink(to: link)
                     followsPicture = false
                     last = words.unicodeScalars.last ?? last
                     let escaped = XMLEscaping.text(words)
@@ -240,10 +250,12 @@ package enum RTFHTMLWriter {
                     if bold { marked = "<strong>\(marked)</strong>" }
                     html += marked
                 case .lineBreak:
+                    changeLink(to: nil)
                     html += "<br>"
                     last = nil
                     followsPicture = false
                 case .picture(let words):
+                    changeLink(to: nil)
                     // The note at one without a description brings its own spaces.
                     let isDescribed = !PictureMarkdown.isUnsaid(words)
                     if isDescribed, let last, !last.properties.isWhitespace { html += " " }
@@ -251,9 +263,13 @@ package enum RTFHTMLWriter {
                     if isDescribed { last = nil }
                     followsPicture = isDescribed
                 case .pageBreak(let number):
-                    if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
+                    if writesPages {
+                        changeLink(to: nil)
+                        html += RTFHTMLWriter.pageBreakSpan(number)
+                    }
                 }
             }
+            changeLink(to: nil)
             return html
         }
     }

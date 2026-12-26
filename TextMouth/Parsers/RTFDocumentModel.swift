@@ -1,5 +1,35 @@
 import Foundation
 
+// MARK: - Links in documents
+
+/// The web and mail links a document can carry between import and export.
+/// Opening one still goes through Formatted Text's own checks and question.
+package enum DocumentLink {
+    /// The schemes the export writers accept, regardless of case.
+    package static let allowedSchemes: Set<String> = ["http", "https", "mailto"]
+
+    /// Whether the address has a web or mail scheme, ignoring space at either end.
+    package static func hasAllowedScheme(_ address: String) -> Bool {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let colon = trimmed.firstIndex(of: ":") else { return false }
+        return allowedSchemes.contains(trimmed[..<colon].lowercased())
+    }
+
+    /// Limit what an instruction can keep and what a split label can repeat.
+    /// Never make a link to a truncated address.
+    static let longestAddress = 16_384
+
+    /// The destination to keep with a label, including a bookmark in the
+    /// document itself. Scripts, files and malformed addresses keep only the words.
+    static func destination(_ address: String?) -> String? {
+        guard let address, address.utf8.count <= longestAddress else { return nil }
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .controlCharacters) == nil,
+              hasAllowedScheme(trimmed) || (trimmed.hasPrefix("#") && trimmed != "#") else { return nil }
+        return trimmed
+    }
+}
+
 // MARK: - What the Interpreter Reads from a Document
 
 /// One piece of a paragraph's content (FMT47).
@@ -7,7 +37,8 @@ package enum RTFInline: Equatable {
     /// Words, with the emphasis and the font size (in half points, `\fsN`)
     /// they were set in. The size is kept for the guess at headings in a
     /// document that names none (`RTFSizeHeadings`).
-    case text(String, bold: Bool, italic: Bool, size: Int)
+    /// A link's destination belongs to its words, never to the reading text.
+    case text(String, bold: Bool, italic: Bool, size: Int, link: String? = nil)
     /// `\line`: a line break inside the paragraph.
     case lineBreak
     /// The beginning of page `n`, written where the page's first letter or
@@ -60,7 +91,7 @@ package struct RTFParagraph: Equatable {
         var text = ""
         for inline in inlines {
             switch inline {
-            case .text(let words, _, _, _): text += words
+            case .text(let words, _, _, _, _): text += words
             case .lineBreak: text += " "
             case .pageBreak, .picture: break
             }
@@ -81,7 +112,7 @@ package struct RTFParagraph: Equatable {
     package var hasWords: Bool {
         inlines.contains { inline in
             switch inline {
-            case .text(let words, _, _, _): return words.unicodeScalars.contains { !$0.properties.isWhitespace }
+            case .text(let words, _, _, _, _): return words.unicodeScalars.contains { !$0.properties.isWhitespace }
             case .picture: return true
             case .lineBreak, .pageBreak: return false
             }

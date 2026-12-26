@@ -123,15 +123,16 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertEqual(try outlineReadBack(from: document), cells)
     }
 
-    /// The styles of words read back too.
+    /// The styles and the link's address survive a trip through the package.
     func testStylesReadBack() throws {
         let markdown = try readBack(from: Support.document(Support.everything))
         XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
         XCTAssertTrue(markdown.contains("**strong words**"), markdown)
+        XCTAssertTrue(markdown.contains("[a link](<https://example.com/tides?a=1&b=2>)"), markdown)
     }
 
-    /// What TextMouth's reader leaves out of this format is in the file: a link's address, words both strong and
-    /// emphasized, and a table's rows, the first marked as its header.
+    /// Check the file as well as its reading, including a span both strong
+    /// and emphasized and the distinction between header and body rows.
     func testLinksStylesAndTableRowsAreInTheFile() throws {
         let content = try XMLDocument(xmlString: Support.part("content.xml", of: Support.document(Support.everything), by: writer))
         /// The text of each node at `path`.

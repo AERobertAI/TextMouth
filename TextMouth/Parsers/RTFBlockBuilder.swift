@@ -45,7 +45,7 @@ package struct RTFBlockBuilder {
     /// the same, so a paragraph built of many small pieces is not copied
     /// again with each. It is closed into the paragraph when anything else
     /// is added, and when the paragraph ends.
-    private var openRun: (text: String, bold: Bool, italic: Bool, size: Int)?
+    private var openRun: (text: String, bold: Bool, italic: Bool, size: Int, link: String?)?
 
     /// The table being read: its finished rows, the row's finished cells,
     /// and the paragraphs of the cell being read.
@@ -125,9 +125,9 @@ package struct RTFBlockBuilder {
 
     /// Adds `text` to the paragraph, in the given emphasis and size, with
     /// the page breaks that wait written right before its first letter or
-    /// digit. Text that continues a run in the same style joins it.
+    /// digit. Text that continues a run in the same style and link joins it.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int) throws {
+    package mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int, link: String? = nil) throws {
         guard !text.isEmpty else { return }
         try spend(Int64(text.utf8.count) + Self.runAllowance)
         // A section break is settled by the first words after it, not by
@@ -139,12 +139,12 @@ package struct RTFBlockBuilder {
             // The text before the first letter or digit, then the pages
             // that begin there, then the rest.
             let before = remaining[..<split]
-            if !before.isEmpty { add(String(before), bold: bold, italic: italic, size: size) }
+            try add(String(before), bold: bold, italic: italic, size: size, link: link)
             closeRun()
             paragraph.inlines.append(contentsOf: takePendingBreaks())
             remaining = remaining[split...]
         }
-        add(String(remaining), bold: bold, italic: italic, size: size)
+        try add(String(remaining), bold: bold, italic: italic, size: size, link: link)
         if !hasCountedText { hasCountedText = text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
     }
 
@@ -184,22 +184,24 @@ package struct RTFBlockBuilder {
         return nil
     }
 
-    /// Appends text to the open run when its style is the same, and to a
-    /// new run otherwise.
-    private mutating func add(_ text: String, bold: Bool, italic: Bool, size: Int) {
+    /// Appends text to the open run when its style and link are the same.
+    /// Charge each new anchor to the budget, including a long field repeated
+    /// on many lines and links inside repeated cells.
+    private mutating func add(_ text: String, bold: Bool, italic: Bool, size: Int, link: String?) throws {
         guard !text.isEmpty else { return }
-        if let open = openRun, open.bold == bold, open.italic == italic, open.size == size {
+        if let open = openRun, open.bold == bold, open.italic == italic, open.size == size, open.link == link {
             openRun?.text.append(text)
         } else {
+            if let link, link != openRun?.link { try spend(Int64(link.utf8.count)) }
             closeRun()
-            openRun = (text, bold, italic, size)
+            openRun = (text, bold, italic, size, link)
         }
     }
 
     /// Moves the open run into the paragraph.
     private mutating func closeRun() {
         if let open = openRun {
-            paragraph.inlines.append(.text(open.text, bold: open.bold, italic: open.italic, size: open.size))
+            paragraph.inlines.append(.text(open.text, bold: open.bold, italic: open.italic, size: open.size, link: open.link))
             openRun = nil
         }
     }
@@ -211,7 +213,7 @@ package struct RTFBlockBuilder {
     /// - Parameter bullets: the characters that are bullets.
     package mutating func takeBulletMark(from bullets: Set<Character>) -> String? {
         closeRun()
-        guard paragraph.inlines.count == 1, case .text(let text, _, _, _) = paragraph.inlines[0] else { return nil }
+        guard paragraph.inlines.count == 1, case .text(let text, _, _, _, nil) = paragraph.inlines[0] else { return nil }
         let mark = text.trimmingCharacters(in: .whitespaces)
         guard mark.count == 1, let character = mark.first, bullets.contains(character) else { return nil }
         paragraph = RTFParagraph()
@@ -408,7 +410,7 @@ package struct RTFBlockBuilder {
             let inline = paragraph.inlines[index]
             let text: String
             switch inline {
-            case .text(let words, _, _, _), .picture(let words): text = words
+            case .text(let words, _, _, _, _), .picture(let words): text = words
             case .lineBreak, .pageBreak: continue
             }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
@@ -419,11 +421,11 @@ package struct RTFBlockBuilder {
                 // The text before the first letter or digit, then the pages
                 // that begin there, then the rest. A picture is not cut in two.
                 var pieces: [RTFInline] = []
-                if case .text(_, let bold, let italic, let size) = inline {
+                if case .text(_, let bold, let italic, let size, let link) = inline {
                     let before = words[..<split]
-                    if !before.isEmpty { pieces.append(.text(String(before), bold: bold, italic: italic, size: size)) }
+                    if !before.isEmpty { pieces.append(.text(String(before), bold: bold, italic: italic, size: size, link: link)) }
                     pieces += takePendingBreaks()
-                    pieces.append(.text(String(words[split...]), bold: bold, italic: italic, size: size))
+                    pieces.append(.text(String(words[split...]), bold: bold, italic: italic, size: size, link: link))
                 } else {
                     pieces = takePendingBreaks() + [inline]
                 }

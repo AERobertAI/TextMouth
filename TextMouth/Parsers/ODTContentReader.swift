@@ -238,7 +238,7 @@ package final class ODTContentReader: ODTXMLReader {
             // A shape with paragraphs of its own is read through them.
             if !anchored.isEmpty { anchored[anchored.count - 1].holdsWords = true }
             try beginParagraph(isHeading: name == "text:h", attributes)
-        case "text:span", "text:a": beginSpan(attributes)
+        case "text:span", "text:a": beginSpan(name, attributes)
         case "text:s":
             try writer.addLiteral(String(repeating: " ", count: min(max(attributes["text:c"].flatMap { Int($0) } ?? 1, 0), Self.mostSpaces)))
         case "text:tab": try writer.addLiteral("\t")
@@ -401,15 +401,18 @@ package final class ODTContentReader: ODTXMLReader {
         )
     }
 
-    /// A span or link begins: its text has the look its style gives it.
-    private func beginSpan(_ attributes: [String: String]) {
+    /// A span or link begins. The address lasts for the label, through any
+    /// spans of its own. A malformed nested link can't replace the outer one.
+    private func beginSpan(_ name: String, _ attributes: [String: String]) {
         let style = sheet.properties(family: "text", name: attributes["text:style-name"])
         // Text whose style hides it is not read.
         if style.hidden == true {
             writer.markHiddenText()
             return skipSubtree()
         }
-        if let run = writer.currentRun { writer.beginSpan(run.applying(style)) }
+        guard var run = writer.currentRun?.applying(style) else { return }
+        if name == "text:a", run.link == nil { run.link = DocumentLink.destination(attributes["xlink:href"]) }
+        writer.beginSpan(run)
     }
 
     /// A paragraph or table of the main text begins, in `style`: when it names

@@ -600,15 +600,13 @@ package struct ExportRun: Equatable, Sendable {
 
     /// The schemes of the only addresses that become links: the web's and
     /// mail's. A `javascript:`, `file:`, or relative address never does.
-    package static let allowedLinkSchemes: Set<String> = ["http", "https", "mailto"]
+    package static let allowedLinkSchemes = DocumentLink.allowedSchemes
 
     /// Whether `address` may be a link: it has a scheme, the letters before
     /// its first colon, that is one of `allowedLinkSchemes`, compared without
     /// case, white space at either end ignored.
     package static func isAllowedLinkAddress(_ address: String) -> Bool {
-        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let colon = trimmed.firstIndex(of: ":") else { return false }
-        return allowedLinkSchemes.contains(trimmed[..<colon].lowercased())
+        DocumentLink.hasAllowedScheme(address)
     }
 }
 

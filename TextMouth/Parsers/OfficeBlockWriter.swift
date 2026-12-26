@@ -275,7 +275,7 @@ package final class OfficeBlockWriter {
                     pendingBreaks = 0
                 }
                 if case .text(_, let run) = piece {
-                    try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                    try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size, link: run.link)
                 } else {
                     try flow.builder.appendPicture(words)
                 }

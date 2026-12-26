@@ -52,6 +52,43 @@ final class FlatODTReaderTests: XCTestCase {
 
     // MARK: - What Is Read
 
+    /// Writer can split a link's label into spans. The alternate XLink
+    /// prefix and the styles have the same scope in a package and a flat file.
+    func testLinkKeepsOneAddressAcrossSpansAndOnlyItsWordsAreRead() throws {
+        let styles = """
+            <style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="H" style:family="text"><style:text-properties text:display="none"/></style:style>
+            """
+        let words = """
+            <text:p xmlns:ref="http://www.w3.org/1999/xlink">See \
+            <text:a ref:type="simple" ref:href="https://example.org/a(b)?x=1&amp;y=2">the \
+            <text:span text:style-name="H">private </text:span><text:span text:style-name="T1">index</text:span></text:a> \
+            or <text:a ref:href="mailto:desk@example.org">write</text:a> today.</text:p>
+            """
+        let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
+        for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
+            let text = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            XCTAssertTrue(text.contains("[the **index**](<https://example.org/a(b)?x=1&y=2>)"), text)
+            XCTAssertTrue(text.contains("[write](<mailto:desk@example.org>)"), text)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index or write today.")
+        }
+    }
+
+    /// Missing and unsafe addresses can't make a link, and a hidden label
+    /// contributes neither words nor an empty link. A break keeps both labels.
+    func testLinkBoundariesAndMissingDestinations() throws {
+        let words = """
+            <text:p xmlns:xlink="http://www.w3.org/1999/xlink">\
+            <text:a>Missing</text:a> <text:a xlink:href="file:///tmp/a">local</text:a> \
+            <text:a xlink:href="javascript:alert(1)">script</text:a>\
+            <text:a xlink:href="https://example.org/hidden"><text:hidden-text text:is-hidden="true">hidden</text:hidden-text></text:a> \
+            <text:a xlink:href="https://example.org/lines">first<text:line-break/>second</text:a> after</text:p>
+            """
+        let text = try html(flat(body(words)))
+        let target = #"<a href="https://example.org/lines">"#
+        XCTAssertEqual(odfBodyLines(text), ["<p>Missing local script \(target)first</a><br>\(target)second</a> after</p>"])
+    }
+
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
     /// It alone has a picture, without a description, which is passed on (FR62).
