@@ -7401,30 +7401,51 @@ print_rules(const char *table, const table_emphasis *emphasis) {
 
 /* MARK: - Writing American emphasis (DR11) */
 
-/* One run of whole print words. Only its first three and last positions
-   matter. Four words take a double sign at the first and a single at the
-   last (BANA, English Braille American Edition 1994, rev. 2002, II §10b). */
+/* A whole print word's position among the mended cells, its emphasis,
+   and the classes that span the preceding break. Separately marked
+   names and titles stay separate even in one line (BANA, English Braille
+   American Edition 1994, rev. 2002, II §10b). */
 typedef struct {
-	int first[3], last, words;
-	formtype style;
-} ebae_run;
+	int at;
+	formtype style, joined;
+} ebae_word;
 
-/* Copy up to each sign, leaving the rest of the plain cells for the next
-   run. Keep the distinction between italic and strong emphasis (Braille
-   Formats 2011 §§5.1.4–5, 5.4.3). II §10e permits using italic for bold
-   emphasis in general reading. Here strong emphasis is explicit in the
-   book's text, so keep it distinct. No sign after the last word. */
+/* Copy up to this word and put its sign before it. II §10e substitutes
+   italic for ordinary bold emphasis. For an explicit distinction between
+   italic, bold and both, use Braille Formats 2011 §§5.1.4–5, 5.4.3. */
 static void
-put_ebae_run(const ebae_run *run, formtype bold, const widechar *cells, int *copied, cell_list *out) {
-	int passage = run->words > 3;
-	for (int i = 0; i < (passage ? 2 : run->words); i++) {
-		int at = passage && i == 1 ? run->last : run->first[i];
-		put_cells(out, cells, *copied, at);
-		*copied = at;
-		if ((run->style & bold) && (run->style & ~bold)) put_cell(out, CELL_46);
-		if (run->style & bold) put_cell(out, CELL_456);
-		put_cell(out, CELL_46);
-		if (passage && i == 0) put_cell(out, CELL_46);
+put_ebae_sign(int at, formtype style, int doubled, formtype bold,
+		const widechar *cells, int *copied, cell_list *out) {
+	put_cells(out, cells, *copied, at);
+	*copied = at;
+	if ((style & bold) && (style & ~bold)) put_cell(out, CELL_46);
+	if (style & bold) put_cell(out, CELL_456);
+	put_cell(out, CELL_46);
+	if (doubled) put_cell(out, CELL_46);
+}
+
+/* Four words or more take a double sign before the first and a single
+   before the last. A bold word inside an italic passage keeps the passage
+   open (Braille Formats §5.4.3b, Example 5-15). Only the extra class needs
+   signs inside, so nesting is at most two levels deep. Where the styles
+   change at an endpoint, give the different styles separate runs. */
+static void
+put_ebae_words(const ebae_word *words, int start, int end, formtype outer,
+		formtype bold, const widechar *cells, int *copied, cell_list *out) {
+	for (int i = start; i < end; i++) {
+		formtype style = words[i].style & ~outer;
+		if (!style) continue;
+		int last = i;
+		for (int j = i + 1; j < end && (words[j].joined & words[j].style & style) == style; j++) {
+			if ((words[j].style & ~outer) == style) last = j;
+		}
+		int passage = last - i >= 3;
+		put_ebae_sign(words[i].at, style, passage, bold, cells, copied, out);
+		if (passage) {
+			put_ebae_words(words, i + 1, last, outer | style, bold, cells, copied, out);
+			put_ebae_sign(words[last].at, style, 0, bold, cells, copied, out);
+			i = last;
+		}
 	}
 }
 
@@ -7446,18 +7467,15 @@ parts_ebae_words(const widechar *print, int i, int count) {
 static void
 mark_ebae_words(const widechar *print, const formtype *styles, formtype bold, int count,
 		const int *starts, const translation *plain, cell_list *out) {
-	ebae_run run = {0};
-	int copied = 0;
+	ebae_word *words = malloc((size_t)count * sizeof *words);
+	int n = 0, copied = 0, previous = -1;
+	formtype joined = (formtype)~0;
+	if (words == NULL) return;
 	for (int i = 0; i < count;) {
 		int at;
 		formtype style = 0;
 		if (parts_ebae_words(print, i, count)) {
-			/* Separately marked names or titles remain separate (§10b).
-			   Only a styled break joins words into one passage. */
-			if (run.words && styles[i] != run.style) {
-				put_ebae_run(&run, bold, plain->chars, &copied, out);
-				run = (ebae_run){0};
-			}
+			joined &= styles[i];
 			i++;
 			continue;
 		}
@@ -7472,18 +7490,21 @@ mark_ebae_words(const widechar *print, const formtype *styles, formtype bold, in
 			if (is_word_character(print[i]) && styles[i] != style) style = 0;
 			i++;
 		}
-		if (style != run.style) {
-			put_ebae_run(&run, bold, plain->chars, &copied, out);
-			run = (ebae_run){.style = style};
-		}
+		/* Contractions can share a position. Never insert signs out
+		   of order or place two on the same cell. */
 		if (style != 0) {
-			if (run.words < 3) run.first[run.words] = at;
-			run.last = at;
-			run.words++;
+			if (at <= previous) {
+				free(words);
+				return;
+			}
+			previous = at;
 		}
+		words[n++] = (ebae_word){at, style, joined};
+		joined = (formtype)~0;
 	}
-	put_ebae_run(&run, bold, plain->chars, &copied, out);
+	put_ebae_words(words, 0, n, 0, bold, plain->chars, &copied, out);
 	put_cells(out, plain->chars, copied, plain->length);
+	free(words);
 }
 
 /* II §§10a(2),f and Braille Formats 2011 §5.3.8: omit redundant styling

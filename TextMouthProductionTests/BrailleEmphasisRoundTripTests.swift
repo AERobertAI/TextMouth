@@ -259,6 +259,26 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// Braille Formats 2011 §5.4.3b, Example 5-15. Keep the italic
+    /// passage open across the word that is also bold. The last word
+    /// alone takes the single italic sign.
+    func testAmericanBoldWordInsideAnItalicPassage() throws {
+        let work = try makeSandboxDirectory("BrailleNested")
+        var source = EmphasizedText()
+        source.append(contentsOf: "The principal ", .italic)
+        source.append(contentsOf: "approved", [.italic, .bold])
+        source.append(contentsOf: " the plan for the field trip.", .italic)
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let expected = table == "en_US.tbl"
+                ? "..,! pr9cipal _.approv$ ! plan =! field .trip4"
+                : "..,the principal _.approved the plan for the field .trip4"
+            let cells = try BrailleTranslator.translate([source], table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map(\.text), [brailleCells(expected)], table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, [source], table)
+        }
+    }
+
     /// Names marked separately keep their own signs (II §10b). Omit
     /// redundant styling on a whole quotation (§10f) but keep a sign
     /// inside plain quotes (§8). A partial word stays unmarked (§11a).
