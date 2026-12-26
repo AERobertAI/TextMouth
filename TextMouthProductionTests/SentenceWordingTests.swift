@@ -40,6 +40,16 @@ final class SentenceWordingTests: XCTestCase {
         XCTAssertEqual(PhoneReaderWording.audiobookHasNoText(heading: "「はい。」"), "This audiobook has no text. 「はい。」")
     }
 
+    /// French can put a space inside the closing quote. A closing quote in German can open one in English.
+    /// Only the title without a sentence mark needs a full stop after the quote.
+    @MainActor
+    func testQuotedTitlesEndAtTheirOwnStopInFrenchAndGerman() {
+        let parts = ["„Was?“", "« Quand ? »", "»Nein.«", "« Titre »"]
+        let spoken = "„Was?“ « Quand ? » »Nein.« « Titre »."
+        XCTAssertEqual(LibraryInfoWording.sentences(parts), spoken)
+        XCTAssertEqual(PhoneAnnouncer.joined(parts), spoken)
+    }
+
     /// An unpunctuated series and a question need just one Chinese full stop between them and no intervening space.
     @MainActor
     func testSpeakInfoAndThePhoneJoinWithTheInterfaceLanguagesOwnStops() {
