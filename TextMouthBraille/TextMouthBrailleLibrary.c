@@ -1506,6 +1506,9 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 			if ((length = joined_word(cells, i, end)) > 0) {
 				count = keep(kept, bits, count, cells + i, length, word | *passage);
 				i += length;
+				/* "to the" occupies one run of cells but contributes
+				   two words to II §10b, even before the closing sign. */
+				if (*italic_words && emphasis->contracted) (*italic_words)++;
 				*passage &= ~closing;
 				word = closing = 0;
 				sign_may_follow = 1;
@@ -1574,6 +1577,23 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 	return count;
 }
 
+/* A dash, slash or ellipsis on its own cannot supply the fourth word
+   that would turn an apparent period into an italic sign (II §10b).
+   Count letters and digits, and in contracted braille also upper signs
+   and the standalone lower words be, enough, were, his, in and was. */
+static int
+counts_in_italic_passage(const widechar *cells, int start, int end, int contracted) {
+	if (contracted && end == start + 1 && is_one_of(cells[start], "257890")) return 1;
+	for (int i = start; i < end; i++) {
+		if (dash_or_slash(cells, i, end)) {
+			i++;
+			continue;
+		}
+		if (contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) return 1;
+	}
+	return 0;
+}
+
 /*
  * Reads EBAE's emphasis signs out of `cells[0..n)`, a paragraph or a piece
  * of one (`strip_ebae_word`): keeps every other cell in `kept`, which holds
@@ -1604,10 +1624,8 @@ strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, w
 			continue;
 		}
 		while (end < n && cells[end] != CELL_BLANK) end++;
-		/* Count blank-separated words conservatively. A joined contraction
-		   can stand for more than one word. TextMouth's private indicators
-		   for British braille give no evidence of an EBAE closing sign. */
-		if (italic_words > 0) italic_words++;
+		/* Only a real American italic opener starts this count. */
+		if (italic_words && counts_in_italic_passage(cells, i, end, emphasis->contracted)) italic_words++;
 		count = strip_ebae_word(emphasis, cells, i, end, &passage, &italic_words, kept, bits, count, sure_signs);
 		if (!(passage & italic)) italic_words = 0;
 		i = end;

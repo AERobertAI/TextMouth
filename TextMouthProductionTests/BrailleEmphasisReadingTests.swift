@@ -196,6 +196,18 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         }
     }
 
+    /// Count words for II §10b. A dash or ellipsis leaves the period
+    /// ambiguous. Contracted "to the" counts twice despite having no blank.
+    func testAmericanClosingItalicCountsWordsInsteadOfSpaces() throws {
+        for table in [ebaeUncontracted, ebaeContracted] {
+            try assertReadsWords([
+                ("..one -- two .cat", "one  --  two .cat"),
+                ("..one ''' two .cat", "one . . . two .cat"),
+            ], table)
+        }
+        try assertReads([("..6! r$ .coat n[", "*to the red coat* now")], ebaeContracted)
+    }
+
     /// liblouis's bold sign before italic's is not read as bold italic.
     /// ⠸⠨⠨ is a bold passage's sign,
     /// and more ⠨ than that are left to liblouis. Its words read as before,
