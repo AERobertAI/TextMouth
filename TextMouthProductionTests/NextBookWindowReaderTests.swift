@@ -400,6 +400,22 @@ final class NextBookWindowReaderTests: XCTestCase {
         XCTAssertTrue(timer.isActive)
     }
 
+    /// A slow book gets twenty minutes to take a timer, including after a
+    /// second move. The deadline goes straight to asyncAfter, so the service
+    /// has no stored interval to inspect. Check both defaults here and run
+    /// the actual retries with short deadlines below.
+    func testTheHeldTimerDeadlineIsTwentyMinutesForBothKindsOfMove() throws {
+        XCTAssertEqual(SleepTimerService.heldTimerDeadline, 20 * 60)
+        let file = AppSourceFile.folder.appendingPathComponent("Services/SleepTimerService.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let compact = source.filter { !$0.isWhitespace }
+        for name in ["hold", "passOnHold"] {
+            let start = try XCTUnwrap(compact.range(of: "func\(name)("), name)
+            let signature = compact[start.upperBound...].prefix { $0 != "{" }
+            XCTAssertTrue(signature.contains("deadline:TimeInterval=SleepTimerService.heldTimerDeadline,"), name)
+        }
+    }
+
     /// A timer held for a book whose reader is still opening it, in a download
     /// or a load that outlasts the deadline, stays held: the reader exists and
     /// is responsible for it. The deadline does not stop it, VoiceOver is not
