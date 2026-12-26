@@ -496,6 +496,26 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(ideographs + pdf.charactersLeftToCollections, 8, read)
     }
 
+    /// A word with soft hyphens in it, as a publisher marks where it may be
+    /// parted, is one word, at a line's end too, in the outline, and in a link;
+    /// and words with a tab between them are two.
+    func testSoftHyphensPartNoWordAndTabsPartTwo() throws {
+        let word = "un\u{AD}fast\u{AD}en\u{AD}able"
+        let blocks: [ExportBlock] = [
+            .heading(ExportHeading(level: 1, runs: [ExportRun(word)], id: "heading")),
+            .paragraph([ExportRun(String(repeating: word + " knots, ", count: 60))]),
+            .paragraph([ExportRun(word, link: "https://example.org/")]),
+            .paragraph([ExportRun("a tab\tbetween\twords\tof every\tlength\there")]),
+        ]
+        let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "Soft", language: "en"), blocks: blocks))
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertEqual(pdf.outline.map(\.title), ["unfastenable"])
+        XCTAssertEqual(pdf.document.all.last { $0.role == "Link" }?.kids.last, .link(address: "https://example.org/", contents: "unfastenable"))
+        let copied = words(try XCTUnwrap(PDFDocument(url: url)?.string))
+        XCTAssertEqual(copied.filter { $0 == "unfastenable" }.count, 62, "\(copied)")
+        XCTAssertEqual(Array(copied.suffix(9)), ["a", "tab", "between", "words", "of", "every", "length", "here", "1"])
+    }
+
     // MARK: - A Very Long Book
 
     /// A book of some hundred pages: every paragraph is one element, also

@@ -693,7 +693,7 @@ final class PDFPageComposer {
     /// The width in `font` of the widest stretch of `text` that no line may
     /// break in, a word as a rule, or `known` when none is wider.
     private func widestWord(of text: String, in font: CTFont, widerThan known: CGFloat) -> CGFloat {
-        let string = NSString(string: text)
+        let string = NSString(string: Self.withoutSoftHyphens(text))
         let words = CFStringTokenizerCreate(nil, string, CFRange(location: 0, length: string.length), kCFStringTokenizerUnitLineBreak, nil)
         var widest = known
         while !CFStringTokenizerAdvanceToNextToken(words).isEmpty {
@@ -899,8 +899,10 @@ final class PDFPageComposer {
                 let key = FontKey(
                     size: runStyle.size, isStrong: style.isStrong || run.isStrong, isEmphasis: run.isEmphasis, isCode: runStyle.isCode
                 )
+                // A tab in running text is a gap that may be too narrow to tell two words apart.
+                let words = Self.withoutSoftHyphens(style.isCode ? run.text : run.text.replacingOccurrences(of: "\t", with: " "))
                 text.append(NSAttributedString(
-                    string: run.text.replacingOccurrences(of: "\n", with: Self.lineSeparator),
+                    string: words.replacingOccurrences(of: "\n", with: Self.lineSeparator),
                     attributes: attributes(font: font(key), segment: segments.count - 1, isFromTheRight: isFromTheRight)
                 ))
             }
@@ -1029,7 +1031,15 @@ final class PDFPageComposer {
 
     /// `text` on one line: every run of white space, line ends included, one space.
     private static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        withoutSoftHyphens(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// `text` without its soft hyphens, which say where a word may be parted at
+    /// a line's end. Core Text parts it there and draws no hyphen, and a reader
+    /// of the PDF is given two words.
+    private static func withoutSoftHyphens(_ text: String) -> String {
+        guard text.unicodeScalars.contains("\u{AD}") else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { $0 != "\u{AD}" }))
     }
 
     // MARK: The Outline
