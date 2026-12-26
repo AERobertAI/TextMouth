@@ -180,7 +180,7 @@ Every braille book is read again once more at the first launch with a newer brai
   - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
   - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille);
 - 1.4.0 reads capitals over a hyphen or apostrophe, spelled and stammered words, contents pages as lists without their dots, mixed numbers, raised and lowered numbers in UEB, uncontracted British braille, and British times and web addresses;
-- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and longer words that hold a short form, such as "aftermath" and "armchair".
+- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com".
 
 Its places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.

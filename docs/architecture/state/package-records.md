@@ -85,7 +85,9 @@ Analysis-owned fields.
 
 The metadata reader's version: which reader last read a book's file for its title and author.
 
-- Owner: ImportedFileMetadata.readerVersion(for:), the version of the reader every import uses: "1.0.0", and "1.1.0" for braille books (brailleReaderVersion, since a BRF's title and author come from its braille title page), so that a better reader of one format reads only that format's books again.
+- Owner: ImportedFileMetadata.readerVersion(for:), the version of the reader every import uses, by format, so that a better reader of one format reads only that format's books again.
+  It is "1.1.0" for the formats that may name a series or a narrator (`detailsReaderVersion`: EPUB, FictionBook, comics, DAISY, and audio) and "1.0.0" for the others.
+  Braille's is "1.2.0" (`brailleReaderVersion`), for a BRF's braille title page and an eBraille book's details.
   ImportedFileMetadata.read opens EPUB, Word, PDF, DAISY, and audio files, and, through TextMouth's own readers, rich text, RTFD, Word 6 to Word 2003, OpenDocument, and Word 2003 XML documents and KFX books.
   On the Mac it also reads a compound-file Word document older than Word 6 through textutil; an import leaves the textutil run out and takes their names from the conversion that reads their text (see [Imports](imports-textutil.md)).
   It reads a PEF braille file's head (BrailleFileReader.pefMetadata(of:)) and a BRF's braille title page (BrailleTitlePage.names(ofFileAt:table:fileCode:)); a BRL names neither title nor author, so it is read for nothing.
@@ -99,15 +101,17 @@ The metadata reader's version: which reader last read a book's file for its titl
   The launch's metadata refresh (LibraryViewModel.refreshOutdatedMetadata, in LibraryViewModel+MetadataRefresh.swift) reads the file of every row an older reader stamped, or none, but a feed item's (FR11), whose title and author come from its feed.
   It reads off the main thread with the same reader, each read as storage work a data-directory move waits for (StorageWork.metadataRefresh), and stamps every row read.
   Each file is read with an empty fallback title (ImportedFileMetadata.read(from:format:fallbackTitle:)), so a file that names no title names none.
-  What it names for the fields the refresh may replace goes into a MetadataReading (Book.MetadataField.refreshable: the title, the author, and an EPUB's publisher and publication date), an author only when it names someone.
+  What it names for the fields the refresh may replace goes into a MetadataReading (Book.MetadataField.refreshable: the title, the author, an EPUB's publisher and publication date, and the details below), an author only when it names someone.
   The values a row takes are decided on the main actor, of the row as it is then, so a field edited by hand while the pass ran stays (refreshedValues(of:from:)).
   A row takes no field its record of hand edits names (hand edits, below).
   A row whose record has been kept since its import (Book.HandEdits.sinceImport) takes every other refreshable field whose value differs.
   Any other row, whose unrecorded fields may hold edits nothing recorded, takes only an author still at the placeholder, and only with a name.
+  The details, a series, its number, and a narrator (`MetadataField.details`), are taken on every row unless typed by hand, since their edits were recorded from the first; the number goes with its series.
   FileImportService.importFileWithReport begins such a record on every book it makes (hand edits, below); every other row can take nothing but an author in the placeholder's place.
   The refresh records no edit of its own, and a row with a field replaced has its record written as any edit of it would.
   A book whose files are in the cloud is left unstamped and counted in the pass's CloudSkips (MaintenancePass.metadataRefresh; see [Maintenance in a cloud library](cloud-state.md)).
-  A book whose format keeps no metadata in its file, or whose content is a folder (of tracks, or an RTFD), is stamped without a look.
+  A book whose format keeps no metadata in its file, or whose content is an RTFD's folder, is stamped without a look.
+  A folder of tracks is read only for the details that the row lacks.
 - How others observe it: updateContentCachesAndStatistics runs the refresh first, then the text cache batch, then the statistics.
   The rows take what was read in one change of the library and one save (applyMetadataReadings), and one METADATA_REFRESH line in the debug log counts the books read, the fields replaced, and the rows they were replaced on (metadataRefreshLogLine(read:replaced:rows:)).
   A reader follows a new author as it follows any edit (ReaderViewModel+LibraryUpdates).

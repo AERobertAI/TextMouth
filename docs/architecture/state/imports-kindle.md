@@ -70,9 +70,9 @@ The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)",
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
 TextutilInputFormat has no case for it, so it never reaches textutil.
-`PageReaderVersions.current(for: .mobi)` is "1.1.2" for the page file and word-start fixes below.
+`PageReaderVersions.current(for: .mobi)` is "1.1.4"; [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
-Each change brings a launch re-read of MOBI books, including .azw3, .azw and .prc.
+A change is for .azw3, .azw and .prc books too.
 Before 0.4.2 it had no page reader.
 
 ### Reading a MOBI 6 book
