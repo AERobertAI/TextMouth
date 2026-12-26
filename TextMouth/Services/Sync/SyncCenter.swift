@@ -183,6 +183,9 @@ struct SyncCenterEnvironment {
     /// The shared values whose book could not be read again for now, by key: the value, how often it was tried, and when
     /// the next try is due (`applySharedValues`).
     private var sharedValuesFailed: [SyncKey: (value: JSONValue, tries: Int, due: Date)] = [:]
+    /// The merge checks books with a new version. The backup checks those whose version an older app
+    /// recorded without taking its files. The two checks cover different books (`StoreBackup.look`, FU109).
+    private var waitingForRoom = (updates: 0, repairs: 0)
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
@@ -326,6 +329,7 @@ struct SyncCenterEnvironment {
         deviceNames = [:]
         sharedValuesLeft = [:]
         sharedValuesFailed = [:]
+        waitingForRoom = (0, 0)
         needsCopy = false
         scheduler.turnOff()
         SyncActivity.set(false)
@@ -1061,8 +1065,11 @@ struct SyncCenterEnvironment {
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
-        let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
-        guard status.problem == nil, status.pendingChanges == 0 else { return line }
+        guard status.problem == nil, status.pendingChanges == 0 else { return outcomeLine }
+        // "Nothing new" would hide a newer edition that still cannot fit on this device.
+        if status.updatesShortOfRoom > 0 {
+            return SyncWording.shortOfRoom(books: status.updatesShortOfRoom, device: SyncWording.thisDevice(isPhone: environment.isPhone))
+        }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
         let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
@@ -1148,8 +1155,11 @@ struct SyncCenterEnvironment {
         let mayDownload = mayDownload(asked: false)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
-        if !scan.otherVersions.isEmpty, let host {
-            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload)
+        guard self.engine === engine else { return }
+        if let host {
+            // An empty scan clears the last repair count without clearing the merge's count.
+            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload, repairing: true)
+            guard self.engine === engine else { return }
         }
         let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
@@ -1526,11 +1536,22 @@ struct SyncCenterEnvironment {
     /// room), and while the library may not sync. A book with no package, or whose package this store does
     /// not track, has nothing to update: its key lands, so it is not asked about again.
     /// - Parameter mayDownload: whether the network allows the fetches now (`mayDownload(asked:)`).
-    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
-        // Counted anew each time, so the status never tells of a book that has its files.
+    /// - Parameter repairing: the backup's pass over books whose recorded version missed its files.
+    private func updateContents(
+        _ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool, repairing: Bool = false
+    ) async -> Set<SyncKey> {
+        guard let engine else { return [] }
+        // Replace only this pass's count. Either pass can finish while the other is waiting on a file.
         var shortOfRoom = 0
-        defer { if status.updatesShortOfRoom != shortOfRoom { status.updatesShortOfRoom = shortOfRoom } }
-        guard !updates.isEmpty, let engine, let access, let storeID, let local, let dataDirectory else { return [] }
+        defer {
+            if self.engine === engine {
+                if repairing { waitingForRoom.repairs = shortOfRoom }
+                else { waitingForRoom.updates = shortOfRoom }
+                let count = waitingForRoom.updates + waitingForRoom.repairs
+                if status.updatesShortOfRoom != count { status.updatesShortOfRoom = count }
+            }
+        }
+        guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
         let freeSpace = environment.freeSpace
         var landed = Set<SyncKey>()

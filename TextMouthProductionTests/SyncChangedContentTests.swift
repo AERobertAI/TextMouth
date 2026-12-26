@@ -191,10 +191,10 @@ final class SyncChangedContentTests: XCTestCase {
         try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
         let preferences = preferences ?? makeSandboxedPreferences("sync-content-\(name)")
         let drivePath = drive.standardizedFileURL.path
-        let spoken = Spoken()
+        let spoken = Spoken(), isPhone = name == "iPhone"
         let environment = SyncCenterEnvironment(
             preferences: preferences,
-            deviceName: name, platform: "macos", appVersion: "0.6.2", isPhone: false,
+            deviceName: name, platform: isPhone ? "ios" : "macos", appVersion: "0.6.2", isPhone: isPhone,
             makeAccess: makeAccess,
             locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
@@ -1232,6 +1232,13 @@ final class SyncChangedContentTests: XCTestCase {
             let editions = [world.phonePackage, otherPackage].map { text(of: Name.book, in: $0)?.hasPrefix(longer) }
             XCTAssertEqual(editions.filter { $0 == true }.count, taken)
             XCTAssertEqual(phone.center.status.updatesShortOfRoom, 2 - taken)
+            if taken < 2 {
+                phone.center.syncNow()
+                await phone.center.waitUntilIdle()
+                await phone.center.waitUntilBackupEnds()
+                let device = SyncWording.thisDevice(isPhone: true)
+                XCTAssertEqual(phone.spoken.lines.last, SyncWording.shortOfRoom(books: 2 - taken, device: device))
+            }
         }
     }
 
@@ -1327,12 +1334,20 @@ final class SyncChangedContentTests: XCTestCase {
         let world = try await makeWorld()
         let sandbox = world.phone.dataDirectory.deletingLastPathComponent()
         let drive = world.folder.deletingLastPathComponent()
+        // One book needs the ordinary update, the other needs the older version's missed files. They
+        // come in different parts of a sync. If neither fits, the listener must hear of both (FU109).
+        let other = try importBook("A second book.", on: world.mac)
+        await sync(world.mac)
+        await sync(world.phone)
+        let second = try await download(other, on: world.phone, from: world.folder)
+        let revised = "A second edition of the other book."
+        try write(revised, as: Name.book, in: package(of: other, on: world.mac))
         let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
         try write(described, as: Name.descriptions, in: world.macPackage)
         await sync(world.mac)
 
         // The older TextMouth reads the Mac's record and leaves the book's files as they are.
-        world.phone.host.busy = [world.bookID]
+        world.phone.host.busy = [world.bookID, other]
         await sync(world.phone)
         XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}")
         // Its record takes the winning content into the baseline, as its own.
@@ -1345,12 +1360,24 @@ final class SyncChangedContentTests: XCTestCase {
         baseline.absorb([winner])
         try files.saveBaseline(baseline)
 
+        // The first run after the upgrade finds the disk full. Neither attempt cancels the other's count.
+        let full = try makeDevice(
+            "iPhone", in: sandbox, drive: drive, preferences: world.phone.preferences,
+            dataDirectory: world.phone.dataDirectory, library: world.phone.host.library, freeSpace: { StoreBackupBudget.reserve }
+        )
+        await sync(full)
+        XCTAssertEqual(full.center.status.updatesShortOfRoom, 2)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}")
+        XCTAssertEqual(text(of: Name.book, in: second), "A second book.")
+
         // The newer TextMouth starts on that library.
         let upgraded = try makeDevice(
             "iPhone", in: sandbox, drive: drive, preferences: world.phone.preferences,
             dataDirectory: world.phone.dataDirectory, library: world.phone.host.library
         )
         await sync(upgraded)
+        XCTAssertEqual(upgraded.center.status.updatesShortOfRoom, 0)
+        XCTAssertEqual(text(of: Name.book, in: second), revised)
         XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described, "the iPhone takes the version it was known to hold")
         await sync(world.mac)
         XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the iPhone's old descriptions never went up")
