@@ -227,6 +227,7 @@ final class DuplicateFinderTests: XCTestCase {
     /// The Mac's row and the iPhone's say what the library holds of a copy
     /// now: that it is on the reading list and open, and how far it has been
     /// read, as `current(_:in:)` gives them (FU115).
+    @MainActor
     func testARowTakesTheCopyAsTheLibraryHoldsItNow() {
         let added = Date(timeIntervalSince1970: 1_790_000_000)
         let found = Book(

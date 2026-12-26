@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Deleting the original file of a book just imported honors "Move to Trash
 /// instead of deleting" through the app's one deletion helper, and a
