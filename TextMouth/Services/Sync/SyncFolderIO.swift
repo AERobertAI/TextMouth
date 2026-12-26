@@ -176,8 +176,9 @@ enum SyncFolderIO {
         if !replacing, fileManager.fileExists(atPath: file.path) { throw SyncProblem.exists }
         try fileManager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let staged = file.deletingLastPathComponent().appendingPathComponent(".partial-" + UUID().uuidString.lowercased())
-        try make(staged)
         do {
+            // A copy can run out of room partway through. Clean up that file just as for a failed flush.
+            try make(staged)
             try SavedFile.flushAllToDisk(at: staged)
             try coordinated(writing: file, replacing: replacing) { destination in
                 let fileManager = FileManager.default
