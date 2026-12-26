@@ -223,6 +223,13 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         }
         XCTAssertFalse(fixture.world.library.isBookBusyForSync(book.id))
         XCTAssertFalse(fixture.editing.sessions.isEditing(book.id))
+
+        // A corrected file must open normally and own exactly one use.
+        try Data(#"{"tracks":["01.wav","02.wav","03.wav"]}"#.utf8).write(to: file, options: .atomic)
+        let reopened = try await open(fixture)
+        XCTAssertTrue(fixture.world.library.isBookBusyForSync(book.id))
+        await reopened.close()
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(book.id))
     }
 
     // MARK: - A Save Taken
