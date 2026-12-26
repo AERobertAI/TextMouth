@@ -22,6 +22,10 @@ package struct DOCXStyles {
     /// "0", "false", or "off".
     package var pageBreakBeforeStyles: Set<String> = []
 
+    /// Style IDs whose paragraphs have a line above or below them
+    /// (`DOCXParagraphLine`), inherited in the same way.
+    var lineStyles: Set<String> = []
+
     /// What each paragraph style says about hiding its text: `w:vanish` in the
     /// style's own run properties (true, or false for a `w:val` of "0"), or
     /// else in the first style it is based on that says anything, through
@@ -114,6 +118,18 @@ package enum DOCXRunFonts {
     }
 }
 
+/// A line above or below a paragraph: `w:top` and `w:bottom` in its borders
+/// (`w:pBdr`). One without words that has a line is a line between two parts
+/// of the text, as Word makes one of three hyphens.
+enum DOCXParagraphLine {
+    /// Whether the element last in `stack` draws such a line; nil for an
+    /// element that says nothing about one.
+    static func isDrawn(_ stack: [String], _ attributes: [String: String]) -> Bool? {
+        guard stack.count > 1, stack[stack.count - 2] == "pBdr", let side = stack.last, side == "top" || side == "bottom" else { return nil }
+        return !["nil", "none"].contains(attributes["w:val"] ?? "none")
+    }
+}
+
 /// Whether the `w:val` of an on/off property (`w:pageBreakBefore`) turns it
 /// on. A property with no `w:val` is on; "0", "false", and "off" turn it off
 /// (ISO/IEC 29500-1, ST_OnOff), and every other value leaves it on.
@@ -176,6 +192,9 @@ package class DOCXStylesParser: DOCXSAXParser {
         /// (`w:pageBreakBefore`); nil when they say nothing, so the style it
         /// is based on decides.
         var ownPageBreakBefore: Bool?
+        /// Whether the style's own properties draw a line above or below the
+        /// paragraph; nil when they name none, as above.
+        var ownLine: Bool?
         /// What the style's own run properties say about hiding its text
         /// (`w:vanish`); nil when they say nothing, so the style it is based
         /// on decides.
@@ -198,6 +217,7 @@ package class DOCXStylesParser: DOCXSAXParser {
     private var inStyle = false
     private var currentOutlineLevel: DOCXOutlineLevel?
     private var currentPageBreakBefore: Bool?
+    private var currentLine: Bool?
     private var currentHidden: Bool?
     private var currentFont: String?
     private var currentStyleType = "paragraph"
@@ -220,6 +240,7 @@ package class DOCXStylesParser: DOCXSAXParser {
         try parseDocument()
         styles.headingLevels = Self.headingLevels(of: declarations)
         styles.pageBreakBeforeStyles = Self.pageBreakBeforeStyles(of: declarations)
+        styles.lineStyles = Set(Self.inherited(through: declarations, own: \.ownLine).filter(\.value).keys)
         let hiding = Self.inherited(through: declarations, own: \.ownHidden)
         styles.paragraphHiding = hiding.filter { declarations[$0.key]?.type == "paragraph" }
         styles.characterHiding = hiding.filter { declarations[$0.key]?.type == "character" }
@@ -250,6 +271,7 @@ package class DOCXStylesParser: DOCXSAXParser {
             currentBasedOn = nil
             currentOutlineLevel = nil
             currentPageBreakBefore = nil
+            currentLine = nil
             currentHidden = nil
             currentFont = nil
             // A style that names no type is a paragraph style (ST_StyleType).
@@ -291,7 +313,9 @@ package class DOCXStylesParser: DOCXSAXParser {
                 currentOutlineLevel = outline
             }
         default:
-            break
+            if inStyle, trackedChangeDepth == 0, let isDrawn = DOCXParagraphLine.isDrawn(elementStack, attributes) {
+                currentLine = isDrawn || currentLine == true
+            }
         }
     }
 
@@ -311,6 +335,7 @@ package class DOCXStylesParser: DOCXSAXParser {
                 ownHeading: ownHeading(),
                 basedOn: currentBasedOn,
                 ownPageBreakBefore: currentPageBreakBefore,
+                ownLine: currentLine,
                 ownHidden: currentHidden,
                 ownFont: currentFont,
                 type: currentStyleType

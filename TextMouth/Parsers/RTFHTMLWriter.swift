@@ -71,6 +71,8 @@ package enum RTFHTMLWriter {
                 return [paragraph]
             case .table(let table):
                 return table.rows.flatMap { $0.flatMap(paragraphs(of:)) }
+            case .line:
+                return []
             }
         }
     }
@@ -122,6 +124,8 @@ package enum RTFHTMLWriter {
                 output += "<\(tag)>\(inline(paragraph, emphasis: false))</\(tag)>\n"
             case .table(let table):
                 write(table, to: &output)
+            case .line:
+                output += "<hr>\n"
             case .paragraph, .listItem:
                 break
             }

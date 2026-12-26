@@ -553,8 +553,10 @@ package struct RTFInterpreter {
     /// its anchor, as a text box is (in a note or a box, where it stands).
     private mutating func writeDescriptions(floating: Bool) throws {
         var words = PictureMarkdown.unrepeated(shapes.map(\.words))
+        let isRule = shapes.contains(where: \.isRule)
         shapes = []
         guard !state.isUnreadRun else { return }
+        if isRule { builder.noteLine() }
         // A drawing in the line is stored twice (a SHAPE field): as a shape
         // and, right after, as a picture of it, which has no need to say that
         // it has no description.
@@ -1180,6 +1182,7 @@ package struct RTFInterpreter {
         case plain, b, i, v, deleted, mvf, f, fs, uc
         case line, lbr, par, pard, s, outlinelevel, ls, ilvl, intbl, itap
         case cell, row, nestcell, nestrow
+        case brdrt, brdrb, brdrnil, brdrnone
         case page, pagebb, sect, sectd, sbkpage, sbkeven, sbkodd, sbknone, sbkcol
         case facingp, titlepg
 
@@ -1241,6 +1244,10 @@ package struct RTFInterpreter {
         case .ilvl: state.paragraph.listLevel = min(max(parameter ?? 0, 0), 8)
         case .intbl: state.paragraph.tableDepth = max(state.paragraph.tableDepth, 1)
         case .itap: state.paragraph.tableDepth = max(parameter ?? 1, 0)
+
+        // The paragraph's border, whose sides may also be named to say that they have none
+        case .brdrt, .brdrb: state.paragraph.hasLine = true
+        case .brdrnil, .brdrnone: state.paragraph.hasLine = false
 
         // Tables. The words for a nested table's end say only that it is
         // nested; the paragraph says how deep.
@@ -1330,6 +1337,7 @@ package struct RTFInterpreter {
         let kind = paragraphKind(of: properties)
         if case .heading = kind { hasNamedHeading = true }
         let depth = min(properties.tableDepth, RTFBlockBuilder.deepestTable)
+        if properties.hasLine { builder.noteLine() }
         try builder.finishParagraph(kind, depth: depth)
         try writeBoxes(depth: depth)
         listMarker = nil

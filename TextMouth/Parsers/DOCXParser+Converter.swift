@@ -134,6 +134,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// What the paragraph's own properties say about `w:pageBreakBefore`;
         /// nil when they say nothing, so its style decides.
         var pageBreakBefore: Bool?
+        /// Whether a line is drawn above, below, or in the paragraph; nil
+        /// when it says nothing, so its style decides.
+        var hasLine: Bool?
         /// Whether the paragraph's properties hold a `w:sectPr`, which makes
         /// it the last paragraph of its section.
         var endsSection = false
@@ -200,6 +203,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// paragraph to end (`writePendingBoxes`).
         var pendingBoxes: [FinishedBox] = []
 
+        /// Whether the paragraph before this one has a line. Paragraphs in a
+        /// row share theirs: a box around some of them has none between them.
+        var followsLine = false
+
         // The list
         /// Whether the paragraph before this one was a list item. Numbering
         /// starts again when a non-list paragraph interrupts a list.
@@ -261,7 +268,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// Whether a line break (`w:br`, `w:cr`) stays one. As a plain line feed
     /// it reads as the end of a wrapped line: a space, and nothing at all
-    /// between Chinese or Japanese words (B159).
+    /// between Chinese or Japanese words (B159). Without this the text is what
+    /// it was before pages, so it has no line between two parts either.
     private let keepsLineBreaks: Bool
 
     /// Whether this converter reads a notes part (`word/footnotes.xml`,
@@ -614,7 +622,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 paragraph.drawings.append(DOCXDrawing(isVML: localName != "drawing", firstBox: paragraph.pendingBoxes.count))
             }
         default:
-            if !paragraph.drawings.isEmpty {
+            if let isDrawn = DOCXParagraphLine.isDrawn(elementStack, attributes) {
+                paragraph.hasLine = isDrawn || paragraph.hasLine == true
+            } else if !paragraph.drawings.isEmpty {
                 readDrawingElement(localName, attributes: attributes)
             }
         }
@@ -931,6 +941,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.listLevel = 0
         paragraph.outlineLevel = nil
         paragraph.pageBreakBefore = nil
+        paragraph.hasLine = nil
         paragraph.endsSection = false
         paragraph.leadingMarkers = []
         paragraph.dropsLeadingWhitespace = false
@@ -973,6 +984,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Emit the completed paragraph as Markdown
     private func writeParagraph() {
         var text = Self.removingLineIndentation(paragraph.line.markdown().trimmingCharacters(in: .whitespaces))
+        let hasLine = keepsLineBreaks && (paragraph.hasLine ?? styles.lineStyles.contains(paragraph.style))
+        let sharesLine = paragraph.followsLine
+        paragraph.followsLine = hasLine && tables.isEmpty
 
         // Inside a table, the paragraph's words belong to the cell being read
         if !tables.isEmpty {
@@ -995,8 +1009,13 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // Pages that began at this paragraph are blocks before it (PG07)
         writeLeadingPageMarkers()
 
-        // Handle empty paragraphs (just add a blank line)
+        // A paragraph without words is a blank line, or the line drawn above,
+        // below, or in it
         guard !text.isEmpty else {
+            if hasLine, !sharesLine {
+                paragraph.openListItems.removeAll()
+                markdown += "\n---\n"
+            }
             markdown += "\n"
             paragraph.isOpen = false
             return
@@ -1377,6 +1396,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// of the boxes inside it.
     private func endDrawing() {
         guard let drawing = paragraph.drawings.popLast() else { return }
+        if drawing.isRule { paragraph.hasLine = true }
         let words = marginFields == nil ? drawing.words : []
         guard !words.isEmpty else { return }
         if drawing.isFloating {
@@ -1752,6 +1772,9 @@ struct DOCXDrawing {
     private static let vmlShapes: Set<String> = [
         "shape", "rect", "roundrect", "oval", "line", "polyline", "curve", "arc", "image", "group"
     ]
+
+    /// Whether it is a line drawn across the page.
+    var isRule: Bool { shapes.contains(where: \.isRule) }
 
     /// What the drawing is read as, in order: the description of the whole,
     /// and in a group (or in VML, which has no description of the whole) that

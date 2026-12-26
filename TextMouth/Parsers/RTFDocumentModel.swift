@@ -54,6 +54,9 @@ package struct RTFParagraph: Equatable {
     /// The number the document gives a list item. Nil for a bullet, or for
     /// an item the writer can count on from the one before.
     package var listNumber: Int?
+    /// Whether a line is drawn above, below, or in it: one without words is
+    /// that line (`RTFBlock.line`).
+    var hasLine = false
     /// Whether it is a header or footer of the document's pages (DR16), which
     /// stands beside the text: the guess at headings by size leaves it out.
     var isMargin = false
@@ -120,6 +123,8 @@ package enum RTFBlock: Equatable {
     case listItem(RTFParagraph, level: Int, numbered: Bool)
     /// A table.
     case table(RTFTable)
+    /// A line drawn across the page, between two parts of the text.
+    case line
 }
 
 /// What a whole document read: its blocks and the names its `\info` gives.

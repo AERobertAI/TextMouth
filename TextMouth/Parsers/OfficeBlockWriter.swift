@@ -207,17 +207,20 @@ package final class OfficeBlockWriter {
     ///     in a table or inside another paragraph: a page cannot begin there.
     ///   - isHiddenByStyle: whether its style hides its text; it is then
     ///     dropped unless some of its words are shown again.
+    ///   - hasLine: whether its style draws a line above or below it.
     package func beginParagraph(
         kind: RTFBlockBuilder.Kind,
         run: OfficeRun,
         startsPage: Bool = false,
         startsPageAfter: Bool = false,
-        isHiddenByStyle: Bool = false
+        isHiddenByStyle: Bool = false,
+        hasLine: Bool = false
     ) {
         let allowsPages = flow.tables.isEmpty && flow.paragraphs.isEmpty
         var paragraph = OfficeOpenParagraph(kind: kind, run: run)
         paragraph.startsPageAfter = startsPageAfter && allowsPages
         paragraph.isHiddenByStyle = isHiddenByStyle
+        paragraph.hasLine = hasLine
         if startsPage, allowsPages { paragraph.addPageStart() }
         flow.paragraphs.append(paragraph)
     }
@@ -294,6 +297,7 @@ package final class OfficeBlockWriter {
                 beginPage(requiresText: false)
             }
         }
+        if paragraph.hasLine { flow.builder.noteLine() }
         try flow.builder.finishParagraph(paragraph.kind, depth: min(flow.tables.count, deepestTable))
         // Only a heading with words is a heading: one whose words are all
         // hidden writes none, and does not turn off the guess at headings.

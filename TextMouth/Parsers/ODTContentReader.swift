@@ -406,7 +406,8 @@ package final class ODTContentReader: ODTXMLReader {
             run: OfficeRun(size: OfficeRun.halfPoints(sheet.defaultPointSize)).applying(style),
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
             startsPageAfter: style.breaksAfter == true,
-            isHiddenByStyle: style.hidden == true
+            isHiddenByStyle: style.hidden == true,
+            hasLine: style.hasLine == true
         )
     }
 

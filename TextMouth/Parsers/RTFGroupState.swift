@@ -149,6 +149,8 @@ package struct RTFParagraphProperties: Equatable {
     /// How deep in tables the paragraph is, `\itapN`: 0 outside them, 1 in a
     /// cell (`\intbl`), 2 in a cell of a table in a cell.
     package var tableDepth = 0
+    /// Whether a line is drawn above or below the paragraph, `\brdrt` and `\brdrb`.
+    var hasLine = false
 }
 
 /// Everything a group inherits from the group around it and gives back when

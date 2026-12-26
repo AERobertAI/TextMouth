@@ -47,6 +47,9 @@ package struct RTFBlockBuilder {
     /// again with each. It is closed into the paragraph when anything else
     /// is added, and when the paragraph ends.
     private var openRun: (text: String, bold: Bool, italic: Bool, size: Int, link: String?)?
+    /// Whether the paragraph before has a line. Paragraphs in a row share
+    /// theirs: a box around some of them has none between them.
+    private var followsLine = false
 
     /// A table being read: its finished rows, the finished cells of the row
     /// being read, and the blocks of the cell being read.
@@ -258,6 +261,11 @@ package struct RTFBlockBuilder {
         paragraph.inlines.append(.lineBreak)
     }
 
+    /// A line is drawn above, below, or in the paragraph.
+    mutating func noteLine() {
+        paragraph.hasLine = true
+    }
+
     // MARK: Page breaks
 
     /// A hard page break (`\page`): the next letter or digit begins a page.
@@ -347,7 +355,8 @@ package struct RTFBlockBuilder {
     // MARK: Paragraphs
 
     /// Ends the paragraph being read as `kind`. A paragraph with no words is
-    /// dropped, but it too ends the tables it stands outside of.
+    /// dropped, unless it is a line outside tables, but it too ends the tables
+    /// it stands outside of.
     /// - Parameter depth: how deep in tables the paragraph is: 0 outside
     ///   them, 1 in a cell, 2 in a cell of a table in a cell.
     /// - Throws: `DocumentTooLargeError`.
@@ -355,7 +364,12 @@ package struct RTFBlockBuilder {
         try spend(Self.paragraphAllowance)
         let finished = takeParagraph()
         closeTables(to: depth)
-        guard finished.hasWords else { return }
+        let sharesLine = followsLine
+        followsLine = finished.hasLine
+        guard finished.hasWords else {
+            if finished.hasLine, !sharesLine, depth == 0 { blocks.append(.line) }
+            return
+        }
         try openTables(to: depth)
         append(finished, as: kind)
     }
@@ -448,6 +462,8 @@ package struct RTFBlockBuilder {
             }
             block = .table(table)
             return settled
+        case .line:
+            return false
         }
     }
 
@@ -516,6 +532,7 @@ package struct RTFBlockBuilder {
         closeTables(to: depth)
         try openTables(to: depth)
         if finished.hasWords { append(finished, as: kind) }
+        followsLine = false
         tables[depth - 1].endCell()
     }
 

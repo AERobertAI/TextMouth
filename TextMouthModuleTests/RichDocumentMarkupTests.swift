@@ -299,4 +299,71 @@ final class RichDocumentMarkupTests: XCTestCase {
             [Whipping](https://example.org/two) and more
             """)
     }
+
+    // MARK: - Lines Between Sections
+
+    /// The ways a line is drawn across the page: a border of a paragraph
+    /// without words, of its own or its style's, and a shape. Two that touch
+    /// are one line.
+    func testALineBetweenSectionsIsALine() throws {
+        /// A Word document's paragraph with the properties `properties`, which holds `run`.
+        func between(_ properties: String, _ run: String = "") -> String { "<w:p><w:pPr>\(properties)</w:pPr>\(run)</w:p>" }
+        let border = "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"auto\"/></w:pBdr>"
+        let styles = """
+            <w:styles \(Self.docxNamespaces)><w:style w:type="paragraph" w:styleId="Line"><w:name w:val="Horizontal Line"/>\
+            <w:pPr>\(border)</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Mine"><w:basedOn w:val="Line"/></w:style></w:styles>
+            """
+        let rule = "<w:r><w:pict><v:rect style=\"width:0;height:1.5pt\" o:hralign=\"center\" o:hrstd=\"t\" o:hr=\"t\"/></w:pict></w:r>"
+        let openStyles = """
+            <style:style style:name="Line" style:family="paragraph"><style:paragraph-properties fo:border-left="none" \
+            fo:border-right="none" fo:border-top="none" fo:border-bottom="0.06pt double #808080"/></style:style>\
+            <style:style style:name="Mine" style:family="paragraph" style:parent-style-name="Line"/>
+            """
+        let words: [(String) throws -> URL] = [
+            { try self.docx(self.wordParagraph("Before") + $0 + self.wordParagraph("After"), styles: styles) },
+            { try self.makeODT(body: self.openParagraph("Before") + $0 + self.openParagraph("After"), automaticStyles: openStyles) },
+            { try self.rtf(#"\pard Before\par "# + $0 + #"\pard After\par"#) },
+        ]
+        let lines: [[(String, String)]] = [
+            [
+                ("a border", between(border)), ("a style", between("<w:pStyle w:val=\"Mine\"/>")), ("a shape", between("", rule)),
+                ("two borders", between(border) + between(border)),
+            ],
+            [("a style", "<text:p text:style-name=\"Mine\"/>"), ("two of a style", String(repeating: "<text:p text:style-name=\"Line\"/>", count: 2))],
+            [
+                ("a border", #"\pard\brdrb\brdrs\brdrw15\brsp20 \par "#), ("two borders", #"\pard\brdrt\brdrs\brdrw15\par\par "#),
+                ("a shape", #"\pard{\pict{\*\picprop{\sp{\sn fStandardHR}{\sv 1}}{\sp{\sn fHorizRule}{\sv 1}}}\wmetafile8 00}\par "#),
+            ],
+        ]
+        for (make, cases) in zip(words, lines) {
+            for (name, line) in cases {
+                let url = try make(line)
+                try check([(url.pathExtension + ", " + name, url)], readAs: "Before\n\n---\n\nAfter")
+                XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown(of: url)).text, "Before\n\nAfter", name)
+                // The launch compares a text stored before pages with this one.
+                if url.pathExtension == "docx" {
+                    XCTAssertFalse(try DOCXParser.extractMarkdown(from: url, includesPages: false).contains("---"), name)
+                }
+            }
+        }
+    }
+
+    /// A border of a paragraph with words is no line between two parts of the
+    /// text, nor is that of an empty one in the same box; and a side may be
+    /// named only to say that it has no border.
+    func testABoxAroundWordsIsNoLine() throws {
+        let sides = "<w:pBdr><w:top w:val=\"single\"/><w:bottom w:val=\"single\"/></w:pBdr>"
+        let none = "<w:pBdr><w:top w:val=\"nil\"/><w:bottom w:val=\"none\"/></w:pBdr>"
+        let word = "<w:p><w:pPr>\(sides)</w:pPr>\(docxRun("In a box"))</w:p><w:p><w:pPr>\(sides)</w:pPr></w:p>"
+            + "<w:p><w:pPr>\(sides)</w:pPr>\(docxRun("Its end"))</w:p><w:p><w:pPr>\(none)</w:pPr></w:p>" + wordParagraph("After")
+        let styles = """
+            <style:style style:name="Box" style:family="paragraph"><style:paragraph-properties fo:border="0.5pt solid #000000"/></style:style>\
+            <style:style style:name="None" style:family="paragraph" style:parent-style-name="Box"><style:paragraph-properties fo:border="none"/></style:style>
+            """
+        let open = "<text:p text:style-name=\"Box\">In a box</text:p><text:p text:style-name=\"Box\"/><text:p text:style-name=\"Box\">Its end</text:p>"
+            + "<text:p text:style-name=\"None\"/><text:p>After</text:p>"
+        let rich = #"\pard\brdrt\brdrs\brdrb\brdrs In a box\par\par Its end\par\pard\brdrt\brdrnil\brdrb\brdrnone\par\pard After\par"#
+        try check([("Word document", docx(word)), ("OpenDocument", makeODT(body: open, automaticStyles: styles)), ("rich text", rtf(rich))],
+                   readAs: "In a box\n\nIts end\n\nAfter")
+    }
 }

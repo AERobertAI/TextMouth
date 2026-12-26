@@ -67,6 +67,9 @@ package struct ODTStyleProperties: Equatable {
     /// A page break before (`fo:break-before`) and after (`fo:break-after`).
     package var breaksBefore: Bool?
     package var breaksAfter: Bool?
+    /// A line above or below the paragraph (`fo:border` and the like), as in
+    /// Writer's style Horizontal Line.
+    var hasLine: Bool?
 
     /// These properties, with each one `child` states put over them: a
     /// style that is based on this one.
@@ -80,6 +83,7 @@ package struct ODTStyleProperties: Equatable {
         merged.hidden = child.hidden ?? hidden
         merged.breaksBefore = child.breaksBefore ?? breaksBefore
         merged.breaksAfter = child.breaksAfter ?? breaksAfter
+        merged.hasLine = child.hasLine ?? hasLine
         // A size that is a share of the inherited one is a share of this
         // style's, whose own size may itself be a share of the one before.
         switch (fontSize, child.fontSize) {
@@ -261,6 +265,8 @@ package final class ODTStyleCollector {
             guard style != nil else { return }
             style?.properties.breaksBefore = attributes["fo:break-before"].map(Self.isPageBreak)
             style?.properties.breaksAfter = attributes["fo:break-after"].map(Self.isPageBreak)
+            let borders = ["fo:border", "fo:border-top", "fo:border-bottom"].compactMap { attributes[$0] }
+            if !borders.isEmpty { style?.properties.hasLine = borders.contains { !$0.contains("none") } }
         case "text:list-style":
             list = (attributes["style:name"] ?? "", [:])
         case "text:list-level-style-number":

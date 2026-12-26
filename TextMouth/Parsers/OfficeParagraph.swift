@@ -83,6 +83,9 @@ package struct OfficeOpenParagraph {
     /// a span shows some of its words again.
     package var isHiddenByStyle = false
 
+    /// Whether its style draws a line above or below it (`RTFBlock.line`).
+    var hasLine = false
+
     /// Whether the paragraph's fields hide it altogether.
     package var isHidden: Bool { hidingFields > 0 && shownFields == 0 }
 
