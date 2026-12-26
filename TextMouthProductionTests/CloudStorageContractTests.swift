@@ -275,6 +275,21 @@ final class CloudStorageContractTests: XCTestCase {
         )
     }
 
+    /// A refusal for the sake of another book names that book first, and then says what keeps its files (B342). The debug
+    /// log gets no title.
+    func testARefusalForAnotherBookNamesIt() {
+        for reason in [BookCloudError.bookIsOpen, .bookInUse, .keptOnThisMac, .keptOnAllDevices, .keptForReadingList] {
+            let refusal = BookCloudError.sharedFiles(with: "Letters, Read Aloud", reason)
+            for isPhone in [false, true] {
+                XCTAssertEqual(
+                    refusal.explanation(in: nil, isPhone: isPhone),
+                    "“Letters, Read Aloud” uses the same files. " + reason.explanation(in: nil, isPhone: isPhone)
+                )
+            }
+            XCTAssertEqual(refusal.logReason, "another book uses the same files: " + reason.logReason)
+        }
+    }
+
     /// With no provider known, each sentence says "the cloud service" where
     /// it would name one, capitalized where it begins a sentence: a braille
     /// display shows the difference.

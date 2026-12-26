@@ -200,6 +200,34 @@ struct RemovalPackages {
     }
 }
 
+extension Sequence where Element == Book {
+    /// Of these books, which all use one package, the one that takes over its record and its pointer when the book that had
+    /// them leaves (B328): the one added first, then the one with the lower ID. The order of the rows differs between
+    /// devices, and these don't, so every device chooses the same book. Only whole seconds count, since the library's file
+    /// and the sync keep no more of a date.
+    var heir: Book? {
+        /// What the books are put in order by.
+        func order(_ book: Book) -> (TimeInterval, String) {
+            (book.dateAdded.timeIntervalSince1970.rounded(.down), book.id.uuidString)
+        }
+        return self.min { order($0) < order($1) }
+    }
+}
+
+extension Library {
+    /// The book `id`, and after it any other whose row names the same package, as an older import or a duplicate could
+    /// leave them: what changes its files changes theirs (B342). It goes by the rows alone, like the launch that separates
+    /// such books, and looks at no file. Empty where the library has no such book.
+    func booksInPackage(of id: UUID) -> [Book] {
+        guard let book = books.first(where: { $0.id == id }) else { return [] }
+        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return [book] }
+        return [book] + books.filter { other in
+            other.tmbDirectoryName == book.tmbDirectoryName && other.folderPath == book.folderPath
+                && other.id != id && !other.isFeedItem
+        }
+    }
+}
+
 extension SyncCenter {
     /// A Mac on 0.6.12 deletes the whole package for a synced removal.
     /// Withhold the receipt for every owner in the original batch, even the
@@ -275,9 +303,12 @@ extension LibraryViewModel {
     /// the one content.md, so the mark that keeps it goes along. The record
     /// is written at once: until then the package holds the place and the
     /// bookmarks of a book that is gone, and nothing of the one that stays.
+    ///
+    /// The package's pointer needs the sync folder, which has the list of the
+    /// other book's files. So the next sync hands it to the same book (B328).
     func handOverPackage(of former: Book, packages: RemovalPackages) {
         guard let key = packages.key(former),
-              let heir = library.books.first(where: { packages.key($0) == key && FileImportService.namesManagedPackage($0) })
+              let heir = library.books.filter({ packages.key($0) == key && FileImportService.namesManagedPackage($0) }).heir
         else { return }
         updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
