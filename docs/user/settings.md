@@ -218,7 +218,7 @@ Play from VoiceOver's place asks where the keyboard is, which is where VoiceOver
 With it off, Play / Pause may play from a paragraph VoiceOver has left, or from where the speech stopped.
 Move VoiceOver to the spoken paragraph has the same limit: with VoiceOver away from the keyboard, it may pull VoiceOver back into the text.
 
-The iPhone's Settings has the same five switches under Reading (see [The reader on the iPhone](reader-on-iphone.md#settings-for-the-reader)).
+The iPhone's Settings has the same five switches under Reading (see [The reader's settings on the iPhone](reader-settings-on-iphone.md)).
 config.json holds four of them:
 - Highlight each word as highlightsEachWord.
 - Play from VoiceOver's place as playsFromVoiceOverPlace.

@@ -60,6 +60,7 @@ What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md
 - That number is four times the converter's time limit, a minute plus a tenth of the track's length, here for a track of 30 minutes.
   [Helper programs](helper-programs.md#afconvert-the-audio-converter) lists what else stops the converter.
 - Cancel kills the conversions at once, and the import ends as a cancelled one.
+- When TextMouth stops while it converts a book that is in the library already, [the next launch clears up](helper-programs.md#converting-audio-already-in-the-library).
 - The reasons, with X the track's file name:
   - "“X” uses 64-bit integer samples, which TextMouth can't play.
     Convert it to 16-bit or 24-bit integer samples, then import it again."

@@ -22,10 +22,17 @@ It drops the blank rows at a page's top, except in a book of block-style paragra
 It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
-  So is a whole line of dots 3-6, where a page without a number begins (BF 2016, §1.11.6a; `isUnnumberedChangeLine`).
+  A numeral with no sign does so only on a line that is full from margin to margin (§1.11.3).
+  So is a whole line of dots 3-6, where a page without a number begins (BF 2016, §1.11.6a; `isUnnumberedChangeLine`), in a book that shows print pages and with text still to come on the braille page.
+  Elsewhere such cells are hyphens, and stay.
 - Chapter rows: a centered run of at most maxRunOnHeadingRows (3) rows of text that no blank row follows and that runs straight into an indented row (indent 2, cell 3) is a level-1 heading (runsOnIntoIndentedText(_:)), as a transcriber writes "Chapter 1" on the line above its text.
   A rule row (isRule(_:in:): at least minRuleCells (4) of one cell among dots 2, 5, 2-5, 3-6, 4-5-6, and all six) is never part of a heading's text, and a run of rules alone makes no heading.
   British books end a section with a row of ⠂ or ⠒.
+
+Three more rules join rows, or part them, that a listener hears together or apart (FU88):
+- Guide dots (`notingGuideDots(of:in:)`, not in British braille): the row of ⠐ between a title and its page number, or between columns, is left out, and an entry that ends in its page number is a list item.
+- Paragraphs set in from the left (`setInParagraph(from:)`): rows of one indent are one paragraph only when no row but the last had room for the next one's first word and one ends within a sentence.
+- Continuation signs (`CellText.isContinued`: ⠐ or ⠐⠐ in UEB, ⠐ in British computer code and verse): the next row goes on the word, or after a space where the sign stands for one.
 
 ## Lists
 <!-- id: braille-lists; keys: ListStretch, list item, ItemMark, runover, nested list, verse, hasRunover, DR08; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/BrailleBookPageTests.swift -->
@@ -83,8 +90,12 @@ A book is in one of two layouts, and the analyzer reads both numbers where that 
 - `Book.pageNumberAtRight(ofFirstRow:width:)` is the one reading of line 1 for both layouts and for the running heads.
   The word it takes is filed as the braille page number in a book that numbers its pages on line 1, and as the print page number in any other.
   A canonical Roman numeral under 400, after a letter sign or one or two capital signs, is a page number there (as EBAE Rule III §16 numbers preliminary pages), and leaves the text.
-  So is one with no sign, as UEB writes it (BF 2016, Sample 2-12), alone or after a continuation letter up to e; past e, words such as "fix" would be taken (`isUnifiedFrontMatterNumeral`).
-  A number of two pages, "44-45", may have 13 cells, where any other has 8 at most.
+  One with no sign, as UEB writes it (BF 2016, Sample 2-12), may be a word, such as "I" or "fix", so `findRomanPrintPages` takes it only from its page sequence:
+    - beside the numeral one lower or higher on the page before or after, or in UEB before page 1;
+    - after the next continuation letter for the same number, a to z and then aa to zz; or
+    - in a pair, "i-ii".
+  A print page number may have 14 cells, for a pair, a chapter's number or continuation letters (`isPrintNumberWord`); a braille page number has 8 at most.
+  A page whose one row of text ends in a number, with blank rows below it, has a print page number and no braille one.
 - BRF, PEF, and a BARD package's volumes all go through that reading; a BARD book's volumes are laid out at one width and tallied together, so a short last volume does not decide for itself.
 - `BraillePageNumbers.fillImpliedLabels(in:)` gives a page whose number was left off (BF 2016 §1.15.1f, Appendix E §E.3.4, §E.3.5; BF 2011 §1.14.2) its number in three cases only.
   - A page between two numbers of one kind that differ by exactly the pages between them.
@@ -105,6 +116,7 @@ Running heads: pageHead(ofRows:width:) reads the first row with text on a page a
 A print page number is a number word that ends a full-width row, and the head's text is the row less the number words at its two ends.
 A braille page number at the left is isLeftPageNumber: at most one letter cell, the number sign, and one to four digit cells, so a list item's number sign, digit, and period is none.
 A row with neither, a print page change line, or a number word alone with no text is no head.
+With no number at its left, the head is set in by at least three cells (BF 2016, §1.8.2) or begins in cell 1 and holds a number, so a paragraph's opening that repeats beside a print page number stays.
 The analyzer's runningHeads(width:) counts the heads by headKey(of:), the head's cells with each number (a number sign and the digit cells after it) taken out.
 So heads that differ only by a part or volume number are one head and repeat across parts ("life of pi. part1" and "life of pi. part2").
 A key left empty by the numbers (a head of numbers alone) names no head, and a key counts as a running head at BraillePageAnalyzer.minHeadRepeats (3) pages.

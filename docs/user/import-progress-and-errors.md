@@ -9,6 +9,9 @@ How books are added is in [Adding books](adding-books.md).
 <!-- id: import-overlay; keys: progress overlay, Importing Books, ImportProgress, VoiceOver reads; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift -->
 
 - While books import, the import overlay in the Library window shows how far the import has got, and VoiceOver reads all of it there.
+- An update of the books' text and a conversion of a book's audio can run beside an import.
+  Each has its own progress in the Library, whose bar says what it is of, as in "Importing Books" or "Converting Audio".
+  On the Mac, Escape presses the import's Cancel while an import runs, and otherwise the conversion's.
 
 ### What the overlay says
 <!-- id: what-overlay-says; keys: Extracting, items and bytes, books processed, step, checking the package; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Services/ImportFailure.swift -->
@@ -98,7 +101,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Try Again imports the file again, Remove deletes it from the iPhone, and Keep leaves it for later.
 - To find a file you kept, open Settings and go to Files Not Imported under [Storage](settings-storage.md).
   Each file is listed with its size.
-  Double tap one for the same three buttons.
+  Double tap one for the question "Files Not Imported", which has the same three buttons.
   The heading is there only while there are such files.
 - A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
 - Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
@@ -123,7 +126,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
 - Which is said follows the file's name and its step.
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
-    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, TTML, and comic and picture books.
+    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, saved emails, TTML, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, WebVTT, SubRip, LRC, and an audio file TextMouth plays as it is.
 - Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
   It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.

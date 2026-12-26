@@ -18,7 +18,7 @@ For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFilePro
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's name (`PackageDamage.missingFile`), once the conversion has looked for a file of that name in the book's other folders (B189).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.2" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.3" (it once shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
 A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.
 Clips are measured at import, so only a DAISY book imported again gains the times, and no text changes, so no version was raised for it.

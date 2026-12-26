@@ -14,7 +14,7 @@ A book whose own file has a password opens through the person's password, from m
   - and a Word document saved with a password (Standard or Agile encryption).
 - Refused with words that say a password is why: Word 97-2003 and OpenDocument encrypted by its own manifest; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
 - A protected ZIP, RAR, or 7z collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
-- Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
+- Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and an audiobook that stays protected: a protected collection's tracks are kept plain, and a True Audio file with a password is refused.
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
 
@@ -71,6 +71,7 @@ A book whose own file has a password opens through the person's password, from m
   On the Mac the question after an import is said only to a listener in the Library, once VoiceOver has landed (`tellQuestionOnceLanded(after:)`).
   A wrong password leaves the form open, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
+  The detector's answer about the staged file moves with it to the package (`ProtectionDetector.didMoveFile(from:to:)`), so the book's first row says "Locked".
 
 ## Protected and large collections
 <!-- id: protected-large-collections; keys: FR65, FR66, CollectionArchive, CollectionQuestions, LargeCollectionHandling, ArchiveOutput, large RAR, Large Archive; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift, TextMouth/Models/CollectionWording.swift, TextMouth/Archives/ArchiveOutput.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Protection/CredentialStore.swift -->

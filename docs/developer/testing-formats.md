@@ -168,9 +168,9 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
     It deletes nothing.
 
 ## Text without a byte-order mark
-<!-- id: text-without-byte-order-mark; keys: BOM, UTF-16, UTF-32, unmarkedUnicode, NUL, encoding guess, ISO-2022-JP, text encoding; src: TextMouthProductionTests/TextFileDecoderTests.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
+<!-- id: text-without-byte-order-mark; keys: BOM, UTF-16, UTF-32, unmarkedUnicode, NUL, encoding guess, ISO-2022-JP, text encoding; src: TextMouthProductionTests/TextFileDecoderTests.swift, TextMouthProductionTests/UnmarkedUnicodeTests.swift, TextMouth/Parsers/UnmarkedUnicode.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
 
-`TextFileDecoderTests` pin how text without a byte-order mark is read (0.4.3; see `unmarkedUnicode(in:)` under Imports in [Architecture](../../ARCHITECTURE.md)).
+`TextFileDecoderTests` pin how text without a byte-order mark is read (0.4.3; see [its six rules](../architecture/state/imports-text-encodings.md#utf-16-and-utf-32-without-a-mark)).
 
 - `testUnmarkedUnicodeInEveryScriptIsRecognizedByItsBytes` and `testTheShortestUnmarkedTextsThatAreRecognized` pin what is found and how short it may be.
 - Four tests pin what must not be taken for UTF-16 or UTF-32:
@@ -183,7 +183,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
 - `testARecordedEncodingAndTheLegacyEvidenceAskOnlyTheOldRule` pins that a book's recorded encoding, and the web archive and web-page .doc readers, ask for Latin UTF-16 alone.
   `testAUTF16ColumnOfSingleCharactersIsNotTakenForUTF32` pins a column of one character to a line.
 - The ISO-2022-JP tests pin the declaration of an HTML file.
-- Left unfound on purpose, and so untested as found: UTF-16 in the scripts of India, and Chinese, Japanese, or Korean UTF-16 with fewer than 8 spaces, digits, or line ends.
+- `UnmarkedUnicodeTests` pin UTF-16 in the scripts of India and in short Chinese, Japanese, and Korean texts (DR18, DR19), and what must not be taken for it, columns of single characters among them.
 
 ## MOBI tests on real books
 <!-- id: mobi-tests-real-books; keys: libmobi, HUFF/CDIC, Mobipocket, PalmDOC, mobi.js, SHA-256, Gutenberg, Afrikaans; src: TextMouthModuleTests/MOBIRealBookTests.swift, TestData/format-samples/mobi/, TestData/format-samples/samples.tsv -->

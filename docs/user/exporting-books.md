@@ -23,6 +23,7 @@ The kinds are
   - one file named after the book, as in "Moby-Dick - Original Audio.mp3", or, for a book of tracks, the edited tracks' originals in a folder of that name;
 - and Transcript, with a Convert transcript to pop-up of its own (see [Exporting captions](exporting-captions.md)):
   - JSON and Markdown, the first choice, copies its transcript.json as it is and, for an audiobook, its text as Markdown, written as Text as Markdown is (below);
+  - Markdown with times and Plain text with times write the transcript's text with the time each paragraph starts at, and Plain Text its words alone;
   - a text writer writes the transcript's text;
   - WebVTT and SubRip write captions.
 
@@ -42,6 +43,9 @@ VoiceOver starts on the first checkbox, and the first kind that can be exported 
 - A CUE sheet names the book's audio as Audio exports it, a FILE line for each file, and a track for each heading, with the book's title and author.
   It is UTF-8 with a byte-order mark and CRLF line ends, and a quotation mark in a title becomes an apostrophe, since the format can't hold one.
   TextMouth reads such a sheet back as the same headings.
+- Exported together with Audio, the sheet names the files under the names they were saved with, any added number included.
+  In those names a double quotation mark becomes an apostrophe, and a backslash a hyphen.
+  If one of them wasn't exported, or changed before the sheet was written, there is no sheet, and the end says why: "An audio file this CUE sheet needs wasn't exported."
 - Audacity labels mark one audio file, so they are written only for a book whose audio is one file.
   For a book of several files the export of them fails with "Audacity labels mark one audio file, and this book's audio is in N files."
 - A bookmark with no name is called "Bookmark" and its number.
@@ -68,6 +72,7 @@ Choose Folder… chooses another, and its New Folder button makes one; TextMouth
 One book's items go straight into the folder, except its tracks, or a DAISY book's loose files, which go into a folder named after the book: tracks are numbered in the order the book plays them and named for their chapters, as in "01 - The Harbour.mp3".
 Several books get a folder each.
 A name already in use gets a number, as in "Moby-Dick - Text 2.md", so nothing is ever replaced.
+A very long name is shortened to make room for the number.
 A long title is cut at a whole letter, and a letter keeps at most 31 accents, so that any disk takes the name.
 Each file, whether copied, plain text, or converted, is made first in a scratch folder, on the same disk as the folder you chose when the Mac provides one there, and moved into that folder only once it is whole, never over a file that is already there.
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
@@ -83,6 +88,7 @@ With several books it counts the items, and the bar still moves inside a long on
 Nothing is announced as it goes; VoiceOver and a braille display read the progress when you move to it.
 After the last chapter it says "Writing the file…", and the bar stands still meanwhile, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
+Something you checked that has gone since the dialog opened is counted among what couldn't be exported, with the reason "This item is no longer available to export.", and the rest is exported.
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
 ## Books in the cloud

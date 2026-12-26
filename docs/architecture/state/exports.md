@@ -20,8 +20,8 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   BookExportService.plan(_:kinds:conversions:in:fileExists:) names every file.
   One book's items go in the destination, its tracks and a loose DAISY book's files in a folder named after it.
   Several books get a folder each.
-  A name already taken is followed by a number (UniqueNames, compared without case), so nothing is replaced.
-  When Export is pressed, the model lists the books again as the library holds them, and runs export(_:kinds:conversions:to:access:cancellation:progress:) off the main thread.
+  A name already taken is followed by a number (UniqueNames, compared without case), for which a long name is shortened, so nothing is replaced.
+  When Export is pressed, the model lists the books again as the library holds them, and runs `BookExportService.export` off the main thread with that list and the one the dialog showed (`asOffered`): `noteMissingItems` counts what has gone since as failures.
   With sync on, a file that Download Now would bring back counts as in the cloud (`SyncPlaceholder.missingContent(at:contentFile:)`), and so does an audiobook with any of its files away, and its lists of headings and bookmarks (B187).
   A text book whose file is away offers its saved text still (FR115), and `BookExportModel.cloudNotice` says why something can't be exported.
   The export leaves out books and items only in the cloud, copies each file with dataless files left in the cloud, and writes the plain text (plainText(fromMarkdown:at:title:tables:): the chapters as the reader parses them).
@@ -34,10 +34,10 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   When the file is whole and Stop has not been pressed, moveExclusively moves it to its target, and the target's folder is made only then.
   The move is an exclusive rename (renamex_np with RENAME_EXCL, which the file system makes atomic).
   FileManager.moveItem is not used, since it checks and then renames, so a file made between the two would be replaced.
-  Where the volume cannot do that (EXDEV, ENOTSUP, or EINVAL), the move is an exclusive copy (copyfile with COPYFILE_EXCL) and then the removal of the source.
-  A target that exists, even one made an instant ago, fails that file with fileWriteFileExists and is left as it was, and the scratch folder is removed in every case.
+  Where the volume cannot do that (EXDEV, ENOTSUP, or EINVAL), the move is an exclusive copy, which makes the target itself with O_EXCL or mkdir before it fills it (`copyExclusively`), and then the removal of the source.
+  A target that exists, even one made an instant ago, fails that file with fileWriteFileExists and is left as it was; the scratch folder is removed in every case, and one that took its name meanwhile is neither delivered from nor removed.
   So an export never replaces a file in the chosen folder, removes none that was there before it began, and leaves no half-written file after a Stop or a failure.
-  The one thing it removes in the folder is the partial file that copyExclusively created itself, when an exclusive copy fails for a reason other than an existing target (an open follow-up in the TODO, from team export).
+  All it removes in the folder is what a failed `copyExclusively` created there itself: its partial file, or a package's files and empty folders while they are still as it made them (`ItemIdentity`).
   Stop (BookExportCancellation) is read before each file and, through checkCancelled(), between a conversion's steps and a writer's blocks, so a conversion ends partway.
   A copy already begun finishes in the scratch folder, and writeThroughScratchFile, checking once more before the move, does not move it.
   Either way the file is neither exported nor a failure, and the files after it are not started.
@@ -75,7 +75,7 @@ Transcripts as captions (FMT23; 0.4.2).
   SubRipWriter ends lines with CR LF, starts the file with the UTF-8 byte-order mark (TranscriptExportFormat.fileBytes).
   It writes as character references what a reader would take for structure: the ">" of "-->", a "<" with a ">" after it, "{" before a backslash, and an "&" that begins a reference TimedTextMarkup decodes.
   A cue left with no text is passed over, and SubRip numbers count only the cues written.
-- A Transcript item that holds Markdown and no transcript.json is a failure the export reads out: BookExportWording.noTimedTranscriptReason.
+- `missingTranscriptSources` names a transcript that lacks the file the choice is made from: captions of one with no transcript.json fail with `BookExportWording.noTimedTranscriptReason`, and a text of one with no Markdown with `noTranscriptTextReason`.
   A transcript only in the cloud is noted, with the book named, as any cloud kind is.
 
 ## Headings and bookmarks as chapter lists
@@ -92,7 +92,10 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   - Bookmarks sit where the reader plays them (bookmarkPlace), named by their name or "Bookmark N".
   - CueSheetWriter writes the book's TITLE and PERFORMER, a FILE line for each exported audio file (typed MP3, AIFF, or WAVE by extension), and a track for each chapter with INDEX 01 at its start to the nearest 1/75 s.
     The file is UTF-8 with a byte-order mark and CRLF line ends, and a quotation mark in a value becomes an apostrophe.
-  - Audacity labels are points, one for each entry; entries in more than one file throw ChapterListExportError.severalFiles, and a book with no saved index throws noHeadings.
+  - Exported together with the audio, the sheet's FILE lines are the paths the recordings were delivered to, relative to the sheet (`ChapterListAudio`).
+    A recording that wasn't delivered, or isn't the item delivered any more, fails the sheet (`missingCueAudio`), and `CueSheetWriter.fileName(_:)` keeps out of the recordings' names what a FILE line can't hold.
+  - Audacity labels are points, one for each entry; entries in more than one file throw ChapterListExportError.severalFiles.
+  - A book with no saved index throws `noHeadings`, and a list with no entry at a place in the audio `noEntries`.
 - How others observe it: CueSheet and CueSheetArrangement read a written sheet back as the same headings.
 
 ## Audio in another format
@@ -151,15 +154,16 @@ Spoken audio (FMT43; 0.4.2): a text book, or a range of its headings, spoken by 
   Waits are bounded by StallLimits: the first buffer gets 2 ms for each UTF-16 unit of the utterance and never less than 3 minutes, and the gap between buffers is 60 seconds.
   SpeechExportEncoder writes M4B, M4A, and MP3 (MP3Tag.maximumChapters is 255; the range's headings beyond it have no chapter).
   The file is moved into the chosen folder as the job's last step, so the chapters stay until it is in place. copyExclusively fails, removing what it made, when close() fails.
-- The kept chapters: one file for each chapter in this Mac's Caches folder, in Speech Export, matched by the book's text, voice, rate, and pitch, so a stale chapter is never used.
-  They end when TextMouth quits, a different export starts, or the book's voice, text, substitution rules, or pauses change, and SpeechExportStore.sweep empties the folder at the Mac's launch. iOS does not sweep yet.
+- The kept chapters: one file for each chapter in the device's Caches folder, in Speech Export, matched by the book's text, voice, rate, and pitch, so a stale chapter is never used.
+  On the Mac they end when TextMouth quits, a different export starts, or the book's voice, text, substitution rules, or pauses change, and SpeechExportStore.sweep empties the folder at the Mac's launch.
+  The iPhone keeps them through a quit, for a week (see [Spoken audio and the session](exports-iphone.md#spoken-audio-and-the-session)).
   Export refuses a destination in this folder, for any kind of export.
 - A quit: SpeechExportsUnderWay is a QuitHold.Work (kind "speech exports") in AppDelegate's held work, beside feed downloads and re-reads.
   The whole quit is in [Launch](../launch.md).
   - It stops every export as Stop does, with the chapters it finished kept, and waits at most 5 seconds (SpeechExportsUnderWay.longestQuitWait).
   - A quit the person asks for is cancelled while it does, and TextMouth asks to quit again afterwards (0.4.4).
     It says "TextMouth is finishing up before it quits: stopping a speech export with the chapters it finished kept.
-    It will quit as soon as that is done." in a panel and through VoiceOver.
+    It quits when that is done." in a panel and through VoiceOver.
     With several exports under way it says "stopping 2 speech exports with the chapters they finished kept", counting them.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the export off.
   - The system ending the session is answered later with the same words, and replied to when the exports have stopped or after 5 seconds.

@@ -91,16 +91,17 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 
 Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
 After writing it moves the places with PlaceSnapshot.movePlaces(to:), through PlaceRelocator.relocate(_:from:to:), which builds a relocator only when some place does not stand.
+A pass that [follows a switch](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments) moves them before it writes, while both texts are there, and writes nothing when they can't be moved (`BatchWrite.movePlaces`).
 The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
 Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
 Such a spreadsheet's places are found in their cells when it is opened.
 The moved places travel in GeneratedCache.movedPlaces and BookContentAnalysisService.Result.movedPlaces.
-The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
+The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts and re-reads](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
 Book.takeMovedPlaces(original:moved:) guards them: it compares each place as stored (the record and the row keep dates to the second, so a place saved during the session would otherwise never equal its stored copy and silently not move).
 It guards each place on its own, except the skip lists, which move as one because the relocator merges skips.
 That save deletes the copy.
 Library rows take them through ContentAnalysisSummary, which narrows them with MovedPlaces.taken(by:), and the reader in showLoadedContent by takeMovedPlaces(_:), in order with the moves of the next bullet.
-The launch's recovery, finishLeftoverPlaceMoves, runs in updateContentCachesAndStatistics right after settleStoppedRereads, which puts back the book of a re-read a stop left half-way (see [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md)), and commits through saveMovedPlaces.
+The launch's recovery, finishLeftoverPlaceMoves, runs in updateContentCachesAndStatistics right after settleStoppedRereads, which puts back the book of a re-read a stop left half-way (see [Kept texts and re-reads](text-caches-rereads-edits.md)), and commits through saveMovedPlaces.
 PlaceSnapshot lists the copies this run is still using, and the recovery skips them, so it never sweeps or takes one a reader's rebuild is still using (the test seam forgetCopiesInUse() empties the list, as a quit does).
 A skipped heading the new text no longer has waits: Book.waitingSkippedHeadings and BookState.waitingSkippedHeadings hold it, a list of its own that no reader of skippedHeadingIDs sees, so it skips nothing (older builds drop the list, so for them the section plays).
 It names a heading again only where that heading stands exactly as it was skipped, with saved words.
@@ -166,14 +167,14 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
 <!-- id: transcript-writers; keys: install transcript, cleanup, undo cleanup, delete transcript, TRANSCRIPT_TEXT_REBUILT; src: TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptCleanupStore.swift, TextMouth/Services/TranscriptDeletion.swift -->
 
 - Who may write it: TranscriptStore.install, which TranscriptionJobCenter runs off the main thread once the audio is transcribed (TranscriptionService.transcribeAndSave does both for the fixture tests), as storage work (StorageBoundary.perform(.textExtraction)).
-  It checks that the book's audio is still the audio transcribed and that content.md is on this Mac (TranscriptTextLoader.requireTextOnThisMac).
-  When content.md is only in the cloud, nothing is read, downloaded, or written, and TranscriptTextError.textOnlyInCloud is thrown, before transcript.json changes.
+  It checks that the book's audio is still the audio transcribed and that neither file is only in the cloud; else `TranscriptTextError.transcriptOnlyInCloud` or `.textOnlyInCloud` is thrown, with nothing downloaded or written.
   It then reads the transcript the package holds (previous), writes transcript.json, writes content.md from it (TranscriptTextLoader.writeText), saves the index through LibraryPersistenceService.saveContentAnalysis, and drops the book's kept reading text.
+  Each file is exchanged only while it holds the bytes just read (`installText`), and a step that fails puts back only what the install itself wrote, known by its digest (`putBack(overDigest:of:logTag:hasher:)`).
   TranscriptTextLoader writes content.md and the layer again from transcript.json, as storage work, when either is missing, was changed, or was made by another version (TRANSCRIPT_TEXT_REBUILT), and tells the sessions of the text it wrote (BookTextEditSessions.textRebuilt).
-  Before it replaces content.md, writeText(of:for:over:replacing:previous:hasher:isDataless:keepCopy:sessions:) keeps a content.md holding text TextMouth didn't write or take beside itself (BookTextEditSessions.keepCopy(of:bytes:), TEXT_EDIT_KEPT).
+  Before it replaces content.md, `writeText` keeps a content.md holding text TextMouth didn't write or take beside itself (BookTextEditSessions.keepCopy(of:bytes:), TEXT_EDIT_KEPT), and checks that transcript.json is still the one it decoded (`sourceDigest`, `.sourceChanged`).
   It also keeps one that TextMouth wrote from an edited transcript but that reads differently from the text written from that transcript (unwrittenTextNeedsKeeping, which compares reading text, so escapes and paragraph breaks alone keep nothing).
   When that copy cannot be made it throws TranscriptTextError.textNotKept and leaves content.md as it is, as it leaves one only in the cloud (a rewrite so left is logged and tried again at the book's next open).
-  TranscriptStore.takeEdit writes an edit of the text into transcript.json (see [Edited text](text-caches-rereads-edits.md)).
+  TranscriptStore.takeEdit writes an edit of the text into transcript.json (see [Edited text](edited-text.md)).
   TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:expecting:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
   A cleanup reads transcript.json with dataless files left in the cloud, and goes on only while it still holds the transcript the sheet previewed (TranscriptCleanupError.transcriptChanged) and the rules change something.
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
@@ -223,28 +224,32 @@ After Cancel or Save closes the editor, the next sync can try again.
 If both devices changed the file, sync keeps the two versions separately.
 On the Mac, an external editor writes the file and TextMouth watches for changes.
 The watch can outlive the editor, so it does not hold up sync.
-LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:) is the one write of a book of tracks' title and author into the row and the manifest together, for a metadata editor's save.
-A taken edit (commitManifestEdit) gives only the row the manifest's title and author (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
+LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:) is the one write of a book of tracks' title, author, series, number, and narrator into the row and the manifest together, for a metadata editor's save.
+A taken edit (commitManifestEdit) gives only the row the manifest's values (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
 
-## Title or author a manifest is owed
-<!-- id: title-author-manifest-owed; keys: manifest cloud, deferred write, manifest.json, title author sync; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift -->
+## Fields a manifest is owed
+<!-- id: title-author-manifest-owed; keys: ManifestOwedFields, manifest cloud, deferred write, title, author, series, narrator, B280; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift -->
 
-A title or author a manifest is owed (FR17): when the manifest cannot take one now, because it is only in the cloud or is not one JSON object (the user is midway through an edit of it), the field is owed to it.
+A manifest can be owed a title, an author, a series, its number, and a narrator (FR17, FU100; `ManifestOwedFields.owable`): when it cannot take one now, because it is only in the cloud or is not one JSON object (the user is midway through an edit of it), the field is owed to it.
 LibraryViewModel.setTitleAndAuthor gives the fields it changes to BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), on the sessions' queue, the one place the record changes.
-That writes the row's current title and author for each field owed (BookManifestFile.keepTitleAndAuthor), logging a failure as MANIFEST_NOT_WRITTEN unless it was a refusal to download.
+That writes the row's current value of each field owed (BookManifestFile.keepTitleAndAuthor), logging a failure as MANIFEST_NOT_WRITTEN unless it was a refusal to download.
 It records what is still owed in ManifestOwedFields: nothing once BookManifestFile.holds(_:of:isDataless:) finds the manifest holding the row's values, which is also so for a book whose audio is no folder of tracks.
 The fields are still owed while the folder or the manifest is only in the cloud, the folder is not there at all, there is no manifest, or it cannot be read.
 A take adds nothing owed; a field already owed stays owed until a look or a retitle writes it.
-ManifestOwedFields is an @unchecked Sendable struct over the preferences (the manifestOwedFields key: each book ID to the names of its owed fields, only title and author, never a title), one record for every library, so it is this Mac's alone and another Mac opening the library does not know it.
-While a field is owed, the manifest's value for it is neither compared nor adopted: check passes owed to take, and look to manifest(_:at:arranges:as:tracks:showingPauses:owed:) and take, whose BookManifestEdit then carries no title or author for an owed field, so the row's value stands.
+ManifestOwedFields is an @unchecked Sendable struct over the preferences (the manifestOwedFields key: each book ID to the names of its owed fields, never a value), one record for every library, so it is this Mac's alone and another Mac opening the library does not know it.
+While a field is owed, the manifest's value for it is neither compared nor adopted: check passes owed to take, and look to manifest(_:at:arranges:as:tracks:showingPauses:owed:) and take, whose BookManifestEdit then carries no value for an owed field, so the row's value stands.
+
+After a sync the row can be newer than the manifest beside it, whose old value is no edit (B280).
+- `noteSynced` keeps a digest of each value that another device replaced in the row (`manifestPassedValues`), and a look passes over it until the manifest holds another.
+- `noteArrived` does the same for a manifest that came from another device, and writes again what TextMouth wrote over it here (`manifestReplacedValues`), so that every device gets it.
 
 ## Manifest edited outside a session
 <!-- id: manifest-edited-outside-session; keys: manifest change detection, external edit, manifest.json; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift -->
 
 A manifest edited outside a session (FR18) is found by comparing it with the book, never by date: BookManifestEditSessions.look(at:showingPauses:owed:hasher:isDataless:) reads the record's index, the manifest, and the audio folder's listing.
-It compares the manifest's AudioTrackPlan (track paths, and the headings' text, level, and chapter), title, author (each left out that is owed), and, for an open reader, pauses.
+It compares the manifest's AudioTrackPlan (track paths, and the headings' text, level, and chapter), the title, author, series, number, and narrator it gives (each left out that is owed), and, for an open reader, pauses.
 Each look begins with settleOwedFields(of:isDataless:), so the manifest holds what it is owed before it is compared.
 A difference goes to the take FR17's check uses (take(_:manifestAt:digest:owed:)), on the same serial queue, as storage work.
-A take reads every track, so look and check both wait while any track is only in the cloud (hasTrackOnlyInCloud(_:in:isDataless:), the tracks listed with downloading off).
+A take reads every track, so look and check both wait while any track is only in the cloud (hasTrackOnlyInCloud(_:of:isDataless:), the tracks listed with downloading off).
 The answer is .inCloud, nothing is taken or downloaded, check keeps its baseline so the next check tries again once the tracks are back, and BookManifestEditor.handle(_:for:) says nothing.
 A book in a session is left to its session.

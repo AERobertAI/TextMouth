@@ -37,7 +37,7 @@ Nothing is created or loaded until the check finds the library: then startLibrar
 - records the library's identity;
 - removes leftover extraction folders and temporary archive ZIPs a quit left behind;
 - loads the library index (loadLibraryIndex);
-- sweeps away the originals of recordings and edited audiobooks whose time is up (sweepAudioOriginalsInBackground);
+- sweeps away the originals of recordings and edited audiobooks whose time is up, and then finishes [saves of edited audio](state/audio-edits.md#the-originals-and-the-original-policy) that were stopped with their audio in place (sweepAudioOriginalsAtLaunch);
 - clears what the audio editor left in this Mac's caches when TextMouth last ended with editors open (removeStaleAudioEditCachesInBackground);
 - starts the background work below;
 - and begins the session lease.
@@ -55,7 +55,7 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - equivalent folder rows merge;
 - stale file paths are fixed;
 - a book's own file (`unlockFile(of:)`), and in the background every file in the packages of audiobooks, braille, DAISY, Kindle, and RTFD books (`unlockPackages(of:)`, FU97), that is locked in Finder is unlocked: only inside the library's own packages, never behind a symbolic link;
-- legacy books move into packages, and packages that two books shared are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
+- legacy books move into packages, and [packages that two books shared](state/shared-packages.md) are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
 - a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
@@ -76,12 +76,14 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 Only the phone installs `RecentlyDeletedBooks`.
 On the phone every question before a deletion ends with `RemovalText.playbackStops(title:)` while the playing book is among its books, since its reader closes first (`LibraryViewModel.deletionMessage(_:deleting:)`).
 So do the hints of Replace Existing and Remove Download (B192).
-Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+Each removal that takes a book's files owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+A book whose package another one still uses leaves none (see [Books that share a package](state/shared-packages.md#what-a-removal-takes)).
 `removing.json` records the book, folder ID, path within the package and deadline before the rename.
 A successful index save for the batch lets the store commit the receipt as `entry.json`.
 A failed save leaves a pending receipt for retry before recovery or erasure.
 Recovery records the return path before moving the package and publishes the same book ID.
-A listed ID blocks recovery even for a shelved feed item, but a matching file hash alone does not.
+A listed ID blocks recovery, even a shelved feed item's or an unreadable row's, and so does a row that owns the package's old place; a matching file hash alone does not.
+Recovery answers a duplicate's open question, and takes its mark off just before the move (`DuplicateQuestionMarker`, B309).
 The original folder follows its ID through renames, falling back to the root.
 A receipt is rewritten by a draft beside the copies and a rename, so a stop halfway never leaves a copy that can only be erased.
 Permanent deletion uses `deleting.json`.
@@ -114,7 +116,7 @@ One FINISHED_BOOKS_AT_END line counts what it did.
 First, once for each library on this Mac, keepHandEditedTitlesInManifestsOnce writes each book of tracks' hand-edited title, author, series, number, and narrator into its manifest where the manifest gives another, on the manifest sessions' queue, before any look.
 Until it is recorded (library.manifestHandEditsKeptVersion, keyed by the library's identity), each look keeps its book's hand edits first.
 A manifest that can't take them now leaves only its own book waiting (the same key with .waiting), so a later edit of any other manifest stands (FU100).
-Each look then writes what its manifest is owed (BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), ManifestOwedFields; package records) before it compares, so a title or author the manifest could not take stands over its stale value.
+Each look then writes what its manifest is owed (BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), ManifestOwedFields; package records) before it compares, so a title, an author, or a detail that the manifest could not take stands over its stale value.
 A protected book (see [Password-protected books](state/protected-books.md)) is skipped by every pass here, silently; each check of one is asked last, and a background look at every file (lookForProtectedBooks) keeps its answers in this Mac's caches.
 Before the metadata refresh, it takes the edits of audiobooks' manifests made while TextMouth was closed or on another Mac (takeOutsideManifestEdits, FR18), one book at a time on a utility queue, leaving books whose files are in the cloud as they are.
 
@@ -218,6 +220,7 @@ Then the unsaved-changes guard flushes what is pending and, with nothing unsaved
 Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (AppDelegate.heldWork), each with a kind, a longest wait, and a phrase for what it is doing:
 - "feed downloads" keep their place, for 3 seconds at most (FeedQuitHold.longestWait), saying "keeping the place of your feed downloads for next time".
 - "text re-reads" finish a book's text that is being read again, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again", or "reading the text of 3 books again" when several run.
+  A password being taken off a book counts as one, and is said as "removing a book's password".
 - "speech exports" stop with their finished chapters kept, for 5 seconds at most (SpeechExportsUnderWay.longestQuitWait), saying "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
 - "feed records" finish the feed changes still queued to write, for 10 seconds at most (FeedStore.longestQuitWait, FeedStore.quitWork(longestWait:)), saying "saving the changes to your feed subscriptions"; one it gives up on is reported as unsaved first (QuitHold.Work.gaveUp), with no Retry.
 - "sync" records the last changes, such as the place just left, and copies them into the sync folder, for 2 seconds at most (SyncCenter.quitWork(), B299).
@@ -235,7 +238,7 @@ The request that follows the work is told which kinds of work were waited for (Q
 A kind that began while TextMouth was waiting is waited for, once.
 
 The words are one sentence in two places, QuitHoldWording: the panel titled "Quitting TextMouth" (QuitNotice, ordered to the front without taking the keyboard from the window the person is in) and a VoiceOver announcement from that panel.
-They are "TextMouth is finishing up before it quits: " followed by the phrases, joined as "a", "a and b", or "a, b, and c", and then " It will quit as soon as that is done."
+They are "TextMouth is finishing up before it quits: " followed by the phrases, joined as "a", "a and b", or "a, b, and c", and then " It quits when that is done."
 The panel comes down before the quit is asked again.
 
 With no such work running, step 4 answers .terminateNow and the quit goes ahead.

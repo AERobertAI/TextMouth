@@ -136,22 +136,26 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouth/Platform/iOS/Views/PhoneSheetButton.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
 While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the hints of buttons name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
+A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
 `PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
 The app replaces UIKit's Preferences menu so Command-Comma reaches the Library's `PhoneShortcuts.openSettings` without opening Apple's Settings.
-With each screen in front, `MagicTapWindow` takes Command-Period in Search Library even with Stop scrolled away, and the visible Save button takes Command-Return in Book Information.
+In Book Information the visible Save button takes Command-Return.
 While only sheets cover the reader or the Library, the front sheet takes the keys a Mac sheet takes (`PhoneShortcuts.inSheet`, FU89), except while a text field has the keyboard; another sheet's key replaces the open sheet unless Book Info or Export is open.
-A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
+With VoiceOver, Space in a sheet presses the element VoiceOver is on, as in the Mac's sheets, and does nothing on one that can't be pressed (`MagicTapWindow.pressVoiceOversElement(_:)`).
+For that it needs only a screen in front that `phoneSheetKeys(escape:)` marks, as `phoneSheetEscape(perform:)` does too.
+So Space also works in a sheet over an editor, where the other keys of a Mac sheet don't (`sheetInFront`).
+A key of the screen itself comes first, and in a menu, an alert, or a field being typed in Space stays UIKit's.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
 Its `row(focus:voiceOverOn:)` gives a row's key no row while VoiceOver is in the navigation bar or on a heading, though the focus state can still name the row left last.
-Command-Slash ends title typing before showing help, which lists all three fixed keys (`fixedKeys`, FR123).
+Command-Slash ends title typing before showing help, which also lists the keys that can't be changed (`fixedKeys`, FR123).
 
 `PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
 For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#phoneescapepolicy), then passes the event to UIKit.
@@ -160,6 +164,21 @@ Otherwise the window can still give Escape to the same sheet if it is still in f
 `PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
 The keys held are forgotten when the last keyboard goes (`forgetKeysWithTheKeyboard(center:)`), since it may never send their release.
 The scrub goes straight to the sheet's action.
+
+### Command-Period on the iPhone
+<!-- id: phone-command-period; keys: B332, keyCommands, stopTitle, Stop, Cancel, held key, wantsPriorityOverSystemBehavior; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift -->
+
+iOS never gives the app a plain press of Command-Period (10 of 10 tries on iOS 27.2), only a command that the app has for the key (B332).
+So `MagicTapWindow.keyCommands` has one while the screen in front does something at it:
+- Stop in Search Library, even scrolled away or while the field has the keyboard;
+- an action with that key, such as Stop in New Recording; or
+- Cancel on the Library's import or conversion card.
+
+`PhoneShortcutHost.stopTitle` names what the last two do, and a sheet in front keeps the key.
+The host decides again at the press, and ignores another Cancel within a second, since a held key comes again and the next book in line may have begun.
+
+### Escape right after a shortcut
+<!-- id: phone-escape-after-shortcut; keys: stale modifier flags, PhoneKeyPresses, GCKeyboard, typeKey, usage code 41, three sheets; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift -->
 
 In run 50818926545 iOS recorded both modifier releases after Command-Shift-T, yet UIKit still reported Command and Shift on Escape.
 The window remembers a Command or Command-Shift shortcut it handled and the controller that was in front.
@@ -174,4 +193,4 @@ On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219
 `ScreenOpeningUITests` sends the keyboard's usage code 41 through XCTest's device event instead.
 The test checks the two selectors and their signatures first.
 Only the interface test bundle uses this undocumented part of XCTest.
-In the simulator the three-sheet test also [counts the actions](../../developer/building-ios.md#installing-launching-and-the-launch-variables) to catch two answers to one press.
+In the simulator the three-sheet test also [counts the actions](../../developer/launching-in-simulator.md#installing-launching-and-the-launch-variables) to catch two answers to one press.

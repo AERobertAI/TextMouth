@@ -11,7 +11,7 @@ A transcribed audiobook's content.md is its transcript's text instead (see [Tran
 An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache and its direct parse, through `BrailleBookReader.markdown` (see [eBraille books](imports-ebraille.md)).
 - Owner: MarkdownCacheService.
   The format's version is MarkdownCacheService.currentCacheVersion ("3.0.7"), and a book whose recorded cacheFormatVersion is older (SemanticVersion.isOutdated, which judges the metadata reader's version the same way; see [Metadata reader version](package-records.md)) is extracted again.
-- Who may write it: MarkdownCacheService, which writes a new cache only after extraction succeeds and replaces the old one atomically (writeCache), and, through Edit Text, the user's own editor (see [Edited text](text-caches-rereads-edits.md)).
+- Who may write it: MarkdownCacheService, which writes a new cache only after extraction succeeds and replaces the old one atomically (writeCache), and, through Edit Text, the user's own editor (see [Edited text](edited-text.md)).
   Before it replaces the content.md of a book being edited, writeCache asks BookTextEditSessions (permitTextRebuild(of:writing:)), and afterwards tells it what it wrote (textRebuilt(_:writing:fingerprint:)).
   MarkdownCacheService.generateCacheContent runs inside BookContentAnalysisService.load: when an import reads its new book, when a reader opens a book whose cache is missing or outdated, and when a stale cache is rebuilt.
   MarkdownCacheService.generateCacheAnalyzeAndStamp runs for startup maintenance (extractMissingContentCaches, through TextCacheUpdateQueue), for Redo Text Extraction in Storage settings, and for the legacy migration.
@@ -25,7 +25,7 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
 ## Encoding a text file is read in
 <!-- id: encoding-text-file-read; keys: character set, charset, mojibake, wrong characters, decoding failure, code page, UTF-8; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-The encoding a text file is read in (FMT16): a plain text, Markdown, or HTML book's content.md is built from its file, whose bytes may name no encoding.
+The encoding a text file is read in (FMT16): the content.md of a book that reads its file's text (`BookFormat.usesTextFileDecoder`: plain text, Markdown, HTML, CSV, and captions) is built from that file, whose bytes may name no encoding.
 Every build of it reads the file in the encoding the book recorded when it was imported, or that the listener chose (encodingchoice), so a rebuild never moves the text under the book's saved places (the guess and the choice, in [Imports](imports-text-encodings.md)).
 - Owner: the book, as Book.textEncodingRecord on its row (Book.textEncoding and textEncodingSource: the encoding, and who decided it) and BookMetadata.textEncodingRecord in its package record (Book.recordedTextEncodingRecord() gives the row's, else the record's).
   It is set by the import that guessed it, and again by the listener's re-read in another encoding.
@@ -52,7 +52,7 @@ MarkdownCacheService.parseMultiChapterMarkdown, which Edit Text, rebuilds, the p
 The chapter keeps its words as written as its text (`RawChapterLines.readingText`, B16: content.md's marker comments and backslash escapes left out).
 One line is logged for the whole parse, MARKDOWN_NESTING_KEPT_RAW, counting the chapters kept raw of all the chapters and naming no title or word (see [Logs](logs.md)).
 MarkdownCacheService.parseMultiChapterMarkdownRefusing, which writeCache calls for a text about to be written to content.md, throws the first refusal instead.
-MarkdownCacheService.parseMultiChapterMarkdownNamingRefusal does the same for Edit Text and throws a RefusedChapter, which carries the refused chapter's number, so the refusal can name it ([Edited text](text-caches-rereads-edits.md)).
+MarkdownCacheService.parseMultiChapterMarkdownNamingRefusal does the same for Edit Text and throws a RefusedChapter, which carries the refused chapter's number, so the refusal can name it ([Edited text](edited-text.md)).
 So an import of a file nested too deeply is refused with the guard's sentence before anything is written, no content.md is left behind, and a refused rebuild keeps the old cache.
 A third read, ContentMarkdown.chapterWithStructure, parses one chapter of a cached file again for the formatted Book content, with the same split and the same guard, and writes nothing.
 A chapter the guard refuses throws, and the reader keeps it as written, with no structure to show (see [the page](../formatted-text.md#reading-the-structure)).
@@ -118,7 +118,7 @@ Browsing the folder changes neither, and changing, adding, or removing a file in
 - How others observe it: BookContentAnalysisService.loadExistingCache compares the files' sizes and dates with the record before it trusts the cache or its index, and reads a file for its digest only when the size is unchanged but the date is not.
   A changed file is logged as CACHE_STALE and the cache is rebuilt from the source.
   Startup maintenance compares the sizes the library row recorded with the files, two stat calls a book, to find stale caches without reading anything.
-  It reads for its digest only a content.md of the recorded size with another date (hasRedatedTextCache), which may hold an edit saved while TextMouth was closed (see [Edited text](text-caches-rereads-edits.md)).
+  It reads for its digest only a content.md of the recorded size with another date (hasRedatedTextCache), which may hold an edit saved while TextMouth was closed (see [Edited text](edited-text.md)).
   One only touched keeps its digest, and the row records its new stamps, so the next launch reads nothing.
   A package's record is checked by completedTextCacheIndex when recovering an interrupted batch.
   A dataless file, whose content is only in the cloud, is never judged by the size and date it reports, since an evicted iCloud Drive file can report 0 bytes, and never read for its digest (FileStampComparison.dataless).

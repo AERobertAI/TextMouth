@@ -80,7 +80,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
 - Word document older than Word 6 that is a compound file: read on the Mac by Apple's textutil, with headings guessed from font sizes; iPhone: no; Basic.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
-- Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, with the attachments left alone; iPhone: yes; Tested with made samples.
+- Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures, which have no description, and the names of its other attached files; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
 - OpenDocument text template (.ott): read as an .odt is; iPhone: yes; Tested with made samples.
 - Flat OpenDocument text (.fodt): read as an .odt is; iPhone: yes; Tested with made samples.

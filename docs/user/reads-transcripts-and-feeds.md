@@ -80,7 +80,8 @@ Since 0.6.14, on the Mac and the iPhone:
 - Those refreshes, and the episodes TextMouth downloads by itself, never use a network with data limits, such as Low Data Mode or a phone's hotspot.
   Such an episode waits, its row saying "Waiting to Download, it downloads once this Mac is on a network without data limits" (or "this iPhone"), and is asked for again after the next refresh TextMouth makes by itself on a network without them.
 - A finished episode or article counts among Books Finished.
-- Its download's file is deleted for good a day after it finished, or as the Feeds tab of Settings says, unless it is open in a reader, being transcribed, or being exported, when it goes at a later pass.
+- Its download's file is deleted for good a day after it finished, or as the Feeds tab of Settings says.
+  While it is [in use](feed-commands.md#an-episodes-or-articles-commands), as open in a reader, being transcribed or being converted, it stays for a later pass.
 - Its place and bookmarks are kept should you download it again (see [Delete Download keeps your place](feed-commands.md#delete-download-keeps-your-place)).
 
 ### What reaches the network

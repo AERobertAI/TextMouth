@@ -86,7 +86,7 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
 ## Portable XML differential tests
 <!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
 
-`PortableXMLDifferentialTests` (in the import and feeds areas) tests the portable XML tree that the iOS app reads EPUB, feed, and OPML files with (see [The two apps and the platform folders](../architecture/platforms.md)).
+`PortableXMLDifferentialTests` (import and feeds areas) tests the portable XML tree, which reads the iPhone's EPUBs and repairs both apps' feeds and OPML files ([The two apps](../architecture/platforms.md)).
 It compares that tree with Foundation's `XMLDocument` on 104 documents, each read strictly and tidied: the XML documents of the test EPUBs, the feed, OPML, and OPF fixtures, and 61 small documents in `PortableXMLCorpus`.
 It fails on any difference that its `knownDifferences` does not list with the reason and evidence, and on a listed difference that has gone away.
 `testEveryXPathTheReadersPassIsCompared` scans the four reader files for XPath strings and fails on one the comparison does not make; its floor on how many it finds is 4, since the EPUB reader's package, NCX, and page list moved to `XMLElementIndex`.

@@ -59,7 +59,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   A place that another device saved in the other reading is found the same way.
 
 ## The switches for headers, footers, and comments
-<!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift -->
+<!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift -->
 
 "Read headers and footers", "Read comments" and "Read slide numbers" follow the same rules as the column names switch.
 `LibraryViewModel.follow` runs one pass for the Documents switches and one for column names, in the order requested.
@@ -75,6 +75,8 @@ Both passes can reach the same workbook.
   Changing one switch preserves the other choices received by sync, and a retry leaves a newer reading alone.
 - The readers take the reading from `MarginReading.current`, a task-local that `MarkdownCacheService` binds for one file.
   `.neither` is its default and leaves a reader's text byte for byte what it was, which the golden samples (`TestData/golden`) hold.
+- In a text document the headers and footers stand before the words of the section where they first apply or change, and the comments follow the notes, each after who wrote it (`MarginWording.comment(by:)`).
+  `DOCXMarginReader`, `WordHeaders` and `WordComments`, `WordMLMarginReader`, `RTFMargins`, `ODTMasterPages`, and `IWorkMargins` find them in their formats.
 - `MarginTracker` compares the words of each `MarginText` without its page number.
   It reads a number on its own once, where it first applies, unless another line already names the page.
 - Before a switch rewrites a saved text, `MarkdownCacheService.BatchWrite` checks its bytes against the last local reading and moves places from a snapshot.

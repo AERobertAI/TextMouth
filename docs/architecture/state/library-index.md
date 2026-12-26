@@ -197,8 +197,9 @@ Rows this TextMouth cannot read: the books a later TextMouth wrote, kept as they
   Every walk of the packages asks keptRowPackages and leaves an owned package alone.
   The walks are orphan adoption and the startup repair (FileImportService, libraryFolderPath(ofPackageAt:libraryDirectory:)), Rebuild Directory, and the scan of a feed's folder (FeedIndex's rowsFromPackages(of:in:excluding:keptRows:)).
   A part of the index that is not a list of books, or whose folders are in a layout this version cannot read, still makes the whole index unreadable (index-write suspension, above).
-  The gaps, open in the TODO:
-  - Delete Folder (removeFolderAndEverything) and Delete Feed (FeedCenter+DeleteFeed) still remove a kept row's package;
+  Delete Folder leaves a kept row's package, and every folder that holds one, where they are (`FileImportService.removeLibraryFolder`).
+  The gaps:
+  - Delete Feed (FeedCenter+DeleteFeed) removes a kept row's package with the feed's own folder;
   - renaming or moving a folder leaves a kept row's folderPath and filePath stale, and a data-directory move does not rebase its filePath (StorageGeneration);
   - if library.json cannot be parsed at all, the kept rows are unknown, so orphan adoption could adopt their packages, as it could before V03.
 - How others observe it: LibraryPersistenceService logs LIBRARY_ROWS_KEPT once when library.json is read with kept rows, naming none; LibraryViewModel.booksNeedingNewerTextMouth gives Storage settings its sentence (StorageLocationWording.booksNeedingNewerTextMouth(_:)).
@@ -236,7 +237,7 @@ Retirement markers: books removed with Remove from Library Only.
 
 - Owner: the marker file in the package, removedFromLibrary.json (RemovedFromLibraryMarker), together with LibraryPersistenceService's set of retired packages on its metadata queue.
 - Who may write it: LibraryPersistenceService.retirePackage(of:) writes the marker first.
-  A package that another row names too gets no marker (`leaveSharedPackage(of:)`), and its record becomes that book's (`handOverPackage(of:)`).
+  [A package that another row names too](shared-packages.md#what-a-removal-takes) gets no marker, and its record becomes that book's.
   Only once it is on disk does it cancel the writes queued for the book, remember the package, and delete bookInfo.json, a courtesy to older versions of TextMouth. reinstatePackage(of:) deletes the marker when the package is deliberately taken back, by importing it again or adopting it.
   The marker also carries:
   - a braille book's table (RemovedFromLibraryMarker.brailleTable, nil for any other book and absent from a marker written before braille books),
@@ -247,6 +248,7 @@ Retirement markers: books removed with Remove from Library Only.
   That is because the removal deletes bookInfo.json, which holds it, and a book rebuilt from the marker (FileImportService.reconstructedBook(inPackage:marker:folderPath:dateAdded:)) would otherwise be read again with the default table.
   It also carries a text book's guessed or chosen encoding (RemovedFromLibraryMarker.textEncoding, FMT16) and who decided it (textEncodingSource, an @LenientOptional, encodingchoice), nil for a book with none and absent from a marker written before them.
   FileImportService.reconstructedBook gives them back to a book of a format that reads text files, since the book would otherwise be read by the Windows-1252 fallback and its text would change.
+  So that a book added back reads as it did, it also carries brailleFileCode, htmlReading, tableReading, marginReading, webSource, editedText, textCacheFingerprint, and details (its series, number, and narrator).
   The marker keeps no source path, so a book added back from it has the Text Encoding pop-up only when the marker recorded an encoding or a decision (Book.offersTextEncodingChoice; Text files in other encodings, in [Imports](imports-text-encodings.md)).
 - How others observe it:
   - every package record write checks the set and drops writes into a retired package;
@@ -263,7 +265,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   The Mac pages the groups, the phone uses one form.
 
   The criteria combine: DuplicateFinderEngine.findDuplicates puts a book in a group only when every checked criterion has a value for it, and books share a group only when every value matches.
-  So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
+  A book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
   The iPhone always asks and uses Recently Deleted.

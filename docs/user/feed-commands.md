@@ -94,9 +94,10 @@ For an episode or article:
 Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is being transcribed or exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
 368” is being transcribed, and deleting its download now would lose the transcript.
 Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules, and a Delete Feed… made on another device, wait for such a download instead.
-They wait too while it is open in a reader, while its text is open in an editor with Edit Text, and while its audio is being converted, which your own deletions don't wait for.
+They wait too while it is open in a reader, while its text is open in an editor with Edit Text, while its audio is being converted, and while its transcript is being attached, cleaned up or deleted.
+Your own deletions don't wait for these.
 Your deletions close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
-A question that comes first [says so](library-window.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
+A question that comes first [says so](removing-books.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).
 
@@ -159,16 +160,25 @@ It can be downloaded again."
 The rule that deletes played downloads, and the one that removes TextMouth's own downloads beyond a feed's newest (see [Listing and downloading](feed-downloads.md)), keep them the same way, though they delete the file for good.
 And they keep an article's text as well, since it may hold an edit you made before feed items lost Edit Text, while an article holding nothing of yours goes entirely, its text included.
 The item then shows as not downloaded, and leaves Recently Opened and the Reading List; after Delete Download, TextMouth never downloads it again by itself.
-Downloading it again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
+TextMouth saves the feed's list of its downloads before any file goes, and when it can't, keeps the download, saying in an alert, which VoiceOver reads; it is not announced besides, "TextMouth couldn't save its list of this feed's downloads, so the download was kept.
+Try again once the library can be saved."
+A download that hasn't yet moved into its feed's own folder (see [Downloads kept from an earlier version](feeds.md)) isn't deleted this way, and says so.
+
+#### Downloading a deleted item again
+<!-- id: feeds-download-again; keys: Download Failed, Creating its package failed, stale transcript, content.md.edited, article text, kept folder; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
+
+Downloading the item again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
 A save of the episode's text that no Edit Text session took, as one made in your editor after its download was deleted, is kept in the new download's package as content.md.edited- followed by the date and time.
 Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ; [Kept Copies](kept-copies.md) in Book Information lists it.
+The earlier text is kept that way too when the feed has since added a recording to the article, which then comes back as an episode.
 If TextMouth can't look inside the folder it kept for an episode or article, as when that folder is only in the cloud, as iCloud Drive leaves a package whose download was removed, or can't be read, downloading the item again fails.
 Downloading it again keeps failing until the folder is on this Mac, which TextMouth doesn't download first.
 Its row says Download Failed, then "Creating its package failed" and why, nothing is announced, and your place, bookmarks, and transcript stay as they were.
 An episode's file is downloaded in full before this happens, and is then discarded.
-TextMouth saves the feed's list of its downloads before any file goes, and when it can't, keeps the download, saying in an alert, which VoiceOver reads; it is not announced besides, "TextMouth couldn't save its list of this feed's downloads, so the download was kept.
-Try again once the library can be saved."
-A download that hasn't yet moved into its feed's own folder (see [Downloads kept from an earlier version](feeds.md)) isn't deleted this way, and says so.
+
+#### Where Delete Download is offered
+<!-- id: feeds-delete-download-offered; keys: Delete Downloads, Remove, Command-Delete, Confirm before removing a book, several selected, edit bar; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
+
 An episode's or article's book row offers Delete Download among its own commands, and no Remove from Library….
 For episodes and articles alone, the library's Remove is their Delete Download.
 With several selected, the context menu offers Delete 3 Downloads…, and the edit bar's button reads Delete Downloads…, or Delete Download… for one, each without its ellipsis while Confirm before removing a book is off.

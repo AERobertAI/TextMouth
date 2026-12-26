@@ -191,6 +191,7 @@ With sync active and a device identity on disk, `SyncCenter.removing` asks for a
 So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
 Each question about a removal asks `maySendRemovals(from:)`, which is true just when a receipt would be written, and not `status.isOn`, which is false until then (B314).
 A removal from sync already has a stamp and makes no new sync receipt.
+Neither does that of a book whose [package another row names](shared-packages.md#with-sync-on).
 On iPhone, Recently Deleted keeps its own separate receipts for the packages.
 On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
 
@@ -228,7 +229,9 @@ A later single removal can therefore go through.
 `SyncLaunchHold.settle` preserves their baseline entries for confirmation.
 `SyncMerge.apply` passes over those IDs when adding books, so neither a placeholder, a scheduled web book nor a return from Recently Deleted undoes the hold.
 
-Sync Now confirms only the keys held at the time, for that run alone.
+Sync Now confirms only the keys held at the press (`heldKeys`), for that run alone.
+The run reads the other devices first, then records the removals and sends them, since an older choice made on a clock days ahead could otherwise bring a book back.
+If that read had a problem (`SyncCenter.problem(of:)`), they stay held and Sync Now says why (`outcomeLine`).
 Confirmed book removals take fresh stamps when recorded so reading on another device during the wait does not undo them.
 They, and the removals of folders and feeds, follow every entry the registers hold for the row (`followingItsRow`).
 Stop Syncing discards the held book receipts.

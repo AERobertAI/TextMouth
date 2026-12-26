@@ -50,7 +50,7 @@ A document with 100,000 breaks or more (TextutilPageBreaks.maximumPages, which i
 ### The page reader
 <!-- id: page-reader; keys: reader version, version stamp, re-read, outdated book, upgrade, semantic version, launch re-read, stale pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/SemanticVersion.swift -->
 
-The page reader: PageReaderVersions.current(for:) is "1.3.0" for rtf and rtfd, "1.4.0" for doc and wordml, "1.5.0" for docx, "1.2.0" for odt, and "1.0.0" for kfx.
+The page reader: PageReaderVersions.current(for:) is "1.3.0" for rtf, "1.4.0" for rtfd, doc, and wordml, "1.5.0" for docx, "1.2.0" for odt, and "1.0.0" for kfx.
 The launch re-read (launchRereadIsOn) reads again once each such book whose stamp is behind its format's line or missing; a book stamped without a failure note skips PG16's compare of its text (V05), and one with no stamp goes through it.
 A book stamped "1.2.0" by a newer TextMouth is not outdated for an older one (SemanticVersion.isOutdated compares the three numbers), which leaves the book as it is.
 
@@ -62,12 +62,14 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
 1. html(of:as:includesPages:) picks the file: for an .rtfd that is a folder, the file named TXT.rtf (matched without regard to case; a link, or no such file, is TextutilConverter.Failure.unreadable(.rtfd)), and otherwise the file itself.
    DocumentByteLimit.contents(of:) reads it (empty is FileImportError.noTextToRead, past the limit DocumentTooLargeError), and TextutilSourceCheck.beginsAsRTF must find {\rtf at its start, else Failure.unreadable.
    An rtfd's attachments are never opened and do not count toward the limit.
+   `RTFInterpreter` reads each at its place (DR17): a picture as one without a description, any other file as a line that names it (`RTFAttachmentWording`).
 2. RTFTokenizer turns the bytes into group starts and ends, control words (names of at most 32 letters, parameters of at most 10 digits clamped to 32 bits), control symbols, \'hh bytes, and runs of text.
    It skips the bytes of a \binN, and a \binN that claims more bytes than remain ends the document.
 3. RTFInterpreter walks the tokens with its own array for the group stack, so no recursion follows the file's depth; a nesting of more than 10,000 groups (deepestNesting) throws Failure.unreadable(.rtf).
    Each group carries an RTFGroupState.
-   Its destination (RTFDestination: body, skipped, attachment, shape, font table, style sheet, style entry, info, title, author, list table, list text), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and table flag.
-   Text goes only to the body: skipped destinations (pictures, objects, headers, footers, comments, field instructions, bookmarks, and every unknown starred destination) read nothing.
+   Its destination (RTFDestination: what the group holds, such as body, note, picture, font table, title, or skipped), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and table flag.
+   Text goes only to the body and to what follows it: a skipped destination (an object, a field's instructions, a bookmark, and every unknown starred destination) reads nothing, and a picture only its description.
+   Headers, footers, and comments are skipped too, unless the listener asks for them (see [The switches](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments)).
    Hidden text (\v) and deleted text (\deleted, which includes a moved-away \mvf; \revised is read) read nothing: RTFGroupState.isDeleted sits beside the hidden flag, isUnreadRun is true for either, and it governs text, \line, \page, and a bullet and tab.
    Both \plain and \deleted0 undo \deleted, as the group's end does.
    A \page, \pagebb, or \sect in unread text begins no page.
@@ -77,7 +79,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    - a note is read only when its reference stands in read text,
    - an unterminated note is closed at the document's end, and
    - a note nested in a note, or in a header, title, or list marker, is skipped.
-   A shape's text box (\shptxt, \dptxbxtext) is read by the same swap, except in a header or footer, and its blocks wait in the interpreter (RTFBlockBuilder's text boxes) and are written right after the paragraph or cell that holds its anchor.
+   A shape's text box (\shptxt, \dptxbxtext) is read by the same swap, except in a header or footer, whose own words it joins when those are read, and its blocks wait in the interpreter (RTFBlockBuilder's text boxes) and are written right after the paragraph or cell that holds its anchor.
    A field's \fldrslt is read and its \fldinst is not.
    The \info group gives the title and the author.
 
@@ -162,7 +164,8 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
 <!-- id: word-97-stories-headings; keys: footnote story, endnote story, text boxes, heading guess, SummaryInformation, WordNotes, ccpText; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 5. The stories: the main story (ccpText) is written, and, by fib.stories(limit:) (WordDocumentStructure.swift), the footnote story, the endnote story, and the main text boxes (ccpTxbx) follow it in that order, each story numbering its lists again from the start.
-   The header, macro, comment, and header text box stories are left out.
+   The macro and header text box stories are left out, and so are the header and comment stories, unless the listener asks for them (see [The switches](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments)).
+   In a Word 6 or 95 document both are left out whatever the listener asks for.
    A note is written only if its reference mark is shown (WordNotes.shownRanges, in WordDocumentNotes.swift: PlcffndRef and PlcffndTxt, PlcfendRef and PlcfendTxt, the i-th mark belonging to the i-th note; tables that do not fit read the whole story); a custom mark is read as typed.
    The main text boxes are cut by WordNotes.boxRanges.
    The heading guess, the census, hasRealHeading, and the pages come from the main story alone.

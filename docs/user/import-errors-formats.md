@@ -76,10 +76,20 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## Documents past the 64 MB limit
 <!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/FictionBookParser.swift -->
 
-- A document, web archive, SSML file, DTBook, FictionBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- A document, web archive, SSML file, DTBook, FictionBook, Kindle book, or saved email past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- In a mailbox the limit is for each message with its attachments, and for the text of the whole mailbox.
+  When the sentence says 1 MB, one line of the mailbox is longer than that; when it says 262 KB, the headers of a message are.
 - For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
 - For a Word 97-2003 document it counts the Word file.
 - A FictionBook and a flat .fodt file hold their pictures inside them, so those count too.
+
+## Saved emails that can't be read
+<!-- id: emails-that-cant-be-read; keys: eml, mbox, mailbox, damaged, message, attachment; src: TextMouth/Parsers/EmailWording.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
+
+- An email or a mailbox that is damaged or breaks off is refused with "This email file is damaged or incomplete.
+  Get a fresh copy and import it again."
+- One damaged message is enough to refuse its whole mailbox.
+- An attached file is only named, never opened, so damage inside it doesn't matter.
 
 ## Web archives that can't be read
 <!-- id: web-archives-that-cant-be; keys: .webarchive, not a web page, image/png; src: TextMouth/Parsers/WebArchiveReader.swift -->

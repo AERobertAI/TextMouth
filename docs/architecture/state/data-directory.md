@@ -45,7 +45,7 @@ Its location, and moving it.
   They then move their packages and rewrite their records off the main actor (OffMainWork.runThrowing), VoiceOver hearing what they wait for.
   Each hold says what it is for (StorageHoldReason: moving the data directory, rebuilding it, or moving books between folders), and only one is in place at a time.
   While one is, holdWork(for:) refuses another with a StorageBusyError naming the operation under way, so a refused move, rebuild, or folder edit says what is actually running, as in "TextMouth is moving books between folders.
-  Try again when that finishes.
+  Try again when that finishes."
 - Saves made meanwhile: the substitution rules, the statistics, and the filter presets (audio-filters.json) are written from outside the storage work, so a save of either during the copy would land in the folder being copied, which the copy may have passed.
   From the end of the move's flushes (StorageBoundary.beginProvisionalSaves()) until the hold is released, such a save is provisional (isProvisionalSave(of:rewrite:)): it is written, but settles no earlier failure, and its rewrite is kept, one for each file's name in the data directory.
   The filter presets' file is looked up at each save, so a pane left open through the move writes the library in use, and its rewrite keeps the bytes, not the pane.

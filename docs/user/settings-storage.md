@@ -67,7 +67,8 @@ An original takes about as much disk space as its converted file, or twice as mu
 Export offers it as the Original file.
 A feed episode's original is not kept: it can be downloaded again."
 The kept original is in the book's package, in a hidden folder named .convertedOriginals.
-Only a conversion made while the switch is on keeps one, at an import or of [a book already in the library](helper-programs.md#converting-audio-already-in-the-library); turning it on later brings back none.
+An import keeps one only while the switch is on, and turning it on later brings back none.
+[A book already in the library](helper-programs.md#converting-audio-already-in-the-library) also keeps one with the switch off, when part of its sound was lost or its conversion was interrupted.
 Export's Original file offers it, with the hint "The book's file as imported; for an audiobook, its audio files before TextMouth converted them."
 (see [Exporting books](exporting-books.md)). config.json holds the switch as keepsOriginalOfConvertedAudio (see [Editing settings in config.json](config-json.md)).
 On the iPhone, the Storage section of Settings has the same switch and caption, off at first, followed by the row "Space used by originals of converted audio on this iPhone", whose value is their size.
@@ -160,7 +161,7 @@ The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
 The iPhone asks first and puts removed books in [Recently Deleted](#recently-deleted-on-the-iphone).
-Its question ends by saying what [stops or closes](library-window.md#removing-a-book-that-is-in-use) with the books you selected.
+Its question ends by saying what [stops or closes](removing-books.md#removing-a-book-that-is-in-use) with the books you selected.
 
 ## Redo Text Extraction
 <!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->

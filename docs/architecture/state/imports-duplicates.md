@@ -24,7 +24,7 @@ Import questions.
   `cancelImports()` withdraws pending and later questions of the cancelled batch.
   A recording or a book made with New from Text keeps its own request and questions.
   For cancelled requests, `withdraw` discards the new duplicate, keeps the original file and drops any transcription offer.
-  A ZIP archive's books stay where they are and `noteReadingListAdditions` reports any that joined the list.
+  A ZIP archive's books stay where they are, and `tellOfJoiningTheReadingList(_:afterQuestion:)` reports those of them on the reading list.
 - How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
   It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
   That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
@@ -143,7 +143,7 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
   While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
-Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
+Reading a book again in another encoding is in [Kept texts and re-reads](text-caches-rereads-edits.md).
 
 It flushes the analyses of the old copy that wait in the buffer (analysisSummaries.flush()); one still on its way names the old package, which the new row's is not, so it never lands on the new row (applyAnalysisSummaries).
 DuplicateReplacement.prepare(replacing:with:) then reads everything carried over before it writes anything, and writes it into the new copy's package, which it moves into the old copy's folder:
@@ -201,7 +201,7 @@ Only then does the library hold the new row, at the old row's place, and these f
 - the transcript is noted (TranscribedBooks); and
 - DUPLICATE_REPLACED is logged.
 
-Then removeReplacedPackage(of:) removes the old package, unless another row names it (`isPackageNamed(like:besides:)`), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
+Then removeReplacedPackage(of:) removes the old package, unless [another row names it](shared-packages.md#when-the-shared-file-changes), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
 
 - to the Trash in one move under its own name, or,
 - with the Trash off, renamed first to a staged package's hidden name in its own folder (ImportStaging.freshName()) and deleted with everything in it (ImportStaging.removeStagedPackage(at:), which gives back the write permission a read-only item took away).
@@ -269,9 +269,15 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
 - Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
   An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
-- `ImportRequest.importing(_:)` stamps the original as its import begins, and `deleteOriginalFile(at:unchangedSince:using:)` deletes nothing whose stamp differs or can't be read.
+- `ImportRequest.importing(_:)` stamps the original as its import begins: the numbers of its volume and file, its size, and its time (`OriginalFileStamp`, B265).
+  `deleteOriginalFile(at:unchangedSince:and:using:)` deletes nothing whose stamp differs or can't be read, at a retry either.
+  It looks at every volume of an archive before the first goes, and all stay when one has changed, is locked, or is missing (FU122).
+  One that the system refuses only as it goes leaves those before it gone, and the retry removes the rest.
 - `importSupportedFiles` asks it through `match:` before it skips a file; `ZipImportResult.skippedUnproven` keeps the archive.
-- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum; `mayLetOriginalGo(_:)` is the one place that asks it.
+  A verified copy goes along by its ID (`skippedBookIDs`), and must still be listed when the archive's books are inserted, or the archive stays (B312).
+- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum, and for a DAISY or BARD book, whose checksum covers its main file and only the names and sizes of the others (B261).
+- An archive stays, too, when a file beside a book in it wasn't taken in whole, such as a transcript with passages left out (`ImportedBook.leftOutCompanion`, `partialTranscriptNotice`, B268).
+- `mayLetOriginalGo(_:)` says whether After Importing a Book deletes the original or asks, so that the listener is told of one that stays.
 - An audiobook's folder is read through `FolderContents.allRegularFilePaths(in:)`, which throws where a folder inside can't be listed.
 - Find Duplicate Books (`DuplicateFinderModel.compareFiles`) reads the files of the books whose rows match, and asks for their sizes and times again before anything is removed.
 - `ImportStaging.freshName()` ends its UUID with the device's mark (`ImportScratchSpace.deviceMark`); `removeAbandoned(in:)` leaves another device's for a day.

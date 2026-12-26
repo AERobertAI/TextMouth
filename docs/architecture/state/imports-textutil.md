@@ -147,7 +147,8 @@ An audiobook of an archive's tracks has it too (B268): otherBooks then names eac
 ### Refusals
 <!-- id: textutil-refusals; keys: blank document, empty document, No Text to Read, unsupported XML, FileImportError, checkingFormat, docx blank; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
-Refusals: formatsRefusedWhenBlank (rtf, rtfd, doc, docx, odt, wordml, braille, webarchive, ssml, and the plain three) and refusesBlankText(_:) make readableContent throw noTextToRead.
+Refusals: formatsRefusedWhenBlank and refusesBlankText(_:) make readableContent throw noTextToRead.
+The set holds rtf, rtfd, doc, docx, odt, wordml, braille, webarchive, ssml, the plain three, the four caption formats, slides, spreadsheet, and csv.
 The format docx, which also covers .dotx, .docm, and .dotm, is in formatsRefusedWhenBlank since a Word document of only empty paragraphs converts without error.
 The test refusesBlankText(_:) holds for those, and for a daisy book whose file is an .xml, a DTBook on its own.
 A DAISY package whose DTBook holds no words still imports.

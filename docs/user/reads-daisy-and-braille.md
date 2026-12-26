@@ -129,6 +129,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Paragraphs and list items are found from their indents (see Lists and divided words, below).
 - Page numbers are left out of the text, so they are never spoken.
   A Roman numeral that ends the top line is a page number too, and is left out.
+  One with no letter sign, as in UEB, counts only where the pages around it are numbered so, since "I" may be a word.
   Where each number stands depends on the book's layout.
   A book with print pages shows the print page at the end of the top line and the braille page at the end of the last (Braille Formats 2016, sections 1.11 and 1.15).
   A book without them, such as a BARD book, shows the braille page at the end of the top line (EBAE Rule III §16).

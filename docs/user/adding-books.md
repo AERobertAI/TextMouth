@@ -330,8 +330,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   To import the rest, unzip the archive."
   It names up to five files or folders, then counts the others.
   A text file, a web page that the DAISY book doesn't use, and a track that it never plays count too.
-- A DAISY ZIP without audio is imported whole.
-  It is kept, and the other files are named the same way, when another book is in it.
+- A DAISY ZIP without audio, and a BARD braille book's ZIP, are imported whole.
+  The archive is kept, and the other files are named the same way, when another book is in it.
 - A DAISY ZIP that holds nothing more than what was imported may still be deleted.
 
 ## A Markdown book named content.md

@@ -81,7 +81,7 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
 - A pitch tap is dropped with its item: `forgetPitchTaps(of:)` runs as a file named to follow is dropped (`dropFollowingFile`, which the reader reaches at each Play, skip, and chapter start of a multi-file book) and forgets the taps of items that are gone.
   The item's mix holds its tap while AVFoundation holds the item, and the tap's finalize frees the unit after both.
   Letting go of the player (a stop, a load, a failure, or the watchdog once a stuck player answers its pause) takes each tap out of its item's mix on the main actor (`takePitchTaps(outOf:)`): a player let go of went on rendering through its taps and never unprepared them.
-- The reader keeps the pitch in `audioPitch` and writes it through `setAudioPitch(_:)`, which stores it in `Book.localPitch`, the field a text book's voice pitch uses; `ReaderViewModel+VoiceAndSpeed` never gives an audiobook's `localPitch` to the voice (Where Am I? and the other spoken words).
+- The reader keeps the pitch in `audioPitch`; `setAudioPitch(_:)` stores it in `Book.localPitch`, as a text book's voice pitch is, and the voice takes it only for [timed words](../reading-a-book.md#timed-words-in-place-of-the-recording), never for Where Am I? and other words.
 
 ## What the unit's latency costs
 <!-- id: audio-pitch-latency; keys: 93 ms, 85 ms, 4096 frames, latency, delay, lost tail, AirPlay, AirPods; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift -->

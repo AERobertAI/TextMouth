@@ -47,7 +47,8 @@ A downloaded episode's or article's record also names its feed and item, as its 
 ### A text book's encoding
 <!-- id: text-book-encoding; keys: text encoding, charset, Text Encoding pop-up, textEncoding; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-A plain text, Markdown, or HTML book whose encoding TextMouth guessed when it was added, or whose encoding you chose in Book Information (see [What TextMouth reads](reads-text-files.md)), keeps it in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Information (see [What TextMouth reads](reads-text-files.md)).
+It keeps the encoding in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
 Every later reading of the book's text, a rebuild of content.md included, uses it.
 A choice is recorded as chosen, in a second key beside it, textEncodingSource, whose value is "chosen", or "automatic" when you chose Automatic.
 A chosen encoding is read whatever the file's bytes say of themselves, and a guessed one only where they name no encoding.
@@ -180,7 +181,7 @@ Every braille book is read again once more at the first launch with a newer brai
   - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
   - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille);
 - 1.4.0 reads capitals over a hyphen or apostrophe, spelled and stammered words, contents pages as lists without their dots, mixed numbers, raised and lowered numbers in UEB, uncontracted British braille, and British times and web addresses;
-- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and longer words that hold a short form, such as "aftermath" and "armchair".
+- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com".
 
 Its places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
@@ -252,6 +253,7 @@ transcript.json: an audiobook's transcript, present once the book has been trans
 - and, for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence.
 
 TextMouth writes the book's content.md from it, a heading for each chapter and a paragraph for every few sentences.
+Before each paragraph stands [a line with the time it starts at](editing-book-text.md#times-in-a-transcripts-text), which is never spoken.
 TextMouth writes content.md again from it when the book next opens if content.md is missing or holds text TextMouth didn't write or take, which it first keeps beside content.md as content.md.edited- followed by a date and time, or if a newer version of TextMouth writes it differently.
 The transcript itself changes only when the book is transcribed again, Edit Text takes an edit of its text, or a cleanup is applied or undone, and Delete Transcript deletes it.
 - One whose audio file has changed since it was made is kept, but its text is no longer shown;

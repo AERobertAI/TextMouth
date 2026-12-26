@@ -71,6 +71,7 @@ If you remove another book on its own while you decide, TextMouth sends that rem
 The moments are the Mac's (launch, hourly, the network coming back, three minutes after a change, Sync Now), and two of the iPhone's life cycle:
 - Each time TextMouth becomes active after the first, it syncs.
 - When TextMouth goes to the background, it records and sends its outbox, and reads nothing.
+  A book that is still downloading doesn't hold this up.
   It asks the system for time to do this, at most 20 seconds, and ends the request when the send is done or the limit is reached, whichever is first.
 
 Changes made with no network stay on the iPhone until iCloud Drive has uploaded them; the status line counts them.
@@ -127,7 +128,7 @@ Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does
 
 Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.
 Delete Everything under Delete Folder… keeps the books there too, but the folder and its subfolders are gone for good.
-Its question ends by saying what [stops or closes](library-window.md#removing-a-book-that-is-in-use) with the folder's books.
+Its question ends by saying what [stops or closes](removing-books.md#removing-a-book-that-is-in-use) with the folder's books.
 With sync on, removing a book removes it from your other libraries too, and Recover adds it back.
 For a book only in the cloud, you still need access to its files in the original sync folder.
 

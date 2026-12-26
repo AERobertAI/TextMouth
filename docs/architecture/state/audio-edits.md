@@ -96,6 +96,7 @@ How a render keeps the depth of the audio it starts from, and what it does with 
   A saved Apple Lossless book keeps its depth, 20 bits written as 24 (OwnAudioConverter.writtenBitDepth(forAppleLossless:)), and a WAVE or AIFF export of one keeps it too.
   The flags of a FLAC file were checked only on a made-up description, not on a real file.
 - Copies as stored: a render copies samples as the book stores them (canCopySamples) only when its caller asked for no settings, so a filter's input, a stretch copied or cut, and ffmpeg's MP3 intermediate, which ask for floatCAF, are decoded to 32-bit floats even from a 64-bit float book.
+  None are ever copied into a FLAC file.
 - Raised exceptions: makingWithoutRaising wraps the writer's inputs, stored and decoded, and the reader's output in ObjCException.making, so a raise becomes AudioEditError.renderFailed, named by its summary for the debug log.
   Save's message (AudioEditorWording.saveFailed) and Export's (exportFailed) both end with the reason, AudioEditError.renderFailed's sentence "The edited audio couldn't be written" and its full stop.
   A failed Save removes its staged file.
