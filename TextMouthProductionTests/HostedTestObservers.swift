@@ -38,7 +38,8 @@ final class TextMouthTestBundle: NSObject {
 /// and a tick that comes while the main thread works is never queued twice.
 /// The iPhone's tests, whose process has no `NSApplication`, need none.
 ///
-/// `@unchecked Sendable`: the timer, its one stored property, is thread-safe.
+/// `@unchecked Sendable`: the timer is thread-safe. XCTest calls the
+/// bundle hooks on the main thread, where the isolation test reads the interval.
 final class MainLoopTicks: NSObject, XCTestObservation, @unchecked Sendable {
     /// The ticks the principal class registers.
     static let shared = MainLoopTicks()
@@ -46,14 +47,22 @@ final class MainLoopTicks: NSObject, XCTestObservation, @unchecked Sendable {
     /// Sends the main queue its empty blocks.
     private let timer = DispatchSource.makeTimerSource(queue: .main)
 
+    /// The interval this bundle requested, absent before registration or after cancellation.
+    private(set) var scheduledMilliseconds: Int?
+
+    /// Keep the run loop awake only while this bundle is running.
     func testBundleWillStart(_ testBundle: Bundle) {
-        timer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        let interval = 5
+        timer.schedule(deadline: .now(), repeating: .milliseconds(interval), leeway: .milliseconds(1))
         timer.setEventHandler {}
         timer.activate()
+        scheduledMilliseconds = interval
     }
 
+    /// End the ticks with the bundle.
     func testBundleDidFinish(_ testBundle: Bundle) {
         timer.cancel()
+        scheduledMilliseconds = nil
     }
 }
 

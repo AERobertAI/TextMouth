@@ -691,13 +691,19 @@ final class HostedTestIsolationTests: XCTestCase {
     /// turn of the main queue took 102 ms to wait for before `MainLoopTicks`,
     /// and takes about 5 with it. The median of 21 turns, so that a moment in
     /// which the Mac does something else can't fail this.
-    func testAWaitForTheMainQueueEndsWithItsTurn() {
+    func testAWaitForTheMainQueueEndsWithItsTurn() throws {
+        // An unrelated timer left running can also wake a sleeping wait.
+        XCTAssertEqual(MainLoopTicks.shared.scheduledMilliseconds, 5, "The bundle did not schedule its five-millisecond ticks")
         let seconds = (1...21).map { _ in
             let began = ProcessInfo.processInfo.systemUptime
             waitForMainQueueTurn()
             return ProcessInfo.processInfo.systemUptime - began
         }
-        XCTAssertLessThan(seconds.sorted()[10], 0.05, "waits sleep on: does the test bundle register MainLoopTicks?")
+        let median = try XCTUnwrap(seconds.sorted().dropFirst(seconds.count / 2).first)
+        // The runner scales timing limits by 2.5. Keep even that allowance
+        // below the 100 ms sleep a missing observer would bring back.
+        let limit = min(TestMachine.allowed(0.05), 0.09)
+        XCTAssertLessThan(median, limit, "waits sleep on: does the test bundle register MainLoopTicks?")
     }
 
     // MARK: - The Shared Library (B85)
