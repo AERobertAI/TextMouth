@@ -770,7 +770,7 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertEqual(opened.ids, [], "a reader opened over the question")
 
         model.endCollectionQuestion(id: archive, unlocked: false)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(opened.ids, [book.id, book.id])
     }
 

@@ -234,7 +234,8 @@ final class FeedEndOfBookRuleTests: FeedItemIndexTestCase {
             substitutionService: TextSubstitutionService(rules: []),
             autoplayRequests: ReaderAutoplayRequests(),
             notificationCenter: setup.notifications,
-            renderScheduler: nil
+            renderScheduler: nil,
+            nextBookDelay: NextBookAsk.delay
         )
         addTeardownBlock { @MainActor in reader.close() }
         await waitFor("the item loads in its reader") { !reader.isLoading }
@@ -247,7 +248,7 @@ final class FeedEndOfBookRuleTests: FeedItemIndexTestCase {
         defer { subscription.cancel() }
 
         // Everything a book's end says, it says as it ends; the request for
-        // the next item follows after a moment (`continueToNextBookDelay`).
+        // the next item follows after a moment (`NextBookAsk.delay`).
         // The wait is by suspending, not by turning the run loop: an async
         // test's own main-actor work would be run inside it.
         let recorder = recordingAnnouncements {
@@ -256,8 +257,7 @@ final class FeedEndOfBookRuleTests: FeedItemIndexTestCase {
         if expectingARequest {
             await waitFor("the item asks for the next one") { !asked.isEmpty }
         }
-        // Long enough for any second request to arrive.
-        try? await Task.sleep(for: .seconds(ReaderViewModel.continueToNextBookDelay * 2))
+        await waitOutAnotherAskAsync()
         return (recorder.announcements.map(\.message), asked)
     }
 

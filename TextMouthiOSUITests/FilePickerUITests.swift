@@ -34,7 +34,7 @@ final class FilePickerUITests: TextMouthUITestCase {
         XCTAssertTrue(openBook.appears(within: Self.patience), "Closing the picker closed the sheet:\n\(app.debugDescription)")
         // The sheet's own Cancel, the one left now that the picker's has gone.
         app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(openBook.waitForNonExistence(timeout: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
+        XCTAssertTrue(openBook.disappears(within: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
 
         // Set Up Sync…, in Settings' Sync section: with no sandbox folder named, it opens the system's folder picker.
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")

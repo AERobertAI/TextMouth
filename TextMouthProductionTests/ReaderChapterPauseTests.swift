@@ -25,8 +25,6 @@ final class ReaderChapterPauseTests: XCTestCase {
     private static let pause: TimeInterval = 0.6
     /// The manifest that gives that pause between every two tracks.
     private static let pausing = #"{"pauseBetweenTracksMs": 600}"#
-    /// Long enough for a pause to have passed, with a margin.
-    private static let pastThePause: TimeInterval = 1.0
 
     // MARK: - The Pause
 
@@ -164,7 +162,8 @@ final class ReaderChapterPauseTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay)
         XCTAssertTrue(reader.isCurrentlyPaused, "The book does not show paused")
         XCTAssertEqual(sounds.played.last, .pause)
-        XCTAssertFalse(eventually(within: Self.pastThePause) { service.isPlaying }, "The next track started after a pause")
+        letTheMainQueueRun(for: Self.pause)
+        XCTAssertFalse(service.isPlaying, "The next track started after a pause")
         XCTAssertEqual(reader.currentChapterIndex, 1)
         XCTAssertEqual(reader.currentCharacterOffset, 0)
 
@@ -195,7 +194,8 @@ final class ReaderChapterPauseTests: XCTestCase {
 
             XCTAssertFalse(reader.isWaitingOutChapterPause, "closing: \(closing)")
             XCTAssertFalse(reader.isCurrentlyPlaying, "closing: \(closing)")
-            XCTAssertFalse(eventually(within: Self.pastThePause) { service.isPlaying }, "The next track started after the reader stopped; closing: \(closing)")
+            letTheMainQueueRun(for: Self.pause)
+            XCTAssertFalse(service.isPlaying, "The next track started after the reader stopped; closing: \(closing)")
             reader.stop()
         }
     }
@@ -218,7 +218,8 @@ final class ReaderChapterPauseTests: XCTestCase {
         XCTAssertFalse(reader.isWaitingOutChapterPause)
         XCTAssertTrue(reader.isCurrentlyPaused)
         XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerExpiredAnnouncement)
-        XCTAssertFalse(eventually(within: Self.pastThePause) { service.isPlaying }, "The next track started after the timer ran out")
+        letTheMainQueueRun(for: Self.pause)
+        XCTAssertFalse(service.isPlaying, "The next track started after the timer ran out")
     }
 
     /// Any start of playback during the pause starts the chapter now, and
@@ -237,7 +238,7 @@ final class ReaderChapterPauseTests: XCTestCase {
 
         XCTAssertTrue(service.isPlaying, "The start did not play the next track")
         XCTAssertFalse(reader.isWaitingOutChapterPause, "The pause's own start is still waiting")
-        spinMainRunLoop(for: Self.pastThePause)
+        letTheMainQueueRun(for: Self.pause)
         XCTAssertEqual(reader.chapterPlaybackGeneration, generation, "The next track started a second time")
         XCTAssertEqual(service.loadedURL.map { resolvedPath($0.path) }, files[1])
     }

@@ -132,6 +132,8 @@ final class IOSBranchTests: XCTestCase {
             !$0.path.hasPrefix("Phone/") && !$0.path.hasPrefix("Platform/iOS/")
         }
         for file in files {
+            // Most files name none of the iPhone's types at all.
+            guard name.firstMatch(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) != nil else { continue }
             for (number, line) in Self.codeOutsideIOSBranches(of: file.text) {
                 let range = NSRange(line.startIndex..., in: line)
                 guard let match = name.firstMatch(in: line, range: range), let found = Range(match.range, in: line) else {

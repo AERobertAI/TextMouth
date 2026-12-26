@@ -39,6 +39,13 @@ extension TextMouthUITestCase {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
     }
 
+    /// Goes back from Settings to the Library, and leaves the app there for the next test that only reads (`handBack(_:on:)`).
+    /// Settings opens at its top each time.
+    func leaveSettings(in app: XCUIApplication) {
+        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
+        handBack(app, on: .emptyLibrary)
+    }
+
     /// Swipes Settings, which is showing, until `isDone`: toward the list's
     /// end, and then back toward its start, since the list can stand past
     /// what is looked for. Apple's audit of a sheet tries every text size,
@@ -152,7 +159,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         tap(delete, until: question, in: app, what: StorageScreen.deleteSelected)
         question.buttons[StorageScreen.deleteAnswer].tap()
         XCTAssertTrue(
-            app.staticTexts["No duplicates found with the selected criteria"].waitForExistence(timeout: Self.patience),
+            app.staticTexts["No duplicates found with the selected criteria"].appears(within: Self.patience),
             "The book that stays is still listed as a duplicate:\n\(app.debugDescription)"
         )
         // Waited for, since the list may still be drawing the rows away as the line above comes in.
@@ -164,7 +171,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Remove 0 books from the library"].exists, "A delete button is shown with nothing found")
 
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.navigationBars[StorageScreen.finder].waitForNonExistence(timeout: Self.patience), "Done left the finder open")
+        XCTAssertTrue(app.navigationBars[StorageScreen.finder].disappears(within: Self.patience), "Done left the finder open")
         // Found by its name and its number, since XCUITest can list the name inside the row as an element of its own.
         let oneBook = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@ AND value == %@", "Books", "1")
@@ -183,12 +190,12 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         tap(eraseAll, until: finalQuestion, in: app, what: "Delete All Permanently")
         assertOffersCancel(and: "Delete Permanently", in: finalQuestion)
         finalQuestion.buttons["Cancel"].tap()
-        XCTAssertTrue(finalQuestion.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(finalQuestion.disappears(within: Self.patience))
         let recover = app.buttons["Recover All"]
         tap(menu, until: recover, in: app, what: "More")
         tap(recover, until: app.staticTexts["No recently deleted books."], in: app, what: "Recover All")
         app.buttons["Close"].tap()
-        XCTAssertTrue(deleted.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(deleted.disappears(within: Self.patience))
         let restored = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@ AND value == %@", "Books", "2")
         ).firstMatch
@@ -199,7 +206,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         try pressInSettings(StorageScreen.redoExtraction, until: redo, in: app)
         assertOffersCancel(and: StorageScreen.redoAnswer, in: redo)
         redo.buttons["Cancel"].tap()
-        XCTAssertTrue(redo.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
+        XCTAssertTrue(redo.disappears(within: Self.patience), "Cancel left the question up")
     }
 
     // MARK: - Filter Presets
@@ -240,17 +247,17 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         app.textFields["Chain"].tap()
         try type(chain, intoFieldLabeled: "Chain", in: app)
         XCTAssertTrue(
-            app.staticTexts["TextMouth's own filters run this chain."].waitForExistence(timeout: Self.patience),
+            app.staticTexts["TextMouth's own filters run this chain."].appears(within: Self.patience),
             "The chain typed is not one TextMouth runs:\n\(app.debugDescription)"
         )
         app.buttons["Save"].tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(editor.disappears(within: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
 
         let added = app.buttons["Kitchen: \(chain)"]
         try swipe(to: added, towardTheEnd: true, in: app)
         added.press(forDuration: 1.2)
         let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: Self.patience), "The row's menu has no Delete:\n\(app.debugDescription)")
+        XCTAssertTrue(delete.appears(within: Self.patience), "The row's menu has no Delete:\n\(app.debugDescription)")
         delete.tap()
         XCTAssertTrue(added.waitForNonExistence(timeout: Self.patience), "The preset is still listed:\n\(app.debugDescription)")
 
@@ -260,7 +267,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         tap(reset, until: question, in: app, what: StorageScreen.resetPresets)
         assertOffersCancel(and: StorageScreen.resetPresets, in: question)
         question.buttons["Cancel"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
+        XCTAssertTrue(question.disappears(within: Self.patience), "Cancel left the question up")
         app.buttons["Done"].tap()
         XCTAssertTrue(presets.waitForNonExistence(timeout: Self.patience), "Done left Filter Presets open:\n\(app.debugDescription)")
     }

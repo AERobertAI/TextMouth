@@ -50,12 +50,9 @@ class BrailleReadingTestCase: XCTestCase {
     func assertFixed(
         _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, curedTable).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertNotEqual(
-                try read(sample.braille, curedTable, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
+        try assertReads(samples, curedTable, file: file, line: line)
+        for (sample, reading) in zip(samples, try byLiblouis(samples, file: file, line: line)) {
+            XCTAssertNotEqual(reading, sample.print, "liblouis alone: \(sample.braille)", file: file, line: line)
         }
     }
 
@@ -64,13 +61,32 @@ class BrailleReadingTestCase: XCTestCase {
     func assertUnchanged(
         _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, curedTable).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertEqual(
-                try read(sample.braille, curedTable, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
+        try assertReads(samples, curedTable, file: file, line: line)
+        for (sample, reading) in zip(samples, try byLiblouis(samples, file: file, line: line)) {
+            XCTAssertEqual(reading, sample.print, "liblouis alone: \(sample.braille)", file: file, line: line)
         }
+    }
+
+    /// Asserts that each braille sample reads as its print with `table`. All
+    /// are read in one run, as a book's paragraphs are: a run compiles the
+    /// table anew, which takes far longer than the reading.
+    func assertReads(
+        _ samples: [(braille: String, print: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let read = try readings(samples.map(\.braille), table).map(\.text)
+        XCTAssertEqual(read.count, samples.count, table, file: file, line: line)
+        for (sample, reading) in zip(samples, read) {
+            XCTAssertEqual(reading, sample.print, "\(table): \(sample.braille)", file: file, line: line)
+        }
+    }
+
+    /// What liblouis alone reads of each sample with the class's table.
+    private func byLiblouis(
+        _ samples: [(braille: String, print: String)], file: StaticString, line: UInt
+    ) throws -> [String] {
+        let read = try readings(samples.map(\.braille), curedTable, liblouisAlone: true).map(\.text)
+        XCTAssertEqual(read.count, samples.count, "liblouis alone", file: file, line: line)
+        return read
     }
 
     /// The braille ASCII liblouis writes for each of `prints` with `table`,

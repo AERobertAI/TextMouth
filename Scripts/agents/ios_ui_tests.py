@@ -23,6 +23,8 @@ moves their names out of a request's `"classes"` into `"ios_ui_classes"` (the ke
 before the Mac tests are planned, so a name given in either place works. The key keeps its old name though it holds
 unit test classes too. Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
+import contextlib
+import functools
 import math
 import re
 import sys
@@ -522,8 +524,28 @@ def unit_counts(root=ROOT):
 def bundle_counts(root=ROOT):
     """How many test methods each class of each bundle holds, as {bundle: {class: count}} (unit_counts and test_counts):
     one reading of both bundles' sources. A plan reads it once and hands it on (plan_shards.ios_shard_total), so it
-    parses each bundle once; nothing keeps it after, since a later call may find other Swift files in the tree."""
+    parses each bundle once; nothing keeps it after, since a later call may find other Swift files in the tree (but see
+    one_reading)."""
     return {UNIT_BUNDLE: unit_counts(root), UI_BUNDLE: test_counts(root)}
+
+
+# The functions that read the Swift files of a test folder, which is nearly all the time a question about the classes takes.
+_READERS = ("unit_counts", "test_counts", "shared_classes", "voice_classes")
+
+
+@contextlib.contextmanager
+def one_reading():
+    """Within it (or in a function it decorates), the test folders are read once: each of _READERS keeps its answer, and every
+    question asked here is answered from it. For a program whose tree stays as it is while it runs, as on a runner. A reading
+    takes about a second of an idle Mac, and a job of run-ios-ui-tests.py made nine, five of them between the simulator's boot
+    and the first test run. There the simulator's own first work leaves the runner no time: they took 65 to 90 seconds in the
+    8 jobs of December 24, 2026 whose logs were read (TL93)."""
+    readers = {name: globals()[name] for name in _READERS}
+    globals().update({name: functools.cache(reader) for name, reader in readers.items()})
+    try:
+        yield
+    finally:
+        globals().update(readers)
 
 
 def counts_by_bundle(names, root=ROOT):
@@ -662,7 +684,7 @@ MAX_SHARDS_WITH_ROOM = 4
 # The most iPhone jobs the plan takes for a request that runs interface tests (B70, TL93): as many as the macOS jobs a free
 # account runs at once. A sixth would wait for a free one, and the whole suite would take two rounds of jobs, not one.
 # Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its interface tests, up to 28.6 minutes
-# of them in five jobs of the whole suite.
+# of them in five jobs of the whole suite when the numbers below were found. Since TL93 it is 25, so there is more room now.
 #
 # - The wait: five jobs leave it 11 minutes after the boot (test_plan_shards.py holds the plan to it). Without its idle
 #   services (quiet_simulator.py) the simulator was calm after 7.7 to 10.8 minutes in the four jobs of run 51537469925, and at

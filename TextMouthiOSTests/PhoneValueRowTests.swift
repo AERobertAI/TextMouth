@@ -200,7 +200,11 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(requests, 1)
         XCTAssertEqual(misses, [], "A request was called missed as it was made")
 
-        try await Task.sleep(for: .seconds(2 * VoiceOverArrival.phoneRetryDelay + 1))
+        // The second line comes two retry delays after the first request, and is the last thing the arrival does. One more
+        // turn of the main queue shows a line written twice.
+        let bothWritten = await eventually(timeout: 2 * VoiceOverArrival.phoneRetryDelay + 10) { misses.count >= 2 }
+        XCTAssertTrue(bothWritten, "\(misses)")
+        await waitForMainQueueTurnAsync()
         XCTAssertEqual(requests, 2)
         XCTAssertEqual(misses.map { String($0.prefix(47)) }, [1, 2].map { "VOICEOVER_NOT_FOLLOWED: request=\($0) place=screen " }, "\(misses)")
     }

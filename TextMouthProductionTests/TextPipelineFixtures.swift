@@ -918,8 +918,10 @@ enum TextPipelineFixtures {
         let content = """
         <html><body><h1 id="t1">The Weir</h1><p>Water over the weir.</p><h1 id="t2">The Sluice</h1><p>The sluice gate.</p></body></html>
         """
-        let pattern: [UInt8] = Array("ID3 stand-in audio frame ".utf8)
-        let audio = Data((0..<audioBytes).map { pattern[$0 % pattern.count] })
+        // The pattern is doubled until it is long enough, not written a byte
+        // at a time: the largest is 32 MB.
+        var audio = Data("ID3 stand-in audio frame ".utf8.prefix(audioBytes))
+        while audio.count < audioBytes { audio.append(audio.prefix(audioBytes - audio.count)) }
         return [
             "ncc.html": Data(ncc.utf8),
             "part1.smil": Data(smil("p1", text: "t1", begin: 0, end: 30).utf8),

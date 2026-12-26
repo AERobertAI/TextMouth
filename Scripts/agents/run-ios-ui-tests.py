@@ -31,6 +31,10 @@ minutes: it runs only for a request sent by hand whose KEYBOARD_PROBE_KEY says h
 (keyboard_probe_variables). A freeze ends the test host, so xcodebuild reports that test as crashed and goes on with the
 next; the probe's own lines begin KEYBOARDPROBE.
 
+**The large benchmarks.** A request sent by hand with "large_benchmarks": true, the key the Mac's runner reads too
+(run-on-runner.py), also runs the measurements that judge nothing, which no suite waits for: the figures another limit for
+the text editor would be chosen from (PhoneFileEditorMemoryTests).
+
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
@@ -143,10 +147,14 @@ RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
 KEYBOARD_PROBE_KEY = "keyboard_probe"
 KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
+# The request key that asks for the measurements that judge nothing, and their variable, both as the Mac's runner has them
+# (run-on-runner.py's runner_environment).
+LARGE_BENCHMARKS_KEY = "large_benchmarks"
+RUNNER_LARGE_BENCHMARKS_VARIABLE = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
-# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite hold up to
+# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite held up to
 # 28.6 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
-# run's start-up, so that a slower runner gives no false "stopped at its time limit".
+# run's start-up, so that a slower runner gives no false "stopped at its time limit". Since TL93 they hold 25, and four jobs 31.
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
 DEFAULT_LIMIT_MINUTES = 40
@@ -179,9 +187,10 @@ INTERFACE_TIME_MARGIN = 1.25
 # The unit classes' recorded times are multiplied by this for the early unit run's needed share of the step, so that a
 # loaded simulator in its first minutes does not cut the unit tests off before the interface tests' margin gives way.
 UNIT_TIME_MARGIN = 1.25
-# What the early unit run takes before its first test, in minutes: about 1.4 in part iphone-1-of-4 of December 25, 2026
-# (stopped 5 minutes after its command, 3.6 after its first test).
-UNIT_RUN_START_MINUTES = 1.5
+# What the early unit run takes besides its tests, in minutes: about 1.4 before the first (part iphone-1-of-4 of December 25,
+# 2026), and up to 35 seconds after the last where one failed, as xcodebuild collects the simulator's diagnostics. A run
+# stopped at that leaves a result bundle that Xcode can't open (part wave4b-iphone-4 of December 26: no Info.plist).
+UNIT_RUN_OVERHEAD_MINUTES = 2.25
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
 # How long the first boot of a device is waited for, in seconds: a boot took 1 to 3 minutes in the runs that finished, and four
@@ -587,13 +596,19 @@ def keyboard_probe_variables(request):
     return {RUNNER_KEYBOARD_PROBE_VARIABLE: str(seconds)} if asked else {}
 
 
+def large_benchmark_variables(request):
+    """The variable that lets the large benchmarks run, when `request` asks for them; else none."""
+    asked = isinstance(request, dict) and request.get(LARGE_BENCHMARKS_KEY)
+    return {RUNNER_LARGE_BENCHMARKS_VARIABLE: "1"} if asked else {}
+
+
 def test_environment(request=None):
     """The environment of the run: this process's own, plus the variable that lets the tests make sound and type, set here
     and nowhere else (see the module's comment), and, when `request` asks for a probe, that probe's variable: the VoiceOver
-    probe's, which lets VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables), and the keyboard
-    probe's (keyboard_probe_variables)."""
+    probe's, which lets VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables), the keyboard
+    probe's (keyboard_probe_variables), and the large benchmarks' (large_benchmark_variables)."""
     return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request),
-            **keyboard_probe_variables(request)}
+            **keyboard_probe_variables(request), **large_benchmark_variables(request)}
 
 
 # One test's result in an xcodebuild log, in the two forms Xcode prints: the test process's own,
@@ -797,7 +812,9 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
         # Count how many asked-for tests never started before the time limit cut the run off.
         missing = (sum(max(0, held - len(bundle_results(parsed, bundle))) for bundle, held in expected_by_bundle.items())
                    if expected_by_bundle else max(0, expected - len(parsed["cases"])) if expected else 0)
-        suffix = f" ({missing} test(s) had not run)" if missing else ""
+        cut_off_halfway = any(line.endswith(f": {CUT_OFF}") for line in parsed["failures"])
+        suffix = (f" ({missing} test(s) had not run)" if missing
+                  else " (every test asked for has its result)" if expected_by_bundle and not cut_off_halfway else "")
         reasons.append(f"the run was cut off at its time limit{suffix}")
     if parsed["failures"]:
         reasons.append(f"{len(parsed['failures'])} test(s) failed")
@@ -1112,9 +1129,9 @@ class TimeDivision(NamedTuple):
 def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=None,
                      limit_minutes=DEFAULT_LIMIT_MINUTES, setup_minutes=1.5):
     """Divides a step's remaining time between the early unit run (`unit_seconds`) and the `late_runs` late runs after it
-    (`late_seconds` of voice and interface tests), without side effects. The unit run gets at least its start-up
-    (UNIT_RUN_START_MINUTES) and its recorded time times UNIT_TIME_MARGIN, as long as the late runs keep their recorded time
-    and their start-up (INTERFACE_RUN_OVERHEAD_MINUTES each): their generous INTERFACE_TIME_MARGIN gives way first, never
+    (`late_seconds` of voice and interface tests), without side effects. The unit run gets at least its start and end
+    (UNIT_RUN_OVERHEAD_MINUTES) and its recorded time times UNIT_TIME_MARGIN, as long as the late runs keep their recorded
+    time and their start-up (INTERFACE_RUN_OVERHEAD_MINUTES each): their generous INTERFACE_TIME_MARGIN gives way first, never
     below 1.0 times the recorded time. When even that leaves too little for the unit run, `fits` is False. LEAST_TEST_MINUTES
     stays a floor only for a slow set-up."""
     remaining = (STEP_BUDGET_MINUTES * 60 - setup_minutes * 60 - KILL_GRACE_SECONDS
@@ -1122,7 +1139,7 @@ def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=
     late_overhead = late_runs * INTERFACE_RUN_OVERHEAD_MINUTES * 60 if late_runs > 0 else 0.0
     late_generous = late_seconds * INTERFACE_TIME_MARGIN + late_overhead if late_runs > 0 else 0.0
     late_bare = late_seconds + late_overhead if late_runs > 0 else 0.0
-    unit_need = unit_seconds * UNIT_TIME_MARGIN + UNIT_RUN_START_MINUTES * 60 if unit_seconds > 0 else 0.0
+    unit_need = unit_seconds * UNIT_TIME_MARGIN + UNIT_RUN_OVERHEAD_MINUTES * 60 if unit_seconds > 0 else 0.0
     spare_generous = remaining - late_generous
     spare_bare = remaining - late_bare
     # Plenty of room even with the late runs' generous 1.25x margin.
@@ -1142,8 +1159,8 @@ def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=
         if target / 60 >= limit_minutes:
             why = f"the run's {limit_minutes:g}-minute limit"
         elif target == unit_need:
-            why = (f"the unit tests' {unit_seconds / 60:.1f}-minute estimate with {UNIT_TIME_MARGIN:g}x margin and their start "
-                   f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
+            why = (f"the unit tests' {unit_seconds / 60:.1f}-minute estimate with {UNIT_TIME_MARGIN:g}x margin, their start and "
+                   f"their end (leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
         else:
             why = (f"the {LEAST_TEST_MINUTES}-minute floor "
                    f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
@@ -1488,6 +1505,7 @@ def status_after_second_try(results, segments, second, passed_again):
     return 0
 
 
+@ios_ui_tests.one_reading()
 def main(argv):
     """Decides whether the tests are asked for, runs them, writes the results, and exits by their verdict."""
     parser = argparse.ArgumentParser(prog="run-ios-ui-tests.py", description=__doc__.splitlines()[0])
@@ -1541,6 +1559,11 @@ def main(argv):
     # The bundles the asked classes are in, and how many tests each must give back.
     expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
+    # All that is read of the sources is read before the boot: the simulator's first work leaves the runner no time for it.
+    runs = planned_runs(named, asked, out, ROOT)
+    # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole), each
+    # with its own start-up.
+    need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
     started = time.monotonic()
     boot_began = time.time()
     # One fresh handle serves the set-up's notes and xcodebuild's output, which writes through the same file. It is opened
@@ -1565,10 +1588,6 @@ def main(argv):
         if left < LEAST_TEST_MINUTES:
             return finish(not_run_lines("FAILED", f"the simulator's set-up took {setup_seconds / 60:.1f} minutes, leaving "
                                         f"{left:.1f} of the step's {STEP_BUDGET_MINUTES} for the tests"), 1)
-        runs = planned_runs(named, asked, out, ROOT)
-        # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole),
-        # each with its own start-up.
-        need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
         began = time.monotonic()
         # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
         samples, stop = [], threading.Event()

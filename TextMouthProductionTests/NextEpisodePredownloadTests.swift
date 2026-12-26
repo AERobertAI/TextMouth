@@ -112,7 +112,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup, leadTime: 30)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload, "The library was searched before the time came")
         XCTAssertEqual(asked(of: setup), [])
@@ -137,7 +137,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.pause()
         XCTAssertFalse(reader.isPlaybackUnderWay)
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -160,7 +160,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertEqual(asked(of: setup), [])
     }
@@ -173,7 +173,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertTrue(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -223,7 +223,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.book.feedLink = nil
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -237,7 +237,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.readingListPlace = ReadingListPlace(position: 1, count: 2)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -250,7 +250,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertTrue(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -416,6 +416,10 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
     /// set at once, its origin as the file starts), or done as the
     /// listener's. Episodes put among the downloaded by a test do not
     /// count. In order of their IDs.
+    ///
+    /// So a request made wrongly shows here in the very turn it was made in,
+    /// as the right ones do in the tests above, and the tests that nothing is
+    /// asked for wait for no more than that.
     private func asked(of setup: Setup) -> [FeedItem.ID] {
         let playingID = setup.playing.feedLink?.itemID
         let items = setup.world.center.store.record(of: setup.feed.id)?.items ?? []
@@ -432,13 +436,13 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
     }
 
-    /// Waits long enough for a request that was wrongly made to show.
+    /// Waits long enough for a file asked for twice to reach the server twice.
     private func settle() async {
         try? await Task.sleep(for: .seconds(0.4))
     }

@@ -69,7 +69,20 @@ final class RARHostileBytesTests: XCTestCase {
         }
     }
 
-    func testArchivesWithChangedBytesNeverTrap() throws {
+    // Copies of the samples with one to eight of their bytes changed, a quarter of the copies in each of four tests.
+    func testArchivesWithChangedBytesNeverTrapFirstQuarter() throws { try readChangedCopies(quarter: 0) }
+    func testArchivesWithChangedBytesNeverTrapSecondQuarter() throws { try readChangedCopies(quarter: 1) }
+    func testArchivesWithChangedBytesNeverTrapThirdQuarter() throws { try readChangedCopies(quarter: 2) }
+    func testArchivesWithChangedBytesNeverTrapFourthQuarter() throws { try readChangedCopies(quarter: 3) }
+
+    /// Reads a quarter of the 6,400 changed copies, 400 of each sample.
+    ///
+    /// Read by one test, they took 76 to 83 seconds on GitHub's Macs, and
+    /// more than the two minutes a test may take where the hosted tests ran
+    /// beside it. Each quarter makes every copy, so that each is what it was
+    /// in the one test, and reads one in four: together the quarters read
+    /// them all.
+    private func readChangedCopies(quarter: Int) throws {
         try TestMachine.skipUnlessGitHubRunner(Self.reason)
         var generator = Generator(state: 0x5241_5221)
         for sample in Self.samples {
@@ -83,7 +96,7 @@ final class RARHostileBytesTests: XCTestCase {
                     changed[index] = round % 5 == 0 ? changed[index] ^ (1 << UInt8.random(in: 0..<8, using: &generator))
                         : UInt8.random(in: 0...255, using: &generator)
                 }
-                read(changed, password: sample.password)
+                if round % 4 == quarter { read(changed, password: sample.password) }
             }
         }
     }

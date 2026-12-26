@@ -18,6 +18,26 @@ final class AccessibilityTestSupportTests: XCTestCase {
     /// The label every check below expects of a stepper.
     private nonisolated static let stepperLabel = "Pause length"
 
+    // MARK: - Waiting
+
+    /// A wait counts the turns the app had: when something holds the main
+    /// thread for longer than the whole wait, as XCTest's first report of a
+    /// runtime warning does (B296), what comes in the turns after it still
+    /// comes in time.
+    func testAWaitOutlastsAHoldOfTheMainThread() {
+        var isDone = false
+        DispatchQueue.main.async {
+            Thread.sleep(forTimeInterval: 0.6)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { isDone = true }
+        }
+        XCTAssertTrue(waitUntil(timeout: 0.5) { isDone })
+    }
+
+    /// A wait for what never comes still ends.
+    func testAWaitForWhatNeverComesEnds() {
+        XCTAssertFalse(waitUntil(timeout: 0.1) { false })
+    }
+
     // MARK: - Read as an Accessibility Client
 
     /// A labelled stepper passes the label check that the tests of hosted

@@ -367,13 +367,12 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         let builder = everyRecordDeck()
         let built = builder.stream()
         let currentUser = builder.currentUser(editOffset: built.layout.editOffset)
-        // Each byte in turn becomes 0xFF, then 0x00, then is flipped: lengths
-        // grow past their containers, offsets and indexes point elsewhere.
-        for position in built.bytes.indices {
-            for change in 0..<3 {
+        assertSurvives(PPTDeckBuilder.file(document: built.bytes, currentUser: currentUser), "undamaged")
+        for (position, byte) in built.bytes.enumerated() {
+            for value in LegacyOfficeBytes.damagedValues(of: byte) {
                 var damaged = built.bytes
-                damaged[position] = change == 0 ? 0xFF : change == 1 ? 0x00 : ~damaged[position]
-                assertSurvives(PPTDeckBuilder.file(document: damaged, currentUser: currentUser), "byte \(position), change \(change)")
+                damaged[position] = value
+                assertSurvives(PPTDeckBuilder.file(document: damaged, currentUser: currentUser), "byte \(position) made \(value)")
             }
         }
     }

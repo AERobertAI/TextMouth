@@ -750,33 +750,39 @@ private enum LogCallScanner {
 
     // MARK: Rules
 
+    // Each pattern is compiled once: a scan of the app asks one of them of
+    // every line.
+
     /// Properties that hold book text, the contents of a substitution rule,
     /// or an accessibility label, which can hold either.
     static let bookTextPattern =
-        #"\b(chapterText|speakText|modifiedText|currentText|speechString|excerpt|accessibilityLabel)\b|\.(text|pattern|replacement)\b"#
+        regex(#"\b(chapterText|speakText|modifiedText|currentText|speechString|excerpt|accessibilityLabel)\b|\.(text|pattern|replacement)\b"#)
 
     /// Properties that hold an absolute path.
-    static let absolutePathPattern = #"\.(path|filePath|absoluteString)\b"#
+    static let absolutePathPattern = regex(#"\.(path|filePath|absoluteString)\b"#)
 
     /// Properties that hold a title, which only events may write.
-    static let titlePattern = #"\.title\b|\b[a-z][A-Za-z0-9]*Title\b"#
+    static let titlePattern = regex(#"\.title\b|\b[a-z][A-Za-z0-9]*Title\b"#)
 
     /// What writes in the interface's language and digits, which a listener
     /// chose and whoever reads the log may not know.
     static let interfaceLanguagePattern =
-        #"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"#
+        regex(#"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"#)
 
     /// What may follow such a property to log only its length.
-    static let lengthPattern = #"^(\.utf16Length|\.utf16\.count|\.count|\.isEmpty|\.length)\b"#
+    static let lengthPattern = regex(#"^(\.utf16Length|\.utf16\.count|\.count|\.isEmpty|\.length)\b"#)
 
     /// The start of a string literal that begins with a tag: an event line.
-    static let taggedLiteralPattern = #""[A-Z][A-Z0-9]*(_[A-Z0-9]+)+[: ]"#
+    static let taggedLiteralPattern = regex(#""[A-Z][A-Z0-9]*(_[A-Z0-9]+)+[: ]"#)
 
     /// A tag that begins a string literal, its group 1: capital letters,
     /// digits, and underscores up to a colon, a space, or the closing quote,
     /// which is looked at but not taken, since it may open the next literal
     /// in the eyes of a search that doesn't know which quote closes.
-    static let literalTagPattern = #""([A-Z][A-Z0-9_]*)(?=[: "])"#
+    static let literalTagPattern = regex(#""([A-Z][A-Z0-9_]*)(?=[: "])"#)
+
+    /// A line that is only a comment, without its end.
+    static let commentLinePattern = regex(#"(?m)^[^\S\n]*//.*$"#)
 
     // MARK: Checking
 
@@ -798,11 +804,15 @@ private enum LogCallScanner {
     /// hold: book text, rules, or absolute paths. Titles are allowed, since a
     /// tagged line is an event.
     static func taggedLiteralViolations(inCode code: String, file: String) -> [Violation] {
+        // Most files hold no such literal, and none runs over a line's end.
+        guard taggedLiteralPattern.firstMatch(in: code, range: NSRange(location: 0, length: (code as NSString).length)) != nil else {
+            return []
+        }
         var violations: [Violation] = []
         let lines = code.components(separatedBy: "\n")
         for (offset, line) in lines.enumerated() {
             let text = line as NSString
-            for match in regex(taggedLiteralPattern).matches(in: line, range: NSRange(location: 0, length: text.length)) {
+            for match in taggedLiteralPattern.matches(in: line, range: NSRange(location: 0, length: text.length)) {
                 let code = interpolationCode(ofLiteralStartingWith: Array(text.substring(from: match.range.location)))
                 let found = matches(of: bookTextPattern, in: code)
                     + matches(of: absolutePathPattern, in: withoutLoggablePaths(code))
@@ -814,12 +824,11 @@ private enum LogCallScanner {
 
     /// The text of each match of `pattern` in `code` that is not followed
     /// by a length, such as `.utf16Length`.
-    private static func matches(of pattern: String, in code: String) -> [String] {
+    private static func matches(of pattern: NSRegularExpression, in code: String) -> [String] {
         let text = code as NSString
-        let length = regex(lengthPattern)
-        return regex(pattern).matches(in: code, range: NSRange(location: 0, length: text.length)).compactMap { match in
+        return pattern.matches(in: code, range: NSRange(location: 0, length: text.length)).compactMap { match in
             let rest = text.substring(from: match.range.location + match.range.length)
-            let isLength = length.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) != nil
+            let isLength = lengthPattern.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) != nil
             return isLength ? nil : text.substring(with: match.range)
         }
     }
@@ -854,16 +863,22 @@ private enum LogCallScanner {
     /// without its comment lines: `"TAG:`, `"TAG `, or `"TAG"`.
     static func tags(inCode code: String) -> Set<String> {
         let text = code as NSString
-        let matches = regex(literalTagPattern).matches(in: code, range: NSRange(location: 0, length: text.length))
+        let matches = literalTagPattern.matches(in: code, range: NSRange(location: 0, length: text.length))
         return Set(matches.map { text.substring(with: $0.range(at: 1)) })
     }
 
     /// The log calls in `code`, the text of the file named `file` without
     /// its comment lines, in the order of their lines.
     static func calls(inCode code: String, file: String) -> [Call] {
+        // The names the text holds at all, which most files' do not: only
+        // those are looked for character by character.
+        let functions = loggingFunctions.filter {
+            ($0.file == nil || $0.file == file) && code.holds($0.name + "(")
+        }
+        guard !functions.isEmpty else { return [] }
         let characters = Array(code)
         var calls: [Call] = []
-        for function in loggingFunctions where function.file == nil || function.file == file {
+        for function in functions {
             let name = Array(function.name + "(")
             var index = 0
             while let start = firstIndex(of: name, in: characters, from: index) {
@@ -885,9 +900,9 @@ private enum LogCallScanner {
     /// `source` with each line that is only a comment emptied, so line
     /// numbers stay as they are.
     static func withoutCommentLines(_ source: String) -> String {
-        source.components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? "" : $0 }
-            .joined(separator: "\n")
+        commentLinePattern.stringByReplacingMatches(
+            in: source, range: NSRange(location: 0, length: (source as NSString).length), withTemplate: ""
+        )
     }
 
     /// Where `pattern` first occurs in `characters` at or after `start`.

@@ -329,22 +329,26 @@ final class ReaderModeWorkTests: XCTestCase {
     /// grows as the page does: four times the links, about four times the
     /// time, where SwiftSoup's own took sixteen (it copied the index for
     /// every link). Timed, so on GitHub's runner only, the best of three,
-    /// and held to nine times.
+    /// and held to nine times: the first of the long ones within that is
+    /// enough, since the best is then too.
     func testTheIndexByAttributeValueGrowsAsThePageDoes() throws {
         try TestMachine.skipUnlessGitHubRunner("This test compares times")
 
-        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses, the best of three.
-        func seconds(links count: Int) throws -> TimeInterval {
+        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses: the best of
+        /// three, or the first within `bound`.
+        func seconds(links count: Int, within bound: TimeInterval = 0) throws -> TimeInterval {
             let page = "<html><body>" + (1...count).map { "<a href='page\($0)'>\($0)</a> " }.joined() + "</body></html>"
-            return try (1...3).map { _ in
+            var best = TimeInterval.infinity
+            for _ in 1...3 where best >= bound {
                 let document = try MarkupGuard.parse(page)
                 let started = Date()
                 XCTAssertEqual(try document.select("a[href=page1]").size(), 1)
-                return Date().timeIntervalSince(started)
-            }.min() ?? 0
+                best = min(best, Date().timeIntervalSince(started))
+            }
+            return best
         }
         let few = try seconds(links: 6_000)
-        let many = try seconds(links: 24_000)
+        let many = try seconds(links: 24_000, within: 9 * few)
         print("READERSPEED index by attribute value: 6,000 links \(few) s, 24,000 links \(many) s")
         XCTAssertLessThan(many, 9 * few, "four times the links took \(many / few) times as long")
     }
@@ -381,17 +385,21 @@ final class ReaderModeBigPageTests: XCTestCase {
     }
 
     /// The probe, built as the app's Release build is, measures every layout
-    /// at about 2, 1, 4 and 8 million characters of HTML (`run.py big`), as
-    /// far as 80 seconds go: xcodebuild holds a train's test to 120, so the
-    /// probe is stopped at 95, and the pages it measured by then, those of 2
-    /// million first, are the record. Each page within reader mode's limits
-    /// is held to a wide margin over what the limits promise, and within the
-    /// limits of a search the listener asked for to a wider one. The
-    /// characters counted are the HTML's, more than the text the limits
-    /// count, so a page is held to them early. When the probe measures
-    /// nothing, the test is skipped with its reason, not failed.
+    /// but the deep ones, which the limits refuse, just under the limits' 2
+    /// million characters, and the news page at 4 million (`run.py limits`),
+    /// as far as 80 seconds go: xcodebuild holds a train's test to 120, so the probe is stopped at 95,
+    /// and the pages it measured by then are the record. Each page within
+    /// reader mode's limits is held to a wide margin over what the limits
+    /// promise, and within the limits of a search the listener asked for to
+    /// a wider one. The characters counted are the HTML's, more than the
+    /// text the limits count, so a page is held to them early. When the
+    /// probe measures nothing, the test is skipped with its reason, not failed.
+    ///
+    /// It ran `run.py big` until December 25, 2026: the deep layouts, which
+    /// the limits refuse and nothing here is asked of, took 22 of the 80
+    /// seconds, and the last eight layouts were never reached.
     func testBigPagesInAReleaseBuild() throws {
-        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to eight million characters")
+        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("TextMouthReaderSpeed-\(ProcessInfo.processInfo.processIdentifier)")
         let script = ReaderModeTestKit.repository.appendingPathComponent("Scripts/test/reader-speed/run.py").path
@@ -402,7 +410,7 @@ final class ReaderModeBigPageTests: XCTestCase {
         // Train 1201-0438 found the Xcode, and the whole run outran the
         // 120-second allowance; it now stops itself at 80 and is stopped at 95.
         let developer = ReaderModeTestKit.runningDeveloperFolder()
-        var command = ["/usr/bin/python3", "-I", script, "big", "--work", work.path, "--seconds", "80"]
+        var command = ["/usr/bin/python3", "-I", script, "limits", "--work", work.path, "--seconds", "80"]
         if let developer {
             command.insert("DEVELOPER_DIR=\(developer)", at: 0)
         }
@@ -429,15 +437,15 @@ final class ReaderModeBigPageTests: XCTestCase {
                 continue
             }
             // The margins are wide: the limits promise a few seconds and a few hundred MB on the pages they let through,
-            // and a search the listener asked for some ten seconds and under 400 MB. Pages past the limits (the deep
-            // layouts, and the largest sizes) are recorded, and held only to the timeout.
-            guard !line.contains(" nested/"), !line.contains(" deepcjk/") else { continue }
+            // and a search the listener asked for some ten seconds and under 400 MB.
             if within(HTMLReaderMode.longestPageCharacters, characters, elements) {
                 XCTAssertLessThan(milliseconds, 20_000, String(line))
                 XCTAssertLessThan(megabytes, 1_000, String(line))
             } else if within(HTMLReaderMode.longestChosenPageCharacters, characters, elements) {
                 XCTAssertLessThan(milliseconds, 60_000, String(line))
                 XCTAssertLessThan(megabytes, 1_500, String(line))
+            } else {
+                XCTFail("a page past every limit, which holds it to nothing: \(line)")
             }
         }
     }

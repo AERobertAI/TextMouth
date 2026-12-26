@@ -220,7 +220,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertTrue(started.isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
         model.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [two])
         XCTAssertEqual(fieldName(in: model), "Add “Ledger”, Password", "the question doesn't name its one book")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
@@ -250,7 +250,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.openReader(afterImportOf: books[1].id)
         XCTAssertEqual(opened.ids, [books[1].id])
         model.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(opened.ids, [books[1].id, books[0].id])
     }
 
@@ -310,7 +310,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertTrue(eventually(within: 30) { heard.count == 3 })
         XCTAssertEqual(heard, [ProtectionWording.wrongPassword, ProtectionWording.unlocked, ProtectionWording.unlocked])
 
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         heard = []
         isCutOff = true
         let archive = UUID()
@@ -391,7 +391,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "“Hinges” is already in your library.")
         model.showError = false
         // Once the alert has closed, the next shows at once.
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         // A readable file with no text fails during import, after copying.
         let blank = sources.appendingPathComponent("Blank.txt")

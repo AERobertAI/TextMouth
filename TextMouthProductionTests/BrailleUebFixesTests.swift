@@ -141,7 +141,7 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
     /// `is ")"` and `(it was)"` have the same cells, ⠴⠐⠜⠴, and so have `")"` and `his)"`: the word is the one that closes a
     /// bracket which nothing after it does (10.5.1 and 7.6). liblouis writes the mark before the bracket in three ways (B226).
     func testABracketInQuotationMarksIsToldByTheOthers() throws {
-        let samples = [
+        try assertReads([
             // `it is ")".` read "it is was).", and is ")"? "is his)?".
             ("X IS 0\">04", "it is \")\"."), ("X IS 0\">0", "it is \")\""), ("X IS 8\">0;8", "it is \")\"?"), ("8\">,7 IS", "\")\" is"), ("TYPE ,7\"<0", "type \"(\""),
             ("8\"<02", "\"(\";"), ("\"<TYPE 8\"<0\">", "(type \"(\")"), ("\"<TYPE 0\">0\">", "(type \")\")"), ("\"<8.>04\">", "(\"]\".)"),
@@ -151,8 +151,7 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             // A full stop between two brackets is no "dis".
             ("\"<S \"<X\">4\">", "(so (it).)"),
             ("\"<S 8\">0 IS\">", "(so \")\" is)"), ("8\"<0\">0", "\"(was)\""), (";A\"> 8\"<0 & ;B\"> 8\">0", "a) \"(\" and b) \")\""),
-        ]
-        for (cells, print) in samples { XCTAssertEqual(try read(cells, "en-ueb-g2.ctb").text, print, cells) }
+        ], "en-ueb-g2.ctb")
     }
 
     // MARK: - Marks
@@ -248,9 +247,7 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         // Nor has a raised fraction, which would read as a part of the number: "81¾".
         try assertUnchanged([("#HA9#C/D", "81in¾")])
         // In uncontracted braille the sign's own print is "9" and "5".
-        for (braille, expected) in [("WAR;9#ABB X", "war¹²² x"), ("WAR;9#BE X", "war²⁵ x"), (",H;5#B,O", "H₂O"), ("X;9N", "xⁿ")] {
-            XCTAssertEqual(try read(braille, "en-ueb-g1.ctb").text, expected, braille)
-        }
+        try assertReads([("WAR;9#ABB X", "war¹²² x"), ("WAR;9#BE X", "war²⁵ x"), (",H;5#B,O", "H₂O"), ("X;9N", "xⁿ")], "en-ueb-g1.ctb")
     }
 
     /// The cells of the raised and lowered signs, ⠔ and ⠢, are the second ones of "*", "~", "^", and "∃" (3.3, 3.25, 3.6,
