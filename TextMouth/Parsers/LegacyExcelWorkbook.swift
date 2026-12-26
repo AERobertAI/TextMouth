@@ -198,6 +198,9 @@ package struct LegacyExcelWorkbookReader {
     /// formats, and each worksheet's name and state. The sheets hold no rows
     /// until `sheet(at:)` reads them.
     package private(set) var workbook: LegacyExcelWorkbook
+    /// A sheet or cell was lost before the writer could see it. A book can
+    /// still read the remaining values, but they cannot direct an import.
+    package private(set) var hasSkippedData = false
     /// The offsets of the sheets' records already read: a sheet's records are
     /// read once, however many sheets claim them.
     private var offsetsRead: Set<Int> = []
@@ -379,7 +382,10 @@ package struct LegacyExcelWorkbookReader {
     /// One sheet's entry in the globals: where its records start, whether it
     /// is hidden, what kind of sheet it is, and its name.
     private mutating func readBoundSheet(_ record: BIFFRecord) throws {
-        guard boundSheetCount < LegacyExcelWorkbook.maximumSheets else { return }
+        guard boundSheetCount < LegacyExcelWorkbook.maximumSheets else {
+            hasSkippedData = true
+            return
+        }
         boundSheetCount += 1
         let bytes = stream.bytes
         let offset = try bytes.u32(record.dataOffset)
@@ -482,6 +488,8 @@ package struct LegacyExcelWorkbookReader {
                 let index = try bytes.u32(start + 6)
                 if index < sharedStrings.count {
                     keep(.text(sharedStrings[index]), row: try bytes.u16(start), column: try bytes.u16(start + 2))
+                } else {
+                    hasSkippedData = true
                 }
                 pending = nil
             case BIFFRecordType.label where record.length >= 8, BIFFRecordType.richString where record.length >= 8:
@@ -571,15 +579,17 @@ package struct LegacyExcelWorkbookReader {
             }
         }
 
-        sheet.rows = Self.rows(from: cellsByRow)
+        sheet.rows = rows(from: cellsByRow)
     }
 
     /// The rows in order, each with its cells in column order. When two
     /// records give one cell a value, the later one is kept.
-    private static func rows(from cellsByRow: [Int: [LegacyExcelWorkbook.Cell]]) -> [LegacyExcelWorkbook.Row] {
+    private mutating func rows(from cellsByRow: [Int: [LegacyExcelWorkbook.Cell]]) -> [LegacyExcelWorkbook.Row] {
         cellsByRow.keys.sorted().map { index in
             var byColumn: [Int: LegacyExcelWorkbook.Value] = [:]
-            for cell in cellsByRow[index] ?? [] { byColumn[cell.column] = cell.value }
+            for cell in cellsByRow[index] ?? [] {
+                if byColumn.updateValue(cell.value, forKey: cell.column) != nil { hasSkippedData = true }
+            }
             let cells = byColumn.keys.sorted().compactMap { column in
                 byColumn[column].map { LegacyExcelWorkbook.Cell(column: column, value: $0) }
             }

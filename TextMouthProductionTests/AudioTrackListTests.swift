@@ -226,6 +226,49 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(try list(in: workbook(with: other))?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
     }
 
+    /// An older Excel workbook may refer to a lost heading or assign two
+    /// names to one cell. The ordinary reader salvages what it can. Neither
+    /// the surviving order nor the last name can safely arrange a recording.
+    func testLegacyExcelNeedsUnambiguousValuesToUseTheList() throws {
+        /// Only the reference to the middle heading changes.
+        func index(order: BIFFWorkbookBuilder.Cell) throws -> URL {
+            let builder = BIFFWorkbookBuilder.oneSheet(cells: [
+                (0, 0, .text("File")), (0, 1, order), (0, 2, .text("Title")),
+                (1, 0, .text("b.wav")), (1, 1, .number(2)), (1, 2, .text("Two")),
+                (2, 0, .text("a.wav")), (2, 1, .number(1)), (2, 2, .text("One"))
+            ])
+            return try makeSheetFile(named: "Index.xls", builder.file())
+        }
+        let complete = try index(order: .text("Order"))
+        XCTAssertEqual(try list(in: complete)?.tracks?.first, .track(AudioManifestTrack(file: "a.wav", title: "One")))
+        let damaged = try index(order: .sharedString(index: 100))
+        XCTAssertNil(try list(in: damaged))
+        XCTAssertEqual(try sheetLines(of: damaged), ["# Tides", "File, , Title", "b.wav, 2, Two", "a.wav, 1, One"])
+
+        let duplicate = BIFFWorkbookBuilder.oneSheet(cells: [(0, 0, .text("a.wav")), (0, 0, .text("b.wav"))])
+        let ambiguous = try makeSheetFile(named: "Twice.xls", duplicate.file())
+        XCTAssertNil(try list(in: ambiguous))
+        XCTAssertEqual(try sheetLines(of: ambiguous), ["# Tides", "b.wav"])
+    }
+
+    /// The old Excel directory counts hidden tabs too. A visible list at
+    /// the limit is not unique if a second one sits just beyond the limit.
+    func testLegacyExcelCannotLoseACompetingListAtTheSheetLimit() throws {
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = [
+            .init(name: "Hidden", state: 1),
+            .init(name: "Index", cells: [(0, 0, .text("b.wav"))]),
+            .init(name: "Other", cells: [(0, 0, .text("a.wav"))])
+        ]
+        let file = try makeSheetFile(named: "Tabs.xls", builder.file())
+        var limits = SheetLimits.standard
+        limits.sheets = 2
+        try SheetLimits.$current.withValue(limits) {
+            XCTAssertNil(try list(in: file))
+            XCTAssertEqual(try sheetLines(of: file), ["# Index", "b.wav"])
+        }
+    }
+
     /// The ZIP and each sheet fit separately, and the visible cells are
     /// tiny. Only the automatic read caps the sum of the expanded sheets.
     func testExcelTrackListSharesItsLimitAcrossWorksheets() throws {
