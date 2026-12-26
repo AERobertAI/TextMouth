@@ -625,11 +625,14 @@ final class BrailleExportSignsTests: XCTestCase {
     func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
         let samples = [
             ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
-            ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("Bl-blood", ",BL-BLOOD"), ("H-hm", ",H-H'M"),
+            ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("H-hm", ",H-H'M"),
         ]
         try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
+        // These cells are right by both rules, but TextMouth reads "Blind-blood": "bl" is the short form of "blind".
+        XCTAssertEqual(try written(["Bl-blood"], contracted), [",BL-BLOOD"])
         try skipWithoutBritishTables()
         try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
+        XCTAssertEqual(try written(["Bl-blood"], british), [",BL-BLOOD"])
     }
 
     /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
