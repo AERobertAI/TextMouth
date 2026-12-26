@@ -79,7 +79,7 @@ private struct FormattedTextLinkQuestion: ViewModifier {
         Binding(
             get: { coordinator.linkQuestion != nil },
             set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
-        )
+        ).droppingRepeats
     }
 }
 

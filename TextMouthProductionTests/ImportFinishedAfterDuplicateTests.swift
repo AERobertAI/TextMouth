@@ -2,6 +2,8 @@
 // The Mac's NSAccessibilityPriorityLevel; the iPhone's is the app's own.
 import AppKit
 #endif
+import Combine
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -1969,6 +1971,25 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "Later")
     }
     #endif
+
+    /// SwiftUI writes false into the alert's binding twice as the alert closes,
+    /// the second time in the middle of updating the views, where nothing may
+    /// be published. The library hears the first alone.
+    func testTheAlertsSecondClosingIsNotPublished() {
+        model.presentAlert("The drive is full.")
+        let alert = Binding(get: { self.model.showError }, set: { self.model.showError = $0 }).droppingRepeats
+        XCTAssertTrue(alert.wrappedValue)
+        var changes = 0
+        let watch = model.objectWillChange.sink { changes += 1 }
+        defer { watch.cancel() }
+
+        alert.wrappedValue = false
+        XCTAssertFalse(model.showError)
+        XCTAssertGreaterThan(changes, 0, "the closing was not published")
+        changes = 0
+        alert.wrappedValue = false
+        XCTAssertEqual(changes, 0, "published though nothing changed")
+    }
 
     /// The question for a protected book's password keeps the iPhone's alert
     /// waiting as the others do.

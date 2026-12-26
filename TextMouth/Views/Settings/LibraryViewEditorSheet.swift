@@ -133,7 +133,7 @@ struct LibraryViewEditorSheet: View {
             .alert(model.problem ?? "", isPresented: Binding(
                 get: { model.problem != nil },
                 set: { if !$0 { model.problem = nil } }
-            )) {}
+            ).droppingRepeats) {}
         }
         .phoneSheetEscape(perform: leave)
         .interactiveDismissDisabled()

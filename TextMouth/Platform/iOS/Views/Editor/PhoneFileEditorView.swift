@@ -48,7 +48,7 @@ struct PhoneFileEditorView: View {
                 PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !model.isSaving) { cancel() }
                 PhoneSheetButton(title: PhoneAppWording.save, isEnabled: !model.isSaving) { save() }
             }
-            .alert(PhoneFileEditorWording.discardTitle, isPresented: $model.isAskingToDiscard) {
+            .alert(PhoneFileEditorWording.discardTitle, isPresented: $model.isAskingToDiscard.droppingRepeats) {
                 Button(AudioEditorWording.discardButton, role: .destructive) {
                     Task { await model.discard() }
                 }
