@@ -98,9 +98,12 @@ final class IWorkMarginTests: XCTestCase {
     /// of a header that holds them itself, and out of nothing else: the text
     /// keeps every character it had.
     func testTheMarksOfAPageNumberInAFile() throws {
-        let objects = body("One\u{FDD2} two\u{FDD3}.", [17: [(0, 100)]]) + section(100, ["odd header": "Har\u{FDD2}bour\u{FDD3}"])
-        XCTAssertEqual(try lines(objects, as: .neither), ["P: One\u{FDD2} two\u{FDD3}."])
-        XCTAssertEqual(try lines(objects, as: .headersAndFooters), ["P: Header: Harbour", "P: One\u{FDD2} two\u{FDD3}."])
+        // (A string literal may not hold them.)
+        let (start, end) = (MarginText.pageNumberStart, MarginText.pageNumberEnd)
+        let words = "One" + start + " two" + end + "."
+        let objects = body(words, [17: [(0, 100)]]) + section(100, ["odd header": "Har" + start + "bour" + end])
+        XCTAssertEqual(try lines(objects, as: .neither), ["P: " + words])
+        XCTAssertEqual(try lines(objects, as: .headersAndFooters), ["P: Header: Harbour", "P: " + words])
     }
 
     // MARK: - Comments
