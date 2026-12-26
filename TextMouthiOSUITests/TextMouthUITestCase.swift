@@ -230,11 +230,11 @@ class TextMouthUITestCase: XCTestCase {
     /// next test of the class (`appToRead(on:)`).
     func handBack(_ app: XCUIApplication, on screen: FirstScreen) {
         let first = screen == .reader ? readersOwnButton(in: app) : app.buttons["Add to Library"]
-        let isFree = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: first)
-        XCTAssertTrue(
-            (first.exists && first.isHittable) || XCTWaiter().wait(for: [isFree], timeout: Self.patience) == .completed,
-            "The app is not back on its first screen:\n\(app.debugDescription)"
-        )
+        guard first.becomesHittable(within: Self.patience) else {
+            return XCTFail("The app is not back on its first screen:\n\(app.debugDescription)")
+        }
+        // Never pass on the app if XCTest continued after recording a failure.
+        guard testRun?.totalFailureCount == 0 else { return }
         Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
     }
 
@@ -1494,6 +1494,12 @@ extension XCUIElement {
     /// `waitForExistence` also gives that the second to come.
     func appears(within timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
+    }
+
+    /// A button under a closing sheet can be in the tree before it can be pressed.
+    func becomesHittable(within timeout: TimeInterval) -> Bool {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: self)
+        return (exists && isHittable) || XCTWaiter().wait(for: [ready], timeout: timeout) == .completed
     }
 
     /// Whether the element is gone within `timeout` seconds, looking first without waiting, as `appears(within:)` does. It
