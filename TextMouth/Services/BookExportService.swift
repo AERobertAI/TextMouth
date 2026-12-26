@@ -3,7 +3,6 @@ import os
 import TextMouthBase
 import TextMouthExport
 import TextMouthParsers
-import TextMouthSearch
 
 // MARK: - What a Book Can Export (FR05)
 
@@ -1342,13 +1341,13 @@ enum BookExportService {
         var conversion: AudioExportConversion?
         /// Delivered recordings by the list's original names, nil when the
         /// listener asked for the list without its audio.
-        var files: [String: (url: URL, identity: ContentFileIdentity)]?
+        var files: [String: (url: URL, identity: ItemIdentity)]?
 
         /// Remember what landed, without reading the recording. Another
         /// program can replace it while later tracks are still exporting.
         mutating func record(_ reference: String, at target: URL) {
             guard files != nil else { return }
-            files?[reference] = ContentFileIdentity(of: target).map { (target, $0) }
+            files?[reference] = ItemIdentity(ofItemAt: target).map { (target, $0) }
         }
 
         /// Substitute paths relative to the sheet, keeping the converted
@@ -1365,8 +1364,8 @@ enum BookExportService {
                 if let known = paths[entry.file] {
                     path = known
                 } else {
-                    guard let file = files[entry.file], file.url.pathComponents.starts(with: folder),
-                          ContentFileIdentity(of: file.url) == file.identity else {
+                    guard let file = files[entry.file], file.identity.kind == S_IFREG,
+                          file.url.pathComponents.starts(with: folder), ItemIdentity(ofItemAt: file.url) == file.identity else {
                         throw TextExportError(BookExportWording.missingCueAudio)
                     }
                     path = file.url.pathComponents.dropFirst(folder.count).joined(separator: "/")
@@ -1867,6 +1866,9 @@ enum BookExportService {
         renamex_np(source.path, target.path, UInt32(RENAME_EXCL))
     }
 
+    /// Run the copy between any checks needed for the source and target.
+    typealias CopyContents = (_ source: URL, _ target: URL, _ copy: () throws -> Void) throws -> Void
+
     /// Copies `source`, a file or a folder with all it holds, to `target`.
     ///
     /// The copy first creates `target` itself, exclusively: an empty file
@@ -1894,15 +1896,11 @@ enum BookExportService {
     static func copyExclusively(
         _ source: URL,
         to target: URL,
-        copyContents: (_ source: URL, _ target: URL, _ copy: () throws -> Void) throws -> Void = { _, _, copy in try copy() },
+        copyContents: CopyContents = { _, _, copy in try copy() },
         closeFile: @escaping (_ descriptor: Int32) -> Int32 = { close($0) }
     ) throws {
         guard isFolder(source) else {
-            _ = try makeFileCopy(at: target, closeFile: closeFile) { descriptor in
-                try copyContents(source, target) {
-                    try copyFileContents(source, into: descriptor)
-                }
-            }
+            _ = try makeFileCopy(from: source, at: target, closeFile: closeFile, copyContents: copyContents)
             return
         }
         // Owning a folder does not mean we own everything that arrives
@@ -1937,17 +1935,23 @@ enum BookExportService {
     /// Make an exclusive file, returning the open file's identity for
     /// cleanup if a later part of the same package fails.
     private static func makeFileCopy(
+        from source: URL,
         at target: URL,
         closeFile: (_ descriptor: Int32) -> Int32,
-        write: (_ descriptor: Int32) throws -> Void
+        copyContents: CopyContents
     ) throws -> ItemIdentity {
         let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
         guard descriptor >= 0 else { throw creationError(errno, target: target) }
         // The descriptor names the file this copy created, whatever later
         // happens to the name `target`.
-        let made = ItemIdentity(ofDescriptor: descriptor)
+        var made = ItemIdentity(ofDescriptor: descriptor)
         do {
-            try write(descriptor)
+            try copyContents(source, target) {
+                // Take the file's stamp even after a short write.
+                // A later save through this same file must survive cleanup.
+                defer { made = ItemIdentity(ofDescriptor: descriptor) }
+                try copyFileContents(source, into: descriptor)
+            }
         } catch {
             _ = closeFile(descriptor)
             removeItem(at: target, ifStill: made)
@@ -2017,9 +2021,7 @@ enum BookExportService {
                 case S_IFDIR:
                     made.append(try makeFolderCopy(from, at: to))
                 case S_IFREG:
-                    let id = try makeFileCopy(at: to, closeFile: closeFile) { descriptor in
-                        try copyFileContents(from, into: descriptor)
-                    }
+                    let id = try makeFileCopy(from: from, at: to, closeFile: closeFile) { _, _, copy in try copy() }
                     made.append((from, to, id))
                 case S_IFLNK:
                     let link = try manager.destinationOfSymbolicLink(atPath: from.path)
@@ -2033,9 +2035,8 @@ enum BookExportService {
         }
     }
 
-    /// What tells one item of the file system from every other while it
-    /// exists: the volume it is on and its file number there. The name an
-    /// item has can be given to another in an instant; these cannot.
+    /// What identifies the item this copy made and distinguishes it
+    /// from a later save, even an edit to the same file in place.
     struct ItemIdentity: Equatable {
         /// The volume (`st_dev`).
         let device: dev_t
@@ -2044,15 +2045,35 @@ enum BookExportService {
         /// The item itself, so cleanup never follows a link or removes a
         /// nonempty folder.
         let kind: mode_t
+        /// The length and status-change time catch an in-place save that
+        /// keeps the file number and can even restore the modification date.
+        /// A folder changes as we fill it, so check only its identity.
+        private let stamp: FileStamp?
+        private let statusChange: Int64?
+
+        /// Use the same fields for an open file and the item at its name.
+        private init(_ info: stat) {
+            device = info.st_dev
+            fileNumber = info.st_ino
+            kind = info.st_mode & S_IFMT
+            if kind == S_IFREG {
+                stamp = FileStamp(
+                    byteCount: Int64(info.st_size),
+                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: info.st_mtimespec)
+                )
+                statusChange = FileStamp.nanoseconds(since1970: info.st_ctimespec)
+            } else {
+                stamp = nil
+                statusChange = nil
+            }
+        }
 
         /// The identity of what is at `url` now, itself, not what a symbolic
         /// link there points to (`lstat`); nil when nothing is there.
         init?(ofItemAt url: URL) {
             var info = stat()
             guard lstat(url.path, &info) == 0 else { return nil }
-            device = info.st_dev
-            fileNumber = info.st_ino
-            kind = info.st_mode & S_IFMT
+            self.init(info)
         }
 
         /// The identity of the open file `descriptor`; nil when the system
@@ -2060,9 +2081,7 @@ enum BookExportService {
         init?(ofDescriptor descriptor: Int32) {
             var info = stat()
             guard fstat(descriptor, &info) == 0 else { return nil }
-            device = info.st_dev
-            fileNumber = info.st_ino
-            kind = info.st_mode & S_IFMT
+            self.init(info)
         }
     }
 

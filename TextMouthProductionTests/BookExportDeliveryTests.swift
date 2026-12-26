@@ -138,6 +138,37 @@ final class BookExportDeliveryTests: XCTestCase {
         }
     }
 
+    /// An editor can also save into the file we just wrote, keeping its
+    /// file number. Neither a late failure nor success can claim the edit.
+    func testACopyLeavesAnEditMadeInPlaceAlone() throws {
+        let folder = try makeSandboxDirectory("Delivery Edit In Place")
+        let package = try makePackage(in: folder)
+        let other = Data("A longer edit".utf8)
+        for inPackage in [false, true] {
+            let source = inPackage ? package : package.appendingPathComponent("TXT.rtf")
+            for full in [false, true] {
+                let target = folder.appendingPathComponent(UUID().uuidString, isDirectory: inPackage)
+                let changed = inPackage ? target.appendingPathComponent("TXT.rtf") : target
+                XCTAssertThrowsError(
+                    try BookExportService.copyExclusively(source, to: target) { _, _, copy in
+                        try copy()
+                        let file = try FileHandle(forWritingTo: changed)
+                        try file.write(contentsOf: other)
+                        try file.close()
+                        if full { throw POSIXError(.ENOSPC) }
+                    }
+                ) { error in
+                    if full {
+                        XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+                    } else {
+                        XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                    }
+                }
+                XCTAssertEqual(try Data(contentsOf: changed), other)
+            }
+        }
+    }
+
     /// A failed close in a subfolder must leave neither an incomplete
     /// package nor an empty folder at the name a retry would choose.
     func testAPackageCopyUndoesItsOwnFilesOnAFailedClose() throws {
