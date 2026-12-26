@@ -7,6 +7,57 @@ import XCTest
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// Model 0.6.13 by giving the email format an unknown name in both
+    /// files. The index and sync readers otherwise use their normal code.
+    func testOlderDeviceKeepsMailWithoutSendingARemoval() throws {
+        let mail = Book(
+            title: "Desk", format: .email, filePath: "/Users/reader/Desk.tmb/Desk.eml",
+            md5Hash: "desk", readingPosition: ReadingPosition(characterOffset: 47),
+            bookmarks: [Bookmark(number: 1, chapterIndex: 0, characterOffset: 16, label: "Call on Friday")],
+            tmbDirectoryName: "Desk.tmb"
+        )
+        let library = Library(books: [mail])
+        let baseline = SyncProjection.of(library, contents: [mail.id: SyncTestFixtures.content(of: mail)])
+        let known = #""format":"email""#
+        let unknown = #""format":"future-email""#
+
+        // A device seeing the book only through sync leaves its content
+        // pending until it knows the format. The same entries then work.
+        let entries = SyncTestFixtures.presence(of: mail, wall: 10)
+        let wire = String(decoding: try SyncValueCoding.makeEncoder().encode(entries), as: UTF8.self)
+        let olderWire = Data(wire.replacingOccurrences(of: known, with: unknown).utf8)
+        let incoming = try SyncValueCoding.makeDecoder().decode([SyncEntry].self, from: olderWire)
+        let pending = SyncMerge.apply(SyncTestFixtures.registers(incoming), to: Library(), voices: nil)
+        XCTAssertTrue(pending.booksToAdd.isEmpty)
+        XCTAssertTrue(pending.entriesToRecord.isEmpty)
+        XCTAssertFalse(pending.appliedKeys.contains(.book(mail.id, .content)))
+        let accepted = SyncMerge.apply(SyncTestFixtures.registers(entries), to: Library(), voices: nil)
+        XCTAssertEqual(accepted.booksToAdd.map(\.book.id), [mail.id])
+
+        // A downgrade already owns the package. Even after launch, when
+        // a genuinely removed row would send a deletion, this one must not.
+        let index = try LibraryPersistenceService.encodedIndex(library)
+        let olderIndex = Data(String(decoding: index, as: UTF8.self).replacingOccurrences(of: known, with: unknown).utf8)
+        let hidden = try LibraryPersistenceService.decodeIndex(from: olderIndex)
+        XCTAssertTrue(hidden.books.isEmpty)
+        XCTAssertEqual(hidden.unreadableBookIDs, [mail.id])
+        let now = SyncProjection.of(hidden, contents: [:])
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: now, atLaunch: false).isEmpty)
+
+        // Save through the old view, then let the reader recognize email again.
+        let saved = String(decoding: try LibraryPersistenceService.encodedIndex(hidden), as: UTF8.self)
+        let restored = Data(saved.replacingOccurrences(of: unknown, with: known).utf8)
+        let decoder = JSONDecoder()
+        XCTAssertEqual(try decoder.decode(JSONValue.self, from: restored), try decoder.decode(JSONValue.self, from: index))
+        let reopened = try LibraryPersistenceService.decodeIndex(from: restored)
+        let book = try XCTUnwrap(reopened.books.first)
+        XCTAssertEqual(book.id, mail.id)
+        XCTAssertEqual(book.format, .email)
+        XCTAssertEqual(book.readingPosition?.characterOffset, 47)
+        XCTAssertEqual(book.bookmarks.map(\.id), mail.bookmarks.map(\.id))
+        XCTAssertEqual(book.bookmarks.first?.label, "Call on Friday")
+    }
+
     /// A comment is neither a boundary suffix nor a transfer encoding.
     /// Parentheses in the quoted boundary itself remain literal.
     func testCommentsInMIMEHeaders() throws {
