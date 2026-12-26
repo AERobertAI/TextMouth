@@ -64,7 +64,7 @@ private struct PendingChange {
     var key: SyncKey
     var value: JSONValue
     var byHand: Bool
-    /// No complete baseline dates this value (including late-loading feeds).
+    /// No complete baseline dates this value (including late-loading feeds), or the book's file gave it.
     var recovering = false
     /// For the baseline alone, and sent to nobody: from a package older than this device's recorded checkpoint, or
     /// an option every new library starts with.
@@ -409,6 +409,11 @@ actor SyncEngine {
             guard let presence = key.rowPresence, returned.contains(presence) else { return false }
             return key != presence || newRows.contains(presence)
         }
+        // A series or a narrator that this device read from the book's file, as the first launch of 0.6.13 does for every
+        // book, is no word of a person's: it must not bring back a book that another device removed meanwhile.
+        let isReadFromFile = { [baseline] (key: SyncKey) in
+            key.isDetail && !projection.byHand.contains(key) && baseline.values[key] == nil
+        }
         let ordered = changes.sorted(byKey: \.key)
         // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
         // another device did to the book while it waited is no later word than that. So is one without a receipt.
@@ -419,7 +424,7 @@ actor SyncEngine {
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
-                    || key.ruleList.map(joiningRules.contains) ?? false,
+                    || isReadFromFile(key) || key.ruleList.map(joiningRules.contains) ?? false,
                 staysHere: staying.contains(key), reserved: requested[key]
             )
         }, updatingBaseline: true)

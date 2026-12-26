@@ -168,6 +168,102 @@ final class BookDetailsSyncTests: XCTestCase {
         XCTAssertEqual(phone.sentBack, 1)
     }
 
+    /// The first launch of a TextMouth that reads the details takes them from
+    /// the file of every book, one that the other device removed meanwhile
+    /// included. Nobody chose them, so the book stays removed on both:
+    /// whether this device records them before it hears of the removal or
+    /// after, and whether or not the other one had sent its own before it. The
+    /// details of the book that nobody removed reach the other device.
+    func testDetailsReadFromTheFileNeverBringARemovedBookBack() async throws {
+        for hearsFirst in [false, true] {
+            for macSentThem in [false, true] {
+                let what = "the removal heard of \(hearsFirst ? "first" : "later"), the Mac's own details \(macSentThem ? "" : "not ")sent"
+                let gone = UUID(), stays = UUID()
+                let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-removed"))
+                var (onMac, onPhone) = try await plainLibraries(of: [gone, stays], in: world)
+                if macSentThem {
+                    refresh(&onMac)
+                    onMac = try await world.sync(world.mac.engine, holding: onMac).library
+                    // The iPhone's TextMouth has them in its registers, and does not know them.
+                    _ = try await world.phone.engine.exchange(in: world.folder)
+                }
+                onMac.removeBook(id: gone)
+                onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+                if hearsFirst { _ = try await world.phone.engine.exchange(in: world.folder) }
+                refresh(&onPhone)
+                onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+                onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+                XCTAssertEqual(onPhone.books.map(\.id), [stays], "on the iPhone, \(what)")
+                XCTAssertEqual(onMac.books.map(\.id), [stays], "on the Mac, \(what)")
+                XCTAssertEqual(onMac.books.first?.details[.narrator], "Computer Voice", what)
+            }
+        }
+    }
+
+    /// A narrator the person types after the other device removed the book is
+    /// a wish to keep it, as any change they make is: it comes back there.
+    func testATypedDetailBringsARemovedBookBack() async throws {
+        let id = UUID()
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-typed-later"))
+        var (onMac, onPhone) = try await plainLibraries(of: [id], in: world)
+        onMac.removeBook(id: id)
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+        refresh(&onPhone)
+        onPhone.edit(id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.narrator: "Odile Przybylski"])) }
+        onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+        for library in [onMac, onPhone] {
+            XCTAssertEqual(library.books.map(\.id), [id])
+            XCTAssertEqual(library.books.first?.details[.narrator], "Odile Przybylski")
+        }
+    }
+
+    /// Two devices whose files of a book name different narrators hold the
+    /// same one in the end, whether they met before they read them or after.
+    func testDevicesWithDifferentFilesAgreeOnTheDetails() async throws {
+        for phoneHearsFirst in [false, true] {
+            let id = UUID()
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-files"))
+            var (onMac, onPhone) = try await plainLibraries(of: [id], in: world)
+            refresh(&onMac, narrator: "Computer Voice")
+            refresh(&onPhone, narrator: "Benedikt Vandersloot")
+            if phoneHearsFirst {
+                onMac = try await world.sync(world.mac.engine, holding: onMac).library
+            } else {
+                // Each writes its own before it has read the other's.
+                try await world.mac.engine.record(library: onMac)
+                try await world.phone.engine.record(library: onPhone)
+            }
+            for _ in 0..<2 {
+                onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+                onMac = try await world.sync(world.mac.engine, holding: onMac).library
+            }
+            let narrators = [onMac, onPhone].map { $0.books.first?.details[.narrator] }
+            XCTAssertEqual(narrators[0], narrators[1], "the iPhone \(phoneHearsFirst ? "had" : "had not") heard of the Mac's")
+            XCTAssertNotNil(narrators[0])
+        }
+    }
+
+    /// Both devices' libraries once they share the books `ids`, which name no detail and whose files the Mac has sent.
+    private func plainLibraries(of ids: [UUID], in world: SyncTwoDevices) async throws -> (mac: Library, phone: Library) {
+        let plain = Fixtures.library(books: ids.map { Fixtures.book(id: $0) })
+        _ = try await world.sync(world.mac.engine, holding: plain)
+        for book in plain.books { try await world.mac.engine.recordContent(Fixtures.content(of: book), for: book.id) }
+        let mac = try await world.sync(world.mac.engine, holding: plain).library
+        return (mac, try await world.sync(world.phone.engine, holding: plain).library)
+    }
+
+    /// What the launch refresh gives every book of `library`, whose file names `narrator`.
+    private func refresh(_ library: inout Library, narrator: String = "Computer Voice") {
+        for id in library.books.map(\.id) {
+            library.edit(id) { $0.details = BookDetails(NamedDetails(series: "Almanacs", narrators: [narrator])) }
+        }
+    }
+
     // MARK: - Older versions of TextMouth
 
     /// An older TextMouth between two that have the details reads what the

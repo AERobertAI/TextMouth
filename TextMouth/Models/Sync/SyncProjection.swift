@@ -203,6 +203,12 @@ extension SyncKey {
         return false
     }
 
+    /// Whether the key is a book's series, its number there, or its narrator (FR110, FR114).
+    var isDetail: Bool {
+        if case .bookValue(_, let name) = self { return BookSharedValues.named(name)?.detail != nil }
+        return false
+    }
+
     /// The folder a key is about, or nil.
     var folderID: UUID? {
         if case .folder(let id, _) = self { return id }
