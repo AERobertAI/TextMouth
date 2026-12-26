@@ -555,6 +555,23 @@ final class PortableXMLDifferentialTests: XCTestCase {
         XCTAssertNil(try PortableXMLDocument(xmlString: "<a/>").rootElement()?.children)
     }
 
+    /// A nested element's declarations apply to its own name and attributes,
+    /// and neither an empty binding nor a shadowed prefix leaks to its siblings.
+    func testNamespaceBindingsAreRestoredWhenEachElementCloses() throws {
+        let xml = """
+        <r xmlns="urn:outer" xmlns:p="urn:first">
+          <a xmlns="" xmlns:p="urn:second" p:k="1"><b xmlns="urn:inner"/><c/></a>
+          <p:d/><e/>
+        </r>
+        """
+        let root = try XCTUnwrap(PortableXMLDocument(xmlString: xml).rootElement())
+        let children = try XCTUnwrap(root.children?.compactMap { $0 as? PortableXMLElement })
+        let local = try XCTUnwrap(children.first)
+        XCTAssertEqual(children.map(\.uri), ["", "urn:first", "urn:outer"])
+        XCTAssertEqual(local.attribute(forName: "p:k")?.uri, "urn:second")
+        XCTAssertEqual(local.children?.map(\.uri), ["urn:inner", ""])
+    }
+
     /// The order of an element's attributes does not change from one reading
     /// to the next, though XMLParser hands them over unordered.
     func testAttributeOrderIsStable() throws {

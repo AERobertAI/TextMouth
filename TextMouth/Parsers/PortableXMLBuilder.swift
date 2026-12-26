@@ -62,9 +62,13 @@ package final class PortableXMLTreeBuilder {
     package let isTidy: Bool
     /// The elements that are open, outermost first.
     private var open: [PortableXMLElement] = []
-    /// The namespace declarations of each open element, by prefix (the empty
-    /// string for the default namespace); nil for an element with none.
-    private var scopes: [[String: String]?] = []
+    /// Only the innermost binding of each prefix ("" for the default). Looking
+    /// through all open elements for every name took quadratic time in a
+    /// deeply nested feed even when it declared no namespaces (B300).
+    private var namespaces: [String: String] = [:]
+    /// What to restore when each open element closes. A nil value removes
+    /// the binding, whereas "" restores an explicitly empty namespace.
+    private var scopes: [[(prefix: String, previous: String?)]] = []
     /// The text read since the last node, not yet made a node.
     private var pendingText = ""
 
@@ -100,7 +104,10 @@ package final class PortableXMLTreeBuilder {
                 plain.append(attribute)
             }
         }
-        scopes.append(declared.isEmpty ? nil : declared)
+        // The new declarations apply to this element's own name too.
+        scopes.append(declared.map { prefix, uri in
+            (prefix, namespaces.updateValue(uri, forKey: prefix))
+        })
 
         let element = PortableXMLElement()
         try name(element, qualifiedName, isAttribute: false)
@@ -121,7 +128,9 @@ package final class PortableXMLTreeBuilder {
         flushText(endsElement: true)
         guard !open.isEmpty else { return }
         open.removeLast()
-        scopes.removeLast()
+        for binding in scopes.removeLast() {
+            namespaces[binding.prefix] = binding.previous
+        }
     }
 
     /// Text, a character reference, or CDATA: all of them join the text node
@@ -277,10 +286,7 @@ package final class PortableXMLTreeBuilder {
     /// prefix for the default namespace), or nil when it is bound to none.
     private func namespace(forPrefix prefix: String) -> String? {
         if prefix == "xml" { return Self.xmlNamespace }
-        for scope in scopes.reversed() {
-            if let uri = scope?[prefix] { return uri }
-        }
-        return nil
+        return namespaces[prefix]
     }
 
     /// An error of `XMLParser`'s domain, as Foundation raises for the same
