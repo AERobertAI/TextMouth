@@ -410,6 +410,9 @@ final class PhoneImportCopier: ObservableObject {
             // Constants, for the closure that crosses to the main thread.
             let (copier, removed, problem, found) = (self, gone, problems.first, PhoneSentFiles.list(in: inbox))
             DispatchQueue.main.async {
+                // Another file sent later under the name of one that has gone is tried for the first time. Only here is the
+                // whole Inbox known: the rows shown lack a file that just failed until the sweep after its import.
+                copier?.library.filesTriedAgain.formIntersection(found.map(\.id))
                 copier?.showKeptFiles(among: found)
                 then?(removed, problem)
             }
@@ -422,8 +425,6 @@ final class PhoneImportCopier: ObservableObject {
     /// Publishes the files of the Inbox, `found`, that nothing imports now. VoiceOver leaves the row that asked about a
     /// file with that file.
     private func showKeptFiles(among found: [PhoneSentFiles.Kept]) {
-        // Another file sent later under the name of one that has gone is tried for the first time.
-        library.filesTriedAgain.formIntersection(found.map(\.id))
         let names = Set((holding.heldFiles + busyFiles).map(\.lastPathComponent))
         let kept = found.filter { !names.contains($0.id) }
         if kept != keptFiles { keptFiles = kept }
