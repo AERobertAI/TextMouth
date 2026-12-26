@@ -210,7 +210,9 @@ final class OriginalFileDeletionTests: XCTestCase {
 
     /// The volumes a book was read from go together or not at all (FU122): a
     /// later volume saved over since it was read keeps the whole set, and so
-    /// does one that may not be deleted, which Retry takes once it may be.
+    /// does one that may not be deleted, which Retry takes once it may be. Only
+    /// the volume that stops the set now is reported, or the banner would count
+    /// one that no longer does.
     func testAVolumeThatCannotGoKeepsItsWholeSet() throws {
         let center = cleanSharedFailureCenter()
         let folder = try makeSandboxDirectory("VolumeSet")
@@ -227,13 +229,26 @@ final class OriginalFileDeletionTests: XCTestCase {
             }
         }
 
-        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: second.path)
-        addTeardownBlock { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: second.path) }
+        /// Locks the file at `url`, as Finder does, or unlocks it.
+        func lock(_ url: URL, _ isLocked: Bool) throws {
+            try FileManager.default.setAttributes([.immutable: isLocked], ofItemAtPath: url.path)
+        }
+        addTeardownBlock {
+            for url in [first, second] { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path) }
+        }
+
+        try lock(second, true)
         delete()
         XCTAssertEqual(deleted.calls, [], "a locked volume keeps the first")
         XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(second.path)])
 
-        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: second.path)
+        try lock(second, false)
+        try lock(first, true)
+        center.retry(.originalFileCleanup)
+        XCTAssertEqual(deleted.calls, [], "a locked first volume keeps the second")
+        XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(first.path)])
+
+        try lock(first, false)
         center.retry(.originalFileCleanup)
         XCTAssertEqual(deleted.calls, ["Set.part1.rar", "Set.part2.rar"])
         XCTAssertTrue(center.outstandingFailures().isEmpty)

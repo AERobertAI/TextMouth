@@ -1446,6 +1446,10 @@ extension LibraryViewModel {
                 failureCenter.recordSuccess(.originalFile(original.url.path))
             }
         } catch {
+            // A set has one report, of the volume that stops it now, not also of one that stopped it before.
+            for original in left where original.url != failing {
+                failureCenter.withdraw(.originalFile(original.url.path))
+            }
             let subject = PersistenceFailure.Subject.originalFile(path: failing.path, movesToTrash: removalPreferences.movesToTrash)
             let isWholeSet = !later.isEmpty && left.count == originals.count
             let reason: any Error = isWholeSet ? OriginalSetKept(reason: error) : error
