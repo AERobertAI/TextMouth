@@ -866,6 +866,75 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// AppKit tells VoiceOver of the keyboard before WebKit has told the page, and the page's web process answers VoiceOver's question where the
+    /// focus is only once it knows: asked earlier, VoiceOver stayed on the page as a whole. So a page that the app hands the keyboard names the
+    /// keyboard's old place until it says that it has the keyboard, and then tells VoiceOver itself, once (B290).
+    func testAPageNamesTheKeyboardsOldPlaceUntilItHasTheKeyboard() throws {
+        let (place, _) = try placeBesideAPage(), page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        defer { place.window.close() }
+        place.window.contentView?.addSubview(page)
+        let savedKeyboardTeller = VoiceOverLanding.keyboardTeller
+        defer { VoiceOverLanding.keyboardTeller = savedKeyboardTeller }
+        var toldOfKeyboard: [NSObject] = []
+        VoiceOverLanding.keyboardTeller = { toldOfKeyboard.append($0) }
+        /// Hands `page` the keyboard from the control that has it, which the window names as its focused element until then.
+        func handOver() {
+            XCTAssertTrue(place.window.makeFirstResponder(place.another))
+            place.window.focused = place.another
+            page.takeKeyboard()
+            place.window.focused = nil
+        }
+        /// Whether `page` still answers with the control.
+        func namesOldPlace() -> Bool { page.accessibilityFocusedUIElement as? NSObject === place.another }
+
+        handOver()
+        XCTAssertTrue(place.window.firstResponder === page)
+        XCTAssertTrue(namesOldPlace(), "VoiceOver's question went to a page that doesn't know of the keyboard yet")
+        // A second command before the page has told changes nothing: VoiceOver is still to be told.
+        page.takeKeyboard()
+        XCTAssertTrue(namesOldPlace(), "A second command sent VoiceOver's question to the page too early")
+        XCTAssertEqual(toldOfKeyboard, [])
+        page.pageHasKeyboard()
+        XCTAssertFalse(namesOldPlace(), "The page has the keyboard, and the control is still named")
+        XCTAssertEqual(toldOfKeyboard, [page], "VoiceOver wasn't told of the keyboard once the page could answer")
+
+        // The page tells the same as its window comes back to the front, and a page that has the keyboard is handed it again.
+        page.pageHasKeyboard()
+        page.takeKeyboard()
+        XCTAssertFalse(namesOldPlace(), "The page knew of the keyboard, and the control is named")
+        page.pageHasKeyboard()
+        XCTAssertEqual(toldOfKeyboard, [page])
+
+        // The listener goes on before the page has told: whoever has the keyboard answers, and VoiceOver is told nothing of the page.
+        handOver()
+        XCTAssertTrue(place.window.makeFirstResponder(place.other))
+        XCTAssertFalse(namesOldPlace())
+        page.pageHasKeyboard()
+        XCTAssertEqual(toldOfKeyboard, [page])
+
+        // In a window behind another nobody asks, and its page isn't told of the keyboard until the window comes to the front.
+        VoiceOverLanding.isFront = { _ in false }
+        handOver()
+        VoiceOverLanding.isFront = { _ in true }
+        XCTAssertTrue(place.window.firstResponder === page)
+        XCTAssertFalse(namesOldPlace(), "A page behind another window waits for a word that doesn't come")
+
+        // A page that never tells: the wait runs out, and VoiceOver's question goes through.
+        let ranOut = expectation(description: "The wait for the page's word ran out")
+        // A second telling fails the count below, and must not abort the host.
+        ranOut.assertForOverFulfill = false
+        VoiceOverLanding.keyboardTeller = {
+            toldOfKeyboard.append($0)
+            ranOut.fulfill()
+        }
+        handOver()
+        XCTAssertTrue(namesOldPlace())
+        wait(for: [ranOut], timeout: 10)
+        VoiceOverLanding.keyboardTeller = { toldOfKeyboard.append($0) }
+        XCTAssertFalse(namesOldPlace(), "The page never told, and the control is named for good")
+        XCTAssertEqual(toldOfKeyboard, [page, page])
+    }
+
     /// A skip, a heading or Go to Page brings VoiceOver to its paragraph: it counts as in the page at once, since AppKit may tell of no landing, and
     /// after one to three that name a control. The page's own word of the focus gives the landing its full time once more. The landing after these is
     /// where AppKit says (B287).
