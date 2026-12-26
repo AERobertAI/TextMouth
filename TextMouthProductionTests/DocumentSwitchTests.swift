@@ -161,7 +161,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store
         )
-        let size = NSSize(width: 600, height: 2600)
+        let size = NSSize(width: 600, height: 3600)
         let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments]
         func checkboxes(in view: NSView) -> [AccessibleControl] {
             accessibleControls(in: view).filter { $0.role == .checkBox && labels.contains($0.label) }
