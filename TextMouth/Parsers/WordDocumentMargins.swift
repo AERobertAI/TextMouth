@@ -13,6 +13,8 @@ import Foundation
 enum WordHeaders {
     /// How many stories come before the first section's.
     private static let separatorCount = 6
+    /// As in Word 2003 XML, keep at most this many sets of margins.
+    private static let mostSections = 100_000
 
     /// The six of a section by their places in it, in the order they are read.
     private enum Place: Int, CaseIterable {
@@ -50,19 +52,33 @@ enum WordHeaders {
         of story: Range<Int>, positions: Range<Int>?, in table: OLEBytes, titlePages: [Bool], hasEvenPages: Bool,
         lines: ([Range<Int>]) -> [[String]]
     ) -> [[MarginText]] {
-        // Where each story begins, and where the last ends; the last position means nothing.
-        guard let positions, positions.count % 4 == 0,
-              let starts = try? (0..<max(positions.count / 4 - 1, 0)).map({ try table.u32(positions.lowerBound + $0 * 4) }),
+        // Only six stories per section can be addressed. An untrusted
+        // length must not allocate a table for millions of unused entries.
+        let sections = titlePages.prefix(mostSections)
+        guard !sections.isEmpty, let positions, positions.count % 4 == 0, positions.count >= 8 else { return [] }
+        let slots = Place.allCases.count
+        // One position ends the last story. A further one means nothing.
+        let count = min(positions.count / 4 - 1, separatorCount + sections.count * slots + 1)
+        guard let starts = try? (0..<count).map({ try table.u32(positions.lowerBound + $0 * 4) }),
               zip(starts, starts.dropFirst()).allSatisfy({ $0 <= $1 }), starts.last.map({ $0 <= story.count }) == true else { return [] }
-        // The stories that are not empty, by their numbers, read once each and in order.
-        let filled = starts.indices.dropLast().dropFirst(separatorCount).filter { starts[$0] < starts[$0 + 1] }
-        let read = lines(filled.map { story.lowerBound + starts[$0]..<story.lowerBound + starts[$0 + 1] })
+        // A later title page may inherit an earlier header. Skip a kind
+        // only if no section can use it.
+        let hasTitlePage = sections.contains(true)
+        let active = Set(Place.allCases.filter { $0.isShown(hasTitlePage: hasTitlePage, hasEvenPages: hasEvenPages) }.map(\.rawValue))
+        let filled = starts.indices.dropLast().dropFirst(separatorCount).filter {
+            active.contains(($0 - separatorCount) % slots) && starts[$0] < starts[$0 + 1]
+        }
+        // Bound the run of UTF-16 units before the first paragraph ends.
+        let read = lines(filled.map { index in
+            let start = story.lowerBound + starts[index]
+            return start..<min(start + MarginLines.inputLimit, story.lowerBound + starts[index + 1])
+        })
         let texts = Dictionary(uniqueKeysWithValues: zip(filled, read))
 
         var inForce: [Place: MarginText] = [:]
-        return titlePages.enumerated().map { section, hasTitlePage in
+        return sections.enumerated().map { section, hasTitlePage in
             for place in Place.allCases {
-                if let lines = texts[separatorCount + section * Place.allCases.count + place.rawValue] {
+                if let lines = texts[separatorCount + section * slots + place.rawValue] {
                     inForce[place] = MarginText(place.kind, lines: lines)
                 }
             }

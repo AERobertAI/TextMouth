@@ -155,6 +155,22 @@ final class WordDocumentMarginTests: XCTestCase {
         XCTAssertEqual(read.replacingOccurrences(of: "<p>Header: Tides</p>\n", with: ""), try body(builder, as: .neither))
     }
 
+    /// A lone section with no title or even pages uses only its odd
+    /// header and footer. Spare slots and oversized runs stop at the reader.
+    func testOnlyReachableHeaderRangesAreDecoded() {
+        let starts = [Int](repeating: 0, count: 6) + [0, 1, 100_000, 100_001, 100_002, 100_003, 100_004, 100_005, 100_006]
+        let table = OLEBytes(starts.flatMap(WordDocumentBuilder.le32))
+        var decoded: [Range<Int>] = []
+        let margins = WordHeaders.margins(
+            of: 0..<100_006, positions: 0..<table.count, in: table, titlePages: [false], hasEvenPages: false
+        ) { ranges in
+            decoded = ranges
+            return ranges.map { _ in ["Words"] }
+        }
+        XCTAssertEqual(decoded, [1..<(1 + MarginLines.inputLimit), 100_001..<100_002])
+        XCTAssertEqual(margins.first?.map(\.kind), [.header, .footer])
+    }
+
     /// A table of the headers that does not fit their story loses the headers
     /// and nothing else.
     func testADamagedHeaderTableLosesTheHeadersOnly() throws {
