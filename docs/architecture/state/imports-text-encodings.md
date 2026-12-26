@@ -18,33 +18,45 @@ The steps: TextFileDecoder.decode(_:fileName:format:policy:) finds the encoding 
 0. The listener's choice, before everything the bytes say of themselves (encodingchoice): when the policy is .chosen(identifier), chosenText(_:identifier:fileName:) reads the whole file in that encoding alone.
    So a byte-order mark, valid UTF-8, and an HTML declaration settle nothing, and its basis is chosen.
    The read is strict (strictlyDecodedText(_:in:), [Choosing the encoding](imports-text-encoding-choice.md)): a byte the encoding does not define throws TextEncodingError.invalidForChosenEncoding, naming the file and the encoding as a listener hears it.
-   An identifier that is neither UTF-8 (utf8Identifier, "utf-8") nor the catalog's throws unknownChosenEncoding.
+   An identifier that is neither one of unicodeChoices ("utf-8", "utf-16le", "utf-16be") nor the catalog's throws unknownChosenEncoding.
    Neither goes to the fallback, so a choice is never read as something else.
    The leading U+FEFF is removed, and the line endings made line feeds, as for every reading.
 1. A byte-order mark, for UTF-8, UTF-16, or UTF-32 (byteOrderMarks).
    Bytes after a UTF-16 or UTF-32 mark that are not valid in it throw TextEncodingError.invalidForMarkedEncoding.
    Bytes after a UTF-8 mark that are not valid UTF-8 go to the fallback (step 7) whatever the policy, and are never guessed.
-2. UTF-16 and UTF-32 without a mark, recognized by the structure of their bytes (unmarkedUnicode(in:)), by four rules in this order, the first that names an encoding deciding.
-   (a) UTF-16 in a Latin script (unmarkedUTF16Encoding(of:)): an even length, more than half the code units with a zero byte in one position, and none with a zero byte in the other; its text is taken as it is.
-   (b) UTF-32 (unmarkedUTF32Encoding(of:)): a length of at least 8 bytes that is a whole number of code units, every unit with its top byte zero and the byte below it at most 0x10 in one byte order and not the other, and one unit not zero.
-   (c) UTF-16 in an alphabet (UTF16ByteStatistics.isAlphabetic): at least 16 bytes, at least 8 code units with a nonzero high byte, 85% of those sharing one high byte of 0x03 to 0x06 (Greek, Cyrillic, Armenian and Hebrew, Arabic).
-   (d) UTF-16 in any other script (isAnchoredByZeros): at least 8 code units with a nonzero high byte.
-   It also needs at least 8 anchors, the units with a zero high byte and a low byte of ASCII text (tab, line feed, carriage return, 0x20 to 0x7E: a space, a digit, a line ending).
-   The anchors must make up at least 90% of the units with a zero high byte, so that a few stray NULs in UTF-8 or 8-bit text, which make zero-high units of any low byte, show nothing.
-   It allows at most one zero low byte for four zero high bytes (一 and 가 have one).
-   It needs 15% of the units with a nonzero high byte to have a low byte of 0x80 or more.
-   A byte order counts only when exactly one shows a rule, and the text of (b), (c), and (d) must read as text.
-   (isPlausibleText: no control character but tab, line feed, form feed, and carriage return, no C1 control, noncharacter, private-use character, character in planes 4 to 13, replacement character, or unpaired surrogate).
-   A reading that is not goes on to the next rule, (b) to (c) or (d) (a UTF-16 column of single characters, one to a line, passes (b) as UTF-32 in planes no text uses and reads right by (c) or (d)), and the bytes that no rule reads go on to the steps after.
-   A book that recorded its encoding (EncodingPolicy.recorded), and a reader whose files are no book and have no version to raise (a web archive's page without an encoding name, a .doc that is really a web page: TextFileDecoder.Evidence.legacy), ask (a) alone, as every read did before.
-   The legacy readers do not read an HTML file's ISO-2022-JP declaration either.
-   Scripts at U+09xx to U+0Dxx are left out of (c), since their high bytes are 0x09, 0x0A, and 0x0D, the tab, line feed, and carriage return of a column of single characters.
-   Chinese, Japanese, and Korean UTF-16 with no ASCII character in it reads in the same bytes as Shift JIS, GBK, or EUC text.
-   Both are left to the steps after, since a missed recognition costs less than a wrong one.
-   The rules were tried on 89 text samples of TestData in about 124,000 windows, and on the same sentences in more than 20 encodings in about 84,000, with no false positive, and again with one to four NULs put into the same windows at random places.
-   (about 81,000 windows of TestData, 12,000 of the sentences in 14 encodings) (TextFileDecoderTests).
+2. UTF-16 and UTF-32 without a mark, recognized by the structure of their bytes ([the next section](#utf-16-and-utf-32-without-a-mark)).
    It comes before UTF-8 because UTF-16 of ASCII text is valid UTF-8 too, and so is Cyrillic UTF-16, read as control characters.
    The basis is unmarkedUnicode.
+
+### UTF-16 and UTF-32 without a mark
+<!-- id: unmarked-unicode-rules; keys: unmarkedUnicode, UTF16ByteStatistics, isAnchoredByZeros, isOfIndia, isShortEastAsian, isPlausibleText, DR18, DR19; src: TextMouth/Parsers/UnmarkedUnicode.swift, TextMouthProductionTests/UnmarkedUnicodeTests.swift, TextMouthProductionTests/TextFileDecoderTests.swift -->
+
+`unmarkedUnicode(in:latinOnly:)` asks six rules in this order, and the first that names an encoding decides.
+Rules 2 to 6 count only when one byte order alone shows them, and when their text reads as text: `isPlausibleText(_:)` refuses control and private-use characters, noncharacters, and planes 4 to 13.
+
+1. UTF-16 in a Latin script (`unmarkedUTF16Encoding(of:)`): an even length, more than half the code units with a zero byte in one position, and none with a zero byte in the other; its text is taken as it is.
+2. UTF-32 (`unmarkedUTF32Encoding(of:)`): a length of at least 8 bytes that is a whole number of code units, every unit with its top byte zero and the byte below it at most 0x10, and one unit not zero.
+3. UTF-16 in an alphabet (`isAlphabetic`): at least 8 code units with a nonzero high byte, 85% of those sharing one high byte of 0x03 to 0x06 (Greek, Cyrillic, Armenian and Hebrew, Arabic).
+4. UTF-16 in any other script (`isAnchoredByZeros`), asked together with rule 3: at least 8 code units with a nonzero high byte, and at least 8 anchors, the units of ASCII text (a space, a digit, a line ending).
+   - The anchors must make up at least 90% of the units with a zero high byte, so that a few stray NULs in UTF-8 or 8-bit text show nothing.
+   - At most one unit in four of those may have a zero low byte (一 and 가 have one).
+   - 15% of the units with a nonzero high byte need a low byte of 0x80 or more.
+5. UTF-16 in a script of India or near it, Devanagari to Khmer (`isOfIndia`, DR18): at least 8 code units with a nonzero high byte, 85% of those sharing one of `indicHighBytes`.
+   A tab and a line ending are among those bytes, and a column of single characters would fit, so two units must hold a control byte, or be spaces, or be Tamil consonants with a sign after them.
+6. A short Chinese, Japanese, or Korean text (`isShortEastAsian`, DR19): at least 4 code units with a nonzero high byte, all East Asian, and no Hangul beside Han or kana.
+   One of three things must show that the bytes are no 8-bit text: two units with a control byte, "。" at the end, or two anchors in bytes that without their NULs are no UTF-8 or double-byte text.
+
+What no rule reads goes on to the steps after, where a missed recognition costs less than a wrong one:
+- a few Chinese, Japanese, or Korean characters with no space, line ending, or punctuation, since Shift JIS, GBK, and EUC text can have the same bytes; and
+- a word or two of Bengali or Kannada with no space.
+
+A book that recorded its encoding (EncodingPolicy.recorded), and a reader whose files are no book and have no version to raise, ask rule 1 alone, as every read did before.
+Those files are a web archive's page without an encoding name and a .doc that is really a web page (TextFileDecoder.Evidence.legacy).
+The legacy readers do not read an HTML file's ISO-2022-JP declaration either.
+
+Rules 1 to 4 were tried on 89 text samples of TestData in about 124,000 windows, and on the same sentences in more than 20 encodings in about 84,000, with no false positive.
+They were tried again on about 93,000 windows with one to four NULs put in at random.
+Rules 5 and 6 were tried on 91,487 generated files, and no text that was read rightly before was read wrongly.
 
 ### The steps after the unmarked Unicode rules
 <!-- id: steps-after-unmarked-unicode; keys: ISO-2022-JP, declaration, valid UTF-8, fallback, Windows-1252, decodeBytes; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouthProductionTests/TextFileDecoderTests.swift -->
