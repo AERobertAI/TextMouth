@@ -408,7 +408,7 @@ extension LibraryViewModel {
     /// positions, bookmarks, and skips stay exactly as they are. The library
     /// row and any open reader follow (`commitManifestEdit`). Only then do
     /// the files they were made from go, deleted or kept as an import does
-    /// (`retireSources(of:from:book:)`). A single file's book takes the .m4a
+    /// (`retireSources(of:from:book:unchangedSince:)`). A single file's book takes the .m4a
     /// as its file, as a save in the audio editor does. A conversion stopped
     /// before the commit leaves the book as it was, and the files it left are
     /// removed when the book is converted again; what a stop during the commit
@@ -472,9 +472,9 @@ extension LibraryViewModel {
             oggConversion.end(bookID: bookID, isConverted: isConverted)
         }
         let progress = oggConversion
-        let stamps = await OffMainWork.run { () -> [URL: OriginalFileStamp] in
+        let stamps = await OffMainWork.run { () -> [URL: AudioConversionJournal.Source] in
             ImportAudioConverter.removeLeftovers(in: container)
-            return found.reduce(into: [:]) { $0[$1] = OriginalFileStamp(of: $1) }
+            return found.reduce(into: [:]) { $0[$1] = AudioConversionJournal.Source(of: $1) }
         }
         var renamed: [ImportAudioConverter.Conversion] = []
         var replaced: [ImportAudioConverter.Conversion] = []
@@ -509,10 +509,12 @@ extension LibraryViewModel {
         var committed = OggBookConversionResult.noOggAudio
         if !renamed.isEmpty {
             // Noted until only one of each two files is left: TextMouth may end before that (FU107).
-            let journal = await OffMainWork.run { [renamed] in AudioConversionJournal.begin(for: bookID, renamed, in: container) }
+            let journal = await OffMainWork.run { [renamed] in
+                AudioConversionJournal.begin(for: bookID, renamed, in: container, sources: stamps)
+            }
             committed = isFolder
-                ? await commitConvertedTracks(renamed, of: book, folder: bookURL)
-                : await commitConvertedFile(renamed, of: book)
+                ? await commitConvertedTracks(renamed, of: book, folder: bookURL, unchangedSince: stamps)
+                : await commitConvertedFile(renamed, of: book, unchangedSince: stamps)
             await OffMainWork.run { journal?.finishIfDone(in: container) }
             // The files that keep their names may still fail (FU107).
             if committed.isConverted { oggConversion.noteChange(of: bookID) }
@@ -547,10 +549,10 @@ extension LibraryViewModel {
 
     /// Every source must still have its identity, size and time. Two
     /// unsuccessful looks at a file cannot establish that it is unchanged.
-    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: OriginalFileStamp]) -> Bool {
+    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: AudioConversionJournal.Source]) -> Bool {
         files.allSatisfy { file in
             guard let before = stamps[file] else { return false }
-            return OriginalFileStamp(of: file) == before
+            return AudioConversionJournal.Source(of: file) == before
         }
     }
 
@@ -603,7 +605,8 @@ extension LibraryViewModel {
     private func commitConvertedTracks(
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
-        folder: URL
+        folder: URL,
+        unchangedSince stamps: [URL: AudioConversionJournal.Source]
     ) async -> OggBookConversionResult {
         let sessions = BookManifestEditSessions.shared
         let result = await OffMainWork.run(on: sessions.queue) {
@@ -620,7 +623,7 @@ extension LibraryViewModel {
             return .waiting(.failed(Self.loggable(error)))
         }
         publishConvertedTracks(edit)
-        await retireSources(of: named, from: folder, book: book)
+        await retireSources(of: named, from: folder, book: book, unchangedSince: stamps)
         return .converted(tracks: conversions.count)
     }
 
@@ -654,13 +657,17 @@ extension LibraryViewModel {
     /// their converted ones, which have their final names: kept in its
     /// package (`originalsToKeep(of:)`), else deleted. Either way each is
     /// gone from its place, so a sync takes it from the listener's other
-    /// devices as well.
-    private func retireSources(of conversions: [ImportAudioConverter.Conversion], from base: URL, book: Book) async {
+    /// devices as well. Check the original once more after saving the
+    /// book, since a different file could have arrived during those writes.
+    private func retireSources(
+        of conversions: [ImportAudioConverter.Conversion], from base: URL, book: Book,
+        unchangedSince stamps: [URL: AudioConversionJournal.Source]
+    ) async {
         let keepsOriginal = originalsToKeep(of: book)
         let package = book.tmbDirectory
         await OffMainWork.run {
             // Each on its own, so one that can't go keeps no other.
-            for conversion in conversions {
+            for conversion in conversions where Self.areUnchanged([conversion.source], since: stamps) {
                 try? FileImportService.retireSource(
                     of: conversion, from: base, inPackage: package, keepingOriginal: keepsOriginal(conversion)
                 )
@@ -673,13 +680,13 @@ extension LibraryViewModel {
     /// book's row, record, and manifest, and the places in it, stay as they
     /// are, and an open reader plays the new files from its next Play. A
     /// transcript of the book goes on being its transcript.
-    /// - Parameter stamps: Each source's size and time before it was
+    /// - Parameter stamps: Each source's identity, size and time before it was
     ///   converted: a book whose file changed since is left as it is.
     private func commitReplacements(
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
         in base: URL,
-        unchangedSince stamps: [URL: OriginalFileStamp]
+        unchangedSince stamps: [URL: AudioConversionJournal.Source]
     ) async -> OggBookConversionResult {
         // The book may have moved or left the library while it converted.
         guard bookByID(book.id)?.filePath == book.filePath else {
@@ -722,7 +729,7 @@ extension LibraryViewModel {
         of conversions: [ImportAudioConverter.Conversion],
         in base: URL,
         book: Book,
-        unchangedSince stamps: [URL: OriginalFileStamp],
+        unchangedSince stamps: [URL: AudioConversionJournal.Source],
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
     ) throws -> (transcript: TranscriptText?, failure: Error?) {
         // Again: whatever held the storage until now may have changed one.
@@ -889,7 +896,10 @@ extension LibraryViewModel {
     /// row and the record name it, as a save in the audio editor does, the
     /// book's transcript and edits follow it (`haveKeptDataFollow`), and the
     /// old file is retired. An open reader follows the row's new path.
-    private func commitConvertedFile(_ conversions: [ImportAudioConverter.Conversion], of book: Book) async -> OggBookConversionResult {
+    private func commitConvertedFile(
+        _ conversions: [ImportAudioConverter.Conversion], of book: Book,
+        unchangedSince stamps: [URL: AudioConversionJournal.Source]
+    ) async -> OggBookConversionResult {
         guard let conversion = conversions.first else { return .noOggAudio }
         let folder = conversion.source.deletingLastPathComponent()
         let analyzed: (named: ImportAudioConverter.Conversion, index: BookContentIndex, transcript: Transcript?)
@@ -932,7 +942,7 @@ extension LibraryViewModel {
         }
         if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
         if isSaved, recordedName == analyzed.named.converted.lastPathComponent {
-            await retireSources(of: [analyzed.named], from: folder, book: updated)
+            await retireSources(of: [analyzed.named], from: folder, book: updated, unchangedSince: stamps)
         }
         return .converted(tracks: 1)
     }

@@ -758,6 +758,32 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// The correction beside a converted WavPack file can be replaced
+    /// without touching the audio. Neither source then belongs to this
+    /// recovery, even when the new file has the earlier one's size and date.
+    func testAReplacementCorrectionStaysBesideItsTrackAfterAStop() async throws {
+        let (world, _) = try makeWorld("WavPack correction changed")
+        let sound = Data("lossy".utf8)
+        let (book, file) = try makeElegy(named: "Elegy.wv", holding: sound, in: world)
+        let package = book.tmbDirectory
+        let correction = package.appendingPathComponent("Elegy.wvc")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let files = FileManager.default
+        try Data("first".utf8).write(to: correction)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: correction.path)
+        let named = try stopAfterRecording(book, in: world)
+        let replacement = Data("other".utf8)
+        try replacement.write(to: correction, options: .atomic)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: correction.path)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertEqual(try Data(contentsOf: file), sound)
+        XCTAssertEqual(try Data(contentsOf: correction), replacement)
+        XCTAssertTrue(files.fileExists(atPath: named.converted.path))
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// A WavPack file's correction file goes along with it, and sync hears of
     /// both (FU107). The book is of one file: a package's list of tracks
     /// leaves WavPack files out (`BookFormat.packageTrackExtensions`), so no
@@ -765,17 +791,11 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
     func testACorrectionFileThatAStopLeftIsKeptWithItsOriginal() async throws {
         let (world, _) = try makeWorld("MPEG-4 Stopped Correction")
         let (lossy, correction) = (Data("lossy".utf8), Data("correction".utf8))
-        let (book, file) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
+        let (book, _) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
         let package = book.tmbDirectory
         try correction.write(to: package.appendingPathComponent("Elegy.wvc"))
         try book.writeSyncPointer(away: [], here: ["Elegy.wv", "Elegy.wvc"])
-        let named = try stopConversion(of: file, in: package, of: book)
-        // The record and the library named the converted file before the stop.
-        var renamed = book
-        renamed.filePath = named.converted.path
-        try renamed.saveBookInfoThrowing()
-        let row = try XCTUnwrap(world.library.library.books.firstIndex { $0.id == book.id })
-        world.library.library.books[row] = renamed
+        _ = try stopAfterRecording(book, in: world)
 
         world.library.settleStoppedConversions()
 
@@ -786,6 +806,18 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// Leaves both the record and the library naming the converted file
+    /// of this single-file book, with the original still beside it.
+    private func stopAfterRecording(_ book: Book, in world: IntegrationWorld) throws -> ImportAudioConverter.Conversion {
+        let named = try stopConversion(of: book.bookFileURL, in: book.tmbDirectory, of: book)
+        var renamed = book
+        renamed.filePath = named.converted.path
+        try renamed.saveBookInfoThrowing()
+        let row = try XCTUnwrap(world.library.library.books.firstIndex { $0.id == book.id })
+        world.library.library.books[row] = renamed
+        return named
+    }
 
     /// Leaves `book`, whose audio is in `base`, as a stop just after the file
     /// made from `source` took its name does, and returns the two files.

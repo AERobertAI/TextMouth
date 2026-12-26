@@ -40,7 +40,7 @@ package struct FileIdentity: Codable, Hashable, Sendable {
 /// What an import read before it may remove a file (B265). A replacement
 /// can have exactly the same size and date. Keep its identity here, on
 /// this device alone, out of the stamps saved with books and their caches.
-package struct OriginalFileStamp: Equatable, Sendable {
+package struct OriginalFileStamp: Codable, Equatable, Sendable {
     /// Which file the import read.
     package let identity: FileIdentity
     /// Its size and modification time at that moment.

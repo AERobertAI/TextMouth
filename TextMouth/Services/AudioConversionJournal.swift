@@ -19,6 +19,26 @@ import TextMouthParsers
 /// TextMouth's own only while its identity, size and modification time
 /// match the file TextMouth wrote.
 struct AudioConversionJournal: Sendable {
+    /// A conversion may read two files for one track. Both have to be
+    /// the same when we retire them, even if a correction first appeared
+    /// after the conversion and has the expected name.
+    struct Source: Equatable, Sendable {
+        let audio: OriginalFileStamp
+        let correction: OriginalFileStamp?
+
+        /// An unreadable file is never proof that a source is unchanged.
+        init?(of url: URL) {
+            guard let audio = OriginalFileStamp(of: url) else { return nil }
+            self.audio = audio
+            if let companion = OwnAudioConverter.companion(of: url) {
+                guard let correction = OriginalFileStamp(of: companion) else { return nil }
+                self.correction = correction
+            } else {
+                correction = nil
+            }
+        }
+    }
+
     /// One file of the book, and the one made from it.
     struct File: Codable, Equatable, Sendable {
         /// The source's path from the folder of the book's audio.
@@ -27,6 +47,8 @@ struct AudioConversionJournal: Sendable {
         var sourceStamp: FileStamp
         /// An unrelated file can take the source's place with the same stamp.
         var sourceIdentity: FileIdentity?
+        /// A WavPack correction is moved with its track. Identify it too.
+        var correction: OriginalFileStamp?
         /// The converted file, whose stamp its new name leaves as it is.
         var convertedStamp: FileStamp
         /// Renaming a track keeps its device and inode. A file already
@@ -61,14 +83,15 @@ struct AudioConversionJournal: Sendable {
         for bookID: UUID,
         _ conversions: [ImportAudioConverter.Conversion],
         in base: URL,
+        sources: [URL: Source] = [:],
         folder: URL = MachineLocalPaths.conversionJournals
     ) -> AudioConversionJournal? {
         let files = conversions.compactMap { conversion -> File? in
-            guard let source = OriginalFileStamp(of: conversion.source),
+            guard let source = sources[conversion.source] ?? Source(of: conversion.source),
                   let converted = OriginalFileStamp(of: conversion.converted) else { return nil }
             return File(
                 source: AudioBookParser.relativeName(of: conversion.source, in: base),
-                sourceStamp: source.stamp, sourceIdentity: source.identity,
+                sourceStamp: source.audio.stamp, sourceIdentity: source.audio.identity, correction: source.correction,
                 convertedStamp: converted.stamp, convertedIdentity: converted.identity
             )
         }
@@ -127,8 +150,8 @@ struct AudioConversionJournal: Sendable {
     private func pairs(in base: URL) -> [ImportAudioConverter.Conversion] {
         record.files.compactMap { file in
             let source = base.appendingPathComponent(file.source)
-            guard let now = OriginalFileStamp(of: source),
-                  now.identity == file.sourceIdentity, now.stamp == file.sourceStamp,
+            guard let now = Source(of: source), now.correction == file.correction,
+                  now.audio.identity == file.sourceIdentity, now.audio.stamp == file.sourceStamp,
                   let identity = file.convertedIdentity,
                   let converted = Self.convertedFile(beside: source, file.convertedStamp, identity: identity) else { return nil }
             return ImportAudioConverter.Conversion(
