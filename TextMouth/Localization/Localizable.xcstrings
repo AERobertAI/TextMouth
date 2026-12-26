@@ -636620,7 +636620,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abschnitte eines Buchs mit Passwort lassen sich nicht überspringen. Entfernen Sie zuerst das Passwort."
+            "value" : "Abschnitte eines Buchs mit Passwort lassen sich nicht überspringen. Entferne zuerst das Passwort."
           }
         },
         "en" : {
@@ -637556,7 +637556,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fügt die Bücher gesperrt hinzu. Sie können jedes beim Öffnen entsperren."
+            "value" : "Fügt die Bücher gesperrt hinzu. Du kannst jedes beim Öffnen entsperren."
           }
         },
         "en" : {
@@ -637712,7 +637712,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lässt die Bücher gesperrt. Sie können jedes beim Öffnen entsperren."
+            "value" : "Lässt die Bücher gesperrt. Du kannst jedes beim Öffnen entsperren."
           }
         },
         "en" : {
@@ -637868,7 +637868,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dieses Buch ist gesperrt. Öffnen Sie es und geben Sie sein Passwort ein."
+            "value" : "Dieses Buch ist gesperrt. Öffne es und gib sein Passwort ein."
           }
         },
         "en" : {
@@ -638180,7 +638180,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Entsperrte Bücher: %1$lld von %2$lld. Versuchen Sie ein anderes Passwort oder wählen Sie „Gesperrt importieren“."
+            "value" : "Entsperrte Bücher: %1$lld von %2$lld. Versuche ein anderes Passwort oder wähle „Gesperrt importieren“."
           }
         },
         "en" : {
@@ -638492,7 +638492,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Geben Sie das Passwort des Buchs ein und drücken Sie dann die Eingabetaste."
+            "value" : "Gib das Passwort des Buchs ein und drücke dann die Eingabetaste."
           }
         },
         "en" : {
@@ -639740,7 +639740,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Schreibt die Datei des Buchs in Ihrer Bibliothek ohne Passwort neu. Ihr Original bleibt unverändert."
+            "value" : "Schreibt die Datei des Buchs in deiner Bibliothek ohne Passwort neu. Dein Original bleibt unverändert."
           }
         },
         "en" : {
@@ -640676,7 +640676,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lässt Sie lesen, was Sie getippt haben."
+            "value" : "Lässt dich lesen, was du getippt hast."
           }
         },
         "en" : {
@@ -642464,7 +642464,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Falsches Passwort. Versuchen Sie es erneut."
+            "value" : "Falsches Passwort. Versuche es erneut."
           }
         },
         "en" : {
