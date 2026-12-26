@@ -63,6 +63,26 @@ A share runs the same export into a new `TextMouthExportShare/<UUID>` folder in 
 - `clear(_:)` and each share's day-old sweep (`removeStaleFolders`) remove only UUID-named folders under a root that is no link.
 - AppKit's picker delegate has no actor, so its callbacks hop to the main actor.
 
+## The tagged PDF
+<!-- id: pdf-writer; keys: tagged PDF, PDF/UA, structure tree, marked content, artifact, Core Text, cross-reference table; src: TextMouth/Export/PDFExportWriter.swift, TextMouth/Export/PDFPageComposer.swift, TextMouth/Export/PDFStructure.swift, TextMouth/Export/PDFFileRewriter.swift, TextMouth/Export/PDFSyntax.swift, TextMouthProductionTests/PDFExportWriterTests.swift, TextMouthProductionTests/PDFStructureReader.swift, Scripts/agents/probes/pdf-tags-probe.m -->
+
+`PDFExportWriter` (FMT49) makes the file in two passes, so that nothing of a long book is held whole but its structure.
+
+- `PDFPageComposer` lays out the `ExportDocument` a block at a time with Core Text and draws it with Core Graphics into a scratch file beside the target, recording each piece of content in a `PDFStructure`: which element it belongs to, or that it is an artifact.
+- `PDFFileRewriter` copies that file object by object into the target, with the structure's elements, the parent tree, and each link's annotation tied to its words.
+- The second pass is there because Core Graphics' own tags lose words and links, or a picture's description, on every system so far.
+  `pdf-tags-probe.m` measures it, and has the results at its end.
+- The rewriter reads the one shape Core Graphics writes, a single cross-reference table and plain objects, and refuses any other: the export then fails and writes no file.
+  `PDFExportWriterTests` fails on a system that writes another.
+- Preview, Safari, and VoiceOver in them read a PDF through Apple's engine, which passes over tags that the standard allows.
+  So the writer keeps two rules of its own, which `PDFStructureReader` checks in every test beside PDF/UA-1's:
+  - an element whose content goes on over a page's end holds it in a `Span` for each page (`PDFStructure.putCutContentInSpans()`), else only the first page's is read;
+  - a table is a table element on each page, each beginning with the header row, else later pages' rows come out garbled.
+- That engine takes the words from the glyphs in the order drawn, so a line written from the right is drawn from left to right, and has its exact words as `/ActualText` for other readers.
+  It misreads scripts whose letters change places or merge, such as Hindi and Tamil, in every PDF that Core Text draws; a cure is measured and not built (FMT49).
+- Core Text's time grows with the square of a text's length, so a paragraph is laid out 20,000 characters at a time (`PDFPageLook.longestLayout`).
+- The metadata says PDF/UA-1 only for a book with a title, a language, headings that skip no level, and words for every picture (`PDFDocumentMetadata.meetsAccessibilityStandard`).
+
 ## Transcripts as captions
 <!-- id: transcripts-as-captions; keys: WebVTT, SubRip, SRT, captions, subtitles, timed text, transcript.json; src: TextMouth/Export/TimedTextWriters.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
 

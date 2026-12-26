@@ -91,7 +91,7 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
 
 - EPUBExportWriter (FMT28, 0.4.1), registered after ODTExportWriter and before BRFExportWriter in TextExportWriters.all.
   An existing test pins the first choices.
-  The order is html, rtf, docx, doc, odt, epub, brf, pef; iOS lacks doc alone.
+  The order is html, rtf, docx, doc, odt, epub, pdf, brf, pef; iOS lacks doc alone.
   It asks for .bookStructure and writes the package through EPUBPackageBuilder:
   - `mimetype`, stored and first, and META-INF/container.xml.
   - OEBPS/images/picture-N for each picture kept, stored ([below](#an-epubs-pictures)).

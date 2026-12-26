@@ -214,14 +214,14 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), [audio](exporting-audio.md), and [spoken audio](exporting-spoken-audio.md).
 
-- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc, on the Mac only), OpenDocument text (.odt), EPUB 3, BRF, and PEF; and as plain text.
+- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc, on the Mac only), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
 - An audiobook's headings as a CUE sheet or Audacity labels, and its bookmarks as Audacity labels.
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.
 - An audiobook's audio converted to M4A, M4B, Apple Lossless, FLAC, WAV, AIFF, CAF, or MP3, as one file with chapters or track by track.
 - A transcript: JSON and Markdown, any of the text writers above, WebVTT, and SubRip.
 - A text book spoken aloud: M4B, M4A, or MP3, with a chapter for each heading.
 - The audio editor saves AAC, MP3, Apple Lossless, FLAC, WAVE, AIFF, and CAF (see [Editing audio](editing-audio.md)).
-- Export writes no PDF or Kindle file.
+- Export writes no Kindle file.
 
 ## What TextMouth refuses
 <!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift -->

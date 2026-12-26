@@ -302,7 +302,7 @@ A screen reader reads it by its tags, not by where the ink is, so the order is t
 
 - headings at the book's levels, and the same headings as the outline, which Preview shows as the table of contents;
 - paragraphs, each one element even where a page ends inside it, block quotes, and code with its line ends;
-- lists with each item's mark and body, and tables whose first row's cells head their columns;
+- lists with each item's mark and body, and tables whose first row's cells head their columns, on every page a table goes on to;
 - links tied to their words;
 - pictures with their descriptions, for a book whose pictures an EPUB export keeps too.
 
@@ -310,7 +310,7 @@ Nothing is said for what only decorates: a picture without a description, a tabl
 The file names the book's language, so a screen reader can choose its voice by it, and asks for the book's title to be shown in the title bar.
 Text written from right to left, a hard line break, and code carry their exact words in reading order, and a ligature copies out as its letters.
 
-The file says it is a PDF/UA-1 file only when that is true of the book: it has a title and a language, and its headings begin at level 1 and never go down two levels at once.
+The file says it is a PDF/UA-1 file only when that is true of the book: it has a title and a language, every picture has a description, and its headings begin at level 1 and never go down two levels at once.
 A book that does not meet that is tagged the same, with its headings at the levels it gives them.
 
 What a PDF leaves out:
@@ -319,7 +319,11 @@ What a PDF leaves out:
 - the language of a passage in another language than the book's, which the book's text does not record;
 - links inside the book, such as a note's, which no converted format keeps.
 
-If the pages cannot be given their tags, the export fails with "The PDF could not be written with its tags for screen readers." and writes no file: TextMouth makes no untagged PDF.
+In Hindi, Bengali, and the other scripts of India and Southeast Asia the pages look right, but Preview, and VoiceOver in it, reads some words with letters in another order or missing.
+Choose EPUB or Word for a book in one of them.
+
+If the pages cannot be given their tags, the export writes no file, since TextMouth makes no untagged PDF, and says "The PDF could not be written with its tags for screen readers.
+Choose EPUB or Word instead."
 For reading with a screen reader or in braille, EPUB, HTML, and Word keep the same structure and reflow; a PDF's lines and pages are fixed.
 
 ## EPUB 3
