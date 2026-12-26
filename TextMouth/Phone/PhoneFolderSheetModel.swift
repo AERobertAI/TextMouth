@@ -100,9 +100,9 @@ struct PhoneFolderOperations {
     /// names whatever couldn't be deleted, as on the Mac.
     var removeFolderAndEverything: @MainActor (_ folder: BookFolder) async -> Void
 
-    /// The Mac's own calls on `library`.
+    /// The Mac's own calls on `library`, with the books counted when Delete Folder opened.
     @MainActor
-    static func calling(_ library: LibraryViewModel, announceMove: Bool = true) -> PhoneFolderOperations {
+    static func calling(_ library: LibraryViewModel, announceMove: Bool = true, counting counted: [Book]? = nil) -> PhoneFolderOperations {
         PhoneFolderOperations(
             createFolder: { library.createFolderReturningOutcome(name: $0, parentPath: $1) },
             renameFolder: { await library.renameFolderReturningOutcome($0, to: $1) },
@@ -111,7 +111,7 @@ struct PhoneFolderOperations {
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
             removeFolderAndEverything: { folder in
-                let books = library.library.booksInFolderTree(folder.fullPath)
+                let books = counted.map { library.stillCountedForRemoval($0) } ?? library.library.booksInFolderTree(folder.fullPath)
                 guard await library.readyForRemoval(books) else { return }
                 library.removeFolderAndEverything(folder, counting: books)
             }
@@ -179,6 +179,8 @@ final class PhoneFolderSheetModel: ObservableObject {
     private let library: LibraryViewModel
     /// The calls that make the edits.
     private let operations: PhoneFolderOperations
+    /// Keep the count and the books it names together until Delete Folder closes.
+    private let countedForDeletion: [Book]
     /// Says a failure, once, as it happens.
     private let announce: @MainActor (String) -> Void
     /// Says what the sheet did, once it has closed.
@@ -211,7 +213,14 @@ final class PhoneFolderSheetModel: ObservableObject {
     ) {
         self.task = task
         self.library = library
-        self.operations = operations ?? .calling(library)
+        let counted: [Book]
+        if case .deleteFolder(let folder) = task {
+            counted = library.library.booksInFolderTree(folder.fullPath)
+        } else {
+            counted = []
+        }
+        countedForDeletion = counted
+        self.operations = operations ?? .calling(library, counting: counted)
         self.announce = announce ?? { PhoneAnnouncer.say($0) }
         self.announceAfterClosing = announceAfterClosing ?? { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
         self.ownerSaysAfterClosing = ownerSaysAfterClosing
@@ -368,7 +377,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         return FolderRemovalWording(
             mode: library.removalPreferences.deletionMode,
             folderName: folder.name,
-            bookCount: library.bookCount(inFolderTree: folder.fullPath),
+            bookCount: countedForDeletion.count,
             feedTitles: library.feedTitles(inside: folder),
             ownFeedTitles: library.feedTitles(of: folder),
             keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath),
@@ -380,9 +389,9 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// a book of the folder stops playing, when one does (B192). Empty for
     /// the other sheets.
     func deleteQuestion(syncIsOn: Bool) -> String {
-        guard case .deleteFolder(let folder) = task, let wording = deleteWording else { return "" }
+        guard let wording = deleteWording else { return "" }
         return library.deletionMessage(
-            wording.confirmationMessage(syncIsOn: syncIsOn), deleting: library.library.booksInFolderTree(folder.fullPath)
+            wording.confirmationMessage(syncIsOn: syncIsOn), deleting: countedForDeletion
         )
     }
 

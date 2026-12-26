@@ -257,6 +257,8 @@ struct LibraryView: View {
     @State private var afterMoveSheet = AnnouncementAfterSheet()
     /// The folder the Move Folder... sheet moves while it shows; nil closes it.
     @State private var folderToMove: BookFolder?
+    /// Both questions and the deletion use the books counted before the first question opened.
+    @State private var countedForDeletion: [Book] = []
     /// The folder the Rename Folder... sheet renames while it shows; nil
     /// closes it.
     @State private var folderToRename: BookFolder?
@@ -889,6 +891,7 @@ struct LibraryView: View {
             isPresented: $libraryViewModel.showDeleteFolderDialog
         ) {
             Button(LibraryListWording.moveContentsOut) {
+                countedForDeletion = []
                 libraryViewModel.showDeleteFolderDestinationSheet = true
             }
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
@@ -896,6 +899,7 @@ struct LibraryView: View {
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
                 libraryViewModel.pendingDeleteFolder = nil
+                countedForDeletion = []
             }
         } message: {
             if libraryViewModel.pendingDeleteFolder != nil {
@@ -910,7 +914,8 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 if let folder = libraryViewModel.pendingDeleteFolder {
                     libraryViewModel.pendingDeleteFolder = nil
-                    let books = libraryViewModel.library.booksInFolderTree(folder.fullPath)
+                    let books = libraryViewModel.stillCountedForRemoval(countedForDeletion)
+                    countedForDeletion = []
                     libraryViewModel.whenReadyForRemoval(of: books) {
                         libraryViewModel.removeFolderAndEverything(folder, counting: books)
                     }
@@ -918,12 +923,13 @@ struct LibraryView: View {
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
                 libraryViewModel.pendingDeleteFolder = nil
+                countedForDeletion = []
             }
         } message: {
-            if let folder = libraryViewModel.pendingDeleteFolder {
+            if libraryViewModel.pendingDeleteFolder != nil {
                 Text(libraryViewModel.deletionMessage(
                     deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn),
-                    deleting: libraryViewModel.library.booksInFolderTree(folder.fullPath)
+                    deleting: countedForDeletion
                 ))
             }
         }
@@ -1145,7 +1151,7 @@ struct LibraryView: View {
         return FolderRemovalWording(
             mode: removalPreferences.deletionMode,
             folderName: folder?.name ?? "",
-            bookCount: folder.map { libraryViewModel.bookCount(inFolderTree: $0.fullPath) } ?? 0,
+            bookCount: countedForDeletion.count,
             feedTitles: folder.map { libraryViewModel.feedTitles(inside: $0) } ?? [],
             ownFeedTitles: folder.map { libraryViewModel.feedTitles(of: $0) } ?? [],
             keptBookCount: folder.map { libraryViewModel.keptBookCount(inFolderTree: $0.fullPath) } ?? 0
@@ -1368,6 +1374,7 @@ struct LibraryView: View {
             Divider()
             Button(LibraryListWording.deleteFolder, role: .destructive) {
                 if libraryViewModel.folderHasContents(folder) {
+                    countedForDeletion = libraryViewModel.library.booksInFolderTree(folder.fullPath)
                     libraryViewModel.pendingDeleteFolder = folder
                     libraryViewModel.showDeleteFolderDialog = true
                 } else {

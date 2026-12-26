@@ -135,6 +135,17 @@ extension LibraryViewModel {
         recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles
     }
 
+    /// The books still in the packages counted by Delete Everything. A
+    /// replacement keeps the ID but brings its own package. Check before
+    /// stopping any work, then again after waiting for it to stop.
+    func stillCountedForRemoval(_ counted: [Book]) -> [Book] {
+        counted.compactMap { before in
+            guard let now = bookByID(before.id), now.folderPath == before.folderPath,
+                  now.tmbDirectoryName == before.tmbDirectoryName, !now.isFeedItem else { return nil }
+            return now
+        }
+    }
+
     /// Remove a folder and delete all its contents (books, subfolders, .tmb
     /// files), to the Trash or permanently as the preference chooses. Items
     /// that cannot be deleted stay in the library, and the error alert names
@@ -148,7 +159,7 @@ extension LibraryViewModel {
     /// or a file put there in Finder. The question counted none of it, so it
     /// goes to the Trash even where the preference deletes for good (B253).
     /// - Parameters:
-    ///   - counted: The books that were in the folder as the listener agreed,
+    ///   - counted: The books in the folder when the question opened,
     ///     where the deletion may have waited since
     ///     (`whenReadyForRemoval(of:_:)`). The question counted no other, so
     ///     one that has come in stays, and keeps the folder; the error alert
@@ -184,7 +195,7 @@ extension LibraryViewModel {
             return
         }
         let booksToRemove = library.booksInFolderTree(path)
-        let countedIDs = counted.map { Set($0.map(\.id)) }
+        let countedIDs = counted.map { Set(stillCountedForRemoval($0).map(\.id)) }
         var pending: [UUID] = []
         var failures: [String] = []
         let shared = sharedPackages()

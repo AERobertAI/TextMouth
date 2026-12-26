@@ -223,6 +223,33 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         XCTAssertEqual(library.library.folders.map(\.id), [])
     }
 
+    /// A sync or import can arrive while the listener is still hearing the
+    /// question. Replace Existing even retains the ID the question counted.
+    /// Neither new package belongs to that answer.
+    func testDeleteEverythingKeepsArrivalsAndReplacementsWhileTheQuestionIsOpen() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal During Question")
+        let library = world.library
+        let before = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
+        let folder = BookFolder(name: before.folderPath)
+        library.library.folders = [folder]
+        let sheet = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library)
+        XCTAssertEqual(sheet.deleteWording?.bookCount, 1)
+
+        let late = try world.makeSilentAudioBook(title: "Slipway", trackDurations: [0.2])
+        let revised = try world.makeSilentAudioBook(title: "Towpath revised", trackDurations: [0.2])
+        library.library.books = [revised.withID(before.id), late]
+        XCTAssertEqual(sheet.deleteWording?.bookCount, 1)
+        let result = await sheet.deleteEverything()
+
+        XCTAssertNil(result)
+        XCTAssertEqual(library.library.books.map(\.id), [before.id, late.id])
+        for book in [late, revised] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertTrue(library.errorMessage?.contains(book.title) == true)
+        }
+    }
+
     // MARK: - The Question
 
     /// The question says in one sentence which book stops playing, that open
