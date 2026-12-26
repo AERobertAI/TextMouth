@@ -148,6 +148,31 @@ final class IWorkMarginTests: XCTestCase {
         XCTAssertEqual(try lines(objects, as: .neither), text)
     }
 
+    /// The body uses the only block. The first comment has to stop the
+    /// reading before the large reply has even been looked up.
+    func testPagesStopsBeforeTheNextReplyWhenTheBookIsFull() throws {
+        let objects = body("Words.", [23: [(0, 60)]]) + [
+            IWorkFixtureObject(60, 2013, [.reference(1, 70)]),
+            comment(70, "A remark.", author: nil, answers: [71]),
+            comment(71, String(repeating: "Reply.", count: 1_000), author: nil)
+        ]
+        var limits = IWorkLimits.standard
+        limits.blocks = 1
+        limits.workFloor = 2_000
+        limits.workFactor = 0
+        try IWorkLimits.$current.withValue(limits) {
+            XCTAssertEqual(try lines(objects, as: .neither), ["P: Words."])
+            try MarginReading.$current.withValue(.comments) {
+                let store = try IWorkFixture.store(objects)
+                var withComments = IWorkContentReader(store: store, labels: IWorkFixture.labels)
+                XCTAssertThrowsError(try withComments.read(expecting: .pages)) { error in
+                    XCTAssertEqual(error as? IWorkDamage, .tooLarge)
+                }
+                XCTAssertFalse(store.workIsSpent)
+            }
+        }
+    }
+
     /// References that lead nowhere, or to an object of another type, read
     /// as nothing.
     func testBrokenReferencesReadAsNothing() throws {

@@ -106,31 +106,37 @@ struct IWorkMargins {
         }
     }
 
-    /// The paragraphs the comments read as, each once with the answers to it
-    /// after it, and forgets them. A highlight without a comment has one
-    /// without words.
-    mutating func takeComments() -> [String] {
-        var paragraphs: [String] = []
+    /// Pass each paragraph straight to the book. An author can be named
+    /// by every reply, so their combined text can be much larger than the
+    /// file. Stop on the first limit or cancellation from the book.
+    func readComments(_ append: (String) throws -> Void) rethrows {
         var seen: Set<UInt64> = []
-        for comment in comments { read(comment, into: &paragraphs, seen: &seen) }
-        comments = []
-        return paragraphs
+        for comment in comments { try read(comment, seen: &seen, append: append) }
     }
 
-    /// Adds what the comment `identifier` (`TSD.CommentStorageArchive`) reads
-    /// as to `paragraphs`: its words (1) after the name (1) of its author (3),
-    /// then the answers to it (4), which have none of their own.
-    private func read(_ identifier: UInt64, into paragraphs: inout [String], seen: inout Set<UInt64>, isAnswer: Bool = false) {
+    /// Read each comment once, its words (1) after its author's name (3),
+    /// then its replies (4). A reply has no replies of its own.
+    private func read(
+        _ identifier: UInt64, seen: inout Set<UInt64>, isAnswer: Bool = false, append: (String) throws -> Void
+    ) rethrows {
         guard seen.insert(identifier).inserted,
               let comment = texts.store.message(identifier, of: IWorkType.commentStorage) else { return }
-        let words = (comment.string(1) ?? "").split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        if let first = words.first {
-            let author = texts.store.message(comment.reference(3), of: IWorkType.annotationAuthor)?.string(1) ?? ""
-            paragraphs.append(MarginWording.comment(by: author) + " " + first)
-            paragraphs += words.dropFirst()
+        var words = (comment.string(1) ?? "")[...]
+        var first = true
+        while !words.isEmpty {
+            let line = words.prefix { !$0.isNewline }
+            words = words[line.endIndex...].dropFirst()
+            let paragraph = line.trimmingCharacters(in: .whitespaces)
+            guard !paragraph.isEmpty else { continue }
+            if first {
+                let author = texts.store.message(comment.reference(3), of: IWorkType.annotationAuthor)?.string(1) ?? ""
+                try append(MarginWording.comment(by: author) + " " + paragraph)
+                first = false
+            } else {
+                try append(paragraph)
+            }
         }
         guard !isAnswer else { return }
-        for answer in comment.references(4) { read(answer, into: &paragraphs, seen: &seen, isAnswer: true) }
+        for answer in comment.references(4) { try read(answer, seen: &seen, isAnswer: true, append: append) }
     }
 }
