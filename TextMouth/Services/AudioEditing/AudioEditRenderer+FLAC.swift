@@ -14,7 +14,7 @@ extension AudioEditRenderer {
         sources: AudioEditComposition.Sources,
         to destination: URL,
         metadata: AudioRenderMetadata,
-        fillingUpTo shortfall: TimeInterval,
+        fillingUpTo shortfall: TimeInterval?,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.flac, for: sources.base)

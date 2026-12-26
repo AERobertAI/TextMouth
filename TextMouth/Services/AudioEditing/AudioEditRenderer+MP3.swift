@@ -39,7 +39,7 @@ extension AudioEditRenderer {
         to destination: URL,
         metadata: AudioRenderMetadata,
         route: MP3Route?,
-        fillingUpTo shortfall: TimeInterval = fillableShortfall,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         switch route {
@@ -86,7 +86,7 @@ extension AudioEditRenderer {
         sources: AudioEditComposition.Sources,
         to destination: URL,
         metadata: AudioRenderMetadata,
-        fillingUpTo shortfall: TimeInterval,
+        fillingUpTo shortfall: TimeInterval?,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.mp3, for: sources.base)

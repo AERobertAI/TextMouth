@@ -573,9 +573,9 @@ enum AudioEditRenderer {
     /// format's own. A file already at `destination` is replaced. MP3 is
     /// written with the LAME built into TextMouth, or, should that be
     /// unavailable, with `ffmpeg` (`renderMP3(_:sources:to:metadata:route:fillingUpTo:progress:)`).
-    /// `shortfall` is the most a stretch may decode short of its length, in
-    /// seconds, made up with silence: an export of a whole book's tracks lets
-    /// more pass than a save (FMT30).
+    /// `shortfall` limits the seconds of missing sound that may be made up
+    /// with silence across an exported book (FMT30). With nil the editor
+    /// allows `fillableShortfall` for each stretch.
     /// - Throws: the sources' errors (`AudioEditStretchSound.pieces(of:sources:)`),
     ///   `AudioEditError.renderFailed`, `.mp3NeedsFFmpeg` for MP3 with
     ///   neither encoder, or `CancellationError` when the task is
@@ -590,7 +590,7 @@ enum AudioEditRenderer {
         settings requested: AudioRenderSettings? = nil,
         metadata: AudioRenderMetadata,
         ffmpeg: FFmpeg? = nil,
-        fillingUpTo shortfall: TimeInterval = fillableShortfall,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Outcome {
         var metadata = metadata
@@ -1001,13 +1001,13 @@ enum AudioEditRenderer {
     /// decoded as its file does whole; read over just its range, as at
     /// first, a piece of an MP3 at 22.05 or 44.1 kHz began wrong.
     /// - Throws: `CancellationError`, what `consume` throws, or
-    ///   `AudioEditError.renderFailed` when a reader fails or a piece
-    ///   decodes short by more than `shortfall`.
+    ///   `AudioEditError.renderFailed` when a reader fails or too much
+    ///   sound is missing (`DecodeShortfall`).
     static func readStretches(
         _ pieces: [AudioEditStretchSound.Piece],
         timelineRate: Double,
         settings: AudioRenderSettings,
-        fillingUpTo shortfall: TimeInterval = fillableShortfall,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
@@ -1016,6 +1016,7 @@ enum AudioEditRenderer {
         let total = Int((Double(pieces.reduce(0) { $0 + $1.length }) * ratio).rounded())
         var position: Int64 = 0
         var written = 0
+        var allowance = DecodeShortfall(bookLimit: shortfall)
         // The format the readers decode to, as the last buffer read was:
         // silence making up a piece is made in it.
         var format: CMFormatDescription?
@@ -1031,7 +1032,7 @@ enum AudioEditRenderer {
                 from: written,
                 of: total,
                 format: &format,
-                fillingUpTo: shortfall,
+                allowance: &allowance,
                 progress: progress,
                 consume: consume
             )
@@ -1051,14 +1052,39 @@ enum AudioEditRenderer {
     /// there.
     static let fillableShortfall = AudioEditBookRender.lengthTolerance
 
+    /// A render may need a few frames of silence at the end of a stretch.
+    /// The editor allows for resampling each edit. A book export has one
+    /// limit for all its tracks (B266), and none can go missing altogether.
+    struct DecodeShortfall {
+        let bookLimit: TimeInterval?
+        private(set) var filled = 0
+
+        /// The frames of silence to append, or a failure before the file
+        /// can appear complete just because the renderer filled every gap.
+        mutating func padding(for frames: Int, decoded: Int, rate: Double) throws -> Int {
+            let missing = frames - decoded
+            let allowed: Bool
+            if let bookLimit {
+                allowed = decoded > 0 && Double(filled + missing) <= rate * bookLimit
+            } else {
+                allowed = Double(missing) <= rate * fillableShortfall
+            }
+            guard allowed else {
+                throw AudioEditError.renderFailed("decoded \(decoded) of \(frames) frames after filling \(filled)") // l10n: no (debug log)
+            }
+            filled += missing
+            return missing
+        }
+    }
+
     /// Reads `piece` with an asset reader of its own, decoded to
     /// `settings.readerSettings`, from `readRunUp` before it to
     /// `readRunPast` past it, as far as its file goes either way, and hands
     /// `consume` exactly `frames` frames of the piece's own, buffer by
     /// buffer, each timed as following the `start` frames handed over
     /// before it, telling `progress` how far the render's `total` frames it
-    /// has come. Frames the read comes up short of, at most
-    /// `shortfall` seconds of them, are made up with silence in `format`, the
+    /// has come. Frames the read comes up short of, within `allowance`,
+    /// are made up with silence in `format`, the
     /// format the readers decode to, which each buffer read updates.
     /// - Throws: `CancellationError`, what `consume` throws, or
     ///   `AudioEditError.renderFailed` when AVFoundation refuses or fails the
@@ -1070,7 +1096,7 @@ enum AudioEditRenderer {
         from start: Int,
         of total: Int,
         format: inout CMFormatDescription?,
-        fillingUpTo shortfall: TimeInterval,
+        allowance: inout DecodeShortfall,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
@@ -1123,11 +1149,8 @@ enum AudioEditRenderer {
             throw error
         }
         guard reader.status == .completed else { throw failure(reader.error) }
-        let missing = frames - handed
+        let missing = try allowance.padding(for: frames, decoded: handed, rate: settings.sampleRate)
         guard missing > 0 else { return }
-        guard Double(missing) <= settings.sampleRate * shortfall else {
-            throw AudioEditError.renderFailed("a stretch of the edits decoded to \(handed) of \(frames) frames") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        }
         // Should no buffer have been read yet, the format is the one the
         // settings describe, which differs from the readers' only in making
         // 8-bit integers unsigned (`silence` fills those with their middle).

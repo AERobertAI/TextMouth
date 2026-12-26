@@ -47,6 +47,30 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(AudioRenderFormat.pcmAIFF.fileName(replacing: "Weir.aif"), "Weir.aif")
     }
 
+    /// Model two readers each delivering 0.12 seconds less than promised.
+    /// The first fits the book's allowance. Reusing that allowance for the
+    /// second used to replace 0.24 seconds of the book with silence.
+    func testASecondShortReadCannotSpendTheSameAllowanceAgain() async throws {
+        let (sources, _) = try await makeSources(seconds: 1)
+        let pieces = try await AudioEditStretchSound.pieces(of: sources.base.timeline, sources: sources)
+        let source = try XCTUnwrap(pieces.first)
+        let short = AudioEditStretchSound.Piece(
+            asset: source.asset, track: source.track, range: source.range,
+            length: source.length + 960, sourceEnd: source.sourceEnd
+        )
+        var written = 0
+        do {
+            try await AudioEditRenderer.readStretches(
+                [short, short], timelineRate: Self.rate,
+                settings: .make(.pcmCAF, for: sources.base),
+                fillingUpTo: AudioExportJob.lengthTolerance, progress: nil
+            ) { written += CMSampleBufferGetNumSamples($0) }
+            XCTFail("The second short read was padded too")
+        } catch AudioEditError.renderFailed {
+            XCTAssertEqual(written, 8_960 + 8_000)
+        }
+    }
+
     // MARK: - MP3 With the Built-In LAME
 
     /// MP3 is encoded with the LAME built in, without ffmpeg: a file that

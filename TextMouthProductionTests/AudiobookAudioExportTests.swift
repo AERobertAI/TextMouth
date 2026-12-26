@@ -204,6 +204,26 @@ final class AudiobookAudioExportTests: XCTestCase {
 
     // MARK: - What Is Refused
 
+    /// Two tracks that each decode less than 0.2 seconds short can add
+    /// up to more than the book may lose. Their padding used to hide the
+    /// loss from the length check. Even a very short track must decode.
+    func testAJoinedBookHasOneLimitForMissingSound() throws {
+        var book = AudioEditRenderer.DecodeShortfall(bookLimit: Self.tolerance)
+        XCTAssertEqual(try book.padding(for: 8_000, decoded: 7_040, rate: 8_000), 960)
+        XCTAssertEqual(try book.padding(for: 8_000, decoded: 7_360, rate: 8_000), 640)
+        XCTAssertEqual(try book.padding(for: 8_000, decoded: 8_000, rate: 8_000), 0)
+        XCTAssertThrowsError(try book.padding(for: 8_000, decoded: 7_999, rate: 8_000))
+        var short = AudioEditRenderer.DecodeShortfall(bookLimit: Self.tolerance)
+        XCTAssertThrowsError(try short.padding(for: 800, decoded: 0, rate: 8_000))
+
+        // Each resampled edit still gets its own small allowance.
+        var edits = AudioEditRenderer.DecodeShortfall(bookLimit: nil)
+        for _ in 0..<100 {
+            XCTAssertEqual(try edits.padding(for: 8_000, decoded: 7_969, rate: 8_000), 31)
+        }
+        XCTAssertThrowsError(try edits.padding(for: 8_000, decoded: 7_040, rate: 8_000))
+    }
+
     /// Stop during a conversion leaves nothing in the folder chosen, and is no
     /// failure.
     func testStopLeavesNothing() throws {

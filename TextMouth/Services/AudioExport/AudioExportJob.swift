@@ -34,8 +34,8 @@ enum AudioExportJob {
         var sameVolume: @Sendable (URL, URL) -> Bool = { ImportScratchSpace.areOnSameVolume($0, $1) }
     }
 
-    /// The most a track may decode short of its measured length, made up with
-    /// silence, and the most the written file may differ from the tracks
+    /// The most the tracks together may decode short of their measured
+    /// length, and the most the written file may differ from the tracks
     /// together: what a sound conversion can lack (B266), so that a chapter
     /// never stands more than this away from its words.
     static let lengthTolerance = ImportAudioConverter.soundLengthError
