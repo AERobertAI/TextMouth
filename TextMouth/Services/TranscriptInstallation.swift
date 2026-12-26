@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// What saving a transcript into its book did (`TranscriptStore.install`).
 struct TranscriptInstallation: Sendable {
@@ -428,8 +429,13 @@ struct PackageFileBeforeInstall {
     /// too. If someone saved since, keep the earlier version beside it.
     func putBack(overDigest written: String?, of book: Book, logTag: String, hasher: FingerprintHasher = .md5) {
         let stamp = Self.regularFileStamp(url)
-        let current = stamp == nil ? nil : try? SavedFile.readWithoutDownloading(url)
+        // A save can arrive even while we hash the bytes we just read.
+        // Check the inode and status-change time too, since a sync can
+        // restore both the length and the modification date.
+        let identity = stamp == nil ? nil : ContentFileIdentity(of: url)
+        let current = identity == nil ? nil : try? SavedFile.readWithoutDownloading(url)
         if let current, hasher.digestOfData(current) == written,
+           let identity, ContentFileIdentity(of: url) == identity,
            let stamp, Self.regularFileStamp(url) == stamp {
             if let earlier = keptFile, earlier.stamp == stamp, earlier.bytes == current { return }
             restoreOrLog(for: book, after: "the update", logTag: logTag) // l10n: no (debug log)

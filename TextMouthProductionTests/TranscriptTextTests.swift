@@ -644,6 +644,36 @@ final class TranscriptTextTests: XCTestCase {
         }
     }
 
+    /// Rollback can spend time reading a long transcript. A newer save
+    /// with the same size and date can arrive while it checks the digest.
+    func testRollbackKeepsAnEditThatArrivesDuringTheDigest() throws {
+        let folder = try makeSandboxDirectory("Save During Rollback")
+        let cache = folder.appendingPathComponent("content.md")
+        let incoming = folder.appendingPathComponent("incoming")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let before = PackageFileBeforeInstall(cache)
+        let written = Data("ours".utf8)
+        let later = Data("edit".utf8)
+        try written.write(to: cache)
+        try later.write(to: incoming)
+        var info = stat()
+        XCTAssertEqual(stat(cache.path, &info), 0)
+        var times = [info.st_atimespec, info.st_mtimespec]
+        XCTAssertEqual(utimensat(AT_FDCWD, incoming.path, &times, 0), 0)
+        XCTAssertEqual(FileStamp(of: cache), FileStamp(of: incoming))
+        let hasher = FingerprintHasher(digestOfFile: FingerprintHasher.md5.digestOfFile, digestOfData: { bytes in
+            try? SavedFile.renameReplacing(incoming, cache)
+            return FingerprintHasher.md5.digestOfData(bytes)
+        })
+
+        before.putBack(
+            overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: TranscriptStore.logTag, hasher: hasher
+        )
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: incoming.path))
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+    }
+
     /// A link to the very same bytes still belongs to the person who
     /// made the link. Undoing a first install must leave both names.
     func testAnInstallCannotRollBackThroughALink() throws {
