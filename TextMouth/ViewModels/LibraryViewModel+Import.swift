@@ -1225,8 +1225,12 @@ extension LibraryViewModel {
         )
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
+        // A shared transcript stays accounted for if either recording joined.
+        let leftBehind = result.pendingCompanions.compactMap { file -> ZipImportFailure? in
+            file.owners.isDisjoint(with: acceptedIDs) ? .companion(file.name) : nil
+        }
         let progressResult = ZipImportResult(
-            books: acceptedBooks, failures: result.failures,
+            books: acceptedBooks, failures: result.failures + leftBehind,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + lateDuplicates,
@@ -1242,7 +1246,7 @@ extension LibraryViewModel {
             // library, so the title says what the batch left out.
             presentAlert(
                 failureSummary,
-                title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count),
+                title: ImportProgressWording.zipAlertTitle(for: leftBehind.isEmpty ? result : progressResult, addedBooks: acceptedBooks.count),
                 keeping: kept
             )
         } else if progressResult.foundNoNewBook {

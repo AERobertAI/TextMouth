@@ -650,6 +650,14 @@ struct ZipImportFailure: Equatable {
     /// For an incomplete book, what it is missing. A file that failed keeps
     /// the default, which nothing reads.
     var missing: Missing = .chapters
+
+    /// The summary groups companions so it gives the instructions just once.
+    var isCompanion = false
+
+    /// Name the file that stayed behind, never the book that was already in the library.
+    static func companion(_ name: String) -> Self {
+        Self(fileName: name, message: "", isCompanion: true)
+    }
 }
 
 /// Why a folder chosen to import holds no book to import as one (FR17):
@@ -788,6 +796,8 @@ struct ZipImportResult {
     /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
     /// the ZIP is neither deleted nor offered for deletion.
     var tookOnlyPartOfABook = false
+    /// A book staged successfully can still lose its place to a duplicate at insertion.
+    var pendingCompanions: [PendingArchiveCompanion] = []
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -829,7 +839,7 @@ struct ZipImportResult {
         func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
             if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
         }
-        addSection(of: failures) { count in
+        addSection(of: failures.filter { !$0.isCompanion }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
             InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
@@ -860,8 +870,17 @@ struct ZipImportResult {
             sentences.append(ImportProgressWording.imported(books.count))
         }
         var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
+        // A skipped companion did not fail to read. Say what was left out and
+        // how to get it, once for the whole batch, including unmatched captions.
+        let names = failures.filter(\.isCompanion).map(\.fileName)
+        if !names.isEmpty {
+            lines.append(ArchiveLeftoversWording.notImported(names, namingAll: true))
+            if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
+                lines.append(TranscriptionWording.howToAttach())
+            }
+        }
         // The original's notice is a paragraph of its own.
-        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
+        if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
             lines.append(Self.originalKeptSentence)
         } else if skippedUnproven {
             // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
@@ -2913,7 +2932,8 @@ enum FileImportService {
                 skippedDuplicates: imported.skippedDuplicates,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
-                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
+                pendingCompanions: imported.pendingCompanions
             )
         }
         if let cancellation = result.cancellation {
@@ -3016,7 +3036,7 @@ enum FileImportService {
         let sources = TranscriptPairing.bookSources(found.books)
         found.books = sources.books
         for unused in sources.unmatched {
-            found.failures.append(ZipImportFailure(fileName: unused.lastPathComponent, message: TranscriptionWording.howToAttach()))
+            found.failures.append(.companion(unused.lastPathComponent))
         }
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
@@ -3119,11 +3139,10 @@ enum FileImportService {
         var lacksSound = false
         // A book's checksum covers none of the files beside it. Only a
         // successful import can account for a shared companion (B284).
-        var skippedFiles: [URL] = []
+        var skippedDuplicates = 0
+        var companions = ArchiveCompanions()
         // Keep the proof with the hash for later copies of this recording.
         var verifiedAudio: [String: URL] = [:]
-        var skippedAudio: [URL: (package: URL, hash: String)] = [:]
-        var importedFiles: [URL] = []
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
@@ -3141,14 +3160,15 @@ enum FileImportService {
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
             ZipImportResult(
                 books: books,
-                failures: failures + companionsLeftOut(beside: skippedFiles, takenBy: importedFiles, verified: skippedAudio),
+                failures: failures + companions.leftOut,
                 notices: notices,
                 lacksSound: lacksSound,
                 incompleteBooks: incompleteBooks,
                 cancellation: cancellation,
-                skippedDuplicates: skippedFiles.count,
+                skippedDuplicates: skippedDuplicates,
                 skippedUnproven: skippedUnproven,
-                tookOnlyPartOfABook: tookOnlyPartOfABook
+                tookOnlyPartOfABook: tookOnlyPartOfABook,
+                pendingCompanions: companions.pending
             )
         }
 
@@ -3204,10 +3224,9 @@ enum FileImportService {
                 }
             }
             if isKnownChecksum || isListedBook {
-                skippedFiles.append(fileURL)
-                if let hash, let directory = verifiedAudio[hash] {
-                    skippedAudio[fileURL] = (directory, hash)
-                }
+                skippedDuplicates += 1
+                let verified = hash.flatMap { value in verifiedAudio[value].map { ($0, value) } }
+                companions.record(beside: fileURL, verified: verified)
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }
@@ -3230,7 +3249,7 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
-                importedFiles.append(fileURL)
+                companions.record(beside: fileURL, takenBy: imported.book.id)
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
                     failures.append(ZipImportFailure(

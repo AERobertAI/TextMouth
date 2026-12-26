@@ -339,6 +339,9 @@ final class PhoneSentFilesTests: XCTestCase {
         let existing = try FileImportService.importFile(from: track)
         model.library = Library(books: [existing])
         try verifyArchiveStays(archive, after: result, in: model)
+        let message = try XCTUnwrap(model.errorMessage)
+        XCTAssertEqual(message.components(separatedBy: "Talk.VTT").count, 2, message)
+        XCTAssertFalse(message.contains("Index.txt"), message)
         XCTAssertEqual(model.library.books.filter { $0.format == .audio }.map(\.id), [existing.id])
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
     }
@@ -372,11 +375,18 @@ final class PhoneSentFilesTests: XCTestCase {
         let mp3 = folder.appendingPathComponent("Talk.mp3")
         let tracks = [wave, mp3]
         try Data().write(to: folder.appendingPathComponent("Talk.vtt"))
+        let id = UUID()
         for (skipped, taken) in [(wave, mp3), (mp3, wave)] {
-            XCTAssertEqual(FileImportService.companionsLeftOut(beside: [skipped], takenBy: [taken]), [])
+            var companions = ArchiveCompanions()
+            companions.record(beside: skipped)
+            companions.record(beside: taken, takenBy: id)
+            XCTAssertTrue(companions.leftOut.isEmpty)
+            XCTAssertEqual(companions.pending.count, 1)
+            XCTAssertEqual(companions.pending.first?.owners, [id])
         }
-        let left = FileImportService.companionsLeftOut(beside: tracks, takenBy: [])
-        XCTAssertEqual(left.map(\.fileName), ["Talk.vtt"])
+        var companions = ArchiveCompanions()
+        for track in tracks { companions.record(beside: track) }
+        XCTAssertEqual(companions.leftOut.map(\.fileName), ["Talk.vtt"])
     }
 
     /// The RAR fixture and the same checks run in both test bundles.
@@ -412,7 +422,11 @@ final class PhoneSentFilesTests: XCTestCase {
         let model = try makeLibrary()
         try verifyArchiveStays(copy, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
-        for companion in ["Talk.vtt", "Talk.wvc", "Notes.apnx"] { XCTAssertTrue(message.contains(companion), message) }
+        for companion in ["Talk.vtt", "Talk.wvc", "Notes.apnx", TranscriptionWording.howToAttach()] {
+            XCTAssertEqual(message.components(separatedBy: companion).count, 2, message)
+        }
+        XCTAssertFalse(message.contains("Talk.wv:"), message)
+        XCTAssertFalse(message.contains("Notes.mobi"), message)
     }
 
     /// An archive stays when a file in it failed, when it was cancelled, and when it held no book: the alert offers it. One

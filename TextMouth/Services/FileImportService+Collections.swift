@@ -24,7 +24,62 @@ struct CollectionImportObservers {
     var batch: ((ZipImportProgress) -> Void)?
 }
 
-extension FileImportService {
+/// An extracted file may belong to several recordings. Only one needs to
+/// join the library. Keep their IDs until insertion, never an extraction URL.
+struct PendingArchiveCompanion {
+    let name: String
+    let owners: Set<UUID>
+}
+
+/// What the imported books took or reported themselves, and what a
+/// skipped duplicate left behind, in either order (B284).
+struct ArchiveCompanions {
+    private var files: [URL] = []
+    private var owners: [URL: Set<UUID>] = [:]
+    private var held: Set<URL> = []
+
+    /// The first encounter sets the order. A verified copy anywhere suffices.
+    private mutating func note(_ file: URL, takenBy id: UUID?, alreadyHeld: Bool = false) {
+        if owners[file] == nil {
+            files.append(file)
+            owners[file] = []
+        }
+        if let id { owners[file]?.insert(id) }
+        if alreadyHeld { held.insert(file) }
+    }
+
+    /// Use the same lookups as staging. Keep the spelling on disk, even
+    /// when the volume found the file under another capitalization.
+    mutating func record(beside file: URL, takenBy id: UUID? = nil, verified: (package: URL, hash: String)? = nil) {
+        let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
+        guard format == .audio || format == .mobi else { return }
+        let folder = file.deletingLastPathComponent()
+        if format == .audio,
+           let caption = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) {
+            note(folder.appendingPathComponent(caption.name), takenBy: id, alreadyHeld: Self.holdsCaption(caption, in: verified))
+        }
+        if let other = format == .audio ? OwnAudioConverter.companion(of: file) : KindlePageFile.companion(of: file) {
+            let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
+            note(folder.appendingPathComponent(name), takenBy: id)
+        }
+    }
+
+    /// Files no imported book took. A failed attachment already has its own notice.
+    var leftOut: [ZipImportFailure] {
+        files.compactMap { file in
+            guard !held.contains(file), owners[file]?.isEmpty == true else { return nil }
+            return .companion(file.lastPathComponent)
+        }
+    }
+
+    /// A duplicate found at insertion can still leave one of these files behind.
+    var pending: [PendingArchiveCompanion] {
+        files.compactMap { file in
+            guard !held.contains(file), let ids = owners[file], !ids.isEmpty else { return nil }
+            return PendingArchiveCompanion(name: file.lastPathComponent, owners: ids)
+        }
+    }
+
 
     /// Compare exactly what attaching the caption would store, including word timings.
     /// A missing, damaged, truncated or stale transcript cannot prove a match.
@@ -38,56 +93,9 @@ extension FileImportService {
               document.skippedCueCount == 0, document.cutCueCount == 0 else { return false }
         return track.sentences == document.sentences
     }
+}
 
-    /// A duplicate's checksum covers its own file alone. Its import would
-    /// have taken these other files with it, so skipping it can leave the
-    /// archive as their only copy (B284). Use the same lookups as staging
-    /// and transcript pairing, before the extraction directory goes away.
-    static func companionsLeftOut(
-        beside skipped: [URL], takenBy imported: [URL], verified: [URL: (package: URL, hash: String)] = [:]
-    ) -> [ZipImportFailure] {
-        guard !skipped.isEmpty else { return [] }
-
-        /// The companions of one file, spelled as they are on disk.
-        func companions(of file: URL) -> [URL] {
-            let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
-            guard format == .audio || format == .mobi else { return [] }
-            var files: [URL] = []
-            if format == .audio,
-               let transcript = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent),
-               !holdsCaption(transcript, in: verified[file]) {
-                files.append(file.deletingLastPathComponent().appendingPathComponent(transcript.name))
-            }
-            let other = format == .audio ? OwnAudioConverter.companion(of: file) : KindlePageFile.companion(of: file)
-            if let other {
-                let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
-                files.append(other.deletingLastPathComponent().appendingPathComponent(name))
-            }
-            return files
-        }
-
-        // Talk.wav and Talk.mp3 in the same folder can share Talk.vtt.
-        // The track that came in already attached it or reported why it couldn't.
-        let candidates = skipped.flatMap { book in
-            companions(of: book).map { (book: book, file: $0) }
-        }
-        guard !candidates.isEmpty else { return [] }
-        var left = Set(candidates.map(\.file))
-        for book in imported {
-            if left.isEmpty { break }
-            left.subtract(companions(of: book))
-        }
-        // Name each file once, in the order of its book in the batch.
-        return candidates.compactMap { book, file in
-            guard left.remove(file) != nil else { return nil }
-            let name = file.lastPathComponent
-            if TimedTextFormat.cueFileFormat(forExtension: file.pathExtension) != nil {
-                return ZipImportFailure(fileName: name, message: TranscriptionWording.howToAttach())
-            }
-            return ZipImportFailure(fileName: book.lastPathComponent, message: ArchiveLeftoversWording.notImported([name]))
-        }
-    }
-
+extension FileImportService {
     /// Imports the archive `url` the person chose, a ZIP or RAR archive of
     /// one book or of many, made ready as `collection` (`CollectionArchive`:
     /// read as it is, its stand-in, or its plain copy), so that a protected
