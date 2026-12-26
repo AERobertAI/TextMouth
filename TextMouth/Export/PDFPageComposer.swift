@@ -427,7 +427,11 @@ final class PDFPageComposer {
                 // The lines of code are apart in the words the content says, too.
                 pendingLineFeeds += 1
             }
-            // The line end after the last line is no part of the words.
+            // The line end after the last line is no part of the words; the
+            // empty lines that end the code are, and no later line says them.
+            if pendingLineFeeds > 1, openMark?.owner == element {
+                openMark?.text += String(repeating: "\n", count: pendingLineFeeds - 1)
+            }
             pendingLineFeeds = 0
             closeMark()
             addSpace(PDFPageLook.paragraphSpace)
