@@ -77,6 +77,15 @@ final class PhoneExportOfferTests: XCTestCase {
         XCTAssertEqual(MarkdownTranscriptTime.contentLine(joined), " The **pilot** boarded.")
     }
 
+    /// The fallback used for deeply nested chapters must also silence a
+    /// time moved to the preceding line. An escaped example stays literal.
+    func testRawTranscriptHidesTimesAnywhereOnTheLine() {
+        let marker = MarkdownTranscriptTime.marker(3000)
+        XCTAssertEqual(RawChapterLines.readingText(of: "One.\(marker)\nTwo."), "One.\nTwo.")
+        XCTAssertEqual(RawChapterLines.readingText(of: "One.\(marker)\(marker) Two."), "One. Two.")
+        XCTAssertEqual(RawChapterLines.readingText(of: "\\\(marker)"), marker)
+    }
+
     // MARK: - The Stages
 
     /// Each phase of the model is one stage of the sheet.

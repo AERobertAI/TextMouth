@@ -17,8 +17,8 @@ import Foundation
 ///   of the spaces and tabs at its ends and joined to the next by a line feed
 ///   (a hard break in every writer), so a book whose source lines were
 ///   hard-wrapped does not come out one paragraph per line.
-/// - A **marker** is a complete comment `MarkdownMarker.decode` reads, found
-///   anywhere in a line, and is no words. A comment that is no marker of
+/// - A **marker** is a complete navigation, picture or transcript time
+///   comment, found anywhere in a line, and is no words. A comment that is no marker of
 ///   TextMouth's stays as words, as written: a comment ends at its first
 ///   `-->`, as in CommonMark, so the scan is one pass.
 /// - **Words** have each backslash that comes before an ASCII punctuation mark
@@ -80,17 +80,12 @@ package enum RawChapterLines {
             lines = []
         }
         for rawLine in content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            // A transcript time occupies a line of its own. Keep it out of
-            // speech and exports even if an edit forced a raw chapter.
-            var line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix(MarkdownTranscriptTime.prefix) {
-                guard let rest = MarkdownTranscriptTime.contentLine(line) else { continue }
-                line = rest.trimmingCharacters(in: .whitespaces)
-            }
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty {
                 endParagraph()
             } else {
-                lines.append(pieces(ofLine: line))
+                let pieces = pieces(ofLine: line)
+                if !pieces.isEmpty { lines.append(pieces) }
             }
         }
         endParagraph()
@@ -135,11 +130,14 @@ package enum RawChapterLines {
             // end leaves the rest of the line as words.
             guard let end = commentEnd(in: scalars, after: index + commentOpening.count) else { break }
             let comment = String(String.UnicodeScalarView(scalars[index..<end]))
-            if let marker = MarkdownMarker.decode(comment) {
+            // Times carry no navigation destination. Remove them even
+            // when an editor joined the marker to the preceding line.
+            let marker = MarkdownMarker.decode(comment)
+            if marker != nil || MarkdownTranscriptTime.milliseconds(in: comment) != nil {
                 if index > wordsStart {
                     pieces.append(.words(unescapedScalars(Array(scalars[wordsStart..<index]))))
                 }
-                pieces.append(.marker(marker))
+                if let marker { pieces.append(.marker(marker)) }
                 wordsStart = end
             }
             index = end
