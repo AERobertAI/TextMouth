@@ -288,12 +288,17 @@ package struct OfficeOpenList {
     /// a name needs the style of the preceding list at the same depth.
     var id: String?
     var continuesPrevious = false
+    /// In the older numbered-paragraph representation the element is a
+    /// one-item list at a stated depth. Its list id groups the paragraphs.
+    var paragraphLevel: Int?
+    var paragraphList: String?
 
     /// Counts left by finished lists in one text flow. A note or a text
     /// box neither continues the outer list nor changes its counts.
     struct Counts {
         var named: [String: Int] = [:]
         var previous: [Int: (style: String?, number: Int?)] = [:]
+        var paragraphs: [String: [Int: (style: String?, number: Int?)]] = [:]
     }
 }
 

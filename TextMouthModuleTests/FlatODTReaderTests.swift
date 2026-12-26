@@ -222,6 +222,31 @@ final class FlatODTReaderTests: XCTestCase {
         XCTAssertTrue(lines.contains(#"<ol start="7">"#), "\(lines)")
     }
 
+    /// Some producers write each item as a numbered paragraph. List ids
+    /// separate their counts and a parent item starts the sublist afresh.
+    func testIndividualNumberedParagraphsUseTheirListLevelAndId() throws {
+        let styles = """
+            <text:list-style style:name="N">\
+            <text:list-level-style-number text:level="1" style:num-format="1" text:start-value="8"/>\
+            <text:list-level-style-number text:level="2" style:num-format="1" text:start-value="3"/></text:list-style>
+            """
+        let words = """
+            <text:numbered-paragraph text:list-id="A" text:style-name="N"><text:p>Eight</text:p></text:numbered-paragraph>\
+            <text:numbered-paragraph text:list-id="A" text:level="2"><text:p>Inner</text:p></text:numbered-paragraph>\
+            <text:p>Break</text:p><text:numbered-paragraph text:list-id="B" text:style-name="N" text:start-value="6">\
+            <text:p>Six</text:p></text:numbered-paragraph><text:p>Return</text:p>\
+            <text:numbered-paragraph text:list-id="A"><text:p>Nine</text:p></text:numbered-paragraph>\
+            <text:numbered-paragraph text:list-id="A" text:level="2"><text:p>Again</text:p></text:numbered-paragraph>
+            """
+        let url = try makeODT(body: words, automaticStyles: styles)
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        for item in ["8. Eight", "   3. Inner", "6. Six", "9. Nine", "   3. Again"] {
+            XCTAssertTrue(markdown.contains(item), markdown)
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "Eight\n\nInner\n\nBreak\n\nSix\n\nReturn\n\nNine\n\nAgain")
+    }
+
     /// Even a damaged list cannot put ten digits into a Markdown marker
     /// and have them read as the first word. A bullet ignores a start.
     func testListNumbersFitMarkdownAndLeaveBulletsAlone() throws {

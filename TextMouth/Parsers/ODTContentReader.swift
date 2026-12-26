@@ -249,7 +249,7 @@ package final class ODTContentReader: ODTXMLReader {
         // Descriptions of pictures, formulas, charts, and shapes
         case "svg:title", "svg:desc": describing = (name, "")
         // Lists
-        case "text:list", "text:ordered-list", "text:unordered-list": beginList(name, attributes)
+        case "text:list", "text:ordered-list", "text:unordered-list", "text:numbered-paragraph": beginList(name, attributes)
         case "text:list-item":
             if let last = writer.flow.lists.indices.last {
                 writer.flow.lists[last].awaitsFirstParagraph = true
@@ -287,7 +287,7 @@ package final class ODTContentReader: ODTXMLReader {
         switch name {
         case "text:p", "text:h": try writer.endParagraph()
         case "text:span", "text:a": writer.endSpan()
-        case "text:list", "text:ordered-list", "text:unordered-list": endList()
+        case "text:list", "text:ordered-list", "text:unordered-list", "text:numbered-paragraph": endList()
         case "text:list-item": consumeFirstParagraphOfListItem()
         case "svg:title", "svg:desc":
             // The description belongs to the shape that holds it.
@@ -436,6 +436,10 @@ package final class ODTContentReader: ODTXMLReader {
             ignoredLists += 1
             return
         }
+        if name == "text:numbered-paragraph" {
+            beginNumberedParagraph(attributes)
+            return
+        }
         // A named continuation takes precedence even when the id is
         // missing from the document. Do not pick up an unrelated count.
         let reference = attributes["text:continue-list"]
@@ -449,12 +453,42 @@ package final class ODTContentReader: ODTXMLReader {
         ))
     }
 
+    /// Older OpenDocument files can give a single paragraph the id and
+    /// level of its list. Use the style of the preceding item here or at
+    /// a shallower level when the paragraph names none. Before list ids
+    /// a change of style marked a new list (ODF 1.3, 5.3.6).
+    private func beginNumberedParagraph(_ attributes: [String: String]) {
+        let id = attributes["text:list-id"]
+        let level = min(max(attributes["text:level"].flatMap(Int.init) ?? 1, 1), Self.mostListLevels) - 1
+        let counts = writer.flow.listCounts.paragraphs[id ?? ""]
+        let previous = counts?[level]
+        let inherited = (0...level).reversed().lazy.compactMap { counts?[$0]?.style }.first
+        let style = attributes["text:style-name"] ?? inherited
+        let continues = attributes["text:continue-numbering"]
+        let sameList = id != nil || (previous?.style == style && continues != "false" && continues != "0")
+        writer.flow.lists.append(OfficeOpenList(
+            styleName: style, awaitsFirstParagraph: true,
+            itemStart: ListLevelFormat.number(attributes["text:start-value"]),
+            lastNumber: sameList ? previous?.number : nil,
+            paragraphLevel: level, paragraphList: id
+        ))
+    }
+
     /// Remember only the count a later list can ask for. Bound the named
     /// counts as we bound named styles, even for lists with empty items.
     private func endList() {
         if ignoredLists > 0 { ignoredLists -= 1; return }
         let flow = writer.flow
         guard let list = flow.lists.popLast() else { return }
+        if let level = list.paragraphLevel {
+            // A new item resets deeper levels of the same list only.
+            let id = list.paragraphList ?? ""
+            var counts = flow.listCounts.paragraphs[id]?.filter { $0.key < level } ?? [:]
+            counts[level] = (list.styleName, list.lastNumber)
+            flow.listCounts.paragraphs[id] = counts
+            if flow.listCounts.paragraphs.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
+            return
+        }
         flow.listCounts.previous[flow.lists.count] = (list.styleName, list.lastNumber)
         if let id = list.id, !id.isEmpty, let number = list.lastNumber {
             flow.listCounts.named[id] = number
@@ -475,7 +509,7 @@ package final class ODTContentReader: ODTXMLReader {
         var list = writer.flow.lists[last]
         list.awaitsFirstParagraph = false
         defer { writer.flow.lists[last] = list }
-        let level = last
+        let level = list.paragraphLevel ?? last
         // The first paragraph can supply a style missing from the list.
         // Resolve continuation here, after that style is known, once only.
         if list.styleName == nil { list.styleName = style.listStyleName }
@@ -495,7 +529,8 @@ package final class ODTContentReader: ODTXMLReader {
         case true:
             if case .number(let start) = styled { marker = .number(start: start) } else { marker = .number(start: 1) }
         case nil:
-            marker = styled ?? (list.itemStart == nil && list.lastNumber == nil ? .bullet : .number(start: 1))
+            let hasNumber = list.itemStart != nil || list.lastNumber != nil || list.paragraphLevel != nil
+            marker = styled ?? (hasNumber ? .number(start: 1) : .bullet)
         }
         switch marker {
         case .number(let start):
