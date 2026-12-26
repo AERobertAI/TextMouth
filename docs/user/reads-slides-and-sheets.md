@@ -17,21 +17,22 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - The numbers are those PowerPoint shows, also in a deck that begins at another number than 1; an OpenDocument deck always counts from 1.
 - A hidden slide is not read, and keeps its number.
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
-  A deck of more slides than a book may have pages has no pages.
 - A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
   In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
-  In a PowerPoint 97-2003 file, a number is shown as a bullet.
-  A list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
+  In an OpenDocument or PowerPoint 97-2003 file, a number is shown as a bullet.
+  Any other list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
 - A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   One marked decorative, in a described group, or shown three times or more is silent, except in a flat .fodp file, where an ornament is noted every time; in an old .ppt, a recording's still picture is noted as a picture.
   The "Pictures read" setting applies to it.
-  A chart without a description is read by its own title, whatever the setting, or as "Image, no description." when a PowerPoint chart has no title either.
+  In a PowerPoint file, a chart without a description is read by its own title, whatever the setting, or as "Image, no description." when it has none.
+  In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
   The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
-- Text of a diagram (SmartArt) or chart that a slide links to is read where the slide holds it.
+- The text of a diagram (SmartArt) is read where the slide holds it.
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
 - A deck of more than 10,000 slides is refused, as is a damaged one: a deck read in part is never taken for the whole.
-- A deck saved with a password is added locked, as a Word document is (see [Adding books](import-progress-and-errors.md)).
+- A PowerPoint deck saved with a password is added locked, as a Word document is.
+  An OpenDocument or PowerPoint 97-2003 one is refused (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 - A PowerPoint 97-2003 file is read whole, with its pictures, up to 256 MB, and its text counts toward the 64 MB limit.
 
 ## Spreadsheets and delimited text
@@ -58,7 +59,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - The limits for one workbook: 10,000 rows for a sheet, 1,000 cells for a row, 1,000 sheets, and 32,767 characters for a cell.
   A sheet cut at the row limit ends with the sentence "TextMouth read only the first 10,000 rows of this sheet." read aloud, so the last row read is not taken for the last row there is.
   An Excel 97-2003 sheet is cut at 2,000,000 values, with the same sentence.
-- A workbook saved with a password is added locked; a workbook or file that cannot be read is refused with a sentence that says it may be damaged or another kind of file.
+- An Excel workbook saved with a password is added locked; an OpenDocument or Excel 97-2003 one is refused.
+- A workbook or file that cannot be read is refused with a sentence that says it may be damaged or another kind of file.
 - A .csv or .tsv kept beside audio tracks, in a ZIP or a folder, is not taken for a book of its own.
 
 ## Pages, Keynote, and Numbers
