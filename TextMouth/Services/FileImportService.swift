@@ -4027,8 +4027,7 @@ enum FileImportService {
         guard !FileManager.default.fileExists(atPath: location.url.path) else { return nil }
         let tracks = try AudioBookParser.trackPaths(in: directory, scan: .importing)
         guard let manifest = try AudioTrackList.manifest(
-            at: directory.appendingPathComponent(path), named: location.name(ofTrackAt: path),
-            tracks: tracks.map(location.name(ofTrackAt:))
+            at: directory.appendingPathComponent(path), named: path, tracks: tracks, relativeTo: location
         ) else { return nil }
         try BookManifestFile.encoded(manifest).write(to: location.url, options: .withoutOverwriting)
         return path

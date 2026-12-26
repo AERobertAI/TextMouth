@@ -51,6 +51,7 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try list("File,Title\n01.wav,Which", tracks: tracks))
         XCTAssertNil(try list("File,Title\nTape 3.wav,Which", tracks: tracks))
         XCTAssertNil(try list("File,Title\nA.wav,Which", tracks: ["a.wav", "A.wav"]))
+        XCTAssertNil(try list("01.wav", tracks: ["01.wav", "CD/01.wav"], named: "CD/Index.csv"))
     }
 
     /// Without numbering the sheet's row order stands. Conflicting book
@@ -189,9 +190,9 @@ final class AudioTrackListTests: XCTestCase {
     /// Name the list once as used, the other book once as left behind.
     func testCSVArrangesTheSavedBookAndAccountsForTheOtherFiles() throws {
         let list = """
-            File,Order,Title,Chapter,Book,Author
+            Audio file path,Track order,Title,Chapter,Book,Author
             01.wav,2,Questions,Friday,At the till,Jo Patel
-            02.wav,1,Demonstration,Friday,,
+            Sessions/02.wav,1,Demonstration,Friday,,
             """
         let (imported, archive) = try importTracks(beside: [
             "Sessions/Tracks.csv": Data(list.utf8), "Sessions/Extras.cbz": Data("another book".utf8),
@@ -206,6 +207,10 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(saved.chapters.compactMap(\.audioFilePath).map { ($0 as NSString).lastPathComponent }, ["02.wav", "01.wav"])
         let found = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL))
         XCTAssertEqual(found.location.prefix, "Sessions/")
+        XCTAssertEqual(found.manifest.tracks, [
+            .heading("Friday"), .track(AudioManifestTrack(file: "02.wav", title: "Demonstration")),
+            .track(AudioManifestTrack(file: "01.wav", title: "Questions"))
+        ])
         XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["Extras.cbz"])
         XCTAssertEqual(
             imported.originalKeptNotice,

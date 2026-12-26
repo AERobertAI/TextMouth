@@ -9,14 +9,17 @@ package enum AudioTrackList {
     /// Bound the input, each expanded part and the cells across all sheets.
     private static let byteLimit: Int64 = 4 * 1024 * 1024
 
-    /// Read the sheet at `url`. Both its `name` and `tracks` are relative
-    /// to the folder that will hold the manifest. Return nil on a damaged,
-    /// locked, oversized or ambiguous sheet. Only Cancel stops the import.
-    package static func manifest(at url: URL, named name: String, tracks: [String]) throws -> AudioManifest? {
+    /// Read the sheet at `url`. Both its `name` and `tracks` are paths
+    /// from the root of the archive. The manifest may go one folder down.
+    /// Return nil on a damaged, locked, oversized or ambiguous sheet.
+    /// Only Cancel stops the import.
+    package static func manifest(
+        at url: URL, named name: String, tracks: [String], relativeTo location: AudioManifestLocation? = nil
+    ) throws -> AudioManifest? {
         try ImportCancellation.throwIfCancelled()
         return try ImportCancellation.attempt {
             try DocumentByteLimit.$current.withValue(min(byteLimit, DocumentByteLimit.current)) {
-                var list = ListReader(files: Files(sheet: name, tracks: tracks))
+                var list = ListReader(files: Files(sheet: name, tracks: tracks, location: location))
                 let writer = SheetBookWriter { sheet, cells in
                     try list.accept(cells, on: sheet)
                 }
@@ -47,32 +50,34 @@ package enum AudioTrackList {
     /// Index the real names once. A short name can stand for a path only
     /// when the file is unique. A case collision is ambiguous too.
     private struct Files {
-        let directory: String
+        let location: AudioManifestLocation?
+        let prefixes: Set<String>
         let paths: [String: [String]]
         let names: [String: [String]]
 
-        /// Keep the spelling on disk for the manifest, including subfolders.
-        init(sheet: String, tracks: [String]) {
-            directory = (sheet as NSString).deletingLastPathComponent.lowercased()
+        /// Look from the sheet, the archive and a Finder wrapper, often
+        /// the same place. Keep the spelling on disk for the manifest.
+        init(sheet: String, tracks: [String], location: AudioManifestLocation?) {
+            self.location = location
+            let directory = (sheet as NSString).deletingLastPathComponent.lowercased()
+            prefixes = ["", directory.isEmpty ? "" : directory + "/", location?.prefix.lowercased() ?? ""]
             paths = Dictionary(grouping: tracks) { $0.lowercased() }
             names = Dictionary(grouping: tracks) { ($0 as NSString).lastPathComponent.lowercased() }
         }
 
-        /// A relative path from the sheet or the manifest, or an unqualified
-        /// filename. Never interpret a URL, an absolute path or a parent step.
+        /// Require one matching path, falling back to a unique bare name.
+        /// Never interpret a URL, an absolute path or a parent step.
         func track(named cell: String) -> String? {
             let path = cell.replacingOccurrences(of: "\\", with: "/").lowercased()
             guard !path.hasPrefix("/"), !path.hasSuffix("/"), !path.contains(":") else { return nil }
             let parts = path.split(separator: "/").filter { $0 != "." }
             guard !parts.isEmpty, !parts.contains("..") else { return nil }
             let key = parts.joined(separator: "/")
-            let relative = directory.isEmpty ? nil : paths[directory + "/" + key]
-            if let relative {
-                guard paths[key] == nil, relative.count == 1 else { return nil }
-                return relative.first
-            }
-            let matches = paths[key] ?? (parts.count == 1 ? names[key] : nil)
-            return matches?.count == 1 ? matches?.first : nil
+            let matches = prefixes.compactMap { paths[$0 + key] }
+            guard matches.count <= 1 else { return nil }
+            let candidates = matches.first ?? (parts.count == 1 ? names[key] : nil)
+            guard let candidates, candidates.count == 1, let path = candidates.first else { return nil }
+            return location?.name(ofTrackAt: path) ?? path
         }
     }
 
@@ -87,9 +92,10 @@ package enum AudioTrackList {
         init?(_ heading: String) {
             let key = heading.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "#" }
             switch key {
-            case "file", "filename", "path", "filepath", "audiofile", "trackfile": self = .file
+            case "file", "filename", "path", "filepath", "audiofile", "audiofilename", "audiofilepath",
+                 "trackfile", "trackfilename": self = .file
             case "title", "tracktitle", "trackname", "chaptertitle", "chaptername", "name": self = .title
-            case "order", "position", "number", "tracknumber", "trackno", "track#", "#": self = .order
+            case "order", "position", "number", "trackorder", "tracknumber", "trackno", "track#", "#": self = .order
             case "chapter": self = .chapter
             case "group", "heading", "part", "section": self = .group
             case "book", "booktitle", "album", "albumtitle": self = .book
