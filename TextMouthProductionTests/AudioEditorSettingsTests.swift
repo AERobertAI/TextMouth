@@ -241,7 +241,8 @@ final class AudioEditorSettingsTests: XCTestCase {
         let mine = try library.add(name: "Telephone", chain: "highpass=f=300")
         let view = AudioFilterPresetsView(library: library, close: {})
 
-        try withHostedView(view, size: NSSize(width: 600, height: 520), until: { !self.accessibilityElements(labelled: "Reset All to Defaults", in: $0).isEmpty }) { hosting in
+        let isShown: (NSView) -> Bool = { !self.accessibilityElements(labelled: "Reset All to Defaults", in: $0).isEmpty }
+        try withHostedView(view, size: NSSize(width: 600, height: 520), until: isShown) { hosting in
             try assertOnlyTheAnswerActs(
                 "Reset All to Defaults", to: "Reset All to Defaults", over: hosting,
                 isDone: { !library.presets.contains { $0.id == mine.id } }
