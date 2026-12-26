@@ -600,8 +600,6 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
-            // The note can't be put on a read-only copy (B340).
-            SavedFile.unlock(temporary)
             note.write(on: temporary)
             // The file it was made from goes next, and a power cut must not leave this name over no bytes (B174).
             try SavedFile.flushAllToDisk(at: temporary)

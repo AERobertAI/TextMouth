@@ -1345,17 +1345,23 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
-    /// The copy of a read-only file that stays beside a new version is noted with its old name, as any other is (FU104).
+    /// The copy of a read-only file that stays beside a new version is noted with its old name, as any other is (FU104). So is
+    /// one that an earlier version made, which could put no note on it.
     func testAKeptCopyOfAReadOnlyFileHasItsNote() throws {
         let world = try makeWorld()
         let file = world.original.appendingPathComponent("book.txt"), digest = try FileDigest.sha256(of: file)
+        let copy = world.original.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)
         try FileManager.default.createDirectory(at: world.fetch.staging, withIntermediateDirectories: true)
         XCTAssertEqual(chmod(file.path, 0o444), 0)
         let note = KeptCopyNote(path: "book.txt", version: "manifest-1")
 
         try world.fetch.keep(file, digest: digest, as: note, in: world.original)
+        XCTAssertEqual(KeptCopyNote(on: copy), note)
 
-        XCTAssertEqual(KeptCopyNote(on: world.original.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)), note)
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.copyItem(at: file, to: copy)
+        try world.fetch.keep(file, digest: digest, as: note, in: world.original)
+        XCTAssertEqual(KeptCopyNote(on: copy), note)
     }
 
     // MARK: - What a power cut leaves (B174)
