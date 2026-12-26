@@ -1475,6 +1475,47 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(shown(), ["Harbour Pilots, Annotated", "Night Watch", "2", "Ines Okafor"])
     }
 
+    /// A locked file is still readable. Its old series must not win after
+    /// the write fails, nor may that failure make a later launch overwrite
+    /// an outside edit to a book the first pass finished.
+    func testALockedManifestWaitsWithoutUndoingEitherBooksEdits() async throws {
+        let world = try makeIntegrationWorld("Manifest migration waits")
+        let locked = try world.makeSilentAudioBook(
+            title: "Index", trackDurations: [0.2, 0.2], manifest: #"{"series":"Old","seriesNumber":"5"}"#
+        )
+        let other = try world.makeSilentAudioBook(
+            title: "Appendix", trackDurations: [0.2, 0.2], manifest: #"{"series":"","seriesNumber":"8"}"#
+        )
+        for book in [locked, other] {
+            world.library.updateBook(id: book.id) { row in
+                row.details[.series] = "Typed"
+                row.markEditedByHand([.series])
+            }
+        }
+        LibraryPersistenceService.flushPendingSave()
+        let preferences = makeSandboxedPreferences("Manifest lock")
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: locked.bookFileURL)).url
+        let writable = try XCTUnwrap(AudioManifestLocation.find(in: other.bookFileURL)).url
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+
+        let first = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertEqual(first, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 1))
+        XCTAssertEqual(try row(locked.id, in: world).details[.series], "Typed")
+        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: writable)).seriesNumber, "")
+
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        try save(#"{"series":"Later edit"}"#, to: writable)
+        let second = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertEqual(second, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 0))
+        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: file)).series, "Typed")
+        XCTAssertEqual(try row(other.id, in: world).details[.series], "Later edit")
+    }
+
     /// Makes the launch's one-time pass and then its look at every book of
     /// tracks, as the launch makes them, waiting for each, and returns what
     /// the pass did: nil when it was made already.

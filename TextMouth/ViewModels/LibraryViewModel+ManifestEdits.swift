@@ -77,7 +77,8 @@ extension LibraryViewModel {
     /// The pass runs on the manifest sessions' queue, so every look waits
     /// for it, and until it is recorded as done each look keeps its book's
     /// hand edits first. A book whose files are only in the cloud waits for
-    /// a later launch, which makes the pass again; nothing is downloaded.
+    /// a later launch, which tries only the waiting books again. Otherwise
+    /// one unavailable book would undo later edits to other manifests.
     /// One `MANIFEST_HAND_EDITS_KEPT` line in the debug log counts what was
     /// done.
     /// - Parameters:
@@ -101,35 +102,45 @@ extension LibraryViewModel {
         // The first version kept the others, and an edit of a manifest's
         // title made since then stands.
         let fields = made == 0 ? ManifestOwedFields.owable : Set(Book.MetadataField.details)
-        sessions.setHandEditsKeptFirst(fields)
+        let waitingKey = key + ".waiting.\(Self.manifestHandEditsKeptVersion)"
+        let pending = preferences.stringArray(forKey: waitingKey).map { Set($0.compactMap(UUID.init(uuidString:))) }
         let books = library.books.filter { book in
-            BookManifestEditing.mayHaveTrackFolder(book) && !book.fieldsEditedByHand.isDisjoint(with: fields)
+            pending?.contains(book.id) != false && BookManifestEditing.mayHaveTrackFolder(book)
+                && !book.fieldsEditedByHand.isDisjoint(with: fields)
         }
+        sessions.setHandEditsKeptFirst(fields, for: Set(books.map(\.id)))
         // Recorded back on the main actor: made only once nothing waits.
-        let finish: @MainActor @Sendable (ManifestHandEditsOutcome) -> Void = { done in
+        let finish: @MainActor @Sendable (ManifestHandEditsOutcome, Set<UUID>) -> Void = { done, waiting in
             DiagnosticLog.event(.storage, done.logLine)
-            if done.waiting == 0 {
+            if waiting.isEmpty {
                 preferences.set(Self.manifestHandEditsKeptVersion, forKey: key)
-                sessions.setHandEditsKeptFirst([])
+                preferences.removeObject(forKey: waitingKey)
+            } else {
+                preferences.set(waiting.map(\.uuidString), forKey: waitingKey)
             }
             completion?(done)
         }
         let isDataless = access.isDataless
         sessions.queue.async {
             var outcome = ManifestHandEditsOutcome()
+            var waiting = Set<UUID>()
             for book in books {
                 switch BookManifestFile.keepHandEdits(fields, of: book, sessions: sessions, isDataless: isDataless) {
                 case .kept:
                     outcome.kept += 1
                 case .waiting:
-                    outcome.waiting += 1
+                    waiting.insert(book.id)
                 case .unchanged:
                     break
                 }
             }
-            let done = outcome
+            // The next look may already be queued. Narrow its work before
+            // yielding this queue, without waiting for the main actor.
+            sessions.setHandEditsKeptFirst(fields, for: waiting)
+            outcome.waiting = waiting.count
+            let done = outcome, remaining = waiting
             DispatchQueue.main.async {
-                finish(done)
+                finish(done, remaining)
             }
         }
     }
