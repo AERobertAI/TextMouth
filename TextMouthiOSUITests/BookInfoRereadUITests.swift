@@ -10,6 +10,9 @@ import XCTest
 /// `ScreenOrderUITests` pushed its job past the runner's time limit and left
 /// the tests after them unrun (train 1213-0535).
 final class BookInfoRereadUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`). The question that follows a choice as its
+    /// list closes is met with the animations in `KeptCopiesUITests`, which goes the same way (`openKeptCopies`).
+    override class var showsAnimations: Bool { false }
 
     /// Book Information of a text book added from a file (FR89): Text
     /// Encoding comes after the rows every book has, one element whose label
