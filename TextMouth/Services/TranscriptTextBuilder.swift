@@ -258,21 +258,27 @@ enum TranscriptTextBuilder {
         guard parsed.chapters.count == chapters.count else { return nil }
         let readingIndex = BookContentIndex.build(fromChapters: parsed.chapters, format: .markdown)
         let sentences = zip(chapters, parsed.chapters).map { chapter, parsedChapter in
-            locate(chapter.sentences, in: parsedChapter.text)
+            locate(chapter.sentences, in: parsedChapter)
         }
         return Text(markdown: markdown, chapters: parsed.chapters, readingIndex: readingIndex, sentences: sentences)
     }
 
-    /// Where each of `sentences` lies in `text`, the chapter's reading
+    /// The generated heading has no recording time. Even a sentence
+    /// identical to it belongs in the body below it.
+    static func bodyStart(in chapter: Chapter) -> Int {
+        TranscriptEditing.headingRanges(in: chapter).first?.upperBound ?? 0
+    }
+
+    /// Where each of `sentences` lies in `chapter`, the chapter's reading
     /// text, in order: each found as written, starting where the one before
     /// it ended. Written as `markdown(of:)` writes it, a sentence reads back as
     /// itself, a separator away from the one before, so each is found at
     /// once; one not found, which would mean the text was not read back as
     /// written, is left out rather than placed wrongly.
-    static func locate(_ sentences: [ChapterSentence], in text: String) -> [BookContentSentenceIndex] {
-        let haystack = Array(text.utf16)
+    private static func locate(_ sentences: [ChapterSentence], in chapter: Chapter) -> [BookContentSentenceIndex] {
+        let haystack = Array(chapter.text.utf16)
         var located: [BookContentSentenceIndex] = []
-        var cursor = 0
+        var cursor = bodyStart(in: chapter)
         for sentence in sentences {
             let needle = Array(sentence.text.utf16)
             guard !needle.isEmpty, let found = firstOccurrence(of: needle, in: haystack, from: cursor) else { continue }

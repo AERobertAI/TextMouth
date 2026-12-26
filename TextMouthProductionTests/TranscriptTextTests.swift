@@ -1032,6 +1032,35 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - The Reader
 
+    /// The publisher reads the same title as the generated heading. A
+    /// previously saved match inside that heading must be corrected too.
+    func testNarrationReadsTheRecordedHeadingOnce() throws {
+        let world = try makeIntegrationWorld("Repeated heading")
+        let book = try world.makeSilentAudioBook(title: "Crossings", trackDurations: [9, 6])
+        var words = Self.sentences
+        words["01.wav"] = [
+            TranscriptFixtures.sentence("01", from: 0, to: 1_000),
+            TranscriptFixtures.sentence("Board here.", from: 1_000, to: 3_000),
+        ]
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: words)
+        transcript.source = .narration
+        let installed = try TranscriptStore.install(transcript, for: book)
+        XCTAssertEqual(installed.text.chapterText(0), "01\n\n01 Board here.")
+        XCTAssertEqual(installed.text.textOffset(atAudioOffset: 0, inChapter: 0), 4)
+
+        var old = installed.index
+        var layer = try XCTUnwrap(old.transcript)
+        guard let chapter = layer.chapters.indices.first, let first = layer.chapters[chapter].sentences.indices.first
+        else { return XCTFail("Missing chapter or heading") }
+        layer.chapters[chapter].sentences[first].characterOffset = 0
+        old.transcript = layer
+        let loaded = TranscriptTextLoader.load(for: book, audioIndex: old)
+        XCTAssertEqual(loaded.text?.textOffset(atAudioOffset: 0, inChapter: 0), 4)
+        XCTAssertEqual(loaded.text?.chapterTime(atTextOffset: 4, inChapter: 0), 0)
+        XCTAssertEqual(loaded.text?.chapterTime(atTextOffset: 7, inChapter: 0), 1)
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
+    }
+
     /// Only publisher words timed to the actual tracks offer a choice.
     /// Both editors keep a draft until Save and reopen with the saved value.
     func testBookInformationOffersOnlyMappedNarrationAndSavesOnRequest() async throws {

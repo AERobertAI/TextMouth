@@ -216,6 +216,18 @@ enum TranscriptTextLoader {
             }
         }
         guard let chapters else { return nil }
+        // An older search could match the generated heading instead of
+        // the same words below it. Reject only that bad alignment so a
+        // shared library keeps valid layers across app versions.
+        if savedLayer.transcript.source?.knownOrigin == .narration {
+            for (chapter, entry) in zip(chapters, savedLayer.chapters) {
+                if let first = entry.sentences.first,
+                   first.characterOffset < TranscriptTextBuilder.bodyStart(in: chapter) {
+                    rebuildReason = "a timed sentence overlaps the chapter heading" // l10n: no (debug log)
+                    return nil
+                }
+            }
+        }
         var index = audioIndex
         index.transcript = savedLayer
         return Load(
