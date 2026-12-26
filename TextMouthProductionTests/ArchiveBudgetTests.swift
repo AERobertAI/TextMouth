@@ -133,7 +133,9 @@ final class ArchiveBudgetTests: XCTestCase {
 
         ArchiveStandIn.removeLeftovers(in: folder)
 
-        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), kept.sorted(), "\(old) should be cleared")
+        // An iPhone goes by no lock, and clears an old one though it is held (`FileLocks`).
+        let expected = kept.filter { FileLocks.areTaken || $0 != inUse }
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), expected.sorted(), "\(old) should be cleared")
     }
 
     /// A writer owns its file even before the first byte and before it can
@@ -146,7 +148,24 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "Removed a ZIP being written")
         output.close()
         ArchiveStandIn.removeLeftovers(in: folder)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Kept a ZIP after its writer closed")
+        // A Mac's lock ended with the handle; an iPhone's one process still has the file.
+        XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), !FileLocks.areTaken, "the sweep after the writer closed")
+    }
+
+    /// An iPhone takes no lock, so its sweep leaves what this process made,
+    /// and only that: a stand-in an earlier launch left goes (B271).
+    func testAStandInSweepWithoutLocksKeepsThisProcessesAlone() throws {
+        let folder = try makeSandboxDirectory("stand-in-unlocked")
+        let made = standInFile(in: folder)
+        let output = try FileArchiveOutput(creatingLockedFileAt: made)
+        output.close()
+        let abandoned = standInFile(in: folder)
+        try Data().write(to: abandoned)
+
+        ArchiveStandIn.removeLeftovers(in: folder, locked: false)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: made.path), "removed a stand-in this process made")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.path), "kept a stand-in an earlier launch left")
     }
 
     /// Another copy's launch sweep can run at any instant, also between the

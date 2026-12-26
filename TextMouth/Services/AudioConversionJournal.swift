@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -83,15 +84,9 @@ struct AudioConversionJournal: Sendable {
     /// lock is taken as the file is opened or made, so no moment lies between.
     ///
     /// An iPhone runs one TextMouth, which converts one book after another, so
-    /// nothing needs the lock there. iOS also ends an app that holds a file's
-    /// lock while it is suspended, as Apple's page on exit code 0xdead10cc has it.
+    /// nothing needs the lock there (`FileLocks`).
     private static func lock(_ url: URL, creating: Bool = false) -> FileHandle? {
-        #if os(macOS)
-        let alone = O_EXLOCK | O_NONBLOCK
-        #else
-        let alone: Int32 = 0
-        #endif
-        let descriptor = open(url.path, O_RDWR | O_CLOEXEC | alone | (creating ? O_CREAT | O_EXCL : 0), 0o600)
+        let descriptor = open(url.path, O_RDWR | O_CLOEXEC | FileLocks.openFlags | (creating ? O_CREAT | O_EXCL : 0), 0o600)
         return descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
