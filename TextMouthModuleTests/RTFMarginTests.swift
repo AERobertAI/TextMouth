@@ -52,7 +52,9 @@ final class RTFMarginTests: XCTestCase {
     /// where they begin, and once; a section that defines none keeps them.
     func testAHeaderAndAFooterAreReadWhereTheyBegin() throws {
         let margins = margin("header", "Harbour Report") + margin("footer", "Draft of May")
-        let body = { "\\sectd \($0)First words.\\par\\sect\\sectd Second section.\\par\\sect\\sectd \($1)Third section.\\par" }
+        let body = { (first: String, third: String) in
+            "\\sectd \(first)First words.\\par\\sect\\sectd Second section.\\par\\sect\\sectd \(third)Third section.\\par"
+        }
         try assertHeard(
             body(margins, margin("header", "Appendix")), as: .headersAndFooters,
             ["Header: Harbour Report", "Footer: Draft of May", "First words.", "Second section.", "Header: Appendix", "Third section."],
@@ -150,7 +152,7 @@ final class RTFMarginTests: XCTestCase {
         try assertHeard("Kept.{\\deleted gone\(comment("On gone"))}{\\v secret\(comment("On secret"))}\\par", as: .comments, ["Kept."])
         try assertHeard("Kept\(comment("")).\\par", as: .comments, ["Kept."])
         try assertHeard("Kept{\\footnote *\(comment("On a mark"))\\pard\\plain Note.}.\\par", as: .comments, ["Kept.", "Note.", "Comment by Oda Brandt: On a mark"])
-        let row = { "\\trowd\\cellx1000\\cellx2000\\pard\\intbl One\($0)\\cell Two\\cell\\row\\pard After.\\par" }
+        let row = { (comment: String) in "\\trowd\\cellx1000\\cellx2000\\pard\\intbl One\(comment)\\cell Two\\cell\\row\\pard After.\\par" }
         let read = try officeHeard(try html(row(comment("In a cell")), as: .comments))
         XCTAssertEqual(read, try officeHeard(try html(row(""), as: .neither)) + ["Comment by Oda Brandt: In a cell"])
     }
