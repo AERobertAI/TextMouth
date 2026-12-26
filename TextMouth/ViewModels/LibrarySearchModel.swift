@@ -289,6 +289,7 @@ final class LibrarySearchModel: ObservableObject {
     private var cloudOffer = LibrarySearchCloud.Offer()
     private var cloudTally = LibrarySearchTally()
     private var completedCloudBooks: Set<UUID> = []
+    private var pendingCloudGroups: [LibrarySearchGroup] = []
     private var announceOnReturn = false
     private let cloudService: @MainActor () -> LibrarySearchCloud
 
@@ -484,6 +485,7 @@ final class LibrarySearchModel: ObservableObject {
         cloudProgress = nil
         cloudOffer = .init()
         completedCloudBooks = []
+        pendingCloudGroups = []
         announceOnReturn = false
         searchTask?.cancel()
         searchTask = nil
@@ -872,6 +874,7 @@ final class LibrarySearchModel: ObservableObject {
     /// Offer only the books still missing, in the original scope and
     /// order. Keep one copy of each reason, even after a large batch.
     private func showCloudOffer(stopped: Bool = false) {
+        publishCloudGroups()
         cloudOffer.items.removeAll { completedCloudBooks.contains($0.book.id) }
         completedCloudBooks = []
         cloudProgress = nil
@@ -912,9 +915,15 @@ final class LibrarySearchModel: ObservableObject {
         }
     }
 
+    /// Even on a slow connection, don't speak at every book. The
+    /// summary speaks for the last one, however long it took.
+    static func shouldAnnounceCloudProgress(since: Duration, newBooks: Int, remaining: Int) -> Bool {
+        since >= .seconds(10) && newBooks >= 2 && remaining > 0
+    }
+
     /// Limit outstanding transfers, including any that have arrived and
-    /// are waiting to be searched. A finished book joins the existing
-    /// results before the next transfer takes its slot.
+    /// are waiting to be searched. As for local results, refresh the
+    /// list in batches so rapid arrivals don't keep rebuilding the rows.
     private func runCloud(_ service: LibrarySearchCloud, indices: [Int], checking: Bool, generation: Int) async {
         guard generation == self.generation else { return }
         let start = ContinuousClock.now
@@ -927,6 +936,16 @@ final class LibrarySearchModel: ObservableObject {
         var first: Double?
         #endif
         var lastAnnouncement = start
+        var lastCount = 0
+        var lastUpdate = start
+        let publisher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.publishInterval)
+                guard !Task.isCancelled, let self, generation == self.generation else { return }
+                publishCloudGroups()
+            }
+        }
+        defer { publisher.cancel() }
         var pending = indices.makeIterator()
         var done = 0
         typealias Arrival = (Int, Result<LibrarySearchCloud.Item, LibrarySearchCloud.Failure>)
@@ -972,8 +991,15 @@ final class LibrarySearchModel: ObservableObject {
                 #if DEBUG
                 if first == nil && cloudTally.booksSearched > before { first = SyncFolderIO.seconds(of: now - start) }
                 #endif
-                let speak = done < indices.count && now - lastAnnouncement >= .seconds(10)
-                if speak { lastAnnouncement = now }
+                let speak = Self.shouldAnnounceCloudProgress(
+                    since: now - lastAnnouncement, newBooks: done - lastCount, remaining: indices.count - done
+                )
+                guard speak || now - lastUpdate >= Self.publishInterval else { continue }
+                lastUpdate = now
+                if speak {
+                    lastAnnouncement = now
+                    lastCount = done
+                }
                 updateCloudProgress(done: done, total: indices.count, checking: checking,
                                     elapsed: SyncFolderIO.seconds(of: now - start), speak: speak)
             }
@@ -1013,8 +1039,16 @@ final class LibrarySearchModel: ObservableObject {
         if let result {
             var group = LibrarySearchGroup(result)
             group.order = item.order
-            groups = Self.merged(groups, adding: [group])
+            pendingCloudGroups.append(group)
         }
+    }
+
+    /// Flush on the same interval as local results, and always before
+    /// counting visible matches for Stop or the finished status.
+    private func publishCloudGroups() {
+        guard !pendingCloudGroups.isEmpty else { return }
+        groups = Self.merged(groups, adding: pendingCloudGroups)
+        pendingCloudGroups = []
     }
 
     /// Give an estimate from elapsed wall time after the first wave,

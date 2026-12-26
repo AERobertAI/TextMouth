@@ -241,6 +241,14 @@ private final class OpenLog {
 /// runners that report results made up in the test from a search thread.
 @MainActor
 final class LibrarySearchModelTests: XCTestCase {
+    /// A rapid series, one slow book and the final book are all quiet.
+    func testCloudProgressNeedsBothTimeAndMoreThanOneArrival() {
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(9), newBooks: 50, remaining: 1))
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(20), newBooks: 1, remaining: 10))
+        XCTAssertTrue(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(10), newBooks: 2, remaining: 1))
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(30), newBooks: 3, remaining: 0))
+    }
+
     /// Timing cannot raise the production transfer limit on either device.
     func testTimingOnlySelectsSerialOrNormalSearches() {
         let key = "TEXTMOUTH_MEASURE_CLOUD_SEARCH"
@@ -254,14 +262,15 @@ final class LibrarySearchModelTests: XCTestCase {
     /// The bytes that would be expensive or private never have to exist.
     /// Only the manifest and the text blob can satisfy a read in this drive.
     private func cloudFixture(
-        space: LibrarySearchTextSpace = .init(), withText: Bool = true, textExtension: String = "md"
+        space: LibrarySearchTextSpace = .init(), withText: Bool = true, textExtension: String = "md",
+        sharing existing: LibrarySearchCloud? = nil
     ) throws -> (LibrarySearchCloud, LibrarySearchCloud.Item, SyncTestDrive, String) {
         let root = try makeSandboxDirectory("CloudSearch")
         let package = root.appendingPathComponent("Example.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         let book = LibrarySearchBook(id: UUID(), title: "Example", author: "", contentURL: package.appendingPathComponent("content.md"),
                                      packageURL: package, isAudiobook: true)
-        let drive = SyncTestDrive(root: root.appendingPathComponent("Drive"))
+        let drive = existing?.access as? SyncTestDrive ?? SyncTestDrive(root: root.appendingPathComponent("Drive"))
         let path = SyncFolder(root: drive.root, access: drive).bookFolder(book.id)
         let bytes = Data("one needle".utf8)
         let sample = root.appendingPathComponent("sample")
@@ -274,11 +283,11 @@ final class LibrarySearchModelTests: XCTestCase {
         let name = StoreBackup.manifestName(for: data)
         try drive.write(data, to: path.appendingPathComponent(name), replacing: false)
         try drive.write(bytes, to: path.appendingPathComponent(blob), replacing: false)
-        let pointer = StorePointer(formatVersion: 1, storeID: UUID(), bookID: book.id, manifest: name, files: [])
+        let pointer = StorePointer(formatVersion: 1, storeID: existing?.storeID ?? UUID(), bookID: book.id, manifest: name, files: [])
         try StoreFetch.write(pointer, in: package)
         let version = try XCTUnwrap(book.searchPointer()?.version)
         let store = LibrarySearchTextStore(folder: root.appendingPathComponent("Cache"), space: space)
-        let cloud = LibrarySearchCloud(store: store, storeID: pointer.storeID, access: drive)
+        let cloud = existing ?? LibrarySearchCloud(store: store, storeID: pointer.storeID, access: drive)
         return (cloud, .init(book: book, order: 0, version: version), drive, blob)
     }
 
@@ -406,6 +415,34 @@ final class LibrarySearchModelTests: XCTestCase {
         await searchAndWait(model, "one")
         XCTAssertEqual(model.groups.count, 2)
         XCTAssertEqual(drive.readNames.count, 2)
+    }
+
+    /// More books than transfer slots, including one with no text.
+    /// A refusal can't block the eligible books, reorder hits or change
+    /// how many bytes the button offers.
+    func testCloudBatchSearchesEveryEligibleTextInLibraryOrder() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        var books = [item.book]
+        for _ in 0..<LibrarySearchCloud.width {
+            books.append(try cloudFixture(sharing: cloud).1.book)
+        }
+        let missing = try cloudFixture(withText: false, sharing: cloud).1.book
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let model = cloudModel(cloud, list: BookList([missing] + books), spoken: spoken)
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.cloudAction, LibrarySearchWording.cloudAction(count: books.count, bytes: Int64(books.count * 10)))
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.noSeparateText))
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), books.map(\.id))
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.noSeparateText))
+        XCTAssertEqual(drive.readNames.filter { $0 == blob }.count, books.count)
+        XCTAssertNil(model.cloudAction)
     }
 
     /// A cancelled check, a backgrounded phone and a deletion before
