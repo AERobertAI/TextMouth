@@ -294,7 +294,15 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
             }
             return try PDFTextParser.extract(from: url, recognizer: recognizer, keeping: earlier)
         }
-        let quay = "Tickets are sold on the quay beside the crane", gates = "The gates close early on Mondays"
+        // Losing "close early on Mondays" costs 19 letters. Keeping that
+        // page alone is silent. "Tuesdays" takes the loss to exactly 20.
+        let quay = "Tickets are sold on the quay beside the crane", gates = "The gates close early on Tuesdays"
+        let monday = try read(["Notice", quay, "The gates close early on Mondays"]).markdown
+        let slight = try read(["Notice", quay, "The gates"], keeping: monday)
+        XCTAssertEqual(slight.markdown, monday)
+        XCTAssertEqual(slight.report.pdf?.pagesWithLessText, [3])
+        XCTAssertEqual(slight.report.pdf?.leavesTextsToChoose, false)
+
         let earlier = try read(["Notice", quay, gates]).markdown
 
         // The second page lacks a few letters, too few to ask about by itself; it counts beside the third.
