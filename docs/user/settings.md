@@ -51,7 +51,8 @@ The Playback tab begins with these groups:
   It starts at Off.
 - Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.
 
-On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own, and the rest is under Navigation, with [skip steps for text and for audio](reader-on-iphone.md#what-voiceover-passes-in-order).
+On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own, and the rest is under Navigation.
+There [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order): a sentence for text and 15 seconds for audio, until you choose.
 
 ## Playback controls and the sleep timer
 <!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->

@@ -130,7 +130,7 @@ The choice is saved in this Mac's own Kept Books.json (see [Folders of this Mac'
 <!-- id: reading-list-books; keys: Keep these books on this Mac, free space check, DOWNLOAD_SKIPPED_NO_ROOM, 1 GB reserve, options bar; src: TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Services/KeptBooks.swift -->
 
 The reading list's books are kept too, in a library in the cloud, while the checkbox "Keep these books on this Mac" in the Reading List's options bar is checked, which it is until you clear it.
-The checkbox is not there for a library on this Mac or another drive.
+The checkbox is not there for a library on this Mac or another drive that doesn't [sync](syncing-your-library.md#what-sync-carries).
 A book on the list shows and speaks "Kept on this Mac" like any kept book, downloads at once when it is only in the cloud, downloads again when the sync service removes it, and counts in the summary.
 When you add a book with Add to Reading List, VoiceOver hears the add, then, after it has finished, "Downloading Moby-Dick, a reading list book" (or "Downloading 3 books"), and the summary as Download Now says it.
 Books that arrive on the list from another Mac's sync, a first start after an update, and checking the checkbox download with one notice, once, such as "Downloading 7 reading list books".
