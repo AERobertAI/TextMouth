@@ -10,6 +10,7 @@ The reader window itself and its menus are in [Reader windows](reader-windows.md
 
 Headphone and media keys control the reader that is playing, or, when none is, whichever came last of the reader window you used and the book that paused, or reached its end, while playing.
 A Play command, which some headphones send apart from Play/Pause, goes to that last one even while another book plays.
+Next Track and Previous Track skip in the book, by the unit you chose for each direction.
 On the iPhone, the same commands come from the Lock Screen and from headphones such as AirPods.
 
 ### A book that pauses behind another window
