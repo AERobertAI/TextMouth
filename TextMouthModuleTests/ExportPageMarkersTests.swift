@@ -79,6 +79,13 @@ final class ExportPageMarkersTests: XCTestCase {
         XCTAssertEqual(words(parsed), words(plain))
     }
 
+    /// TextMouth's own import of the web page has every page again, each at the words it stood at.
+    func testHTMLImportReadsThePagesBack() throws {
+        let page = try HTMLExportWriter.page(of: document(Self.book))
+        let markdown = try HTMLToMarkdownConverter.convert(page, stripDuplicateNavigation: true)
+        XCTAssertEqual(lines(try document(markdown)), lines(try document(Self.book)), markdown)
+    }
+
     // MARK: - Braille
 
     /// Each block has the pages that begin before its text; one that begins inside a word begins after it, where the block is
