@@ -89,6 +89,21 @@ package struct ListLevelFormat {
     /// restart it. See `restarts(level:afterItemAt:)`.
     package var restartAfter: Int?
 
+    /// The name (`w:numFmt`) of the format that Word 97 and rich text write
+    /// as the number `code` (an MSONFC, [MS-OSHARED] 2.2.1.3). Those not
+    /// named here are written in Arabic numerals.
+    static func name(ofCode code: Int) -> String {
+        switch code {
+        case 1: return "upperRoman"
+        case 2: return "lowerRoman"
+        case 3: return "upperLetter"
+        case 4: return "lowerLetter"
+        case 0x17: return "bullet"
+        case 0xFF: return "none"
+        default: return "decimal"
+        }
+    }
+
     /// Bulleted for the bullet format; every other format numbers its items.
     package var listType: ListType {
         numFmt == "bullet" ? .bullet : .numbered

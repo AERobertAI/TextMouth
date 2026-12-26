@@ -249,7 +249,7 @@ package struct RTFInterpreter {
         // as it stands, the innermost first.
         while isReadingSideText { try finishNote() }
         let kind = paragraphKind(of: lastParagraphProperties)
-        if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
+        if case .heading = kind { hasNamedHeading = true }
         var document = RTFDocument()
         document.blocks = try builder.finish(
             lastParagraph: kind, depth: min(lastParagraphProperties.tableDepth, RTFBlockBuilder.deepestTable)
@@ -1093,7 +1093,7 @@ package struct RTFInterpreter {
         case .styleEntry:
             readStyleWord(name, parameter)
         case .listTable:
-            readListWord(name, parameter)
+            listTable.read(name, parameter)
         case .margin where Self.isMarginBreak(name):
             margins.addBreak()
         case .margin where name == "chpgn":
@@ -1168,19 +1168,6 @@ package struct RTFInterpreter {
             stylePageBreakBefore = true
         default:
             break
-        }
-    }
-
-    /// Words of the list table and the list override table.
-    private mutating func readListWord(_ name: String, _ parameter: Int?) {
-        switch name {
-        case "list": listTable.beginList()
-        case "listlevel": listTable.beginLevel()
-        case "listoverride": listTable.beginOverride()
-        case "levelnfc": if let parameter { listTable.setLevelFormat(parameter) }
-        case "listid": if let parameter { listTable.setListID(parameter) }
-        case "ls": if let parameter { listTable.setOverrideNumber(parameter) }
-        default: break
         }
     }
 
@@ -1293,10 +1280,14 @@ package struct RTFInterpreter {
         }
     }
 
-    /// What the paragraph with these properties is: a heading by its outline
-    /// level, or else its style; a list item when it has a list marker or a
-    /// list; and otherwise body text.
+    /// What the paragraph with these properties, which ends, is: a heading by
+    /// its outline level, or else its style; a list item when it has a list
+    /// marker or a list; and otherwise body text. A paragraph in a list is
+    /// counted, a heading too, but not one without words, which is dropped.
     private mutating func paragraphKind(of properties: RTFParagraphProperties) -> RTFBlockBuilder.Kind {
+        guard builder.currentParagraphHasWords else { return .body }
+        let list = properties.listOverride ?? 0
+        let counted = list > 0 ? listTable.marker(ls: list, level: properties.listLevel) : nil
         let headingLevel: Int?
         if isReadingNote {
             // A note's own text is never a heading, whatever its style says.
@@ -1310,27 +1301,33 @@ package struct RTFInterpreter {
         }
         if let headingLevel { return .heading(headingLevel) }
 
-        let list = properties.listOverride ?? 0
         guard listMarker != nil || list > 0 else { return .body }
-        let numbered: Bool
-        if list > 0, let known = listTable.isNumbered(ls: list, level: properties.listLevel) {
-            numbered = known
-        } else if let marker = listMarker {
+        // The number the file shows wins over the count of it.
+        let shown = listMarker.flatMap(Self.number(inMarker:))
+        switch counted {
+        case .bullet?:
+            return .listItem(level: properties.listLevel, numbered: false)
+        case .number(let number)?:
+            return .listItem(level: properties.listLevel, numbered: true, number: shown ?? number)
+        case nil:
             // The table does not say: a marker with a letter or digit is a
             // number, and any other (a bullet) is not.
-            numbered = marker.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-        } else {
-            numbered = false
+            let numbered = listMarker?.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) ?? false
+            return .listItem(level: properties.listLevel, numbered: numbered, number: shown)
         }
-        return .listItem(level: properties.listLevel, numbered: numbered)
+    }
+
+    /// The number of its item that the list marker `marker` shows, the last
+    /// one in it ("3.", "1.3)"): nil where that is a letter or a Roman numeral.
+    private static func number(inMarker marker: String) -> Int? {
+        ListLevelFormat.number(marker.split { !$0.isLetter && !$0.isNumber }.last.map(String.init))
     }
 
     /// `\par`: the paragraph ends.
     private mutating func endParagraph() throws {
         let properties = state.paragraph
         let kind = paragraphKind(of: properties)
-        // A heading that holds no words (all hidden, say) names no heading
-        if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
+        if case .heading = kind { hasNamedHeading = true }
         let depth = min(properties.tableDepth, RTFBlockBuilder.deepestTable)
         try builder.finishParagraph(kind, depth: depth)
         try writeBoxes(depth: depth)

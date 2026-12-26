@@ -152,4 +152,76 @@ final class RichDocumentMarkupTests: XCTestCase {
         XCTAssertEqual(read.utf8.lazy.filter { $0 == UInt8(ascii: "x") }.count, count)
         XCTAssertFalse(read.contains("|"))
     }
+
+    // MARK: - Lists
+
+    /// The list tables of a rich text file: a list that begins at 3, with
+    /// letters and then Roman numerals inside it, and one that its override
+    /// begins at 7.
+    private let listTables = #"""
+        {\*\listtable{\list\listtemplateid1\listhybrid
+        {\listlevel\levelnfc0\levelnfcn0\levelfollow0\levelstartat3{\leveltext\'02\'00.;}{\levelnumbers\'01;}\fi-360\li720}
+        {\listlevel\levelnfc4\levelnfcn4\levelfollow0\levelstartat1{\leveltext\'02\'01.;}{\levelnumbers\'01;}\fi-360\li1440}
+        {\listlevel\levelnfc2\levelnfcn2\levelfollow0\levelstartat1{\leveltext\'02\'02.;}{\levelnumbers\'01;}\fi-180\li2160}
+        {\listname ;}\listid100}}
+        {\*\listoverridetable{\listoverride\listid100\listoverridecount0\ls1}
+        {\listoverride\listid100\listoverridecount1{\lfolevel\listoverridestartat\levelstartat7}\ls2}}
+        """#
+
+    /// The items of a list as Word, LibreOffice, and TextEdit number them: a
+    /// start other than 1, letters and Roman numerals inside, a list that goes
+    /// on after a paragraph, and one that starts afresh.
+    func testListsKeepTheNumbersTheyShow() throws {
+        let items: [(level: Int, list: Int, mark: String, words: String)] = [
+            (0, 1, "3.", "Three"), (1, 1, "a.", "Alpha"), (1, 1, "b.", "Beta"), (2, 1, "i.", "Small"), (0, 1, "4.", "Four"),
+            (0, 0, "", "Between"), (0, 1, "5.", "Five"), (0, 0, "", "Apart"), (0, 2, "7.", "Seven"),
+        ]
+        /// The rich text of the items, each written by `item`.
+        func rich(_ item: (_ list: String, _ mark: String, _ words: String) -> String) throws -> URL {
+            try rtf(items.map { entry in
+                entry.list == 0 ? #"\pard "# + entry.words + #"\par"# + "\n"
+                    : item(#"\ls\#(entry.list)\ilvl\#(entry.level)"#, entry.mark, entry.words) + "\n"
+            }.joined(), head: listTables)
+        }
+        let styles = """
+            <text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1" text:start-value="3"/>\
+            <text:list-level-style-number text:level="2" style:num-format="a"/><text:list-level-style-number text:level="3" style:num-format="i"/>\
+            </text:list-style><text:list-style style:name="L2">\
+            <text:list-level-style-number text:level="1" style:num-format="1" text:start-value="7"/></text:list-style>
+            """
+        let open = """
+            <text:list text:style-name="L1"><text:list-item><text:p>Three</text:p><text:list><text:list-item><text:p>Alpha</text:p></text:list-item>\
+            <text:list-item><text:p>Beta</text:p><text:list><text:list-item><text:p>Small</text:p></text:list-item></text:list></text:list-item>\
+            </text:list></text:list-item><text:list-item><text:p>Four</text:p></text:list-item></text:list><text:p>Between</text:p>\
+            <text:list text:continue-numbering="true" text:style-name="L1"><text:list-item><text:p>Five</text:p></text:list-item></text:list>\
+            <text:p>Apart</text:p><text:list text:style-name="L2"><text:list-item><text:p>Seven</text:p></text:list-item></text:list>
+            """
+        try check([
+            ("Word's rich text", rich { list, mark, words in
+                #"{\listtext\pard\plain\ltrpar \loch\f0 "# + mark + #"\tab}\pard\ltrpar\fi-360"# + list + "{" + words + #"}{\par }"#
+            }),
+            ("LibreOffice's rich text", rich { list, mark, words in
+                #"\pard\plain \s0"# + list + #"\fi-360{\listtext\pard\plain "# + mark + #"\tab}"# + list + "{" + words + #"}\par"#
+            }),
+            ("TextEdit's rich text", rich { list, mark, words in
+                #"\pard\tx220\tx720"# + list + "\\cf0 {\\listtext\t" + mark + "\t}" + words + "\\\n"
+            }),
+            ("rich text that shows no numbers", rich { list, _, words in #"\pard"# + list + " " + words + #"\par"# }),
+            ("OpenDocument", makeODT(body: open, automaticStyles: styles)),
+        ], readAs: """
+            3. Three
+                1. Alpha
+                2. Beta
+                    1. Small
+            4. Four
+
+            Between
+
+            5. Five
+
+            Apart
+
+            7. Seven
+            """)
+    }
 }
