@@ -34,13 +34,13 @@ enum WordProcessorExportTestSupport {
     /// The parts of the ZIP file `writer` makes of `document`, in the file's order.
     static func parts<Writer: TextExportFileWriter>(
         of document: ExportDocument, by writer: Writer
-    ) throws -> [(path: String, text: String, isStored: Bool)] where Writer.Options == NoTextExportOptions {
+    ) throws -> [(path: String, text: String)] where Writer.Options == NoTextExportOptions {
         try withFile(of: document, by: writer) { url in
             let archive = try Archive(url: url, accessMode: .read)
             return try archive.map { entry in
                 var data = Data()
                 _ = try archive.extract(entry) { data.append($0) }
-                return (entry.path, String(decoding: data, as: UTF8.self), entry.compressedSize == entry.uncompressedSize)
+                return (entry.path, String(decoding: data, as: UTF8.self))
             }
         }
     }

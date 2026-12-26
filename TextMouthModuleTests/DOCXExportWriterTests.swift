@@ -26,16 +26,38 @@ final class DOCXExportWriterTests: XCTestCase {
         }
 
         let types = try XMLDocument(xmlString: XCTUnwrap(parts.first).text)
-        let typed = try types.nodes(forXPath: "//*[local-name()='Override']/@PartName").compactMap(\.stringValue)
-        let ownParts = parts.map { "/" + $0.path }.filter { $0.hasPrefix("/word/") && !$0.hasSuffix(".rels") || $0.hasPrefix("/docProps/") }
-        XCTAssertEqual(Set(typed), Set(ownParts))
+        let word = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+        let package = "application/vnd.openxmlformats-package"
+        let expected = [
+            "/word/document.xml": "\(word).document.main+xml", "/word/styles.xml": "\(word).styles+xml",
+            "/word/settings.xml": "\(word).settings+xml", "/word/numbering.xml": "\(word).numbering+xml",
+            "/docProps/core.xml": "\(package).core-properties+xml",
+        ]
+        let override = "//*[local-name()='Override']"
+        XCTAssertEqual(try types.nodes(forXPath: override).count, expected.count)
+        for (path, type) in expected {
+            let actual = try types.nodes(forXPath: override + "[@PartName='\(path)']/@ContentType")
+            XCTAssertEqual(actual.compactMap(\.stringValue), [type], path)
+        }
+        let relationships = "//*[local-name()='Default'][@Extension='rels']/@ContentType"
+        XCTAssertEqual(try types.nodes(forXPath: relationships).compactMap(\.stringValue), ["\(package).relationships+xml"])
 
-        for (path, folder) in [("_rels/.rels", ""), ("word/_rels/document.xml.rels", "word/")] {
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let core = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+        let targets = [
+            "_rels/.rels": ["word/document.xml": "\(office)/officeDocument", "docProps/core.xml": core],
+            "word/_rels/document.xml.rels": ["styles.xml": "\(office)/styles", "settings.xml": "\(office)/settings", "numbering.xml": "\(office)/numbering"],
+        ]
+        for (path, links) in targets {
             let text = try XCTUnwrap(parts.first { $0.path == path }?.text)
-            let targets = try XMLDocument(xmlString: text).nodes(forXPath: "//*[local-name()='Relationship'][not(@TargetMode)]/@Target")
-            XCTAssertFalse(targets.isEmpty, path)
-            for target in targets.compactMap(\.stringValue) {
-                XCTAssertTrue(parts.contains { $0.path == folder + target }, "\(path) points at \(target)")
+            let xml = try XMLDocument(xmlString: text)
+            let link = "//*[local-name()='Relationship']"
+            let ids = try xml.nodes(forXPath: link + "/@Id").compactMap(\.stringValue)
+            XCTAssertEqual(Set(ids).count, try xml.nodes(forXPath: link).count, "Missing or repeated relationship ID in \(path)")
+            XCTAssertEqual(try xml.nodes(forXPath: link + "[not(@TargetMode)]").count, links.count)
+            for (target, type) in links {
+                let actual = try xml.nodes(forXPath: link + "[not(@TargetMode) and @Target='\(target)']/@Type")
+                XCTAssertEqual(actual.compactMap(\.stringValue), [type], "\(path) to \(target)")
             }
         }
     }

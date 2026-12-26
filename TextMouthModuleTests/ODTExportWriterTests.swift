@@ -13,20 +13,33 @@ final class ODTExportWriterTests: XCTestCase {
 
     // MARK: - The Package
 
-    /// `mimetype` is first and stored, as OpenDocument asks, so a program can tell the file by its first bytes; the
-    /// manifest names every other part; and each part is XML that a parser accepts.
+    /// OpenDocument 1.2 part 3, §3.3. Look at the first local ZIP header,
+    /// since a deflated entry can have the same size as the original.
+    func testTheFileStartsWithAnUncompressedMediaTypeWithoutExtraFields() throws {
+        let bytes = try Support.withFile(of: Support.document("Text."), by: writer) { try Data(contentsOf: $0) }
+        XCTAssertEqual(Array(bytes.prefix(4)), [0x50, 0x4B, 3, 4])
+        XCTAssertEqual(Array(bytes.dropFirst(8).prefix(2)), [0, 0], "compression method")
+        XCTAssertEqual(Array(bytes.dropFirst(26).prefix(4)), [8, 0, 0, 0], "name and extra field lengths")
+        XCTAssertTrue(bytes.dropFirst(30).starts(with: "mimetypeapplication/vnd.oasis.opendocument.text".utf8))
+    }
+
+    /// The manifest names each part and its media type, and every XML part parses.
     func testThePackageIsWholeAndEveryPartIsXML() throws {
         let parts = try Support.parts(of: Support.document(Support.everything), by: writer)
         XCTAssertEqual(parts.map(\.path), ["mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "content.xml"])
         let kind = try XCTUnwrap(parts.first)
         XCTAssertEqual(kind.text, "application/vnd.oasis.opendocument.text")
-        XCTAssertTrue(kind.isStored)
         for part in parts.dropFirst() {
             XCTAssertNoThrow(try XMLDocument(xmlString: part.text), part.path)
         }
-        let manifest = try XMLDocument(xmlString: parts[1].text)
-        let named = try manifest.nodes(forXPath: "//*[local-name()='file-entry']/@*[local-name()='full-path']").compactMap(\.stringValue)
-        XCTAssertEqual(Set(named), ["/", "content.xml", "styles.xml", "meta.xml"])
+        let xml = try XCTUnwrap(parts.first { $0.path == "META-INF/manifest.xml" }?.text)
+        let manifest = try XMLDocument(xmlString: xml)
+        let entry = "//*[local-name()='file-entry']"
+        XCTAssertEqual(try manifest.nodes(forXPath: entry).count, 4)
+        for path in ["/", "content.xml", "styles.xml", "meta.xml"] {
+            let type = entry + "[@*[local-name()='full-path']='\(path)']/@*[local-name()='media-type']"
+            XCTAssertEqual(try manifest.nodes(forXPath: type).compactMap(\.stringValue), [path == "/" ? kind.text : "text/xml"], path)
+        }
     }
 
     /// The title, the author, and the language are in the metadata, and the language, its country apart, is the text's as
