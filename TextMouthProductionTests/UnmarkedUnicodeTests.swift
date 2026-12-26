@@ -8,46 +8,41 @@ import XCTest
 /// Nothing here needs more than Foundation, so the iPhone runs these too.
 final class UnmarkedUnicodeTests: XCTestCase {
 
-    /// `text` written without a mark in the byte order of `encoding`.
-    private func unmarkedBytes(of text: String, in encoding: String.Encoding) throws -> Data {
-        try XCTUnwrap(text.data(using: encoding))
-    }
-
-    /// Short Chinese, Japanese, and Korean UTF-16, with too few spaces for the
-    /// rule of anchors (DR19), and short Indic text with no space, are read by
-    /// their control bytes, or by a line end or two among East Asian text.
+    /// Short texts with too few spaces for the old rule of anchors. Include
+    /// the six scripts that share high bytes with the Mac suite's samples.
     func testShortEastAsianAndIndicTextIsRecognized() throws {
         let samples = [
             "他说：“好。”", "中文测试。第二句。", "ブック、オーディオ。", "你好，世界！\n", "그는 “네.”라고 했다.",
             "अधिकारकेअंतर्गत", "กรุงเทพมหานคร", "வணக்கம்உலகம்",
+            "ਇਹ ਪੰਜਾਬੀ ਦੀ ਇੱਕ ਕਿਤਾਬ ਹੈ।", "આ એક નાનું ગુજરાતી પુસ્તક છે.", "ଏହା ଏକ ଓଡ଼ିଆ ପୁସ୍ତକ।",
+            "ఇది ఒక తెలుగు పుస్తకం.", "ഇത് ഒരു മലയാളം പുസ്തകമാണ്.", "ນີ້ແມ່ນປຶ້ມພາສາລາວ.",
         ]
-        var failures: [String] = []
         for text in samples {
             for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian] {
-                let decoded = try TextFileDecoder.decode(
-                    try unmarkedBytes(of: text, in: encoding), fileName: "Short.txt", format: .txt
-                )
-                if decoded != DecodedText(text: text, encoding: encoding, basis: .unmarkedUnicode) {
-                    failures.append("\(text) as \(TextFileDecoder.name(of: encoding)): read as \(TextFileDecoder.name(of: decoded.encoding)) \(decoded.text.prefix(16).debugDescription)")
-                }
+                let bytes = try XCTUnwrap(text.data(using: encoding))
+                let read = try TextFileDecoder.decode(bytes, fileName: "Book.txt", format: .txt, policy: .guess)
+                XCTAssertEqual(read, DecodedText(text: text, encoding: encoding, basis: .unmarkedUnicode))
             }
         }
-        XCTAssertEqual(failures, [], "short text that was not recognized")
     }
 
     /// The bytes a column of single characters makes are those of a script of
     /// India, its separator the high byte: a few NULs in it, which give the
     /// anchors of the other rules, still leave it as it was.
-    func testAColumnOfSingleCharactersWithStrayNULsIsNotTakenForIndicText() {
+    func testAColumnOfSingleCharactersWithStrayNULsIsNotTakenForIndicText() throws {
         var numbers = SeededGenerator(state: 18)
         var failures: [String] = []
-        let separators = ["\n", "\r\n", "\t", "\u{0C}"]
+        let separators = ["\n", "\r\n", "\r", "\t", "\u{0B}", "\u{0C}"]
         let alphabets = ["abcdefghij", "0123456789", "абвгдежзик"]
         for separator in separators {
             for alphabet in alphabets {
                 for count in [8, 16, 40] {
-                    let letters = Array(alphabet)
-                    let text = (0..<count).map { _ in String(letters[Int.random(in: 0..<letters.count, using: &numbers)]) + separator }.joined()
+                    var text = ""
+                    for _ in 0..<count {
+                        let letter = try XCTUnwrap(alphabet.randomElement(using: &numbers))
+                        text.append(letter)
+                        text += separator
+                    }
                     for encoding in [String.Encoding.utf8, .windowsCP1251] {
                         guard let data = text.data(using: encoding) else { continue }
                         for nulCount in [0, 1, 2, 4] {

@@ -172,7 +172,7 @@ extension TextFileDecoder {
     }
 
     /// Counts of the bytes of 16-bit code units, taken in each byte order,
-    /// from which `unmarkedStructuredUTF16Encoding(of:)` judges UTF-16 that
+    /// from which `unmarkedUnicode(in:latinOnly:)` judges UTF-16 that
     /// has no mark and is not in a Latin script. One pass over the bytes
     /// fills both orders.
     private struct UTF16ByteStatistics {
@@ -192,9 +192,11 @@ extension TextFileDecoder {
             var asciiTextUnits = 0
             /// How many of those are spaces.
             var spaceUnits = 0
-            /// How many code units hold a byte that no text file does (see
-            /// `isNeverInText(_:)`), which proves the bytes are not 8-bit text.
+            /// Units containing a control byte other than text separators.
             var unitsWithControlBytes = 0
+            /// Units in the Tamil block whose low byte lies in the C1
+            /// range. Their high byte alone could just be a vertical tab.
+            var tamilWithC1LowByte = 0
             /// How many of the units with a nonzero high byte are Hangul, and
             /// how many are Han or kana (`eastAsianKind(of:)`).
             var hangulUnits = 0
@@ -211,10 +213,14 @@ extension TextFileDecoder {
                     asciiTextUnits += 1
                     if low == 0x20 { spaceUnits += 1 }
                 }
-                if Self.isNeverInText(high) || Self.isNeverInText(low) { unitsWithControlBytes += 1 }
+                if Self.isControlByte(high) || Self.isControlByte(low) { unitsWithControlBytes += 1 }
+                if high == 0x0B, (0x85...0x9F).contains(low) { tamilWithC1LowByte += 1 }
                 if high != 0 {
                     nonZeroHighBytes += 1
                     if low >= 0x80 { nonZeroHighBytesWithHighBitLow += 1 }
+                    // One unrelated character rules out this order for rule
+                    // 6. Stop classifying there on ordinary text files.
+                    guard otherUnits == 0 else { return }
                     switch Self.eastAsianKind(of: UInt16(high) << 8 | UInt16(low)) {
                     case .hangul: hangulUnits += 1
                     case .hanOrKana: hanOrKanaUnits += 1
@@ -224,12 +230,13 @@ extension TextFileDecoder {
                 }
             }
 
-            /// Whether `byte` is a control character that text files do not
-            /// hold: any below 0x20 but NUL (padding), tab, line feed, form
-            /// feed, carriage return, and the two DOS and terminals write
-            /// (0x1A, end of file, and 0x1B, escape).
-            private static func isNeverInText(_ byte: UInt8) -> Bool {
-                byte < 0x20 && ![0x00, 0x09, 0x0A, 0x0C, 0x0D, 0x1A, 0x1B].contains(byte)
+            /// Exclude padding, all ASCII whitespace (including vertical
+            /// tab, a line ending in PlainTextLines), DOS EOF and escape.
+            private static func isControlByte(_ byte: UInt8) -> Bool {
+                switch byte {
+                case 0x01...0x08, 0x0E...0x19, 0x1C...0x1F: return true
+                default: return false
+                }
             }
 
             /// The kinds of character East Asian writing is made of.
@@ -265,8 +272,7 @@ extension TextFileDecoder {
         /// Kannada, Malayalam and Sinhala, Thai and Lao, Tibetan, Myanmar, and
         /// Khmer (U+17xx).
         static let indicHighBytes = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x17]
-        /// The fewest code units with control bytes, or with a zero high byte,
-        /// that rules 5 and 6 ask for, since 8-bit text has neither.
+        /// The fewest supporting code units that rules 5 and 6 ask for.
         static let minimumProof = 2
         /// The fewest code units with a nonzero high byte of rule 6.
         static let minimumShortEastAsianUnits = 4
@@ -308,17 +314,15 @@ extension TextFileDecoder {
         /// Whether the units show UTF-16 in a script of India or near it: at
         /// least `minimumNonZeroHighBytes` of them have a nonzero high byte,
         /// 85% of those share one high byte of `indicHighBytes`, and the zero
-        /// high bytes are those of ASCII text. The tab, line feed, form feed,
-        /// and carriage return are among the high bytes, so a list of single
-        /// characters, one to a line, would fit: the bytes must also hold what
-        /// no 8-bit text does, at least `minimumProof` units with a control
-        /// byte (Thai's and Tamil's own high bytes, the low bytes of most
-        /// vowels and consonants) or with a space (a zero byte beside 0x20,
-        /// which a column of single characters with stray NULs lacks).
+        /// high bytes are those of ASCII text. The tab and line separators
+        /// are among the high bytes, so a list of single characters, one to
+        /// a line, would fit. Require at least `minimumProof` units with a control
+        /// byte, with a space (a zero byte beside 0x20), or with a Tamil
+        /// letter whose low byte is uncommon in a column of 8-bit text.
         static func isOfIndia(_ order: Order) -> Bool {
             guard order.nonZeroHighBytes >= minimumNonZeroHighBytes,
                   order.asciiTextUnits * 10 >= order.highByteCounts[0] * 9,
-                  max(order.unitsWithControlBytes, order.spaceUnits) >= minimumProof else { return false }
+                  max(order.unitsWithControlBytes, order.spaceUnits, order.tamilWithC1LowByte) >= minimumProof else { return false }
             let shared = indicHighBytes.map { order.highByteCounts[$0] }.max() ?? 0
             return shared * 100 >= order.nonZeroHighBytes * 85
         }
