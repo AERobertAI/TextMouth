@@ -8528,6 +8528,85 @@ done:
 	return ok;
 }
 
+/* Hungarian capitals are in Latin-1 except for Ő and Ű. */
+static widechar
+hungarian_lower(widechar c) {
+	if (c == 0x150 || c == 0x170) return c + 1;
+	return is_print_capital(c) ? c + 32 : c;
+}
+
+/* The rounded front vowels ö ő ü ű. */
+static int
+is_hungarian_rounded_front(widechar c) {
+	return c == 0xF6 || c == 0x151 || c == 0xFC || c == 0x171;
+}
+
+/*
+ * The front ending of a Hungarian word, e or ö for -hez or -höz, zero to
+ * leave the table's choice. Follow the last vowel for rounding. Keep the
+ * back form for a stem with any back vowel, as in kocsiban. Of stems
+ * with only unrounded front vowels, take a final short e or several vowels
+ * without é. This leaves ambiguous forms like híd, sír, férfi and derék
+ * alone, while covering kertben, könyvhöz and kicsivel.
+ * Rebrus and Szigetvári, Diminutives: Exceptions to Harmonic Uniformity,
+ * pp. 103-105, https://real.mtak.hu/45643/1/186_568_2_PB_u.pdf
+ * For rounding: https://publicatio.bibl.u-szeged.hu/4968/1/Fenyvesi_Hungarian%20in%20the%20USA.pdf p. 288.
+ */
+static widechar
+hungarian_front_ending(const widechar *print, int end) {
+	widechar last = 0;
+	int vowels = 0, rounded = 0, has_long_e = 0;
+	for (int i = end - 1; i >= 0 && is_print_letter(print[i]); i--) {
+		widechar c = hungarian_lower(print[i]);
+		if (c == 'a' || c == 0xE1 || c == 'o' || c == 0xF3 || c == 'u' || c == 0xFA) return 0;
+		if (is_hungarian_rounded_front(c)) rounded = 1;
+		else if (c == 0xE9) has_long_e = 1;
+		else if (c != 'e' && c != 'i' && c != 0xED) continue;
+		if (!last) last = c;
+		vowels++;
+	}
+	if (!rounded && last != 'e' && (vowels < 2 || has_long_e)) return 0;
+	return is_hungarian_rounded_front(last) ? 0xF6 : 'e';
+}
+
+/*
+ * Each of the following endings shares its cells with another (the same
+ * seven word endings cited below). liblouis reads the back form every time.
+ * Adjust only an expansion: all three letters must come from the same
+ * position, at the suffix's first cell. Never respell a literal ending.
+ */
+static void
+choose_hungarian_ending(translation *t, int i, int kept, widechar cell) {
+	widechar *ending = t->chars + i;
+	widechar first, middle, last, before, vowel;
+	int upper;
+	if (kept == 0 || !is_print_letter(t->chars[kept - 1]) || i + 3 > t->length ||
+			(i + 3 < t->length && is_print_letter(ending[3])) ||
+			t->input_pos[i] != t->input_pos[i + 1] || t->input_pos[i] != t->input_pos[i + 2] ||
+			t->input_pos[i] == t->input_pos[i - 1]) return;
+	first = hungarian_lower(ending[0]);
+	middle = hungarian_lower(ending[1]);
+	last = hungarian_lower(ending[2]);
+	if (first > 'z' || cell != letter_cell((char)first)) return;
+	before = hungarian_lower(t->chars[kept - 1]);
+	upper = is_print_capital(ending[1]);
+	vowel = hungarian_front_ending(t->chars, kept);
+	if (!vowel) return;
+	if (middle == 'a' && first == 'b' && last == 'n') {
+		/* Leave a doubled b or a one-letter stem to the table. */
+		if (before == 'b' || kept < 2 || !is_print_letter(t->chars[kept - 2])) return;
+		ending[1] = upper ? 'E' : 'e';
+	} else if (middle == 'a' && first == 'v' && last == 'l') {
+		/* After a consonant -val and -vel have their own assimilation rules. */
+		if (before == 'e' || before == 0xE9 || before == 'i' || before == 0xED || is_hungarian_rounded_front(before))
+			ending[1] = upper ? 'E' : 'e';
+	} else if (middle == 0xF3 && (first == 'b' || first == 'r' || first == 't') && last == 'l') {
+		ending[1] = upper ? 0x150 : 0x151; /* -ből, -ről, -től */
+	} else if (middle == 'o' && first == 'h' && last == 'z') {
+		ending[1] = upper ? vowel - 32 : vowel;
+	}
+}
+
 /*
  * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "7 szóvégi rövidítés"
  * (https://liblouis.io/braille-specs/hungarian/): -ban and -ben use b (12), not l (123).
@@ -8548,10 +8627,11 @@ mend_hungarian_endings(const widechar *cells, int n, translation *t) {
 		if (c == '-' && at >= 0 && at < n && cells[at] == letter_cell('l') &&
 				has_cells(t->chars, i, t->length, suffix, 4) && t->input_pos[i + 1] == at &&
 				t->input_pos[i + 2] == at && t->input_pos[i + 3] == at) {
-			/* A capital word includes Ő and Ű, the two capitals outside Latin-1. */
 			widechar before = kept > 0 ? t->chars[kept - 1] : 0;
-			c = is_print_capital(before) || before == 0x150 || before == 0x170 ? 'L' : 'l';
+			c = before != hungarian_lower(before) ? 'L' : 'l';
 			i += 3;
+		} else if (at >= 0 && at < n) {
+			choose_hungarian_ending(t, i, kept, cells[at]);
 		}
 		t->chars[kept] = c;
 		kept++;

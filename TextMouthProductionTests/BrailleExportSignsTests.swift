@@ -277,11 +277,28 @@ final class BrailleExportSignsTests: XCTestCase {
             // A final l is one cell, a written -BAN several. Keep the real suffixes too.
             "hal", "száll", "kicsinél", "csinál", "jól jön a hal", "JÓL", "DŐL", "FUTBALL", "KICSINÉL",
             "lesz", "házban", "házból", "házról", "háztól", "hal-ban", "szó-BAN", "USA-BAN",
+            // The same cells can end words with different vowels. The stem decides when it can.
+            "kicsiben", "kicsivel", "kicsihez", "kicsiből", "kicsitől", "kicsiről", "KICSIBEN", "KICSIRŐL",
+            "kocsival", "kocsihoz", "kocsiból", "kocsitól", "kocsiról", "KOCSIBAN", "kicsivel rendben",
+            "kerthez", "könyvhöz", "könyvben", "könyvből", "tükörből", "fülben", "csőben", "életben",
+            "rendben!", "kicsihez,", "a könyvről olvas", "jól a kicsiben", "kicsiben és kocsiban",
+            // Some stems with front vowels really do take a back ending.
+            "hídban", "sírban", "férfiban", "derékban",
         ]
         let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(cells.first, "⠅⠊⠩⠊")
         XCTAssertEqual(zip(words, cells).first { $0.0 == "csakis" }?.1, "⠩⠊")
         XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
+    /// A literal spelling takes precedence even if the ending would sound
+    /// different in the short form. Get its cells from uncontracted Hungarian.
+    func testHungarianKeepsEndingsWrittenOutInFull() throws {
+        let plain = try tableOfThisDevice("hu-hu-g1.ctb")
+        let short = try tableOfThisDevice("hu-hu-g2.ctb")
+        let words = ["kicsiban", "kicsival", "kicsihoz", "kicsiból", "kicsiról", "kicsitól"]
+        let cells = try BrailleTranslator.translate(words, table: plain, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: short, direction: .brailleToPrint, workingIn: work), words)
     }
 
     // MARK: - Eight Dots
