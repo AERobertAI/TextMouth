@@ -1862,7 +1862,7 @@ final class ReaderViewModel: ObservableObject {
             // the book's file, which may not be the text the record describes (FR115).
             shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
-                || book.contentIndexVersion != BookContentIndex.currentVersion
+                || book.contentIndexVersion != index.version
                 || (!format.isAudio
                     && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
             cacheFormatVersion: analysis.cacheFormatVersion,

@@ -353,9 +353,8 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertFalse(json.contains("clips"), json)
     }
 
-    /// An index saved before chapters could play several clips, as
-    /// bookInfo.json holds it, is still current and valid, and restores one
-    /// clip per chapter. Its version is unchanged, so it is not rebuilt.
+    /// An index saved before chapters could play several clips still has
+    /// usable timing and restores one clip per chapter, without pages.
     func testIndexSavedBeforeClipListsRestoresOneClipPerChapter() throws {
         let json = """
         {"version":"1.0.0","kind":"audio","format":"audio","generatedAt":800000000,\
@@ -374,10 +373,44 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertTrue(index.isCurrent)
         XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: nil))
         XCTAssertEqual(index.chapters.map { $0.audio?.clips }, [nil, nil])
+        XCTAssertEqual(index.makeAudioDocumentContent(title: "Old", author: "")?.pages, BookPages.none)
         XCTAssertEqual(index.restoredAudioSegments(), [
             AudioSegment(title: "Opening", file: "book.mp3", startTime: 0, endTime: 5),
             AudioSegment(title: "Middle", file: "book.mp3", startTime: 5, endTime: 17.5)
         ])
+    }
+
+    /// Saving an audio chapter keeps unknown keys, even when a future
+    /// reader has made its page list a kind this reader cannot use yet.
+    func testAudioChapterKeepsUnknownFieldsAndUnreadablePages() throws {
+        for pages in [#"[{"label":"iv","chapterIndex":0,"characterOffset":1}]"#, #"{"future":true}"#] {
+            let input = """
+            {"relativeFilePath":"part.mp3","startTime":1,"duration":3,
+             "pages":\(pages),"futureTiming":{"notes":["a",2]}}
+            """
+            let bytes = Data(input.utf8)
+            let chapter = try JSONDecoder().decode(BookContentAudioChapterIndex.self, from: bytes)
+            XCTAssertEqual(chapter.pages?.first?.label, pages.hasPrefix("[") ? "iv" : nil)
+            let again = try JSONEncoder().encode(chapter)
+            XCTAssertEqual(try JSONSerialization.jsonObject(with: again) as? NSDictionary,
+                           try JSONSerialization.jsonObject(with: bytes) as? NSDictionary)
+        }
+    }
+
+    /// No extra key for a book without pages. An offset from outside an
+    /// audio chapter must not become a jump to another chapter.
+    func testAudioIndexOmitsAbsentPagesAndChecksTheBoundsOfStoredOnes() throws {
+        var chapter = Chapter(title: "Tape", text: String(repeating: " ", count: 30))
+        let plain = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        let data = try JSONEncoder().encode(plain)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\"pages\""))
+        for offset in [-1, 30, Int.max] {
+            chapter.pages = [PageBreak(label: "12", characterOffset: offset)]
+            let damaged = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+            XCTAssertTrue(damaged.validationFailure(for: .audio, audioBaseURL: nil)?.contains("audio.pages") == true)
+        }
+        let text = BookContentIndex.build(fromChapters: [chapter], format: .txt)
+        XCTAssertNil(text.chapters.first?.audio, "A text book keeps its pages in content.md")
     }
 
     /// One clip without its file loses the whole set of segments, as a

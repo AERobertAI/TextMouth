@@ -711,13 +711,12 @@ final class OnDiskContractTests: XCTestCase {
 
     // MARK: - Versions
 
-    /// The version of the content index, whose change has every book
-    /// indexed again.
+    /// The version that stores printed page breaks on audio chapters.
     func testTheContentIndexVersion() {
         XCTAssertEqual(
             BookContentIndex.currentVersion,
-            "1.0.0",
-            Self.because("the content index version", "every book is indexed again at the next launch")
+            "1.1.0",
+            Self.because("the content index version", "a DAISY audiobook may need its pages read again")
         )
     }
 

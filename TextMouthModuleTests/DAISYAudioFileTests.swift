@@ -73,6 +73,22 @@ final class DAISYAudioFileTests: XCTestCase {
                 PageBreak(label: "85", chapterIndex: 1, characterOffset: 0)
             ], "\(version)")
             XCTAssertEqual(parsed.content.totalCharacterCount, 215, "Pages must never lengthen the book")
+
+            // The saved index must restore both single and multiple clips
+            // with the same pages, even with no access to the original ZIP.
+            let index = BookContentIndex.build(
+                from: parsed.content, format: .audio, audioFilePaths: parsed.filePaths,
+                audioSegments: parsed.segments, audioBaseURL: folder
+            )
+            let data = try JSONEncoder().encode(index)
+            let saved = try JSONDecoder().decode(BookContentIndex.self, from: data)
+            XCTAssertNil(saved.validationFailure(for: .audio, audioBaseURL: folder))
+            XCTAssertEqual(saved.version, "1.1.0")
+            XCTAssertEqual(saved.chapters.map { $0.audio?.pages?.count }, [4, 1])
+            let restored = try XCTUnwrap(saved.makeAudioDocumentContent(title: "Binding", author: ""))
+            XCTAssertEqual(restored.pages, parsed.content.pages, "\(version)")
+            XCTAssertEqual(restored.totalCharacterCount, parsed.content.totalCharacterCount)
+            XCTAssertEqual(saved.totalAudioDuration, 21.5)
         }
     }
 

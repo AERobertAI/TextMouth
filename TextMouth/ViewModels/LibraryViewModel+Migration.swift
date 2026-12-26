@@ -736,10 +736,12 @@ extension LibraryViewModel {
         }
     }
 
+    /// Whether this row needs an analysis. A compatible older index still
+    /// accounts for all of a text book and a recording's measured length.
     nonisolated static func needsContentAnalysis(_ book: Book) -> Bool {
         // The cheap checks first; those that look at the file last: for its
         // protection (FR41), and for a refusal that still stands (B79).
-        (book.contentIndexVersion != BookContentIndex.currentVersion
+        (!BookContentIndex.supports(book.contentIndexVersion)
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)

@@ -5,7 +5,7 @@ import TextMouthBase
 /// names it ("12", "xii", "A-3") and the place in the reading text where its
 /// first word starts. A page is a navigation unit like a heading: it names a
 /// place and adds no text, so it moves no saved position.
-package struct PageBreak: Equatable, Hashable, Sendable {
+package struct PageBreak: Codable, Equatable, Hashable, Sendable {
     /// The page's label, never empty.
     package var label: String
     /// The chapter holding the page's first word. A parse leaves it 0 in
@@ -20,6 +20,13 @@ package struct PageBreak: Equatable, Hashable, Sendable {
         self.label = label
         self.chapterIndex = chapterIndex
         self.characterOffset = characterOffset
+    }
+
+    /// An audio chapter stores local breaks, as a text parse does, and
+    /// every break must be reachable on the chapter's playback clock.
+    func isValidAudioPage(in characterCount: Int) -> Bool {
+        chapterIndex == 0 && (0..<characterCount).contains(characterOffset)
+            && !label.isEmpty && label.count <= MarkdownPageMarker.maximumLabelLength
     }
 
     /// Whether this page begins at or before a reading position. The last
