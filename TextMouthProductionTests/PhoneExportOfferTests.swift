@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// `PhoneExportOffer`: which kinds the iPhone's Export sheet offers, what
@@ -14,6 +15,54 @@ final class PhoneExportOfferTests: XCTestCase {
         XCTAssertEqual(PhoneExportOffer.kinds, Set(BookExportKind.allCases))
         XCTAssertTrue(PhoneExportOffer.kinds.contains(.spokenAudio))
         XCTAssertTrue(PhoneExportOffer.kinds.isSuperset(of: [.originalFile, .markdown, .plainText, .audio, .headings, .bookmarks, .transcript]))
+    }
+
+    /// Both pickers use the same choices and hint. Times are opt-in,
+    /// confined to transcripts and absent when Transcript is unchecked.
+    @MainActor
+    func testTranscriptTimeChoices() throws {
+        let model = BookExportModel(books: [])
+        model.setChecked(true, for: .transcript)
+        XCTAssertEqual(model.conversionID(for: .transcript), "transcript-json")
+        XCTAssertNil(model.conversions[.transcript])
+        let choices = model.conversionChoices(for: .transcript).dropFirst().prefix(3)
+        XCTAssertEqual(choices.map(\.name), ["Markdown with times", "Plain Text", "Plain text with times"])
+        for choice in choices {
+            XCTAssertFalse(choice.hint.isEmpty)
+            model.setConversionID(choice.id, for: .transcript)
+            guard case .text(let conversion)? = model.conversions[.transcript] else {
+                return XCTFail("No transcript conversion for \(choice.id)")
+            }
+            XCTAssertEqual(conversion.walkOptions.showsTranscriptTimes, choice.id.hasSuffix("-times"))
+            XCTAssertFalse(model.conversionChoices(for: .markdown).contains(choice))
+        }
+        model.setChecked(false, for: .transcript)
+        XCTAssertNil(model.conversions[.transcript])
+    }
+
+    /// Only a whole marker followed by a paragraph contributes a time.
+    /// Literal text and damaged comments can't time a later heading.
+    func testTranscriptExportWalkHidesCommentsUnlessAskedForTimes() throws {
+        let markdown = """
+        <!-- time: 321ms -->
+        # Entry
+
+        <!-- time: 3723004ms -->
+        First words.
+
+        <!-- time: 999999999999999999999ms -->
+        More words.
+        """
+        let book = ExportBookDetails(title: "Tickets")
+        let normal = try ExportDocumentWalker.document(fromMarkdown: markdown, book: book)
+        let timed = try ExportDocumentWalker.document(
+            fromMarkdown: markdown, book: book, options: TranscriptTextWriter.timedPlain.walkOptions
+        )
+        XCTAssertEqual(normal.blocks.map(\.plainText), ["Entry", "First words.", "More words."])
+        XCTAssertEqual(timed.blocks.map(\.plainText), ["Entry", "01:02:03.004 First words.", "More words."])
+        XCTAssertEqual(RawChapterLines.readingText(of: "<!-- time: 321ms -->\nFirst words."), "First words.")
+        XCTAssertNil(MarkdownTranscriptTime.milliseconds(in: "<!-- time: -1ms -->"))
+        XCTAssertNil(MarkdownTranscriptTime.milliseconds(in: "<!-- time: 1ms --> after"))
     }
 
     // MARK: - The Stages

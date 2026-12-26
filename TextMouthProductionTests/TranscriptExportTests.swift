@@ -441,7 +441,8 @@ final class TranscriptExportTests: XCTestCase {
 
     // MARK: - The Picker
 
-    /// The Transcript checkbox's picker offers JSON and Markdown, then every
+    /// The Transcript checkbox's picker offers JSON and Markdown, the three
+    /// transcript text formats, then every
     /// text writer, then WebVTT, then SubRip, with the hints the user hears.
     /// The first choice and the last two are pinned exactly; the writers are
     /// those of `TextExportWriters.all`, exactly as Text as Markdown's picker
@@ -459,7 +460,7 @@ final class TranscriptExportTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            Array(choices.dropFirst().dropLast(2)),
+            Array(choices.dropFirst(4).dropLast(2)),
             TextExportWriters.all.map { BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint) }
         )
         XCTAssertEqual(
@@ -481,7 +482,7 @@ final class TranscriptExportTests: XCTestCase {
         )
         let textChoices = model.conversionChoices(for: .markdown)
         XCTAssertEqual(textChoices.first?.id, "markdown")
-        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst().dropLast(2)), "one list of writers")
+        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst(4).dropLast(2)), "one list of writers")
     }
 
     /// The picker beside Transcript is called "Convert transcript to", and
@@ -722,6 +723,33 @@ final class TranscriptExportTests: XCTestCase {
             )]
         )
         XCTAssertEqual(plan.booksInCloud, [])
+    }
+
+    /// A transcript exports as a single Markdown or plain text file with
+    /// visible times only on request. JSON and Markdown stays unchanged.
+    func testParagraphTimesAreAnExportChoice() throws {
+        let world = try makeIntegrationWorld("Transcript export times")
+        let book = try makeTranscribedBook(in: world)
+        let model = BookExportModel(books: [book])
+        model.setChecked(true, for: .transcript)
+        let offer = BookExportService.offer(for: book)
+        for id in ["transcript-json", "transcript-md-times", "transcript-txt", "transcript-txt-times"] {
+            model.setConversionID(id, for: .transcript)
+            let output = try makeSandboxDirectory("Export \(id)")
+            let outcome = BookExportService.export([offer], kinds: [.transcript], conversions: model.conversions, to: output)
+            XCTAssertEqual(outcome.failures, [])
+            let files = outcome.exported.map(\.pathExtension).sorted()
+            let plain = id.hasPrefix("transcript-txt")
+            XCTAssertEqual(files, id == "transcript-json" ? ["json", "md"] : [plain ? "txt" : "md"])
+            let url = try XCTUnwrap(outcome.exported.first { $0.pathExtension != "json" })
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertFalse(text.contains("<!--"))
+            XCTAssertTrue(text.contains("The pilot boat ties up at the slip."))
+            XCTAssertEqual(text.contains("# 01"), !plain)
+            XCTAssertEqual(text.contains("00:00:00.000 Gulls"), id.hasSuffix("-times"))
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), id.hasSuffix("-times"))
+            XCTAssertFalse(text.contains("00:00:01.500"), "Only paragraph starts are shown")
+        }
     }
 
     /// The Convert transcript to picker offers every text writer, EPUB 3

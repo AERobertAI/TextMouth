@@ -169,6 +169,24 @@ extension BookExportWording {
 
     // MARK: A Transcript's Convert To (FMT23)
 
+    /// The two transcript formats that show a paragraph's start time.
+    static var timedMarkdown: String {
+        // Translators: An export format for an audiobook transcript. Markdown is the file format.
+        InterfaceText.line("bookExport.timedMarkdown", "Markdown with times")
+    }
+
+    /// The plain text choice with paragraph times included.
+    static var timedPlainText: String {
+        // Translators: An export format for an audiobook transcript. The file is plain text (.txt).
+        InterfaceText.line("bookExport.timedPlainText", "Plain text with times")
+    }
+
+    /// What the times in a transcript export mean.
+    static var paragraphTimeHint: String {
+        // Translators: Hint for the transcript export choices that include start times when available.
+        InterfaceText.line("bookExport.paragraphTimeHint", "Shows each available paragraph start time from the beginning of the audiobook.")
+    }
+
     /// What the Transcript checkbox's picker calls its first choice, its
     /// default: the transcript as TextMouth keeps it, today's export.
     static var transcriptJSONChoiceName: String {

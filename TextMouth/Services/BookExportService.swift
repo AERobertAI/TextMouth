@@ -1526,8 +1526,10 @@ enum BookExportService {
         try cancellation.checkCancelled()
         switch conversion {
         case .text(let text):
+            let input = text.walkOptions.showsTranscriptTimes
+                ? timedTranscriptBytes(bytes, at: source, access: access) : bytes
             let document = try ExportDocumentWalker.document(
-                fromContentBytes: bytes,
+                fromContentBytes: input,
                 at: source,
                 book: book,
                 options: text.walkOptions,
@@ -1919,6 +1921,26 @@ enum BookExportService {
             return "\(title)\n\n\(text)"
         }
         return blocks.isEmpty ? "" : blocks.joined(separator: "\n\n\n") + "\n"
+    }
+
+    /// FR27: old books can export times before the next transcription.
+    /// Use only a local index fingerprinted against these exact bytes, and
+    /// add the comments in memory. Never trigger extraction or a download.
+    private static func timedTranscriptBytes(_ bytes: Data, at source: URL, access: MaintenanceFileAccess) -> Data {
+        let package = source.deletingLastPathComponent()
+        let url = TextMouthPaths.contentIndexPath(in: package)
+        guard bytes.range(of: Data("<!-- time: ".utf8)) == nil,
+              !access.isInCloud(url),
+              let index = try? access.read(url, { try BookInfo.load(from: package).contentIndex }),
+              let layer = index.transcript, layer.validationFailure(against: index) == nil,
+              layer.textCacheFingerprint.cache.digest == access.hasher.digestOfData(bytes),
+              let markdown = ContentMarkdown.exactText(of: bytes) else { return bytes }
+        let chapters = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: "", bookAuthor: "").chapters
+        guard layer.readingIndex.alignmentFailure(with: chapters) == nil else { return bytes }
+        let marked = TranscriptTextBuilder.refreshingTimes(
+            in: markdown, chapters: chapters, sentences: layer.chapters.map(\.sentences), audio: index
+        )
+        return Data(marked.utf8)
     }
 
     // MARK: Names

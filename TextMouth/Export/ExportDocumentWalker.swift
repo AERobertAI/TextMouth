@@ -214,6 +214,8 @@ package struct ExportWalkOptions: Equatable, Sendable {
     /// too (`ExportTable.pictureCells`): the ones the walk's finder has
     /// (`ExportPictureFinder`).
     package var keepsPictures = false
+    /// Only the two timed transcript choices expose paragraph times.
+    package var showsTranscriptTimes = false
 
     /// The words alone: what HTML, RTF, Word, and braille write.
     package static let plain = ExportWalkOptions()
@@ -476,8 +478,21 @@ private struct Walk {
         var made: [ExportBlock] = []
         // The list made last, held back while the next may be a part of it.
         var last: ExportList?
+        var time: Int?
         for child in container.children {
-            let blocks = try blocks(of: child, nesting: nesting, listDepth: listDepth)
+            // Only a standalone comment immediately before a paragraph
+            // qualifies. Never interpret a literal example in code or text.
+            if options.showsTranscriptTimes, child.kind == .htmlBlock,
+               let start = MarkdownTranscriptTime.milliseconds(in: child.literal) {
+                time = start
+                continue
+            }
+            var blocks = try blocks(of: child, nesting: nesting, listDepth: listDepth)
+            if let time, child.kind == .paragraph, case let .paragraph(runs)? = blocks.first {
+                let stamp = CueTiming.timestamp(time, fractionSeparator: ".")
+                blocks[0] = .paragraph([ExportRun(stamp + " ")] + runs)
+            }
+            time = nil
             guard !blocks.isEmpty else { continue }
             var list: ExportList?
             if blocks.count == 1, case .list(let only) = blocks[0] { list = only }
