@@ -115,6 +115,48 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return (library, book)
     }
 
+    /// Recompose one letter during Save, leave the app with that draft and
+    /// then save it on reopening. String equality would miss all three
+    /// decisions, so check the bytes on disk at each step.
+    @MainActor
+    func testRecomposedAccentSurvivesSaveAndReopening() async throws {
+        let (library, book) = try await bookToEdit()
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let folder = try makeSandboxDirectory("EditedAccent")
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        let editing = PhoneBookTextEditing(announce: { _ in })
+        let opened = await editing.open(book, in: library)
+        let document = try opened.get()
+        let submitted = "Meet in the cafe\u{301} at ten.\n"
+        let latest = "Meet in the caf\u{e9} at ten.\n"
+        XCTAssertEqual(submitted, latest)
+        XCTAssertNotEqual(Data(submitted.utf8), Data(latest.utf8))
+
+        let first = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        first.currentText = { latest }
+        await first.save(submitted)
+        XCTAssertFalse(first.isClosed)
+        XCTAssertTrue(first.hasChanges(in: latest))
+        XCTAssertEqual(try Data(contentsOf: url), Data(submitted.utf8))
+        let kept = await drafts.draft(for: document.kind)
+        XCTAssertEqual(Data(try XCTUnwrap(kept).text.utf8), Data(latest.utf8))
+
+        // The next open ends the abandoned session. Only its draft can
+        // give this new screen the composed letter.
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+        await hub.open(from: .reader) { await editing.open(book, in: library) }
+        let second = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(Data(second.openingText.utf8), Data(latest.utf8))
+        await second.save(second.openingText)
+        XCTAssertTrue(second.isClosed)
+        XCTAssertEqual(try Data(contentsOf: url), Data(latest.utf8))
+        let remaining = await drafts.draft(for: document.kind)
+        XCTAssertNil(remaining)
+    }
+
     /// Stop after the atomic rename and before validation, where the parse
     /// and diff could end the process (B75). Lose the session, including
     /// its place snapshot, and recover through Kept Copies on disk alone.

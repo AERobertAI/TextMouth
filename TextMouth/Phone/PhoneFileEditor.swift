@@ -292,10 +292,11 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
     }
 
-    /// Whether `text`, the text view's, holds changes that closing would
-    /// lose: it differs from the latest saved text.
+    /// Compare the bytes that Save writes. Swift's String equality treats
+    /// a composed letter and a letter plus its accent as interchangeable.
+    /// They have different offsets and the listener may have edited just that.
     func hasChanges(in text: String) -> Bool {
-        text != (savedBookText ?? document.text)
+        !text.utf8.elementsEqual((savedBookText ?? document.text).utf8)
     }
 
     /// Save: hands `text` to the document. A text taken closes the editor
@@ -325,7 +326,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         case .saved(let announcement):
             // A large book takes seconds to check. A later keystroke,
             // paste or Undo belongs to the next save, not to this one.
-            if case .bookText = document.kind, let latest = currentText(), latest != text {
+            if case .bookText = document.kind, let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
                 savedBookText = text
                 openedDigest = PhoneFileEditorDrafts.digest(of: text)
                 drafts?.keep(latest, openedDigest: openedDigest, for: document.kind)
@@ -512,7 +513,7 @@ final class PhoneFileEditorHub: ObservableObject {
     /// nothing unsaved: it is removed, and nil is the answer.
     private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDraft? {
         guard let drafts, let draft = await drafts.draft(for: document.kind) else { return nil }
-        guard draft.text != document.text else {
+        guard !draft.text.utf8.elementsEqual(document.text.utf8) else {
             drafts.remove(document.kind)
             return nil
         }
