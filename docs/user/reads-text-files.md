@@ -7,7 +7,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## PDF files
 <!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
-- A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+- A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+  So is a picture on a page with text of its own, unless that text already lies over it.
 - When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?", since it reads scans better now.
   Read Again reads the pages in the background, which can take several minutes, and you can press Play at once.
   Your place and bookmarks stay with their words.
@@ -35,7 +36,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## Pictures of pages and comic book archives
 <!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
-- A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
+- A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's or iPhone's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
 - A comic book archive (.cbz, a ZIP of pictures) is read the same way, a chapter for each page, in the natural order of the file names ("page2" before "page10").
   Its ComicInfo.xml, when it has one, gives the title (or the series and number), the writer, which pages to leave out as deleted, the titles of cover pages, and bookmarks.
@@ -49,7 +50,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
   On some devices it also loses long lines: those are read again in parts.
   Print so tight that every letter touches can still lose words, and nothing says so.
-- Print in other scripts, such as Arabic, Chinese, Cyrillic, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
+- Print in other scripts, such as Arabic, Chinese, Cyrillic, Hindi, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
   You choose no language: a page, or a line, that isn't in the Latin alphabet is looked at once more for every script.
   Greek and Hebrew can't be read, and neither can Chinese or Japanese set down the page, as in most manga (T10).
 - The first scanned page can take a minute or two on a Mac, while macOS prepares its text recognition, and again after an update of macOS or when the disk has been nearly full.
@@ -84,7 +85,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
-  When one is missing, TextMouth names it and tells you to keep the parts in one folder and import the first.
+  When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.
 - A file that is named like a volume of an archive but isn't part of it is imported by itself.
   If it can't be, the alert names it and says that the archive is complete without it.
@@ -160,7 +161,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
 - In plain text, lines with no empty line between them are one paragraph.
   When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
-- A line of plain text is a heading when it begins as in "Chapter 3", when a row of = or - stands under it, or when it is short and more than half of its letters, at least three, are capitals.
+- A line of plain text is a heading when it begins with one to six # signs, when a row of three or more = or - stands under it, or when it has at most 80 characters and no small letters, and more than half of its letters, at least three, are capitals.
 - In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
   A line shorter than ten characters keeps its space, since a verse or an address has such lines.
 
