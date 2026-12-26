@@ -543,6 +543,25 @@ final class SyncCenterTests: XCTestCase {
         try await waitUntil { world.center.keptBookIDs == [book] }
     }
 
+    /// Keep on All Devices changes no library row. Quit can follow the command before its task even
+    /// starts. Both that choice and the one made just after it must have reached the folder (B299).
+    func testQuitJustAfterKeepOnAllDevicesSendsTheFinalChoice() async throws {
+        let (world, _) = try await makeDriveWorld()
+        let (other, folder) = try anotherDevice(in: world)
+        let first = UUID(), second = UUID()
+        world.center.setKeep(true, for: [first, second])
+        world.center.setKeep(false, for: [second])
+        let quit = world.center.quitWork()
+        XCTAssertTrue(quit.isRunning())
+        if quit.isRunning() { await QuitHold.end(quit) }
+        _ = try await other.exchange(in: folder)
+        let firstEntry = await other.entry(for: .book(first, .keep))
+        let secondEntry = await other.entry(for: .book(second, .keep))
+        XCTAssertEqual(firstEntry?.value, .bool(true))
+        XCTAssertEqual(secondEntry?.value, .bool(false))
+        XCTAssertFalse(quit.isRunning())
+    }
+
     /// The app quits before the delayed recorder. Of three absent rows
     /// only one was deliberately removed. A failed operation must leave
     /// no receipt, and a restored row must be spared too (B136).

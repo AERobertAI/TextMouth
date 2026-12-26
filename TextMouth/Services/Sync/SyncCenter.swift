@@ -135,6 +135,8 @@ struct SyncCenterEnvironment {
     private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
+    /// Keep on All Devices changes no row. The next send waits for these commands in the order they came.
+    private var keepTask: Task<Void, Never>?
     /// A change taken off the timer that has yet to reach the sync folder, even if a run has tried to send it.
     private var needsCopy = false
     /// The run going now, and the moments that came during it, folded into one.
@@ -304,6 +306,7 @@ struct SyncCenterEnvironment {
         engineTask = nil
         recorder?.cancel()
         recorder = nil
+        keepTask = nil
         engine = nil
         access = nil
         local = nil
@@ -582,12 +585,17 @@ struct SyncCenterEnvironment {
     /// Stamps Keep on All Devices on or off for `bookIDs`, as a person chose.
     func setKeep(_ keep: Bool, for bookIDs: [UUID]) {
         guard status.isOn, !bookIDs.isEmpty else { return }
-        Task {
-            guard let engine = await readyEngine() else { return }
+        // A quit can follow before the task starts. Make the send due at the command itself (B299).
+        scheduler.noteChange(at: environment.now())
+        rearm()
+        let previous = keepTask, target = engineTask
+        keepTask = Task { [weak self] in
+            await previous?.value
+            guard let self, engineTask == target, let engine = await readyEngine() else { return }
             try? await engine.recordKeep(keep, for: bookIDs)
-            keptBookIDs = await engine.keptBookIDs()
-            scheduler.noteChange(at: environment.now())
-            rearm()
+            let kept = await engine.keptBookIDs()
+            guard self.engine === engine else { return }
+            keptBookIDs = kept
         }
     }
 
@@ -866,6 +874,8 @@ struct SyncCenterEnvironment {
             resumeIdleWaiters()
         }
 
+        await keepTask?.value
+        guard self.engine === engine else { return }
         await recorder?.flush()
         guard self.engine === engine else { return }
         // The iPhone going to the background and the Mac quitting only send, in a bounded time: no store.json
