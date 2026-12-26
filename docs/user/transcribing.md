@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-Transcribing an audiobook needs macOS 26 or later, or an iPhone, which runs iOS 26.
+Transcribing an audiobook needs macOS 26 or later; on the iPhone, any iOS that TextMouth runs on, 26 or later, will do.
 
 In a sentence quoted below, DATE stands for a day as the app writes it: the month's name, the day, and the year.
 
