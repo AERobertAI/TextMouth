@@ -185,7 +185,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try requireSound("Sending keys to a web link's question")
         typealias Sample = FormattedTextVoiceOverUITests
         let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
         let link = app.webViews.firstMatch.links[Sample.linkWords]
         let question = app.alerts[Sample.linkQuestion]
@@ -193,10 +195,23 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         for (key, name) in keys {
             tap(link, until: question, in: app, what: "the web link")
             try waitUntilStill(app)
+            XCTAssertTrue(question.buttons[Sample.cancelTitle].isHittable, "No Cancel before \(name)")
+            XCTAssertTrue(question.buttons["Open"].isHittable, "No Open before \(name)")
             try pressHardwareKey(key, called: name)
-            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(name) left the question up:\n\(app.debugDescription)")
+            let closed = question.waitForNonExistence(timeout: Self.patience)
+            #if targetEnvironment(simulator)
+            // A successful send tells us only that XCTest took the event.
+            // Log what arrived even on failure, and count the actual Cancel
+            // actions. Dismissal alone could also mean Open failed to launch.
+            let met = try newNotes(in: notes, since: &read)
+            print("Web link question, \(name) met \(met)")
+            XCTAssertEqual(met.filter { $0 == "web link Cancel" }.count, 1,
+                           "\(name) did not press Cancel exactly once. The app noted \(met):\n\(app.debugDescription)")
+            #endif
+            XCTAssertTrue(closed, "\(name) left the question up:\n\(app.debugDescription)")
             // A browser needs a moment to come in front of TextMouth.
             XCTAssertFalse(app.wait(for: .runningBackground, timeout: 3), "\(name) opened the link")
+            XCTAssertFalse(question.exists, "\(name) asked again")
         }
     }
 
