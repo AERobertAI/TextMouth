@@ -51,7 +51,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 - The refusals:
   - protected (MOBIError.copyProtected: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."),
   - damaged or not a Kindle book (MOBIError, the MOBI sentences),
-  - no flowing text (KFXError.noFlowingText: "This Kindle book has no flowing text to read, such as a comic or a print replica, so TextMouth can't read it."),
+  - no flowing text (KFXError.noFlowingText: "This Kindle book has no flowing text, as in a comic or print replica, so TextMouth can't read it."),
   - a Kindle Create package (KFXError.kindleCreatePackage: "This file is a Kindle Create package, which TextMouth can't read yet."), and
   - a partial container (KFXError.partOfABook: "This file holds only part of a Kindle book.
   Open the book's main .kfx file.").

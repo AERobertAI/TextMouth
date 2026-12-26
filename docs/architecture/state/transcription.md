@@ -184,7 +184,7 @@ Since 0.4.3 it also holds the limits on a cue:
 - maximumCueCharacters, 10,000: the most a cue's text keeps, and maximumVoiceNameCharacters, 100, for a speaker's name.
   Reading stops at the cap, so a 5 MB cue costs the cap and not the file, and a Podcasting 2.0 reader gathers no words past it.
   TimedText.finishedText(of:characterLimit:) cuts the text back to where a sentence ends in its second half, failing that to the last space, failing that at the limit; a cut that falls between two words on a sentence's end goes back nothing.
-  TimedTextCue.isCutShort marks the cue, and TimedTextDocument counts them (cutCueCount) for the Attach announcement (TranscriptionWording.attached(…cut:)), "1 timed passage was too long and was cut short."
+  TimedTextCue.isCutShort marks the cue, and TimedTextDocument counts them (cutCueCount) for the Attach announcement (TranscriptionWording.attached(…cut:)), "1 timed passage was too long and cut short."
 - OutsideTranscript.withinTheLimitOfAFile(_:) holds a sentence to one audio file's 100 hours: nil for a sentence that starts past Transcript.maximumMilliseconds, and one that runs past it ends there, its words kept only when each still ends inside it.
   Span.place calls it for Attach (transcript(bookTimeline:)), and transcript(sentencesByFile:), a track's own file at import, filters through it, so a file longer than 100 hours is left out past its hundredth hour and not refused whole as unusable.
   The Attach announcement adds the sentences left out to the passages it could not read.
