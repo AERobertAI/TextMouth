@@ -212,9 +212,20 @@ extension LibraryViewModel {
     /// Word or OpenDocument file, FR79) as that book, whatever package
     /// files it has, a folder of audio tracks as one audiobook (FR17), and
     /// a folder holding none is refused, saying what it holds
-    /// (`FileImportService.importFileWithReport`) (TODO I02).
+    /// (`FileImportService.importFileWithReport`) (TODO I02). A folder that
+    /// Mail exported mailboxes into gives each mailbox, a folder itself
+    /// (`EmailMailbox.exportedMailboxes(in:)`, FMT45).
     nonisolated static func importSources(for url: URL) -> [URL] {
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
+        // A folder that Mail exported mailboxes into gives each of them, a
+        // book of its own (FMT45), after the folder itself when it is an
+        // audiobook's tracks too. Any other folder with them would only be
+        // refused as holding no book. A mailbox chosen by itself is none of
+        // these, and is imported as itself, below.
+        if packageFiles.isEmpty {
+            let mailboxes = EmailMailbox.exportedMailboxes(in: url)
+            if !mailboxes.isEmpty { return (FileImportService.isFolderOfTracks(url) ? [url] : []) + mailboxes }
+        }
         // An unpacked book is one book, however many package files it has.
         // Its marker files are read only when there are several, since this
         // runs on the main thread, where a marker only in iCloud would be

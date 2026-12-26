@@ -29,6 +29,7 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 
 - Email (.eml, .mbox) opens on Mac and iPhone as one book with a heading for each message, including forwarded messages attached as email.
   The heading gives the subject, sender and date when present.
+  A mailbox that Mail on a Mac exports is a folder named like "Trips.mbox": choose that folder with Import Folder…, or the folder that holds several, and each mailbox becomes one book; the folder itself is never deleted.
   TextMouth reads the plain text if available, otherwise the words of the HTML, including quoted replies as written.
   It names attachments and never fetches remote pictures.
   A single message and the book’s extracted text must each fit within 64 MB.
