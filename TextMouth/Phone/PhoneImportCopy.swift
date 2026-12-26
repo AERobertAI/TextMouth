@@ -353,7 +353,8 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 
     /// The item at `url`, planned by listing it. Reads metadata only: no
     /// file's content is read, and nothing is downloaded.
-    /// - Throws: the file system's error when `url` can't be read at all.
+    /// - Throws: the file system's error when `url` can't be read at all, or
+    ///   a folder in it can't be listed, which that error names.
     static func plan(for url: URL) throws -> PhoneImportCopyItem {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
         let values = try url.resourceValues(forKeys: keys)
@@ -372,10 +373,23 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         var files: [File] = []
         var bytes: Int64 = 0
         var needsDownload = false
+        var unlisted: Error?
+        let base = url.resolvingSymlinksInPath().path
         // Hidden files are listed too: iCloud may list a file not yet
         // downloaded as a hidden placeholder, which stands for a real file.
-        let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [])
-        while let walk, let child = walk.nextObject() as? URL {
+        guard let walk = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: Array(keys), options: [],
+            errorHandler: { folder, error in
+                // Passed over, a folder that can't be listed now, such as one in the cloud without a connection, would be
+                // missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
+                // but a TextMouth package.
+                let inside = folder.resolvingSymlinksInPath().path.dropFirst(base.count)
+                let isPassedOver = inside.contains("/.") && url.pathExtension.lowercased() != "tmb"
+                if !isPassedOver { unlisted = error }
+                return isPassedOver
+            }
+        ) else { throw CocoaError(.fileReadUnknown) }
+        while let child = walk.nextObject() as? URL {
             let childValues = try? child.resourceValues(forKeys: keys)
             guard childValues?.isDirectory != true else { continue }
             let realChild = realURL(of: child)
@@ -387,6 +401,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
             bytes += Int64(childValues?.fileSize ?? 0)
             needsDownload = needsDownload || isOnlyInCloud(child)
         }
+        if let unlisted { throw unlisted }
         files.sortStably { $0.relativePath < $1.relativePath }
         return PhoneImportCopyItem(source: url, name: name, isFolder: true, files: files, byteCount: bytes, needsDownload: needsDownload)
     }

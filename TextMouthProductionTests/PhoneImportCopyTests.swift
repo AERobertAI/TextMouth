@@ -311,6 +311,43 @@ final class PhoneImportCopyTests: XCTestCase {
         }
     }
 
+    /// A folder that can't be listed now fails the run, which names it: a disc of the book chosen, whose tracks were
+    /// left out without a word, or the book itself, which read as an empty folder (FU39). A hidden one, as a USB
+    /// stick's trash, is no part of a book, but in a TextMouth package it may hold the originals of its tracks.
+    func testAFolderThatCannotBeListedFailsTheRun() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportUnlisted")
+        /// Takes every permission from the folder at `path` in the sandbox, until the test ends.
+        func lock(_ path: String) throws {
+            let folder = sandbox.appendingPathComponent(path, isDirectory: true).path
+            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+            try files.setAttributes([.posixPermissions: 0], ofItemAtPath: folder)
+        }
+        /// What the run over the item named `name` in the sandbox says of its failure; nil if it didn't fail.
+        func failure(of name: String) -> String? {
+            let run = PhoneImportCopyRun(
+                sources: [sandbox.appendingPathComponent(name, isDirectory: true)],
+                temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true), availableBytes: { _ in .max })
+            guard case .failed(name, let description) = waitForOutcome(of: run) else { return nil }
+            return description
+        }
+        let originals = "Harbor Radio.tmb/\(ImportAudioConverter.keptOriginalsFolderName)"
+        for folder in ["Radio Drama/Disc 1", "Radio Drama/Disc 2", "Radio Drama/.Trashes/501", originals] {
+            try files.createDirectory(at: sandbox.appendingPathComponent(folder), withIntermediateDirectories: true)
+            try Data("track".utf8).write(to: sandbox.appendingPathComponent("\(folder)/01.mp3"))
+        }
+
+        try lock("Radio Drama/.Trashes/501")
+        let planned = try PhoneImportCopyItem.plan(for: sandbox.appendingPathComponent("Radio Drama", isDirectory: true)).files
+        XCTAssertEqual(planned.map(\.relativePath), ["Disc 1/01.mp3", "Disc 2/01.mp3"])
+
+        for (locked, item) in [("Radio Drama/Disc 2", "Radio Drama"), ("Radio Drama", "Radio Drama"), (originals, "Harbor Radio.tmb")] {
+            try lock(locked)
+            let description = try XCTUnwrap(failure(of: item), "\(locked) was passed over")
+            XCTAssertTrue(description.contains((locked as NSString).lastPathComponent), description)
+        }
+    }
+
     // MARK: - A Run
 
     /// A file and a folder are copied, keeping their names and the folder's
