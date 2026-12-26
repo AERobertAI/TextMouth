@@ -147,7 +147,13 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         try turnOnTheRestartGesture(in: app)
         let name = "Gesture time window"
         let slider = app.otherElements[name]
-        try scrollToTheRun(from: slider, through: slider, in: app)
+        // A full swipe passed the slider between two snapshots where it
+        // existed but wasn't hittable. Reach Add as in the gesture test,
+        // then use the helper's short drags for the rows just below it.
+        let add = app.buttons["Add gesture step"]
+        try scrollToTheRun(from: app.buttons["Step 1"], through: add, in: app)
+        try scrollToTheRun(from: add, through: slider, in: app)
+        XCTAssertEqual(slider.value as? String, "2 seconds")
 
         let record = try turnOnVoiceOver(at: "settings-slider")
         let service = XCUIDevice.shared.voiceOverService
