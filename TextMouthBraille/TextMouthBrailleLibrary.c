@@ -170,9 +170,9 @@ enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
    English UEB, or any other's, which stays as liblouis writes it. */
 enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
-/* Tables which mix computer signs into literary braille (`computer_signs`). The print of Taiwan's and Iran's is settled
-   too before it is written. */
-enum { SIGNS_NONE = 0, SIGNS_ONLY, SIGNS_TAIWAN, SIGNS_PERSIAN };
+/* Tables which mix computer signs into literary braille (`computer_signs`). The print of mainland China's, Taiwan's and
+   Iran's is settled too before it is written. */
+enum { SIGNS_NONE = 0, SIGNS_ONLY, SIGNS_MAINLAND, SIGNS_TAIWAN, SIGNS_PERSIAN };
 
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
@@ -7707,8 +7707,8 @@ table_name(const char *table) {
 static int
 computer_signs(const char *table) {
 	const char *name = table_name(table);
-	if (strcmp(name, "zh_CHN.tbl") == 0 || strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh-hk.ctb") == 0 ||
-			strcmp(name, "zh_HK.tbl") == 0) return SIGNS_ONLY;
+	if (strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0) return SIGNS_ONLY;
+	if (strcmp(name, "zh_CHN.tbl") == 0) return SIGNS_MAINLAND;
 	if (strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0) return SIGNS_TAIWAN;
 	if (strcmp(name, "fa-ir-g1.utb") == 0) return SIGNS_PERSIAN;
 	return SIGNS_NONE;
@@ -8192,17 +8192,27 @@ look_up_typeset_marks(const char *table, table_emphasis *emphasis) {
 	}
 }
 
-/* Puts in `print` what the table is given for each of TYPESET_MARKS (`look_up_typeset_marks`). */
+/*
+ * Whether a table with the computer signs `signs` is given the ordinary character, 0xFEE0 before it, for the full-width `c`.
+ * Mainland China's has no sign for a full-width letter or digit, and Taiwan's puts a blank after each, inside words and
+ * numbers, and after a square bracket. Hong Kong's has signs of its own for them.
+ */
+static int
+is_settled_width(int signs, widechar c) {
+	if (signs != SIGNS_MAINLAND && signs != SIGNS_TAIWAN) return 0;
+	return (c >= 0xFF10 && c <= 0xFF19) || (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A) ||
+			(signs == SIGNS_TAIWAN && (c == 0xFF3B || c == 0xFF3D));
+}
+
+/* Puts in `print` what the table is given for each of TYPESET_MARKS (`look_up_typeset_marks`), and for each full-width
+   character (`is_settled_width`). */
 static void
 settle_typeset_marks(const table_emphasis *emphasis, widechar *print, int count) {
 	for (int i = 0; i < count; i++) {
 		size_t k = 0;
 		/* Nearly all print is below the first of them. */
 		if (print[i] < 0xAB) continue;
-		/* The same Latin alphabet at either width (put_latin_letter). The Taiwan
-		   computer table pads each full-width letter with a blank, splitting words. */
-		if (emphasis->computer_signs == SIGNS_TAIWAN &&
-				((print[i] >= 0xFF21 && print[i] <= 0xFF3A) || (print[i] >= 0xFF41 && print[i] <= 0xFF5A))) {
+		if (is_settled_width(emphasis->computer_signs, print[i])) {
 			print[i] -= 0xFEE0;
 			continue;
 		}
@@ -8274,7 +8284,7 @@ static void
 settle_persian(widechar *print, int count, settled_print *out) {
 	int inside = 0;
 	for (int i = 0; i < count; i++) {
-		if (print[i] != '"' && print[i] != 0x201F) continue;
+		if (print[i] != '"') continue;
 		inside = !inside && i + 1 < count && begins_quotation(print, i);
 		print[i] = inside ? 0xAB : 0xBB;
 	}
@@ -8867,13 +8877,6 @@ static const char *const TAIWAN_MARKS[] = {
 	"noback always [ 12346",
 	"noback always ] 13456",
 	"noback correct [\"]\"]$ld \"]\\s\"",
-	/* Full-width and vertical forms of the same square brackets. */
-	"noback always \\xFF3B 12346",
-	"noback always \\xFF3D 13456",
-	"noback correct [\"\\xFF3D\"]$ld \"\\xFF3D\\s\"",
-	"noback always \\xFE47 12346",
-	"noback always \\xFE48 13456",
-	"noback correct [\"\\xFE48\"]$ld \"\\xFE48\\s\"",
 	/* The pronouns 你 妳 and 他 她 牠 祂. The Ministry of Education's 重編國語辭典修訂本
 	   gives ㄋㄧˇ and ㄊㄚ. The Taipei text, pp. 63 and 78, prints the two syllables.
 	   Only the computer table distinguishes the homophones with dots 7 and 8. */

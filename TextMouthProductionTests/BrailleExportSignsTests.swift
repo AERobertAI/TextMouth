@@ -395,16 +395,24 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells(
             [
                 ("[你好]我", "⠯⠝⠡⠈⠗⠩⠈⠽⠀⠒⠈"), ("[你]，妳", "⠯⠝⠡⠈⠽⠆⠀⠝⠡⠈"),
-                ("［中文］", "⠯⠁⠯⠄⠿⠂⠽"), ("﹇你﹈好", "⠯⠝⠡⠈⠽⠀⠗⠩⠈"),
-                ("1–2", "⠂⠤⠤⠆"), ("我—你", "⠒⠈⠐⠂⠝⠡⠈"),
-                ("Taiwan", "⠠⠞⠁⠊⠺⠁⠝"), ("ＡＢＣ", "⠠⠠⠁⠃⠉"),
-                // A full-width letter took two places on a computer display. It never ends a word.
-                ("Ｈｅｌｌｏ", "⠠⠓⠑⠇⠇⠕"), ("你ＡＢｃ好", "⠝⠡⠈⠠⠠⠁⠃⠠⠄⠉⠗⠩⠈"),
+                ("1–2", "⠂⠤⠤⠆"), ("我—你", "⠒⠈⠐⠂⠝⠡⠈"), ("Taiwan", "⠠⠞⠁⠊⠺⠁⠝"),
                 // Copying a Latin run must leave the next Chinese spelling rule and bracket spacing intact.
                 ("ABC斗别气ABC", "⠠⠠⠁⠃⠉⠙⠷⠐⠕⠬⠐⠚⠡⠐⠠⠠⠁⠃⠉"), ("[WHO]台湾", "⠯⠠⠠⠺⠓⠕⠽⠀⠋⠺⠂⠻⠄"),
             ], table
         )
         XCTAssertEqual(try written(latinCapitals.map(\.print), table), latinCapitals.map(\.braille))
+    }
+
+    /// A letter or a digit as wide as a Chinese character is the same one in braille. The mainland's table wrote the code of
+    /// each. Taiwan's put a blank after each, so that a word fell into its letters and a year into four numbers.
+    func testFullWidthLettersAndDigitsAreTheOrdinaryOnes() throws {
+        try assertCells([("ＤＮＡ", "⠠⠙⠠⠝⠠⠁"), ("１５６４年", "⠼⠁⠼⠑⠼⠋⠼⠙⠝⠩")], tableOfThisDevice("zh_CHN.tbl"))
+        try assertCells(
+            [
+                ("ＡＢＣ", "⠠⠠⠁⠃⠉"), ("Ｈｅｌｌｏ", "⠠⠓⠑⠇⠇⠕"), ("你ＡＢｃ好", "⠝⠡⠈⠠⠠⠁⠃⠠⠄⠉⠗⠩⠈"),
+                ("１５６４年", "⠂⠢⠖⠲⠝⠞⠂"), ("［中文］", "⠯⠁⠯⠄⠿⠂⠽"),
+            ], tableOfThisDevice("zh-tw.ctb")
+        )
     }
 
     /// The Taiwan table writes braille only. Its computer signs distinguish
