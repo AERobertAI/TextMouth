@@ -305,9 +305,12 @@ final class RemovalOutcomeTests: XCTestCase {
     /// A link can be the package itself, or a folder above it. In either
     /// direction a removal must leave the real directory to the survivor.
     func testRemovingTheRealPackageKeepsItForAnAlias() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
         let folder = BookFolder(name: "Recordings-\(UUID())")
         let book = try makePackagedBook("Concert", folderPath: folder.fullPath)
         let directory = book.tmbDirectory.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
         let link = directory.appendingPathComponent("Other.tmb")
         let alias = TextMouthPaths.libraryDir.appendingPathComponent("Alias-\(UUID())")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: book.tmbDirectory)
@@ -332,6 +335,18 @@ final class RemovalOutcomeTests: XCTestCase {
         model.library.folders = [folder]
         model.removeFolderAndEverything(folder) { _ in XCTFail("Trashed the alias target") }
         XCTAssertTrue(model.showError)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+
+        // A newer app's unreadable row can be the only remaining owner.
+        // The folder walk compares names and cannot see through its link.
+        let kept = UnreadableLibraryRow(json: .object([
+            "folderPath": .string(alias.lastPathComponent),
+            "tmbDirectoryName": .string(book.tmbDirectoryName)
+        ]))
+        model.library = Library(books: [book], folders: [folder], unreadableRows: [kept])
+        model.removeFolderAndEverything(folder) { _ in XCTFail("Trashed an unreadable row's files") }
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertEqual(model.library.folders.map(\.id), [folder.id])
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
     }
 

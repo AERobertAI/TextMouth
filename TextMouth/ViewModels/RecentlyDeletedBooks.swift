@@ -124,6 +124,9 @@ struct RemovalPackages {
     private var keys: [UUID: String] = [:]
     private var owners: [String: [UUID]] = [:]
     private var protected = Set<String>()
+    /// The folder walk already keeps ordinary unreadable rows by their
+    /// literal names. It cannot follow links or look inside a package.
+    private var hiddenFromWalk = Set<String>()
     private(set) var sharedKeys = Set<String>()
 
     /// Resolve the parent once per folder. Only a symbolic link or a
@@ -153,7 +156,13 @@ struct RemovalPackages {
         }
         for row in library.unreadableRows {
             guard let folder = row.folderPath, let name = row.tmbDirectoryName, !name.isEmpty else { continue }
-            protected.insert(key(folder, name))
+            let actual = key(folder, name)
+            protected.insert(actual)
+            let literal = root.appendingPathComponent(folder).appendingPathComponent(name)
+            if actual != equivalence.comparisonKey(for: literal.path) || !FileImportService.isManagedPackageName(name)
+                || actual.lowercased().contains(".tmb/") {
+                hiddenFromWalk.insert(actual)
+            }
         }
         // A nested book is not an heir to its parent's record. Keep the
         // parent in place rather than deleting the book inside it.
@@ -183,7 +192,8 @@ struct RemovalPackages {
     /// containing folder goes to the Trash, even through a different path.
     func containsBook(in folder: URL, remaining: [Book]) -> Bool {
         let prefix = FolderPathEquivalence.library.comparisonKey(for: folder.resolvingSymlinksInPath().path) + "/"
-        return remaining.contains { key($0)?.hasPrefix(prefix) == true }
+        return hiddenFromWalk.contains { $0.hasPrefix(prefix) }
+            || remaining.contains { key($0)?.hasPrefix(prefix) == true }
     }
 }
 
