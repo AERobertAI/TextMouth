@@ -31,7 +31,8 @@ It downloads each of them by itself, at launch, after you subscribe, after each 
 Played ones count among the newest 5, so playing one never downloads an older one, while deleting one with Delete Episode… brings the next older one in.
 When TextMouth holds more than 5 of its own downloads of a feed, as once a newer episode has arrived, it deletes for good the files of its oldest downloads beyond the newest 5 until it holds 5.
 It keeps, as Delete Download keeps them, the place, bookmarks, settings, and transcript of any you opened (see [Commands](feed-commands.md)).
-This rule never removes a download you asked for, one made before the rule existed, one on the reading list, or one open in a reader, being transcribed, converted, or exported, or whose text is open in an editor with Edit Text, which it leaves for a later pass.
+This rule never removes a download you asked for, one made before the rule existed, or one on the reading list.
+One that is [in use](feed-commands.md#an-episodes-or-articles-commands), as while it is open in a reader or being converted, it leaves for a later pass.
 Nor does it remove, in a library in the cloud, one not wholly on this Mac.
 A download that waits or fails removes nothing.
 Opening or playing one of TextMouth's own downloads doesn't make it yours: it still goes once it falls beyond the newest 5, its place kept.
