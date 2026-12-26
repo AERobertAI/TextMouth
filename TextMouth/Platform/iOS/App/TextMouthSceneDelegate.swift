@@ -75,6 +75,11 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// The scene became active.
     func sceneDidBecomeActive(_ scene: UIScene) {
+        #if DEBUG
+        // For a UI test that looks at settled screens (PhoneLaunchRequest). Here, not as the scene connects, so that
+        // nothing UIKit does with this switch as it launches comes after it.
+        if PhoneLaunchRequest.keepsTheScreenStill(ProcessInfo.processInfo.environment) { UIView.setAnimationsEnabled(false) }
+        #endif
         VoiceOverAnnouncer.results.sceneBecameActive()
         TextMouthAppDelegate.model.lifeCycle.sceneDidBecomeActive()
     }

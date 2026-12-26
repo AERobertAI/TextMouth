@@ -50,7 +50,8 @@ final class IntegrationWindowRoutingTests: XCTestCase {
         }
         router.listen(to: world.notifications)
 
-        let finishedReader = world.openReader(for: finished)
+        // It keeps the app's own delay before the next book is asked for.
+        let finishedReader = world.openReader(for: finished, nextBookDelay: ReaderViewModel.continueToNextBookDelay)
         waitForReaderToLoad(finishedReader)
         // The finished book's reader window lends the router its way of
         // opening readers, as BookReaderWindowView does. It is never shown.

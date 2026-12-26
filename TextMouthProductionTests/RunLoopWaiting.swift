@@ -35,6 +35,24 @@ extension XCTestCase {
         }
     }
 
+    /// Runs the main queue until it has done all it was given to do within
+    /// the next `seconds`: now, in its next turn, or by `asyncAfter` with a
+    /// delay of up to `seconds` that has begun by then.
+    ///
+    /// The block that ends the wait is given to the queue last, for the same
+    /// delay, and the queue does what comes due in the order of its times. So
+    /// `seconds` may be the very delay a test waits out: no time to spare is
+    /// needed, not even where the Mac is busy, or the run loop's first trip
+    /// in a new program takes 0.3 seconds (macOS 27.2). A delay that begins
+    /// only as another ends needs a wait of its own after the first.
+    @MainActor
+    func letTheMainQueueRun(for seconds: TimeInterval) {
+        waitForMainQueueTurn()
+        let end = expectation(description: "what the main queue does within \(seconds) seconds")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { end.fulfill() }
+        wait(for: [end], timeout: seconds + 20)
+    }
+
     /// Run the main run loop until `condition` holds or `timeout` passes.
     ///
     /// - Returns: Whether `condition` came to hold.

@@ -177,7 +177,7 @@ final class PageNavigationTests: XCTestCase {
     /// again would offer it there.
     func testOnlySettingsPickersListEveryUnit() throws {
         let sources = try AppSourceFile.all()
-        let listing = sources.filter { $0.text.contains("ForEach(SkipUnit.allCases") }.map(\.path)
+        let listing = sources.filter { $0.text.holds("ForEach(SkipUnit.allCases") }.map(\.path)
         XCTAssertEqual(listing, ["Views/Settings/SettingsView.swift"])
         let settings = try XCTUnwrap(sources.first { $0.path == "Views/Settings/SettingsView.swift" })
         XCTAssertEqual(

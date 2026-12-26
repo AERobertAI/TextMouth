@@ -9,6 +9,8 @@ another: about six minutes, most of it waiting. Here every test file has a proce
 --jobs says otherwise, which took one and a half to three and a half minutes on the same Mac. A single file is still
 quickest with unittest's own command and `-p test_NAME.py`.
 
+`make check-selftest` runs the translation tools' tests by it too (--folder Scripts/l10n/tests).
+
 Several agents work on one Mac, and its user works there too. So only one run goes on at a time: the next waits for it,
 unless --now is given, as a merge does, which holds main meanwhile. And every run has a low priority, so that the
 user's apps go first. (On December 19, 2026, four runs began together, twenty processes, and the load went to 43.)

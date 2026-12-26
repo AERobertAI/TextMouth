@@ -58,6 +58,23 @@ class TextMouthUITestCase: XCTestCase {
     /// The largest text size iOS offers, Accessibility Extra Extra Extra Large.
     static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
 
+    /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
+    ///
+    /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
+    /// time, and in most launches whose first touch opened a menu iOS's count of running animations never came back to
+    /// none while the menu was open, so that the next touch waited the whole minute XCUITest allows (TL93). A class whose
+    /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
+    /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
+    /// closes, Escape, the keyboard's focus, VoiceOver.
+    class var showsAnimations: Bool { true }
+
+    /// For the `environment` of a launch that needs the animations in a class that goes without them.
+    static let withAnimations = [stillVariable: "0"]
+    /// For the `environment` of a launch whose test looks only at settled screens, in a class that has the animations.
+    static let withoutAnimations = [stillVariable: "1"]
+    /// The app's variable for a screen without animations (`PhoneLaunchRequest.stillVariable`).
+    private static let stillVariable = "TEXTMOUTH_UI_STILL"
+
     /// Launches the app with an empty library of its own (TEXTMOUTH_UI_TEST),
     /// sending it the book when `sendingTheBook`, as another app would at a
     /// cold launch (TEXTMOUTH_OPEN_AT_LAUNCH). With no book playing, the app
@@ -82,8 +99,11 @@ class TextMouthUITestCase: XCTestCase {
         environment: [String: String] = [:]
     ) throws -> XCUIApplication {
         continueAfterFailure = false
+        // This launch ends the app that a test before it handed back.
+        Self.handedBack = nil
         let app = XCUIApplication()
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
+        app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
         app.launchEnvironment.merge(environment) { _, new in new }
         if let textSize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize]
@@ -168,6 +188,61 @@ class TextMouthUITestCase: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The book never finished loading")
         return app
+    }
+
+    // MARK: - One Launch for Tests That Only Read (TL93)
+
+    /// What a plain launch shows first, and where a test that only read leaves the app for the next.
+    enum FirstScreen {
+        /// The reader with Alice open, as `launchIntoTheReader()` reaches it.
+        case reader
+        /// The Library with no book, as `launch(sendingTheBook: false)` shows it.
+        case emptyLibrary
+    }
+
+    /// The app a test handed back, with the class and the screen it is good for.
+    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication)?
+
+    /// The app on `screen`, for a test that only reads: the one that the test before it handed back, or a new launch, which
+    /// takes 11 to 16 seconds on GitHub's simulator.
+    ///
+    /// Only a test may use this that changes nothing the app keeps (no setting, no bookmark, no place in the book, no book)
+    /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
+    /// `handBack(_:on:)`. A test that fails never gets there, and every other launch ends the app, so the next test then
+    /// starts an app of its own: no failure passes from one test to another.
+    func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
+        // Taken, not borrowed: this test has to hand it back itself.
+        let waiting = Self.handedBack
+        Self.handedBack = nil
+        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen else {
+            switch screen {
+            case .reader: return try launchIntoTheReader()
+            case .emptyLibrary: return try launch(sendingTheBook: false)
+            }
+        }
+        continueAfterFailure = false
+        // An app that ended by itself is a fault to report, not a reason for a quiet new launch.
+        XCTAssertEqual(waiting.app.state, .runningForeground, "The app ended after the test before this one had left it on its first screen")
+        return waiting.app
+    }
+
+    /// The last line of a test that only read: checks that `app` shows `screen` again, free to touch, and keeps it for the
+    /// next test of the class (`appToRead(on:)`).
+    func handBack(_ app: XCUIApplication, on screen: FirstScreen) {
+        let first = screen == .reader ? readersOwnButton(in: app) : app.buttons["Add to Library"]
+        let isFree = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: first)
+        XCTAssertTrue(
+            (first.exists && first.isHittable) || XCTWaiter().wait(for: [isFree], timeout: Self.patience) == .completed,
+            "The app is not back on its first screen:\n\(app.debugDescription)"
+        )
+        Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
+    }
+
+    /// Closes the sheet titled `title` with `button`, one of its bar's, and waits until it is gone.
+    func closeSheet(titled title: String, with button: String, in app: XCUIApplication) {
+        let bar = app.navigationBars[title]
+        bar.buttons[button].tap()
+        XCTAssertTrue(bar.disappears(within: Self.patience), "\(button) left \(title) open:\n\(app.debugDescription)")
     }
 
     /// Launches into the reader of a silent audiobook that must be converted before it plays, as one does that was added
@@ -514,31 +589,41 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Scrolls the list on screen to its end and back to its start, waiting for it to be still after each swipe, so that
-    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`).
+    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`). The way back is a tap on
+    /// the clock, which brings a list to its top in about 3 seconds where twenty swipes took 55 (TL93). The swipes after it
+    /// find the list there, one of them moving nothing, or go on to the top themselves.
     func scrollThroughTheList(of app: XCUIApplication) throws {
-        for towardTheEnd in [true, false] {
-            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd)
-        }
+        try swipeThroughTheList(of: app, towardTheEnd: true)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.025)).tap()
+        try waitUntilStill(app)
+        try swipeThroughTheList(of: app, towardTheEnd: false)
     }
 
-    /// Swipes the list on screen toward its end (or its start), waiting for the screen to be still after each swipe, until
-    /// `isDone` says so or a swipe moves nothing, which is the list's end, and at most twenty swipes; returns how many it
-    /// made. A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
+    /// Swipes the list on screen toward its end (or its start) until `isDone` says so or a swipe moves nothing, which is the
+    /// list's end, and at most twenty swipes; returns how many it made. Either counts only once the screen is still
+    /// (`waitUntilStill`), so the caller finds it at rest. Between two swipes one look is enough, since XCUITest itself waits
+    /// for the momentum to end after each swipe and before the next: of 307 swipes in one run of the suite, 305 left a
+    /// screen that the first look already found still (TL93).
+    ///
+    /// A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
     /// a swipe's momentum carries the list a little farther or shorter from run to run, so no fixed count of swipes
     /// reaches a row for good: ten stopped one row short of the sleep timer switch at the largest text once the Default
     /// audio speed and pitch rows sat above it (Q62, train 1211-2340), and reached it in the train before.
     @discardableResult
     func swipeThroughTheList(of app: XCUIApplication, towardTheEnd: Bool, until isDone: () -> Bool = { false }) throws -> Int {
-        var still = try frames(of: app)
-        var swipes = 0
-        while swipes < 20, !isDone() {
+        if isDone() { return 0 }
+        let limit = 20
+        var last = try frames(of: app)
+        for swipes in 1...limit {
             if towardTheEnd { app.swipeUp() } else { app.swipeDown() }
-            swipes += 1
-            let moved = try waitUntilStill(app)
-            if moved == still { break }
-            still = moved
+            var now = try frames(of: app)
+            if swipes == limit || now == last || isDone() {
+                now = try waitUntilStill(app)
+                if now == last || isDone() { return swipes }
+            }
+            last = now
         }
-        return swipes
+        return limit
     }
 
     /// Swipes the list on screen to `row`, toward its end or its start, and on until the whole row stands below the screen's bar, for
@@ -574,25 +659,23 @@ class TextMouthUITestCase: XCTestCase {
         /// down, and a section's header is wider than the window.
         func showingWhole(_ element: XCUIElement) -> Bool {
             guard showing(element) else { return false }
-            return element.frame.minY >= top() && element.frame.maxY <= app.windows.firstMatch.frame.maxY
+            let frame = element.frame
+            return frame.minY >= top() && frame.maxY <= app.windows.firstMatch.frame.maxY
         }
-        try Self.repeatUntil(showing(first), atMost: 20) {
-            app.swipeUp()
-            try waitUntilStill(app)
-        }
+        try swipeThroughTheList(of: app, towardTheEnd: true) { showing(first) }
         // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
         // partly above that room, where a swipe's momentum can leave it. The press before the drag keeps it from
         // flinging the list on.
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        try Self.repeatUntil(showingWhole(last), atMost: 10) {
+        let showsLast = try Self.repeatUntil(showingWhole(last), atMost: 10) {
             let above = last.exists && last.frame.minY < top()
             let (from, to) = above ? (higher, lower) : (lower, higher)
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
         }
         XCTAssertTrue(
-            showing(first) && showingWhole(last),
+            showsLast && showing(first),
             "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)"
         )
     }
@@ -829,17 +912,22 @@ class TextMouthUITestCase: XCTestCase {
     /// into its field when it is given, returning the app. A test that types
     /// skips, before it launches anything, where sound isn't allowed. Shared
     /// by `SearchUITests` and by `LargeTextUITests`, which looks at the same
-    /// sheet at the largest text size.
-    func openSearchSheet(typing text: String?, textSize: String? = nil) throws -> XCUIApplication {
+    /// sheet at the largest text size. `environment` is added to the launch's.
+    func openSearchSheet(typing text: String?, textSize: String? = nil, environment: [String: String] = [:]) throws -> XCUIApplication {
         if text != nil {
             try requireSound("Typing a search")
         }
-        let app = try launchIntoTheReader(textSize: textSize)
+        let app = try launchIntoTheReader(textSize: textSize, environment: environment)
+        try openSearchSheet(typing: text, in: app)
+        return app
+    }
+
+    /// Opens the Search in Book sheet over the reader that `app` shows, and types `text` into its field when it is given.
+    func openSearchSheet(typing text: String?, in app: XCUIApplication) throws {
         _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
         if let text {
             try type(text, intoFieldLabeled: Self.searchFieldLabel, in: app)
         }
-        return app
     }
 
     /// Waits, for at most `patience`, until a static text of the sheet reads
@@ -1385,9 +1473,19 @@ class TextMouthUITestCase: XCTestCase {
 }
 
 extension XCUIElement {
-    /// Whether the element exists within `timeout` seconds, looking first without waiting: a wait on an element that is
-    /// already there costs about a second of XCUITest's own bookkeeping (the review of ci/ios-ui-tests, finding on time).
+    /// Whether the element exists within `timeout` seconds, looking first without waiting: XCUITest's own wait sleeps a
+    /// second before its first look, and 491 of the 535 waits of December 25's suite were met by then (TL93).
+    ///
+    /// Use it where the test then touches something or waits again. Where it reads the rest of the screen at once,
+    /// `waitForExistence` also gives that the second to come.
     func appears(within timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
+    }
+
+    /// Whether the element is gone within `timeout` seconds, looking first without waiting, as `appears(within:)` does. It
+    /// must have been in the tree until now: what stood behind a menu, an alert or a sheet that has only just closed may
+    /// not be back yet, and would count as gone.
+    func disappears(within timeout: TimeInterval) -> Bool {
+        !exists || waitForNonExistence(timeout: timeout)
     }
 }

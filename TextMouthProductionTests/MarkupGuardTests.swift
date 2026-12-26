@@ -851,6 +851,8 @@ final class MarkupGuardTests: XCTestCase {
             pattern: #"SwiftSoup\.parse|(?<![A-Za-z0-9_])Parser\.(parse|xmlParser|htmlParser)|\.parseInput\(|XmlTreeBuilder\("#
         )
         for source in try AppSourceFile.all() where source.name != "MarkupGuard.swift" {
+            // Most files name no parser anywhere, a comment included.
+            guard entryPoint.firstMatch(in: source.text, range: NSRange(source.text.startIndex..., in: source.text)) != nil else { continue }
             for (number, line) in source.text.components(separatedBy: .newlines).enumerated() {
                 // What a comment says calls nothing.
                 let code = line.components(separatedBy: "//").first ?? line

@@ -54,6 +54,18 @@ extension ImportProgress {
     }
 }
 
+extension LibraryViewModel {
+    /// Has this library take what it closes as gone after a twentieth of a
+    /// second, not after the app's 0.6: for a test of what comes before and
+    /// after the closing, which is the same however long it takes. A test
+    /// whose own steps must come while something closes keeps the app's wait.
+    func closesBriefly() {
+        onceClosed = { work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { work() }
+        }
+    }
+}
+
 extension XCTestCase {
     /// Wait for the imports already submitted, including a duplicate or a
     /// refusal that publishes no book. The serial queue finishes each import
@@ -70,13 +82,13 @@ extension XCTestCase {
     }
 
     /// Waits until what the last answer left to tell has been said
-    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): a wait as long as the
-    /// library's own, begun after it, ends after it.
+    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): `library`'s own wait,
+    /// begun after the one the answer began, ends after it.
     @MainActor
-    func waitForWordsAfterAnswers() {
+    func waitForWordsAfterAnswers(in library: LibraryViewModel) {
         let said = expectation(description: "What the answers left to tell was said")
         said.assertForOverFulfill = false
-        VoiceOverAnnouncer.afterSheetCloses { said.fulfill() }
+        library.onceClosed { said.fulfill() }
         wait(for: [said], timeout: 10)
     }
 

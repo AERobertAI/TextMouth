@@ -556,11 +556,12 @@ final class WordDocumentHostileTests: XCTestCase {
         // depends on the Mac and the build, so the test asks what a hang
         // would change: four times the notes must take about four times as
         // long (sixteen if each note walked the pieces), the best of two
-        // reads each so that a busy moment does not decide it.
-        func best(_ data: Data) throws -> (seconds: Double, html: String) {
+        // reads each so that a busy moment does not decide it (the first
+        // read is enough when it is within `bound`: the best is then too).
+        func best(_ data: Data, within bound: Double = 0) throws -> (seconds: Double, html: String) {
             var fastest = Double.infinity
             var html = ""
-            for _ in 0..<2 {
+            for _ in 0..<2 where fastest >= bound {
                 let start = Date()
                 html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true))
                 fastest = min(fastest, Date().timeIntervalSince(start))
@@ -568,11 +569,12 @@ final class WordDocumentHostileTests: XCTestCase {
             return (fastest, html)
         }
         let small = try best(notesInManyPieces(25_000))
-        let large = try best(notesInManyPieces(100_000))
+        let bound = max(small.seconds, 0.05) * 9
+        let large = try best(notesInManyPieces(100_000), within: min(bound, 10))
         // The shown notes are the odd ones, 50,000 of them, each a paragraph.
         XCTAssertEqual(large.html.components(separatedBy: "<p>n</p>").count - 1, 50_000)
         XCTAssertLessThan(
-            large.seconds, max(small.seconds, 0.05) * 9,
+            large.seconds, bound,
             "25,000 notes took \(small.seconds) s and 100,000 took \(large.seconds) s: the time must grow in step with the notes"
         )
         // A bound far above any busy Mac's time for the linear read (the quadratic one took minutes at 500,000).

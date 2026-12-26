@@ -9,10 +9,10 @@ extension TextMouthUITestCase {
 
     /// Opens Add to Library, then New from Text…, and waits for the screen.
     func openNewFromText(in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(
-            app.buttons["New from Text…"].waitForExistence(timeout: Self.patience),
+            app.buttons["New from Text…"].appears(within: Self.patience),
             "No New from Text… in the sheet:\n\(app.debugDescription)"
         )
         app.buttons["New from Text…"].tap()
@@ -40,9 +40,9 @@ extension TextMouthUITestCase {
 }
 
 /// New from Text… on the iPhone, as XCUITest reads it in the simulator
-/// (FR85): the Add to Library sheet offers it in the Mac's place, its screen
-/// reads its fields in the Mac's order and passes the audit, Cancel makes no
-/// book, and text typed into it becomes a book in the Library.
+/// (FR85): its screen reads its fields in the Mac's order and passes the
+/// audit, Cancel makes no book, and text typed into it becomes a book in the
+/// Library. Its place in the Add to Library sheet is `ScreenOrderUITests`'.
 ///
 /// **Sound.** The test that types runs only where nobody is listening, as
 /// every test of the app that types does (`requireSound`): the keyboard
@@ -76,23 +76,6 @@ final class NewFromTextUITests: TextMouthUITestCase {
             type: .dynamicType, label: words,
             why: "the folder line's words: a plain row that grows and wraps, flagged as the Library's summary is",
             description: "Dynamic Type font sizes are partially unsupported"
-        )
-    }
-
-    // MARK: - Add to Library
-
-    /// The Add to Library sheet offers New from Text… third, between Import Folder… and New Recording…, as the Mac's
-    /// does (its summary's words are `PhoneNewFromTextTests`'s, and the sheet's audit `ScreenOrderUITests`'s).
-    func testAddToLibraryOffersNewFromTextInTheMacsPlace() throws {
-        let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
-        app.buttons["Add to Library"].tap()
-        XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
-
-        let elements = try elementsOfSheet(titled: "Add to Library", in: app)
-        assertOrder(
-            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New from Text…", "New Recording…", "Add Feed…", "Add from URL…"],
-            in: elements
         )
     }
 
@@ -138,7 +121,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
 
         openNewFromText(in: app)
         swipeScreenAway(by: app.navigationBars[Self.screenTitle], in: app)
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
+        XCTAssertTrue(textArea.disappears(within: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
 
         openNewFromText(in: app)
         try type("Low water came forty minutes late.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
@@ -149,9 +132,9 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertEqual(textArea.value as? String, typed)
         app.buttons["Cancel"].tap()
         let alert = app.alerts["Discard your changes?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
         alert.buttons["Discard"].tap()
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(textArea.disappears(within: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
     }
 
     /// Cancel closes at once when only the title was changed, and asks before
@@ -176,14 +159,14 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertFalse(typed.isEmpty)
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel with typed text did not ask:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Cancel with typed text did not ask:\n\(app.debugDescription)")
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Cancel on the discard alert did not dismiss it:\n\(app.debugDescription)")
         XCTAssertTrue(textArea.exists, "Cancel on the discard alert closed the editor")
         XCTAssertEqual(textArea.value as? String, typed)
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
         alert.buttons["Discard"].tap()
         XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Discard did not return to the Library:\n\(app.debugDescription)")

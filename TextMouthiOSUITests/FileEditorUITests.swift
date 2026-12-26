@@ -16,6 +16,11 @@ import XCTest
 /// isn't allowed. What a save does to a book's record is the shared tests'
 /// (`PhoneBookTextEditingTests`); that a refusal is said once, and behind
 /// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
+///
+/// A test that looks only at settled screens launches `withoutAnimations`.
+/// Escape's test keeps them, and so do the jumps to the end of a long text
+/// (`PhoneLibraryStorageVoiceOverUITests.swift`): their fault was an animated
+/// scroll (B75), which a still app never makes.
 @MainActor
 final class FileEditorUITests: TextMouthUITestCase {
     /// The command's name in Book Actions, in English.
@@ -59,7 +64,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// order VoiceOver reads them, and Cancel, with nothing changed, closes
     /// it back to the reader without a question.
     func testEditTextOpensTheEditorInItsOrderAndCancelClosesIt() throws {
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
 
         openTheTextEditor(in: app)
 
@@ -88,7 +93,7 @@ final class FileEditorUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
 
-        XCTAssertTrue(textView(in: app).waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(textView(in: app).disappears(within: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
         XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes when there were none")
     }
@@ -122,7 +127,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
         question.buttons["Discard"].tap()
 
-        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(area.disappears(within: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
     }
 
@@ -131,7 +136,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// unsaved left, so its Cancel closes it without a question.
     func testSaveTakesATypedChangeAndTheEditorOpensOnItAgain() throws {
         try requireSound("Typing")
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
         try saveTextEdit(Self.typed, in: app)
         openTheTextEditor(in: app)
         XCTAssertTrue((textView(in: app).value as? String)?.contains(Self.typed) == true, "The saved text does not hold what was typed")
@@ -147,7 +152,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// asks before it throws the change away.
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         let edit = try interfaceTextButtons(in: app).edit
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
@@ -175,14 +180,14 @@ final class FileEditorUITests: TextMouthUITestCase {
         let question = app.alerts["Discard your changes?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing after a refused save:\n\(app.debugDescription)")
         question.buttons["Discard"].tap()
-        XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Discard left the editor open")
+        XCTAssertTrue(app.navigationBars["Interface Text"].disappears(within: Self.patience), "Discard left the editor open")
     }
 
     /// Settings has Edit Interface Text… above Export Interface Text…; it
     /// opens the editor on the person's own lines, and Cancel closes it back
     /// to Settings with the button still there.
     func testEditInterfaceTextOpensTheEditorOverSettings() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         let (edit, export) = try interfaceTextButtons(in: app)
         XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
 
@@ -228,7 +233,7 @@ extension TextMouthUITestCase {
 
         app.buttons["Save"].tap()
 
-        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(area.disappears(within: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
     }
 }

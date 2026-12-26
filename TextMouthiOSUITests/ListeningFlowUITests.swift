@@ -85,7 +85,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         XCTAssertEqual(skip.value as? String, "1")
         press(switch: skip, expecting: false, in: app)
         app.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(sheet.disappears(within: Self.patience))
 
         let settings = app.buttons["Folder settings for Lectures"]
         tap(row, until: settings, in: app, what: name)
@@ -120,7 +120,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         try assertTheSlidersFollowTheGlobalSettings("Audio speed", "Audio pitch", in: app)
         XCTAssertEqual(voice.value as? String, "0", "One switch turned the other on")
         app.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Done never closed the sheet")
 
         tap(settings, until: sheet, in: app, what: "Folder Settings")
         // The switch and both sliders at once: they are seen to be back before they are seen to go.
@@ -129,10 +129,10 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         XCTAssertEqual(audio.value as? String, "1", "The switch was not kept")
         press(switch: audio, expecting: false, in: app)
         for slider in sliders {
-            XCTAssertTrue(slider.waitForNonExistence(timeout: Self.patience), "A slider outlived its switch:\n\(app.debugDescription)")
+            XCTAssertTrue(slider.disappears(within: Self.patience), "A slider outlived its switch:\n\(app.debugDescription)")
         }
         app.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Done never closed the sheet")
     }
 
     /// The Reading List's own voice, speed, and pitch, from its options to a
@@ -161,7 +161,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
             accepting: [.navigationTitle(title), .barItem("Done"), .scrolledPastTheEdge], acceptingTextCutByTheScroll: true
         )
         app.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Done never closed the sheet")
 
         // The book follows the list, and says so at Speed and where its voice is chosen.
         tap(row, until: app.navigationBars["Reading List: \(Self.bookTitle)"], in: app, what: "the book's row at the Reading List")
@@ -178,7 +178,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         )
         app.buttons["Close"].tap()
         XCTAssertTrue(
-            app.navigationBars["Voice & Speed for This Book"].waitForNonExistence(timeout: Self.patience),
+            app.navigationBars["Voice & Speed for This Book"].disappears(within: Self.patience),
             "Close never closed the sheet"
         )
         try assertSpeedIs("for this book only", in: app)
@@ -191,7 +191,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         let question = app.alerts["Remove their own settings?"]
         tap(remove, until: question, in: app, what: "Remove Their Own Settings")
         question.buttons["Remove"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Remove never closed the question")
+        XCTAssertTrue(question.disappears(within: Self.patience), "Remove never closed the question")
         XCTAssertTrue(
             app.staticTexts["With settings of their own: 0 books"].appears(within: Self.patience),
             "The book still keeps its own:\n\(app.debugDescription)"
@@ -199,7 +199,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         XCTAssertTrue(remove.exists, "The button is gone from under VoiceOver's cursor")
         XCTAssertFalse(remove.isEnabled, "The button is offered with nothing left to remove")
         app.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Done never closed the sheet")
     }
 
     // MARK: - The Reading List's Options
@@ -323,12 +323,12 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     /// and returns its row, whichever list it stands in.
     private func addTheBookToTheReadingList(in app: XCUIApplication) -> XCUIElement {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the book:\n\(app.debugDescription)")
 
         // Held down, the row offers its commands, and Add to Reading List is one of them.
         row.press(forDuration: 1.5)
         let add = app.buttons["Add to Reading List"]
-        XCTAssertTrue(add.waitForExistence(timeout: Self.patience), "The row's menu has no Add to Reading List:\n\(app.debugDescription)")
+        XCTAssertTrue(add.appears(within: Self.patience), "The row's menu has no Add to Reading List:\n\(app.debugDescription)")
         add.tap()
         XCTAssertTrue(add.waitForNonExistence(timeout: Self.patience), "The row's menu never closed:\n\(app.debugDescription)")
         return row

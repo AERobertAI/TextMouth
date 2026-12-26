@@ -404,6 +404,10 @@ final class ReaderViewModel: ObservableObject {
     /// until the moment they choose, such as the middle of a move of the
     /// book's package.
     let loadQueue: DispatchQueue
+    /// How long this reader waits, after announcing the next book, before it
+    /// asks for it: `continueToNextBookDelay`, unless the reader was created
+    /// with a delay of its own, as tests do that wait for the ask.
+    let nextBookDelay: TimeInterval
     /// The reader's cloud work: its download, its working copy, and where
     /// the library was found to be (FR02).
     var cloudSession = ReaderCloudSession()
@@ -954,6 +958,9 @@ final class ReaderViewModel: ObservableObject {
     ///     window going on to another book in place keeps its timer. Nil
     ///     gives the reader a timer of its own on the Mac, as a window of its
     ///     own would have, and the iPhone's one timer on the iPhone.
+    ///   - nextBookDelay: Seconds from announcing the next book to asking for
+    ///     it. The app gives none; tests that wait for the ask give a shorter
+    ///     one.
     init(
         book: Book,
         libraryViewModel: LibraryViewModel,
@@ -968,7 +975,8 @@ final class ReaderViewModel: ObservableObject {
         cloud: ReaderCloudServices? = nil,
         nowPlaying: NowPlayingService? = nil,
         loadQueue: DispatchQueue? = nil,
-        sleepTimer: SleepTimerService? = nil
+        sleepTimer: SleepTimerService? = nil,
+        nextBookDelay: TimeInterval = ReaderViewModel.continueToNextBookDelay
     ) {
         self.book = book
         self.libraryViewModel = libraryViewModel
@@ -989,6 +997,7 @@ final class ReaderViewModel: ObservableObject {
         self.cloudServices = cloud ?? .app
         self.nowPlayingCoordinator = nowPlaying ?? .shared
         self.loadQueue = loadQueue ?? .global(qos: .userInitiated)
+        self.nextBookDelay = nextBookDelay
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
         self.bookmarks = book.bookmarks
 

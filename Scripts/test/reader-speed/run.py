@@ -8,9 +8,13 @@ Usage: python3 -I Scripts/test/reader-speed/run.py COMMAND [--work DIR] [--secon
            seconds once the probe is built.
   big      the same at about 2, 1, 4 and 8 million characters, in that order,
            the sizes the limits in TextMouth/Parsers/HTMLReaderMode.swift
-           rest on (8 for the search the listener asks for). On GitHub's
-           runner only (ReaderModeBigPageTests runs it there, within a test's
-           time allowance); on a working Mac, through the heavy-work lock.
+           rest on (8 for the search the listener asks for): for whoever
+           sets the limits. On a working Mac, through the heavy-work lock.
+  limits   the pages reader mode is held to: every layout but the deep ones,
+           which its limits refuse, just under their 2 million characters,
+           and the news page at 4 million, a search the listener asks for.
+           ReaderModeBigPageTests runs it on GitHub's runner, within a
+           test's time allowance.
   record   find the article of every TestData/reader-mode/NAME.page again
            and write it beside the page as NAME.article (see that folder's
            README.md before recording).
@@ -24,7 +28,8 @@ Usage: python3 -I Scripts/test/reader-speed/run.py COMMAND [--work DIR] [--secon
 
 The probe is the vendored SwiftSoup and SwiftReadability with main.swift,
 compiled as the app's Release build compiles them: one module, -Osize, on
-one thread (about 25 seconds and 1 GB). Each page is measured in a process
+one thread (about 25 seconds and 1 GB); on three for `limits`, which has the
+runner to itself: the articles found and the times are the same. Each page is measured in a process
 of its own, so its peak memory is that page's alone.
 
 Each line of a sweep: the layout and its units, the page's characters (of its
@@ -60,6 +65,11 @@ UNITS_PER_100K = {
 # layout before the next: big measures first the size the automatic limit rests
 # on, so a run cut short by --seconds still holds it.
 SIZES = {"sweep": [1, 2, 4], "big": [20, 10, 40, 80]}
+# The layouts whose pages the limits refuse at every size of `big`: their text is read again at each of a hundred
+# levels. `limits` leaves them out: no test holds them to anything, and the two took 22 of the test's 80 seconds.
+PAST_THE_LIMITS = {"nested", "deepcjk"}
+# The size of the others in `limits`: at 20, half of them are a little over the 2 million characters of the limit.
+JUST_WITHIN = 19
 # The longest one page may take before the sweep gives up on it, in seconds.
 PAGE_TIMEOUT = 300
 
@@ -70,14 +80,14 @@ def stop(message):
     sys.exit(2)
 
 
-def build(work):
-    """Builds the probe into `work` and returns its path."""
+def build(work, threads=0):
+    """Builds the probe into `work`, its code generated on `threads` threads (0: on the one), and returns its path."""
     work.mkdir(parents=True, exist_ok=True)
     sources = sorted(str(path) for folder in SOURCE_FOLDERS for path in folder.rglob("*.swift"))
     file_list = work / "sources.txt"
     file_list.write_text("\n".join(sources + [str(HERE / "main.swift")]) + "\n", encoding="utf-8")
     probe = work / "reader-speed"
-    command = ["xcrun", "swiftc", "-Osize", "-wmo", "-num-threads", "0", "-suppress-warnings", "-module-name", "SwiftSoup",
+    command = ["xcrun", "swiftc", "-Osize", "-wmo", "-num-threads", str(threads), "-suppress-warnings", "-module-name", "SwiftSoup",
                f"@{file_list}", "-o", str(probe)]
     try:
         result = subprocess.run(command, capture_output=True, text=True)
@@ -117,24 +127,30 @@ def within_budget(probe, layout, units, seconds, started):
     return line
 
 
+def pages(command):
+    """The pages `command` measures, in order: each a layout and its size, in units of 100,000 characters."""
+    if command == "limits":
+        return [(layout, JUST_WITHIN) for layout in UNITS_PER_100K if layout not in PAST_THE_LIMITS] + [("real", 40)]
+    return [(layout, size) for size in SIZES[command] for layout in UNITS_PER_100K]
+
+
 def main():
     """Runs the command named on the command line."""
     parser = argparse.ArgumentParser(description="Builds and runs the reader-mode probe.")
-    parser.add_argument("command", choices=["sweep", "big", "record", "build"])
+    parser.add_argument("command", choices=["sweep", "big", "limits", "record", "build"])
     parser.add_argument("--work", type=Path, default=REPOSITORY / "build" / "reader-speed")
     parser.add_argument("--seconds", type=float, help="stop after this many seconds, the build included")
     arguments = parser.parse_args()
 
     started = time.monotonic()
-    probe = build(arguments.work)
+    probe = build(arguments.work, threads=3 if arguments.command == "limits" else 0)
     if arguments.command == "build":
         print(probe)
     elif arguments.command == "record":
         sys.exit(subprocess.run([str(probe), "record", str(CORPUS), str(CORPUS)]).returncode)
     else:
-        for size in SIZES[arguments.command]:
-            for layout, per_100k in UNITS_PER_100K.items():
-                print(within_budget(probe, layout, per_100k * size, arguments.seconds, started), flush=True)
+        for layout, size in pages(arguments.command):
+            print(within_budget(probe, layout, UNITS_PER_100K[layout] * size, arguments.seconds, started), flush=True)
 
 
 if __name__ == "__main__":

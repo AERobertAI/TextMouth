@@ -60,8 +60,10 @@ final class PhoneLibrarySearchTests: XCTestCase {
     }
 
     /// Writes the books as packages and makes the phone's model over the
-    /// real engine, with the test's own store, requests, and listeners.
-    private func makeWorld() throws -> World {
+    /// real engine, with the test's own store, requests, and listeners. Its
+    /// searches wait a moment for typing to pause; with `typingPause` nil,
+    /// the phone's second, as the app's do.
+    private func makeWorld(typingPause: Duration? = .milliseconds(10)) throws -> World {
         let folder = try makeSandboxDirectory("PhoneLibrarySearch")
         var books: [LibrarySearchBook] = []
         for (index, book) in Self.books.enumerated() {
@@ -99,6 +101,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
                 )
             },
             sweep: LibrarySearchModel.storeSweep(store: store),
+            typingPause: typingPause,
             announce: { said.words.append($0) }
         )
         return World(books: listed, model: model, said: said, asked: asked, requests: requests)
@@ -217,7 +220,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
     /// second: after 0.6 seconds the model still waits, where the Mac's
     /// third of a second would already have said the count.
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
-        let world = try makeWorld()
+        let world = try makeWorld(typingPause: nil)
         world.model.query = "ferry"
         try await Task.sleep(for: .milliseconds(600))
 
@@ -291,13 +294,13 @@ final class PhoneLibrarySearchTests: XCTestCase {
         let model = world.model
         model.screenOpened()
         model.query = "ferry"
-        XCTAssertNotNil(model.searchTask)
+        let waiting = try XCTUnwrap(model.searchTask)
 
         model.screenClosed()
         XCTAssertNil(model.searchTask, "Leaving left the search under way")
         XCTAssertTrue(model.searchWasCutOff)
-        // Past the typing pause: a search still alive would have ended.
-        try await Task.sleep(for: .milliseconds(1_400))
+        // To the end of its task: a search still alive would have listed and said what it found by then.
+        await waiting.value
         XCTAssertEqual(model.groups.count, 0, "A search listed results for a screen that had gone")
         XCTAssertEqual(world.said.words, [], "A search spoke for a screen that had gone")
         XCTAssertEqual(model.query, "ferry", "Leaving lost what was typed")

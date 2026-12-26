@@ -24,8 +24,8 @@ final class LibraryUITests: TextMouthUITestCase {
     /// bottom comes after it: Settings, then Sort, then Add to Library, the
     /// screen's last element.
     func testTheEmptyLibrarySaysWhatToDo() throws {
-        let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
+        let app = try appToRead(on: .emptyLibrary)
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
         let empty = "Your library is empty. Add to Library adds a book."
         XCTAssertTrue(app.staticTexts[empty].waitForExistence(timeout: Self.patience), "No empty note:\n\(app.debugDescription)")
         XCTAssertTrue(app.searchFields.firstMatch.exists, "No search field")
@@ -39,13 +39,15 @@ final class LibraryUITests: TextMouthUITestCase {
         // An empty library has no Library view row and no Continue row.
         XCTAssertFalse(elements.contains { $0.label == "Library view" }, "Library view is shown with nothing to list")
         keepScreenshot(of: app, named: "Library, empty")
+        handBack(app, on: .emptyLibrary)
     }
 
     /// The empty Library passes Apple's audit.
     func testTheEmptyLibraryPassesTheAudit() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience))
         try audit(app, screen: "empty Library", accepting: Self.systemParts)
+        handBack(app, on: .emptyLibrary)
     }
 
     /// The Library's finding on a part iOS draws: the search field. The bar
@@ -114,7 +116,7 @@ final class LibraryUITests: TextMouthUITestCase {
 
         app.buttons["Cancel Audio Conversion"].tap()
         XCTAssertTrue(
-            app.staticTexts["Converting Audio"].waitForNonExistence(timeout: Self.patience),
+            app.staticTexts["Converting Audio"].disappears(within: Self.patience),
             "The card stayed after Cancel:\n\(app.debugDescription)"
         )
     }
@@ -156,7 +158,7 @@ final class LibraryUITests: TextMouthUITestCase {
         XCTAssertTrue(readersOwnButton(in: app).appears(within: Self.patience), "The book sent never opened:\n\(app.debugDescription)")
         let options = app.buttons["Recovery Options..."]
         // The Library and its button are still there while the book slides in; `tap(_:until:)` would take them for the way back.
-        XCTAssertTrue(options.waitForNonExistence(timeout: Self.patience), "The Library never left the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(options.disappears(within: Self.patience), "The Library never left the screen:\n\(app.debugDescription)")
         tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back to the Library and its notice")
         let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"
         assertOrder(

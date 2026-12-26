@@ -178,6 +178,8 @@ enum PhoneLibrarySearch {
     ///     test gives its own.
     ///   - sweep: Sweeps the search texts after a search that finished; the
     ///     app's store's unless a test gives its own.
+    ///   - typingPause: How long typing must pause before a search, when a
+    ///     test gives a shorter one than the phone's second.
     ///   - announce: Says a finished search's status; after VoiceOver's
     ///     current speech unless a test listens instead.
     static func makeModel(
@@ -185,6 +187,7 @@ enum PhoneLibrarySearch {
         opener: PhoneLibrarySearchOpener,
         runner: @escaping LibrarySearchModel.Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping LibrarySearchModel.Sweep = LibrarySearchModel.storeSweep(store: .shared),
+        typingPause: Duration? = nil,
         announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     ) -> LibrarySearchModel {
         LibrarySearchModel(
@@ -192,7 +195,7 @@ enum PhoneLibrarySearch {
             runner: runner,
             sweep: sweep,
             opener: { row, query, options in opener.open(row, query: query, options: options) },
-            debounceInterval: PhoneLibrarySearchVocabulary.typingPause,
+            debounceInterval: typingPause ?? PhoneLibrarySearchVocabulary.typingPause,
             announce: announce
         )
     }

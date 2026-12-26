@@ -178,7 +178,7 @@ class SendTests(MacListCase):
         # send --dry-run refuses 2 pieces (proposing 4), accepts 4 pieces, and accepts a few classes.
         status, said = self.do("send", self.results, "--dry-run", entries=too_big)
         self.assertEqual(status, 1, said)
-        self.assertEqual(said, "mac-list: phone-1 would be cut off: its interface tests are estimated at 47.5 minutes "
+        self.assertEqual(said, "mac-list: phone-1 would be cut off: its interface tests are estimated at 55.0 minutes "
                                "(limit 40), so use at least 4 pieces.\n")
         for ok in (fits, few):
             status, said = self.do("send", self.results, "--dry-run", entries=ok)

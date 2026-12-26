@@ -3,6 +3,9 @@ import XCTest
 /// The series in Book Information on the iPhone (FR110), typed as a person
 /// types it and kept with the book, and its count of the book's pictures (FR62).
 final class BookDetailsUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
+    override class var showsAnimations: Bool { false }
+
     /// A series typed into Book Information is there when the sheet is opened
     /// again, in a field that says "edited by hand". The number beside it,
     /// left alone, does not say so, and a text book that names no narrator
@@ -30,7 +33,7 @@ final class BookDetailsUITests: TextMouthUITestCase {
         XCTAssertEqual(series.value, "Quay Papers")
         XCTAssertTrue(again.contains { $0.label == "Number in Series" }, Self.describe(again))
         sheet.buttons["Cancel"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
     }
 
     /// Book Information says how many pictures a web page has and how many of
