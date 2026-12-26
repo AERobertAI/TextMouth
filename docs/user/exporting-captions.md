@@ -14,13 +14,23 @@ VoiceOver reaches it right after the checkbox.
 ## The transcript's choices
 <!-- id: export-transcript-choices; keys: JSON, WebVTT, SubRip, text writers; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/TimedTextWriters.swift -->
 
-Its choices are JSON and Markdown, then each text writer, such as HTML, RTF, or EPUB, then WebVTT and SubRip.
+Its choices are JSON and Markdown, then Markdown with times, Plain Text, and Plain text with times, then each text writer, such as HTML, RTF, or EPUB, then WebVTT and SubRip.
 
 ## JSON and Markdown
 <!-- id: export-transcript-json; keys: transcript.json, default transcript export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
 
 JSON and Markdown is the first choice and the default.
 It gives the transcript as TextMouth keeps it.
+
+## Markdown or plain text with each paragraph's time
+<!-- id: export-transcript-with-times; keys: Markdown with times, Plain text with times, paragraph start time, timestamp; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/BookExportService.swift -->
+
+Markdown with times and Plain text with times write the transcript's text as one file, with the time each paragraph starts at before its first word, as in "00:12:05.340 The ferry leaves at noon."
+The time is in hours, minutes, seconds, and thousandths of a second, and counts from the beginning of the audiobook, through all its tracks.
+Their hint is "Shows each available paragraph start time from the beginning of the audiobook."
+A paragraph whose time TextMouth doesn't know is written without one, and a chapter's title has none.
+Plain Text writes the same words without times.
+The file is named "Moby-Dick - Transcript.md" or "Moby-Dick - Transcript.txt", and no JSON file goes with it.
 
 ## A text writer for a transcript
 <!-- id: export-transcript-as-text; keys: HTML, RTF, EPUB, transcript text; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->

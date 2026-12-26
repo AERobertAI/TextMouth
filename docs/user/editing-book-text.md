@@ -141,6 +141,16 @@ When the transcript changed too, as when the book was transcribed again on anoth
 An edit saved while TextMouth is closed, or outside Edit Text, is replaced the next time the book opens by the text written from the transcript, after TextMouth keeps it beside content.md.
 An audiobook without a transcript has no text to edit: transcribe it first.
 
+## Times in a transcript's text
+<!-- id: book-text-transcript-times; keys: <!-- time:, milliseconds, paragraph start, time comment, Text not updated; src: TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Models/BookTextEditWording.swift -->
+
+Before each paragraph of a transcript's text stands a line such as `<!-- time: 65000ms -->`, which says that the paragraph starts 65,000 milliseconds, or 65 seconds, into the audiobook.
+TextMouth never speaks these lines, and the reader doesn't show them; [an export with times](exporting-captions.md#markdown-or-plain-text-with-each-paragraphs-time) is made from them.
+Leave them as they are.
+When you save, TextMouth writes them anew and puts back one you deleted; if it can't match your paragraphs to the transcript, it leaves every line as you saved it.
+A line whose closing `-->` is missing would hide the words after it, so such a save isn't taken: "Text not updated: the edited transcript can't be laid over the audiobook's audio."
+An older transcript has no such lines until its text is next written, as when you save an edit, clean it up, or transcribe the book again.
+
 ## Backslashes in a transcript's text
 <!-- id: book-text-transcript-backslashes; keys: escape, curly quote, ellipsis, Markdown characters; src: TextMouth/Services/TranscriptTextBuilder.swift -->
 

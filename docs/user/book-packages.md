@@ -252,6 +252,7 @@ transcript.json: an audiobook's transcript, present once the book has been trans
 - and, for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence.
 
 TextMouth writes the book's content.md from it, a heading for each chapter and a paragraph for every few sentences.
+Before each paragraph stands [a line with the time it starts at](editing-book-text.md#times-in-a-transcripts-text), which is never spoken.
 TextMouth writes content.md again from it when the book next opens if content.md is missing or holds text TextMouth didn't write or take, which it first keeps beside content.md as content.md.edited- followed by a date and time, or if a newer version of TextMouth writes it differently.
 The transcript itself changes only when the book is transcribed again, Edit Text takes an edit of its text, or a cleanup is applied or undone, and Delete Transcript deletes it.
 - One whose audio file has changed since it was made is kept, but its text is no longer shown;
