@@ -33,7 +33,7 @@ The one thing that differs between the apps is how a scratch folder is made and 
 - A Debug build alone reads `TEXTMOUTH_EXPORT_TO` (`PhoneLaunchRequest.exportFolder`), an absolute path used as the folder with no picker, which an interface test cannot drive; it is inside `#if DEBUG`, as `TEXTMOUTH_UI_TEST` is.
 
 ## The memory check
-<!-- id: export-memory-check; keys: PhoneExportMemoryCheck, os_proc_available_memory, SessionMemoryFloor, peakBytesPerTextByte, braillePeakBytesPerTextByte, PHONE_EXPORT_PEAK, tooLittleMemory; src: TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Platform/iOS/Services/PhoneExportMemoryCheck+iOS.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouthiOSTests/PhoneExportPeakMemoryTests.swift, TextMouthProductionTests/PhoneExportMemoryCheckTests.swift -->
+<!-- id: export-memory-check; keys: PhoneExportMemoryCheck, os_proc_available_memory, SessionMemoryFloor, peakBytesPerTextByte, PDF, verse, PHONE_EXPORT_PEAK, tooLittleMemory; src: TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Platform/iOS/Services/PhoneExportMemoryCheck+iOS.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouthiOSTests/PhoneExportPeakMemoryTests.swift, TextMouthProductionTests/PhoneExportMemoryCheckTests.swift -->
 
 A text conversion walks all of content.md into an `ExportDocument`, and HTML, RTF, and EPUB build their file in memory (Word and OpenDocument write theirs a block at a time), so a large book could ask for a gigabyte and iOS would end the app.
 `BookExportService.export` asks its `memoryGuard` before each book's walk (and before plain text and captions, under the ids `plain-text` and `captions`), and a refusal fails that file with `PhoneExportWording.tooLittleMemory`, while the other files still export.
@@ -42,12 +42,14 @@ A text conversion walks all of content.md into an `ExportDocument`, and HTML, RT
 - A conversion is allowed when the memory left is at least the estimated peak plus a floor of 512 MB (`floorBytes`, the in-app FFmpeg converter's floor).
 - The estimate is the text's bytes times a figure for the writer:
   - 16 (`peakBytesPerTextByte`) for Markdown, HTML, RTF, Word, OpenDocument, EPUB, plain text, and captions;
-  - 32 (`braillePeakBytesPerTextByte`) for BRF and PEF, which keep print blocks and cells beside the translation.
+  - 32 (`braillePeakBytesPerTextByte`) for BRF and PEF, which keep print blocks and cells beside the translation;
+  - 32 (`pdfPeakBytesPerTextByte`) for PDF, which keeps a record of every block for its tags.
 - An EPUB's pictures add nothing to the estimate: they are read one at a time, 64 MB at most (`EPUBPictures.maximumPictureBytes`), inside the floor.
 - How they were measured, on GitHub's simulator and never on the Mac, by `PhoneExportPeakMemoryTests`:
   - each writer exports a fixture through the real service while a thread samples the process's physical footprint, and the peak above the start, over the text's size, is one `PHONE_EXPORT_PEAK` log line;
   - the text writers held 5.4 to 10.9 bytes for each byte in six runs; HTML read 10.57 in one run and 10.94 in the next, so each figure leaves a margin over its range;
   - braille held 10.9 to 28.8 for 1 MB of text in five runs, which includes the engine's own 0.6 to 3 MB and a first compile of its tables, and 19.0 to 25.7 for 3 MB with the engine warm;
+  - PDF held 5.6 for 4 MB of prose; for verse, whose every line is a block, 23 to 27 were measured on a Mac, without the walk;
   - the test fails only past twice a figure, so a writer that grew shows in the log and a figure is raised by its evidence.
 - A first tiny braille export warms the engine, and its peak, logged as `writer=engine`, must stay under 64 MB, inside the floor.
   The braille fixtures are 1 MB, since the translation has a time limit for the whole call.

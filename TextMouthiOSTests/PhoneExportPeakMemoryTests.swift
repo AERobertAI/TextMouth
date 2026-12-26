@@ -21,8 +21,8 @@ import XCTest
 /// writer, as
 /// `PHONE_EXPORT_PEAK writer=html fixture=prose text=… peak=… factor=… figure=…`.
 /// The writers are the five text writers and the plain text and the captions,
-/// which the check asks about too; the braille writers are given prose and verse
-/// (short lines, so more blocks for each byte).
+/// which the check asks about too; PDF and the braille writers are given prose
+/// and verse (short lines, so more blocks for each byte).
 ///
 /// **The log is what the test is for.** A peak is a measurement, and the same
 /// export read 22.61 and then 25.69 bytes for each byte in two runs; so the
@@ -98,6 +98,7 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
             Measured(name: "epub", kind: .markdown, conversion: Self.text(EPUBExportWriter()), fixture: .prose, textBytes: largeText, writerID: EPUBExportWriter().id),
             // A PDF of this text has well over a thousand pages, each laid out and drawn: half the text keeps the run short.
             Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .prose, textBytes: mediumText, writerID: PDFExportWriter().id),
+            Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .verse, textBytes: mediumText, writerID: PDFExportWriter().id),
             Measured(name: "plain-text", kind: .plainText, conversion: nil, fixture: .prose, textBytes: mediumText, writerID: BookExportService.plainTextGuardID),
             Measured(name: "captions", kind: .transcript, conversion: .timedText(.webVTT), fixture: .transcript, textBytes: mediumText, writerID: BookExportService.captionsGuardID),
             Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .prose, textBytes: brailleText, writerID: BRFExportWriter().id),
@@ -146,7 +147,7 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
         }
         XCTAssertEqual(
             over, [],
-            "A writer holds more than twice what the check estimates for it (a figure of 16 bytes for each byte of text, braille's 32): raise its figure in PhoneExportMemoryCheck. All: \(lines.joined(separator: "; "))"
+            "A writer holds more than twice what the check estimates for it (a figure of 16 bytes for each byte of text, braille's and PDF's 32): raise its figure in PhoneExportMemoryCheck. All: \(lines.joined(separator: "; "))"
         )
     }
 

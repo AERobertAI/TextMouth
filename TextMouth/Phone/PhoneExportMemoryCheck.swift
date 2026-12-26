@@ -29,11 +29,6 @@ struct PhoneExportMemoryCheck: Sendable {
     /// margin over the range of the runs, and `PhoneExportPeakMemoryTests` logs
     /// every run and fails past twice a figure: a figure is raised by its
     /// evidence, never left behind by a writer that grew.
-    ///
-    /// PDF is estimated with this figure too, which for PDF is a guess of
-    /// December 26, 2026 and no measurement yet: its writer holds the same
-    /// document, draws it a page at a time into a file, and keeps a record of
-    /// each paragraph beside it. The same test measures and logs it.
     static let peakBytesPerTextByte: UInt64 = 16
 
     /// The same for the braille writers, BRF and PEF, which translate the text and
@@ -44,12 +39,21 @@ struct PhoneExportMemoryCheck: Sendable {
     /// the most measured.
     static let braillePeakBytesPerTextByte: UInt64 = 32
 
-    /// The ids of the writers whose figure is the braille one.
-    private static let brailleWriterIDs: Set<String> = [BRFExportWriter().id, PEFExportWriter().id]
+    /// The same for PDF, whose writer keeps a record of every block beside the
+    /// text: 5.6 for prose on GitHub's simulator, but 23 and 27 for verse, whose
+    /// every line is a block, in 4 MB and 1 MB of it on a Mac (December 26, 2026).
+    static let pdfPeakBytesPerTextByte: UInt64 = 32
+
+    /// The figures of the writers that have one of their own, by their ids.
+    private static let figures: [String: UInt64] = [
+        BRFExportWriter().id: braillePeakBytesPerTextByte,
+        PEFExportWriter().id: braillePeakBytesPerTextByte,
+        PDFExportWriter().id: pdfPeakBytesPerTextByte,
+    ]
 
     /// How many bytes for each byte of text the writer whose `id` is `writerID` is estimated to hold.
     static func peakBytesPerTextByte(forWriter writerID: String) -> UInt64 {
-        brailleWriterIDs.contains(writerID) ? braillePeakBytesPerTextByte : peakBytesPerTextByte
+        figures[writerID] ?? peakBytesPerTextByte
     }
 
     /// The most memory converting `textBytes` bytes of text by the writer `writerID` is
