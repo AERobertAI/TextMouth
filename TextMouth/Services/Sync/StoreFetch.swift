@@ -1058,7 +1058,9 @@ struct StoreFetch: Sendable {
         do {
             return try await stage(file, from: bookFolder)
         } catch SyncProblem.damaged where file.isReading {
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(file.path) of a book is damaged in the sync folder; the book is read here") // l10n: no (debug log text)
+            // Log only the kind of derived file, never a name from the manifest.
+            let kind = file.path == PackageFileNames.contentIndexFileName ? "index" : "text" // l10n: no (debug log text)
+            DiagnosticLog.event(.storage, "SYNC_RUN: a book's \(kind) is damaged in the sync folder. The book is read here") // l10n: no (debug log text)
             return nil
         }
     }

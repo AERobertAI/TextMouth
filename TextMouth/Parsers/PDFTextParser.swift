@@ -214,7 +214,7 @@ package enum PDFTextParser {
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
         let ownTexts = pageTexts
-        let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
+        let earlierTexts = earlierMarkdown.map(PageImageText.pdfPageTexts) ?? []
         if earlierTexts.count == pageTexts.count, diagnoses.count == pageTexts.count {
             for (index, earlier) in earlierTexts.enumerated() where diagnoses[index].recognition != .notNeeded {
                 guard let missed = PageImageText.lettersMissed(

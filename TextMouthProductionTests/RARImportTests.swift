@@ -181,12 +181,16 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(try contents(of: "sound.txt", in: archive), Array("these will".utf8))
     }
 
+    /// The file importer refuses the whole archive and names the first
+    /// volume needed, even though log descriptions omit the name (B281).
     func testWhatNoDecoderReadsRefusesTheWholeArchive() throws {
         XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("algorithm_version_2.rar"))) {
             XCTAssertEqual($0 as? RARError, .unsupported(.compression(version: 2)))
         }
         XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("multivol.part2.rar"))) {
-            XCTAssertEqual($0 as? RARError, .missingVolume)
+            let refusal = $0 as? RARError
+            XCTAssertEqual(refusal, .missingVolumeNamed("multivol.part1.rar"))
+            XCTAssertEqual(refusal?.description, RARError.missingVolume.description)
         }
     }
 

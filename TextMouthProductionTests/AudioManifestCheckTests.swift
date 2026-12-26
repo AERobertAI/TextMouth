@@ -1,4 +1,5 @@
 import XCTest
+import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
@@ -12,6 +13,12 @@ import XCTest
 /// tracks empty files with audio names: the check lists the tracks by their
 /// names and never opens them.
 final class AudioManifestCheckTests: XCTestCase {
+    /// Check the error against every key the decoder accepts, including
+    /// the details added in FU100. Manifest errors are always in English.
+    private var knownKeys: String {
+        CountWording.list(AudioManifest.CodingKeys.allCases.map(\.rawValue), locale: Locale(identifier: "en_US"))
+    }
+
     /// The audiobook folder this test checks, removed when it ends.
     private var folder: URL!
 
@@ -128,14 +135,14 @@ final class AudioManifestCheckTests: XCTestCase {
         XCTAssertEqual(
             try problemMessage(),
             "manifest.json has a key TextMouth doesn't know: “titel”. "
-                + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+                + "The keys it knows are \(knownKeys)."
         )
 
         try writeManifest(#"{"titel": "Radio Dramas", "auther": "Various"}"#)
         XCTAssertEqual(
             try problemMessage(),
             "manifest.json has keys TextMouth doesn't know: “auther” and “titel”. "
-                + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+                + "The keys it knows are \(knownKeys)."
         )
     }
 
@@ -421,7 +428,7 @@ final class AudioManifestCheckTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         let bytes = try Data(contentsOf: archive)
         let problem = "manifest.json has a key TextMouth doesn't know: “titel”. "
-            + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+            + "The keys it knows are \(knownKeys)."
 
         var failure: ImportFailure?
         XCTAssertThrowsError(try FileImportService.importAudioZipWithReport(from: archive, toFolder: library.path)) { error in

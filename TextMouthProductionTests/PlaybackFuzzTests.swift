@@ -471,8 +471,10 @@ final class PlaybackFuzzTests: XCTestCase {
             run.pausedByRouteLossAt = before.place
         }
 
-        // Let callbacks arrive before looking at what the services report.
+        // Give playback callbacks time to arrive, then serve those queued
+        // before sampling the cursor and comparing the reader with its services.
         spinMainRunLoop(for: 0.05)
+        waitForMainQueueTurn()
 
         // Nothing but the listener or time moves the cursor backward.
         let settled = snapshot(run)

@@ -1007,7 +1007,10 @@ final class PhoneSessionTests: XCTestCase {
         for offset in stride(from: 5, through: 45, by: 5) {
             reader.currentCharacterOffset = offset
             reader.objectWillChange.send()
+            // Keep the cursor cadence and let ReaderSnapshot read this
+            // offset before the next move or the check for no publication.
             spinMainRunLoop(for: 0.02)
+            waitForMainQueueTurn()
         }
 
         XCTAssertGreaterThan(readerPublishes, 0, "The reader never published, so this checked nothing")

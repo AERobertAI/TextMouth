@@ -57,10 +57,10 @@ The agent:
 
 1. Makes its branch from `main` (or the team branch its brief names), since a worktree can start on an older commit.
    It reads this file, its brief, its issue (`issuelib show ID`), and the documents the brief names.
-   It registers on the board as its slug with `python3 .claude/skills/agent-bbs/scripts/bbs.py register <slug> --role "<one line>" --branch <branch> --files <paths or 'quoted globs'>`, then runs `bbs claims` and `bbs read --last 10` for overlaps.
+   It registers on the board as its slug with `python3 .claude/skills/agent-bbs/scripts/bbs.py register <slug> --role "<one line>" --branch <branch> --files <paths or 'quoted globs'>`, which prints the rules in force, then runs `bbs claims` and `bbs read --last 10`.
    `bbs protocol` prints the full rules.
 2. Reads its inbox (`bbs inbox <slug> --unread`) before every commit, train request, and report.
-   It posts a `commit` notice after each commit (`--topic "$(git log -1 --format='%h %s')"`), a `finding` with `--file <path>` for a problem in files it does not own (never fixing it), and a `question` when a decision touches another agent's work.
+   It posts what another agent has to act on, and no commits: a `finding` with `--file <path>` for a problem in files it does not own (never fixing it), and a `question` when a decision touches another agent's work.
    It ends with `done: <branch>` and `bbs release <slug> --all`; posts are short, and the board's topic limit is 200 characters.
    In `Issues/` it may comment on any existing issue (`issuelib comment ID TEXT --as <slug>`), and set its own in-progress or blocked.
 3. Tests through the build train and never builds on its own: it commits, runs `make typecheck-tests REF=<commit>`, and queues `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming everything its change could break.

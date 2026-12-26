@@ -536,11 +536,19 @@ final class RemovalOutcomeTests: XCTestCase {
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: copies)
         let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
-        scan(with: finder)
-        finder.selectedForRemoval = [checked.id]
         var wasListed: Bool?
         library.oggConversion.enqueueUntilCancelled(bookID: checked.id) { wasListed = library.bookByID(checked.id) != nil }
+        defer { _ = library.oggConversion.cancel(checked.id) }
 
+        // Scan while the conversion is pending. The synchronous scan helper
+        // would block the main actor task that completes the comparison.
+        _ = await recordingAnnouncementsWhileAwaiting {
+            finder.performScan()
+            let finished = await eventually(timeout: 10) { !finder.isScanning }
+            XCTAssertTrue(finished, "the scan never ended")
+        }
+        XCTAssertTrue(library.oggConversion.isConverting(checked.id))
+        finder.selectedForRemoval = [checked.id]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         let question = try XCTUnwrap(finder.pendingRemoval)
         XCTAssertTrue(question.question.hasSuffix(" The conversion of its audio stops."), question.question)

@@ -609,9 +609,9 @@ class PostingTests(BoardTestCase):
         self.assertEqual([m["id"] for m in self.ok_json("read", "--last", "3")], [23, 24, 25])
         self.assertEqual(len(self.ok_json("read", "--since", "2")), 23, "--since shows everything after the id")
 
-    def test_read_text_shows_each_message(self) -> None:
+    def test_read_text_shows_each_message_whole_on_request(self) -> None:
         self.post("beta", "--tag", "finding", "--topic", "Leaky", "--file", "TextMouth/Services/A.swift", "--body", "Details\nhere")
-        text = self.ok("read")
+        text = self.ok("read", "--whole")
         self.assertIn("#1 finding from beta to all, ", text)
         self.assertIn(": Leaky\n  Files: TextMouth/Services/A.swift\n  Details\n  here", text)
 
@@ -1594,21 +1594,21 @@ class SkillDocumentTests(BoardTestCase):
         for step in (
             "bbs register NAME --role",
             "bbs inbox NAME --unread",
-            "before every train request, before every commit, and before your final report",
-            "build-train.py request --agent NAME",
-            "--tag commit",
+            "before every commit, before every compile, and before your final report",
+            "bbs show ID",
             "--tag finding --file",
+            "--corrects ID",
             "--tag question",
+            "bbs questions NAME",
             "bbs release NAME --all",
-            "--tag notice",
             "--team TEAM",
             "--to team:",
             "bbs task move NAME",
-            "bbs task add",
-            "bbs read --team TEAM",
             "not reports",
         ):
             self.assertIn(step, text)
+        self.assertNotIn("--tag commit", text, "a commit is no news for another agent")
+        self.assertLess(len(text.split()), 500, "every agent reads it")
         self.assertFalse(self.board_dir.exists(), "printing the protocol needs no board")
 
     def test_protocol_as_json(self) -> None:
@@ -2119,6 +2119,7 @@ class SchemaTests(BoardTestCase):
     #: Every table and index that SCHEMA_ADDITIONS creates.
     ADDED = {
         "teams", "team_members", "team_members_by_agent", "tasks", "tasks_by_team", "task_files", "waiting_members",
+        "post_extras",
     }
 
     @classmethod
