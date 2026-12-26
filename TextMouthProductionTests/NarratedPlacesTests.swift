@@ -154,7 +154,7 @@ final class NarratedPlacesTests: XCTestCase {
             var heard: [String] = []
             VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
             XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertEqual(model.bookByID(book.id)?.format, .audio)
             XCTAssertEqual(model.bookByID(book.id)?.bookmarks.count, marks.count)
             return heard.joined(separator: " ")

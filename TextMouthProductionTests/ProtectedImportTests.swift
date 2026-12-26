@@ -299,7 +299,7 @@ final class ProtectedImportTests: XCTestCase {
         let archive = UUID()
         /// Checks that no reader opens once the question that ended has closed.
         @MainActor func expectNoReader(over question: String) {
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: library)
             XCTAssertEqual(opened.ids, [], "a reader opened over \(question)")
         }
 
@@ -316,7 +316,7 @@ final class ProtectedImportTests: XCTestCase {
         library.importProtectedBooksLocked()
         expectNoReader(over: "the last selection's question")
         library.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: library)
         XCTAssertEqual(opened.ids, books.map(\.id))
     }
 

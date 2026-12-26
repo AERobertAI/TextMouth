@@ -561,7 +561,7 @@ final class CollectionImportTests: XCTestCase {
                 XCTAssertTrue(eventually(within: 30) { model.collectionQuestion != nil }, "the archive never asked")
                 cancel()
                 waitForQueuedImports(in: model)
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: model)
             }.announcements.map(\.message)
         }
 

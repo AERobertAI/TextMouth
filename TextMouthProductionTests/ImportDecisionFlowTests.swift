@@ -1100,10 +1100,11 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
         drainImports(of: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+        scene.model.closesBriefly()
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         XCTAssertNil(scene.model.errorMessage)
@@ -1227,15 +1228,16 @@ final class ImportDecisionFlowTests: XCTestCase {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
         let archive = try writeArchive("Logbooks", titles: ["Atlas of Tides", "Bestiary of Knots"], in: scene)
+        scene.model.closesBriefly()
 
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
             drainImports(of: scene.model)
             XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
             XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder(named: "Logbooks")).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         XCTAssertEqual(scene.model.library.books.count, 2)
@@ -1257,9 +1259,10 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
+        scene.model.closesBriefly()
         let recorder = recordingAnnouncements {
             scene.model.cancelImports()
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
         XCTAssertTrue(scene.model.importDecisions.isEmpty)
         XCTAssertEqual(scene.model.readingList.bookIDs.count, 2)
@@ -1283,11 +1286,12 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiary.existing.id], "a copy joined before it was kept")
+        scene.model.closesBriefly()
 
         let recorder = recordingAnnouncements {
             scene.model.answerCurrentImportDecision(.keepBoth)
             scene.model.answerCurrentImportDecision(.replaceExisting)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         let atlasCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Atlas of Tides" })

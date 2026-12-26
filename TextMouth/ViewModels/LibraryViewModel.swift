@@ -233,10 +233,14 @@ final class LibraryViewModel: ObservableObject {
                 isAlertUp = true
             } else {
                 errorTitle = nil
-                VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+                onceClosed { [weak self] in self?.alertHasClosed() }
             }
         }
     }
+    /// Runs work once the alert, or a question's sheet, has closed: a moment
+    /// after its binding fell. A test of the order things come in gives a
+    /// shorter wait.
+    var onceClosed: @MainActor (@escaping AnnouncementResults.Work) -> Void = VoiceOverAnnouncer.afterSheetCloses
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
@@ -871,7 +875,7 @@ final class LibraryViewModel: ObservableObject {
             presentWaiting()
         } else if phoneAlertPresenter == id {
             phoneAlertPresenter = nil
-            VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+            onceClosed { [weak self] in self?.alertHasClosed() }
         } else {
             waitingAlerts.removeAll { $0.presenter == id }
         }
@@ -979,7 +983,7 @@ final class LibraryViewModel: ObservableObject {
     /// nothing while it still closes a sheet, and VoiceOver, which moves as
     /// one closes, would cut off words said at once (B85).
     func bringWhatWaitsOnceClosed() {
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.bringWhatWaits() }
+        onceClosed { [weak self] in self?.bringWhatWaits() }
     }
 
     /// Takes the library alert as gone, a moment after it was closed, and
@@ -1064,7 +1068,7 @@ final class LibraryViewModel: ObservableObject {
         guard !looksForCoverToGo else { return }
         looksForCoverToGo = true
         let offered = phoneImportSheet
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+        onceClosed { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }

@@ -1806,15 +1806,16 @@ final class PhoneSessionTests: XCTestCase {
             pair.world.library.importResults = AnnouncementResults(
                 reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
             )
+            pair.world.library.closesBriefly()
 
             let recorder = recordingAnnouncements {
                 pair.world.library.tellOfImport("One is in.")
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: pair.world.library)
                 XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "\(way.name): the book stopped by itself")
                 VoiceOverAnnouncer.announce("The book stops.")
                 way.stop(pair)
                 waitForMainQueueTurn()
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: pair.world.library)
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), ["The book stops.", "One is in."], way.name)
@@ -1831,6 +1832,7 @@ final class PhoneSessionTests: XCTestCase {
         pair.world.library.importResults = AnnouncementResults(
             reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
         )
+        pair.world.library.closesBriefly()
 
         let recorder = recordingAnnouncements {
             pair.world.library.tellOfImport("One is in.")
@@ -1839,11 +1841,11 @@ final class PhoneSessionTests: XCTestCase {
             pair.first.isWhereAmISpeaking = true
             pair.first.isCurrentlyPaused = true
             XCTAssertTrue(eventually { session.listeningSnapshot?.isPlaying == false }, "The book shows playing")
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: pair.world.library)
             VoiceOverAnnouncer.announce("The summary stops.")
             pair.first.pause(playingPauseSound: false)
             waitForMainQueueTurn()
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: pair.world.library)
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["The summary stops.", "One is in."])
