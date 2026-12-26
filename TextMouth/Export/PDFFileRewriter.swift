@@ -5,7 +5,7 @@ import TextMouthBase
 
 /// Why the PDF writer wrote no file: the sentence a listener gets, and for
 /// the debug log what was found, in English and without any of the book's text.
-struct PDFExportError: LocalizedError, LogDescribing, Equatable {
+struct PDFExportError: LocalizedError, LogDescribing, CustomStringConvertible {
     /// What the log says.
     let logDescription: String
 
@@ -23,6 +23,9 @@ struct PDFExportError: LocalizedError, LogDescribing, Equatable {
     var errorDescription: String? {
         BookExportWording.pdfCouldNotBeWritten
     }
+
+    /// What a test that throws it prints: the library has no reflection metadata.
+    var description: String { logDescription }
 }
 
 // MARK: - The Keys the Rewriter Reads and Sets

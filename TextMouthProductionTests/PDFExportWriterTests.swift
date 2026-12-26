@@ -638,6 +638,7 @@ final class PDFExportWriterTests: XCTestCase {
             )) { error in
                 XCTAssertEqual(error.localizedDescription, "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead.")
                 XCTAssertEqual(BookExportFailure.logReason(of: error).hasPrefix("PDF "), true, BookExportFailure.logReason(of: error))
+                XCTAssertEqual("\(error)", BookExportFailure.logReason(of: error), "a test that throws it prints why")
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
         }
