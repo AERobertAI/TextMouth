@@ -384,20 +384,11 @@ final class ReaderModeBigPageTests: XCTestCase {
         XCTAssertLessThan(seconds, 300, "a page within the limits took \(seconds) seconds in the test build")
     }
 
-    /// The probe, built as the app's Release build is, measures every layout
-    /// but the deep ones, which the limits refuse, just under the limits' 2
-    /// million characters, and the news page at 4 million (`run.py limits`),
-    /// as far as 80 seconds go: xcodebuild holds a train's test to 120, so the probe is stopped at 95,
-    /// and the pages it measured by then are the record. Each page within
-    /// reader mode's limits is held to a wide margin over what the limits
-    /// promise, and within the limits of a search the listener asked for to
-    /// a wider one. The characters counted are the HTML's, more than the
-    /// text the limits count, so a page is held to them early. When the
-    /// probe measures nothing, the test is skipped with its reason, not failed.
-    ///
-    /// It ran `run.py big` until December 25, 2026: the deep layouts, which
-    /// the limits refuse and nothing here is asked of, took 22 of the 80
-    /// seconds, and the last eight layouts were never reached.
+    /// The Release probe measures the layouts reader mode admits just under
+    /// two million characters and the news page at four million. Its times
+    /// and memory are held to wide margins. Measure the two deep layouts
+    /// from the old sweep afterwards. Reader mode refuses them, but parsing
+    /// them must still succeed. An exhausted budget leaves a visible skip.
     func testBigPagesInAReleaseBuild() throws {
         try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
 
@@ -414,6 +405,9 @@ final class ReaderModeBigPageTests: XCTestCase {
         if let developer {
             command.insert("DEVELOPER_DIR=\(developer)", at: 0)
         }
+        // Reserve 15 seconds for CommandRunner to stop a child and drain its
+        // output, plus five for XCTest, within the train's 120-second limit.
+        let deadline = ProcessInfo.processInfo.systemUptime + 100
         let result = CommandRunner.run("/usr/bin/env", command, timeout: 95)
         print(result.output)
         let lines = result.output.split(separator: "\n").filter { $0.hasPrefix("READERSPEED ") }
@@ -446,6 +440,25 @@ final class ReaderModeBigPageTests: XCTestCase {
                 XCTAssertLessThan(megabytes, 1_500, String(line))
             } else {
                 XCTFail("a page past every limit, which holds it to nothing: \(line)")
+            }
+        }
+
+        // Reuse the executable run.py built. Its old `big` sweep checked for
+        // measurements even on these pages before exempting them from limits.
+        let probe = work.appendingPathComponent("reader-speed").path
+        for (layout, units) in [("nested", 221 * 20), ("deepcjk", 340 * 20)] {
+            let page = "\(layout)/\(units)"
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining >= 1 else { throw XCTSkip("No time left to measure \(page)") }
+            let measurement = CommandRunner.run(probe, ["measure", layout, String(units)], timeout: remaining)
+            print(measurement.output)
+            if measurement.timedOut { throw XCTSkip("Ran out of time measuring \(page)") }
+            guard measurement.succeeded,
+                  let line = measurement.output.split(separator: "\n").first(where: { $0.hasPrefix("READERSPEED \(page) ") }),
+                  number("characters", in: line) != nil, number("elements", in: line) != nil,
+                  number("extract_ms", in: line) != nil else {
+                XCTFail("No measurement for \(page) (status \(measurement.status)): \(measurement.output.suffix(600))")
+                continue
             }
         }
     }
