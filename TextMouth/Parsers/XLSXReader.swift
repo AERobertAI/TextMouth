@@ -390,8 +390,8 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
             if hasMerges || readsMargins { skipSubtree() } else { finishEarly() }
         case "pageSetup" where readsMargins && depth == 2:
             if Self.isTrue(attributes["useFirstPageNumber"]),
-               let first = attributes["firstPageNumber"].flatMap(UInt16.init) {
-                printMargins.firstPage = String(first)
+               let first = attributes["firstPageNumber"].flatMap(UInt32.init) {
+                printMargins.firstPage = Int(first)
             }
         case "headerFooter" where readsMargins && depth == 2:
             inMargins = true
@@ -445,7 +445,7 @@ struct ExcelPrintMargins: Equatable, Sendable {
     static let byteLimit = 4096
     var differentFirst = false
     var differentEven = false
-    var firstPage: String?
+    var firstPage: Int?
     var text: [Slot: String] = [:]
 
     /// Each active header or footer once. A stale first or even page
@@ -477,11 +477,12 @@ struct ExcelPrintMargins: Equatable, Sendable {
             case "L", "C", "R": result.append("\t")
             case "A": result += MarginText.cleaned(String(sheet.prefix(31)))
             case "P", "N":
-                if code == "P", let firstPage { result += MarginText.pageNumber(firstPage) }
-                // An adjustment belongs to the field, never to the words.
-                if source.first == "+" || source.first == "-" {
-                    source = source.dropFirst().drop(while: \.isNumber)
-                }
+                // Excel can print &P+3 or &P-1. Consume the adjustment
+                // even if the printer alone knows the unadjusted value.
+                let adjustment = Self.takeAdjustment(from: &source)
+                guard code == "P", let firstPage, let adjustment else { continue }
+                let number = firstPage.addingReportingOverflow(adjustment)
+                if !number.overflow { result += MarginText.pageNumber(String(number.partialValue)) }
             case "\"":
                 // Font name and face between quotes.
                 source = source.drop(while: { $0 != "\"" }).dropFirst()
@@ -495,6 +496,17 @@ struct ExcelPrintMargins: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    /// A sign without digits belongs to the words after the field. An
+    /// out-of-range adjustment consumes its digits but gives no number.
+    private static func takeAdjustment(from source: inout Substring) -> Int? {
+        guard source.first == "+" || source.first == "-" else { return 0 }
+        let digits = source.dropFirst().prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty else { return 0 }
+        let number = Int(source[..<digits.endIndex])
+        source = source[digits.endIndex...]
+        return number
     }
 }
 

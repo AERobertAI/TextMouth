@@ -117,7 +117,7 @@ extension ExcelPrintMargins {
             try data.skip(4)
             let first = Int16(truncatingIfNeeded: try data.u16())
             try data.skip(4)
-            if try data.u16() & 0x0080 != 0 { firstPage = String(first) }
+            if try data.u16() & 0x0080 != 0 { firstPage = Int(first) }
         case BIFFRecordType.header, BIFFRecordType.footer:
             // BIFF5 stores a byte string with a one-byte length. BIFF8
             // stores a Unicode string with a two-byte length (MS-XLS Header).

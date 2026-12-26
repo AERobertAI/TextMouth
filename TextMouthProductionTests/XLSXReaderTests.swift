@@ -44,6 +44,31 @@ final class XLSXReaderTests: XCTestCase {
         ])
     }
 
+    /// Honor the printed page offset in both directions. When the
+    /// printer decides the page, leave no stray offset behind.
+    func testPrintedPageAdjustmentsNeedASavedStart() throws {
+        let rows = "<row>\(xlsxText("A1", "Crates"))</row>"
+        let margins = "<headerFooter><oddFooter>&amp;P+3</oddFooter></headerFooter>"
+        let sheets = [
+            XLSXTestSheet(name: "Automatic", rows: rows, after: margins),
+            XLSXTestSheet(name: "Plus", rows: rows, after: """
+                <pageSetup useFirstPageNumber="1" firstPageNumber="7"/>\(margins)
+                """),
+            XLSXTestSheet(name: "Minus", rows: rows, after: """
+                <pageSetup useFirstPageNumber="true" firstPageNumber="70000"/>
+                <headerFooter><oddHeader>&amp;P-1</oddHeader></headerFooter>
+                """),
+            XLSXTestSheet(name: "Overflow", rows: rows, after: """
+                <pageSetup useFirstPageNumber="1" firstPageNumber="3"/>
+                <headerFooter><oddFooter>&amp;P+9223372036854775807</oddFooter></headerFooter>
+                """),
+        ]
+        let reading = try MarginReading.$current.withValue(.headersAndFooters) { try xlsxLines(sheets: sheets) }
+        XCTAssertEqual(reading, [
+            "# Automatic", "Crates", "# Plus", "Page 10", "Crates", "# Minus", "Page 69999", "Crates", "# Overflow", "Crates",
+        ])
+    }
+
     /// The sheets are read in the workbook's order, each under its name,
     /// without the hidden and very hidden ones and the ones with no words.
     func testSheetsInOrderWithoutHiddenAndEmptyOnes() throws {
