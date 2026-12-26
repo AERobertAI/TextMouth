@@ -1034,11 +1034,20 @@ def read_record(path):
     return record if isinstance(record, dict) and record.get("run_id") else None
 
 
+def _replace_text(path, text):
+    """Publish a list or run record in one rename, on the same volume. A short write leaves the original intact."""
+    path = Path(path)
+    with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+        new = Path(scratch) / path.name
+        new.write_text(text, encoding="utf-8")
+        new.replace(path)
+
+
 def write_record(path, record):
     """Writes `record` (a dictionary, or None for no record) to the file `path`. A record is never deleted, only replaced
     by an empty one, so that nothing here removes a file. A file that cannot be written is left: the record is a help."""
     try:
-        Path(path).write_text(json.dumps(record or {}, indent=2) + "\n", encoding="utf-8")
+        _replace_text(path, json.dumps(record or {}, indent=2) + "\n")
     except OSError:
         pass
 
@@ -1173,9 +1182,7 @@ def read_list(destination):
 
 def write_list(destination, content):
     """Replaces what the folder says of its list, in one step: the sender may read it at any moment."""
-    new = Path(destination) / (LIST_FILE + ".new")
-    new.write_text(json.dumps(content, indent=1), encoding="utf-8")
-    new.replace(Path(destination) / LIST_FILE)
+    _replace_text(Path(destination) / LIST_FILE, json.dumps(content, indent=1))
 
 
 @contextlib.contextmanager

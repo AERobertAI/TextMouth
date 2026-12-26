@@ -558,6 +558,23 @@ class CollectingARecordedRunTests(RemoteTestCase):
             self.assertIsNotNone(github_run.recorded_run(self.pending, key))
             self.assertEqual(github_run.read_record(self.pending)["tries"], expected)
 
+    def test_a_failed_mail_update_leaves_the_previous_run_readable_throughout(self):
+        """A helper and a later sender both need the same pending id if the disk fills during a mail update."""
+        previous = {"run_id": 7001, "mailed": ["a"]}
+        github_run.write_record(self.pending, previous)
+        write, seen = Path.write_text, []
+
+        def disk_full(path, text, **options):
+            """Lose the disk after the writer opened and wrote the first character."""
+            write(path, text[:1], **options)
+            seen.append(github_run.read_record(self.pending))
+            raise OSError("no space left")
+
+        with mock.patch.object(Path, "write_text", disk_full):
+            github_run.write_record(self.pending, {**previous, "mailed": ["a", "b"]})
+        self.assertEqual(seen, [previous])
+        self.assertEqual(github_run.read_record(self.pending), previous)
+
     def test_a_record_is_used_at_most_max_collect_tries_times_and_then_the_tree_is_pushed(self):
         commit = self.lose_the_connection_for_good()
         key = github_run.request_key(self.repo, self.head, {**REQUEST})
