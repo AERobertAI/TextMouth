@@ -61,8 +61,7 @@ The copies don't sync.
 To use one, export or share it out of Kept Copies, and choose Replace Existing for the book.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
 With version 0.6.12 or earlier on either device, a device that had already sent its change can lose its file from use without a word; the copy is then on the other device alone.
-A changed book follows the same [connection setting](#when-sync-runs) as other downloads.
-A library restored from a backup takes the recorded version instead of putting an old one back.
+A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
