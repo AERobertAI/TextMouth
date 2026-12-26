@@ -893,7 +893,7 @@ enum SaveTemporaryNames {
     /// moving it into place. Add a file's name here when a writer starts
     /// to stage it with `stagedName(for:)`; no other name is taken for a
     /// staged file.
-    static let stagedTargets: Set<String> = [TranscriptCleanupRuleFile.fileName]
+    static let stagedTargets: Set<String> = [TranscriptCleanupRuleFile.fileName, LibraryPersistenceService.latestChangedIndexName]
 
     /// The name of the file a save of the file named `target` (one of
     /// `stagedTargets`) stages whole beside it, to move it into place:

@@ -21,14 +21,13 @@ It lists:
 
 Open a shared library folder on one Mac at a time.
 If another Mac replaces `library.json` while you have the library open, the two lists of books, places and bookmarks can differ.
-TextMouth saves your changes here and keeps a copy of the other index when it detects the change.
-It does not combine the two lists.
+TextMouth saves your next change here and keeps a copy of the other index.
+Your change is saved even where no copy can be kept, as on a full disk.
+TextMouth does not combine the two lists.
 
 - `library.json.changed-first` holds the first readable copy up to 8 MiB.
 - `library.json.changed-latest` holds one further copy, including a larger index or one TextMouth could only keep by linking to it.
   Each new copy here replaces the previous one.
-- If TextMouth cannot safely replace the index, it reports the failed save and tries to keep your latest changes in `library.json.changed-local`.
-  Use **Retry** once the folder and its files are available again.
 
 At the next launch, **Conflicting Copies Found** lists new copies.
 Choose **Show in Finder** and copy any you want to keep to another folder.

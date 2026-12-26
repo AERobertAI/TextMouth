@@ -780,16 +780,15 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let local = LibraryIndexSandbox.sampleLibrary()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         let copies = LibraryIndexQuarantine.existingCopies(of: file, marker: LibraryPersistenceService.changedIndexMarker)
-        for copy in copies { LibraryIndexSandbox.makeReadable(copy) }
+        for copy in copies + [file] { LibraryIndexSandbox.makeReadable(copy) }
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
     }
 
-    /// A provider that cannot preserve a replacement must not make
-    /// the only local copy vanish on quit. Still report failure so no
-    /// caller can discard packages and Retry can finish the save.
+    /// Where no copy of the other index can be kept, as on a full disk or in a cloud folder that allows no links, the
+    /// listener's own changes are saved all the same, as before B264. Quitting gives no second chance.
     @MainActor
-    func testBlockedPreservationLeavesLocalBytesAndRetryAvailable() throws {
+    func testAReplacementThatCannotBeKeptDoesNotStopTheSave() throws {
         _ = try makeCurrentDataDirectory("Blocked Index Copy")
         let center = cleanSharedFailureCenter()
         let file = TextMouthPaths.libraryIndexFile
@@ -799,19 +798,33 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         try earlier.write(to: copies.first)
         let blocked = try WriteObstruction.place(at: copies.latest)
         defer { blocked.clear() }
-        let other = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
-        try other.write(to: file, options: .atomic)
-        let local = LibraryIndexSandbox.sampleLibrary()
-        XCTAssertFalse(LibraryPersistenceService.saveAndWait(local))
-        XCTAssertTrue(center.hasUnsavedChanges)
-        XCTAssertEqual(try Data(contentsOf: file), other)
-        XCTAssertEqual(try Data(contentsOf: copies.first), earlier)
-        XCTAssertEqual(try Data(contentsOf: copies.local), try LibraryIndexSandbox.encoded(local))
-        blocked.clear()
-        _ = recordingAnnouncements { center.retry(.libraryIndex) }
-        XCTAssertFalse(center.hasUnsavedChanges)
-        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
-        XCTAssertEqual(try Data(contentsOf: copies.latest), other)
+        // One that can be read, and one that can only be linked to.
+        for isReadable in [true, false] {
+            try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary()).write(to: file, options: .atomic)
+            if !isReadable { XCTAssertEqual(chmod(file.path, 0o000), 0) }
+            let local = Library(folders: [BookFolder(name: "Readable \(isReadable)")])
+            LibraryPersistenceService.save(local)
+            LibraryPersistenceService.flushPendingSave()
+            LibraryIndexSandbox.makeReadable(file)
+            XCTAssertFalse(center.hasUnsavedChanges)
+            XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+            XCTAssertEqual(try Data(contentsOf: copies.first), earlier)
+        }
+        let staged = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).filter(SaveTemporaryNames.isTemporary)
+        XCTAssertEqual(staged, [])
+    }
+
+    /// A save in a folder of the listener's own is the same write as in the default one: an index that only its owner
+    /// may read stays so, and a move of the library meets no file of the save's that it doesn't know (B14).
+    @MainActor
+    func testASaveInACustomFolderKeepsTheFilesRights() throws {
+        _ = try makeCurrentDataDirectory("Private Index")
+        let file = TextMouthPaths.libraryIndexFile
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        XCTAssertEqual(chmod(file.path, 0o600), 0)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(LibraryIndexSandbox.sampleLibrary()))
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertTrue(SaveTemporaryNames.isTemporary(SaveTemporaryNames.stagedName(for: LibraryPersistenceService.latestChangedIndexName)))
     }
 
     /// A synchronous caller may discard files on success. It must see

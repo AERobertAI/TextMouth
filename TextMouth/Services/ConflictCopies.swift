@@ -112,7 +112,7 @@ struct ConflictCopyFinder: Sendable {
         #if os(macOS)
         let saved = LibraryPersistenceService.changedIndexCopies(of: index)
         DatalessFiles.withoutDownloading {
-            for copy in [saved.first, saved.latest, saved.local] {
+            for copy in [saved.first, saved.latest] {
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: copy.path),
                       attributes[.type] as? FileAttributeType == .typeRegular else { continue }
                 found += conflictCopyFindings(

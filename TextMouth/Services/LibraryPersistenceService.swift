@@ -103,8 +103,9 @@ enum LibraryPersistenceService {
     /// changed. Confined to saveQueue, where every index is read and written.
     nonisolated(unsafe) private static var feedIndexesOnDisk = SavedFile.OnDiskMemory<UUID>()
 
-    /// The identity belongs to the same data directory as the bytes.
-    /// It survives a failed write so Retry checks for a replacement too.
+    /// What library.json holds, and which file it is, as this process last
+    /// read or wrote it in one data directory. The identity survives a
+    /// failed write, so Retry looks for another writer's file too.
     private struct IndexMemory {
         var bytes = SavedFile.OnDiskMemory<String>()
         var identity: ContentFileIdentity?
@@ -524,21 +525,17 @@ enum LibraryPersistenceService {
             DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
             return
         }
-        let previous = libraryIndexOnDisk
-        let shared = checksForOtherWriters
-        var identity: ContentFileIdentity?
+        let isShared = checksForOtherWriters
+        // Rebuild is the only write while suspended, and has kept the file it replaces under a name of its own.
+        let replaced = isShared && !indexWritesSuspended ? otherWritersIndex(at: file, before: data) : nil
         try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
-            if shared {
-                // Rebuild is the only write while suspended. It has
-                // already preserved the unreadable file under its own name.
-                identity = try DatalessFiles.withoutDownloading {
-                    try writeSharedIndex(data, at: file, since: previous, rebuilding: indexWritesSuspended)
-                }
-            } else {
-                try data.write(to: file, options: .atomic)
-            }
+            try data.write(to: file, options: .atomic)
         }
-        libraryIndexOnDisk.identity = identity
+        // A file of another size is another writer's, quicker than this look: the next save looks into it.
+        let written = isShared ? ContentFileIdentity(of: file) : nil
+        libraryIndexOnDisk.identity = written?.byteCount == Int64(data.count) ? written : nil
+        // Last, so that the copy never takes the room on a full disk that the save needs.
+        if let replaced { keepReplacement(replaced, of: file) }
     }
 
     /// Only a Mac's custom data directory can be shared.
@@ -550,40 +547,25 @@ enum LibraryPersistenceService {
         #endif
     }
 
-    /// Stage the new bytes before checking the old file, leaving only
-    /// the rename after the check. An immediate second replacement must
-    /// never be remembered as our own just because we wrote successfully.
-    private static func writeSharedIndex(
-        _ data: Data, at file: URL, since previous: IndexMemory, rebuilding: Bool
-    ) throws -> ContentFileIdentity? {
-        let staged = file.deletingLastPathComponent().appendingPathComponent(".index-" + UUID().uuidString)
-        try data.write(to: staged, options: .withoutOverwriting)
-        let stagedIdentity = ContentFileIdentity(of: staged)
-        do {
-            if !rebuilding {
-                try preserveChangedIndex(at: file, since: previous, replacingWith: data)
-            }
-            try SavedFile.renameReplacing(staged, file)
-        } catch {
-            // Some providers refuse both a download-free read and a
-            // hard link. Leave the local snapshot beside the original
-            // if possible. Never declare that an index write succeeded.
-            let local = changedIndexCopies(of: file).local
-            do {
-                try SavedFile.renameReplacing(staged, local)
-                logIndexEvent("could not replace the index, kept \(local.lastPathComponent)")
-            } catch {
-                try? FileManager.default.removeItem(at: staged)
-            }
-            throw error
+    /// The index at `file`, which `data` is about to replace, where another writer put it there since this process last
+    /// read or wrote it (B264); nil where nothing is to be kept. Sync services and backups change a file's times alone,
+    /// so its bytes decide, and are read only when its identity changed. The devices' clocks say nothing.
+    ///
+    /// Neither this nor `keepReplacement` can stop the save: the listener's newest library is written as it was before
+    /// there were copies. An index that can't be read here without a download, or is too large to, is kept by a link, and
+    /// where that fails too it goes without a copy, and the log says so. What another writer puts there between this look
+    /// and the write is lost, as it always was.
+    private static func otherWritersIndex(at file: URL, before data: Data) -> Data? {
+        guard let current = ContentFileIdentity(of: file), current != libraryIndexOnDisk.identity else { return nil }
+        guard current.byteCount <= indexInspectionLimit, let bytes = try? SavedFile.readWithoutDownloading(file) else {
+            keep(changedIndexCopies(of: file).latest) { try linkReplacement(at: file, as: $0) }
+            return nil
         }
-        guard let written = ContentFileIdentity(of: file), written.inode == stagedIdentity?.inode else { return nil }
-        return written
+        return bytes == data || libraryIndexOnDisk.bytes.holds(bytes, for: libraryIndexMemoryKey, at: file) ? nil : bytes
     }
 
     /// A damaged replacement may be arbitrarily large. Never allocate
-    /// its claimed size on save or in the launch report. An index the
-    /// app already has in memory can still be compared at its own size.
+    /// its claimed size on save or in the launch report.
     static let indexInspectionLimit = 64 * 1024 * 1024
 
     /// A recovery copy of another writer's index, distinct from an index
@@ -594,77 +576,42 @@ enum LibraryPersistenceService {
     /// The first conflict stays until the listener moves it. Only an index
     /// up to 8 MiB can take that place. The other holds one full index,
     /// however large, so size alone never costs a listener a save.
-    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL, local: URL) {
+    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL) {
         let folder = file.deletingLastPathComponent()
-        let prefix = file.lastPathComponent + changedIndexMarker
-        return (
-            folder.appendingPathComponent(prefix + "first"),
-            folder.appendingPathComponent(prefix + "latest"),
-            folder.appendingPathComponent(prefix + "local")
-        )
+        return (folder.appendingPathComponent("library.json" + changedIndexMarker + "first"), folder.appendingPathComponent(latestChangedIndexName))
     }
 
-    /// Keep the bytes even when incomplete. Decoding them here can make
-    /// every save fail until a damaged replacement is fixed by hand.
-    private static func keepReplacement(_ bytes: Data, of file: URL) throws -> URL {
+    /// The name of the copy that each new one takes the place of. A move of the data directory leaves out the link staged
+    /// for it (`SaveTemporaryNames.stagedTargets`).
+    static let latestChangedIndexName = "library.json" + changedIndexMarker + "latest"
+
+    /// Keeps `bytes`, another writer's index, beside `file`, even when they are incomplete.
+    private static func keepReplacement(_ bytes: Data, of file: URL) {
         let copies = changedIndexCopies(of: file)
-        if bytes.count <= 8 * 1024 * 1024, isMissing(copies.first) {
-            do {
-                try bytes.write(to: copies.first, options: .withoutOverwriting)
-                return copies.first
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                // Another Mac took the first place during the write.
-            }
+        keep(bytes.count <= 8 * 1024 * 1024 && isMissing(copies.first) ? copies.first : copies.latest) {
+            try bytes.write(to: $0, options: .atomic)
         }
-        try bytes.write(to: copies.latest, options: .atomic)
-        return copies.latest
     }
 
-    /// A hard link preserves unreadable bytes across the atomic rename,
-    /// as for Rebuild. Link under a fresh name before replacing the prior
-    /// copy. Linking changes ctime, so compare both names after linking.
-    private static func linkReplacement(at file: URL, current: ContentFileIdentity) throws -> ContentFileIdentity {
-        let latest = changedIndexCopies(of: file).latest
-        // A previous attempt may already have linked this exact inode.
-        if ContentFileIdentity(of: latest) == current,
-           try FileManager.default.attributesOfItem(atPath: latest.path)[.type] as? FileAttributeType == .typeRegular {
-            return current
-        }
-        guard try FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType == .typeRegular else {
-            throw CocoaError(.fileReadUnknown)
-        }
-        let link = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+    /// Keeps the index at `file` as `copy` by linking to it, as Rebuild does (`LibraryIndexQuarantine`): the save puts a
+    /// new file in its place, and the link keeps the old one. The last copy gives way in one step, and only to a link
+    /// that was made.
+    private static func linkReplacement(at file: URL, as copy: URL) throws {
+        let link = file.deletingLastPathComponent().appendingPathComponent(SaveTemporaryNames.stagedName(for: latestChangedIndexName))
+        // Renaming one link to a file over another does nothing, and leaves both.
+        defer { unlink(link.path) }
         try FileManager.default.linkItem(at: file, to: link)
-        defer { try? FileManager.default.removeItem(at: link) }
-        try SavedFile.renameReplacing(link, latest)
-        guard let kept = ContentFileIdentity(of: latest), kept.inode == current.inode,
-              kept.byteCount == current.byteCount, kept.modificationTimeNanoseconds == current.modificationTimeNanoseconds else {
-            throw CocoaError(.fileWriteFileExists)
-        }
-        return kept
+        try SavedFile.renameReplacing(link, copy)
     }
 
-    /// Preserve an unexpected version before replacing it (B264). Never
-    /// order devices by mtime. Only the changed path reads the index.
-    private static func preserveChangedIndex(at file: URL, since previous: IndexMemory, replacingWith data: Data) throws {
-        guard let current = ContentFileIdentity(of: file) else {
-            if isMissing(file) { return }
-            throw CocoaError(.fileReadUnknown)
+    /// Makes `copy`, another writer's index, with `make`, and logs whether it could be made.
+    private static func keep(_ copy: URL, by make: (URL) throws -> Void) {
+        do {
+            try make(copy)
+            logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
+        } catch {
+            logIndexEvent("index changed outside TextMouth, and no copy could be kept: \(error)")
         }
-        guard current != previous.identity else { return }
-        var expected = current
-        let comparable = current.byteCount == data.count || current.byteCount == previous.identity?.byteCount
-        if comparable || current.byteCount <= indexInspectionLimit, let incoming = try? Data(contentsOf: file) {
-            if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
-                let copy = try keepReplacement(incoming, of: file)
-                try SavedFile.flushToDisk(copy)
-                logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
-            }
-        } else {
-            expected = try linkReplacement(at: file, current: current)
-        }
-        // A second replacement during preservation needs its own check.
-        guard ContentFileIdentity(of: file) == expected else { throw CocoaError(.fileWriteFileExists) }
     }
 
     /// `library` as library.json holds it: compact JSON with ISO 8601

@@ -45,19 +45,19 @@ final class ConflictCopyTests: XCTestCase {
         let file = library.root.appendingPathComponent("library.json")
         let copies = LibraryPersistenceService.changedIndexCopies(of: file)
         let data = try LibraryPersistenceService.encodedIndex(Library())
-        for copy in [copies.first, copies.latest, copies.local, library.root.appendingPathComponent("library.json.changed-mine")] {
+        for copy in [copies.first, copies.latest, library.root.appendingPathComponent("library.json.changed-mine")] {
             try data.write(to: copy)
         }
 
         let finder = ConflictCopyFinder(itemStatus: LocalItemStatusProvider())
         let findings = finder.findAll(in: library.root)
-        XCTAssertEqual(findings.map(\.subject), [.libraryIndex, .libraryIndex, .libraryIndex])
-        for (finding, copy) in zip(findings, [copies.first, copies.latest, copies.local]) {
+        XCTAssertEqual(findings.map(\.subject), [.libraryIndex, .libraryIndex])
+        for (finding, copy) in zip(findings, [copies.first, copies.latest]) {
             XCTAssertTrue(finding.sentence.hasPrefix("TextMouth set aside a conflicting copy"))
             XCTAssertTrue(finding.sentence.contains(copy.lastPathComponent))
             XCTAssertEqual(finding.folderPath, library.root.path)
         }
-        XCTAssertEqual(ConflictCopyFinder(itemStatus: FakeDrive()).findAll(in: library.root).count, 3)
+        XCTAssertEqual(ConflictCopyFinder(itemStatus: FakeDrive()).findAll(in: library.root).count, 2)
     }
 
     /// A library in a cloud drive's folder with a conflict copy of its index,

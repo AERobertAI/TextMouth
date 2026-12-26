@@ -39,12 +39,13 @@ A save can skip an index that still exists and already holds those bytes.
 Success settles earlier failures and clears the journal once no newer snapshot or skipped feed needs it.
 A failed write forgets the bytes so even an undo writes again.
 
-In a custom Mac folder, `writeLibraryFileIfChanged` also checks the file’s size, inode and times before skipping a save or replacing the index.
+In a custom Mac folder, `writeLibraryFileIfChanged` looks before each write whether the file is still the one it read or wrote last.
+It goes by the file’s size, inode and times, and where these differ by its bytes, read with downloads off.
 A move supplies the bytes it staged, since the file at the new path may already have changed.
-When the file looks different, TextMouth compares its bytes with downloads off and keeps an unexpected version [beside the index](../../user/data-directory-files.md#when-another-mac-saves).
-It can keep a partial file without decoding it and an unreadable file by linking it.
-A failed check leaves the index in place and reports the save failure even if the local snapshot could be kept separately.
-The check and rename are separate operations, so another writer can still slip between them.
+An unexpected version is kept [beside the index](../../user/data-directory-files.md#when-another-mac-saves) after the save, even a partial one; one that can’t be read is linked to before the save.
+None of this can stop the save: where no copy can be kept, the log says so.
+A save with nothing new writes nothing, so an open TextMouth without changes of its own leaves the other Mac’s index alone.
+The look and the write are separate operations, so another writer can still slip between them.
 `saveAndWait` and the quit flush wait for this disk work.
 
 ### How others observe the library
