@@ -695,14 +695,18 @@ final class VoiceOverLanding: NSObject {
         return .other(element.hash)
     }
 
-    /// VoiceOver landed on `element`: its window's arrival hears of it.
-    func voiceOverLanded(on element: NSObject) {
-        let element = pageOfThisLanding() ?? Self.landed(as: element)
+    /// VoiceOver landed on what AppKit names, `named`: its window's arrival hears of it.
+    func voiceOverLanded(on named: NSObject) {
+        let element = pageOfThisLanding() ?? Self.landed(as: named)
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
         landedInside[ObjectIdentifier(window)] = Set(Self.climb(from: element).compactMap { ($0 as? NSObject).flatMap(Self.identifier(of:)) })
+        // SwiftUI puts a text field's identifier on the field's cell alone, which is what AppKit names.
+        if let cell = named as? NSCell, cell.controlView === element, let name = Self.identifier(of: cell) {
+            landedInside[ObjectIdentifier(window)]?.insert(name)
+        }
         if let sheet = window.attachedSheet {
             enteredFromBeneath.add(sheet)
             comingIn.add(sheet)

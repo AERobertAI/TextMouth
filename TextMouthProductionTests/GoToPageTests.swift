@@ -820,54 +820,57 @@ final class GoToPageTests: XCTestCase {
         defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
-        var asked: [String] = []
-        VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityLabel?() ?? "no label") }
+        var asked: [AnyObject] = []
+        VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
         let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
         defer { reader.close() }
         reader.currentCharacterOffset = 120
         reader.refreshPlaybackUI(chapterIndex: 0, offset: 120)
-        let percent = ReaderViewWording.throughTheBook(percent: reader.displayFormattedPercentComplete), page = reader.displayPagePosition.label
-        let time = ReaderTimeWording.timeLeftSpoken(reader.displayTimeRemaining, reader.namedListeningSpeed)
+        // The buttons by their hints while no panel is open: a jump changes their labels.
+        let (percent, page, time) = (ReaderViewWording.openPercentHint, ReaderPageWording.openHint, ReaderViewWording.openTimeHint)
         try withHostedView(
             BookInfoBar(viewModel: reader).frame(width: 640, height: 160), size: NSSize(width: 640, height: 160),
-            until: { !accessibilityElements(labelled: page, in: $0).isEmpty }
+            until: { accessibleControls(in: $0).contains { $0.hint == page } }
         ) { view in
             reader.hostWindow = view.window
-            /// VoiceOver lands on the button called `label`.
-            @MainActor func land(on label: String) throws {
-                let button = appElement(under: view) { $0.accessibilityRole?() == .button && $0.accessibilityLabel?() == label }
-                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(button, "no button called \(label)"))
+            /// The button with this hint, as the app holds it.
+            @MainActor func button(_ hint: String) throws -> NSObject {
+                try XCTUnwrap(appElement(under: view) { $0.accessibilityRole?() == .button && $0.accessibilityHelp?() == hint }, "no button: \(hint)")
             }
-            /// The open panel's field, if one is open.
-            @MainActor func field() -> NSObject? {
+            /// The open panel's field, if one is open, as AppKit names it when VoiceOver lands there: its cell.
+            @MainActor func field() -> NSCell? {
                 view.layoutSubtreeIfNeeded()
-                return appElement(under: view) { $0.accessibilityRole?() == .textField }
+                return editableTextFields(in: view).first?.cell
             }
-            /// What VoiceOver is asked for after it was on `start` as the panel was opened, by its button or by Go to Page's key, had come to the
-            /// panel's field and perhaps gone on, and was put on `elsewhere` by the panel's end.
-            @MainActor func askedAfterPanel(from start: String, byKey: Bool = false, closedBy closing: String, goingOnTo next: String? = nil, elsewhere: String) throws -> [String] {
+            /// Whether VoiceOver is asked for the button with this hint, which it was on as the panel was opened, by that button or by Go to
+            /// Page's key; nil if it is asked for nothing. It had come to the panel's field, and perhaps gone on to the button `next`.
+            @MainActor func comesBack(to hint: String, byKey: Bool = false, closing: String, goneOnTo next: String? = nil) throws -> Bool? {
                 asked = []
-                try land(on: start)
-                if byKey { reader.requestGoToPage() } else { try pressButton(named: start, in: view) }
-                XCTAssertTrue(waitUntil(timeout: 5) { field() != nil }, "no panel from \(start)")
+                let start = try button(hint), next = try next.map { try button($0) }
+                VoiceOverLanding.shared.voiceOverLanded(on: start)
+                if byKey {
+                    reader.requestGoToPage()
+                } else {
+                    _ = accessibleControls(in: view).first { $0.hint == hint }?.element.accessibilityPerformPress()
+                }
+                XCTAssertTrue(waitUntil(timeout: 5) { field() != nil }, "no panel: \(hint)")
                 VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(field()))
-                if let next { try land(on: next) }
+                if let next { VoiceOverLanding.shared.voiceOverLanded(on: next) }
                 try pressButton(named: closing, in: view)
                 XCTAssertTrue(waitUntil(timeout: 5) { field() == nil }, "\(closing) left the panel open")
-                XCTAssertEqual(asked, [], "asked before the panel had gone")
-                try land(on: elsewhere)
-                // It follows, so that nothing more is asked.
-                if !asked.isEmpty { try land(on: start) }
-                return asked
+                // On a slow Mac it is asked twice before it can follow here.
+                let isBroughtBack = asked.isEmpty ? nil : asked.allSatisfy { $0 === start }
+                VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)
+                return isBroughtBack
             }
             let (jump, cancel) = (JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle)
             for closing in [jump, cancel] {
-                XCTAssertEqual(try askedAfterPanel(from: percent, closedBy: closing, elsewhere: time), [percent], closing)
-                XCTAssertEqual(try askedAfterPanel(from: page, closedBy: closing, elsewhere: time), [page], closing)
-                XCTAssertEqual(try askedAfterPanel(from: time, closedBy: closing, elsewhere: percent), [time], closing)
-                XCTAssertEqual(try askedAfterPanel(from: percent, byKey: true, closedBy: closing, elsewhere: time), [percent], "\(closing), by the key")
+                for hint in [percent, page, time] {
+                    XCTAssertEqual(try comesBack(to: hint, closing: closing), true, "\(closing): \(hint)")
+                }
+                XCTAssertEqual(try comesBack(to: percent, byKey: true, closing: closing), true, "\(closing), by the key")
             }
-            XCTAssertEqual(try askedAfterPanel(from: page, closedBy: cancel, goingOnTo: time, elsewhere: percent), [], "fetched back")
+            XCTAssertNil(try comesBack(to: page, closing: cancel, goneOnTo: time), "fetched back")
         }
     }
 

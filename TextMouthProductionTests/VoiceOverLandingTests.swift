@@ -585,6 +585,17 @@ final class VoiceOverLandingTests: XCTestCase {
         return area
     }
 
+    /// A text field in the window of `place`, as SwiftUI makes one within something called "panel": its cell alone has the name, and is what
+    /// VoiceOver lands on. Until December 26 only the field was asked for it, and VoiceOver was in no panel for the app (0 of 82 on GitHub's Mac).
+    private func addPanelField(to place: Place) throws -> NSCell {
+        let field = NSTextField(string: "54.2")
+        let cell = try XCTUnwrap(field.cell)
+        cell.setAccessibilityIdentifier("panel")
+        place.window.contentView?.addSubview(field)
+        XCTAssertEqual(field.accessibilityIdentifier(), "", "The field answers for its cell now, so this test shows nothing")
+        return cell
+    }
+
     /// A panel closes that the listener had opened from inside a text. VoiceOver is asked back at once, before the field it is on has gone. That is
     /// all if it lands on the words in there. If it goes to the window's toolbar instead, it is asked a second time, having been told its window (B291).
     func testVoiceOverComesBackIntoATextAsItsPanelCloses() throws {
@@ -594,8 +605,7 @@ final class VoiceOverLandingTests: XCTestCase {
             let words = NSTextField(labelWithString: "The clerk copied the times out by hand.")
             let area = addArea(holding: words, to: place)
             (moves, told) = ([], [])
-            place.another.setAccessibilityIdentifier("panel")
-            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            try VoiceOverLanding.shared.voiceOverLanded(on: addPanelField(to: place))
             VoiceOverLanding.shared.comeBack(from: "panel", into: "area", in: place.window)
             XCTAssertEqual(moves, [area], "VoiceOver was left to find its own way")
 
@@ -609,14 +619,13 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// A VoiceOver that the listener takes elsewhere, by a key or by going on from where it landed, isn't asked back a second time. One that had left
     /// the panel before it closed isn't asked at all (B291).
-    func testVoiceOverIsNotAskedBackFromWhereTheListenerGoes() {
+    func testVoiceOverIsNotAskedBackFromWhereTheListenerGoes() throws {
         for way in ["moved on", "a key", "gone before"] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
             let area = addArea(holding: NSTextField(labelWithString: "The clerk copied the times out by hand."), to: place)
             moves = []
-            place.another.setAccessibilityIdentifier("panel")
-            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            try VoiceOverLanding.shared.voiceOverLanded(on: addPanelField(to: place))
             if way == "gone before" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
             VoiceOverLanding.shared.comeBack(from: "panel", into: "area", in: place.window)
             if way == "a key" { VoiceOverLanding.shared.keyGoesOn(in: place.window) }
@@ -634,10 +643,10 @@ final class VoiceOverLandingTests: XCTestCase {
             let place = Place(marksControl: false)
             defer { place.window.close() }
             moves = []
-            place.another.setAccessibilityIdentifier("panel")
+            let field = try addPanelField(to: place)
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             let button = try XCTUnwrap(VoiceOverLanding.shared.element(in: place.window))
-            if way != "quicker than VoiceOver" { VoiceOverLanding.shared.voiceOverLanded(on: place.another) }
+            if way != "quicker than VoiceOver" { VoiceOverLanding.shared.voiceOverLanded(on: field) }
             if way == "without its button" { place.other.removeFromSuperview() }
             if way == "gone before" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
             VoiceOverLanding.shared.comeBack(from: "panel", to: button, in: place.window)
