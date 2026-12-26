@@ -200,9 +200,9 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
-    /// On a programmatic close SwiftUI has written false again as it updated the views. Count
-    /// only the opening and the closing, then make sure Escape can close the next alert itself.
-    func testSwiftUIWritesFalseAgainAsAnAlertCloses() throws {
+    /// What `droppingRepeats` is for: as an alert closes, SwiftUI writes false into its binding though it is false already, in the
+    /// middle of updating the views. The model gets only the opening and the closing, and Escape still closes the next question.
+    func testAnAlertsModelGetsOnlyTheWritesThatChangeIt() throws {
         try TestMachine.skipUnlessGitHubRunner(Self.reason)
         let question = CountedQuestion()
         try withWindowOnScreen(WindowUnderAnAlert(question: question)) { window in
@@ -210,15 +210,14 @@ final class SheetEscapeTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet != nil }, "No alert came")
             question.isAsked = false
             XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet == nil }, "The alert stayed")
-            waitForMainQueueTurn()
-            XCTAssertEqual(question.writes, 2)
+            // SwiftUI's own write came within this time in each run on GitHub's Mac.
+            XCTAssertFalse(waitUntil(timeout: 2) { question.writes > 2 }, "\(question.writes) writes")
 
             question.isAsked = true
             let (alert, _) = try sheetThatCame(over: window)
             try press(.escape, in: alert)
             XCTAssertTrue(waitUntil(timeout: 20) { !question.isAsked && window.attachedSheet == nil }, "Escape left the next alert up")
-            waitForMainQueueTurn()
-            XCTAssertEqual(question.writes, 4)
+            XCTAssertFalse(waitUntil(timeout: 2) { question.writes != 4 }, "\(question.writes) writes")
         }
     }
 
