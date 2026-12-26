@@ -106,7 +106,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.keepOriginal)
         model.library = Library()
-        model.closesBriefly()
+        model.closesBriefly(in: self)
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
@@ -1711,6 +1711,21 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
     }
 
+    /// XCTest can keep the old model alive. Even its already queued work
+    /// must miss the next test's recorder after the teardown action runs.
+    func testBriefSheetClosingsEndWithTheirTest() {
+        let old = LibraryViewModel(initializeServices: false)
+        let end = old.closesBriefly(in: self)
+        var calls = 0
+        old.onceClosed { calls += 1 }
+        end()
+        old.onceClosed { calls += 1 }
+
+        // The current test's library still takes its own turn.
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(calls, 0, "A previous test's sheet work escaped teardown")
+    }
+
     /// A message raised while the alert shows another waits until that one
     /// has closed, and keeps its own title. Messages that wait together
     /// under one title are shown together, a line each, in their order. One
@@ -1742,7 +1757,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     /// The app gives an alert `VoiceOverAnnouncer.afterSheetDelay` to close,
-    /// which the other tests here shorten (`closesBriefly()`).
+    /// which the other tests here shorten (`closesBriefly(in:)`).
     func testTheNextMessageComesOnceTheAlertHasHadItsTimeToClose() {
         let library = LibraryViewModel(initializeServices: false)
         library.presentAlert("First")
@@ -2082,7 +2097,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             initializeServices: false, importProgress: ImportProgress(now: { Date(timeIntervalSince1970: 0) })
         )
         model.library = Library()
-        model.closesBriefly()
+        model.closesBriefly(in: self)
         return model
     }
 

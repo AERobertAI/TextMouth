@@ -1806,7 +1806,7 @@ final class PhoneSessionTests: XCTestCase {
             pair.world.library.importResults = AnnouncementResults(
                 reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
             )
-            pair.world.library.closesBriefly()
+            pair.world.library.closesBriefly(in: self)
 
             let recorder = recordingAnnouncements {
                 pair.world.library.tellOfImport("One is in.")
@@ -1832,7 +1832,7 @@ final class PhoneSessionTests: XCTestCase {
         pair.world.library.importResults = AnnouncementResults(
             reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
         )
-        pair.world.library.closesBriefly()
+        pair.world.library.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             pair.world.library.tellOfImport("One is in.")

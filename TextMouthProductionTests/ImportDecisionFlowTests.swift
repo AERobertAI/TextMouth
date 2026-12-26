@@ -1147,7 +1147,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
         drainImports(of: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
-        scene.model.closesBriefly()
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
@@ -1275,7 +1275,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
         let archive = try writeArchive("Logbooks", titles: ["Atlas of Tides", "Bestiary of Knots"], in: scene)
-        scene.model.closesBriefly()
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
@@ -1306,7 +1306,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
-        scene.model.closesBriefly()
+        scene.model.closesBriefly(in: self)
         let recorder = recordingAnnouncements {
             scene.model.cancelImports()
             waitForWordsAfterAnswers(in: scene.model)
@@ -1333,7 +1333,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiary.existing.id], "a copy joined before it was kept")
-        scene.model.closesBriefly()
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             scene.model.answerCurrentImportDecision(.keepBoth)
