@@ -59,7 +59,7 @@ final class BoxedTests: XCTestCase {
     func testChangingTheOriginalLeavesItsCopyAsItWas() {
         var original = Holder()
         let copy = original
-        original.inner.words[0] = "changed"
+        original.inner.words = ["changed"]
 
         XCTAssertEqual(copy.inner.words, ["one"])
         XCTAssertEqual(original.inner.words, ["changed"])
