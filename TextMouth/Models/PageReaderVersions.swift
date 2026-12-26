@@ -276,7 +276,9 @@ enum PageReaderVersions {
             // in contracted American and British braille longer words with
             // a shortform, "armchair" and "aftermath", a word between
             // asterisks or underscores, "a and/or b", and "Ch. 5" (B277,
-            // B282). 1.4.0 shipped in 0.6.13, so every braille book is read
+            // B282). American braille also recognizes a passage's closing
+            // italic sign before letters and combined bold italic (DR10).
+            // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
             // as before.
             return "1.5.0"

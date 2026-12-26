@@ -242,6 +242,7 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
             ("President", ".,president", ".,presid5t"),
             ("1914-1918", ".#aiad-aiah", ".#aiad-aiah"),
             ("The House of Representatives", "..,the ,house of .,representatives", #"..,! ,h\se ( .,repres5tatives"#),
+            ("It was a sad home-coming.", "..,it was a sad .home-coming4", "..,x 0 a sad .home-com+4"),
         ]
         let work = try makeSandboxDirectory("BrailleSigns")
         let texts = try examples.map { example in
@@ -265,6 +266,8 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         *One two three* now
 
         **One two three four**, next
+
+        ***One two three four*** next
 
         *March cat* and *kite*
         """

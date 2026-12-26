@@ -11,10 +11,9 @@ import XCTest
 /// before m, and drops it silently before the other letters, which loses
 /// the emphasis. Those readings are its own EBAE's too: it writes a period
 /// before a word, "=", ">", and "µ" with ⠨, so where ⠨ could be one of them
-/// the braille cannot tell a sign from print. The pass therefore reads a
-/// sign only where liblouis drops it anyway (review, October 24, 2026): every
-/// word reads as it read before, and the emphasis is added where the sign is
-/// sure. A stray period before an emphasized word beginning a to j stays.
+/// the braille alone cannot tell a sign from print. A stray period before
+/// an emphasized word beginning a to j stays unless it closes a passage
+/// of at least four words (DR10, BANA II §10b).
 /// Leaving a sign out can still change how liblouis reads the cells around
 /// it, so a paragraph the pass would read with any other character reads
 /// as liblouis reads it alone, without its emphasis (the safety net,
@@ -128,14 +127,14 @@ final class BrailleEmphasisReadingTests: XCTestCase {
     /// (which end a word's emphasis), and after a joined "to", "into", or "by",
     /// and the termination sign ⠠⠄. Before the letters a to j, k, and m,
     /// liblouis reads ⠨ as a period, "=", or "µ", as it writes them, so the
-    /// sign is left and the word reads as before (".blue-eyed", ".bus", "µe");
-    /// a passage's last sign there still ends the passage.
+    /// sign alone is left as before (".blue-eyed", ".bus", "µe"). The
+    /// same .bus after three words in a passage ends it without a period.
     func testContractedEBAEReadsItsWordsAsBeforeWithTheEmphasisItCanTell() throws {
         try assertReads([
             (".,m>*", "*March*"),
             (".blue-ey$", #"\.blue\-eyed"#),
             (".,hold .! .bus6", #"*Hold the* \.bus\!"#),
-            ("..,pl1se6 ,hold ! .bus6", #"*Please\! Hold the \.bus*\!"#),
+            ("..,pl1se6 ,hold ! .bus6", #"*Please\! Hold the bus*\!"#),
             (",w[6 ..,look at page .#c4", #"Wow\! *Look at page 3*\."#),
             (#",%e ?"\3 ..,poor ,alice ,faye .re,y ne$s .t .job4"#, #"She thought\: *Poor Alice Faye really* needs *that* \.job\."#),
             (",? is .8 coat4", #"This is \.\" coat\."#),
@@ -158,34 +157,47 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             // liblouis's own signs before punctuation: the termination sign,
             // read, and ⠨, which before a comma it reads as ">", left.
             (".s.d,'1 ;x", #"*sound*\, x"#),
-            (#".."o two ?ree f\r .five.1 six"#, #"*one two three four \.five*\> six"#),
+            (#".."o two ?ree f\r .five.1 six"#, #"*one two three four five*\> six"#),
         ], ebaeContracted)
     }
 
     /// Uncontracted EBAE reads its words as before too, with the emphasis the
-    /// pass can tell: before "cat", "five", and "all" the sign stays, as the
-    /// period liblouis reads it as, and before "kite" as "="; a passage's
-    /// last sign still ends it; a bold word in an italic passage, and
+    /// pass can tell: before "cat" alone the sign stays as a period,
+    /// and before "kite" as "=". A passage's last sign before "five"
+    /// or "all" ends it. A bold word in an italic passage, and
     /// "*ABCs*", whose termination sign ends only the capitals, keep theirs.
     func testUncontractedEBAEReadsItsWordsAsBeforeWithTheEmphasisItCanTell() throws {
         try assertReads([
             (";a .cat sat", #"a \.cat sat"#),
-            ("..one two three four .five1 six", #"*one two three four \.five*\, six"#),
-            ("..it was not at .all4", #"*it was not at \.all*\."#),
+            ("..one two three four .five1 six", #"*one two three four five*\, six"#),
+            ("..it was not at .all4", #"*it was not at all*\."#),
             (".one .two .three four", "*one two three* four"),
             (".,march", "*March*"),
             ("8.,help60 the boy yelled4", #"\"*Help*\!\" the boy yelled\."#),
             (".cat,''s", #"\.cat\'s"#),
             ("_..one two three four _.five4", #"**one two three four five**\."#),
             (".kite flew", #"\=ite flew"#),
-            ("..one _.two three four .five six", #"*one* ***two*** *three four \.five* six"#),
+            ("..one _.two three four .five six", #"*one* ***two*** *three four five* six"#),
             ("..no more of the .zoo4", #"*no more of the zoo*\."#),
             (".,,abc,'s", "*ABCs*"),
         ], ebaeUncontracted)
     }
 
-    /// BANA's EBAE has no sign for bold italic, and liblouis's, bold's sign
-    /// before italic's, is not read as one: ⠸⠨⠨ is a bold passage's sign,
+    /// BANA Braille Formats 2011 §5.1.4 gives italic followed by bold
+    /// for the two together. Neither sign extends to the next word.
+    func testAmericanBoldItalicOrderAndPassage() throws {
+        for table in [ebaeUncontracted, ebaeContracted] {
+            try assertReads([
+                ("._.cat sat", "***cat*** sat"),
+                ("._..cat sat on ._.mat now", "***cat sat on mat*** now"),
+                ("..cat sat .dog", #"*cat sat \.dog*"#),
+                ("..cat sat on .dog now", "*cat sat on dog* now"),
+            ], table)
+        }
+    }
+
+    /// liblouis's bold sign before italic's is not read as bold italic.
+    /// ⠸⠨⠨ is a bold passage's sign,
     /// and more ⠨ than that are left to liblouis. Its words read as before,
     /// whatever the emphasis.
     func testLiblouisBoldItalicSignsKeepTheirWords() throws {
@@ -312,10 +324,23 @@ final class BrailleEmphasisReadingTests: XCTestCase {
                 return words.count == itsWords.count
                     && zip(words, itsWords).allSatisfy { $0 == $1 || ($1.contains("}") && !$0.contains("}")) }
             }
-            let changed = zip(read, alone).filter { !sameWords(micro(dash($0.text)), micro(dash(plusMinus($1.text)))) }
+            // The generator writes no literal periods before words. Only
+            // a passage (double ⠨) can remove one such period, at the
+            // first differing character. All other characters must agree.
+            let changed = zip(sentences, zip(read, alone)).compactMap { cells, pair -> (String, String)? in
+                let actual = micro(dash(pair.0.text))
+                let original = micro(dash(plusMinus(pair.1.text)))
+                if sameWords(actual, original) { return nil }
+                let prefix = original.commonPrefix(with: actual)
+                let rest = original.dropFirst(prefix.count)
+                if cells.text.contains("⠨⠨"), rest.first == ".",
+                   let letter = rest.dropFirst().first, "abcdefghij".contains(letter),
+                   sameWords(actual, prefix + String(rest.dropFirst())) { return nil }
+                return (actual, original)
+            }
             XCTAssertEqual(read.count, sentences.count, label)
             XCTAssertEqual(alone.count, sentences.count, label)
-            XCTAssertEqual(changed.count, 0, "\(label): \(changed.prefix(5).map { "\($0.1.text) → \($0.0.text)" })")
+            XCTAssertEqual(changed.count, 0, "\(label): \(changed.prefix(5))")
             XCTAssertGreaterThan(read.filter(\.hasEmphasis).count, sentences.count * 2 / 3, label)
         }
     }
