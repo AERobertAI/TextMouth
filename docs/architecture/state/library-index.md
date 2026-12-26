@@ -197,8 +197,9 @@ Rows this TextMouth cannot read: the books a later TextMouth wrote, kept as they
   Every walk of the packages asks keptRowPackages and leaves an owned package alone.
   The walks are orphan adoption and the startup repair (FileImportService, libraryFolderPath(ofPackageAt:libraryDirectory:)), Rebuild Directory, and the scan of a feed's folder (FeedIndex's rowsFromPackages(of:in:excluding:keptRows:)).
   A part of the index that is not a list of books, or whose folders are in a layout this version cannot read, still makes the whole index unreadable (index-write suspension, above).
-  The gaps, open in the TODO:
-  - Delete Folder (removeFolderAndEverything) and Delete Feed (FeedCenter+DeleteFeed) still remove a kept row's package;
+  Delete Folder leaves a kept row's package, and every folder that holds one, where they are (`FileImportService.removeLibraryFolder`).
+  The gaps:
+  - Delete Feed (FeedCenter+DeleteFeed) removes a kept row's package with the feed's own folder;
   - renaming or moving a folder leaves a kept row's folderPath and filePath stale, and a data-directory move does not rebase its filePath (StorageGeneration);
   - if library.json cannot be parsed at all, the kept rows are unknown, so orphan adoption could adopt their packages, as it could before V03.
 - How others observe it: LibraryPersistenceService logs LIBRARY_ROWS_KEPT once when library.json is read with kept rows, naming none; LibraryViewModel.booksNeedingNewerTextMouth gives Storage settings its sentence (StorageLocationWording.booksNeedingNewerTextMouth(_:)).
