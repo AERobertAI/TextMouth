@@ -84,8 +84,13 @@ extension LibraryViewModel {
             }
             return true
         }) { [self] in
-            if mode == .keepFiles { removeBooksFromLibraryOnly(books) }
-            else if let report = removeBooksAndDelete(books) { announce(report) }
+            if mode == .keepFiles {
+                removeBooksFromLibraryOnly(books)
+                if !promised.staying.isEmpty, books.allSatisfy({ bookByID($0.id) == nil }),
+                   let report = Self.removalCompletion(books, mode: .keepFiles, kept: [:], leaving: promised.staying) {
+                    announce(report)
+                }
+            } else if let report = removeBooksAndDelete(books) { announce(report) }
         }
     }
 

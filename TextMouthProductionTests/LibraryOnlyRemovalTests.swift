@@ -357,7 +357,9 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         model.playingBookID = { other.id }
         XCTAssertTrue(model.deletionMessage("Remove?", deleting: [other]).contains("stops playing and closes"))
 
-        model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in }
+        var reports: [String] = []
+        model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { reports.append($0) }
+        XCTAssertEqual(reports, [RemovalWording(.keepFiles, books: [other]).completionLeavingFiles])
         LibraryPersistenceService.saveBookInfo(for: other)
         LibraryPersistenceService.flushPendingSave()
 
