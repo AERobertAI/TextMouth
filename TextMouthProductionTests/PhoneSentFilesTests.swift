@@ -316,55 +316,53 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(left.map(\.fileName), ["Talk.vtt"])
     }
 
-    /// A 7z or RAR sent to the phone can hold nothing but duplicates
-    /// and their companions. The book bytes match before any decoder runs.
+    /// The RAR fixture and the same checks run in both test bundles.
     func testSentArchivesKeepFilesBesideSkippedBooks() throws {
+        try verifySentArchive(named: "Notes.rar") { entries in
+            RAR5Builder.archive(entries.map { RAR5Builder.file($0.name, data: $0.data) })
+        }
+    }
+
+    /// A sent archive can hold only duplicates and their companions. The
+    /// book bytes match before any decoder runs. Each format supplies its
+    /// own writer so that the Mac's 7z fixture exercises the same path.
+    func verifySentArchive(named name: String, pack: ([(name: String, data: [UInt8])]) -> [UInt8]) throws {
         let folder = try makeSandboxDirectory("Copies")
         let data = Array("known".utf8)
         let sample = folder.appendingPathComponent("Known")
         try Data(data).write(to: sample)
         let known = try FileImportService.md5Hash(of: sample)
         let new = Array("new".utf8)
-        let entries = [("Talk.wv", data), ("Talk.vtt", new), ("Talk.wvc", new), ("Notes.mobi", data), ("Notes.apnx", new)]
-        let rar = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: $0.1) })
-        // The 7z fixture writer belongs to the Mac test bundle alone.
-        #if os(macOS)
-        let files = try receive("Notes.rar", "Notes.7z")
-        let archives = [rar, SevenZipBuilder.archive([.stored(entries)])]
-        #else
-        let files = try receive("Notes.rar")
-        let archives = [rar]
-        #endif
-        let copies = files.map { folder.appendingPathComponent($0.lastPathComponent) }
+        let bytes = pack([("Talk.wv", data), ("Talk.vtt", new), ("Talk.wvc", new), ("Notes.mobi", data), ("Notes.apnx", new)])
+        let files = try receive(name)
+        let original = try XCTUnwrap(files.first)
+        try Data(bytes).write(to: original)
+        let copy = folder.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: original, to: copy)
         var sent = PhoneSentFiles(inbox: inbox)
-        sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        sent.handOver(files, copiedTo: [copy], books: [copy], cancellation: ImportCancellation())
         let model = try makeLibrary()
         model.importEnded = { sources, books in
             let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
             return books == nil ? originals : []
         }
-        for (copy, bytes) in zip(copies, archives) {
-            try Data(bytes).write(to: copy)
-            let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
-            defer { collection.remove() }
-            guard case .batch(let result) = try FileImportService.importCollection(
-                collection, chosen: copy, toFolder: "", observers: CollectionImportObservers(),
-                existingBooks: { ([known], []) }, isCancelled: { false }
-            ) else {
-                return XCTFail("Expected a batch for \(copy.lastPathComponent)")
-            }
-            XCTAssertEqual(result.skippedDuplicates, 2)
-            XCTAssertEqual(result.failures.count, 3)
-            model.completeZIPImport(
-                result, originalURL: copy, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
-            )
-            XCTAssertTrue(eventually { model.showError })
-            XCTAssertEqual(names(model.errorFiles), [copy.lastPathComponent])
-            let message = try XCTUnwrap(model.errorMessage)
-            for name in ["Talk.vtt", "Talk.wvc", "Notes.apnx"] { XCTAssertTrue(message.contains(name), message) }
-            model.showError = false
-            XCTAssertTrue(eventually { !model.isAlertUp })
+        let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        guard case .batch(let result) = try FileImportService.importCollection(
+            collection, chosen: copy, toFolder: "", observers: CollectionImportObservers(),
+            existingBooks: { ([known], []) }, isCancelled: { false }
+        ) else {
+            return XCTFail("Expected a batch for \(name)")
         }
+        XCTAssertEqual(result.skippedDuplicates, 2)
+        XCTAssertEqual(result.failures.count, 3)
+        model.completeZIPImport(
+            result, originalURL: copy, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+        )
+        XCTAssertTrue(eventually { model.showError })
+        XCTAssertEqual(model.errorFiles, files)
+        let message = try XCTUnwrap(model.errorMessage)
+        for companion in ["Talk.vtt", "Talk.wvc", "Notes.apnx"] { XCTAssertTrue(message.contains(companion), message) }
         XCTAssertEqual(gone(&sent), [])
     }
 
