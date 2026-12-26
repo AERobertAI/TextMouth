@@ -69,27 +69,93 @@ class ListSenderTests(remote_case.RemoteTestCase):
         """The calls that asked GitHub to run a run again."""
         return [call for call in self.gh_calls() if call[:2] == ["run", "rerun"]]
 
+    def reads(self):
+        """The ids of the requested ZIPs in order, with each poll marked by 'view'."""
+        reads = []
+        for call in self.gh_calls():
+            if call[:2] == ["run", "view"]:
+                reads.append("view")
+            elif call[0] == "api" and call[1].endswith("/zip"):
+                self.assertIn("Range: bytes=", call[call.index("-H") + 1])
+                reads.append(int(call[1].split("/")[-2]))
+        return reads
+
     def test_a_list_that_is_done_in_one_run_is_sent_once_and_its_parts_are_downloaded(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
         outcome = self.send()
         self.assertEqual((sorted(outcome["done"]), outcome["missing"], outcome["runs"]), (["a", "b", "c"], [], [URL.format(7001)]))
         self.assertEqual(self.asked, [["a", "b", "c"]])
         self.assertIn("a: PASSED in 2 minutes, on Mac 1, after nothing", self.said)
-        download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-n") + 1] for call in download], [f"part-{name}.1.1.1.1" for name in "abc"])
+        self.assertEqual(list(dict.fromkeys(self.reads())), ["view", 1, 2, 3])
+        self.assertFalse(any(call[:2] == ["run", "download"] for call in self.gh_calls()))
 
     def test_a_parts_results_come_while_the_run_goes_on_and_only_once(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
         state = json.loads((self.gh.parent / "state.json").read_text())
         state["view"] = [{**state["view"][0], "status": "in_progress", "conclusion": ""}, *state["view"]]
-        # Twice as long as the downloads' tries: the first look finds no connection, and that ends nothing.
+        # No pause for another attempt during a poll. The final collection retries the missing range.
         self.gh_state({**state, "break_off": {"part-b.1.1.1.1": github_run.GH_ATTEMPTS}})
         self.assertEqual(self.send()["missing"], [])
-        calls = [call[:2] + call[-3:-2] for call in self.gh_calls() if call[:2] in (["run", "view"], ["run", "download"])]
-        first_end = [index for index, call in enumerate(calls) if call[1] == "view"][1]
-        self.assertIn("part-a.1.1.1.1", str(calls[:first_end]))
+        calls = self.reads()
+        first_end = calls.index("view", 1)
+        self.assertEqual(set(calls[1:first_end]), {1, 2, 3})
+        self.assertEqual(calls[1:first_end].count(2), 1, "retrying a stalled result must wait for the next poll")
+        self.assertEqual(set(calls[first_end + 1:]), {2})
         self.assertEqual(sum("a: PASSED" in text for text in self.said), 1)
-        self.assertTrue(any(text.startswith("while the run goes on: part-b.1.1.1.1: gh run download failed") for text in self.said))
+        self.assertTrue(any(text.startswith("while the run goes on: part-b.1.1.1.1:") and "connection reset" in text for text in self.said))
+
+    def test_only_the_logs_land_in_the_original_folder_for_a_failed_part(self):
+        """The same upload an older job made, with a recording beside the logs, still counts as one finished part."""
+        files = {"part.json": json.dumps({"name": "a", "verdict": "FAILED"}), "part.log": "part log",
+                 "ios-ui-result.xcresult/Data/1": "recording", "ios-ui.log": "test log", "ios-ui-summary.txt": "failed"}
+        self.github(("failure", [], {"part-a.1.1.1.1": files, **part("b"), **part("c")}))
+        outcome = self.send()
+        self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
+        folder = self.folder / self.results / "run-1" / "a" / "part-a.1.1.1.1"
+        self.assertEqual((folder / "ios-ui.log").read_text(), "test log")
+        self.assertEqual((folder / "ios-ui-summary.txt").read_text(), "failed")
+        self.assertFalse((folder / "ios-ui-result.xcresult").exists())
+        self.assertTrue((folder / github_run.RECORDING_FILE).is_file())
+        self.assertFalse(any(call[:2] == ["run", "download"] for call in self.gh_calls()))
+
+    def test_a_cut_in_the_middle_leaves_no_visible_verdict_or_result_folder(self):
+        """Even a status command running during extraction must not count a half-written result."""
+        folder = self.folder / self.results
+        run = folder / "run-1"
+        run.mkdir(parents=True)
+        github_run.write_list(folder, {"request": self.LIST})
+        files = {**next(iter(part("a").values())), "result.xcresult/Data/1": "recording", "run.log": "test log"}
+        self.github(("failure", [], {"part-a.1.1.1.1": files}))
+        archive = (self.gh.parent / "1.zip").read_bytes()
+        log = archive.index(b"run.log")
+
+        def lose_log(number, start, stop, *, retry):
+            """The index and part.json come through, then the log's range fails."""
+            if start <= log < stop:
+                self.assertEqual(github_run.shared_list.results(folder), {})
+                raise github_run.RemoteFailure("lost the log")
+            return archive[start:stop]
+
+        with mock.patch.object(github_run, "part_range", lose_log), self.assertRaisesRegex(github_run.RemoteFailure, "lost the log"):
+            list(github_run.download_parts(7001, run, {"a"}))
+        self.assertEqual(github_run.shared_list.results(folder), {})
+        place = run / "a" / "part-a.1.1.1.1"
+        self.assertFalse(place.exists())
+        self.assertEqual(list(github_run.download_parts(7001, run, {"a"})), [place])
+        self.assertEqual((place / "run.log").read_text(), "test log")
+
+    def test_a_broken_zip_or_another_parts_verdict_does_not_publish_a_folder(self):
+        """A subsequent send must try again, even if part.json arrived before the damage."""
+        for index, files in enumerate(({"part.json": "{"}, {"part.json": '{"name":"b","verdict":"PASSED"}'},
+                                       {"part.log": "ran nothing"}, {"part.json": "{}", "../outside.log": "wrong"})):
+            with self.subTest(files=files):
+                self.results = f"broken-{index}"
+                self.github(("success", [], {"part-a.1.1.1.1": files, **part("b"), **part("c")}))
+                with self.assertRaisesRegex(github_run.RemoteFailure, "part-a"):
+                    self.send()
+                folder = self.folder / self.results
+                self.assertFalse((folder / "run-1" / "a" / "part-a.1.1.1.1").exists())
+                self.assertEqual(sorted(github_run.shared_list.results(folder)), ["b", "c"])
 
     def test_each_poll_tries_mail_first_and_collects_even_if_mail_failed(self):
         """TL104: the list changes while downloads are broken, then the letter itself needs another try."""

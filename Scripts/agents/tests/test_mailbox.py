@@ -201,6 +201,7 @@ class GitHub:
         """The runs have `jobs` jobs each. Without `honours_skip` a push starts a run whatever its message says."""
         self.case, self.jobs, self.honours_skip = case, jobs, honours_skip
         self.runs, self.tip = [], None
+        self.index, self.archives = {}, {}
 
     def stamp(self, seconds):
         """The time `seconds` as GitHub writes one."""
@@ -247,6 +248,21 @@ class GitHub:
                 "conclusion": ended if run.ended is not None else "", "createdAt": self.stamp(run.began),
                 "startedAt": self.stamp(run.began), "updatedAt": self.stamp(run.ended if run.ended is not None else self.case.now)}
 
+    def artifact(self, run, name, files):
+        """A part has a stable id and a ZIP of its own throughout a run. Only mark names are needed."""
+        if not name.startswith("part-"):
+            return {"name": name}
+        key = (run.number, name)
+        if key not in self.index:
+            number = len(self.index) + 1
+            self.archives[number] = remote_case.zip_bytes(files)
+            self.index[key] = {"name": name, "id": number, "size_in_bytes": len(self.archives[number])}
+        return self.index[key]
+
+    def part_range(self, number, start, stop, *, retry):
+        """Serve one byte range without touching GitHub."""
+        return self.archives[number][start:stop]
+
     def call(self, args, final=None):
         """Stands in for github_run.gh_call."""
         self.advance()
@@ -257,11 +273,8 @@ class GitHub:
             answer = next(self.seen(run) for run in self.runs if str(run.number) == args[2])
         elif "/artifacts" in words:
             run = next(run for run in self.runs if f"/runs/{run.number}/" in words)
-            answer = {"artifacts": [{"name": name} for name in run.world.artifacts.seen("*", self.case.now)]}
-        elif args[:2] == ["run", "download"]:
-            run = next(run for run in self.runs if str(run.number) == args[2])
-            run.world.artifacts.download(args[args.index("-n") + 1], Path(args[args.index("-D") + 1]), self.case.now)
-            answer = {}
+            visible = run.world.artifacts.seen("*", self.case.now)
+            answer = {"artifacts": [self.artifact(run, name, files) for name, files in visible.items()]}
         else:
             answer = {"jobs": []}
         return types.SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
@@ -278,7 +291,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
         """Puts the made-up GitHub in place of `gh`."""
         self.hub = GitHub(self, jobs, **more)
         self.events = []
-        self.patch_github(gh_call=self.hub.call)
+        self.patch_github(gh_call=self.hub.call, part_range=self.hub.part_range)
 
     def pause(self, seconds):
         """The sender's pauses: the time in which the runs go on, and in which others do what `events` holds, as (time, function)."""
@@ -319,13 +332,13 @@ class RehearsalTests(remote_case.RemoteTestCase):
         folder = self.folder / "results"
         self.events = [(5 * MINUTE, lambda: self.assertTrue(self.add(practice("new", 1))))]
 
-        def answer(args, final=None):
+        def answer(number, start, stop, *, retry):
             """Lose the connection to just the first artifact, even after the job ends."""
-            if list(args[:2]) == ["run", "download"] and args[args.index("-n") + 1].startswith("part-first."):
+            if number == 1:
                 raise github_run.RemoteFailure("download timed out")
-            return self.hub.call(args, final)
+            return self.hub.part_range(number, start, stop, retry=retry)
 
-        self.patch_github(gh_call=answer)
+        self.patch_github(part_range=answer)
         with self.assertRaisesRegex(github_run.RemoteFailure, "download timed out"):
             self.send(practice("first", 1), practice("second", 7))
         self.assertEqual((len(self.hub.runs), self.pushes()), (1, 2), "one run, then a letter")

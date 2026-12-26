@@ -51,6 +51,7 @@ sys.dont_write_bytecode = True
 # python3 -I leaves the script's folder out of the search path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock_tickets  # noqa: E402
+import part_archive  # noqa: E402
 import shared_list  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
@@ -108,6 +109,8 @@ MOST_FRUITLESS = 2
 # What a list's folder says about the list it belongs to, with the parts added since, and the file that keeps its run until the
 # results are in hand. The third is locked as long as a sender is at work on the list.
 LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
+# Only a result that left a recording on GitHub needs the ZIP's id and length beside its logs.
+RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
 # announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
@@ -857,25 +860,58 @@ def part_range(artifact_id, start, stop, *, retry=True):
     return result.stdout
 
 
+def _unpack_part(artifact, folder, *, retry=True, recordings=False):
+    """Read the requested half of an artifact by its immutable id, even if another job used the same name."""
+    number, size = artifact.get("id"), artifact.get("size_in_bytes")
+    if not all(type(value) is int and value > 0 for value in (number, size)):
+        raise RemoteFailure("missing or invalid artifact id or size")
+    fetch = functools.partial(part_range, number, retry=retry)
+    return part_archive.unpack(folder, size, fetch, recordings=recordings)
+
+
+def _part_logs(artifact, part, folder, *, retry):
+    """Stage the logs and verify the verdict before the folder can count as a finished part."""
+    has_recording = _unpack_part(artifact, folder, retry=retry)
+    verdict = folder / shared_list.PART_FILE
+    if not verdict.is_file() or any(path != verdict for path in folder.rglob(shared_list.PART_FILE)):
+        raise ValueError(f"expected one {shared_list.PART_FILE} at the top of the ZIP")
+    content = json.loads(verdict.read_text(encoding="utf-8"))
+    if not (isinstance(content, dict) and content.get("name") == part and isinstance(content.get("verdict"), str)):
+        raise ValueError(f"no verdict for {part} in {shared_list.PART_FILE}")
+    # A malformed history must not stop the progress report halfway through the remaining parts.
+    try:
+        shared_list.result_line(content)
+    except TypeError as error:
+        raise ValueError(f"invalid {shared_list.PART_FILE}: {error}") from error
+    receipt = folder / RECORDING_FILE
+    if receipt.exists():
+        raise ValueError(f"the ZIP contains the sender's own {RECORDING_FILE}")
+    if has_recording:
+        receipt.write_text(json.dumps({key: artifact[key] for key in ("id", "size_in_bytes")}) + "\n", encoding="utf-8")
+
+
 def download_parts(run_id, destination, names, on_error=None):
     """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
     During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
     record of this run stays for the next send."""
     failures = []
+    destination = Path(destination)
+    # A concurrent add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
+    staging = destination.parent.parent if (destination.parent / LIST_FILE).is_file() else destination
     for each in artifacts_of(run_id):
         artifact = each["name"]
         part = shared_list.part_of(artifact)
         if part not in names or Path(artifact).name != artifact:
             continue
-        folder = Path(destination) / part / artifact
+        folder = destination / part / artifact
         if folder.exists():
             continue
         try:
             folder.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=destination) as scratch:
-                if not download(run_id, Path(scratch) / artifact, ("-n", artifact)):
-                    continue
-                (Path(scratch) / artifact).rename(folder)
+            with tempfile.TemporaryDirectory(dir=staging) as scratch:
+                ready = Path(scratch) / artifact
+                _part_logs(each, part, ready, retry=on_error is None)
+                ready.rename(folder)
         except (RemoteFailure, ValueError, OSError) as error:
             reason = f"{artifact}: {error}"
             if on_error is None:
