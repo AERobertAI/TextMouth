@@ -1,5 +1,4 @@
 import Combine
-import PDFKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -119,12 +118,14 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     /// A protected book's row shows "Locked", which its label already says (FU10).
     func testAProtectedBookShowsItIsLocked() throws {
-        let open = try PDFFixtures.makePDF(for: self) { context, _ in
-            PDFFixtures.drawText("Sealed words", size: 14, at: CGPoint(x: 72, y: 700), in: context)
-        }
+        // Core Graphics writes a protected PDF, on the Mac and the iPhone alike.
         let file = try makeSandboxDirectory("LockedRow").appendingPathComponent("Sealed.pdf")
-        let document = try XCTUnwrap(PDFDocument(url: open))
-        XCTAssertTrue(document.write(to: file, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        var page = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let passwords = [kCGPDFContextUserPassword: "secret", kCGPDFContextOwnerPassword: "owner"] as CFDictionary
+        let context = try XCTUnwrap(CGContext(file as CFURL, mediaBox: &page, passwords))
+        context.beginPDFPage(nil)
+        context.endPDFPage()
+        context.closePDF()
         let book = Book(title: "Sealed", format: .pdf, filePath: file.path, md5Hash: "sealed")
         // The launch's look, which the list's words come from.
         XCTAssertNotNil(book.protectionScheme)
