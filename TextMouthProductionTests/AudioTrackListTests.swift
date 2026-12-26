@@ -77,6 +77,30 @@ final class AudioTrackListTests: XCTestCase {
         }
     }
 
+    /// A CSV reader can still speak a clipped row or an unclosed quote,
+    /// but it can't safely use one as a set of fields to arrange a book.
+    func testDamagedOrClippedFieldsCannotArrangeTracks() throws {
+        for text in [
+            "File,Title\na.wav,\"Unclosed\nb.wav,Next",
+            "File,Title\na.wav,\"One\"two",
+            "File,Title\nb.wav,One, two",
+            "b.wav\na.wav,unexpected"
+        ] {
+            XCTAssertNil(try list(text), text)
+        }
+        var limits = SheetLimits.standard
+        limits.charactersPerCell = 5
+        limits.columnsPerRow = 2
+        let rows = odsRow(odsCell("File") + odsCell("Title")) + odsRow(odsCell("b.wav") + odsCell("Opening"))
+        let workbook = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        try SheetLimits.$current.withValue(limits) {
+            XCTAssertNil(try list("File,Title\na.wavx,Wrong"))
+            XCTAssertNil(try list("File,Title\nb.wav,Opening"))
+            XCTAssertNil(try list("File,Title,Order\nb.wav,Two,2\na.wav,One,1"))
+            XCTAssertNil(try AudioTrackList.manifest(at: workbook, named: workbook.lastPathComponent, tracks: ["b.wav"]))
+        }
+    }
+
     /// An ordinary worksheet may accompany the list. A hidden sheet or
     /// row cannot reorder the book. Two visible lists leave it alone.
     func testExcelUsesOneVisibleListAndNumericCells() throws {

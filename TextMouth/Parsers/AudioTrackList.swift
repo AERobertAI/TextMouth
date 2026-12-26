@@ -134,6 +134,7 @@ package enum AudioTrackList {
         let files: Files
         var sheet = 0
         var columns: [Column: Int]?
+        var width = 0
         var rows: [Row] = []
         var seen = Set<String>()
         var orders = Set<Int>()
@@ -148,10 +149,14 @@ package enum AudioTrackList {
                 let header = try Column.columns(in: cells)
                 let bareFile = cells.count == 1 && cells.first.flatMap(files.track(named:)) != nil
                 columns = header ?? (bareFile ? [.file: 0] : nil)
+                width = cells.count
                 guard columns == nil || rows.isEmpty else { throw Unclear.competingSheets }
                 if !bareFile { return }
             }
             guard let columns else { return }
+            // An extra field can be a comma missing its quotes. A bare
+            // column of names must stay a single column all the way down.
+            guard cells.count <= width else { throw Unclear.columns }
 
             /// Empty or absent cells supply no metadata. Only the path
             /// keeps repeated spaces. A title is read as one line.

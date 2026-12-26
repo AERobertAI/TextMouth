@@ -91,6 +91,9 @@ package final class SheetBookWriter {
     /// A track list needs the visible cells before a row becomes a line of
     /// text. A doubled space in a file name and a comma in a title matter.
     private let receiveRow: ((_ sheet: Int, _ cells: [String]) throws -> Void)?
+    /// A book can read a damaged row as far as it goes. Using it to
+    /// reorder tracks or match a file name would be a guess.
+    var requiresCompleteRows: Bool { receiveRow != nil }
     /// The bytes of cells sent in place of Markdown, under the same limit.
     private var bytesSent: Int64 = 0
     /// A reader of rows must be able to decline a list cut short on any sheet.
@@ -226,7 +229,17 @@ package final class SheetBookWriter {
     /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
         try ImportCancellation.throwIfCancelled()
-        var cells = texts.map { cellText(String($0.prefix(limits.charactersPerCell))) }
+        var cells = try texts.map { text in
+            guard requiresCompleteRows, rowsWritten < limits.rowsPerSheet else {
+                return cellText(String(text.prefix(limits.charactersPerCell)))
+            }
+            // Charge repeated cells before making any copies, even those
+            // that contain only spaces. Decline a clipped file name or title.
+            bytesSent += Int64(text.utf8.count) + 1
+            guard bytesSent <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
+            guard text.prefix(limits.charactersPerCell).endIndex == text.endIndex else { throw SheetReadError() }
+            return cellText(text)
+        }
         while cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return }
         guard rowsWritten < limits.rowsPerSheet else {
@@ -234,10 +247,6 @@ package final class SheetBookWriter {
             return
         }
         if let receiveRow {
-            // Count a separator even for empty cells, so a sparse sheet or
-            // an OpenDocument repeat cannot expand past the byte limit.
-            for cell in cells { bytesSent += Int64(cell.utf8.count) + 1 }
-            guard bytesSent <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
             try receiveRow(sheetCount, cells)
         } else {
             writePendingHeading()

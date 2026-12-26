@@ -56,7 +56,7 @@ package enum DelimitedTextReader {
             body = text[named.rest...]
         }
         writer.beginSheet(named: nil)
-        try forEachRecord(in: body, delimiter: separator) { fields in
+        try forEachRecord(in: body, delimiter: separator, requiresCompleteRows: writer.requiresCompleteRows) { fields in
             try writer.addRow(fields)
             return writer.wantsMoreRows
         }
@@ -139,10 +139,12 @@ package enum DelimitedTextReader {
     /// Reads the records of `text`, cut at `delimiter`, and gives the fields
     /// of each to `record`, which says whether to go on. The last record
     /// needs no line break after it, and a quoted field that never closes
-    /// ends with the text.
-    /// - Throws: What `record` throws.
+    /// ends with the text. A track list requires complete rows: a lost
+    /// quote could otherwise hide the next file inside the previous title.
+    /// - Throws: What `record` throws, and `SheetReadError` for a damaged
+    ///   or clipped row when `requiresCompleteRows`.
     package static func forEachRecord(
-        in text: Substring, delimiter: Character, record: ([String]) throws -> Bool
+        in text: Substring, delimiter: Character, requiresCompleteRows: Bool = false, record: ([String]) throws -> Bool
     ) throws {
         let limits = SheetLimits.current
         // Read by Unicode scalar: every character that matters is one
@@ -157,28 +159,39 @@ package enum DelimitedTextReader {
         var fieldLength = 0
         var fields: [String] = []
         var hasContent = false
+        var complete = true
 
         /// Ends the field being read. A field past the column limit, or the
         /// part of one past the cell limit, is dropped as it is read.
         func endField() {
-            if fields.count < limits.columnsPerRow { fields.append(String(field)) }
+            if fields.count < limits.columnsPerRow {
+                fields.append(String(field))
+            } else {
+                complete = false
+            }
             field.removeAll(keepingCapacity: true)
             fieldLength = 0
             state = .fieldStart
         }
         /// Adds `scalar` to the field being read.
         func append(_ scalar: Unicode.Scalar) {
-            guard fieldLength < limits.charactersPerCell else { return }
+            guard fieldLength < limits.charactersPerCell else {
+                complete = false
+                return
+            }
             field.append(scalar)
             fieldLength += 1
         }
         /// Ends the record being read and hands its fields on; false when
         /// the caller wants no more records.
         func endRecord() throws -> Bool {
+            if state == .quoted { complete = false }
             endField()
+            if requiresCompleteRows && !complete { throw SheetReadError() }
             let goesOn = try record(fields)
             fields.removeAll(keepingCapacity: true)
             hasContent = false
+            complete = true
             return goesOn
         }
 
@@ -209,6 +222,7 @@ package enum DelimitedTextReader {
                     guard try endRecord() else { return }
                 } else {
                     // Text after the closing quote stays in the field.
+                    complete = false
                     state = .unquoted
                     append(scalar)
                 }
