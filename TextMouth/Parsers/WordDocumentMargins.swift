@@ -48,15 +48,15 @@ enum WordHeaders {
     ///   - lines: the lines of the stories at these positions, in order.
     static func margins(
         of story: Range<Int>, positions: Range<Int>?, in table: OLEBytes, titlePages: [Bool], hasEvenPages: Bool,
-        lines: ([Range<Int>]) throws -> [[String]]
-    ) throws -> [[MarginText]] {
+        lines: ([Range<Int>]) -> [[String]]
+    ) -> [[MarginText]] {
         // Where each story begins, and where the last ends; the last position means nothing.
         guard let positions, positions.count % 4 == 0,
               let starts = try? (0..<max(positions.count / 4 - 1, 0)).map({ try table.u32(positions.lowerBound + $0 * 4) }),
               zip(starts, starts.dropFirst()).allSatisfy({ $0 <= $1 }), starts.last.map({ $0 <= story.count }) == true else { return [] }
         // The stories that are not empty, by their numbers, read once each and in order.
         let filled = starts.indices.dropLast().dropFirst(separatorCount).filter { starts[$0] < starts[$0 + 1] }
-        let read = try lines(filled.map { story.lowerBound + starts[$0]..<story.lowerBound + starts[$0 + 1] })
+        let read = lines(filled.map { story.lowerBound + starts[$0]..<story.lowerBound + starts[$0 + 1] })
         let texts = Dictionary(uniqueKeysWithValues: zip(filled, read))
 
         var inForce: [Place: MarginText] = [:]
@@ -77,10 +77,10 @@ enum WordHeaders {
     static func lines(
         of ranges: [Range<Int>], pieces: WordPieceTable, document: OLEBytes, styles: WordStyleSheet,
         paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordFormatRuns<WordCharacterFormat>
-    ) throws -> [[String]] {
+    ) -> [[String]] {
         var paragraphCursor = paragraphs.cursor()
         var characterCursor = characters.cursor()
-        return try ranges.map { range in
+        return ranges.map { range in
             var lines = MarginLines()
             var fields = WordMarginFields()
             // The words read and not yet written: UTF-16, which halves some characters.
@@ -90,7 +90,7 @@ enum WordHeaders {
                 units = []
             }
             lines.beginParagraph()
-            try pieces.forEachCharacter(from: range.lowerBound, upTo: range.upperBound, in: document, codePages: nil) { position, unit in
+            pieces.forEachCharacter(from: range.lowerBound, upTo: range.upperBound, in: document, codePages: nil) { position, unit in
                 switch unit {
                 case 0x13:
                     writeWords()

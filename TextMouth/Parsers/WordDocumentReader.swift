@@ -323,13 +323,13 @@ package enum WordDocumentReader {
         var margins: [[MarginText]] = []
         if reading.readsHeadersAndFooters, !stories.headers.isEmpty {
             let properties = try? fib.range(of: .documentProperties, in: table)
-            margins = try WordHeaders.margins(
+            margins = WordHeaders.margins(
                 of: stories.headers, positions: try? fib.range(of: .headerText, in: table), in: table,
                 titlePages: sections.hasTitlePage,
                 // The first bit of the document's properties: its odd and even pages differ.
                 hasEvenPages: properties.flatMap { try? table.u16($0.lowerBound) & 1 == 1 } ?? false,
                 lines: {
-                    try WordHeaders.lines(
+                    WordHeaders.lines(
                         of: $0, pieces: pieces, document: document, styles: styles, paragraphs: paragraphs, characters: characters
                     )
                 }
