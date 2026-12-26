@@ -624,6 +624,8 @@ enum TranscriptTextError: LocalizedError {
     case chaptersNotReadBack
     /// transcript.json or content.md could not be fingerprinted once written.
     case notFingerprinted
+    /// The transcript itself went to the cloud before the install.
+    case transcriptOnlyInCloud
     /// content.md is only in iCloud: TextMouth leaves it as it is, rather
     /// than download it by reading it or replace what it has not read.
     case textOnlyInCloud
@@ -634,13 +636,13 @@ enum TranscriptTextError: LocalizedError {
     /// Whether the text was left exactly as it was (nothing written, and
     /// nothing in the package changed by the attempt).
     var leavesTextAsItIs: Bool {
-        self == .textOnlyInCloud || self == .textNotKept
+        self == .transcriptOnlyInCloud || self == .textOnlyInCloud || self == .textNotKept
     }
 
     /// What the debug log says about this error: never a path or any text.
     var logDescription: String {
         switch self {
-        case .textOnlyInCloud: return "it is only in iCloud"
+        case .transcriptOnlyInCloud, .textOnlyInCloud: return "it is only in iCloud"
         case .textNotKept: return "no copy of the text it holds could be kept"
         case .chaptersNotReadBack, .notFingerprinted: return "the text could not be written"
         }
@@ -648,6 +650,8 @@ enum TranscriptTextError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .transcriptOnlyInCloud:
+            return TranscriptionWording.transcriptInCloud
         case .textOnlyInCloud:
             // The same sentence the Transcribe Audio sheet says before a
             // transcription begins.

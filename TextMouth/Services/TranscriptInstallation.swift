@@ -30,9 +30,8 @@ extension TranscriptStore {
     /// not what the transcript the package held wrote (`writeText`'s
     /// `previous`).
     ///
-    /// content.md must be on this Mac: when it is only in the cloud,
-    /// nothing is read, downloaded, or written, transcript.json stays as it
-    /// was, and `TranscriptTextError.textOnlyInCloud` is thrown. When content.md
+    /// When either transcript.json or content.md is only in the cloud,
+    /// neither file is downloaded or replaced. When content.md
     /// holds text that must be kept first and no copy can be made
     /// (`TranscriptTextLoader.writeText`), `TranscriptTextError.textNotKept`
     /// is thrown.
@@ -81,7 +80,7 @@ extension TranscriptStore {
     /// - Throws: `TranscriptionError.notAnAudiobook`, `.audioChanged` when a
     ///   file of the book is no longer the one transcribed,
     ///   `OutsideTranscriptError.alreadyTranscribed` when the book has a
-    ///   transcript to keep, `TranscriptTextError.textOnlyInCloud` or
+    ///   transcript to keep, `TranscriptTextError.transcriptOnlyInCloud`, `.textOnlyInCloud` or
     ///   `.textNotKept`, and the error that kept a file from being written.
     @discardableResult
     static func install(
@@ -130,8 +129,10 @@ extension TranscriptStore {
             case .current:
                 break
             }
-            // Before transcript.json is written: a content.md only in the
-            // cloud is neither read nor replaced, and nothing changes.
+            // A transcription can take hours after the sheet's first check.
+            // Leave both files in place if either has gone to the cloud.
+            let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            guard !isDataless(transcriptURL) else { throw TranscriptTextError.transcriptOnlyInCloud }
             try TranscriptTextLoader.requireTextOnThisMac(
                 at: TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory),
                 isDataless: isDataless
@@ -140,8 +141,12 @@ extension TranscriptStore {
             // before it is replaced (nothing is downloaded: only a transcript
             // on this Mac is found), so a content.md that is exactly what an
             // edited transcript wrote is replaced without a copy.
-            var previous: Transcript?
-            if case .found(let found) = read(from: book.tmbDirectory) { previous = found }
+            let previous: Transcript?
+            switch read(from: book.tmbDirectory) {
+            case .found(let found): previous = found
+            case .inCloud: throw TranscriptTextError.transcriptOnlyInCloud
+            case .missing, .unsupportedVersion, .unusable: previous = nil
+            }
             // transcript.json is written first, since the text's layer
             // fingerprints it as the text's source (`writeText`), so a later
             // step can fail with the new transcript in place: writing the
@@ -152,7 +157,7 @@ extension TranscriptStore {
             // review, item 3). The text then still agrees with its
             // transcript, and a session's next save is never laid over a
             // transcript this install left behind.
-            let transcriptBefore = PackageFileBeforeInstall(TextMouthPaths.transcriptPath(in: book.tmbDirectory))
+            let transcriptBefore = PackageFileBeforeInstall(transcriptURL)
             let textBefore = PackageFileBeforeInstall(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
             // The stamp each file had once the install wrote it, nil until
             // then: only a file still holding that write is put back.

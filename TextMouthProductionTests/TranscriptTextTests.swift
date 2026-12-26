@@ -1045,6 +1045,26 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: book), [])
     }
 
+    /// Either file can go to the cloud during a long transcription. The
+    /// final check of transcript.json must protect the original and its
+    /// text just as the check of content.md does.
+    func testAnInstallLeavesATranscriptNowOnlyInTheCloudAlone() throws {
+        let world = try makeIntegrationWorld("Transcript Moved To Cloud")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        let original = PackageFiles(of: book)
+        let changed = cleanedUp(transcript)
+        XCTAssertNotEqual(changed, transcript)
+
+        XCTAssertThrowsError(try TranscriptStore.install(changed, for: book, isDataless: {
+            $0.lastPathComponent == TextMouthPaths.transcriptFileName
+        })) { error in
+            XCTAssertEqual(error.localizedDescription, TranscriptionWording.transcriptInCloud)
+        }
+
+        XCTAssertEqual(PackageFiles(of: book), original)
+        XCTAssertEqual(keptCopies(of: book), [])
+    }
+
     /// An existing content.md can be unreadable in a writable folder.
     /// Rebuilding a transcript must leave a hand edit there for the listener.
     func testRebuildingCannotReplaceUnreadableText() throws {
