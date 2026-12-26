@@ -101,7 +101,7 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
 Details: [DAISY and braille books](reads-daisy-and-braille.md).
 
-- DAISY 2.02 and 3 book (a folder, a ZIP, ncc.html, a .opf package file, or .daisy): text, headings, and pages; iPhone: yes; Tested with real files.
+- DAISY 2.02 and 3 book (a folder, a ZIP, ncc.html, a .opf package file, or .daisy): text, headings, and pages; iPhone: yes, but choose the ZIP or the folder, since a lone ncc.html or .opf comes without the book's other files; Tested with real files.
   A ZIP that holds audio becomes an audiobook of its narration instead (see DAISY audio book in a ZIP, below); the other forms are read as text, without their audio.
 - DTBook on its own (.xml whose root element is dtbook) and a NIMAS package: text, headings, and pages, read as a DAISY book; iPhone: yes; Tested with made samples.
 - BRF braille file (.brf): the text, translated back from braille by liblouis, in the braille code that TextMouth guesses or you choose, with pages; iPhone: yes, with the tables the app carries for many languages; Tested with made samples.
@@ -153,19 +153,20 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
   Tested with made samples.
 - On the iPhone, [choose the playlist or CUE sheet with its audio](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone) in one selection.
   A missing track stops the import.
+- RAR archive (.rar, and .part1.rar or .r00 volumes) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP archive of them is; a password is asked for once; iPhone: yes, with all the volumes chosen together; Tested with real files.
 - 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.
 - Tar archive (.tar) of books or audio tracks, plain or compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst): each book added, or the tracks as one audiobook, as a ZIP archive is; no password; iPhone: yes; Tested with real files.
 - File compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz): the book inside it; iPhone: yes; Tested with made samples.
-- ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes, except for tracks that need converting; Tested with made samples.
-- manifest.json in such a ZIP: the book's name and author, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
-- Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.
+- ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes; Tested with made samples.
+- manifest.json in such a ZIP: the book's name, author, series, number, and narrator, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
+- Folder of audio files: one book of its tracks, in their order; iPhone: yes; Tested with made samples.
 - Book kept unpacked in a folder, chosen with Import Folder… (an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped): the book the files make, as the file itself reads; iPhone: yes, but its tests run on the Mac only; Tested with made samples.
   The tests import EPUB, Word, and OpenDocument text folders; PowerPoint, Excel, and OpenDocument presentation and spreadsheet folders are only recognized in them, never imported.
   Not yet: a folder holding several such books, and an unpacked talking book's audio.
 - Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
   The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.
   A folder named .epub can be chosen with Open Book… on the Mac, and a book unzipped among other files is refused (see [Adding books](adding-books.md#a-books-index-file)).
-- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at a Mac import; iPhone: yes, and it names none; Tested with made samples.
+- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at the import; iPhone: yes; Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
@@ -179,8 +180,8 @@ A caption file chosen alone is a book of its own: its words, without the times (
 - SubRip (.srt): timed text; as a book, its words; iPhone: yes; Tested with made samples.
 - LRC (.lrc): timed lines; as a book, its words; iPhone: yes; Tested with made samples.
 - TTML (.ttml, .dfxp, .itt, or .xml), with IMSC's text profile: timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
-- Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
-- Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
+- Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: yes; Tested with made samples.
+- Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: yes; Tested with made samples.
 - TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
 
 ## Feeds
@@ -189,11 +190,11 @@ A caption file chosen alone is a book of its own: its words, without the times (
 Details: [Podcasts and article feeds](feeds.md).
 A feed's episode becomes an audiobook, and its article an HTML book, so each is read as the format it is in this list.
 
-- RSS 2.0 (.xml or an address): episodes and articles, with Apple's podcast elements and Podcasting 2.0's; iPhone: not checked; Tested with real files.
-- Atom: the same; iPhone: not checked; Tested with real files.
-- RSS 1.0: the same; iPhone: not checked; Tested with made samples.
-- JSON Feed 1.0 and 1.1: the same; iPhone: not checked; Tested with made samples.
-- A web page that names its feed: TextMouth finds the feed from it; iPhone: not checked; Tested with made samples.
+- RSS 2.0 (.xml or an address): episodes and articles, with Apple's podcast elements and Podcasting 2.0's; iPhone: yes; Tested with real files.
+- Atom: the same; iPhone: yes; Tested with real files.
+- RSS 1.0: the same; iPhone: yes; Tested with made samples.
+- JSON Feed 1.0 and 1.1: the same; iPhone: yes; Tested with made samples.
+- A web page that names its feed: TextMouth finds the feed from it; iPhone: yes; Tested with made samples.
 - OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
@@ -202,7 +203,8 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), and [spoken audio](exporting-spoken-audio.md).
 
-- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word 97-2003 (.doc), EPUB 3, BRF, and PEF.
+- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word 97-2003 (.doc, on the Mac only), EPUB 3, BRF, and PEF; and as plain text.
+- An audiobook's headings as a CUE sheet or Audacity labels, and its bookmarks as Audacity labels.
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.
 - A transcript: JSON and Markdown, any of the text writers above, WebVTT, and SubRip.
 - A text book spoken aloud: M4B, M4A, or MP3, with a chapter for each heading.
