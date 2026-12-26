@@ -424,6 +424,11 @@ final class PhoneSentFilesTests: XCTestCase {
         ])
     }
 
+    /// Books that TextMouth can only refuse are nowhere else either, and a cover can be in a format it reads no text in.
+    func testMixedArchiveKeepsBooksItCannotReadAndEveryCover() throws {
+        try checkMixedArchive(extras: ["Dune.AAX", "Emma.djvu", "Cover.webp", "folder.gif"])
+    }
+
     /// An ordinary download still goes. The readme with no extension, a
     /// stray picture, unrelated JSON and system files aren't companions.
     func testMixedArchiveIgnoresUnrelatedExtras() throws {
@@ -481,13 +486,17 @@ final class PhoneSentFilesTests: XCTestCase {
         let sample = try makeSandboxDirectory("Known").appendingPathComponent("known.wav")
         try known.write(to: sample)
         let hash = try FileImportService.md5Hash(of: sample)
-        let names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE"]
+        var names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE"]
         var entries = ["One.wav": known, "Two.mp3": known, "Three.wv": known, "Price.mobi": known]
         for name in names { entries[name] = Data("extra".utf8) }
         let inner = try makeTemporaryZip(prefix: "Recordings", entries: entries)
         defer { try? FileManager.default.removeItem(at: inner) }
+        // An archive inside can hold nothing but companions.
+        let art = try makeTemporaryZip(prefix: "Art", entries: ["Cover.jpg": Data("extra".utf8)])
+        defer { try? FileManager.default.removeItem(at: art) }
+        names.append("Cover.jpg")
         let outer = try makeTemporaryZip(prefix: "Books", entries: [
-            "Disc/Inner.zip": try Data(contentsOf: inner), "Index.txt": Data("Books".utf8)
+            "Disc/Inner.zip": try Data(contentsOf: inner), "Disc/Art.zip": try Data(contentsOf: art), "Index.txt": Data("Books".utf8)
         ])
         defer { try? FileManager.default.removeItem(at: outer) }
         let result = try FileImportService.importZip(from: outer, existingHashes: [hash])

@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import UniformTypeIdentifiers
 import ZIPFoundation
 
 // MARK: - Importing a Collection (FR65, FR66)
@@ -64,35 +65,30 @@ struct ArchiveCompanions {
             .sortedStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
     }
 
-    /// A mixed archive imports each book separately. No such import takes
-    /// the collection's cover, cue sheets, or chapter list (B289). Only
-    /// count conventional names or a picture or JSON named for its book.
+    /// Those of `extras`, the files that are no book TextMouth imports, that a batch must not lose, found beside `books`. It
+    /// imports each book by itself, so none takes the collection's cover, cue sheets or chapter list (B289). They count by
+    /// their usual names, or by a book's own. So does a book in a format that TextMouth can only refuse, as Audible's.
+    /// Anything else, such as a readme or a system file, goes with the archive.
     static func recognized(among extras: [URL], beside books: [URL]) -> [URL] {
-        guard !extras.isEmpty, !books.isEmpty else { return [] }
-
+        guard !extras.isEmpty else { return [] }
         let audio = Set(BookFormat.audio.fileExtensions)
         let recordings = Set(books.filter { audio.contains($0.pathExtension.lowercased()) }.map(stem))
         let titles = Set(books.map(stem))
         let covers = ["cover", "front", "folder"]
         let chapterFiles = [AudioManifest.fileName, PackageFileNames.podcastChaptersFileName.lowercased(),
                             PackageFileNames.transcriptFileName, "chapters.json"]
-        return extras.compactMap { file in
-            let name = file.lastPathComponent
+        return extras.filter { file in
+            let name = file.lastPathComponent.lowercased()
             let ending = file.pathExtension.lowercased()
-            if ending == KindlePageFile.fileExtension || ending == OwnAudioFormat.wavPack.companionExtension {
-                return file
+            if ending == "json" {
+                return !recordings.isEmpty && (chapterFiles.contains(name) || name.hasSuffix(".chapters.json")
+                    || name.hasSuffix(".transcript.json") || recordings.contains(stem(file)))
             }
-            if BookFormat.picture.fileExtensions.contains(ending) {
-                guard covers.contains(file.deletingPathExtension().lastPathComponent.lowercased())
-                        || titles.contains(stem(file)) else { return nil }
-            } else if ending == "json", !recordings.isEmpty {
-                let lower = name.lowercased()
-                guard chapterFiles.contains(lower) || lower.hasSuffix(".chapters.json")
-                        || lower.hasSuffix(".transcript.json") || recordings.contains(stem(file)) else { return nil }
-            } else if !CueSheet.isCueSheet(file) {
-                return nil
+            if UTType(filenameExtension: ending)?.conforms(to: .image) == true {
+                return covers.contains((name as NSString).deletingPathExtension) || titles.contains(stem(file))
             }
-            return file
+            return ending == KindlePageFile.fileExtension || ending == OwnAudioFormat.wavPack.companionExtension
+                || CueSheet.isCueSheet(file) || RefusedFormatAdvice.advice(forExtension: ending) != nil
         }
     }
 

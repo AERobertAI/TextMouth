@@ -2914,7 +2914,8 @@ enum FileImportService {
         case .found(let candidates):
             let imported = importSupportedFiles(
                 candidates.books,
-                companionFiles: candidates.companions,
+                // An archive without any book stays anyway, and its alert says what it holds.
+                companionFiles: candidates.books.isEmpty ? [] : candidates.companions,
                 toFolder: folderPath,
                 existingHashes: existingHashes,
                 existingBookIDs: existingBookIDs,
