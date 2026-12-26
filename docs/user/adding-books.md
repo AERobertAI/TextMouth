@@ -34,12 +34,12 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   With a hardware keyboard connected, each row's hint ends with its key, and the key works in the sheet too.
 
 ## Open Book… and Finder
-<!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - File menu, Open Book… (Command-O) imports the files you choose.
 - Opening a supported file from Finder imports it and opens it.
 - TextMouth declares itself a viewer of the formats it reads (see [Every format TextMouth reads](formats-list.md)), and of every .xml file, so Finder offers it in the Open With menu for them.
-  - It doesn't for .pls and .xspf playlists: add those with Open Book….
+  - These include .pls and .xspf playlists and the .wvc correction file you can open with its [WavPack recording](reads-audiobooks.md#true-audio-wavpack-monkeys-audio).
   - A Kindle page file (.apnx) opens only with its book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)).
 - It declares them at Alternate rank, all but its own .tmb packages, so it never asks to be the default app for any of them.
 - A .pef file is also a Pentax raw photo to macOS, so Open Book… accepts whatever type the system gives a .pef, and the import tells a braille file from a photo by reading it.

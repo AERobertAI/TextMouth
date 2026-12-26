@@ -99,9 +99,9 @@ final class PhoneImportWordingTests: XCTestCase {
     /// name that is all extension is kept whole.
     func testDisplayNameDropsTheExtension() {
         XCTAssertEqual(PhoneImportWording.displayName(of: URL(fileURLWithPath: "/tmp/Dune.epub")), "Dune")
-        XCTAssertEqual(PhoneImportWording.displayName(ofFileNamed: "Radio Drama.zip"), "Radio Drama")
-        XCTAssertEqual(PhoneImportWording.displayName(ofFileNamed: "Ledger"), "Ledger")
-        XCTAssertEqual(PhoneImportWording.displayName(ofFileNamed: ".epub"), ".epub")
+        XCTAssertEqual(ImportProgressWording.displayName(ofFileNamed: "Radio Drama.zip"), "Radio Drama")
+        XCTAssertEqual(ImportProgressWording.displayName(ofFileNamed: "Ledger"), "Ledger")
+        XCTAssertEqual(ImportProgressWording.displayName(ofFileNamed: ".epub"), ".epub")
     }
 
     // MARK: - Starting

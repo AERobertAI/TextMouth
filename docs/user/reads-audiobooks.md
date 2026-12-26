@@ -128,7 +128,7 @@ Not yet checked:
 - A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
 ## True Audio, WavPack, and Monkey's Audio
-<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: DR31 -->
+<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/ImportProgressWording.swift; status: incomplete; issues: DR31 -->
 
 - TextMouth decodes True Audio (.tta), WavPack (.wv), and Monkey's Audio (.ape, version 3.99 and later) with readers of its own, inside the app, so no program has to be installed for them.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above), and holds the source's samples exactly.
@@ -137,7 +137,8 @@ Not yet checked:
 - A file is known by what it holds, not its name, so a TTA file named .mp3 is read as TTA.
 - A hybrid WavPack recording gives you Apple Lossless when its .wv and its correction file have the same name, as in Part 1.wv and Part 1.wvc, and are in the same folder.
   On the iPhone, choose both files together, send them together from another app or import their folder or ZIP.
-  If you choose only the .wvc on the iPhone, TextMouth asks you to choose the matching .wv with it.
+  On the Mac, you can open the .wv alone or choose both together.
+  If you choose only the .wvc on either device, TextMouth asks you to choose the matching .wv with it.
   TextMouth copies the correction with the recording and keeps both when Keep originals of converted audio is on.
   A lossy .wv alone becomes AAC.
   The iPhone names the correction you can choose if you have it.

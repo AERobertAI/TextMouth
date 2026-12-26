@@ -23,6 +23,12 @@ struct IndexFileWithoutBookError: LocalizedError, Equatable {
     }
 }
 
+/// A correction that arrived without its WavPack recording. Both apps
+/// tell the listener which other file to choose (B305).
+struct LoneWavPackCorrection: LogDescribing {
+    var logDescription: String { "A correction file needs its WavPack file." } // l10n: no (debug log)
+}
+
 extension FileImportService {
     /// What choosing a file with Open Book… does, which the file alone cannot
     /// tell: a book's index file stands for its whole folder on the Mac,
@@ -83,14 +89,12 @@ extension FileImportService {
         #endif
         switch indexFileAction(for: url, onPhone: onPhone) {
         case .importAsFile:
-            #if os(iOS)
             // Matching corrections have already been kept beside their audio.
             if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
                 return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
-                    throw PhoneImportRefusal.correctionFile
+                    throw LoneWavPackCorrection()
                 }
             }
-            #endif
             return try importFileWithReport(from: url, toFolder: folderPath, observer: observer)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)

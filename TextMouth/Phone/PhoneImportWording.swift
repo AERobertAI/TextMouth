@@ -22,13 +22,7 @@ enum PhoneImportWording {
     /// A name that is only an extension, such as ".epub", is kept whole, so
     /// a sentence never names nothing.
     static func displayName(of url: URL) -> String {
-        displayName(ofFileNamed: url.lastPathComponent)
-    }
-
-    /// What a sentence calls the file named `fileName`; see `displayName(of:)`.
-    static func displayName(ofFileNamed fileName: String) -> String {
-        let stem = (fileName as NSString).deletingPathExtension
-        return stem.isEmpty ? fileName : stem
+        ImportProgressWording.displayName(ofFileNamed: url.lastPathComponent)
     }
 
     // MARK: - Starting
@@ -206,12 +200,6 @@ enum PhoneImportWording {
         let files = InterfaceText.line("common.countFiles", "\(number: count) files")
         // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
         return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
-    }
-
-    /// A correction file sent or picked without its audio.
-    static func correctionFile(_ name: String?) -> String {
-        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
-        InterfaceText.line("phoneImport.correctionFile", "\(subject(name)) is a correction file. Choose it together with the .wv file of the same name.")
     }
 
     /// Only a lossy WavPack decode needs this advice.

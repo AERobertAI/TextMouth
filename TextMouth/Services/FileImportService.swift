@@ -4276,12 +4276,12 @@ enum FileImportService {
         }
         // A BARD index alone gets the same folder advice as an EPUB index.
         types.append(UTType(importedAs: "com.textmouth.bopf-package", conformingTo: .xml))
-        #if os(iOS)
         // Offer corrections alongside WavPack, and explicitly declare both
         // playlist types for providers that cannot infer them by extension.
         types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
         types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
         types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
+        #if os(iOS)
         // A later volume of an older-named RAR set, sent by another app (B281).
         types.append(UTType(importedAs: "com.textmouth.rar-volume", conformingTo: .data))
         #endif

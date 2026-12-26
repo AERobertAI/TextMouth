@@ -192,11 +192,12 @@ extension LibraryViewModel {
     /// that no audio among them can use.
     typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL])
 
-    /// `urls`, sorted. A file that is part of another's book, a transcript or
-    /// a page file, is left out.
+    /// An import takes its transcript, page file or WavPack correction
+    /// with the book. Never queue that same file again as a book.
     nonisolated static func bookSources(_ urls: [URL]) -> ChosenSources {
         let sources = TranscriptPairing.bookSources(urls)
-        let books = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let withoutPages = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(withoutPages)
         let volumes = RARVolumeNames.laterVolumes(amongFiles: books)
         let later = Set(volumes.values.joined())
         return (books.filter { !later.contains($0) }, volumes, sources.unmatched)

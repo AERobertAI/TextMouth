@@ -708,13 +708,18 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
-        #if os(iOS)
+        // The same selection reaches the Mac without a phone scratch copy.
+        // Give the other folder its own recording. Its name agrees even
+        // on a case-sensitive disk. The first recording is now unselected.
+        let otherAudio = other.appendingPathComponent("Interview.wv")
+        try Data([1]).write(to: otherAudio)
+        let chosen = [orphan, mp3, correction, otherAudio]
+        XCTAssertEqual(LibraryViewModel.bookSources(chosen).books, [mp3, correction, otherAudio])
+        XCTAssertEqual(LibraryViewModel.bookSources([correction, mp3]).books, [correction, mp3])
+        XCTAssertNotEqual(companion, alone)
         XCTAssertThrowsError(try FileImportService.importChosenFile(from: alone, toFolder: "", observer: nil)) {
             XCTAssertEqual($0.localizedDescription, "“Interview” is a correction file. Choose it together with the .wv file of the same name.")
         }
-        #else
-        XCTAssertNotEqual(companion, alone)
-        #endif
     }
 }
 
