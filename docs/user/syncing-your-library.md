@@ -247,6 +247,7 @@ Under All books, a book you freed stays freed until you open it, and the result 
 
 With sync on, even Remove from Library Only keeps the files on this Mac alone.
 On the Mac and the iPhone, the question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+It says so while sync is still starting after a launch, too.
 When downloads of episodes or articles go with the books, it says "books you remove here" instead, since the other devices keep those downloads.
 The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 

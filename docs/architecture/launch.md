@@ -111,11 +111,26 @@ The move reads each book's content index off the main thread, with dataless file
 Library.updateReadingPosition(bookID:position:markingOpened:)'s default dates a reader's save as an opening.
 A book whose record or index is only in the cloud, or that a reader has open or opens meanwhile, keeps its place, and the move is recorded as made only once none waits, so a later launch makes it then; a book whose index disagrees with its row's measure is left.
 One FINISHED_BOOKS_AT_END line counts what it did.
-First, once for each library on this Mac, keepHandEditedTitlesInManifestsOnce writes each book of tracks' hand-edited title and author into its manifest where the manifest gives another, on the manifest sessions' queue, before any look.
+First, once for each library on this Mac, keepHandEditedTitlesInManifestsOnce writes each book of tracks' hand-edited title, author, series, number, and narrator into its manifest where the manifest gives another, on the manifest sessions' queue, before any look.
 Until it is recorded (library.manifestHandEditsKeptVersion, keyed by the library's identity), each look keeps its book's hand edits first.
+A manifest that can't take them now leaves only its own book waiting (the same key with .waiting), so a later edit of any other manifest stands (FU100).
 Each look then writes what its manifest is owed (BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), ManifestOwedFields; package records) before it compares, so a title or author the manifest could not take stands over its stale value.
 A protected book (see [Password-protected books](state/protected-books.md)) is skipped by every pass here, silently; each check of one is asked last, and a background look at every file (lookForProtectedBooks) keeps its answers in this Mac's caches.
 Before the metadata refresh, it takes the edits of audiobooks' manifests made while TextMouth was closed or on another Mac (takeOutsideManifestEdits, FR18), one book at a time on a utility queue, leaving books whose files are in the cloud as they are.
+
+### A book that ended TextMouth as it was read
+<!-- id: book-that-ended-textmouth; keys: B298, crash loop, ReadingNotes.whileReading, closedTextMouth, closedWhileReading; src: TextMouth/Services/RereadFailure.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/RefusedRereadTests.swift -->
+
+A file that ends TextMouth as a pass reads it would end every launch.
+- `ReadingNotes.whileReading(_:_:)` keeps a note in this device's Reading Notes folder while such a file is read, naming this TextMouth, the system, and the file's size and date.
+- `tellOfBooksThatClosedTextMouth()` names the books of the notes left, once, before the first pass reads any.
+- Each pass asks `ReadingNotes.closedTextMouth(_:)` before it reads a book: the analysis, the text caches, the metadata refresh, and the manifests.
+  `readTextAgain` asks it for a reading nobody chose, so the passes that follow the Spreadsheets and Documents switches, and a sync, leave the book too.
+- `leave()` removes this run's notes at a quit, and as the iPhone's app leaves the screen, since the system may end it there.
+  The memory guard's quit keeps them, because the reading may have taken the memory.
+- Two books are read at once, so one that only stood beside the other may be left alone too.
+
+A new pass that reads books' files by itself needs both calls.
 
 ## Search Library preparation
 <!-- id: search-library-preparation; keys: search index, Low Power Mode, background priority, text search; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Search/LibrarySearchPreparer.swift -->

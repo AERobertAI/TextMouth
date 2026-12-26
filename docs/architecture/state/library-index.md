@@ -236,6 +236,7 @@ Retirement markers: books removed with Remove from Library Only.
 
 - Owner: the marker file in the package, removedFromLibrary.json (RemovedFromLibraryMarker), together with LibraryPersistenceService's set of retired packages on its metadata queue.
 - Who may write it: LibraryPersistenceService.retirePackage(of:) writes the marker first.
+  A package that another row names too gets no marker (`leaveSharedPackage(of:)`), and its record becomes that book's (`handOverPackage(of:)`).
   Only once it is on disk does it cancel the writes queued for the book, remember the package, and delete bookInfo.json, a courtesy to older versions of TextMouth. reinstatePackage(of:) deletes the marker when the package is deliberately taken back, by importing it again or adopting it.
   The marker also carries:
   - a braille book's table (RemovedFromLibraryMarker.brailleTable, nil for any other book and absent from a marker written before braille books),

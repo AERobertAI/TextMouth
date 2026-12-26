@@ -105,6 +105,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   When it succeeds, the volumes it was read from go, and a file that only looks like one of them stays.
 - A transcript sent with audio that the library already has stays when you choose Cancel in the question about the copy, with the audio, and when Replace Existing keeps the older copy's transcript.
   VoiceOver says so.
+- An archive that held the audio with a transcript stays in the same two cases.
 - If TextMouth closed during the import, the next launch says so and offers the file again.
 - After Cancel Import, or Cancel in a question about the file, it stays as well, and VoiceOver says so.
 - Once the library with the book is saved, TextMouth removes the sent file by itself.

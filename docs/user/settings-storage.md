@@ -84,6 +84,21 @@ On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on
 
 Library Statistics, on the Mac and the iPhone, counts the library's books, its feeds, when there are any, its folders, and the books kept in packages.
 
+### When something changes before a removal
+<!-- id: change-before-removal; keys: waiting, unsaved edits, sync turned on, replaced book, B297, B313; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
+
+A removal can wait: for your answer, for unsaved edits, for a conversion to stop, or for an import to end.
+On both apps it removes only what its question named, and only as the question said:
+- If the Trash setting or sync changed since, nothing goes, and you hear "The library changed.
+  Check your selection and try again."
+- A book that Replace Existing gave new files meanwhile stays, and so does an episode you moved into the library.
+  The alert names each that stays.
+- Delete Folder… counts its books when it first asks.
+  A book that came into the folder later stays, and the folder with it.
+  On the iPhone, nothing goes if Keep Removed Books For changed since.
+
+This holds for a feed and its downloads too.
+
 ## Find Duplicate Books
 <!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups, skipped in the cloud; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
@@ -163,6 +178,7 @@ TextMouth says how many pages, and in which books, and offers three buttons:
 
 If you have left Storage settings by then, VoiceOver says how many books wait, and TextMouth asks when you open one of them or come back to Storage settings.
 Until you answer, the new text waits in [Held Text Readings](this-macs-folders.md#held-text-readings).
+Removing the book, also with Remove from Library Only, throws it away.
 
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
 A title over 60 characters keeps its beginning and end.

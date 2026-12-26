@@ -122,6 +122,17 @@ A file that TextMouth can't be sure of stays where it is.
 On a Mac the note is locked while the conversion goes on, so a second TextMouth leaves it alone.
 A note that a launch had to leave is settled before that book's next conversion.
 
+### Reading Notes
+<!-- id: reading-notes; keys: crash at launch, closes at every start, damaged book, ReadingNotes, B298; src: TextMouth/Services/RereadFailure.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
+
+Reading Notes: a small note for each book whose file TextMouth is reading by itself, as it does after an update, removed once the file is read.
+A note that is still there at a launch means that TextMouth closed while it read that book.
+An alert under the book's title then says, once: "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth.
+Opening it may close TextMouth again."
+TextMouth leaves the book alone until its file, TextMouth, or the system changes.
+Opening the book and Redo Text Extraction still read it, and a reading that ends well removes the note.
+Quitting, and leaving the app on the iPhone, remove the notes first.
+
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 

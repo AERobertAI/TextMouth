@@ -341,4 +341,4 @@ What stays out of config.json:
 - the copy of every action's shortcuts that earlier versions saved, which TextMouth reads once to make the record of the ones you changed (customKeyboardBindings),
 - and the hidden switch for trace logging.
 
-It also keeps out whether this Mac has written each library's hand-edited titles and authors into their manifests (library.manifestHandEditsKeptVersion).
+It also keeps out whether this Mac has written each library's hand-edited titles, authors, series, numbers, and narrators into their manifests (library.manifestHandEditsKeptVersion).

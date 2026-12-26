@@ -197,7 +197,7 @@ Only then does the library hold the new row, at the old row's place, and these f
 - the transcript is noted (TranscribedBooks); and
 - DUPLICATE_REPLACED is logged.
 
-Then removeReplacedPackage(of:) removes the old package (DuplicateReplacement.removeReplacedPackage(of:movesToTrash:)):
+Then removeReplacedPackage(of:) removes the old package, unless another row names it (`isPackageNamed(like:besides:)`), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
 
 - to the Trash in one move under its own name, or,
 - with the Trash off, renamed first to a staged package's hidden name in its own folder (ImportStaging.freshName()) and deleted with everything in it (ImportStaging.removeStagedPackage(at:), which gives back the write permission a read-only item took away).

@@ -332,13 +332,14 @@ A Retry pressed while TextMouth moves its data directory, edits a folder, or reb
 Quitting while something is unsaved asks first.
 
 ## Deleting a book or a folder
-<!-- id: deleting-book-or-folder; keys: Delete Folder, Delete Everything, shared files, Remove from Library Only, Removal Behavior, Trash; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: deleting-book-or-folder; keys: shared files, Trash; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Models/RemovalWording.swift -->
 
 - On the Mac, Delete Folder… offers Move Everything to Trash, or Delete Everything Permanently, as Removal Behavior says.
   Anything else in the folder goes to the Trash, even while books are deleted permanently: a book you took out with Remove from Library Only, or a file you put there in Finder.
 - Two books in your library can use the same files, after a library was put together from copies.
   Deleting either is refused on both apps: "Another book in your library uses the same files, so they were not deleted."
-  On the Mac, Remove from Library Only still takes one of them off the list.
+  On the Mac, Remove from Library Only takes one of them off the list; the files and the other book stay.
+- A removal [keeps to what its question said](settings-storage.md#when-something-changes-before-a-removal).
 
 ### Removing a book that is in use
 <!-- id: removing-book-in-use; keys: open window, playing, conversion, unsaved audio edits, audio editor, transcription, export; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Platform/macOS/App/BookWindows.swift, TextMouth/Models/RemovalWording.swift -->
