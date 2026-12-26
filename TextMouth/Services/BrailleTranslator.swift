@@ -396,9 +396,16 @@ enum BrailleTranslator {
                                  workingIn: folder, checksMacTable: true)
         guard read.count == check.count else { throw Failure.failed }
         var plain: [Int] = []
-        for (index, back) in zip(check, read) where !back.text.utf8.elementsEqual(texts[index].text.utf8) {
-            if result[index] == cells[index] { plain.append(index) }
-            else { result[index] = cells[index] }
+        for (index, back) in zip(check, read) {
+            let source = texts[index]
+            let unchanged = back.text.utf8.elementsEqual(source.text.utf8)
+            if result[index] != cells[index] {
+                if !unchanged { result[index] = cells[index] }
+            } else if !unchanged || !keptAmericanWords(source, back) {
+                // If one record fell back, avoid marking just the rest
+                // of a split paragraph, even when it reads back intact.
+                plain.append(index)
+            }
         }
         if !plain.isEmpty {
             let fallback = try translate(plain.map { texts[$0].text }, table: table, direction: .printToBraille, workingIn: folder)
@@ -406,6 +413,18 @@ enum BrailleTranslator {
             for (index, text) in zip(plain, fallback) { result[index] = EmphasizedText(text) }
         }
         return result
+    }
+
+    /// After comparing the text, compare the emphasis of its letters
+    /// and digits. A word sign may also cover punctuation and blanks.
+    private static func keptAmericanWords(_ source: EmphasizedText, _ back: EmphasizedText) -> Bool {
+        let styles: BrailleEmphasis = [.italic, .bold]
+        for (index, scalar) in source.text.unicodeScalars.enumerated() where CharacterSet.alphanumerics.contains(scalar) {
+            let written = source.emphasis[index].intersection(styles)
+            let read = back.hasEmphasis ? back.emphasis[index].intersection(styles) : []
+            if written != read { return false }
+        }
+        return true
     }
 
     /// `translate(_:table:direction:workingIn:)` of words alone, checking

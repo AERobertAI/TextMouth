@@ -417,6 +417,22 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// A safe first record followed by an ambiguous italic word cannot
+    /// leave half a paragraph styled. The result must be the plain export.
+    func testAmericanFallbackCoversAllPiecesOfALongParagraph() throws {
+        let work = try makeSandboxDirectory("BraillePieces")
+        let source = String(repeating: "zoo ", count: BrailleTranslator.maximumPieceScalars / 4) + "cat"
+        var marked = EmphasizedText()
+        marked.append(contentsOf: source, .italic)
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate([marked], table: table, direction: .printToBraille, workingIn: work)
+            let plain = try BrailleTranslator.translate([source], table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map(\.text), plain, table)
+            let back = try BrailleTranslator.translate(plain, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, [source], table)
+        }
+    }
+
     /// More than one helper record and many BRF pages. Vary the wording
     /// so losing a row or exchanging two paragraphs changes the comparison.
     func testLongEBAEBookKeepsEveryWord() throws {
