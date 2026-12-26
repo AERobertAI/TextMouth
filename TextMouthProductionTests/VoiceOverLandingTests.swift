@@ -381,6 +381,10 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// What became of a plain text and of the request for Play, in order: "hidden", "asked", "shown".
     private var steps: [String] = []
+    /// Sample the real transitions. A busy main queue can wake the test
+    /// too late to observe the interval while the text is hidden.
+    private var hiddenAt: DispatchTime?
+    private var shownAt: DispatchTime?
 
     /// `placeLedToPlay()`, whose Play has the keyboard as in a reader, just after Control-Tab has led from its plain text to Play (B249).
     private func placeLeftForPlay() -> Place {
@@ -396,29 +400,40 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// Goes from the plain text of `place` to Play, as Control-Tab does.
     private func leaveTheText(of place: Place) {
-        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { [weak self] in self?.steps.append($0 ? "hidden" : "shown") }
+        hiddenAt = nil
+        shownAt = nil
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { [weak self] hidden in
+            if hidden { self?.hiddenAt = .now() } else { self?.shownAt = .now() }
+            self?.steps.append(hidden ? "hidden" : "shown")
+        }
     }
 
     /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
     /// VoiceOver's landing on Play, or on the controls that the listener goes on to: sooner could break off "Play button". If no landing is told, it
-    /// comes back all the same, a little later, before the request for Play is given up (B249).
-    func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() {
+    /// the fallback shows it 1.5 seconds after it was hidden (B249).
+    func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() throws {
+        // Deriving both the wait and its expected time from the same
+        // constant would let a shorter pause pass unnoticed.
+        XCTAssertEqual(VoiceOverLanding.keyboardDelay, 0.5)
+        XCTAssertEqual(VoiceOverLanding.longestHiding, 1.5)
         for landings in [{ [$0.marked] }, { [$0.another, $0.other] }, { _ in [] }] as [(Place) -> [NSButton]] {
             let place = placeLeftForPlay(), controls = landings(place), what = "Landings on \(controls.map(\.title))"
             defer { place.window.close() }
             DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverLanding.longestHiding + 0.1) { self.steps.append("time is up") }
             XCTAssertEqual(steps, ["hidden", "asked"], what)
+            let landing = DispatchTime.now()
             controls.forEach(VoiceOverLanding.shared.voiceOverLanded(on:))
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
-            XCTAssertFalse(steps.contains("shown"), "The text came back too soon. " + what)
-            letTheMainQueueRun(for: 0.25)
-            XCTAssertEqual(steps.contains("shown"), !controls.isEmpty, what)
+            letTheMainQueueRun(for: 0.55)
+            if !controls.isEmpty { XCTAssertTrue(steps.contains("shown"), what) }
             XCTAssertTrue(eventually { steps.contains("time is up") }, what)
             if controls.isEmpty {
                 // With no landing the retry also schedules a show, at 1.2 +
                 // 0.5 seconds. The 1.6-second marker alone would miss it.
                 letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
             }
+            let hidden = try XCTUnwrap(hiddenAt, what)
+            let shown = try XCTUnwrap(shownAt, what)
+            XCTAssertGreaterThanOrEqual(shown, controls.isEmpty ? hidden + 1.5 : landing + 0.5, "The text came back too soon. " + what)
             XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown", "time is up"], what)
         }
     }
@@ -1269,9 +1284,11 @@ final class VoiceOverLandingTests: XCTestCase {
         // in that interval. Measure from the actual keyboard move instead.
         let giveKeyboard = VoiceOverLanding.keyboardMover
         let ask = VoiceOverLanding.mover
+        let entering = DispatchTime.now()
         var ledAt: DispatchTime?
         VoiceOverLanding.keyboardMover = { target, window in
             ledAt = .now()
+            XCTAssertGreaterThanOrEqual(DispatchTime.now(), entering + 0.5, "The keyboard moved too soon")
             giveKeyboard(target, window)
         }
         VoiceOverLanding.mover = { target, window in
