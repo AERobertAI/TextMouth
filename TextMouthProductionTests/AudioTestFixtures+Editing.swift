@@ -380,18 +380,20 @@ extension AudioTestFixtures {
         return sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
     }
 
-    /// Every sample of the first channel of the audio file at `url`, as
+    /// Every sample of one channel of the audio file at `url`, as
     /// 32-bit floats: for the short files of these tests only. Read a piece
     /// at a time to the end, since one read of AVAudioFile can return fewer
     /// frames than asked (it returned 15,360 of 16,000 from a float WAVE file).
-    static func floatSamples(of url: URL) throws -> [Float] {
+    static func floatSamples(of url: URL, channel index: Int = 0) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        // A missing channel is a test failure before indexing its pointer.
+        let checked = try XCTUnwrap((0..<Int(file.processingFormat.channelCount)).first { $0 == index })
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384))
         var samples: [Float] = []
         while file.framePosition < file.length {
             try file.read(into: buffer)
             guard buffer.frameLength > 0 else { break }
-            let channel = try XCTUnwrap(buffer.floatChannelData)[0]
+            let channel = try XCTUnwrap(buffer.floatChannelData)[checked]
             samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         }
         return samples
