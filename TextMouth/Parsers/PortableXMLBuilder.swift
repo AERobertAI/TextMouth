@@ -484,7 +484,11 @@ package enum PortableXMLLenientReader {
             switch units.width {
             case 2: return (units.start, units.asciiOffset == 0 ? .utf16LittleEndian : .utf16BigEndian)
             case 4: return (units.start, units.asciiOffset == 0 ? .utf32LittleEndian : .utf32BigEndian)
-            default: return (units.start, declaredEncoding(of: units) ?? .utf8)
+            default:
+                // As for wide XML, trust a byte-order mark over a stale
+                // declaration when repairing a file saved in a new encoding.
+                if units.start != 0 { return (units.start, .utf8) }
+                return (0, declaredEncoding(of: units) ?? .utf8)
             }
         }
         let bytes = data.dropFirst(start)

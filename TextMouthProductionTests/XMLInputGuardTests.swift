@@ -251,9 +251,39 @@ final class XMLInputGuardTests: XCTestCase {
         XCTAssertNil(problem("<r>encoding=\"UTF-7\"</r>"))
         XCTAssertNil(problem("<r><?xml version=\"1.0\" encoding=\"UTF-7\"?></r>"))
         XCTAssertNil(problem("<?xml version=\"1.0\"?><r encoding=\"UTF-7\"/>"))
+        XCTAssertNil(problem(#"<?xml-stylesheet href="news.xsl" title='encoding="UTF-7"'?><r/>"#))
     }
 
     // MARK: - Feeds and OPML
+
+    /// A bare ampersand sends each feed through repair. Its UTF-8 title
+    /// survives a stylesheet's own words and a stray encoding declaration
+    /// after a UTF-8 signature. The episode after the fault survives too.
+    func testFeedRepairKeepsUTF8WhenTheDeclarationIsAbsentOrContradictsTheMark() throws {
+        let rss = """
+        <rss version="2.0"><channel><title>Café</title><description>Bread & butter</description>
+        <item><title>Lunch</title><guid>meal</guid></item></channel></rss>
+        """
+        let style = #"<?xml-stylesheet href="news.xsl" title='encoding="iso-8859-1"'?>"#
+        let marked = "\u{FEFF}" + #"<?xml version="1.0" encoding="iso-8859-1"?>"#
+        for prefix in [style, marked] {
+            let feed = try FeedParser.parse(Data((prefix + rss).utf8), baseURL: nil)
+            XCTAssertNotNil(feed.repair, prefix)
+            XCTAssertEqual(feed.title, "Café", prefix)
+            XCTAssertEqual(feed.items.map(\.guid), ["meal"], prefix)
+        }
+    }
+
+    /// A blank line before the declaration breaks the strict read. Both
+    /// the guard and the repair must still see the list's own encoding.
+    func testOPMLRepairReadsTheEncodingAfterAnOpeningBlankLine() throws {
+        let prolog = " \t\r\n" + #"<?xml version="1.0" encoding = "iso-8859-1"?>"#
+        let opml = #"<opml><body><outline text="Café" xmlUrl="https://example.org/feed"/></body></opml>"#
+        let data = try XCTUnwrap((prolog + opml).data(using: .isoLatin1))
+        XCTAssertEqual(try FeedOPML.subscriptions(in: data).map(\.title), ["Café"])
+        let unknown = Data(("\n" + declaring("UTF-7")).utf8)
+        XCTAssertEqual(XMLInputGuard.problemLeavingDefinitions(with: unknown), .encoding("UTF-7"))
+    }
 
     /// A feed or OPML document may declare entities of its own (old RSS feeds
     /// do), so only the encoding and the attributes are asked of it.
