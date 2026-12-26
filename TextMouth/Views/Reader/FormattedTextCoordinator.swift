@@ -717,6 +717,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         focusWhenReady = nil
+        // Asked before the keyboard moves: with it the text holds every listener.
         let anew = anew || !holdsListener
         takeKeyboardFocus()
         guard isReady, let chapter else { return }
