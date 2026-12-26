@@ -125,6 +125,35 @@ final class RecordingQuitTests: XCTestCase {
         XCTAssertFalse(window.announcements.sentences.contains(success))
     }
 
+    /// A save refused after the window closed on its duplicate question says
+    /// why, and names no button, since none is left to choose (B132).
+    func testARefusalAfterTheWindowClosedNamesNoButton() async throws {
+        let quit = try QuitHarness(test: self, answers: [])
+        let library = LibraryViewModel(initializeServices: false)
+        let oldPoster = VoiceOverAnnouncer.poster
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = oldPoster }
+        let window = quit.window
+        window.saver.asksIn = library
+        window.saver.holdsSaves = true
+        defer { window.saver.releaseSaves() }
+        await window.model.record()
+        await window.backend.record(seconds: 1)
+        Task { await window.model.stop() }
+        let asked = await eventually { window.saver.isHoldingASave }
+        XCTAssertTrue(asked)
+
+        window.model.windowClosed()
+        let failure = CocoaError(.fileWriteOutOfSpace)
+        window.saver.failure = failure
+        window.saver.releaseSaves()
+
+        let said = await eventually { heard.contains(failure.localizedDescription) }
+        XCTAssertTrue(said, "\(heard)")
+        XCTAssertFalse(heard.contains { $0.contains(RecordingWording.saveAgainTitle) }, "\(heard)")
+    }
+
     /// A save that fails keeps TextMouth open, the window saying why; the
     /// next quit asks to save or discard it, and a save then quits.
     func testAFailedSaveKeepsTextMouthOpenAndIsAskedAboutAgain() async throws {
