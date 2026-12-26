@@ -67,7 +67,9 @@ final class BookExportDeliveryTests: XCTestCase {
                     try Data("Someone else's".utf8).write(to: made, options: .withoutOverwriting)
                 }
             ) { error in
-                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                let failure = error as NSError
+                XCTAssertEqual(failure.domain, NSCocoaErrorDomain)
+                XCTAssertEqual(failure.code, NSFileWriteFileExistsError)
             }
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
             XCTAssertTrue(manager.fileExists(atPath: source.path))

@@ -351,7 +351,14 @@ extension TranscriptStore {
             // that arrived while the transcript was being written.
             do {
                 try BookExportService.moveExclusively(staged, to: url)
-            } catch CocoaError.fileWriteFileExists {
+            } catch {
+                // The exclusive move can throw an NSError that does not
+                // cast to CocoaError. Only a name collision means a new
+                // file arrived during this write.
+                let failure = error as NSError
+                guard failure.domain == NSCocoaErrorDomain, failure.code == NSFileWriteFileExistsError else {
+                    throw error
+                }
                 return nil
             }
             moved = true

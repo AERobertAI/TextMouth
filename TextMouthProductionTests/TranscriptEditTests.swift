@@ -269,14 +269,19 @@ final class TranscriptEditTests: XCTestCase {
         let world = try makeIntegrationWorld("First Transcript Write")
         let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
         let cache = MarkdownCacheService.cacheURL(for: book)
+        let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
         let later = Data("Editor's save".utf8)
-        let installed = try TranscriptStore.installText(Data("Transcript".utf8), replacing: nil, for: book, flush: { _ in
-            try later.write(to: cache, options: .withoutOverwriting)
-        })
-
-        XCTAssertNil(installed)
-        XCTAssertEqual(try Data(contentsOf: cache), later)
-        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+        // The JSON and Markdown callers both distinguish a collision (nil)
+        // from other errors writing or flushing the file.
+        for target in [cache, transcript] {
+            let installed = try TranscriptStore.installText(
+                Data("Transcript".utf8), replacing: nil, for: book, at: target,
+                flush: { _ in try later.write(to: target, options: .withoutOverwriting) }
+            )
+            XCTAssertNil(installed)
+            XCTAssertEqual(try Data(contentsOf: target), later)
+            XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: target, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+        }
     }
 
     /// Even a save racing the rename itself wins. No temporary copy

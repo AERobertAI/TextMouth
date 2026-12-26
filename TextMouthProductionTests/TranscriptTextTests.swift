@@ -586,7 +586,9 @@ final class TranscriptTextTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "incoming.json")
 
         XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            let failure = error as NSError
+            XCTAssertEqual(failure.domain, NSCocoaErrorDomain)
+            XCTAssertEqual(failure.code, NSFileWriteFileExistsError)
         }
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), "incoming.json")
     }
