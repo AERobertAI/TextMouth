@@ -293,7 +293,8 @@ enum PageReaderVersions {
             // again once more; one with none of these reads byte for byte
             // as before. At "1.5.1" a contracted Hungarian book reads
             // "kicsi" instead of "kicsakis" and "nincs" instead of
-            // "ninemcsak" (B317).
+            // "ninemcsak". Cantonese reads English capitals too, and both
+            // Cantonese and Ethiopic keep addresses intact (B317).
             return "1.5.1"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case

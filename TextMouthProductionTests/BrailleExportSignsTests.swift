@@ -326,6 +326,31 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([marks, ("你@好", "⠝⠡⠈" + at + "⠗⠩⠈")], tableOfThisDevice("zh-tw.ctb"))
     }
 
+    /// On reading, both tables used to take the "fo" of "info" for a syllable.
+    /// Read the helper's cells and the same cells as a six-dot BRF or PEF stores
+    /// them. An @ alone between native words must leave both words intact.
+    func testAddressesAndNativeWordsReadBackAcrossACode() throws {
+        let common = ["info@example.org", "hello@example.com.", "a+b@abc.co.uk", "abc123@test.me", "a@b^c", "@^"]
+        // The 7 and apostrophe ending a code also spell a closing bracket.
+        // Keep the code as text, even between real brackets or after a tone.
+        for (name, native, unknown, code) in [
+            ("gez.tbl", ["መላ@ሀሁ", "[መላ@ሀሁ]"], "[ሗ]", "['\\x1217']"),
+            ("zh-hk.ctb", ["你@好", "我^你", "John.Smith@Example.com", "ABC@XYZ.COM"], "你☗好", "你'\\x2617'好"),
+        ] {
+            let table = try tableOfThisDevice(name)
+            let words = common + native + [unknown]
+            let expected = common + native + [code]
+            let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
+            let file = cells.map { $0.replacingOccurrences(of: "⡳", with: "⠳") }
+            let read = try BrailleTranslator.translate(cells + file, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(read, expected + expected, table)
+            // A broken code never becomes an @.
+            let broken = ["'\\X0040", "\\X0040'"].map(brailleCells)
+            let fragments = try BrailleTranslator.translate(broken, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertFalse(fragments.joined().contains("@"), table)
+        }
+    }
+
     /// World Braille Usage, third edition, Ethiopia, p. 41. Without the reading rule
     /// both brackets would be read as a 7 beside a punctuation mark.
     func testEthiopicBracketsReadBackWithTheirWords() throws {
