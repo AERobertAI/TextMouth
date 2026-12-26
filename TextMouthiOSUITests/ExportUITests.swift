@@ -143,13 +143,15 @@ final class ExportUITests: TextMouthUITestCase {
     /// (its hint, which a test cannot read, is pinned by `PhoneExportOfferTests`
     /// and the model's); it opens the choices, the Markdown and then the
     /// iPhone's writers, in the Mac's order, Cancel first, the current one
-    /// selected. Choosing HTML puts HTML in the row. With a folder named at
-    /// launch, which makes the choice Save to a Folder, Export then writes the book's own file and its HTML into it,
-    /// the bar offers Close, and the sheet stays open saying what it did, in
-    /// the Mac's words, naming the folder.
+    /// selected. The two kinds of page numbers can be changed separately.
+    /// Word and HTML each name the format in the row and the switch.
+    /// With a folder named at launch, Export saves the book's own file
+    /// and its HTML there. The bar offers Close and the sheet stays open
+    /// saying what it did, in the Mac's words, naming the folder.
     func testConvertToListsTheIPhonesWritersAndExportWritesIntoTheFolder() throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ExportUITests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
         let elements = try openTheSheet(in: app)
         assertOrder(["Export to: \(folder.lastPathComponent)"], in: elements)
@@ -211,18 +213,22 @@ final class ExportUITests: TextMouthUITestCase {
         )
         app.navigationBars["Braille file characters"].buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Convert to"].appears(within: Self.patience), "The export sheet is not back")
-        // PEF has no line ends or braille file characters.
-        tap(app.buttons["Convert to"], until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["PEF"].tap()
-        XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
+        // PEF has no line ends or braille file characters. Turning off print
+        // pages must leave the braille page numbers on.
+        chooseTextFormat("PEF", in: app)
         XCTAssertTrue(app.buttons["Braille code"].appears(within: Self.patience))
         XCTAssertFalse(app.buttons["Line ends"].exists, "A PEF has line ends")
         XCTAssertFalse(app.buttons["Braille file characters"].exists, "A PEF has braille file characters")
-        tap(app.buttons["Convert to"], until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["HTML"].tap()
-        XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
-        XCTAssertTrue(kindSwitch("Text as HTML", in: app).appears(within: Self.patience), "The switch does not name HTML:\n\(app.debugDescription)")
-        XCTAssertEqual(app.buttons["Convert to"].value as? String, "HTML")
+        let printPages = kindSwitch("Print page numbers", in: app)
+        try scrollTo(printPages, in: app)
+        XCTAssertEqual(printPages.value as? String, "1")
+        press(switch: printPages, expecting: false, in: app)
+        XCTAssertEqual(kindSwitch("Braille page numbers", in: app).value as? String, "1")
+
+        // Word has no braille options. Leave HTML selected for the file check.
+        chooseTextFormat("Word (.docx)", in: app)
+        XCTAssertFalse(printPages.exists, "Word still offers print page numbers")
+        chooseTextFormat("HTML", in: app)
 
         app.buttons["Export"].tap()
 
@@ -250,6 +256,18 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: Self.patience), .completed, "The share sheet stayed open:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars[Self.sheetTitle].exists, "The export sheet closed with the share sheet")
         keepScreenshot(of: app, named: "Export done")
+    }
+
+    /// Selects a writer and checks both places that tell VoiceOver what will be exported.
+    private func chooseTextFormat(_ name: String, in app: XCUIApplication) {
+        let row = app.buttons["Convert to"]
+        let sheet = app.navigationBars["Convert to"]
+        Self.repeatUntil(onScreen(row), atMost: 12) { app.swipeDown() }
+        tap(row, until: sheet, in: app, what: "the Convert to row")
+        app.buttons[name].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after choosing \(name)")
+        XCTAssertTrue(kindSwitch("Text as \(name)", in: app).appears(within: Self.patience), "The switch does not name \(name):\n\(app.debugDescription)")
+        XCTAssertEqual(row.value as? String, name)
     }
 
     // MARK: - An Audiobook's Audio
