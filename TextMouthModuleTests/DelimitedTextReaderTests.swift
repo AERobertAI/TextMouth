@@ -108,6 +108,42 @@ final class DelimitedTextReaderTests: XCTestCase {
         XCTAssertEqual(try delimitedLines("sep=;x\na;b\n"), ["sep=, x", "a, b"])
     }
 
+    /// The track list gets cells before the book joins them with commas.
+    /// Spaces in a path, an empty column and punctuation in a title survive.
+    func testSeparateCellsKeepTheirBoundariesAndFileNames() throws {
+        var rows: [[String]] = []
+        let writer = SheetBookWriter { sheet, cells in
+            XCTAssertEqual(sheet, 1)
+            rows.append(cells)
+        }
+        try DelimitedTextReader.write(
+            text: "sep=;\nFile;Order;Title\n\nPart  2.wav;;\"Two, three; four\"\n", fileExtension: "csv", into: writer
+        )
+        XCTAssertEqual(rows, [["File", "Order", "Title"], ["Part  2.wav", "", "Two, three; four"]])
+        XCTAssertFalse(writer.cutShort)
+        XCTAssertEqual(try writer.finish(), "")
+    }
+
+    /// A cut sheet is never mistaken for a complete track list. The
+    /// reader's byte limit still holds across sheets with separate cells.
+    func testSeparateCellsReportCutsAndKeepTheByteLimit() throws {
+        var limits = SheetLimits()
+        limits.rowsPerSheet = 1
+        var sheets: [Int] = []
+        let writer = SheetBookWriter(limits: limits, byteLimit: 5) { sheet, _ in sheets.append(sheet) }
+        writer.beginSheet(named: "First")
+        try writer.addRow(["a"])
+        try writer.addRow(["b"])
+        writer.beginSheet(named: "Second")
+        XCTAssertTrue(writer.cutShort)
+        try writer.addRow(["c"])
+        writer.beginSheet(named: "Third")
+        XCTAssertThrowsError(try writer.addRow(["d"])) { error in
+            XCTAssertTrue(error is DocumentTooLargeError)
+        }
+        XCTAssertEqual(sheets, [1, 2])
+    }
+
     // MARK: - Limits
 
     /// A file of more rows than the limit ends with the notice, and the

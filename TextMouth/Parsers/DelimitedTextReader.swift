@@ -41,19 +41,26 @@ package enum DelimitedTextReader {
     /// - Throws: `DocumentTooLargeError` for a text past the byte limit, and
     ///   `ImportCancelled` when the import was cancelled.
     package static func markdown(text: String, fileExtension: String) throws -> String {
+        let writer = SheetBookWriter()
+        try write(text: text, fileExtension: fileExtension, into: writer)
+        return try writer.finish()
+    }
+
+    /// Feed a book or a track list the same records, including the delimiter
+    /// named by an Excel export and the line breaks inside quoted fields.
+    static func write(text: String, fileExtension: String, into writer: SheetBookWriter) throws {
         var body = Substring(text)
         var separator = Self.delimiter(of: text, fileExtension: fileExtension)
         if let named = namedDelimiter(in: text) {
             separator = named.delimiter
             body = text[named.rest...]
         }
-        let writer = SheetBookWriter()
         writer.beginSheet(named: nil)
         try forEachRecord(in: body, delimiter: separator) { fields in
             try writer.addRow(fields)
             return writer.wantsMoreRows
         }
-        return try writer.finish()
+        writer.endSheet()
     }
 
     /// The table in `text` as a book's content titled `title`, read from

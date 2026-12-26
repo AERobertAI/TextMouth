@@ -88,6 +88,13 @@ package final class SheetBookWriter {
     private let limits: SheetLimits
     /// The most bytes of Markdown written, the limit of any document's text.
     private let byteLimit: Int64
+    /// A track list needs the visible cells before a row becomes a line of
+    /// text. A doubled space in a file name and a comma in a title matter.
+    private let receiveRow: ((_ sheet: Int, _ cells: [String]) throws -> Void)?
+    /// The bytes of cells sent in place of Markdown, under the same limit.
+    private var bytesSent: Int64 = 0
+    /// A reader of rows must be able to decline a list cut short on any sheet.
+    private(set) var cutShort = false
 
     /// The Markdown so far.
     private var markdown = ""
@@ -109,11 +116,16 @@ package final class SheetBookWriter {
     /// The open sheet's rows as lines.
     private var rowLines = SheetRowLines()
 
-    /// A writer held to `limits` and to `byteLimit` bytes of Markdown (the
-    /// limits in force, unless a test gives others).
-    package init(limits: SheetLimits = .current, byteLimit: Int64 = DocumentByteLimit.current) {
+    /// A writer held to `limits` and `byteLimit`. With `receiveRow`, give
+    /// the caller each visible row and its sheet number (from 1) instead
+    /// of writing Markdown. No sheet's rows are held here.
+    package init(
+        limits: SheetLimits = .current, byteLimit: Int64 = DocumentByteLimit.current,
+        receiveRow: ((_ sheet: Int, _ cells: [String]) throws -> Void)? = nil
+    ) {
         self.limits = limits
         self.byteLimit = byteLimit
+        self.receiveRow = receiveRow
     }
 
     // MARK: Sheets
@@ -151,6 +163,8 @@ package final class SheetBookWriter {
         guard isInSheet else { return }
         isInSheet = false
         guard let rows = isCut ? rowsWritten : rowsGiven else { return }
+        cutShort = true
+        guard receiveRow == nil else { return }
         writePendingHeading()
         appendParagraph(MarkdownLiteral.escaped(SheetBookWording.rowLimitNotice(rows: rows)))
     }
@@ -201,20 +215,32 @@ package final class SheetBookWriter {
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 
-    /// Writes one row's paragraph, or nothing for a row with no words.
+    /// Write one paragraph or pass on the separate cells. Skip empty rows
+    /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
         try ImportCancellation.throwIfCancelled()
-        var cells = texts.map { Self.singleLine(String($0.prefix(limits.charactersPerCell))) }
+        var cells = texts.map { text in
+            let value = String(text.prefix(limits.charactersPerCell))
+            return receiveRow == nil ? Self.singleLine(value) : value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         while cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return }
         guard rowsWritten < limits.rowsPerSheet else {
             isCut = true
             return
         }
-        writePendingHeading()
-        appendParagraph(MarkdownLiteral.escaped(rowLines.line(of: cells)))
+        if let receiveRow {
+            // Count a separator even for empty cells, so a sparse sheet or
+            // an OpenDocument repeat cannot expand past the byte limit.
+            for cell in cells { bytesSent += Int64(cell.utf8.count) + 1 }
+            guard bytesSent <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
+            try receiveRow(sheetCount, cells)
+        } else {
+            writePendingHeading()
+            appendParagraph(MarkdownLiteral.escaped(rowLines.line(of: cells)))
+            try checkSize()
+        }
         rowsWritten += 1
-        try checkSize()
     }
 
     /// Writes the open sheet's heading before the first thing it holds.
