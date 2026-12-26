@@ -987,13 +987,19 @@ final class SyncCenterTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: own.outboxFolder.path)
         let book = SyncTestFixtures.book()
         world.host.library = library([book])
+        world.center.libraryDidChange()
         world.center.applyAtNextSync()
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: own.outboxFolder.path)
 
-        await world.center.recordNow()
+        // If the listener now quits, the place has not even reached the outbox. Give recording another
+        // chance while the disk is writable, as for a copy refused by the sync folder (B299).
+        let quit = world.center.quitWork()
+        XCTAssertTrue(quit.isRunning())
+        if quit.isRunning() { await QuitHold.end(quit) }
         XCTAssertEqual(try presence(of: book, in: world), .bool(true), "recording works again")
+        XCTAssertFalse(quit.isRunning())
     }
 
     // MARK: - A folder in a trash (sync-iphone review item 10)

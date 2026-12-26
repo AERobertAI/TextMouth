@@ -781,11 +781,23 @@ struct SyncCenterEnvironment {
     ) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
-        let requests = try local?.removalIDs() ?? []
-        wasReadAgain = false
-        let result = try await engine.record(
-            library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys
-        )
+        let result: SyncRecordResult
+        do {
+            let requests = try local?.removalIDs() ?? []
+            wasReadAgain = false
+            result = try await engine.record(
+                library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys
+            )
+        } catch {
+            // The change may not even be in the outbox yet. Give the next sync or quit another chance
+            // to write it. A library read again still needs its launch hold (B299).
+            if self.engine === engine {
+                wasReadAgain = wasReadAgain || readAgain
+                scheduler.noteChange(at: environment.now())
+                rearm()
+            }
+            throw error
+        }
         try requireCurrent(engine)
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         heldKeys = result.heldKeys
