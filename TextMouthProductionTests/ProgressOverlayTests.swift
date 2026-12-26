@@ -119,7 +119,8 @@ final class ProgressOverlayTests: XCTestCase {
         let cancels = CancelCounter()
         let overlay = Self.extractingOverlay(onCancel: cancels.cancel)
 
-        withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+        // The spinner is a view of AppKit's, which can come a layout after the button.
+        withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty && !self.progressNames(in: $0).isEmpty }) { hostingView in
             let found = buttons(in: hostingView)
             XCTAssertEqual(found.map(\.label), [ProgressOverlay.cancelButtonLabel])
             XCTAssertEqual(found.first?.hint, ProgressOverlay.cancelButtonHint)
@@ -194,7 +195,7 @@ final class ProgressOverlayTests: XCTestCase {
 
         let size = NSSize(width: 600, height: 640)
         let stack = LibraryWindowView.progressOverlays(for: library).frame(width: size.width, height: size.height)
-        try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 }) { host in
+        try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 && self.progressNames(in: $0).count >= 2 }) { host in
             let found = buttons(in: host)
             XCTAssertEqual(found.map(\.label), ["Cancel Import", "Cancel Audio Conversion"])
             XCTAssertEqual(progressNames(in: host), ["Importing Books", "Converting Audio"])
