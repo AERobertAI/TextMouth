@@ -942,7 +942,7 @@ def download_parts(run_id, destination, names, on_error=None, *, before_publish=
     publish each folder just before its rename."""
     failures = []
     destination = Path(destination)
-    # A concurrent add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
+    # An older add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
     staging = destination.parent.parent if (destination.parent / LIST_FILE).is_file() else destination
     for each in artifacts_of(run_id):
         artifact = each.get("name") if isinstance(each, dict) else None

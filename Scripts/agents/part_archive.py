@@ -78,7 +78,7 @@ def _members(archive, recordings):
         if (path.is_absolute() or ".." in path.parts or "\\" in member.filename
                 or str(path) != member.orig_filename or not path.name):
             raise ValueError(f"unsafe ZIP path: {member.filename!r}")
-        # shared_list.results looks for verdicts at every depth, including in a recording brought later.
+        # Older senders look for verdicts at every depth, including in a recording brought later.
         if path.name.lower() == shared_list.PART_FILE and len(path.parts) != 1:
             raise ValueError(f"unexpected nested {shared_list.PART_FILE}")
         wanted.append((member, stop))
