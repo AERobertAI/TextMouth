@@ -86,6 +86,18 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(item.byteCount, .max)
     }
 
+    /// A length-only pass on the generated three-tone sample retains no
+    /// chapter titles. A normal read of the same file must still see them.
+    func testMeasuringTracksWithoutKeepingTheirChapters() async throws {
+        let file = FLACCueSheetReaderTests.sample
+        let whole = try await AudioEditBase.load(file, name: file.lastPathComponent)
+        let measured = try await AudioEditBase.load(file, name: file.lastPathComponent, readingChapters: false)
+        XCTAssertEqual(whole.chapters.count, 3)
+        XCTAssertTrue(measured.chapters.isEmpty)
+        XCTAssertEqual(measured.frames, whole.frames)
+        XCTAssertEqual(measured.sampleRate, whole.sampleRate)
+    }
+
     /// The MPEG-4 tag pass reopens the base independently of the reader.
     /// Lose the file after measuring it. An unchecked open used to pass
     /// the path to the framework and silently return a title alone.

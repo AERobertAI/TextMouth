@@ -85,7 +85,7 @@ enum AudioExportJob {
         room: Room,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> (kept: Int, total: Int)? {
-        let tracks = try await loadedTracks(of: source)
+        let tracks = try await loadedTracks(of: source, readingChapters: source.usesEmbeddedChapters)
         guard let base = richest(of: tracks) else { throw AudioExportError.notConverted("no tracks") } // l10n: no (for the debug log: AudioExportError.notConverted)
         if tracks.count == 1, format.isFormat(of: base) {
             let bytes = source.tracks[0].byteCount
@@ -130,13 +130,13 @@ enum AudioExportJob {
     /// Every track of `source`, measured.
     /// - Throws: `AudioExportError.missingTrack` or `.unreadableTrack`, naming
     ///   the file; `AudioEditError.audioInCloud`.
-    private static func loadedTracks(of source: AudioExportSource) async throws -> [AudioEditBase] {
+    private static func loadedTracks(of source: AudioExportSource, readingChapters: Bool = false) async throws -> [AudioEditBase] {
         var tracks: [AudioEditBase] = []
         for track in source.tracks {
             let name = (track.path as NSString).lastPathComponent
             do {
                 try Task.checkCancellation()
-                tracks.append(try await AudioEditBase.load(source.url(of: track), name: name))
+                tracks.append(try await AudioEditBase.load(source.url(of: track), name: name, readingChapters: readingChapters))
             } catch AudioEditError.missingAudio {
                 throw AudioExportError.missingTrack(name)
             } catch AudioEditError.unreadableAudio {
@@ -181,7 +181,7 @@ enum AudioExportJob {
     /// keeps the chapters it has itself. Even one later section needs a
     /// marker when its track is converted on its own (DR30).
     private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) throws -> AudioEditTimeline {
-        if tracks.count == 1, source.headings.count < 2, (source.headings.first?.start ?? 0) == 0 {
+        if source.usesEmbeddedChapters {
             return base.timeline
         }
         let spans = try spans(of: tracks, at: base.sampleRate)
@@ -252,7 +252,7 @@ enum AudioExportJob {
     /// as the tracks, `seconds`, within `lengthTolerance`.
     /// - Throws: `AudioExportError.notConverted`.
     private static func checkLength(of file: URL, against seconds: TimeInterval) async throws {
-        guard let written = try? await AudioEditBase.load(file, name: file.lastPathComponent) else {
+        guard let written = try? await AudioEditBase.load(file, name: file.lastPathComponent, readingChapters: false) else {
             throw AudioExportError.notConverted("the file written can't be read") // l10n: no (for the debug log: AudioExportError.notConverted)
         }
         let length = Double(written.frames) / written.sampleRate

@@ -68,10 +68,12 @@ struct AudioEditBase: Sendable {
         return frame
     }
 
-    /// Reads the audio at `url`.
+    /// Reads the audio at `url`. A pass only measuring lengths or
+    /// joining whole tracks under the book's own headings can leave
+    /// their embedded chapter lists on disk.
     /// - Throws: as `requireOpenable(_:name:)` does, and `.unreadableAudio`
     ///   for a file AVFoundation can't read.
-    static func load(_ url: URL, name: String) async throws -> AudioEditBase {
+    static func load(_ url: URL, name: String, readingChapters: Bool = true) async throws -> AudioEditBase {
         let asset = try checkedAsset(at: url, name: name)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let loaded = try? await track.load(.timeRange, .formatDescriptions, .estimatedDataRate) else {
@@ -86,7 +88,8 @@ struct AudioEditBase: Sendable {
         // frames, is no audio to edit.
         let frames = try frame(at: timeRange.duration.seconds, rate: rate)
         guard frames > 0 else { throw AudioEditError.unreadableAudio }
-        let chapters = try await AudioPlaybackService.extractChapters(from: url).map {
+        let markers = readingChapters ? await AudioPlaybackService.extractChapters(from: url) : []
+        let chapters = try markers.map {
             AudioEditTimeline.Chapter(frame: try frame(at: $0.startTime, rate: rate), title: $0.title)
         }
         return AudioEditBase(
@@ -225,6 +228,7 @@ struct AudioEditStretchSound {
         var sound = AudioEditStretchSound(sampleRate: timeline.sampleRate, sources: sources)
         var pieces: [Piece] = []
         for segment in timeline.segments {
+            try Task.checkCancellation()
             pieces += try await sound.pieces(of: segment)
         }
         return pieces
@@ -237,7 +241,7 @@ struct AudioEditStretchSound {
 
     /// The sound of the stretches of a timeline at `sampleRate` whose
     /// stretches come from `sources`, no file opened yet.
-    private init(sampleRate: Double, sources: AudioEditComposition.Sources) {
+    init(sampleRate: Double, sources: AudioEditComposition.Sources) {
         self.sampleRate = sampleRate
         self.sources = sources
     }
@@ -252,7 +256,7 @@ struct AudioEditStretchSound {
     /// `AudioEditComposition.silenceSeconds` each, as long as the silence
     /// lasts.
     /// - Throws: as `pieces(of:sources:)` does.
-    private mutating func pieces(of segment: AudioEditTimeline.Segment) async throws -> [Piece] {
+    mutating func pieces(of segment: AudioEditTimeline.Segment) async throws -> [Piece] {
         guard case .silence = segment.source else {
             let (url, name) = try Self.location(of: segment.source, in: sources)
             let source = try await open(url, name: name)

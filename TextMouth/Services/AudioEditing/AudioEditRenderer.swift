@@ -1019,11 +1019,8 @@ enum AudioEditRenderer {
             case .joining(let timeline, let sources):
                 for segment in timeline.segments {
                     try Task.checkCancellation()
-                    guard case .take(let path) = segment.source, segment.sourceStart == 0 else {
-                        throw AudioEditError.unreadableAudio
-                    }
-                    let track = AudioEditTimeline(sampleRate: timeline.sampleRate, takes: [(path, segment.length)], chapters: [])
-                    for piece in try await AudioEditStretchSound.pieces(of: track, sources: sources) {
+                    var sound = AudioEditStretchSound(sampleRate: timeline.sampleRate, sources: sources)
+                    for piece in try await sound.pieces(of: segment) {
                         try await read(piece)
                     }
                 }

@@ -126,6 +126,12 @@ struct AudioExportSource: Equatable, Sendable {
         folder.appendingPathComponent(track.path)
     }
 
+    /// Only one track without more headings in the index uses the
+    /// file's embedded markers. A single later heading is a section.
+    var usesEmbeddedChapters: Bool {
+        tracks.count == 1 && headings.count < 2 && (headings.first?.start ?? 0) == 0
+    }
+
     /// Each track by itself, with its own headings and the total size of
     /// the files after it. One pass backwards counts those bytes for every
     /// track without re-reading the book's folder and index for each file.
