@@ -63,6 +63,13 @@ final class RARImportTests: XCTestCase {
         return Array(read.data)
     }
 
+    /// What is said of an archive's books, and of what it still holds, fits a RAR archive: no word of it is "ZIP" or "unzip".
+    func testTheWordsAboutAnArchivesBooksFitEveryArchive() {
+        for words in [ArchiveLeftoversWording.notImported(["Ropework.epub"]), LibraryViewModelWording.couldNotOrganizeImportedZIPBooks] {
+            XCTAssertFalse(words.localizedCaseInsensitiveContains("zip"), words)
+        }
+    }
+
     // MARK: - A Missing Volume (B281)
 
     /// A set with a volume missing says which: the first, when a later one is opened; else the next after the last found.

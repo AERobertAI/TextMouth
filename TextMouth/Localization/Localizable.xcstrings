@@ -184190,7 +184190,7 @@
       }
     },
     "daisyArchive.notImported" : {
-      "comment" : "Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.",
+      "comment" : "Two sentences about an archive (a ZIP, RAR, 7z or tar file) that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a batch of books, the name of the book's folder or file and a colon come first. Unpacking takes the files out of the archive.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -184202,7 +184202,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আর্কাইভ থেকে আমদানি হয়নি: %@। বাকিটা আমদানি করতে আর্কাইভটি আনজিপ করুন।"
+            "value" : "আর্কাইভ থেকে আমদানি হয়নি: %@। বাকিটা আমদানি করতে আর্কাইভের ফাইলগুলো বের করে নিন।"
           }
         },
         "de" : {
@@ -184214,7 +184214,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not imported from the archive: %@. To import the rest, unzip the archive."
+            "value" : "Not imported from the archive: %@. To import the rest, unpack the archive."
           }
         },
         "es" : {
@@ -184238,13 +184238,13 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא יובא מהארכיון: %@. כדי לייבא את השאר, חלץ את הארכיון."
+            "value" : "לא יובא מהארכיון: %@. כדי לייבא את השאר, יש לחלץ את הארכיון."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आर्काइव से आयात नहीं हुआ: %@। बाकी आयात करने के लिए आर्काइव को खोलें।"
+            "value" : "आर्काइव से आयात नहीं हुआ: %@। बाकी आयात करने के लिए आर्काइव की फ़ाइलें निकालें।"
           }
         },
         "id" : {
@@ -184268,7 +184268,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "압축 파일에서 가져오지 않은 항목: %@. 나머지를 가져오려면 압축을 푸십시오."
+            "value" : "압축 파일에서 가져오지 않은 항목: %@. 나머지를 가져오려면 압축을 푸세요."
           }
         },
         "nl" : {
@@ -184310,7 +184310,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arşivden içe aktarılmadı: %@. Kalanını içe aktarmak için arşivi açın."
+            "value" : "Arşivden içe aktarılmadı: %@. Kalanını içe aktarmak için arşivdeki dosyaları çıkarın."
           }
         },
         "uk" : {
@@ -184322,7 +184322,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آرکائیو سے درآمد نہیں ہوا: %@۔ باقی درآمد کرنے کے لیے آرکائیو کو ان زپ کریں۔"
+            "value" : "آرکائیو سے درآمد نہیں ہوا: %@۔ باقی درآمد کرنے کے لیے آرکائیو کی فائلیں نکالیں۔"
           }
         },
         "vi" : {
@@ -519062,157 +519062,157 @@
       }
     },
     "libraryViewModel.organizeZipFailed" : {
-      "comment" : "Start of the error message when the books of an imported ZIP archive could not be moved into the folder made for them. The reason follows it after a colon.",
+      "comment" : "Start of the error message when the books of an imported archive (a ZIP, RAR, 7z or tar file) could not be moved into the folder made for them. The reason follows it after a colon.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر تنظيم كتب ZIP المستوردة"
+            "value" : "تعذّر تنظيم الكتب المستوردة"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আমদানি করা ZIP বইগুলো গুছিয়ে রাখা যায়নি"
+            "value" : "আমদানি করা বইগুলো গুছিয়ে রাখা যায়নি"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importierte ZIP-Bücher konnten nicht geordnet werden"
+            "value" : "Importierte Bücher konnten nicht geordnet werden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not organize imported ZIP books"
+            "value" : "Could not organize imported books"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se pudieron organizar los libros del ZIP importado"
+            "value" : "No se pudieron organizar los libros importados"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب‌های ZIP وارد‌شده سازمان‌دهی نشدند"
+            "value" : "کتاب‌های وارد‌شده سازمان‌دهی نشدند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossible d’organiser les livres du ZIP importé"
+            "value" : "Impossible d’organiser les livres importés"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא ניתן לארגן את ספרי ה-ZIP שיובאו"
+            "value" : "לא ניתן לארגן את הספרים שיובאו"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आयात की गई ZIP पुस्तकें व्यवस्थित नहीं की जा सकीं"
+            "value" : "आयात की गई पुस्तकें व्यवस्थित नहीं की जा सकीं"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tidak dapat menata buku ZIP yang diimpor"
+            "value" : "Tidak dapat menata buku yang diimpor"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossibile organizzare i libri ZIP importati"
+            "value" : "Impossibile organizzare i libri importati"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み込んだ ZIP のブックを整理できませんでした"
+            "value" : "読み込んだブックを整理できませんでした"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "가져온 ZIP 책을 정리할 수 없음"
+            "value" : "가져온 책을 정리할 수 없음"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kan geïmporteerde ZIP-boeken niet ordenen"
+            "value" : "Kan geïmporteerde boeken niet ordenen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie udało się uporządkować książek z zaimportowanego archiwum ZIP"
+            "value" : "Nie udało się uporządkować zaimportowanych książek"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não foi possível organizar os livros do ZIP importado"
+            "value" : "Não foi possível organizar os livros importados"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не удалось упорядочить книги из импортированного ZIP-архива"
+            "value" : "Не удалось упорядочить импортированные книги"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Det gick inte att ordna de importerade ZIP-böckerna"
+            "value" : "Det gick inte att ordna de importerade böckerna"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "จัดระเบียบหนังสือจาก ZIP ที่นำเข้าไม่ได้"
+            "value" : "จัดระเบียบหนังสือที่นำเข้าไม่ได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "İçe aktarılan ZIP kitapları düzenlenemedi"
+            "value" : "İçe aktarılan kitaplar düzenlenemedi"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не вдалося впорядкувати імпортовані книги з ZIP"
+            "value" : "Не вдалося впорядкувати імпортовані книги"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درآمد کی گئی ZIP کتابوں کو منظم نہیں کیا جا سکا"
+            "value" : "درآمد کی گئی کتابوں کو منظم نہیں کیا جا سکا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không thể sắp xếp các sách ZIP đã nhập"
+            "value" : "Không thể sắp xếp các sách đã nhập"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法整理导入的 ZIP 图书"
+            "value" : "无法整理导入的图书"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "無法整理輸入的 ZIP 書籍"
+            "value" : "無法整理輸入的書籍"
           }
         }
       }

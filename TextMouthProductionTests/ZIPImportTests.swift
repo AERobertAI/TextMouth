@@ -93,7 +93,7 @@ final class ZIPImportTests: XCTestCase {
             XCTAssertEqual(
                 result.message,
                 Self.tracksKeptNotice(archive: result.name)
-                    + " Not imported from the archive: “\(other)”. To import the rest, unzip the archive."
+                    + " Not imported from the archive: “\(other)”. To import the rest, unpack the archive."
             )
         }
     }
@@ -107,7 +107,7 @@ final class ZIPImportTests: XCTestCase {
 
         XCTAssertTrue(result.isKept)
         XCTAssertEqual(
-            result.message?.hasSuffix(" Not imported from the archive: “Tides 2.xlsx” and “Tides 10.xlsx”. To import the rest, unzip the archive."),
+            result.message?.hasSuffix(" Not imported from the archive: “Tides 2.xlsx” and “Tides 10.xlsx”. To import the rest, unpack the archive."),
             true, result.message ?? "nothing said"
         )
     }

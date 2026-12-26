@@ -713,7 +713,7 @@ enum ArchiveLeftoversWording {
     /// asked, and the archive was kept: "The original file was kept:
     /// TextMouth imported the audio of “Harbour Pilots” from the archive
     /// “pilots.zip”, and the archive is the only copy of its text. Not
-    /// imported from the archive: “tides.epub”. To import the rest, unzip
+    /// imported from the archive: “tides.epub”. To import the rest, unpack
     /// the archive." The last two sentences are for an archive with other
     /// books, and a talking book with no text, in an archive of other books, says
     /// "TextMouth imported only the DAISY book “Harbour Pilots” from the
@@ -734,10 +734,10 @@ enum ArchiveLeftoversWording {
         return SentenceWording.joined(leftovers.otherBooks.isEmpty ? [lead] : [lead, notImported(leftovers.otherBooks)])
     }
 
-    /// What an archive holds beside the one book imported from it and
+    /// What an archive, a ZIP or any other, holds beside the one book imported from it and
     /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
     static func notImported(_ names: [String]) -> String {
-        // Translators: Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.
-        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unzip the archive.")
+        // Translators: Two sentences about an archive (a ZIP, RAR, 7z or tar file) that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a batch of books, the name of the book's folder or file and a colon come first. Unpacking takes the files out of the archive.
+        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unpack the archive.")
     }
 }

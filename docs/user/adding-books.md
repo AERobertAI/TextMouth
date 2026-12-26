@@ -259,7 +259,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Any other book there makes it a batch of books.
 - An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
   Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
-  It also names what wasn't imported, such as “Extras.cbz”, and says to unzip the archive for the rest.
+  It also names what wasn't imported, such as “Extras.cbz”, and says to unpack the archive for the rest.
   Pictures, playlists, cue sheets, and attached transcripts don't keep it.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
   Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
@@ -327,7 +327,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."
   And, when the archive holds anything else that TextMouth could import, wherever it lies, it adds, for example, "Not imported from the archive: “tides.epub”.
-  To import the rest, unzip the archive."
+  To import the rest, unpack the archive."
   It names up to five files or folders, then counts the others.
   A text file, a web page that the DAISY book doesn't use, and a track that it never plays count too.
 - A DAISY ZIP without audio, and a BARD braille book's ZIP, are imported whole.
