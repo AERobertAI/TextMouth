@@ -499,7 +499,7 @@ final class ReadingListReaderTests: XCTestCase {
             XCTAssertFalse(requests.hasRequest(for: second.id), "Requested before the announcement had a moment")
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
             // Long enough for any second request to arrive.
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -541,7 +541,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the book above")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -593,7 +593,7 @@ final class ReadingListReaderTests: XCTestCase {
             XCTAssertTrue(world.library.readingList.contains(second.id), "removed within the end, before the list was asked what follows")
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
             XCTAssertTrue(eventually { !world.library.readingList.contains(second.id) }, "never removed once the reader moved on")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Fourth Crossing"])
@@ -637,7 +637,10 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.observeFinishedBooks()
 
         reader.handleEndOfBook()
-        spinMainRunLoop(for: 0.3)
+        // The list hears of an end one turn of the main queue after it
+        // (`LibraryViewModel.observeFinishedBooks`), and removes a book in
+        // that turn or not at all.
+        waitForMainQueueTurn()
 
         XCTAssertEqual(world.library.readingList.bookIDs, [first.id, second.id])
         XCTAssertEqual(ReadingStatsService.shared.stats.finishedBooks.map(\.bookID), [first.id.uuidString])
@@ -656,7 +659,7 @@ final class ReadingListReaderTests: XCTestCase {
         let reader = makeReaderFromList(for: second, in: world, requests: requests)
         world.library.observeFinishedBooks()
         reader.handleEndOfBook()
-        spinMainRunLoop(for: 0.3)
+        waitForMainQueueTurn()
         XCTAssertTrue(world.library.readingList.contains(second.id), "removed while its reader rests on it")
         XCTAssertTrue(reader.isOpenedFromReadingList, "the reader forgot the list at its book's end")
 
@@ -664,7 +667,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.replaysFinishedEnd = true
             reader.handleEndOfBook()
-            spinMainRunLoop(for: 0.3)
+            waitForMainQueueTurn()
         }
 
         XCTAssertEqual(
@@ -690,7 +693,7 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.observeFinishedBooks()
         let asked = record(.continueToNextBook, in: world)
         reader.handleEndOfBook()
-        spinMainRunLoop(for: 0.3)
+        waitForMainQueueTurn()
         XCTAssertTrue(world.library.readingList.contains(first.id), "removed while its reader rests on it")
 
         list([first, second], in: world, continuation: .playBookBelow, removesFinished: true)
@@ -698,7 +701,7 @@ final class ReadingListReaderTests: XCTestCase {
             reader.play()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Play at the end never asked for the book below")
             XCTAssertTrue(eventually { !world.library.readingList.contains(first.id) }, "never removed once the reader moved on")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -719,13 +722,13 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.observeFinishedBooks()
         let opened = record(.openBookWindow, in: world)
         reader.handleEndOfBook()
-        spinMainRunLoop(for: 0.3)
+        waitForMainQueueTurn()
 
         let recorder = recordingAnnouncements {
             reader.goThroughReadingList(.down)
             XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the next book")
             XCTAssertTrue(eventually { !world.library.readingList.contains(first.id) }, "never removed once the reader moved on")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertFalse(
@@ -805,7 +808,7 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.holdFinishedBookOnReadingList(first.id)
         world.library.holdFinishedBookOnReadingList(first.id)
         ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
-        spinMainRunLoop(for: 0.3)
+        waitForMainQueueTurn()
 
         world.library.releaseFinishedBookFromReadingList(first.id)
         XCTAssertTrue(world.library.readingList.contains(first.id), "left with a hold remaining")
@@ -830,7 +833,7 @@ final class ReadingListReaderTests: XCTestCase {
             let nearItsEnd = makeReaderFromList(for: second, in: world, requests: requests)
             nearItsEnd.currentCharacterOffset = max(0, (nearItsEnd.content?.chapters.last?.text.utf16.count ?? 0) - 1)
             finished.handleEndOfBook()
-            spinMainRunLoop(for: 0.3)
+            waitForMainQueueTurn()
             XCTAssertEqual(world.library.readingList.bookIDs, [first.id, second.id], "left while its window was open")
             let books = world.library.library.books
 
@@ -876,7 +879,7 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.observeFinishedBooks()
         world.library.holdFinishedBookOnReadingList(first.id)
         ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
-        spinMainRunLoop(for: 0.3)
+        waitForMainQueueTurn()
         XCTAssertTrue(world.library.finishedBooksAwaitingRelease.contains(first.id), "the list never heard of the end")
 
         world.library.removeFromReadingList([first.id])
@@ -958,7 +961,7 @@ final class ReadingListReaderTests: XCTestCase {
                     "never removed once the reader moved on", file: file, line: line
                 )
             }
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         if nextBook == nil {
             // Nothing followed: the reader rests on its book, still the
@@ -999,7 +1002,7 @@ final class ReadingListReaderTests: XCTestCase {
         let looping = makeReaderFromList(for: alpha, in: world, requests: requests)
         let stopping = recordingAnnouncements {
             looping.handleEndOfBook()
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(
             stopping.announcements.map(\.message),
@@ -1015,7 +1018,7 @@ final class ReadingListReaderTests: XCTestCase {
         let starting = recordingAnnouncements {
             continuing.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the list's next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(starting.announcements.map(\.message), ["Starting: Gamma Crossing"])
         XCTAssertEqual(asked().map(\.nextBookID), [gamma.id])
@@ -1040,7 +1043,7 @@ final class ReadingListReaderTests: XCTestCase {
         let skipping = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { asked().count == 1 }, "Never asked for the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(skipping.announcements.map(\.message), ["Starting: Third Crossing"])
         XCTAssertEqual(asked().map(\.nextBookID), [third.id])
@@ -1049,7 +1052,7 @@ final class ReadingListReaderTests: XCTestCase {
         let notSkipping = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { asked().count == 2 }, "Never asked for the finished book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(notSkipping.announcements.map(\.message), ["Starting: Second Crossing"])
         XCTAssertEqual(asked().map(\.nextBookID), [third.id, second.id])
@@ -1081,7 +1084,7 @@ final class ReadingListReaderTests: XCTestCase {
 
             let recorder = recordingAnnouncements {
                 reader.handleEndOfBook()
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+                waitOutAnotherAsk()
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), [testCase.announcement], testCase.announcement)
@@ -1122,7 +1125,7 @@ final class ReadingListReaderTests: XCTestCase {
 
         let stopping = recordingAnnouncements {
             reader.play()
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(
             stopping.announcements.map(\.message),
@@ -1135,7 +1138,7 @@ final class ReadingListReaderTests: XCTestCase {
         let continuing = recordingAnnouncements {
             reader.play()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Play at the end never asked for the book below")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(continuing.announcements.map(\.message), ["Starting: Second Crossing"])
         XCTAssertEqual(asked().map(\.nextBookID), [second.id])
@@ -1176,7 +1179,7 @@ final class ReadingListReaderTests: XCTestCase {
 
             let recorder = recordingAnnouncements {
                 reader.handleEndOfBook()
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+                waitOutAnotherAsk()
             }
             timer.stop(reason: "the case ended")
 
@@ -1198,7 +1201,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Another reader's timer kept the next book from starting")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         timer.stop(reason: "the test ended")
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1228,7 +1231,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "The timer kept the next book from starting")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1260,7 +1263,7 @@ final class ReadingListReaderTests: XCTestCase {
         world.library.removeFromReadingList([alpha.id])
         let stopped = recordingAnnouncements {
             stopping.handleEndOfBook()
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(stopped.announcements.map(\.message), ["Finished: Alpha Crossing"])
         XCTAssertTrue(asked().isEmpty)
@@ -1270,7 +1273,7 @@ final class ReadingListReaderTests: XCTestCase {
         let continued = recordingAnnouncements {
             continuing.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never continued in the folder")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(continued.announcements.map(\.message), ["Starting: Gamma Crossing"])
         XCTAssertEqual(asked().map(\.nextBookID), [gamma.id])
@@ -1293,7 +1296,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1319,12 +1322,14 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually(within: Self.playbackStartTimeout) { next.isCurrentlyPlaying }, "The next book never started")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
         XCTAssertEqual(next.readingListPlace, ReadingListPlace(position: 2, count: 2))
-        XCTAssertTrue(next.audioPlaybackService.isPlaying)
+        XCTAssertTrue(
+            eventually(within: Self.playbackStartTimeout) { next.audioPlaybackService.isPlaying }, "The next book's audio never played"
+        )
         XCTAssertFalse(requests.hasRequest(for: second.id))
         XCTAssertFalse(world.autoplayRequests.hasRequest(for: second.id))
         XCTAssertNil(next.lastAnnouncement)
@@ -1365,7 +1370,7 @@ final class ReadingListReaderTests: XCTestCase {
                 eventually(within: Self.playbackStartTimeout) { next.audioPlaybackService.isPlaying },
                 "The finished book never played"
             )
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1410,7 +1415,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the book above")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: First Crossing"])
@@ -1474,7 +1479,7 @@ final class ReadingListReaderTests: XCTestCase {
             world.notifications.post(name: .nextInReadingList, object: nil)
             XCTAssertTrue(asked().isEmpty, "Asked before the announcement had a moment")
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1509,7 +1514,7 @@ final class ReadingListReaderTests: XCTestCase {
             reader.goThroughReadingList(.down)
             XCTAssertTrue(opened().isEmpty, "Opened before the announcement had a moment")
             XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: Second Crossing"])
@@ -1539,7 +1544,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             world.notifications.post(name: .previousInReadingList, object: nil)
             XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the book above")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: Second Crossing"])
@@ -1574,7 +1579,7 @@ final class ReadingListReaderTests: XCTestCase {
 
             let recorder = recordingAnnouncements {
                 reader.goThroughReadingList(testCase.direction)
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+                waitOutAnotherAsk()
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), [testCase.announcement], testCase.announcement)
@@ -1594,7 +1599,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.goThroughReadingList(.down)
             XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the finished book beside")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: Second Crossing"])
         XCTAssertEqual(opened().map { $0.object as? UUID }, [second.id])
@@ -1617,7 +1622,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             world.notifications.post(name: .nextInReadingList, object: nil)
             world.notifications.post(name: .previousInReadingList, object: nil)
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(
@@ -1652,7 +1657,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.goThroughReadingList(.down)
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         let waiting = timer.isHeld(forBook: second.id)
         let stillActive = timer.isActive
@@ -1690,7 +1695,7 @@ final class ReadingListReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.goThroughReadingList(.down)
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: Second Crossing"])
@@ -1803,7 +1808,8 @@ final class ReadingListReaderTests: XCTestCase {
             readingListRequests: requests,
             notificationCenter: world.notifications,
             // A window of its own, with a sleep timer of its own.
-            sleepTimer: SleepTimerService()
+            sleepTimer: SleepTimerService(),
+            nextBookDelay: NextBookAsk.delay
         )
         reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
