@@ -1032,6 +1032,37 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - The Reader
 
+    /// Only publisher words timed to the actual tracks offer a choice.
+    /// Both editors keep a draft until Save and reopen with the saved value.
+    func testBookInformationOffersOnlyMappedNarrationAndSavesOnRequest() async throws {
+        let world = try makeIntegrationWorld("Narration picker")
+        let book = try world.makeSilentAudioBook(title: "Crossings", trackDurations: [9, 6])
+        defer { NarrationChoice.save(prefersText: false, for: book.id) }
+        let model = TranscriptBookInfoModel()
+        await model.load(for: book)
+        XCTAssertFalse(model.offersNarration)
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        try TranscriptStore.write(transcript, into: book.tmbDirectory)
+        await model.load(for: book)
+        XCTAssertFalse(model.offersNarration)
+        transcript.source = .daisyNarration
+        try TranscriptStore.write(transcript, into: book.tmbDirectory)
+        await model.load(for: book)
+        XCTAssertTrue(model.offersNarration)
+        XCTAssertFalse(model.prefersText)
+        model.prefersText = true
+        XCTAssertFalse(NarrationChoice.prefersText(for: book.id))
+        model.saveNarration()
+        let reopened = TranscriptBookInfoModel()
+        await reopened.load(for: book)
+        XCTAssertTrue(reopened.prefersText)
+        reopened.prefersText = false
+        reopened.saveNarration()
+        XCTAssertFalse(NarrationChoice.prefersText(for: book.id))
+        _ = transcript.files.popLast()
+        XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: book, lookup: .found(transcript)))
+    }
+
     /// Choosing a voice never converts saved places, even when starting
     /// halfway into a sentence. A stale end cannot advance the new play.
     func testSwitchingNarrationKeepsTheRecordingClockAndNotes() throws {

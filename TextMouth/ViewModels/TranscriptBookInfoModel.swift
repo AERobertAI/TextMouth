@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
@@ -52,10 +52,46 @@ final class TranscriptBookInfoModel: ObservableObject {
     @Published private(set) var line: String?
 
     /// Reads the line for a book.
-    private let reader: Reader
+    private let reader: Reader?
+
+    /// The picker edits a draft. Discarding the sheet changes nothing.
+    @Published var prefersText = false
+    @Published private(set) var offersNarration = false
+    private var openedWithText = false
+    private var bookID: UUID?
+
+    /// Only a choice changed in this sheet may replace one saved elsewhere.
+    func saveNarration() {
+        guard let bookID, offersNarration, prefersText != openedWithText else { return }
+        NarrationChoice.save(prefersText: prefersText, for: bookID)
+        openedWithText = prefersText
+    }
+
+    /// Check the actual pairing even on first import, before the reader has
+    /// written a transcript layer. Merely opening Book Information never
+    /// rebuilds the cache or brings a book down from the cloud.
+    nonisolated static func offersNarration(for book: Book, lookup: TranscriptStore.Lookup) -> Bool {
+        guard book.format.isAudio, case .found(let transcript) = lookup,
+              transcript.source?.knownOrigin == .narration else { return false }
+        return DatalessFiles.withoutDownloading {
+            guard let index = (try? BookInfo.load(from: book.tmbDirectory))?.contentIndex,
+                  index.kind == .audio, index.validationFailure(for: book.format, audioBaseURL: nil) == nil,
+                  !DatalessFiles.isDataless(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)),
+                  case .current = TranscriptTextLoader.audioCheck(
+                      of: transcript.audioFiles, for: book, audioIndex: index,
+                      isDataless: DatalessFiles.isDataless, hasher: .md5
+                  ) else { return false }
+            let chapters = TranscriptTextBuilder.chapters(
+                of: transcript, over: index, bookFileName: book.bookFileURL.lastPathComponent
+            )
+            return chapters.contains { chapter in
+                chapter.sentences.contains { ReaderViewModel.hasSpeakableText($0.text) }
+            }
+        }
+    }
 
     /// A model that reads transcripts as the app does, or through `reader`.
-    init(reader: @escaping Reader = { await TranscriptStore.bookInfoLine(for: $0) }) {
+    init(reader: Reader? = nil) {
         self.reader = reader
     }
 
@@ -65,9 +101,45 @@ final class TranscriptBookInfoModel: ObservableObject {
     /// cancelled) is dropped.
     func load(for book: Book?) async {
         line = nil
+        offersNarration = false
+        bookID = nil
         guard let book else { return }
-        let answer = await reader(book)
+        if let reader {
+            let answer = await reader(book)
+            if !Task.isCancelled { line = answer }
+            return
+        }
+        guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return }
+        let directory = book.tmbDirectory
+        let (detail, offers) = await OffMainWork.run {
+            let lookup = TranscriptStore.read(from: directory)
+            return (TranscriptionWording.bookInfoLine(for: lookup), Self.offersNarration(for: book, lookup: lookup))
+        }
         guard !Task.isCancelled else { return }
-        line = answer
+        line = detail
+        if offers {
+            bookID = book.id
+            openedWithText = NarrationChoice.prefersText(for: book.id)
+            prefersText = openedWithText
+            offersNarration = true
+        }
+    }
+}
+
+/// The two Book Information sheets share a native picker, including its
+/// keyboard behavior and spoken selection. Reuse the translated names.
+struct NarrationPicker: View {
+    @ObservedObject var model: TranscriptBookInfoModel
+
+    var body: some View {
+        if model.offersNarration {
+            Picker(HTMLReadingWording.bookInfoLabel, selection: $model.prefersText) {
+                Text(BookDetailsWording.narratorField).tag(false)
+                Text(PhoneFileEditorWording.textLabel).tag(true)
+            }
+            .pickerStyle(.menu)
+            .accessibilityValue(model.prefersText ? PhoneFileEditorWording.textLabel : BookDetailsWording.narratorField)
+            .accessibilityHint([BookDetailsWording.narratorField, PhoneFileEditorWording.textLabel].formatted(.list(type: .or).locale(InterfaceLanguage.current.locale)))
+        }
     }
 }
