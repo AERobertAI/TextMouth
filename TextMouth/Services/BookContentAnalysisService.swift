@@ -72,7 +72,7 @@ enum BookContentAnalysisService {
                     )
                 }
             }
-            return try analyzeAudio(book: book, url: url)
+            return try analyzeAudio(book: book, url: url, isDataless: isDataless)
         }
 
         // A book whose file has a password keeps no plain copy of its text
@@ -657,7 +657,8 @@ enum BookContentAnalysisService {
         url: URL,
         prober: AudioMediaProber = .avFoundation,
         readingPodcastChapters: Bool = true,
-        leavingOut replaced: Set<String> = []
+        leavingOut replaced: Set<String> = [],
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless
     ) throws -> Result {
         var isDirectory: ObjCBool = false
         let parsed: (
@@ -683,17 +684,29 @@ enum BookContentAnalysisService {
             parsed = (file.content, nil, nil)
         }
 
-        let index = BookContentIndex.build(
+        var index = BookContentIndex.build(
             from: parsed.content,
             format: book.format,
             audioFilePaths: parsed.filePaths,
             audioSegments: parsed.segments,
             audioBaseURL: isDirectory.boolValue ? url : nil
         )
+        // A book may still have its old row after losing the index file.
+        // Give that book the same page check after measuring it afresh.
+        var chapters = parsed.content.chapters
+        if book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages,
+           index.audioLayout == .segmented, parsed.content.pages.breaks.isEmpty,
+           replaced.isEmpty, url.path == book.filePath {
+            index.version = BookContentIndex.versionBeforeAudioPages
+            index = addingAudioPages(to: index, of: book, isDataless: isDataless)
+            for (position, chapter) in index.chapters.enumerated() {
+                if let pages = chapter.audio?.pages { chapters[position].pages = pages }
+            }
+        }
         let indexedContent = DocumentContent(
             title: parsed.content.title,
             author: parsed.content.author,
-            chapters: parsed.content.chapters,
+            chapters: chapters,
             contentIndex: index
         )
         return Result(
@@ -724,8 +737,9 @@ enum BookContentAnalysisService {
         let folder = book.bookFileURL
         return DatalessFiles.withoutDownloading {
             guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
-                  !isDataless(location.url), let data = try? Data(contentsOf: location.url),
-                  let sections = try? AudioManifest.decoded(from: data).segments,
+                  !isDataless(location.url), OriginalFileStamp(of: location.url) != nil,
+                  let data = try? Data(contentsOf: location.url),
+                  var sections = try? AudioManifest.decoded(from: data).segments,
                   sections.count == measured.count else { return saved }
             // Do not start a cloud download for a rereading. Check each
             // track just once even if thousands of sections share it.
@@ -738,9 +752,28 @@ enum BookContentAnalysisService {
                           fitsRecordedEnd(clip.endTime, measured: timed.endTime) else { return saved }
                     if checked.insert(timed.file).inserted {
                         let file = folder.appendingPathComponent(timed.file)
-                        guard !isDataless(file), FileManager.default.fileExists(atPath: file.path) else { return saved }
+                        guard !isDataless(file), OriginalFileStamp(of: file) != nil else { return saved }
                     }
                 }
+            }
+
+            // Older imports kept the recording and its manifest, leaving
+            // the printed-page links in the original ZIP. Defer when the
+            // archive is away, or when it now describes another recording.
+            if !sections.contains(where: { !$0.pages.isEmpty }),
+               let path = book.sourceFilePath, path.hasPrefix("/"),
+               ["zip", "daisy"].contains((path as NSString).pathExtension.lowercased()) {
+                let source = URL(fileURLWithPath: path)
+                guard !isDataless(source), let before = OriginalFileStamp(of: source),
+                      (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                      let reread = try? DAISYAudioConverter.pageSections(in: source),
+                      OriginalFileStamp(of: source) == before else { return saved }
+                guard reread.contains(where: { !$0.pages.isEmpty }) else { return index }
+                // Compare every clip, including its open end. A chapter
+                // title may have been edited or transcribed since import.
+                guard reread.map(\.clips) == sections.map(\.clips),
+                      keepAudioPages(reread, in: location, replacing: data, of: book) else { return saved }
+                sections = reread
             }
 
             var remaining = MarkdownPageMarker.maximumPagesPerBook
@@ -767,6 +800,34 @@ enum BookContentAnalysisService {
     /// here, and the rounding in adding a duration back to its start.
     private static func fitsRecordedEnd(_ end: TimeInterval, measured: TimeInterval) -> Bool {
         end == 0 || (end >= measured - 1e-9 && end <= measured + AudioBookParser.endTolerance(forFileLasting: measured))
+    }
+
+    /// The manifest travels with the recording, including when an older
+    /// device writes its own index back. Add only the page targets. Never
+    /// replace another writer's key, a changed file, or a file outside the
+    /// package. A failed write leaves the old index available for a retry.
+    private static func keepAudioPages(
+        _ sections: [AudioSegment], in location: AudioManifestLocation, replacing data: Data, of book: Book
+    ) -> Bool {
+        let boundary = BookManifestEditSessions.shared.boundary
+        return boundary.perform(.contentAnalysis) { _ in
+            let current = boundary.rebasedToCurrent(book)
+            let package = current.tmbDirectory.resolvingSymlinksInPath()
+            let manifest = package.appendingPathComponent("audio").appendingPathComponent(AudioManifest.fileName)
+            guard !current.tmbDirectoryName.isEmpty, location.prefix.isEmpty,
+                  location.url.resolvingSymlinksInPath().path == manifest.path,
+                  let encoded = try? JSONEncoder().encode(sections.map(\.pages)),
+                  let additions = try? JSONSerialization.jsonObject(with: encoded) as? [[Any]] else { return false }
+            return (try? BookManifestFile.change(manifestAt: location, of: current.id, ifStill: data) { object in
+                let key = AudioManifest.CodingKeys.segments.rawValue
+                guard var rows = object[key] as? [[String: Any]], rows.count == additions.count,
+                      rows.allSatisfy({ $0["pages"] == nil }) else { return }
+                for (position, pages) in additions.enumerated() where !pages.isEmpty {
+                    rows[position]["pages"] = pages
+                }
+                object[key] = rows
+            }) == true
+        }
     }
 
     // MARK: - A Podcast's Chapters (FMT25)

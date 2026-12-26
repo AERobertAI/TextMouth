@@ -221,15 +221,19 @@ enum BookManifestFile {
     /// writes every manifest. A manifest that is not one JSON object, as
     /// while the user is midway through an edit, is left as it is.
     ///
+    /// - Parameter expected: When a change depends on an earlier reading
+    ///   of the manifest, its bytes then. Leave a changed file alone.
     /// - Returns: Whether the manifest was written.
     @discardableResult
     static func change(
         manifestAt location: AudioManifestLocation,
         of bookID: UUID?,
         sessions: BookManifestEditSessions = .shared,
+        ifStill expected: Data? = nil,
         _ change: (inout [String: Any]) -> Void
     ) throws -> Bool {
         let data = try Data(contentsOf: location.url)
+        if let expected, data != expected { return false }
         guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {
             return false
         }
@@ -238,6 +242,7 @@ enum BookManifestFile {
         change(&object)
         let after = try JSONSerialization.data(withJSONObject: object, options: options)
         guard after != before else { return false }
+        if let expected, try Data(contentsOf: location.url) != expected { return false }
         try write(data: after, at: location, of: bookID, sessions: sessions)
         return true
     }
@@ -410,7 +415,7 @@ enum BookManifestFile {
     /// Writes into `book`'s manifest those of `fields` that the person typed
     /// (`Book.fieldsEditedByHand`), each only where the manifest gives
     /// another value (`AudioManifest.changes(to:)`), through
-    /// `change(manifestAt:of:sessions:_:)`, the one write of a manifest.
+    /// `change(manifestAt:of:sessions:ifStill:_:)`, the one write of a manifest.
     ///
     /// A hand edit of an audiobook of tracks is written into its manifest at
     /// once, a title or an author since FR17 and a detail since FU100, so a
