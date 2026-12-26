@@ -85,7 +85,9 @@ final class EmailParserTests: XCTestCase {
         for ext in ["eml", "mbox"] {
             XCTAssertEqual(BookFormat.format(forExtension: ext), .email)
             XCTAssertTrue(offered.contains(try XCTUnwrap(UTType(filenameExtension: ext))))
-            XCTAssertTrue(offered.contains(try XCTUnwrap(UTType("com.textmouth.\(ext)"))))
+            let type = try XCTUnwrap(UTType("com.textmouth.\(ext)"))
+            XCTAssertTrue(type.conforms(to: .data))
+            XCTAssertTrue(offered.contains(type))
         }
         XCTAssertEqual(BookFormat.email.displayName, "Email")
         XCTAssertTrue(BookFormat.email.isBookBesideTracks)

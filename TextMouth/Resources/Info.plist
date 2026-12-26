@@ -1535,6 +1535,7 @@
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.email-message</string>
+				<string>public.data</string>
 			</array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
