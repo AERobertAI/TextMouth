@@ -383,9 +383,10 @@ enum TranscriptTextLoader {
             let bytes = Data(text.markdown.utf8)
             // Nothing is read until content.md is known to be on this Mac.
             try requireTextOnThisMac(at: cacheURL, isDataless: isDataless)
-            let existing = try existingText(at: cacheURL)
-            if existing != bytes {
-                if let existing,
+            let previousText = try existingText(at: cacheURL)
+            var cacheStamp = previousText?.stamp
+            if previousText?.bytes != bytes {
+                if let existing = previousText?.bytes,
                    unwrittenTextNeedsKeeping(
                        existing,
                        writtenDigest: writtenDigest,
@@ -399,11 +400,15 @@ enum TranscriptTextLoader {
                    !keepUnwrittenText(of: book, at: cacheURL, bytes: existing, keepCopy: keepCopy) {
                     throw TranscriptTextError.textNotKept
                 }
-                try bytes.write(to: cacheURL, options: .atomic)
+                // The editor can save again during the copy. Exchange only
+                // the bytes we examined and fingerprint our own write.
+                guard let written = try TranscriptStore.installText(bytes, replacing: previousText, for: book) else {
+                    throw TranscriptTextError.textNotKept
+                }
+                cacheStamp = written
                 ReadingTextCache.shared.remove(bookID: book.id)
             }
-            guard let source = FileFingerprint(of: transcriptURL, hasher: hasher),
-                  let cacheStamp = FileStamp(of: cacheURL) else {
+            guard let source = FileFingerprint(of: transcriptURL, hasher: hasher), let cacheStamp else {
                 throw TranscriptTextError.notFingerprinted
             }
             let fingerprint = TextCacheFingerprint(
@@ -489,7 +494,7 @@ enum TranscriptTextLoader {
     /// Read content.md only if the item we would replace is a regular
     /// file. A read follows a link while a rename replaces the link itself.
     /// Only a missing name means there is no earlier text to protect.
-    private static func existingText(at url: URL) throws -> Data? {
+    private static func existingText(at url: URL) throws -> (bytes: Data, stamp: FileStamp)? {
         var status = stat()
         guard lstat(url.path, &status) == 0 else {
             if errno == ENOENT { return nil }
@@ -497,7 +502,12 @@ enum TranscriptTextLoader {
         }
         guard status.st_mode & S_IFMT == S_IFREG else { throw TranscriptTextError.textNotKept }
         switch SavedFile.read(url, using: SavedFile.readWithoutDownloading) {
-        case .contents(let bytes): return bytes
+        case .contents(let bytes):
+            let stamp = FileStamp(
+                byteCount: Int64(status.st_size),
+                modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
+            )
+            return (bytes, stamp)
         case .inCloud: throw TranscriptTextError.textOnlyInCloud
         case .missing, .unreadable: throw TranscriptTextError.textNotKept
         }

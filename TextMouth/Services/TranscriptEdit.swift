@@ -274,7 +274,7 @@ extension TranscriptStore {
             let original = PackageFileBeforeInstall(url)
             let bytes = Data(marked.utf8)
             if let edited = original.keptBytes, edited.elementsEqual(markdown.utf8),
-               let stamp = try installTimeLines(bytes, over: edited, stamped: cache.stamp, for: book) {
+               let stamp = try installText(bytes, replacing: (edited, cache.stamp), for: book) {
                 replacement = (original, bytes)
                 fingerprint = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(bytes))
             }
@@ -303,12 +303,14 @@ extension TranscriptStore {
                          source: source, markedBytes: replacement?.bytes, edited: cache)
     }
 
-    /// Exchange a complete marked file for the edit and check what we
-    /// actually displaced. A save during the exchange goes right back for
-    /// the next check. A volume without atomic exchange keeps the edit as is.
+    /// Install the transcript's text, whether refreshing just the time
+    /// lines or rebuilding the whole file. Write to a free name or exchange
+    /// the complete file for the earlier text and check what we displaced.
+    /// A save during the exchange goes right back for the next check.
     /// Stamp the staged bytes so a later save can never acquire their digest.
-    static func installTimeLines(
-        _ marked: Data, over edit: Data, stamped stamp: FileStamp, for book: Book,
+    /// Returns nil when the earlier text changed or cannot be exchanged.
+    static func installText(
+        _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
         flush: (URL) throws -> Void = SavedFile.flushToDisk,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
@@ -320,18 +322,20 @@ extension TranscriptStore {
             var info = stat()
             return lstat(file.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
         }
-        guard isRegularFile(url) else { return nil }
+        guard previous == nil || isRegularFile(url) else { return nil }
         // A stop just after the exchange leaves a normal local kept copy,
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
         let staged = url.deletingLastPathComponent().appendingPathComponent(name)
         try marked.write(to: staged, options: .withoutOverwriting)
+        var moved = false
         defer {
             // A third save or a failed exchange back must not cost either
             // edit. Remove only a known duplicate or our own staged bytes.
-            if isRegularFile(staged), let bytes = try? SavedFile.readWithoutDownloading(staged), bytes == marked || bytes == edit {
+            if !moved, isRegularFile(staged), let bytes = try? SavedFile.readWithoutDownloading(staged),
+               bytes == marked || bytes == previous?.bytes {
                 try? FileManager.default.removeItem(at: staged)
-            } else {
+            } else if !moved {
                 Task { @MainActor [title = book.title] in
                     VoiceOverAnnouncer.announce(SentenceWording.labelled(title, KeptCopyWording.kept))
                 }
@@ -340,8 +344,20 @@ extension TranscriptStore {
         // Surface delayed write errors before replacing the editor's only
         // copy. A stop after the swap must leave the whole file on disk.
         try flush(staged)
-        guard let written = FileStamp(of: staged), FileStamp(of: url) == stamp, swap(staged, url) == nil else { return nil }
-        if !isRegularFile(staged) || (try? SavedFile.readWithoutDownloading(staged)) != edit {
+        guard let written = FileStamp(of: staged) else { return nil }
+        guard let previous else {
+            // The file was missing at the read. Never replace an edit
+            // that arrived while the transcript was being written.
+            do {
+                try BookExportService.moveExclusively(staged, to: url)
+            } catch CocoaError.fileWriteFileExists {
+                return nil
+            }
+            moved = true
+            return written
+        }
+        guard FileStamp(of: url) == previous.stamp, swap(staged, url) == nil else { return nil }
+        if !isRegularFile(staged) || (try? SavedFile.readWithoutDownloading(staged)) != previous.bytes {
             guard FileStamp(of: url) == written, swap(staged, url) == nil else { return written }
             return nil
         }

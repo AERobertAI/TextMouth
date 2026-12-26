@@ -1084,6 +1084,32 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), "coming.md")
     }
 
+    /// An editor may save again while the rebuild keeps an earlier edit.
+    /// The copy must hold the earlier words and the file the later words.
+    func testARebuildKeepsTheEditSavedWhileItPreservesTheFirstOne() throws {
+        let world = try makeIntegrationWorld("Two Transcript Saves")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let first = Data("First correction".utf8)
+        let later = Data("Later correction".utf8)
+        try first.write(to: cache)
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, for: book, over: audio, hasher: .md5,
+            keepCopy: { url, bytes in
+                let copy = BookTextEditSessions.keepCopy(of: url, bytes: bytes)
+                do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+                return copy
+            }
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+        let copy = try XCTUnwrap(keptCopies(of: book).first)
+        XCTAssertEqual(try Data(contentsOf: copy), first)
+    }
+
     /// A copy that cannot be kept stops the text being written: content.md
     /// is exactly as it was, and the copy was asked for with its bytes.
     func testTextThatCannotBeKeptIsNotWrittenOver() throws {

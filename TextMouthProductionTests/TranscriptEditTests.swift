@@ -237,7 +237,7 @@ final class TranscriptEditTests: XCTestCase {
         try edit.write(to: target)
         try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
-        XCTAssertNil(try TranscriptStore.installTimeLines(Data("Marked".utf8), over: edit, stamped: stamp, for: book))
+        XCTAssertNil(try TranscriptStore.installText(Data("Marked".utf8), replacing: (edit, stamp), for: book))
         let later = Data("Next save".utf8)
         try later.write(to: target, options: .atomic)
         XCTAssertEqual(try Data(contentsOf: cache), later)
@@ -253,13 +253,29 @@ final class TranscriptEditTests: XCTestCase {
         let marked = Data("Marked".utf8)
         try edit.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
-        XCTAssertThrowsError(try TranscriptStore.installTimeLines(marked, over: edit, stamped: stamp, for: book, flush: { staged in
+        XCTAssertThrowsError(try TranscriptStore.installText(marked, replacing: (edit, stamp), for: book, flush: { staged in
             XCTAssertEqual(try Data(contentsOf: staged), marked)
             throw POSIXError(.ENOSPC)
         })) { error in
             XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
         }
         XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
+    /// If an editor filled an empty spot while TextMouth was preparing
+    /// the first transcript, the new file is the editor's to keep.
+    func testFirstTranscriptWriteRefusesAFileThatAppearsDuringTheFlush() throws {
+        let world = try makeIntegrationWorld("First Transcript Write")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let later = Data("Editor's save".utf8)
+        let installed = try TranscriptStore.installText(Data("Transcript".utf8), replacing: nil, for: book, flush: { _ in
+            try later.write(to: cache, options: .withoutOverwriting)
+        })
+
+        XCTAssertNil(installed)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
     }
 
@@ -274,7 +290,7 @@ final class TranscriptEditTests: XCTestCase {
         try first.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
         var swaps = 0
-        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book, swap: { staged, url in
+        let installed = try TranscriptStore.installText(Data("Marked".utf8), replacing: (first, stamp), for: book, swap: { staged, url in
             if swaps == 0 {
                 do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
             }
