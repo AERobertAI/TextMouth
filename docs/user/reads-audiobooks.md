@@ -276,7 +276,8 @@ Not yet checked:
 <!-- id: zip-audio-tracks; keys: manifest.json, Finder Compress, track titles, groups, pauses, ZIP; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift -->
 
 - A ZIP of audio tracks becomes one book with a heading for each track.
-- A manifest.json in the ZIP, at its top level or inside the one folder that holds everything, as Finder's Compress command makes it, can name the book, its author, its series and its narrator, put the tracks in your order with titles of their own, group them under headings, and set the pauses between them.
+- A manifest.json in the ZIP, at its top level or inside the one folder that holds everything, as Finder's Compress command makes it, can name the book, its author, its series and its narrator.
+  It can also put the tracks in your order with titles of their own, group them under headings, and set the pauses between them.
 - An import whose manifest has a mistake stops and says what is wrong and where (see [The audiobook manifest](audiobook-manifest.md)).
 
 ## A DAISY audio book in a ZIP
