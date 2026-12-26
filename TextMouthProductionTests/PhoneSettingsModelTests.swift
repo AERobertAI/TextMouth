@@ -181,8 +181,8 @@ final class PhoneSettingsModelTests: XCTestCase {
     func testTheRangesAndStepsAreTheMacs() throws {
         // Whitespace is squeezed out, since the Mac's calls span several lines.
         let sources = try PhoneSettingsVocabularyTests.macSettingsSources().filter { !$0.isWhitespace }
-        XCTAssertTrue(sources.contains("in:50...650,step:25"), "the Mac's speed slider")
-        XCTAssertTrue(sources.contains("in:0.5...2.0,step:0.1"), "the Mac's pitch slider")
+        XCTAssertTrue(sources.contains("in:SettingsPolicy.wordsPerMinute.range,step:25"), "the Mac's speed slider")
+        XCTAssertTrue(sources.contains("in:SettingsPolicy.pitchMultiplier.range,step:SettingsPolicy.pitchStep"), "the Mac's pitch slider")
         XCTAssertTrue(sources.contains("in:5...600,step:5"), "the Mac's pause stepper")
         XCTAssertTrue(sources.contains("in:0...3,step:1"), "the Mac's pause level slider")
         XCTAssertTrue(sources.contains("in:0...10,step:1"), "the Mac's fade stepper")

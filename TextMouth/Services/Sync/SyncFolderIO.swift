@@ -181,16 +181,11 @@ enum SyncFolderIO {
             try make(staged)
             try SavedFile.flushAllToDisk(at: staged)
             try coordinated(writing: file, replacing: replacing) { destination in
-                let fileManager = FileManager.default
                 if replacing {
-                    if fileManager.fileExists(atPath: destination.path) {
-                        _ = try fileManager.replaceItemAt(destination, withItemAt: staged)
-                    } else {
-                        try fileManager.moveItem(at: staged, to: destination)
-                    }
+                    try SavedFile.moveReplacing(staged, destination)
                 } else {
                     // `moveItem` never goes over a file: a second writer finds the name taken.
-                    try fileManager.moveItem(at: staged, to: destination)
+                    try FileManager.default.moveItem(at: staged, to: destination)
                 }
             }
         } catch {

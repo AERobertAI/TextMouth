@@ -1249,14 +1249,15 @@ struct BookVoicePickerView: View {
                             value: Binding(
                                 get: { viewModel.speechService.wordsPerMinute },
                                 set: { newWPM in
-                                    let clamped = max(50, min(newWPM, 650))
+                                    let speedRange = SettingsPolicy.wordsPerMinute.range
+                                    let clamped = max(speedRange.lowerBound, min(newWPM, speedRange.upperBound))
                                     let delta = clamped - viewModel.speechService.wordsPerMinute
                                     if abs(delta) >= 1 {
                                         viewModel.adjustSpeed(delta: delta)
                                     }
                                 }
                             ),
-                            in: 50...650,
+                            in: SettingsPolicy.wordsPerMinute.range,
                             step: 25
                         ) {
                             Text(ReaderViewWording.wordsPerMinuteLabel)
@@ -1287,8 +1288,8 @@ struct BookVoicePickerView: View {
                                     }
                                 }
                             ),
-                            in: 0.5...2.0,
-                            step: 0.1
+                            in: SettingsPolicy.pitchMultiplier.range,
+                            step: SettingsPolicy.pitchStep
                         ) {
                             Text(ReaderViewWording.pitchTitle)
                         }
@@ -1725,8 +1726,9 @@ struct BookInfoBar: View {
         case time
     }
 
-    /// Whether Go to Page… was asked for from inside formatted text, where a
-    /// jump then takes VoiceOver back (`ReaderViewModel.returnIntoText()`).
+    /// Whether Go to Page… was asked for from inside formatted text. Closing
+    /// the panel then takes VoiceOver back there: a jump to the page's first
+    /// paragraph, and Cancel to the one it came from (B291).
     @State private var pageAskedFromText = false
 
     var body: some View {
@@ -1750,7 +1752,10 @@ struct BookInfoBar: View {
                         expandedPanel = nil
                         if pageAskedFromText { viewModel.returnIntoText() }
                     },
-                    onCancel: { expandedPanel = nil }
+                    onCancel: {
+                        expandedPanel = nil
+                        if pageAskedFromText { viewModel.formattedText?.focusLastOrSpokenBlock() }
+                    }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
             } else if expandedPanel == .time {

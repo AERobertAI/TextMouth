@@ -491,7 +491,7 @@ final class GoToPageTests: XCTestCase {
         return JumpFieldOutcome.taking(
             starting,
             startedAt: starting,
-            submitsUnchanged: reader.goToPageLabelIsRepeated(starting),
+            submitsUnchanged: true,
             submit: reader.goToPage(typed:)
         )
     }
@@ -520,7 +520,6 @@ final class GoToPageTests: XCTestCase {
         reader.currentChapterIndex = 0
         reader.currentCharacterOffset = 160
         XCTAssertEqual(reader.goToPageStartingText, "2")
-        XCTAssertTrue(reader.goToPageLabelIsRepeated("2"))
 
         XCTAssertEqual(returnOnTheStartingLabel(of: reader), .jumped)
         XCTAssertEqual(pagedPlace(of: reader), "1:0")
@@ -595,106 +594,74 @@ final class GoToPageTests: XCTestCase {
         XCTAssertEqual(ReaderPageWording.jumped(to: "2", occurrence: nil), "Jumped to page 2.")
     }
 
-    /// Return on a starting label that only the page being read carries is
-    /// no change, as before: the panel closes as Cancel does, nothing moves
-    /// or is said, and no Return position is kept. So is Return before the
-    /// first page, where the field starts empty.
-    func testReturnOnAUniqueStartingLabelMovesNothing() {
+    /// Return on the label of the page being read goes to that page's start,
+    /// says so, and keeps a Return position, as with any other page (B291).
+    /// Before the first page, where the field starts empty, it asks for a
+    /// page, as for a field that was emptied, and nothing moves.
+    func testReturnOnThePagesOwnLabelGoesToItsStart() {
         let reader = makePagedReader(pages: Self.sixPages)
         defer { reader.close() }
         reader.currentChapterIndex = 0
         reader.currentCharacterOffset = 110
-        reader.lastAnnouncement = nil
         XCTAssertEqual(reader.goToPageStartingText, "1")
-        XCTAssertFalse(reader.goToPageLabelIsRepeated("1"))
 
-        XCTAssertEqual(returnOnTheStartingLabel(of: reader), .unchanged)
-        XCTAssertEqual(pagedPlace(of: reader), "0:110")
-        XCTAssertNil(reader.lastAnnouncement)
-        XCTAssertFalse(reader.hasSavedPosition)
+        XCTAssertEqual(returnOnTheStartingLabel(of: reader), .jumped)
+        XCTAssertEqual(pagedPlace(of: reader), "0:100")
+        XCTAssertEqual(reader.lastAnnouncement, "Jumped to page 1.")
+        XCTAssertTrue(reader.hasSavedPosition)
 
         let later = makePagedReader(pages: [PageBreak(label: "i", chapterIndex: 0, characterOffset: 50)])
         defer { later.close() }
         later.currentChapterIndex = 0
         later.currentCharacterOffset = 0
         XCTAssertEqual(later.goToPageStartingText, "")
-        XCTAssertEqual(returnOnTheStartingLabel(of: later), .unchanged)
+        XCTAssertEqual(returnOnTheStartingLabel(of: later), .refused("Type a page number."))
         XCTAssertEqual(pagedPlace(of: later), "0:0")
     }
 
-    /// The page panel's own Return does the same: the panel hosted offscreen,
-    /// its field given the label it started at, a "2" the book carries on
-    /// two pages, goes to the second and closes by jumping; on a label of one
-    /// page it closes as Cancel. Skipped where an offscreen window gives the
-    /// field no keyboard focus or takes no key.
-    func testTheHostedPanelsReturnOnARepeatedLabelJumpsAndOnAUniqueOneCancels() throws {
-        let repeated = makePagedReader(pages: Self.sixPages)
-        defer { repeated.close() }
-        repeated.currentChapterIndex = 0
-        repeated.currentCharacterOffset = 160
-        var jumped = false
-        var cancelled = false
-        let panel = JumpToPagePanel(viewModel: repeated, onJump: { jumped = true }, onCancel: { cancelled = true })
+    /// The page panel's own Return does the same: hosted offscreen, with the
+    /// label it started at in its field, it jumps, on a "2" the book carries
+    /// on two pages to the second, and on a label of one page to that page's
+    /// start. Skipped where an offscreen window gives the field no keyboard
+    /// focus or takes no key.
+    func testTheHostedPanelsReturnOnItsStartingLabelJumps() throws {
+        for (offset, label, start) in [(160, "2", "1:0"), (110, "1", "0:100")] {
+            let reader = makePagedReader(pages: Self.sixPages)
+            defer { reader.close() }
+            reader.currentChapterIndex = 0
+            reader.currentCharacterOffset = offset
+            var jumped = false
+            var cancelled = false
+            let panel = JumpToPagePanel(viewModel: reader, onJump: { jumped = true }, onCancel: { cancelled = true })
 
-        try withHostedField(panel, holding: "2") { field, _ in
-            let hostingView = field.hostingView
-            let textField = try XCTUnwrap(
-                editableTextFields(in: hostingView).first { $0.placeholderString == "Page" },
-                "the field was not drawn"
-            )
-            // The starting label typed back over itself, which gives the
-            // field the keyboard as the user's own typing would.
-            try typeReplacingText("2", in: textField, of: hostingView)
+            try withHostedField(panel, holding: label) { field, _ in
+                let hostingView = field.hostingView
+                let textField = try XCTUnwrap(
+                    editableTextFields(in: hostingView).first { $0.placeholderString == "Page" },
+                    "the field was not drawn"
+                )
+                // The starting label typed back over itself, which gives the
+                // field the keyboard as the user's own typing would.
+                try typeReplacingText(label, in: textField, of: hostingView)
 
-            _ = pressReturnKey(in: hostingView)
-            settleHostedView(hostingView)
-            guard jumped || cancelled else { throw XCTSkip("This macOS hands an offscreen window's field no Return") }
-            XCTAssertTrue(jumped, "Return on a repeated starting label did not jump")
-            XCTAssertFalse(cancelled)
-            XCTAssertEqual(pagedPlace(of: repeated), "1:0")
-        }
-
-        let unique = makePagedReader(pages: Self.sixPages)
-        defer { unique.close() }
-        unique.currentChapterIndex = 0
-        unique.currentCharacterOffset = 110
-        jumped = false
-        cancelled = false
-        let uniquePanel = JumpToPagePanel(viewModel: unique, onJump: { jumped = true }, onCancel: { cancelled = true })
-
-        try withHostedField(uniquePanel, holding: "1") { field, _ in
-            let hostingView = field.hostingView
-            let textField = try XCTUnwrap(
-                editableTextFields(in: hostingView).first { $0.placeholderString == "Page" },
-                "the field was not drawn"
-            )
-            try typeReplacingText("1", in: textField, of: hostingView)
-
-            _ = pressReturnKey(in: hostingView)
-            settleHostedView(hostingView)
-            guard jumped || cancelled else { throw XCTSkip("This macOS hands an offscreen window's field no Return") }
-            XCTAssertTrue(cancelled, "Return on a unique starting label did not close the panel as Cancel does")
-            XCTAssertFalse(jumped)
-            XCTAssertEqual(pagedPlace(of: unique), "0:110")
+                _ = pressReturnKey(in: hostingView)
+                settleHostedView(hostingView)
+                guard jumped || cancelled else { throw XCTSkip("This macOS hands an offscreen window's field no Return") }
+                XCTAssertTrue(jumped, "Return on the starting label \(label) did not jump")
+                XCTAssertFalse(cancelled, label)
+                XCTAssertEqual(pagedPlace(of: reader), start)
+            }
         }
     }
 
     /// The field starts at the current page's label, and empty before the
-    /// first page; Jump on the starting text of a label one page carries is
-    /// no change.
+    /// first page.
     func testTheStartingTextIsTheCurrentPagesLabel() {
         let reader = makePagedReader(pages: Self.sixPages)
         defer { reader.close() }
         reader.currentChapterIndex = 0
         reader.currentCharacterOffset = 100
         XCTAssertEqual(reader.goToPageStartingText, "1")
-        XCTAssertEqual(
-            JumpFieldOutcome.taking(reader.goToPageStartingText, startedAt: reader.goToPageStartingText) { _ in
-                XCTFail("an unchanged field must not be submitted")
-                return nil
-            },
-            .unchanged
-        )
 
         // A book whose first page begins after the start has none there.
         let later = makePagedReader(pages: [PageBreak(label: "i", chapterIndex: 0, characterOffset: 50)])
@@ -758,37 +725,41 @@ final class GoToPageTests: XCTestCase {
     }
 
     /// Go to Page… asked for from inside formatted text takes VoiceOver back
-    /// into it after the jump (FR95), also when it was asked for again from
-    /// the open field; asked for from anywhere else, it doesn't.
-    func testAJumpAskedForFromTheTextGoesBackIntoIt() throws {
-        for isInText in [true, false] {
-            // Two pages labelled 2, so that Jump goes on from the first one's label.
-            let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "2", chapterIndex: 0, characterOffset: $0) })
-            defer { reader.close() }
-            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
-            defer { text.takeDown() }
-            reader.formattedText = text.coordinator
-            text.focusIsInView = isInText
-            /// The panel's Jump, once it shows.
-            func jump(in view: NSView) -> AccessibleControl? {
-                accessibleControls(in: view).first { $0.role == .button && $0.label == JumpInputValidator.jumpTitle }
+    /// into it, after the jump (FR95) and after Cancel (B291), also when it was
+    /// asked for again from the open field; asked for from anywhere else, it
+    /// doesn't.
+    func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
+        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (JumpInputValidator.cancelTitle, "0:120")] {
+            for isInText in [true, false] {
+                let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
+                defer { reader.close() }
+                reader.currentCharacterOffset = 120
+                let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+                defer { text.takeDown() }
+                reader.formattedText = text.coordinator
+                text.focusIsInView = isInText
+                /// The panel's button, once it shows.
+                func shown(in view: NSView) -> AccessibleControl? {
+                    accessibleControls(in: view).first { $0.role == .button && $0.label == button }
+                }
+                withHostedView(
+                    BookInfoBar(viewModel: reader).frame(width: 640, height: 160), size: NSSize(width: 640, height: 160),
+                    until: { !accessibleControls(in: $0).isEmpty }
+                ) { view in
+                    reader.requestGoToPage()
+                    XCTAssertTrue(waitUntil(timeout: 5) { view.layoutSubtreeIfNeeded(); return shown(in: view) != nil }, "no panel")
+                    // The field has the keyboard now, and is asked for again.
+                    text.focusIsInView = false
+                    reader.requestGoToPage()
+                    view.layoutSubtreeIfNeeded()
+                    _ = shown(in: view)?.element.accessibilityPerformPress()
+                    XCTAssertTrue(waitUntil(timeout: 5) { view.layoutSubtreeIfNeeded(); return shown(in: view) == nil }, "\(button) left the panel open")
+                }
+                XCTAssertEqual(pagedPlace(of: reader), place, button)
+                // Asked for, or given already where the page was that quick.
+                let landed = text.coordinator.owesFocus || text.focusRequests > 0
+                XCTAssertEqual(landed, isInText, "\(button), asked for from inside the text: \(isInText)")
             }
-            withHostedView(
-                BookInfoBar(viewModel: reader).frame(width: 640, height: 160), size: NSSize(width: 640, height: 160),
-                until: { !accessibleControls(in: $0).isEmpty }
-            ) { view in
-                reader.requestGoToPage()
-                XCTAssertTrue(waitUntil(timeout: 5) { view.layoutSubtreeIfNeeded(); return jump(in: view) != nil }, "no panel")
-                // The field has the keyboard now, and is asked for again.
-                text.focusIsInView = false
-                reader.requestGoToPage()
-                view.layoutSubtreeIfNeeded()
-                _ = jump(in: view)?.element.accessibilityPerformPress()
-                XCTAssertTrue(waitUntil(timeout: 5) { pagedPlace(of: reader) == "0:100" }, "Jump moved nothing")
-            }
-            // Asked for, or given already where the page was that quick.
-            let landed = text.coordinator.owesFocus || text.focusRequests > 0
-            XCTAssertEqual(landed, isInText, "asked for from inside the text: \(isInText)")
         }
     }
 

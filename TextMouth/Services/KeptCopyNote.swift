@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What a kept copy of one of the book's own files was (FU104). The copy's name holds only a digest, by which a second
 /// attempt finds the same copy again, so its old name is noted as it is made.
@@ -31,9 +32,11 @@ struct KeptCopyNote: Codable, Equatable, Sendable {
         self = note
     }
 
-    /// Puts this note on the file at `url`. Where it can't be, only the old name is lost, never the copy.
+    /// Puts this note on the copy at `url`. Where it can't be, only the old name is lost, never the copy.
     func write(on url: URL) {
         guard let data = try? JSONEncoder().encode(self) else { return }
+        // The copy of a locked or read-only file is so too, and would take no note (B340).
+        SavedFile.unlock(url)
         _ = data.withUnsafeBytes { setxattr(url.path, Self.attribute, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW) }
     }
 }

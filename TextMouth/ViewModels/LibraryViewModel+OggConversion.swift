@@ -746,6 +746,7 @@ extension LibraryViewModel {
         let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
         var following = transcript?.following(conversions, in: base, renaming: false)
         var failure: Error?
+        makeWritable(conversions.map(\.source), of: book)
         do {
             try ImportAudioConverter.replaceSources(
                 of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal

@@ -365,6 +365,7 @@ final class PhoneImportCopier: ObservableObject {
     /// once the alert that offered it has closed, which would cut off
     /// "Importing Dune".
     func tryAgain(_ files: [URL]) {
+        library.filesTriedAgain.formUnion(files.map(\.lastPathComponent))
         let inbox = sentFiles.inbox
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             Task { @MainActor in
@@ -409,6 +410,9 @@ final class PhoneImportCopier: ObservableObject {
             // Constants, for the closure that crosses to the main thread.
             let (copier, removed, problem, found) = (self, gone, problems.first, PhoneSentFiles.list(in: inbox))
             DispatchQueue.main.async {
+                // Another file sent later under the name of one that has gone is tried for the first time. Only here is the
+                // whole Inbox known: the rows shown lack a file that just failed until the sweep after its import.
+                copier?.library.filesTriedAgain.formIntersection(found.map(\.id))
                 copier?.showKeptFiles(among: found)
                 then?(removed, problem)
             }

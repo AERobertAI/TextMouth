@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import TextMouthBase
+import TextMouthParsers
 
 /// Renders a stretch of an edit timeline through a filter chain (FR04): what
 /// filter and gain edits apply through. The stretch is rendered to 32-bit
@@ -111,7 +112,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
             "base \(sources.base.url.path) \(stamp(sources.base.url))",
         ] + stretches
         let digest = SHA256.hash(data: Data(description.joined(separator: "\n").utf8))
-        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return digest.prefix(16).lowercaseHex
     }
 }
 

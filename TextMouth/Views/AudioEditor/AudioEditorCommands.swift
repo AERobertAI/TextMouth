@@ -2,20 +2,12 @@ import SwiftUI
 
 // MARK: - Edit Audio… in the Menus
 
-/// Whether the book of the reader whose window is key is an audiobook whose
-/// audio Book > Edit Audio… can edit (FR04). The reader publishes it as a
-/// scene value (`ReaderBookCommandsSupport`), so the menu item follows the
-/// reader in front even while none of its views has keyboard focus.
-struct CanEditBookAudioKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    /// Whether Book > Edit Audio… can act on the key reader's book.
-    var canEditBookAudio: Bool? {
-        get { self[CanEditBookAudioKey.self] }
-        set { self[CanEditBookAudioKey.self] = newValue }
-    }
+    /// Whether the book of the reader whose window is key is an audiobook whose
+    /// audio Book > Edit Audio… can edit (FR04). The reader publishes it as a
+    /// scene value (`ReaderBookCommandsSupport`), so the menu item follows the
+    /// reader in front even while none of its views has keyboard focus.
+    @Entry var canEditBookAudio: Bool?
 }
 
 extension Notification.Name {
