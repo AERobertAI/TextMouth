@@ -241,6 +241,51 @@ enum TranscriptTextBuilder {
         }.joined(separator: "\n\n")
     }
 
+    // MARK: - Existing Text
+
+    /// Refresh only time lines in an editor's save, or supply them in memory
+    /// for an export of a pre-FR27 book. Match the writer's layout against
+    /// the actual reading paragraphs, since a person can split or join them
+    /// without changing a sentence. Leave custom Markdown alone if the lines
+    /// cannot be paired exactly. Never regenerate the person's words.
+    static func refreshingTimes(
+        in markdown: String, chapters: [Chapter], sentences: [[BookContentSentenceIndex]], audio: BookContentIndex
+    ) -> String {
+        guard chapters.count == sentences.count, chapters.count == audio.chapters.count else { return markdown }
+        var lines = markdown.components(separatedBy: "\n").filter { MarkdownTranscriptTime.milliseconds(in: $0) == nil }
+        var cursor = 0
+        for (number, chapter) in chapters.enumerated() {
+            let start = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audio.chapters[number].startCharacterOffset))
+            guard lines.indices.contains(cursor), lines[cursor].hasPrefix("<!-- chapter: ") else { return markdown }
+            cursor += 1
+            var offset = 0
+            for (part, words) in chapter.text.components(separatedBy: "\n\n").enumerated() {
+                guard lines.indices.contains(cursor) else { return markdown }
+                let line = lines[cursor]
+                if part == 0 {
+                    guard line.hasPrefix("# ") else { return markdown }
+                } else {
+                    guard RawChapterLines.unescaped(line).utf8.elementsEqual(words.utf8) else { return markdown }
+                    let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences[number])
+                    lines[cursor] = MarkdownTranscriptTime.marker(start.clampedPlus(Transcript.milliseconds(time))) + "\n" + line
+                }
+                offset += words.utf16.count + 2
+                cursor += 1
+                while lines.indices.contains(cursor), lines[cursor].isEmpty { cursor += 1 }
+            }
+        }
+        guard cursor == lines.count else { return markdown }
+        let marked = lines.joined(separator: "\n")
+        guard !marked.utf8.elementsEqual(markdown.utf8) else { return markdown }
+        // A comment can split a Markdown block. Check exact offsets before
+        // adopting any changed markup under the editor's existing index.
+        let read = MarkdownCacheService.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").chapters
+        guard read.count == chapters.count, zip(read, chapters).allSatisfy({ pair in
+            pair.0.text.utf8.elementsEqual(pair.1.text.utf8) && pair.0.headings == pair.1.headings
+        }) else { return markdown }
+        return marked
+    }
+
     // MARK: - The Index
 
     /// A transcript text written and read back: content.md's text, the

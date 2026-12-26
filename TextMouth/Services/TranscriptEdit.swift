@@ -184,6 +184,8 @@ extension TranscriptStore {
         /// transcript.json as written with the edit: the source the next
         /// check of the text compares with.
         let source: FileFingerprint
+        /// The new cache bytes if the save needed its time comments refreshed.
+        let markedBytes: Data?
     }
 
     /// Takes the edit `chapters`, content.md as the user saved it, holding
@@ -193,8 +195,8 @@ extension TranscriptStore {
     /// audio index takes the text's layer, fingerprinted with the new
     /// transcript.json as its source and the user's content.md as its cache,
     /// so no load writes the text again over the edit; and the record is
-    /// saved. content.md itself stays exactly as the user saved it. When the
-    /// record cannot take the index, only our own transcript write is undone.
+    /// saved. Only the generated time lines may change in content.md. When
+    /// the record cannot take the index, undo only our own writes.
     ///
     /// Runs inside the storage work of the edit's check, and blocks while it
     /// reads and writes.
@@ -242,8 +244,12 @@ extension TranscriptStore {
         // The record can refuse this edit even after validation. Another
         // writer's transcript must survive either failure.
         var saved = false
+        var replacement: (before: PackageFileBeforeInstall, bytes: Data)?
         defer {
             if !saved {
+                if let replacement {
+                    replacement.before.putBack(overDigest: FingerprintHasher.md5.digestOfData(replacement.bytes), of: book, logTag: logTag)
+                }
                 before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: logTag)
             }
         }
@@ -251,6 +257,21 @@ extension TranscriptStore {
             throw TranscriptTextError.notFingerprinted
         }
         let source = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(written))
+        var fingerprint = cache
+        let marked = TranscriptTextBuilder.refreshingTimes(in: markdown, chapters: chapters, sentences: edit.sentences, audio: audioIndex)
+        if !marked.utf8.elementsEqual(markdown.utf8) {
+            // A second save made during alignment belongs to the next
+            // check. Don't overwrite it, or replace a BOM the decoder hid.
+            let url = MarkdownCacheService.cacheURL(for: book)
+            let original = PackageFileBeforeInstall(url)
+            let bytes = Data(marked.utf8)
+            if original.keptBytes == Data(markdown.utf8), cache.stamp == FileStamp(of: url) {
+                try bytes.write(to: url, options: .atomic)
+                replacement = (original, bytes)
+                guard let stamp = FileStamp(of: url) else { throw TranscriptTextError.notFingerprinted }
+                fingerprint = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(bytes))
+            }
+        }
         let text = TranscriptTextBuilder.Text(
             markdown: markdown,
             chapters: chapters,
@@ -260,7 +281,7 @@ extension TranscriptStore {
         let layer = TranscriptTextBuilder.index(
             of: text,
             from: edit.transcript,
-            fingerprint: TextCacheFingerprint(source: source, cache: cache)
+            fingerprint: TextCacheFingerprint(source: source, cache: fingerprint)
         )
         var index = audioIndex
         index.transcript = layer
@@ -271,6 +292,7 @@ extension TranscriptStore {
             for: book, index: index, cacheFormatVersion: nil
         ) else { return nil }
         saved = true
-        return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer), source: source)
+        return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer),
+                         source: source, markedBytes: replacement?.bytes)
     }
 }

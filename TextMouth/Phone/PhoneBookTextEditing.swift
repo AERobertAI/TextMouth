@@ -296,7 +296,7 @@ final class PhoneBookTextEditing {
         let found = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
         switch found {
         case .adopted(let taken)?:
-            edits[bookID]?.takenBytes = data
+            edits[bookID]?.takenBytes = taken.markedBytes ?? data
             // A feed episode's transcript says where it stays, as the first edit of a Mac session does.
             return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
         case .unchanged?:

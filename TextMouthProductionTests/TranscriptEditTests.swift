@@ -176,6 +176,35 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// An older cache gains comments on its next edit, including a paragraph
+    /// the editor split off. The session and the next open both accept the
+    /// new fingerprint. A marker typed by hand cannot retime the speech.
+    func testEditingAnUnmarkedTranscriptRefreshesOnlyTheTimeLines() throws {
+        let world = try makeIntegrationWorld("Transcript paragraph edit")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try String(contentsOf: cache, encoding: .utf8)
+        let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
+        try Data(plain.utf8).write(to: cache)
+        let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        let edit = replacing(" Rope coils", with: "\n\n<!-- time: 7ms -->\nRope coils", in: plain)
+        try Data(edit.utf8).write(to: cache)
+        let texts = ReadingTextCache(folder: try makeSandboxDirectory("Edited transcript cache"))
+        let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: texts)
+        guard case .adopted(let taken) = checked.found else { return XCTFail("Edit refused") }
+        let expected = replacing(" Rope coils", with: "\n\n<!-- time: 1500ms -->\nRope coils", in: original)
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
+        XCTAssertEqual(taken.markedBytes, Data(expected.utf8))
+        let after = try XCTUnwrap(checked.baseline)
+        XCTAssertEqual(after.cache, FileFingerprint(of: cache, hasher: .md5))
+        let index = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: index).indexChanged)
+        guard case .unchanged = BookTextEditSessions.check(book, against: after, access: .live, readingTexts: texts).found else {
+            return XCTFail("The session mistook its own markers for an edit")
+        }
+    }
+
     /// The record goes away after transcript.json was written. A save from
     /// another editor in that gap must survive the failed commit (B124).
     func testRefusedTranscriptEditKeepsALaterSave() async throws {
