@@ -513,6 +513,36 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertNil(coordinator.focusedBlock)
     }
 
+    /// The iPhone doesn't tell of every swipe, so the paragraph VoiceOver was
+    /// last known to be on may be one it has left. A skip inside that
+    /// paragraph asks VoiceOver there while the book plays, and the page tells
+    /// of its focus again (B286). Paused it asks nothing, and the sentence the
+    /// skip came to is said at once.
+    func testASkipInsideAParagraphAsksVoiceOverThereOnceMoreWhileTheBookPlays() async {
+        for isPaused in [false, true] {
+            let sample = Fixtures.sample()
+            let host = FormattedTextHost(chapters: [sample.chapter])
+            defer { host.takeDown() }
+            let coordinator = host.coordinator, spoken = sample.mark("second").lowerBound
+            var told = 0, said = 0
+            (coordinator.landingsAreTold, coordinator.landingDelay, coordinator.landingAfterFocus) = (true, 0, 0)
+            host.isPaused = isPaused
+            guard await host.load(place(spoken)) else { return }
+            await moveVoiceOver(toBlock: 8, in: host)
+            host.focusIsInView = true
+            coordinator.pageTookFocus = { told += 1 }
+
+            coordinator.commandMoved(to: place(spoken + 3))
+            coordinator.sayIfVoiceOverStays = { said += 1 }
+            let isOver = await host.wait { coordinator.sayIfVoiceOverStays == nil }
+            XCTAssertTrue(isOver)
+            XCTAssertEqual(told, isPaused ? 0 : 1, "paused: \(isPaused)")
+            XCTAssertEqual(host.focusRequests, isPaused ? 0 : 1, "paused: \(isPaused)")
+            XCTAssertEqual(said, 1, "paused: \(isPaused)")
+            XCTAssertEqual(coordinator.focusedBlock, 8)
+        }
+    }
+
     /// A skip inside a paragraph that VoiceOver is on without the app's
     /// knowing it: VoiceOver has nowhere to land and says nothing, so what the
     /// skip left for it to read is said after all, once, and the paragraph is
