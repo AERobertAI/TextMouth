@@ -149,8 +149,8 @@ final class ODTHostileReaderTests: XCTestCase {
 
     /// A million cells, columns, and rows asked for in one attribute each
     /// cost nothing: the repeated cell is read 16 times (the most a cell is
-    /// repeated), a repeated column and row once, and the covered cells not
-    /// at all; `read` holds the time to seconds.
+    /// repeated), and so are the covered cells, as empty ones; a repeated
+    /// column and row are read once; `read` holds the time to seconds.
     func testRepeatedCellsColumnsAndRowsCostNothing() throws {
         let body = """
             <table:table><table:table-column table:number-columns-repeated="1000000"/>\
@@ -161,7 +161,7 @@ final class ODTHostileReaderTests: XCTestCase {
         let html = try XCTUnwrap(read(makeODT(body: body), "repeated cells"))
         XCTAssertEqual(odfBodyLines(html).filter { $0.hasPrefix("<tr>") }.count, 1)
         XCTAssertEqual(odfPlainText(html), Array(repeating: "cell", count: 16).joined(separator: " "))
-        XCTAssertEqual(odfBodyLines(html).joined().components(separatedBy: "<td>").count - 1, 16)
+        XCTAssertEqual(odfBodyLines(html).joined().components(separatedBy: "<td>").count - 1, 2 * 16)
     }
 
     /// A count of a billion spaces in one `text:s` is held to a handful, and
@@ -224,6 +224,22 @@ final class ODTHostileReaderTests: XCTestCase {
         // A hundred thousand elements of styles take longer than a hostile
         // read of one thing: they are what is being refused.
         XCTAssertNil(read(try makeODT(body: "<text:p>words</text:p>", automaticStyles: many), "too many styles", within: 15))
+    }
+
+    /// A document may have more lists with a name than the reader remembers the
+    /// counts of. All are read: only a list that goes on with one past those
+    /// begins again.
+    func testMoreListsThanAreRememberedAreRead() throws {
+        /// A list of one item with `attributes`.
+        func list(_ attributes: String, _ words: String) -> String {
+            "<text:ordered-list \(attributes)><text:list-item><text:p>\(words)</text:p></text:list-item></text:ordered-list>"
+        }
+        let most = ODTStyleSheet.maximumStyles
+        let body = (0...most).map { list("xml:id=\"L\($0)\"", "x") }.joined() + "<text:p>Between.</text:p>"
+            + list("text:continue-list=\"L\(most - 1)\"", "goes on") + list("text:continue-list=\"L\(most)\"", "begins again")
+        // A hundred thousand lists take longer than a hostile read of one thing.
+        let html = try XCTUnwrap(read(makeODT(body: body), "many lists", within: 15))
+        XCTAssertEqual(odfBodyLines(html).suffix(6), ["<ol start=\"2\">", "<li>goes on</li>", "</ol>", "<ol>", "<li>begins again</li>", "</ol>"])
     }
 
     // MARK: - Markup the Reader Refuses

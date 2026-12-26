@@ -117,6 +117,35 @@ final class RichDocumentMarkupTests: XCTestCase {
         ], readAs: "Bench\n\nJaw, Wooden\n\nScrew, Steel\n\nKeep it dry\n\nAwl, Piercing\n\nAfter")
     }
 
+    /// A cell over two columns or two rows holds its words once, and what it
+    /// covers is empty, so the words beside it stay in their column.
+    func testMergedCellsKeepTheWordsInTheirColumns() throws {
+        /// A row of rich text whose cells are defined by `cells` and hold `words`.
+        func row(_ cells: String, _ words: String) -> String { #"\trowd"# + cells + #"\pard\intbl "# + words + #"\row"# + "\n" }
+        let two = #"\cellx4320\cellx8640"#
+        let start = row(two, #"Tool\cell Use\cell"#)
+        let end = row(#"\clvmgf\cellx4320\cellx8640"#, #"Rip\cell Along\cell"#) + row(#"\clvmrg\cellx4320\cellx8640"#, #"\cell With the grain\cell"#)
+        /// The cells of a Word document's table, the properties of the merged ones before their paragraph.
+        func cell(_ words: String, _ properties: String = "") -> String {
+            (properties.isEmpty ? "" : "<w:tcPr>\(properties)</w:tcPr>") + wordParagraph(words)
+        }
+        let wide = "<table:table-row><table:table-cell table:number-columns-spanned=\"2\">\(openParagraph("Saws"))</table:table-cell>"
+            + "<table:covered-table-cell/></table:table-row>"
+        let tall = "<table:table-row><table:table-cell table:number-rows-spanned=\"2\">\(openParagraph("Rip"))</table:table-cell>"
+            + "<table:table-cell>\(openParagraph("Along"))</table:table-cell></table:table-row>"
+            + "<table:table-row><table:covered-table-cell/><table:table-cell>\(openParagraph("With the grain"))</table:table-cell></table:table-row>"
+        let open = openTable([["Tool", "Use"].map(openParagraph)]).replacingOccurrences(of: "</table:table>", with: wide + tall + "</table:table>")
+        try check([
+            ("Word document", docx(wordTable([
+                [cell("Tool"), cell("Use")], [cell("Saws", "<w:gridSpan w:val=\"2\"/>")],
+                [cell("Rip", "<w:vMerge w:val=\"restart\"/>"), cell("Along")], [cell("", "<w:vMerge/>"), cell("With the grain")],
+            ]))),
+            ("OpenDocument", makeODT(body: open)),
+            ("Word's rich text", rtf(start + row(#"\cellx8640"#, #"Saws\cell"#) + end)),
+            ("TextEdit's rich text", rtf(start + row(#"\clmgf\cellx4320\clmrg\cellx8640"#, #"Saws\cell \cell"#) + end)),
+        ], readAs: "| Tool | Use |\n| --- | --- |\n| Saws |  |\n| Rip | Along |\n|  | With the grain |")
+    }
+
     /// Tables nested deeper than a reader opens them, with a list of forty
     /// levels in the innermost, keep every word in order.
     func testTablesAndListsNestedTooDeepKeepTheirWords() throws {

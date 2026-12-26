@@ -217,6 +217,12 @@ package final class ODTContentReader: ODTXMLReader {
             // Hidden text left out of a paragraph is noted: a paragraph that
             // then holds no words begins no page.
             if ODTContentReader.isHiddenField(name) { writer.markHiddenText() }
+            // The cell that a merged one covers is an empty one, as in a Word
+            // document, so that the cells after it stay in their columns.
+            if name == "table:covered-table-cell" {
+                try beginCell(attributes)
+                try writer.endCell()
+            }
             return skipSubtree()
         }
         if name == "text:note" || name.hasPrefix("draw:") {
@@ -260,8 +266,7 @@ package final class ODTContentReader: ODTXMLReader {
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
         // Tables
         case "table:table": try beginTable(attributes)
-        case "table:table-cell":
-            try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
+        case "table:table-cell": try beginCell(attributes)
         // Text boxes
         case "draw:text-box": writer.beginTextBox()
         // Notes and comments
@@ -474,9 +479,13 @@ package final class ODTContentReader: ODTXMLReader {
         ))
     }
 
-    /// Remember only the count a later list can ask for. Bound the named
-    /// counts as we bound named styles, even for lists with empty items.
+    /// Remember only the count a later list can ask for, and of the lists
+    /// with a name only as many as there may be styles: the lists past
+    /// those start again, and a file of nothing but lists takes no more memory.
     private func endList() {
+        func remember<Count>(_ count: Count, of id: String, in counts: inout [String: Count]) {
+            if counts.count < ODTStyleSheet.maximumStyles || counts[id] != nil { counts[id] = count }
+        }
         if ignoredLists > 0 { ignoredLists -= 1; return }
         let flow = writer.flow
         guard let list = flow.lists.popLast() else { return }
@@ -485,14 +494,12 @@ package final class ODTContentReader: ODTXMLReader {
             let id = list.paragraphList ?? ""
             var counts = flow.listCounts.paragraphs[id]?.filter { $0.key < level } ?? [:]
             counts[level] = (list.styleName, list.lastNumber)
-            flow.listCounts.paragraphs[id] = counts
-            if flow.listCounts.paragraphs.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
+            remember(counts, of: id, in: &flow.listCounts.paragraphs)
             return
         }
         flow.listCounts.previous[flow.lists.count] = (list.styleName, list.lastNumber)
         if let id = list.id, !id.isEmpty, let number = list.lastNumber {
-            flow.listCounts.named[id] = number
-            if flow.listCounts.named.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
+            remember(number, of: id, in: &flow.listCounts.named)
         }
     }
 
@@ -552,5 +559,10 @@ package final class ODTContentReader: ODTXMLReader {
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
             startsPageAfter: style.breaksAfter == true
         )
+    }
+
+    /// A cell begins, which the file may ask to repeat.
+    private func beginCell(_ attributes: [String: String]) throws {
+        try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
     }
 }

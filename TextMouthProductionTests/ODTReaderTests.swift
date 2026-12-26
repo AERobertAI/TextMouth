@@ -470,9 +470,9 @@ final class ODTReaderTests: XCTestCase {
     // MARK: - Tables
 
     /// Tables keep their rows and cells, and a table in a cell its own; a
-    /// covered cell leaves no cell; a cell repeated a million times is
-    /// sixteen; two tables apart are two tables; a table that is not
-    /// displayed is not read.
+    /// covered cell is an empty one, its words unread; a cell repeated a
+    /// million times is sixteen; two tables apart are two tables; a table
+    /// that is not displayed is not read.
     func testTables() throws {
         let lines = try odfLines(
             """
@@ -490,7 +490,7 @@ final class ODTReaderTests: XCTestCase {
         XCTAssertEqual(lines, [
             "<table>", "<tr><td><p>Head</p></td></tr>",
             "<tr><td><p>A1</p><table>", "<tr><td><p>nested</p></td></tr>", "</table>",
-            "</td>" + String(repeating: "<td></td>", count: 16) + "</tr>", "</table>",
+            "</td>" + String(repeating: "<td></td>", count: 1 + 16) + "</tr>", "</table>",
             "<table>", "<tr><td><p>second</p></td></tr>", "</table>",
         ])
     }
