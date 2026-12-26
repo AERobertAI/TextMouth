@@ -56,6 +56,8 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(library.bookmarksForBook(reader.book.id).map(\.label), ["Second note"])
         XCTAssertEqual(reader.bookmarks.map(\.label), ["Second note"])
         XCTAssertEqual(posted.map(\.message), [ReaderViewModel.bookmarkRemovedAnnouncement(number: 1)])
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay], "Wait for the question to close")
+        XCTAssertEqual(posted.map(\.priority), [.low], "Let VoiceOver finish reading the control it returned to")
     }
 
     /// A note can change on another device while the listener decides. The
@@ -72,6 +74,8 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertEqual(library.bookmarksForBook(reader.book.id).map(\.label), ["Revised note"])
         XCTAssertEqual(posted.map(\.message), [RemovalText.libraryChanged])
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
+        XCTAssertEqual(posted.map(\.priority), [.low])
     }
 
     // MARK: - Moving While Paused

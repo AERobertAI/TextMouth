@@ -735,11 +735,12 @@ final class PhoneReaderModel {
     /// Remove answers the question heard in the reader or over a sheet.
     /// A second toggle could add a bookmark or remove a different note.
     func confirmBookmarkRemoval(_ question: PhoneBookmarkRemoval) {
-        answer { reader in
+        // Both alerts close over a control VoiceOver may already be naming.
+        answer(after: VoiceOverAnnouncer.afterSheetDelay) { reader in
             let message = question.remove(from: reader)
                 ? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
                 : RemovalText.libraryChanged
-            reader.announceToVoiceOver(message)
+            reader.announceToVoiceOverWhenQuiet(message)
         }
     }
 
@@ -911,24 +912,24 @@ final class PhoneReaderModel {
 
     /// Runs `body` on the screen's reader, and says what it said a moment
     /// later, so the activation's own sounds don't cut it off.
-    private func answer(_ body: (ReaderViewModel) -> Void) {
+    private func answer(after delay: TimeInterval = PhoneAnnouncer.delay, _ body: (ReaderViewModel) -> Void) {
         guard let reader else { return }
         let collected = collect {
             body(reader)
         }
         invalidate()
-        announceLater(collected)
+        announceLater(collected, after: delay)
     }
 
     /// Posts `announcements` as one announcement, in order, after
-    /// `PhoneAnnouncer.delay`, the spec's 0.15 seconds, so SwiftUI's own layout
+    /// `PhoneAnnouncer.delay` (longer for a closing alert), so SwiftUI's own layout
     /// notification after an activation doesn't cut it off. They're joined
     /// because posted one by one, each would interrupt (or queue behind) the
     /// one before it, and only the last would be heard.
-    private func announceLater(_ announcements: [VoiceOverAnnouncement]) {
+    private func announceLater(_ announcements: [VoiceOverAnnouncement], after delay: TimeInterval = PhoneAnnouncer.delay) {
         guard let combined = PhoneAnnouncer.combined(announcements) else { return }
         let post = post
-        schedule(PhoneAnnouncer.delay) {
+        schedule(delay) {
             post(combined)
         }
     }
