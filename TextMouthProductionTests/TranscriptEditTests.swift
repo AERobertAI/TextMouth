@@ -331,6 +331,59 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
     }
 
+    /// An editor can save once just before the exchange and again while
+    /// TextMouth checks the displaced file. Even a return to the starting
+    /// words is a new save. Keep both versions and report the conflict.
+    func testUndoingATranscriptExchangeKeepsBothLaterSaves() throws {
+        let initial = Data("open".utf8)
+        let marked = Data("ours".utf8)
+        let intervening = Data("First change".utf8)
+        // The second save may even land inside the exchange back, after
+        // the last check. It then has to survive as the kept copy.
+        enum Arrival: CaseIterable { case newSize, sameStamp, duringUndo }
+        for arrival in Arrival.allCases {
+            let folder = try makeSandboxDirectory("Transcript exchange \(arrival)")
+            let book = Book(title: "Tickets", format: .audio, filePath: folder.path, md5Hash: "")
+            let cache = folder.appendingPathComponent("content.md")
+            try initial.write(to: cache)
+            let stamp = try XCTUnwrap(FileStamp(of: cache))
+            let last = arrival == .newSize ? Data("Second change".utf8) : initial
+            var swaps = 0
+            let installed = try TranscriptStore.installText(marked, replacing: (initial, stamp), for: book, at: cache, swap: { staged, url in
+                swaps += 1
+                do {
+                    if swaps == 1 {
+                        try intervening.write(to: url, options: .atomic)
+                    } else if arrival == .duringUndo {
+                        try last.write(to: url, options: .atomic)
+                    }
+                    if let error = SavedFile.swapItems(staged, url) { return error }
+                    if swaps == 1, arrival != .duringUndo {
+                        let written = try XCTUnwrap(FileStamp(of: url))
+                        var before = stat()
+                        guard stat(url.path, &before) == 0 else { return errno }
+                        try last.write(to: url, options: .atomic)
+                        if arrival == .sameStamp {
+                            var times = [before.st_atimespec, before.st_mtimespec]
+                            XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
+                            XCTAssertEqual(FileStamp(of: url), written)
+                        }
+                    }
+                    return nil
+                } catch {
+                    XCTFail(error.localizedDescription)
+                    return EIO
+                }
+            })
+            XCTAssertNil(installed)
+            XCTAssertEqual(swaps, arrival == .duringUndo ? 2 : 1)
+            XCTAssertEqual(try Data(contentsOf: cache), arrival == .duringUndo ? intervening : last)
+            let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+            XCTAssertEqual(copies.count, 1)
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), arrival == .duringUndo ? last : intervening)
+        }
+    }
+
     /// Parsing the Markdown and checking the audio both take time. A
     /// transcript arriving in either gap must survive, and the listener
     /// must get the usual refusal and a copy of their own edit.

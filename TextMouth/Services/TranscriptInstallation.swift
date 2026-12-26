@@ -423,25 +423,29 @@ struct PackageFileBeforeInstall {
         }
     }
 
-    /// Undo only the bytes this operation installed (B124). Check the
-    /// regular file on either side of the read. A coarse timestamp can
-    /// survive a rewrite, so compare the actual bytes with the old ones
-    /// too. If someone saved since, keep the earlier version beside it.
+    /// Read a possible write of ours. Only confirm its stamp if the bytes
+    /// match and the same regular file survived the comparison. A sync can
+    /// restore both length and date while we read or hash a long file.
+    /// The bytes alone can still tell us whether to keep an earlier copy.
+    static func checkWrite(at url: URL, matching matches: (Data) -> Bool) -> (bytes: Data?, confirmedStamp: FileStamp?) {
+        guard let stamp = regularFileStamp(url), let identity = ContentFileIdentity(of: url),
+              let bytes = try? SavedFile.readWithoutDownloading(url) else { return (nil, nil) }
+        guard matches(bytes), ContentFileIdentity(of: url) == identity,
+              regularFileStamp(url) == stamp else { return (bytes, nil) }
+        return (bytes, stamp)
+    }
+
+    /// Undo only the bytes this operation installed (B124). A coarse
+    /// timestamp can survive a rewrite, so compare the actual bytes with
+    /// the old ones too. Keep the earlier version beside a later save.
     func putBack(overDigest written: String?, of book: Book, logTag: String, hasher: FingerprintHasher = .md5) {
-        let stamp = Self.regularFileStamp(url)
-        // A save can arrive even while we hash the bytes we just read.
-        // Check the inode and status-change time too, since a sync can
-        // restore both the length and the modification date.
-        let identity = stamp == nil ? nil : ContentFileIdentity(of: url)
-        let current = identity == nil ? nil : try? SavedFile.readWithoutDownloading(url)
-        if let current, hasher.digestOfData(current) == written,
-           let identity, ContentFileIdentity(of: url) == identity,
-           let stamp, Self.regularFileStamp(url) == stamp {
-            if let earlier = keptFile, earlier.stamp == stamp, earlier.bytes == current { return }
+        let current = Self.checkWrite(at: url) { hasher.digestOfData($0) == written }
+        if let stamp = current.confirmedStamp {
+            if let earlier = keptFile, earlier.stamp == stamp, earlier.bytes == current.bytes { return }
             restoreOrLog(for: book, after: "the update", logTag: logTag) // l10n: no (debug log)
             return
         }
-        guard let earlier = keptBytes, earlier != current else { return }
+        guard let earlier = keptBytes, earlier != current.bytes else { return }
         guard let copy = BookTextEditSessions.keepCopy(of: url, bytes: earlier) else {
             DiagnosticLog.event(.storage, "\(logTag): \(book.title): could not keep the earlier \(url.lastPathComponent)")
             return

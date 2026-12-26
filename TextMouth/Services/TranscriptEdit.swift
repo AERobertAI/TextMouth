@@ -333,17 +333,22 @@ extension TranscriptStore {
         // swap in case an editor changed the item while we wrote.
         let regularStamp = PackageFileBeforeInstall.regularFileStamp
         guard previous == nil || regularStamp(url) == previous?.stamp else { return nil }
+        /// A save can keep a file's size and date. Check its bytes too
+        /// before undoing the exchange or removing a staged copy.
+        func confirmedStamp(of bytes: Data, at file: URL) -> FileStamp? {
+            PackageFileBeforeInstall.checkWrite(at: file, matching: { $0 == bytes }).confirmedStamp
+        }
         // A stop just after the exchange leaves a normal local kept copy,
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
         let staged = url.deletingLastPathComponent().appendingPathComponent(name)
         try marked.write(to: staged, options: .withoutOverwriting)
         var moved = false
+        var disposable: Data? = marked
         defer {
-            // A third save or a failed exchange back must not cost either
-            // edit. Remove only a known duplicate or our own staged bytes.
-            if !moved, regularStamp(staged) != nil, let bytes = try? SavedFile.readWithoutDownloading(staged),
-               bytes == marked || bytes == previous?.bytes {
+            // After an exchange back, even a return to the original
+            // wording can be a new save. Only our marked text may go.
+            if !moved, let disposable, confirmedStamp(of: disposable, at: staged) != nil {
                 try? FileManager.default.removeItem(at: staged)
             } else if !moved {
                 Task { @MainActor [title = book.title] in
@@ -380,10 +385,18 @@ extension TranscriptStore {
             if code == ENOENT { return nil }
             throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
-        if regularStamp(staged) == nil || (try? SavedFile.readWithoutDownloading(staged)) != previous.bytes {
-            guard regularStamp(url) == written, swap(staged, url) == nil else { return written }
-            return nil
+        if confirmedStamp(of: previous.bytes, at: staged) != nil {
+            disposable = previous.bytes
+            return written
         }
-        return written
+        // We displaced a competing edit. Keep it beside any newer save.
+        // Exchange back only while our own version still occupies the name.
+        disposable = nil
+        guard confirmedStamp(of: marked, at: url) == written else { return nil }
+        // If the exchange back fails, our write stands and the displaced
+        // version stays as a kept copy, announced above.
+        guard swap(staged, url) == nil else { return written }
+        disposable = marked
+        return nil
     }
 }
