@@ -216,6 +216,28 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3", "4"])
     }
 
+    /// Dots 36 can be text. A row with nothing below it but a footer, a
+    /// row on its own and a rule in an unpaginated text must all survive.
+    func testHyphensNeedTheContextOfAPrintPageChange() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let rule = String(repeating: "-", count: format.cellsPerLine)
+        for rows in [
+            [rule, "", "", ""],
+            ["  NORTH           #A", rule, "", "                  #A"],
+            ["NORTH", rule, "SOUTH", ""],
+        ] {
+            let read = try readBoth([rows.map(brailleCells)], format: format)
+            XCTAssertTrue(read.blocks.contains { brailleASCII($0.text).contains(rule) }, "\(rows)")
+        }
+
+        // At a page change the same cells have text below them and a
+        // print number above them. Only the words are part of the book.
+        let blocks = [paragraph("NORTH", pages: ["1"]), paragraph("SOUTH", pages: ["Plate"])]
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        XCTAssertEqual(read.pages.first?.printPageNumber, brailleCells("#A"))
+    }
+
     /// TextMouth's own reader takes the numbers and the lines of dots 3-6 for page numbers and not for text: the paragraphs
     /// read back as they were, and each numbered page is found where it begins, the front matter's Roman numerals and a
     /// number of two pages among them.

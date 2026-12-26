@@ -249,12 +249,12 @@ package enum BraillePageAnalyzer {
         // Where the braille page numbers stand is one answer for the book,
         // from the numbers of all its volumes (`TopLineTally`): a short last
         // volume has too few of its own to say.
-        let numbersTopLine = file.volumeStarts.indices.reduce(into: TopLineTally()) { tally, index in
+        let layout = file.volumeStarts.indices.reduce(into: TopLineTally()) { tally, index in
             tally.add(Book(file: volume(at: index)).topLineTally(width: width))
-        }.countsThePages
+        }
         var joined = BrailleStructure(blocks: [], pages: [])
         for index in file.volumeStarts.indices {
-            let part = structureOfOneFile(volume(at: index), code: code, numbersTopLine: numbersTopLine)
+            let part = structureOfOneFile(volume(at: index), code: code, layout: layout)
             let blockBase = joined.blocks.count
             if !part.blocks.isEmpty {
                 joined.volumeStarts.append(BrailleVolumeStart(
@@ -303,11 +303,10 @@ package enum BraillePageAnalyzer {
     ///
     /// - Parameters:
     ///   - code: the code of English braille the book is in, if any.
-    ///   - numbersTopLine: whether the book's braille page numbers
-    ///     stand on line 1 (`TopLineTally`), for a volume of a book that was
+    ///   - layout: the book's page numbering, for a volume of a book that was
     ///     judged whole; nil for a file judged by its own pages.
     private static func structureOfOneFile(
-        _ file: BrailleFilePages, code: EnglishBrailleCode?, numbersTopLine: Bool? = nil
+        _ file: BrailleFilePages, code: EnglishBrailleCode?, layout: TopLineTally? = nil
     ) -> BrailleStructure {
         let book = Book(file: file)
         guard file.kind != .brl else { return book.unformattedStructure() }
@@ -319,7 +318,7 @@ package enum BraillePageAnalyzer {
         // The running heads: first rows whose text repeats on several pages.
         let runningHeads = book.runningHeads(width: width)
         // Which of the two layouts the book's page numbers follow.
-        let numbersTopLine = numbersTopLine ?? book.topLineTally(width: width).countsThePages
+        let layout = layout ?? book.topLineTally(width: width)
 
         // One page at a time: take its numbers and change lines out, keeping
         // the rows left, and read its rows into blocks.
@@ -329,7 +328,7 @@ package enum BraillePageAnalyzer {
         for pageIndex in 0..<file.pageCount {
             let (numbers, kept) = book.extractNumbers(
                 fromPage: pageIndex, width: width, dropsTopBlankRows: measure.dropsPageTopBlankRows,
-                runningHeads: runningHeads, numbersTopLine: numbersTopLine)
+                runningHeads: runningHeads, layout: layout)
             pageNumbers.append(numbers)
             reader.read(kept, onPage: pageIndex)
         }
@@ -370,6 +369,8 @@ package enum BraillePageAnalyzer {
         /// number: on the last row, at the left of the first, or on a page
         /// change line.
         package var numberedElsewhere = 0
+        /// Whether a print page begins below line 1 with a numbered indicator.
+        var hasNumberedChange = false
         /// The numbers of line 1 that follow another of their kind (Arabic
         /// after Arabic, Roman after Roman), and how many of those are as
         /// much greater as there are pages between the two.
@@ -380,6 +381,7 @@ package enum BraillePageAnalyzer {
         package mutating func add(_ other: TopLineTally) {
             numbered += other.numbered
             numberedElsewhere += other.numberedElsewhere
+            hasNumberedChange = hasNumberedChange || other.hasNumberedChange
             neighbours += other.neighbours
             countingNeighbours += other.countingNeighbours
         }
@@ -911,8 +913,9 @@ package enum BraillePageAnalyzer {
                       let last = rows.lastIndex(where: { !$0.isEmpty }) else { continue }
                 // A numbered page change line, or a number on the last row,
                 // is the layout that shows print pages.
-                var isNumberedElsewhere = rows.contains { changeLineNumber(of: $0) != nil }
-                    || (last != first && numberAtRight(of: rows[last], width: width) != nil)
+                let hasChange = rows.contains { changeLineNumber(of: $0) != nil }
+                if hasChange { tally.hasNumberedChange = true }
+                var isNumberedElsewhere = hasChange || (last != first && numberAtRight(of: rows[last], width: width) != nil)
                 if changeLineNumber(of: rows[first]) == nil,
                    let (word, rest) = pageNumberAtRight(ofFirstRow: rows[first], width: width) {
                     tally.numbered += 1
@@ -1047,7 +1050,7 @@ package enum BraillePageAnalyzer {
         /// Takes a page's numbers out of its rows: the braille page number from
         /// the last row, the print page number from the first, and every print
         /// page change line; or, in a book that numbers its braille pages on
-        /// line 1 (`numbersTopLine`, `TopLineTally`), the braille page number
+        /// line 1 (`TopLineTally`), the braille page number
         /// from the first row and no other. Returns the numbers and the rows
         /// left, in order: a row that held nothing but a number is dropped (it
         /// is not a blank row, and must not end a paragraph that goes on over
@@ -1055,10 +1058,10 @@ package enum BraillePageAnalyzer {
         /// top, where blank rows go when `dropsTopBlankRows`), and the rows
         /// after a braille page number on the last row go.
         func extractNumbers(
-            fromPage page: Int, width: Int, dropsTopBlankRows: Bool, runningHeads: Set<[UInt8]> = [],
-            numbersTopLine: Bool = false
+            fromPage page: Int, width: Int, dropsTopBlankRows: Bool, runningHeads: Set<[UInt8]>, layout: TopLineTally
         ) -> (BraillePageNumbers, [Row]) {
             let rawRows = rows(ofPage: page)
+            let numbersTopLine = layout.countsThePages
             var numbers = BraillePageNumbers(firstBlockIndex: 0)
             // The rows a number was taken from (shortened, or dropped when
             // nothing is left of them), and the change lines (dropped).
@@ -1068,11 +1071,9 @@ package enum BraillePageAnalyzer {
             for (index, row) in rawRows.enumerated() {
                 if let word = changeLineNumber(of: row) {
                     changeWords.append((index, word))
-                } else if isUnnumberedChangeLine(row, width: width) {
-                    dropped.insert(index)
                 }
             }
-            let changeRows = Set(changeWords.map(\.row))
+            var changeRows = Set(changeWords.map(\.row))
 
             /// Takes the page number off the right of row `index`, if it has
             /// one there, and returns it: a number word, or on a page's first
@@ -1130,6 +1131,20 @@ package enum BraillePageAnalyzer {
             for (index, word) in changeWords {
                 numbers.printPageChanges.append(BrailleFilePages.string(of: cells[word.range]))
                 dropped.insert(index)
+            }
+
+            // Dots 36 are hyphens too (Rules of UEB 2024, §7.2.6). Only
+            // call a whole row a page change in a book showing print pages
+            // and with "one line of text" still to come on this page
+            // (Braille Formats 2016, §§1.11.4, 1.11.6). A footer does not count.
+            if !numbersTopLine, layout.numbered > 0 || layout.hasNumberedChange,
+               let lastText = rawRows.indices.last(where: {
+                   !dropped.contains($0) && !rawRows[$0].isEmpty && !isUnnumberedChangeLine(rawRows[$0], width: width)
+               }) {
+                for index in 0..<lastText where isUnnumberedChangeLine(rawRows[index], width: width) {
+                    dropped.insert(index)
+                    changeRows.insert(index)
+                }
             }
 
             // The rows left. Anything after the braille page number's row is
