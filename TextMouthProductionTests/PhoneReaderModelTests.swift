@@ -38,6 +38,48 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertFalse(model.canLandOnPlay(for: reader))
     }
 
+    // MARK: - Removing a bookmark with a note
+
+    /// Playback can reach a different note while the question is up. Remove
+    /// must act on the bookmark the listener heard, even over another sheet.
+    func testRemoveActsOnTheBookmarkInTheQuestionAfterPlaybackMoves() throws {
+        let (model, reader) = makeModel()
+        let library = reader.libraryViewModel
+        library.library.addBookmark(bookID: reader.book.id, chapterIndex: 0, characterOffset: 0, label: "First note")
+        library.library.addBookmark(bookID: reader.book.id, chapterIndex: 1, characterOffset: 0, label: "Second note")
+        reader.bookmarks = library.bookmarksForBook(reader.book.id)
+        let question = try XCTUnwrap(model.bookmarkToConfirmRemoving)
+        reader.currentChapterIndex = 1
+
+        model.confirmBookmarkRemoval(question)
+
+        XCTAssertEqual(library.bookmarksForBook(reader.book.id).map(\.label), ["Second note"])
+        XCTAssertEqual(reader.bookmarks.map(\.label), ["Second note"])
+        XCTAssertEqual(posted.map(\.message), [ReaderViewModel.bookmarkRemovedAnnouncement(number: 1)])
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay], "Wait for the question to close")
+        XCTAssertEqual(posted.map(\.priority), [.low], "Let VoiceOver finish reading the control it returned to")
+    }
+
+    /// A note can change on another device while the listener decides. The
+    /// reader may still hold the old words when the library has the new ones.
+    func testRemoveKeepsANoteChangedSinceTheQuestion() throws {
+        let (model, reader) = makeModel()
+        let library = reader.libraryViewModel
+        library.library.addBookmark(bookID: reader.book.id, chapterIndex: 0, characterOffset: 0, label: "First note")
+        reader.bookmarks = library.bookmarksForBook(reader.book.id)
+        let question = try XCTUnwrap(model.bookmarkToConfirmRemoving)
+        library.library.updateBookmarkLabel(bookID: reader.book.id, bookmark: question.bookmark, label: "Revised note")
+
+        model.confirmBookmarkRemoval(question)
+
+        XCTAssertEqual(library.bookmarksForBook(reader.book.id).map(\.label), ["Revised note"])
+        // The sentence is the bookmark's own: the reader has no selection to check.
+        XCTAssertEqual(posted.map(\.message), ["Bookmark 1 changed. Nothing was removed."])
+        XCTAssertEqual(question.refusal, PhoneBookmarksWording.notRemoved(number: 1))
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
+        XCTAssertEqual(posted.map(\.priority), [.low])
+    }
+
     // MARK: - Moving While Paused
 
     /// Adjusting Play by sentence while paused moves to the next sentence,

@@ -141,21 +141,36 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook after the editor:\n\(app.debugDescription)")
     }
 
-    /// A book in a folder, opened from Continue, has no row on the screen the editor returns to: Close shows the folder,
-    /// with the book's row (FU28). VoiceOver's focus on that row isn't read here. It types the folder's name.
-    func testTheEditorShowsTheFolderOfABookOpenedFromContinue() throws {
-        try requireSound("Typing a folder's name")
+    /// Play a little of a silent file so that Continue offers it. The book's own row starts at the top of Folders.
+    private func libraryWithContinue() throws -> (XCUIApplication, XCUIElement) {
+        try requireSound("Playing a silent file for Continue")
         let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 60)
         let app = try launchIntoTheReader(sendingBookAt: book)
-        // A book that is opened and never used stays New, and Continue doesn't offer it.
         try pressPlay(in: app)
         try pressPause(in: app)
         let library = app.navigationBars["Library"]
         tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
-
-        // The sheet's New Folder... makes the folder and chooses it.
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
+        return (app, row)
+    }
+
+    /// Reach the editor through Continue and close it without making an edit.
+    private func closeEditorFromContinue(in app: XCUIApplication) {
+        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
+        tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
+        let command = app.buttons["Edit Audio…"]
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        command.tap()
+        XCTAssertTrue(app.buttons["Position"].waitForExistence(timeout: Self.patience), "The editor never opened:\n\(app.debugDescription)")
+        app.buttons["Close"].tap()
+    }
+
+    /// A book in a folder, opened from Continue, has no row on the screen the editor returns to: Close shows the folder,
+    /// with the book's row (FU28). VoiceOver's focus on that row isn't read here. It types the folder's name.
+    func testTheEditorShowsTheFolderOfABookOpenedFromContinue() throws {
+        let (app, row) = try libraryWithContinue()
+        // The sheet's New Folder... makes the folder and chooses it.
         row.press(forDuration: 1.5)
         let newFolder = app.buttons["New Folder..."]
         tap(app.buttons["Move to Folder..."], until: newFolder, in: app, what: "Move to Folder...")
@@ -167,18 +182,23 @@ final class AudioEditorUITests: TextMouthUITestCase {
         app.buttons["Move"].tap()
         XCTAssertTrue(row.waitForNonExistence(timeout: Self.patience), "The book never moved:\n\(app.debugDescription)")
 
-        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
-        tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
-        let command = app.buttons["Edit Audio…"]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
-        command.tap()
-        XCTAssertTrue(app.buttons["Position"].waitForExistence(timeout: Self.patience), "The editor never opened:\n\(app.debugDescription)")
-        app.buttons["Close"].tap()
-
+        closeEditorFromContinue(in: app)
         XCTAssertTrue(
             app.navigationBars["Shelf"].waitForExistence(timeout: Self.patience), "Close did not show the book's folder:\n\(app.debugDescription)"
         )
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The folder shows no row for the book:\n\(app.debugDescription)")
+    }
+
+    /// The top of Folders and the Reading List have the same empty folder path. The latter has no row to go back to
+    /// for a book that isn't on the list (FU28).
+    func testTheEditorRevealsAnUnfiledBookOpenedFromContinueAtTheReadingList() throws {
+        let (app, row) = try libraryWithContinue()
+        showTheReadingList(in: app)
+        XCTAssertTrue(row.waitForNonExistence(timeout: Self.patience), "The book is already on the Reading List")
+
+        closeEditorFromContinue(in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "Close left no book row to focus:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Reading List Options"].exists, "Close left the empty Reading List on screen")
     }
 
     // MARK: - Editing

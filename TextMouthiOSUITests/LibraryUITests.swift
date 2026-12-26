@@ -103,7 +103,8 @@ final class LibraryUITests: TextMouthUITestCase {
         let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"])
         XCTAssertTrue(app.staticTexts["Converting Audio"].appears(within: Self.patience), "No card:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
-        assertOrder(["Library", "Converting Audio", "Progress", "Cancel", "Settings"], in: elements)
+        assertOrder(["Library", "Converting Audio", "Progress", "Cancel Audio Conversion", "Settings"], in: elements)
+        XCTAssertEqual(elements.filter { $0.label.hasPrefix("Cancel") }.map(\.label), ["Cancel Audio Conversion"])
         XCTAssertEqual(
             elements.filter { $0.label == "Progress" }.map(\.value),
             ["Converting audio: 0 of 12 tracks of “Harbor Dramas”; 0 percent converted"],
@@ -111,7 +112,7 @@ final class LibraryUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "Library, a book being converted")
 
-        app.buttons["Cancel"].tap()
+        app.buttons["Cancel Audio Conversion"].tap()
         XCTAssertTrue(
             app.staticTexts["Converting Audio"].waitForNonExistence(timeout: Self.patience),
             "The card stayed after Cancel:\n\(app.debugDescription)"

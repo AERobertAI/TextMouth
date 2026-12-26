@@ -1051,6 +1051,16 @@ final class PhoneSentFilesTests: XCTestCase {
         )
     }
 
+    /// The alert a row of Settings opens says the file's name once: its message begins with it, so its title is the
+    /// heading's words and not the name again. The phone's view is read, since a Mac host can't show it.
+    func testTheAlertFromSettingsSaysTheFilesNameOnce() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains(#"presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url])"#))
+        XCTAssertFalse(source.contains("title: file.id"), "The title says the name the message begins with")
+        XCTAssertTrue(PhoneImportWording.alertMessage("", keeping: ["Dune.epub"]).hasPrefix("“Dune.epub”"))
+    }
+
     // MARK: - Volumes (B281)
 
     /// A volume sent alone brings the others the Inbox holds with it, up to the first gap. A file that is no volume, a

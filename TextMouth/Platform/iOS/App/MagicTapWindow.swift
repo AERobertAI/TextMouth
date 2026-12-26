@@ -42,7 +42,7 @@ final class MagicTapWindow: UIWindow {
     /// A sheet over it keeps its own use of Command-Period (FR123).
     override var keyCommands: [UIKeyCommand]? {
         guard let search = frontSearch, search.status.isSearching else { return super.keyCommands }
-        let stop = Self.priorityCommand(PhoneShortcuts.stopSearch, title: search.stopTitle,
+        let stop = Self.priorityCommand(PhoneShortcuts.stopProgress, title: search.stopTitle,
                                         action: #selector(stopLibrarySearch(_:)))
         return [stop] + (super.keyCommands ?? [])
     }
@@ -139,7 +139,7 @@ final class MagicTapWindow: UIWindow {
 
     /// A menu in the Library under an editor must never keep the
     /// editor from asking what to do with the listener's changes.
-    private var menuInFront: Bool {
+    var menuInFront: Bool {
         frontController?.viewIfLoaded?.hasActiveContextMenu == true
     }
 

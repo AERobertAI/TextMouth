@@ -455,6 +455,38 @@ final class PlaybackUITests: TextMouthUITestCase {
         }
     }
 
+    /// Command-Period belongs to the sheet in front, even when the reader's
+    /// Cancel is still mounted underneath it. In the reader it stops only
+    /// this book. Back at the Library it stops the book that was ahead.
+    func testCommandPeriodCancelsConversionOnlyInTheUncoveredReader() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoABookThatMustBeConverted()
+        try pressPlay(in: app)
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.appears(within: Self.patience), "Play showed no conversion")
+
+        _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        try waitUntilStill(app)
+        let bookmarks = app.navigationBars["Bookmarks"]
+        if bookmarks.exists { bookmarks.buttons["Done"].tap() }
+        XCTAssertTrue(bookmarks.waitForNonExistence(timeout: Self.patience), "Bookmarks stayed open")
+        XCTAssertTrue(cancel.appears(within: Self.patience), "Command-Period cancelled the conversion behind Bookmarks")
+
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        guard cancel.waitForNonExistence(timeout: Self.patience), app.buttons["Play"].appears(within: Self.patience) else {
+            return XCTFail("The reader missed Command-Period")
+        }
+
+        let conversion = app.buttons["Cancel Audio Conversion"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: conversion, in: app, what: "Back")
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        XCTAssertTrue(conversion.waitForNonExistence(timeout: Self.patience), "The Library missed Command-Period")
+    }
+
     // MARK: - Helpers
 
     /// Waits for the time left to fall below `first`, and fails when it stands still for 15 seconds. The value changes

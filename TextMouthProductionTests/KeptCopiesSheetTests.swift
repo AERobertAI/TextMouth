@@ -67,6 +67,53 @@ final class KeptCopiesSheetTests: XCTestCase {
         }
     }
 
+    /// During a slow export the name stays readable, but the menu and the VoiceOver rotor must both stop offering
+    /// Delete. The question could otherwise open while the first command is still using the copy.
+    func testABusyListHasNoSecondCommandInTheMenuOrTheRotor() throws {
+        let label = "Earlier file “Pilot.txt”"
+        let delete = VoiceOverAction("Delete…") {}
+        for busy in [false, true] {
+            let menu = KeptCopiesSheet.row(label, commands: [delete], isWorking: busy)
+            try withHostedView(menu, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hosting in
+                let matches = accessibilityElements(labelled: label, in: hosting)
+                XCTAssertEqual(matches.count, 1)
+                let row = try XCTUnwrap(matches.first)
+                XCTAssertEqual(row.isAccessibilityEnabled(), !busy)
+                XCTAssertEqual(row.accessibilityCustomActions().map(\.name), busy ? [] : [delete.name])
+            }
+        }
+    }
+
+    /// What a command came to, or why it failed, is said only once the question or the folder panel before it has
+    /// closed. Said at once, as a deletion's was, VoiceOver's landing back in the list cuts it off.
+    func testAResultIsSaidOnlyOnceTheQuestionHasClosed() async throws {
+        let (world, book, _) = try makeBook("Kept Copies Said Later")
+        let model = KeptCopiesModel(book: book, library: world.library)
+        await model.reload()
+        let row = try XCTUnwrap(model.copies.first)
+        let saved = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = saved }
+
+        // A result first, then a refusal, which the sheet shows too.
+        let commands: [(said: String, run: @MainActor () async -> String?)] = [
+            ("Deleted the copy.", { "Deleted the copy." }),
+            (BookExportWording.destinationInLibrary, { await model.export(row, to: TextMouthPaths.root) }),
+        ]
+        for command in commands {
+            var heard: [String] = []
+            let spoke = expectation(description: command.said)
+            spoke.assertForOverFulfill = false
+            VoiceOverAnnouncer.poster = { line, _ in
+                heard.append(line.message)
+                spoke.fulfill()
+            }
+            await KeptCopiesSheet.say(in: model, command.run).value
+            XCTAssertEqual(heard, [], "Said while the question was still closing")
+            await fulfillment(of: [spoke], timeout: 10)
+            XCTAssertEqual(heard, [command.said])
+        }
+    }
+
     /// The list opens from Book Information, with its heading and each copy whole in one control, whose actions are the
     /// menu's. Delete asks, and only its answer deletes. The list stays open without a copy, and Done closes it back to
     /// Book Information, which then offers none.

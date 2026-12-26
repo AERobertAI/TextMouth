@@ -93,6 +93,23 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertNil(model.pendingRowFocus)
     }
 
+    /// Closing an editor opened from Continue inside a folder must also reach a book filed at the top (FU28).
+    /// Mount only the departing folder so the request can be read before the Library takes it.
+    func testClosingTheEditorPopsTheFolderForABookAtTheTop() throws {
+        let book = PhoneLibraryFixture.book("Pilot")
+        let library = PhoneLibraryFixture.model(books: [book], folders: [BookFolder(name: "Shelf")])
+        let model = try makeModel(over: library)
+        model.path = [.folder(path: "Shelf")]
+        let location = LibraryLocation(category: .folders, folderPath: "Shelf")
+        let window = try phoneWindow(showing: NavigationStack { PhoneLibraryView(model: model, location: location) })
+        defer { window.isHidden = true }
+        XCTAssertTrue(eventually(within: Self.patience) { (collection(in: window)?.numberOfSections ?? 0) > 0 })
+
+        PhoneAudioEditorHub.shared.closedBooks.send(book.id)
+        XCTAssertEqual(model.path, [])
+        XCTAssertEqual(model.pendingRowFocus, .book(book.id))
+    }
+
     /// The app's model over `library`, with settings, sounds and a session of the test's own.
     private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
         let preferences = makeSandboxedPreferences("long-list-model")

@@ -170918,7 +170918,7 @@
       }
     },
     "common.valuePeriod" : {
-      "comment" : "%@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.\nA spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
+      "comment" : "%@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.\nA spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -354470,157 +354470,157 @@
       }
     },
     "importDecision.replacingWithNarrationSentence" : {
-      "comment" : "Part of the question asked about a duplicate where the library's copy is read aloud from text and the new copy is an audiobook of the same words, recorded by the book's publisher: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy.",
+      "comment" : "What Replace Existing keeps when an audiobook replaces its text version. A bookmark or reading position may move to an estimated time if TextMouth can't match the words.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تُشغِّل النسخة الجديدة تسجيل الكتاب نفسه بدلًا من قراءته بصوت عالٍ من نص. يحتفظ الاستبدال بموضع قراءة النسخة الموجودة وإشاراتها المرجعية مع ملاحظاتها، منقولةً إلى حيث يقرأ التسجيل تلك الكلمات أو أقرب الكلمات إليها، وبمجلدها ومكانها في قائمة القراءة، دون إعداداتها."
+            "value" : "تُشغّل النسخة الجديدة تسجيل الكتاب. عند استبدال النسخة النصية، ينتقل موضع القراءة والإشارات المرجعية إلى الكلمات المطابقة أو إلى أوقات تقديرية. تبقى ملاحظات الإشارات المرجعية والمجلد ومكان الكتاب في قائمة القراءة. لا تنتقل إعدادات هذا الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "নতুন কপিটি টেক্সট থেকে পড়ে শোনানোর বদলে বইটির নিজস্ব রেকর্ডিং চালায়। প্রতিস্থাপন করলে বিদ্যমান কপির পড়ার অবস্থান এবং নোটসহ বুকমার্ক থাকে, রেকর্ডিং যেখানে সেই শব্দগুলো বা সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে সরিয়ে, আর এর ফোল্ডার ও পড়ার তালিকায় জায়গাও থাকে, কিন্তু এর সেটিংস থাকে না।"
+            "value" : "নতুন কপিটি বইয়ের রেকর্ডিং চালায়। টেক্সট কপিটি প্রতিস্থাপন করলে পড়ার অবস্থান আর বুকমার্ক মিলে যাওয়া শব্দগুলোতে বা আনুমানিক সময়ে সরে যায়। বুকমার্কের নোট, ফোল্ডার আর পড়ার তালিকায় বইটির স্থান একই থাকে। এই বইয়ের সেটিংস রাখা হয় না।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Die neue Kopie gibt die eigene Aufnahme des Buchs wieder, statt es aus Text vorzulesen. Beim Ersetzen bleiben die Leseposition und die Lesezeichen samt Notizen der vorhandenen Kopie erhalten, verschoben an die Stelle, an der die Aufnahme diese oder die nächstgelegenen Wörter liest, ebenso ihr Ordner und ihr Platz auf der Leseliste, nicht aber ihre Einstellungen."
+            "value" : "Die neue Kopie spielt die Aufnahme des Buchs ab. Ersetzt du die Textkopie, wandern Leseposition und Lesezeichen zu den passenden Wörtern oder an geschätzte Zeitpunkte. Deine Lesezeichennotizen, der Ordner und der Platz auf der Leseliste bleiben erhalten. Die Einstellungen für dieses Buch gehen verloren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The new copy plays the book's own recording instead of reading it aloud from text. Replacing keeps the existing copy's reading position and bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and its folder and place on the reading list, but not its settings."
+            "value" : "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La copia nueva reproduce la grabación del propio libro en lugar de leerlo en voz alta desde texto. Al reemplazar, se conservan la posición de lectura y los marcadores con sus notas de la copia existente, trasladados a donde la grabación lee esas palabras o las más cercanas, y su carpeta y su lugar en la lista de lectura, pero no sus ajustes."
+            "value" : "La nueva copia reproduce la grabación del libro. Si reemplazas la copia de texto, tu posición de lectura y tus marcadores pasan a las palabras correspondientes o a tiempos estimados. Conservas las notas de los marcadores, la carpeta y el lugar en la lista de lectura. Se pierden los ajustes de este libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نسخه‌ی جدید به جای خواندن کتاب از متن با صدای بلند، ضبط خود کتاب را پخش می‌کند. جایگزینی موقعیت مطالعه و نشانک‌های نسخه‌ی موجود را با یادداشت‌هایشان نگه می‌دارد و به جایی می‌برد که ضبط آن واژه‌ها یا نزدیک‌ترین واژه‌ها را می‌خواند؛ پوشه و جایگاه آن در فهرست مطالعه را هم نگه می‌دارد، اما تنظیماتش را نه."
+            "value" : "نسخهٔ جدید ضبط کتاب را پخش می‌کند. با جایگزینی نسخهٔ متنی، موقعیت مطالعه و نشانک‌ها به واژه‌های مطابق یا زمان‌های تخمینی منتقل می‌شوند. یادداشت‌های نشانک‌ها، پوشه و جایگاه کتاب در فهرست مطالعه حفظ می‌شوند. تنظیمات این کتاب منتقل نمی‌شوند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La nouvelle copie lit l’enregistrement du livre lui-même au lieu de le lire à voix haute à partir d’un texte. Le remplacement conserve la position de lecture et les signets de la copie existante avec leurs notes, déplacés là où l’enregistrement lit ces mots ou les plus proches, ainsi que son dossier et sa place dans la liste de lecture, mais pas ses réglages."
+            "value" : "La nouvelle copie lit l’enregistrement du livre. Si vous remplacez la version texte, votre position de lecture et vos signets sont déplacés aux mots correspondants ou à des instants estimés. Vous gardez les notes des signets, le dossier et la place dans la liste de lecture. Les réglages de ce livre sont perdus."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "העותק החדש משמיע את ההקלטה של הספר עצמו במקום להקריא אותו בקול מטקסט. ההחלפה שומרת את מיקום הקריאה ואת הסימניות עם ההערות שלהן של העותק הקיים, שמועברים למקום שבו ההקלטה קוראת את המילים האלה או את הקרובות להן ביותר, וגם את התיקייה ואת המקום ברשימת הקריאה, אך לא את ההגדרות."
+            "value" : "העותק החדש משמיע את הקלטת הספר. החלפת עותק הטקסט מעבירה את מיקום הקריאה ואת הסימניות למילים המתאימות או לזמנים משוערים. הערות הסימניות, התיקייה והמקום ברשימת הקריאה נשמרים. ההגדרות של הספר הזה לא יעברו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "नई प्रति पुस्तक को टेक्स्ट से बोलकर सुनाने के बजाय उसकी अपनी रिकॉर्डिंग चलाती है। बदलने पर मौजूदा प्रति की पठन स्थिति और बुकमार्क उनके नोट सहित रखे जाते हैं, और वहाँ ले जाए जाते हैं जहाँ रिकॉर्डिंग वे शब्द या उनके सबसे नज़दीकी शब्द पढ़ती है। उसका फ़ोल्डर और रीडिंग लिस्ट में उसकी जगह भी रखी जाती है, लेकिन उसकी सेटिंग नहीं।"
+            "value" : "नई प्रति पुस्तक की रिकॉर्डिंग चलाती है। टेक्स्ट वाली प्रति को बदलने पर आपकी पठन स्थिति और बुकमार्क मिलते हुए शब्दों या अनुमानित समय पर पहुँच जाते हैं। बुकमार्क के नोट, फ़ोल्डर और रीडिंग लिस्ट में पुस्तक की जगह बनी रहती है। इस पुस्तक की सेटिंग नहीं रहतीं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Salinan baru memutar rekaman buku itu sendiri, bukan membacakannya dari teks. Penggantian mempertahankan posisi baca dan markah beserta catatannya dari salinan yang ada, dipindahkan ke tempat rekaman membaca kata-kata itu atau yang terdekat, serta folder dan posisinya di Daftar Bacaan, tetapi bukan pengaturannya."
+            "value" : "Salinan baru memutar rekaman buku. Mengganti salinan teks akan memindahkan posisi baca dan markah ke kata yang sesuai atau ke waktu perkiraan. Catatan markah, folder, dan posisi buku di Daftar Bacaan tetap tersimpan. Pengaturan buku ini tidak ikut dipindahkan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La nuova copia riproduce la registrazione del libro stesso invece di leggerlo ad alta voce dal testo. La sostituzione conserva la posizione di lettura e i segnalibri con le loro note della copia esistente, spostati dove la registrazione legge quelle parole o le più vicine, e la sua cartella e la posizione nell’elenco di lettura, ma non le impostazioni."
+            "value" : "La nuova copia riproduce la registrazione del libro. Se sostituisci la copia testuale, la posizione di lettura e i segnalibri si spostano sulle parole corrispondenti o a tempi stimati. Conservi le note dei segnalibri, la cartella e il posto nell’elenco di lettura. Le impostazioni di questo libro vanno perse."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新しいコピーは、テキストから読み上げる代わりに、ブック自体の録音を再生します。置き換えても、既存のコピーの読み上げ位置と、ブックマークとそのメモは保持され、録音でその言葉、または最も近い言葉が読まれる位置に移ります。フォルダとリーディングリストでの位置も保持されますが、設定は保持されません。"
+            "value" : "新しいコピーではブックの録音を再生します。テキスト版を置き換えると、読み上げ位置とブックマークは、該当する言葉の位置か推定した時刻に移ります。ブックマークのメモ、フォルダ、リーディングリストでの位置は保持されます。このブックの設定は引き継がれません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "새 사본은 텍스트에서 소리 내어 읽는 대신 책 자체의 녹음을 재생합니다. 대체하면 기존 사본의 읽기 위치와 북마크 및 메모가 유지되어 녹음에서 그 단어나 가장 가까운 단어를 읽는 곳으로 옮겨지고, 폴더와 읽기 목록 위치도 유지되지만 설정은 유지되지 않습니다."
+            "value" : "새 사본은 책의 녹음을 재생합니다. 텍스트 사본을 대체하면 읽기 위치와 북마크가 일치하는 단어나 추정한 시간으로 이동합니다. 북마크 메모, 폴더, 읽기 목록에서의 위치는 유지됩니다. 이 책의 설정은 유지되지 않습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De nieuwe kopie speelt de eigen opname van het boek af in plaats van het voor te lezen uit tekst. Bij vervangen blijven de leespositie en de bladwijzers met hun notities van de bestaande kopie behouden, verplaatst naar waar de opname die woorden of de dichtstbijzijnde leest, net als de map en de plaats op de leeslijst, maar niet de instellingen."
+            "value" : "De nieuwe kopie speelt de opname van het boek af. Als je de tekstversie vervangt, gaan je leespositie en bladwijzers naar de bijbehorende woorden of naar geschatte tijdstippen. Je behoudt de notities bij je bladwijzers, de map en de plaats op de leeslijst. De instellingen voor dit boek gaan verloren."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nowa kopia odtwarza własne nagranie książki, zamiast czytać ją na głos z tekstu. Zastąpienie zachowuje pozycję czytania i zakładki z notatkami istniejącej kopii, przeniesione tam, gdzie nagranie czyta te słowa lub najbliższe im, a także jej folder i miejsce na liście czytelniczej, ale nie jej ustawienia."
+            "value" : "Nowa kopia odtwarza nagranie książki. Po zastąpieniu wersji tekstowej pozycja czytania i zakładki trafią do pasujących słów lub do przybliżonych miejsc w nagraniu. Zachowasz notatki w zakładkach, folder i miejsce na liście czytelniczej. Ustawienia tej książki nie zostaną przeniesione."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "A nova cópia reproduz a gravação do próprio livro em vez de lê-lo em voz alta a partir de texto. Substituir mantém a posição de leitura e os marcadores com suas notas da cópia existente, movidos para onde a gravação lê essas palavras ou as mais próximas, e a pasta e o lugar dela na lista de leitura, mas não os ajustes."
+            "value" : "A nova cópia reproduz a gravação do livro. Ao substituir a cópia em texto, a posição de leitura e os marcadores passam para as palavras correspondentes ou para tempos estimados. Você mantém as notas dos marcadores, a pasta e o lugar na lista de leitura. Os ajustes deste livro são perdidos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Новая копия воспроизводит собственную запись книги, а не читает её вслух из текста. При замене сохраняются позиция чтения и закладки с заметками существующей копии, перенесённые туда, где запись читает эти слова или ближайшие к ним, а также её папка и место в списке для чтения, но не настройки."
+            "value" : "Новая копия воспроизводит запись книги. При замене текстовой копии позиция чтения и закладки переносятся к соответствующим словам или на примерные отметки времени. Заметки к закладкам, папка и место в списке для чтения сохраняются. Настройки этой книги не переносятся."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den nya kopian spelar upp bokens egen inspelning i stället för att läsa upp den från text. Vid ersättning behålls den befintliga kopians läsposition och bokmärken med anteckningar, flyttade dit där inspelningen läser de orden eller de närmaste, samt dess mapp och plats i läslistan, men inte dess inställningar."
+            "value" : "Den nya kopian spelar upp inspelningen av boken. När du ersätter textkopian flyttas din läsposition och dina bokmärken till motsvarande ord eller uppskattade tidpunkter. Du behåller anteckningarna i bokmärkena, mappen och platsen i läslistan. Inställningarna för den här boken följer inte med."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "สำเนาใหม่เล่นการบันทึกเสียงของหนังสือเองแทนการอ่านออกเสียงจากข้อความ การแทนที่จะเก็บตำแหน่งการอ่านและที่คั่นหน้าพร้อมบันทึกย่อของสำเนาที่มีอยู่ โดยย้ายไปยังจุดที่การบันทึกเสียงอ่านคำเหล่านั้นหรือคำที่ใกล้ที่สุด รวมถึงโฟลเดอร์และตำแหน่งในรายการอ่าน แต่ไม่เก็บการตั้งค่า"
+            "value" : "สำเนาใหม่จะเล่นเสียงบันทึกของหนังสือ เมื่อแทนที่สำเนาข้อความ ตำแหน่งการอ่านและที่คั่นหน้าจะย้ายไปยังคำที่ตรงกันหรือเวลาที่ประมาณไว้ บันทึกย่อของที่คั่นหน้า โฟลเดอร์ และลำดับในรายการอ่านจะยังอยู่ แต่การตั้งค่าของหนังสือเล่มนี้จะไม่ถูกโอนมาด้วย"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Yeni kopya, kitabı metinden sesli okumak yerine kitabın kendi kaydını oynatır. Değiştirmek, mevcut kopyanın okuma konumunu ve notlarıyla birlikte yer imlerini, kaydın o sözcükleri ya da en yakınlarını okuduğu yere taşıyarak korur; klasörünü ve Okuma Listesindeki yerini de korur, ama ayarlarını korumaz."
+            "value" : "Yeni kopya kitabın kaydını oynatır. Metin kopyasını değiştirdiğinizde okuma konumunuz ve yer imleriniz eşleşen sözcüklere veya tahmini zamanlara taşınır. Yer imi notlarınız, klasörünüz ve Okuma Listesindeki yeriniz korunur. Bu kitabın ayarları aktarılmaz."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Нова копія відтворює власний запис книги, а не озвучує її з тексту. Заміна зберігає позицію читання та закладки з нотатками наявної копії, перенесені туди, де запис читає ці слова або найближчі до них, а також її папку та місце у списку читання, але не налаштування."
+            "value" : "Нова копія відтворює запис книги. У разі заміни текстової копії позиція читання й закладки перемістяться до відповідних слів або на приблизні позначки часу. Нотатки до закладок, папка та місце в списку читання збережуться. Налаштування цієї книги не перенесуться."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نئی کاپی کتاب کو متن سے بلند آواز میں پڑھنے کے بجائے کتاب کی اپنی ریکارڈنگ چلاتی ہے۔ تبدیل کرنے سے موجودہ کاپی کی مطالعے کی پوزیشن اور بک مارکس اپنے نوٹس سمیت برقرار رہتے ہیں، اور وہاں منتقل ہو جاتے ہیں جہاں ریکارڈنگ وہ الفاظ یا ان کے قریب ترین الفاظ پڑھتی ہے۔ اس کا فولڈر اور مطالعے کی فہرست میں جگہ بھی برقرار رہتی ہے، لیکن اس کی ترتیبات نہیں۔"
+            "value" : "نئی کاپی کتاب کی ریکارڈنگ چلاتی ہے۔ متن والی کاپی کو تبدیل کرنے پر آپ کی مطالعے کی پوزیشن اور بک مارکس متعلقہ الفاظ یا تخمینی اوقات پر منتقل ہو جاتے ہیں۔ بک مارکس کے نوٹس، فولڈر اور مطالعے کی فہرست میں کتاب کی جگہ برقرار رہتی ہے۔ اس کتاب کی ترتیبات منتقل نہیں ہوتیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bản sao mới phát bản ghi âm của chính cuốn sách thay vì đọc to từ văn bản. Việc thay thế giữ lại vị trí đọc và dấu trang cùng ghi chú của bản hiện có, được chuyển đến chỗ bản ghi âm đọc những từ đó hoặc những từ gần nhất, cùng thư mục và vị trí của nó trong danh sách đọc, nhưng không giữ cài đặt."
+            "value" : "Bản sao mới phát bản ghi âm của sách. Khi bạn thay thế bản sách dạng văn bản, vị trí đọc và dấu trang sẽ chuyển đến những từ trùng khớp hoặc các mốc thời gian ước tính. Ghi chú của dấu trang, thư mục và vị trí trong danh sách đọc được giữ lại. Cài đặt của sách này không được chuyển sang."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新副本会播放图书自带的录音，而不是根据文本朗读。替换会保留现有副本的阅读位置和书签及其备注，并将它们移到录音读到这些文字或最接近的文字之处，还会保留其文件夹以及在阅读列表中的位置，但不会保留其设置。"
+            "value" : "新副本会播放图书的录音。替换文本副本后，阅读位置和书签会移到对应的文字或估算的时间点。书签备注、文件夹和图书在阅读列表中的位置都会保留。这本书的设置不会保留。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新副本會播放書籍本身的錄音，而不是從文字朗讀。取代時會保留現有副本的閱讀位置和書籤與備註，並將它們移到錄音讀到這些文字或最接近的文字之處，也會保留其檔案夾和在閱讀列表中的位置，但不會保留其設定。"
+            "value" : "新副本會播放書籍的錄音。取代文字副本後，閱讀位置和書籤會移到對應的文字或估算的時間點。書籤備註、檔案夾和書籍在閱讀列表中的位置都會保留。這本書的設定不會保留。"
           }
         }
       }
@@ -357476,151 +357476,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يضع النسخة الجديدة مكان الموجودة في المكتبة، مع الاحتفاظ بموضع قراءة النسخة الموجودة وإشاراتها المرجعية."
+            "value" : "ينقل موضع القراءة والإشارات المرجعية إلى التسجيل ويقدّر الأوقات عند الحاجة."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "নতুন কপিটি লাইব্রেরির আগের কপির জায়গায় রাখে, বিদ্যমান কপির পড়ার অবস্থান ও বুকমার্ক রেখে।"
+            "value" : "পড়ার অবস্থান ও বুকমার্ক রেকর্ডিংয়ে নিয়ে যায়। প্রয়োজনে সময় অনুমান করে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ersetzt die vorhandene Kopie in der Bibliothek durch die neue und behält die Leseposition und die Lesezeichen der vorhandenen Kopie."
+            "value" : "Überträgt Leseposition und Lesezeichen in die Aufnahme und schätzt bei Bedarf die Zeitpunkte."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position and bookmarks."
+            "value" : "Moves your reading position and bookmarks into the recording, estimating times if needed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pone la copia nueva en lugar de la que ya está en la biblioteca, conservando la posición de lectura y los marcadores de la copia existente."
+            "value" : "Traslada tu posición de lectura y tus marcadores a la grabación y estima los tiempos si hace falta."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نسخه‌ی جدید را به جای نسخه‌ی موجود در کتابخانه می‌گذارد و موقعیت مطالعه و نشانک‌های نسخه‌ی موجود را نگه می‌دارد."
+            "value" : "موقعیت مطالعه و نشانک‌ها را به صدای ضبط‌شده منتقل می‌کند و در صورت نیاز زمان‌ها را تخمین می‌زند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Remplace la copie déjà présente dans la bibliothèque par la nouvelle, en conservant la position de lecture et les signets de la copie existante."
+            "value" : "Transfère votre position de lecture et vos signets dans l’enregistrement, en estimant les temps si nécessaire."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מציב את העותק החדש במקום העותק שבספרייה, ושומר את מיקום הקריאה והסימניות של העותק הקיים."
+            "value" : "העברת מיקום הקריאה והסימניות להקלטה, עם הערכת הזמנים לפי הצורך."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "नई प्रति को लाइब्रेरी की मौजूदा प्रति की जगह रखता है, मौजूदा प्रति की पठन स्थिति और बुकमार्क रखते हुए।"
+            "value" : "पठन स्थिति और बुकमार्क रिकॉर्डिंग में ले जाता है। ज़रूरत पड़ने पर समय का अनुमान लगाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mengganti salinan yang sudah ada di pustaka dengan salinan baru, dan mempertahankan posisi baca serta markah salinan yang ada."
+            "value" : "Memindahkan posisi baca dan markah ke rekaman serta memperkirakan waktunya jika perlu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mette la nuova copia al posto di quella già nella libreria, conservando la posizione di lettura e i segnalibri della copia esistente."
+            "value" : "Sposta la posizione di lettura e i segnalibri nella registrazione, stimando i tempi se necessario."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新しいコピーを、ライブラリにすでにあるコピーの代わりに置きます。既存のコピーの読み上げ位置とブックマークは保持されます。"
+            "value" : "読み上げ位置とブックマークを録音に移し、必要に応じて時刻を推定します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "새 사본을 보관함의 기존 사본 대신 넣고, 기존 사본의 읽기 위치와 북마크를 유지합니다."
+            "value" : "읽기 위치와 북마크를 녹음으로 옮기고 필요한 경우 시간을 추정합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vervangt de bestaande kopie in de bibliotheek door de nieuwe kopie en behoudt de leespositie en bladwijzers van de bestaande kopie."
+            "value" : "Zet je leespositie en bladwijzers over naar de opname en schat zo nodig de tijdstippen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wstawia nową kopię w miejsce tej, która jest już w bibliotece, zachowując pozycję czytania i zakładki istniejącej kopii."
+            "value" : "Przenosi pozycję czytania i zakładki do nagrania, w razie potrzeby szacując czas."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Coloca a nova cópia no lugar da que já está na biblioteca, mantendo a posição de leitura e os marcadores da cópia existente."
+            "value" : "Transfere a posição de leitura e os marcadores para a gravação e estima os tempos se necessário."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ставит новую копию на место копии, уже находящейся в библиотеке, сохраняя позицию чтения и закладки существующей копии."
+            "value" : "Переносит позицию чтения и закладки в запись. При необходимости определяет время приблизительно."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ersätter kopian som redan finns i biblioteket med den nya och behåller den befintliga kopians läsposition och bokmärken."
+            "value" : "Flyttar läspositionen och bokmärkena till inspelningen och uppskattar tiderna vid behov."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "นำสำเนาใหม่ไปแทนที่สำเนาที่อยู่ในไลบรารีแล้ว โดยเก็บตำแหน่งการอ่านและที่คั่นหน้าของสำเนาที่มีอยู่"
+            "value" : "ย้ายตำแหน่งการอ่านและที่คั่นหน้าไปยังเสียงบันทึก และประมาณเวลาเมื่อจำเป็น"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Yeni kopyayı kitaplıktakinin yerine koyar; mevcut kopyanın okuma konumunu ve yer imlerini korur."
+            "value" : "Okuma konumunuzu ve yer imlerinizi kayda taşır, gerekirse zamanları tahmin eder."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Замінює наявну в бібліотеці копію новою, зберігаючи позицію читання й закладки наявної копії."
+            "value" : "Переносить позицію читання й закладки в запис. За потреби визначає час приблизно."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نئی کاپی کو لائبریری میں موجود کاپی کی جگہ رکھتا ہے، اور موجودہ کاپی کی مطالعے کی پوزیشن اور بک مارکس باقی رکھتا ہے۔"
+            "value" : "مطالعے کی پوزیشن اور بک مارکس کو ریکارڈنگ میں منتقل کرتا ہے اور ضرورت پڑنے پر اوقات کا تخمینہ لگاتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đặt bản sao mới thay cho bản đã có trong thư viện, giữ lại vị trí đọc và dấu trang của bản hiện có."
+            "value" : "Chuyển vị trí đọc và dấu trang sang bản ghi âm, ước tính thời gian khi cần."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "用新副本替换资料库中已有的副本，并保留现有副本的阅读位置和书签。"
+            "value" : "将阅读位置和书签移到录音中，必要时估算时间。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "以新副本取代書庫中已有的副本，並保留現有副本的閱讀位置與書籤。"
+            "value" : "將閱讀位置和書籤移到錄音中，必要時會估算時間。"
           }
         }
       }
@@ -557126,7 +557126,7 @@
       }
     },
     "narratedPlaces.bookmarksPutNear" : {
-      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at some of the listener's bookmarks. %1$lld is how many bookmarks; %2$@ lists them by number, such as \"Bookmark 2 and Bookmark 5\".",
+      "comment" : "After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as \"Bookmark 2 and Bookmark 5\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -557135,37 +557135,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارات مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                  "value" : "انتقلت %1$lld إشارات مرجعية إلى أوقات تقديرية في التسجيل. %2$@."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                  "value" : "انتقلت %1$lld إشارة مرجعية إلى أوقات تقديرية في التسجيل. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                  "value" : "انتقلت %1$lld إشارة مرجعية إلى وقت تقديري في التسجيل. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                  "value" : "انتقلت %1$lld إشارة مرجعية إلى أوقات تقديرية في التسجيل. %2$@."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارتان مرجعيتان عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتهما: %2$@."
+                  "value" : "نُقلت %1$lld من الإشارات المرجعية إلى وقتين تقديريين في التسجيل. %2$@."
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld إشارات مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                  "value" : "انتقلت %1$lld إشارة مرجعية إلى أوقات تقديرية في التسجيل. %2$@."
                 }
               }
             }
@@ -557177,13 +557177,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ এর নিজের শব্দগুলো রেকর্ডিং পড়ে না: %2$@।"
+                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিংয়ের আনুমানিক সময়ে সরানো হয়েছে। %2$@।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ সেগুলোর নিজের শব্দগুলো রেকর্ডিং পড়ে না: %2$@।"
+                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিংয়ের আনুমানিক সময়ে সরানো হয়েছে। %2$@।"
                 }
               }
             }
@@ -557195,13 +557195,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld Lesezeichen liegt bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn seine eigenen liest sie nicht: %2$@."
+                  "value" : "%1$lld Lesezeichen wurde an einen geschätzten Zeitpunkt in der Aufnahme verschoben. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld Lesezeichen liegen bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn ihre eigenen liest sie nicht: %2$@."
+                  "value" : "%1$lld Lesezeichen wurden an geschätzte Zeitpunkte in der Aufnahme verschoben. %2$@."
                 }
               }
             }
@@ -557213,13 +557213,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld bookmark is at the nearest words the recording reads, because it doesn't read its own: %@."
+                  "value" : "%lld bookmark moved to an estimated time in the recording. %@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld bookmarks are at the nearest words the recording reads, because it doesn't read their own: %@."
+                  "value" : "%lld bookmarks moved to estimated times in the recording. %@."
                 }
               }
             }
@@ -557231,19 +557231,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld de marcadores están en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                  "value" : "%1$lld de marcadores pasaron a puntos aproximados de la grabación. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld marcador está en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                  "value" : "%1$lld marcador pasó a un punto aproximado de la grabación. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld marcadores están en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                  "value" : "%1$lld marcadores pasaron a puntos aproximados de la grabación. %2$@."
                 }
               }
             }
@@ -557255,13 +557255,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld نشانک در نزدیک‌ترین واژه‌هایی است که ضبط می‌خواند، چون ضبط واژه‌های خود آن نشانک را نمی‌خواند: %2$@."
+                  "value" : "%1$lld نشانک به زمانی تخمینی در صدای ضبط‌شده منتقل شد. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld نشانک در نزدیک‌ترین واژه‌هایی هستند که ضبط می‌خواند، چون ضبط واژه‌های خود آن نشانک‌ها را نمی‌خواند: %2$@."
+                  "value" : "%1$lld نشانک به زمان‌های تخمینی در صدای ضبط‌شده منتقل شدند. %2$@."
                 }
               }
             }
@@ -557273,19 +557273,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld de signets se trouvent aux mots les plus proches que lit l’enregistrement, car il ne lit pas les leurs : %2$@."
+                  "value" : "%1$lld de signets ont été déplacés à des endroits approximatifs de l’enregistrement. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld signet se trouve aux mots les plus proches que lit l’enregistrement, car il ne lit pas les siens : %2$@."
+                  "value" : "%1$lld signet a été déplacé à un endroit approximatif de l’enregistrement. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld signets se trouvent aux mots les plus proches que lit l’enregistrement, car il ne lit pas les leurs : %2$@."
+                  "value" : "%1$lld signets ont été déplacés à des endroits approximatifs de l’enregistrement. %2$@."
                 }
               }
             }
@@ -557297,19 +557297,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld סימנייה נמצאת במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלה עצמה: %2$@."
+                  "value" : "%1$lld סימנייה הועברה לזמן משוער בהקלטה. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld סימניות נמצאות במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלהן: %2$@."
+                  "value" : "%1$lld סימניות הועברו לזמנים משוערים בהקלטה. %2$@."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld סימניות נמצאות במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלהן: %2$@."
+                  "value" : "%1$lld סימניות הועברו לזמנים משוערים בהקלטה. %2$@."
                 }
               }
             }
@@ -557321,13 +557321,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld बुकमार्क उन सबसे नज़दीकी शब्दों पर है जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि उसके अपने शब्द रिकॉर्डिंग नहीं पढ़ती: %2$@।"
+                  "value" : "%1$lld बुकमार्क रिकॉर्डिंग में अनुमानित समय पर ले जाया गया। %2$@।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld बुकमार्क उन सबसे नज़दीकी शब्दों पर हैं जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि उनके अपने शब्द रिकॉर्डिंग नहीं पढ़ती: %2$@।"
+                  "value" : "%1$lld बुकमार्क रिकॉर्डिंग में अनुमानित समय पर ले जाए गए। %2$@।"
                 }
               }
             }
@@ -557339,7 +557339,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld markah berada di kata-kata terdekat yang dibaca rekaman, karena rekaman tidak membaca kata-kata di markah itu sendiri: %2$@."
+                  "value" : "%1$lld markah dipindahkan ke waktu perkiraan dalam rekaman. %2$@."
                 }
               }
             }
@@ -557351,19 +557351,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld di segnalibri sono alle parole più vicine che la registrazione legge, perché non legge le loro: %2$@."
+                  "value" : "%1$lld di segnalibri sono stati spostati in punti approssimativi della registrazione. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld segnalibro è alle parole più vicine che la registrazione legge, perché non legge le sue: %2$@."
+                  "value" : "%1$lld segnalibro è stato spostato in un punto approssimativo della registrazione. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld segnalibri sono alle parole più vicine che la registrazione legge, perché non legge le loro: %2$@."
+                  "value" : "%1$lld segnalibri sono stati spostati in punti approssimativi della registrazione. %2$@."
                 }
               }
             }
@@ -557375,7 +557375,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld件のブックマークは、録音で読まれる最も近い言葉の位置にあります。元の位置の言葉は録音で読まれないためです：%2$@。"
+                  "value" : "%1$lld件のブックマークを録音内の推定時刻に移しました。%2$@。"
                 }
               }
             }
@@ -557387,7 +557387,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "북마크 %1$lld개는 녹음에서 읽는 가장 가까운 단어에 있습니다. 원래 위치의 단어는 녹음에서 읽지 않기 때문입니다: %2$@."
+                  "value" : "북마크 %1$lld개를 녹음에서 추정한 시간으로 옮겼습니다. %2$@."
                 }
               }
             }
@@ -557399,13 +557399,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld bladwijzer staat bij de dichtstbijzijnde woorden die de opname leest, want de woorden bij de bladwijzer zelf leest die niet: %2$@."
+                  "value" : "%1$lld bladwijzer is verplaatst naar een geschat tijdstip in de opname. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld bladwijzers staan bij de dichtstbijzijnde woorden die de opname leest, want de woorden bij de bladwijzers zelf leest die niet: %2$@."
+                  "value" : "%1$lld bladwijzers zijn verplaatst naar geschatte tijdstippen in de opname. %2$@."
                 }
               }
             }
@@ -557417,25 +557417,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld zakładki są przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                  "value" : "%1$lld zakładki trafiły do przybliżonych miejsc w nagraniu. %2$@."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld zakładek jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                  "value" : "%1$lld zakładek trafiło do przybliżonych miejsc w nagraniu. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld zakładka jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono jej własnych: %2$@."
+                  "value" : "%1$lld zakładka trafiła do przybliżonego miejsca w nagraniu. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld zakładki jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                  "value" : "Przybliżone miejsca w nagraniu wyznaczono dla %1$lld zakładki. %2$@."
                 }
               }
             }
@@ -557447,19 +557447,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld de marcadores estão nas palavras mais próximas que a gravação lê, porque ela não lê as deles: %2$@."
+                  "value" : "%1$lld de marcadores foram movidos para pontos aproximados da gravação. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld marcador está nas palavras mais próximas que a gravação lê, porque ela não lê as dele: %2$@."
+                  "value" : "%1$lld marcador foi movido para um ponto aproximado da gravação. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld marcadores estão nas palavras mais próximas que a gravação lê, porque ela não lê as deles: %2$@."
+                  "value" : "%1$lld marcadores foram movidos para pontos aproximados da gravação. %2$@."
                 }
               }
             }
@@ -557471,25 +557471,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладки находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                  "value" : "%1$lld закладки перенесены на примерные отметки времени в записи. %2$@."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладок находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                  "value" : "%1$lld закладок перенесено на примерные отметки времени в записи. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладка находится у ближайших слов, которые читает запись, потому что её собственных слов запись не читает: %2$@."
+                  "value" : "%1$lld закладка перенесена на примерную отметку времени в записи. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладки находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                  "value" : "Для %1$lld закладки время в записи определено приблизительно. %2$@."
                 }
               }
             }
@@ -557501,13 +557501,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld bokmärke är vid de närmaste orden som inspelningen läser, eftersom den inte läser bokmärkets egna ord: %2$@."
+                  "value" : "%1$lld bokmärke flyttades till en uppskattad tidpunkt i inspelningen. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld bokmärken är vid de närmaste orden som inspelningen läser, eftersom den inte läser bokmärkenas egna ord: %2$@."
+                  "value" : "%1$lld bokmärken flyttades till uppskattade tidpunkter i inspelningen. %2$@."
                 }
               }
             }
@@ -557519,7 +557519,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ที่คั่นหน้า %1$lld รายการอยู่ที่คำที่ใกล้ที่สุดซึ่งการบันทึกเสียงอ่าน เพราะการบันทึกเสียงไม่ได้อ่านคำตรงที่คั่นหน้านั้นเอง: %2$@"
+                  "value" : "ย้ายที่คั่นหน้า %1$lld รายการไปยังเวลาโดยประมาณในเสียงบันทึกแล้ว ได้แก่ %2$@"
                 }
               }
             }
@@ -557531,13 +557531,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld yer imi, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, yer iminin kendi sözcüklerini okumuyor: %2$@."
+                  "value" : "%1$lld yer imi kayıtta tahmini bir zamana taşındı. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld yer imi, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, yer imlerinin kendi sözcüklerini okumuyor: %2$@."
+                  "value" : "%1$lld yer imi kayıtta tahmini zamanlara taşındı. %2$@."
                 }
               }
             }
@@ -557549,25 +557549,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладки розташовані біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                  "value" : "%1$lld закладки перенесено на приблизні позначки часу в записі. %2$@."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладок розташовано біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                  "value" : "%1$lld закладок перенесено на приблизні позначки часу в записі. %2$@."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладка розташована біля найближчих слів, які читає запис, бо її власних слів він не читає: %2$@."
+                  "value" : "%1$lld закладку перенесено на приблизну позначку часу в записі. %2$@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld закладки розташовано біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                  "value" : "Для %1$lld закладки час у записі визначено приблизно. %2$@."
                 }
               }
             }
@@ -557579,13 +557579,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld بک مارک ان قریب ترین الفاظ پر ہے جو ریکارڈنگ پڑھتی ہے، کیونکہ ریکارڈنگ اس کے اپنے الفاظ نہیں پڑھتی: %2$@۔"
+                  "value" : "%1$lld بک مارک ریکارڈنگ میں تخمینی وقت پر منتقل ہو گیا۔ %2$@۔"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld بک مارک ان قریب ترین الفاظ پر ہیں جو ریکارڈنگ پڑھتی ہے، کیونکہ ریکارڈنگ ان کے اپنے الفاظ نہیں پڑھتی: %2$@۔"
+                  "value" : "%1$lld بک مارکس ریکارڈنگ میں تخمینی اوقات پر منتقل ہو گئے۔ %2$@۔"
                 }
               }
             }
@@ -557597,7 +557597,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld dấu trang nằm ở những từ gần nhất mà bản ghi âm đọc, vì bản ghi âm không đọc những từ ở chính dấu trang: %2$@."
+                  "value" : "Đã chuyển %1$lld dấu trang đến các mốc thời gian ước tính trong bản ghi âm. %2$@."
                 }
               }
             }
@@ -557609,7 +557609,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld 个书签位于录音读到的最接近的文字处，因为录音没有读到书签原来所在位置的文字：%2$@。"
+                  "value" : "%1$lld 个书签已移到录音中估算的时间点。%2$@。"
                 }
               }
             }
@@ -557621,7 +557621,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%1$lld 個書籤位於錄音讀到的最接近的文字處，因為錄音沒有讀到書籤原本所在位置的文字：%2$@。"
+                  "value" : "%1$lld 個書籤已移到錄音中估算的時間點。%2$@。"
                 }
               }
             }
@@ -557630,157 +557630,157 @@
       }
     },
     "narratedPlaces.cannotBeSkipped" : {
-      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the listener had TextMouth skip sections of that copy whose headings the audiobook doesn't have. %@ lists those headings in quotation marks, one or more, such as \"“Notes” and “Index”\".",
+      "comment" : "TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as \"“Notes” and “Index”\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لا يمكن التخطي في التسجيل، لأنه لا يحتوي على عنوان كهذا: %@."
+            "value" : "تعذّر على TextMouth تحديد موضع تخطّي %@ في التسجيل."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "রেকর্ডিংয়ে এটি বাদ দেওয়া যায় না, কারণ তাতে এমন কোনো হেডিং নেই: %@।"
+            "value" : "রেকর্ডিংয়ে কোথায় %@ এড়িয়ে যেতে হবে তা TextMouth খুঁজে পায়নি।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kann in der Aufnahme nicht übersprungen werden, weil sie keine solche Überschrift hat: %@."
+            "value" : "TextMouth konnte die Stelle zum Überspringen von %@ in der Aufnahme nicht finden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't be skipped in the recording, because it has no such heading: %@."
+            "value" : "TextMouth couldn't find where to skip %@ in the recording."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se puede omitir en la grabación, porque no tiene ese encabezado: %@."
+            "value" : "TextMouth no encontró dónde omitir %@ en la grabación."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "در ضبط نمی‌توان از آن رد شد، چون چنین سرفصلی در آن نیست: %@."
+            "value" : "TextMouth نتوانست محل رد کردن %@ را در صدای ضبط‌شده پیدا کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossible à ignorer dans l’enregistrement, car il ne contient pas cet en-tête : %@."
+            "value" : "TextMouth n’a pas trouvé où sauter %@ dans l’enregistrement."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "אי אפשר לדלג בהקלטה, כי אין בה כותרת כזו: %@."
+            "value" : "ל־TextMouth לא הייתה אפשרות למצוא היכן לדלג על %@ בהקלטה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "रिकॉर्डिंग में इसे छोड़ा नहीं जा सकता, क्योंकि उसमें ऐसी कोई हेडिंग नहीं है: %@।"
+            "value" : "TextMouth को रिकॉर्डिंग में %@ छोड़ने की जगह नहीं मिली।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tidak dapat dilewati dalam rekaman, karena tidak ada judul seperti ini di sana: %@."
+            "value" : "TextMouth tidak menemukan bagian untuk melewati %@ di rekaman."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Non si può saltare nella registrazione, perché non contiene questa intestazione: %@."
+            "value" : "TextMouth non ha trovato dove saltare %@ nella registrazione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "録音には次の見出しがないため、スキップできません：%@。"
+            "value" : "TextMouthは録音内で%@をスキップする位置を見つけられませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "녹음에 다음 제목이 없어 건너뛸 수 없습니다: %@."
+            "value" : "TextMouth가 녹음에서 %@ 항목을 건너뛸 위치를 찾지 못했습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kan in de opname niet worden overgeslagen, omdat die geen kop met deze naam heeft: %@."
+            "value" : "TextMouth kon niet vinden waar %@ in de opname moet worden overgeslagen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie można pominąć w nagraniu, ponieważ nie ma w nim takiego nagłówka: %@."
+            "value" : "TextMouth nie odnalazł w nagraniu miejsca, w którym należy pominąć %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não é possível ignorar na gravação, porque ela não tem este cabeçalho: %@."
+            "value" : "O TextMouth não encontrou onde pular %@ na gravação."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Невозможно пропустить в записи, потому что в ней нет такого заголовка: %@."
+            "value" : "TextMouth не смог найти в записи место, где нужно пропустить %@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kan inte hoppas över i inspelningen, eftersom den inte har någon sådan rubrik: %@."
+            "value" : "TextMouth kunde inte hitta var %@ skulle hoppas över i inspelningen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ข้ามในการบันทึกเสียงไม่ได้ เพราะไม่มีหัวข้อนี้: %@"
+            "value" : "TextMouth หาจุดที่จะข้าม %@ ในเสียงบันทึกไม่พบ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kayıtta atlanamaz, çünkü kayıtta böyle bir başlık yok: %@."
+            "value" : "TextMouth kayıtta %@ için atlanacak yeri bulamadı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Неможливо пропустити в записі, бо в ньому немає такого заголовка: %@."
+            "value" : "TextMouth не зміг знайти в записі місце, де треба пропустити %@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ریکارڈنگ میں اسے چھوڑا نہیں جا سکتا، کیونکہ اس میں ایسی کوئی سرخی نہیں ہے: %@۔"
+            "value" : "TextMouth کو ریکارڈنگ میں %@ چھوڑنے کی جگہ نہیں ملی۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không thể bỏ qua trong bản ghi âm, vì bản ghi âm không có tiêu đề này: %@."
+            "value" : "TextMouth không tìm thấy chỗ để bỏ qua %@ trong bản ghi âm."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法在录音中跳过，因为录音中没有这样的标题：%@。"
+            "value" : "TextMouth 未能在录音中找到应跳过%@的位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "無法在錄音中略過，因為錄音中沒有這樣的標題：%@。"
+            "value" : "TextMouth 無法在錄音中找到應略過%@的位置。"
           }
         }
       }
@@ -557792,307 +557792,307 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لم يتمكن TextMouth من تحديد أين يقرأ تسجيل النسخة الجديدة المواضع المحفوظة في نسخة مكتبتك، فترك النسختين كما هما."
+            "value" : "تعذّر على TextMouth العثور على مواضعك المحفوظة في التسجيل. بقيت النسختان كما هما."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপনার লাইব্রেরির কপিতে সংরক্ষিত জায়গাগুলো নতুন কপির রেকর্ডিং কোথায় পড়ে তা TextMouth বের করতে পারেনি, তাই দুটি কপিই যেমন ছিল তেমনই রেখেছে।"
+            "value" : "TextMouth রেকর্ডিংয়ে আপনার সংরক্ষিত স্থানগুলো খুঁজে পায়নি। দুটি কপিই অপরিবর্তিত আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth konnte nicht ermitteln, wo die Aufnahme der neuen Kopie die in der Kopie in deiner Bibliothek gesicherten Stellen liest, und hat beide Kopien unverändert gelassen."
+            "value" : "TextMouth konnte deine gespeicherten Stellen in der Aufnahme nicht finden. Beide Kopien sind unverändert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are."
+            "value" : "TextMouth couldn't find your saved places in the recording. Both copies are unchanged."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth no pudo averiguar dónde lee la grabación de la copia nueva los lugares guardados en la copia de tu biblioteca, así que dejó ambas copias como están."
+            "value" : "TextMouth no encontró tus posiciones guardadas en la grabación. Ambas copias siguen intactas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth نتوانست پیدا کند که ضبط نسخه‌ی جدید جاهای ذخیره‌شده در نسخه‌ی کتابخانه‌ی شما را کجا می‌خواند، بنابراین هر دو نسخه را همان‌طور که بودند گذاشت."
+            "value" : "TextMouth نتوانست موقعیت‌های ذخیره‌شدهٔ شما را در صدای ضبط‌شده پیدا کند. هر دو نسخه بدون تغییر مانده‌اند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth n’a pas pu déterminer où l’enregistrement de la nouvelle copie lit les endroits enregistrés dans la copie de votre bibliothèque, donc il a laissé les deux copies telles quelles."
+            "value" : "TextMouth n’a pas pu situer vos repères dans l’enregistrement. Les deux copies restent inchangées."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth לא הצליח לאתר היכן ההקלטה של העותק החדש קוראת את המקומות השמורים בעותק שבספרייה שלך, ולכן השאיר את שני העותקים כפי שהם."
+            "value" : "ל־TextMouth לא הייתה אפשרות לאתר את המיקומים השמורים בהקלטה. שני העותקים נשארו ללא שינוי."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth यह पता नहीं लगा सका कि आपकी लाइब्रेरी की प्रति में सहेजी गई जगहें नई प्रति की रिकॉर्डिंग में कहाँ पढ़ी जाती हैं, इसलिए उसने दोनों प्रति जैसी थीं वैसी ही छोड़ दीं।"
+            "value" : "TextMouth को रिकॉर्डिंग में आपके सहेजे हुए स्थान नहीं मिले। दोनों प्रतियाँ ज्यों की त्यों हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth tidak dapat menemukan di mana rekaman salinan baru membaca tempat-tempat yang tersimpan di salinan pustaka Anda, jadi kedua salinan dibiarkan apa adanya."
+            "value" : "TextMouth tidak menemukan posisi tersimpan Anda di rekaman. Kedua salinan tetap utuh."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth non è riuscito a stabilire dove la registrazione della nuova copia legge i punti salvati nella copia della tua libreria, quindi ha lasciato entrambe le copie come sono."
+            "value" : "TextMouth non ha trovato nella registrazione le posizioni che hai salvato. Entrambe le copie sono rimaste invariate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth は、ライブラリ内のコピーに保存された位置が新しいコピーの録音のどこで読まれるかを特定できなかったため、どちらのコピーもそのままにしました。"
+            "value" : "TextMouthは録音内で保存済みの位置を見つけられませんでした。どちらのコピーも変更されていません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 보관함에 있는 사본에 저장된 위치를 새 사본의 녹음에서 어디서 읽는지 찾지 못해 두 사본을 그대로 두었습니다."
+            "value" : "TextMouth가 녹음에서 저장된 위치를 찾지 못했습니다. 두 사본 모두 변경되지 않았습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kon niet vaststellen waar de opname van de nieuwe kopie de plaatsen leest die in de kopie in je bibliotheek zijn bewaard, dus blijven beide kopieën zoals ze zijn."
+            "value" : "TextMouth kon je bewaarde posities in de opname niet vinden. Beide kopieën zijn ongewijzigd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł ustalić, gdzie nagranie nowej kopii czyta miejsca zapisane w kopii z biblioteki, więc obie kopie pozostawił bez zmian."
+            "value" : "TextMouth nie odnalazł zapisanych miejsc w nagraniu. Obie kopie pozostały bez zmian."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth não conseguiu descobrir onde a gravação da nova cópia lê os lugares salvos na cópia da sua biblioteca, então deixou as duas cópias como estão."
+            "value" : "O TextMouth não encontrou na gravação as posições que você salvou. As duas cópias permanecem intactas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не удалось определить, где запись новой копии читает места, сохранённые в копии из вашей библиотеки, поэтому обе копии оставлены как есть."
+            "value" : "TextMouth не смог найти сохранённые места в записи. Обе копии остались без изменений."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kunde inte ta reda på var den nya kopians inspelning läser de platser som sparats i kopian i ditt bibliotek, så båda kopiorna lämnades som de var."
+            "value" : "TextMouth kunde inte hitta dina sparade platser i inspelningen. Båda kopiorna är oförändrade."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หาไม่ได้ว่าการบันทึกเสียงของสำเนาใหม่อ่านตำแหน่งที่บันทึกไว้ในสำเนาในไลบรารีของคุณตรงไหน จึงปล่อยทั้งสองสำเนาไว้ตามเดิม"
+            "value" : "TextMouth หาตำแหน่งที่คุณบันทึกไว้ในเสียงบันทึกไม่พบ สำเนาทั้งสองยังคงเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth, kitaplığınızdaki kopyada kayıtlı yerleri yeni kopyanın kaydının nerede okuduğunu bulamadı, bu yüzden iki kopyayı da olduğu gibi bıraktı."
+            "value" : "TextMouth kaydettiğiniz konumları kayıtta bulamadı. Her iki kopya da olduğu gibi kaldı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не вдалося визначити, де запис нової копії читає місця, збережені в копії у вашій бібліотеці, тому обидві копії залишено без змін."
+            "value" : "TextMouth не зміг знайти збережені місця в записі. Обидві копії залишилися без змін."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth یہ معلوم نہیں کر سکا کہ آپ کی لائبریری کی کاپی میں محفوظ جگہیں نئی کاپی کی ریکارڈنگ میں کہاں پڑھی جاتی ہیں، اس لیے اس نے دونوں کاپیاں جیسی تھیں ویسی ہی رہنے دیں۔"
+            "value" : "TextMouth کو ریکارڈنگ میں آپ کی محفوظ کردہ جگہیں نہیں ملیں۔ دونوں کاپیاں جوں کی توں ہیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth không thể xác định bản ghi âm của bản sao mới đọc những vị trí đã lưu trong bản sao ở thư viện của bạn tại đâu, nên đã để nguyên cả hai bản."
+            "value" : "TextMouth không tìm thấy các vị trí bạn đã lưu trong bản ghi âm. Cả hai bản sao vẫn nguyên vẹn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 无法确定新副本的录音在何处读到你资料库中副本所存储的位置，因此两个副本都保持原样。"
+            "value" : "TextMouth 未能在录音中找到你保存的位置。两个副本均未更改。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 無法確定新副本的錄音在何處讀到書庫中該副本所儲存的位置，因此兩份副本都維持原樣。"
+            "value" : "TextMouth 無法在錄音中找到你儲存的位置。兩個副本均未更改。"
           }
         }
       }
     },
     "narratedPlaces.positionPutNear" : {
-      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at the listener's reading position.",
+      "comment" : "After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "موضع قراءتك عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ الكلمات التي كنت عندها."
+            "value" : "موضع القراءة في التسجيل تقريبي."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপনার পড়ার অবস্থান রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ আপনি যেখানে ছিলেন সেখানকার শব্দগুলো রেকর্ডিং পড়ে না।"
+            "value" : "রেকর্ডিংয়ে আপনার পড়ার অবস্থান আনুমানিক।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deine Leseposition liegt bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn die Wörter an deiner bisherigen Stelle liest sie nicht."
+            "value" : "Deine Leseposition in der Aufnahme ist nur ungefähr bestimmt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."
+            "value" : "Your reading position in the recording is approximate."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tu posición de lectura está en las palabras más cercanas que lee la grabación, porque esta no lee las del lugar donde estabas."
+            "value" : "Tu posición de lectura en la grabación es aproximada."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "موقعیت مطالعه‌ی شما در نزدیک‌ترین واژه‌هایی است که ضبط می‌خواند، چون ضبط واژه‌های جایی را که بودید نمی‌خواند."
+            "value" : "موقعیت مطالعهٔ شما در صدای ضبط‌شده تقریبی است."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Votre position de lecture se trouve aux mots les plus proches que lit l’enregistrement, car il ne lit pas ceux où vous étiez."
+            "value" : "Votre position de lecture dans l’enregistrement est approximative."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מיקום הקריאה שלך נמצא במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שבהן היית."
+            "value" : "מיקום הקריאה שלך בהקלטה משוער."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आपकी पठन स्थिति उन सबसे नज़दीकी शब्दों पर है जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि आप जहाँ थे वहाँ के शब्द वह नहीं पढ़ती।"
+            "value" : "रिकॉर्डिंग में आपकी पठन स्थिति अनुमानित है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Posisi baca Anda berada di kata-kata terdekat yang dibaca rekaman, karena rekaman tidak membaca kata-kata di tempat Anda sebelumnya."
+            "value" : "Posisi baca Anda di rekaman adalah perkiraan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La tua posizione di lettura è alle parole più vicine che la registrazione legge, perché non legge quelle dove ti trovavi."
+            "value" : "La posizione di lettura nella registrazione è approssimativa."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み上げ位置は、録音で読まれる最も近い言葉の位置にあります。元の位置の言葉は録音で読まれないためです。"
+            "value" : "録音内の読み上げ位置はおおよその位置です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "읽기 위치는 녹음에서 읽는 가장 가까운 단어에 있습니다. 원래 위치의 단어는 녹음에서 읽지 않기 때문입니다."
+            "value" : "녹음에서의 읽기 위치는 대략적인 위치입니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Je leespositie staat bij de dichtstbijzijnde woorden die de opname leest, want de woorden waar je was leest die niet."
+            "value" : "Je leespositie in de opname is bij benadering bepaald."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Twoja pozycja czytania jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono słów z poprzedniego miejsca."
+            "value" : "Pozycja czytania w nagraniu jest przybliżona."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sua posição de leitura está nas palavras mais próximas que a gravação lê, porque ela não lê as do ponto em que você estava."
+            "value" : "Sua posição de leitura na gravação é aproximada."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ваша позиция чтения находится у ближайших слов, которые читает запись, потому что слов в прежнем месте она не читает."
+            "value" : "Позиция чтения в записи определена приблизительно."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Din läsposition är vid de närmaste orden som inspelningen läser, eftersom den inte läser orden där du var."
+            "value" : "Din läsposition i inspelningen är ungefärlig."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ตำแหน่งการอ่านของคุณอยู่ที่คำที่ใกล้ที่สุดซึ่งการบันทึกเสียงอ่าน เพราะการบันทึกเสียงไม่ได้อ่านคำตรงที่คุณอยู่เดิม"
+            "value" : "ตำแหน่งการอ่านของคุณในเสียงบันทึกเป็นตำแหน่งโดยประมาณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Okuma konumunuz, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, bulunduğunuz yerdeki sözcükleri okumuyor."
+            "value" : "Kayıttaki okuma konumunuz yaklaşık olarak belirlendi."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ваша позиція читання розташована біля найближчих слів, які читає запис, бо слів у попередньому місці він не читає."
+            "value" : "Позицію читання в записі визначено приблизно."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آپ کی مطالعے کی پوزیشن ان قریب ترین الفاظ پر ہے جو ریکارڈنگ پڑھتی ہے، کیونکہ جہاں آپ تھے وہاں کے الفاظ وہ نہیں پڑھتی۔"
+            "value" : "ریکارڈنگ میں آپ کی مطالعے کی پوزیشن تخمینی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vị trí đọc của bạn nằm ở những từ gần nhất mà bản ghi âm đọc, vì bản ghi âm không đọc những từ ở vị trí trước đó của bạn."
+            "value" : "Vị trí đọc của bạn trong bản ghi âm chỉ là ước tính."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "你的阅读位置位于录音读到的最接近的文字处，因为录音没有读到你原来所在位置的文字。"
+            "value" : "你在录音中的阅读位置是估算的。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "你的閱讀位置位於錄音讀到的最接近的文字處，因為錄音沒有讀到你原本所在位置的文字。"
+            "value" : "你在錄音中的閱讀位置是估算的。"
           }
         }
       }
@@ -561877,6 +561877,162 @@
         }
       }
     },
+    "oggConversion.cancelButtonLabel" : {
+      "comment" : "VoiceOver name of Cancel on the Library's audio conversion progress, beside other Cancel buttons.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إلغاء تحويل الصوت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিও রূপান্তর বাতিল করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audioumwandlung abbrechen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Audio Conversion"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelar conversión de audio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لغو تبدیل صدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuler la conversion audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בטל המרת שמע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियो रूपांतरण रद्द करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Batalkan Konversi Audio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annulla conversione audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オーディオの変換をキャンセル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 변환 취소"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuleer audioconversie"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anuluj konwersję dźwięku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelar conversão de áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Отменить преобразование звука"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avbryt ljudkonvertering"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการแปลงเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses Dönüştürmeyi İptal Et"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скасувати перетворення аудіо"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو کی تبدیلی منسوخ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hủy chuyển đổi âm thanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取消音频转换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取消音訊轉換"
+          }
+        }
+      }
+    },
     "oggConversion.cancelHint" : {
       "comment" : "VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.",
       "extractionState" : "manual",
@@ -561884,151 +562040,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يوقف تحويل صوت هذا الكتاب ويترك الكتاب كما كان."
+            "value" : "يوقف تحويل صوت هذا الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের অডিও রূপান্তর থামায় এবং বইটি যেমন ছিল তেমনই রাখে।"
+            "value" : "এই বইয়ের অডিও রূপান্তর থামায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Beendet die Umwandlung des Audios dieses Buchs und lässt das Buch, wie es war."
+            "value" : "Stoppt die Umwandlung des Audios dieses Buchs."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stops converting this book's audio and leaves the book as it was."
+            "value" : "Stops converting this book's audio."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deja de convertir el audio de este libro y deja el libro como estaba."
+            "value" : "Detiene la conversión del audio de este libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تبدیل صدای این کتاب را متوقف می‌کند و کتاب را همان‌طور که بود باقی می‌گذارد."
+            "value" : "تبدیل صدای این کتاب را متوقف می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arrête la conversion de l’audio de ce livre et laisse le livre tel qu’il était."
+            "value" : "Arrête la conversion de l’audio de ce livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "עוצר את המרת השמע של הספר הזה ומשאיר את הספר כפי שהיה."
+            "value" : "עוצר את המרת השמע של הספר הזה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक का ऑडियो बदलना रोक देता है और पुस्तक को पहले जैसा छोड़ देता है।"
+            "value" : "इस पुस्तक का ऑडियो बदलना रोक देता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menghentikan konversi audio buku ini dan membiarkan buku seperti semula."
+            "value" : "Menghentikan konversi audio buku ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Interrompe la conversione dell’audio di questo libro e lascia il libro com’era."
+            "value" : "Interrompe la conversione dell’audio di questo libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのオーディオの変換を停止し、ブックを元のまま残します。"
+            "value" : "このブックのオーディオの変換を停止します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 오디오 변환을 중지하고 책을 그대로 둡니다."
+            "value" : "이 책의 오디오 변환을 중지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Stopt het converteren van de audio van dit boek en laat het boek zoals het was."
+            "value" : "Stopt het converteren van de audio van dit boek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymuje konwersję dźwięku tej książki i pozostawia książkę bez zmian."
+            "value" : "Zatrzymuje konwersję dźwięku tej książki."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Interrompe a conversão do áudio deste livro e deixa o livro como estava."
+            "value" : "Interrompe a conversão do áudio deste livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Останавливает преобразование звука этой книги и оставляет книгу прежней."
+            "value" : "Останавливает преобразование звука этой книги."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Slutar konvertera bokens ljud och lämnar boken som den var."
+            "value" : "Slutar konvertera bokens ljud."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หยุดแปลงเสียงของหนังสือนี้และปล่อยหนังสือไว้ตามเดิม"
+            "value" : "หยุดแปลงเสียงของหนังสือนี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın sesini dönüştürmeyi durdurur ve kitabı olduğu gibi bırakır."
+            "value" : "Bu kitabın sesini dönüştürmeyi durdurur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Зупиняє перетворення аудіо цієї книги й залишає книгу такою, як була."
+            "value" : "Зупиняє перетворення аудіо цієї книги."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کے آڈیو کی تبدیلی روک دیتا ہے اور کتاب کو ویسا ہی چھوڑ دیتا ہے جیسی وہ تھی۔"
+            "value" : "اس کتاب کے آڈیو کی تبدیلی روک دیتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dừng chuyển đổi âm thanh của sách này và giữ sách như cũ."
+            "value" : "Dừng chuyển đổi âm thanh của sách này."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "停止转换此图书的音频，图书保持原样。"
+            "value" : "停止转换此图书的音频。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "停止轉換此書的音訊，書籍保持原樣。"
+            "value" : "停止轉換此書的音訊。"
           }
         }
       }
@@ -590109,6 +590265,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "前往此結果。"
+          }
+        }
+      }
+    },
+    "phoneBookmarks.notRemoved" : {
+      "comment" : "VoiceOver announcement on the iPhone after Remove was pressed in the question \"Remove Bookmark 3?\", when the bookmark or its note changed while the question was open, for instance on another device. The bookmark is kept. %@ is the bookmark's number, an identifier written without digit grouping.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّرت الإشارة المرجعية %@. لم تتم إزالة أي شيء."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বুকমার্ক %@ বদলে গেছে। কিছুই সরানো হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lesezeichen %@ wurde geändert. Nichts wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark %@ changed. Nothing was removed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El marcador %@ cambió. No se eliminó nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نشانک %@ تغییر کرد. چیزی برداشته نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le signet %@ a changé. Rien n’a été retiré."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "סימנייה %@ השתנתה. דבר לא הוסר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बुकमार्क %@ बदल गया। कुछ नहीं हटाया गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markah %@ berubah. Tidak ada yang dibuang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il segnalibro %@ è cambiato. Non è stato rimosso nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックマーク%@が変更されました。何も取り除いていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "북마크 %@ 변경됨. 제거된 항목 없음."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bladwijzer %@ is gewijzigd. Er is niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zakładka %@ się zmieniła. Nic nie usunięto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O marcador %@ mudou. Nada foi removido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закладка %@ изменилась. Ничего не убрано."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokmärke %@ har ändrats. Inget togs bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ที่คั่นหน้า %@ เปลี่ยนไป ไม่มีอะไรถูกนำออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yer imi %@ değişti. Hiçbir şey kaldırılmadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закладка %@ змінилася. Нічого не вилучено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بک مارک %@ بدل گیا۔ کچھ نہیں ہٹایا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dấu trang %@ đã thay đổi. Không gỡ gì cả."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "书签 %@ 已更改。未移除任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籤 %@ 已更改。未移除任何內容。"
           }
         }
       }
@@ -638492,7 +638804,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abschnitte eines Buchs mit Passwort lassen sich nicht überspringen. Entfernen Sie zuerst das Passwort."
+            "value" : "Abschnitte eines Buchs mit Passwort lassen sich nicht überspringen. Entferne zuerst das Passwort."
           }
         },
         "en" : {
@@ -639428,7 +639740,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fügt die Bücher gesperrt hinzu. Sie können jedes beim Öffnen entsperren."
+            "value" : "Fügt die Bücher gesperrt hinzu. Du kannst jedes beim Öffnen entsperren."
           }
         },
         "en" : {
@@ -639584,7 +639896,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lässt die Bücher gesperrt. Sie können jedes beim Öffnen entsperren."
+            "value" : "Lässt die Bücher gesperrt. Du kannst jedes beim Öffnen entsperren."
           }
         },
         "en" : {
@@ -639740,7 +640052,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dieses Buch ist gesperrt. Öffnen Sie es und geben Sie sein Passwort ein."
+            "value" : "Dieses Buch ist gesperrt. Öffne es und gib sein Passwort ein."
           }
         },
         "en" : {
@@ -640052,7 +640364,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Entsperrte Bücher: %1$lld von %2$lld. Versuchen Sie ein anderes Passwort oder wählen Sie „Gesperrt importieren“."
+            "value" : "Entsperrte Bücher: %1$lld von %2$lld. Versuche ein anderes Passwort oder wähle „Gesperrt importieren“."
           }
         },
         "en" : {
@@ -640364,7 +640676,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Geben Sie das Passwort des Buchs ein und drücken Sie dann die Eingabetaste."
+            "value" : "Gib das Passwort des Buchs ein und drücke dann die Eingabetaste."
           }
         },
         "en" : {
@@ -641612,7 +641924,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Schreibt die Datei des Buchs in Ihrer Bibliothek ohne Passwort neu. Ihr Original bleibt unverändert."
+            "value" : "Schreibt die Datei des Buchs in deiner Bibliothek ohne Passwort neu. Dein Original bleibt unverändert."
           }
         },
         "en" : {
@@ -642548,7 +642860,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lässt Sie lesen, was Sie getippt haben."
+            "value" : "Lässt dich lesen, was du getippt hast."
           }
         },
         "en" : {
@@ -644336,7 +644648,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Falsches Passwort. Versuchen Sie es erneut."
+            "value" : "Falsches Passwort. Versuche es erneut."
           }
         },
         "en" : {
@@ -728576,151 +728888,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. أصبح يقرأ الصفحات الممسوحة ضوئيًا أفضل مما كان عند إنشاء نص هذا الكتاب. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
+            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. قد يعثر على المزيد من النص. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এই বইয়ের পাঠ্য তৈরির সময়ের চেয়ে এখন এটি স্ক্যান ভালো পড়ে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
+            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এতে আরও পাঠ্য পাওয়া যেতে পারে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Es liest Scans jetzt besser als damals, als es den Text dieses Buchs erstellt hat. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
+            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Dabei findet es vielleicht mehr Text. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
+            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It may find more text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Ahora lee los escaneos mejor que cuando creó el texto de este libro. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
+            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Es posible que encuentre más texto. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. اکنون اسکن‌ها را بهتر از زمانی می‌خواند که متن این کتاب را ساخت. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
+            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. ممکن است متن بیشتری پیدا کند. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il lit maintenant mieux les pages numérisées que lorsqu’il a créé le texte de ce livre. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
+            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il pourra peut-être reconnaître davantage de texte. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. עכשיו הוא קורא סריקות טוב יותר מאשר כשיצר את הטקסט של הספר הזה. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
+            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. ייתכן שיימצא עוד טקסט. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। यह अब स्कैन को उस समय से बेहतर पढ़ता है जब इसने इस पुस्तक का पाठ बनाया था। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
+            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। इस बार ज़्यादा पाठ मिल सकता है। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth kini membaca pindaian lebih baik daripada saat membuat teks buku ini. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
+            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth mungkin menemukan lebih banyak teks. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Ora legge le scansioni meglio di quando ha creato il testo di questo libro. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
+            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Potrebbe trovare più testo. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。このブックのテキストを作成したときより、スキャンをうまく読み取れるようになりました。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
+            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。さらに多くのテキストを読み取れる場合があります。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 이 책의 텍스트를 만들 때보다 이제 스캔을 더 잘 읽습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
+            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 더 많은 텍스트를 찾을 수도 있습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Het leest scans nu beter dan toen het de tekst van dit boek maakte. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
+            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Misschien vindt het meer tekst. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Teraz odczytuje skany lepiej niż wtedy, gdy tworzył tekst tej książki. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
+            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Może znaleźć więcej tekstu. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Ele agora lê digitalizações melhor do que quando criou o texto deste livro. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
+            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Talvez encontre mais texto. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Сейчас сканы читаются лучше, чем когда создавался текст этой книги. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
+            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Возможно, удастся распознать больше текста. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Skannade sidor läses bättre nu än när bokens text skapades. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
+            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Det kan hända att mer text hittas. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที ตอนนี้ TextMouth อ่านหน้าที่สแกนได้ดีกว่าตอนที่สร้างข้อความของหนังสือเล่มนี้ คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
+            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที อาจพบข้อความเพิ่มขึ้น คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Taranmış sayfaları şimdi, bu kitabın metnini oluşturduğu zamankinden daha iyi okuyor. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
+            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Daha fazla metin bulabilir. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Тепер скани читаються краще, ніж коли створювався текст цієї книги. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
+            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Можливо, вдасться розпізнати більше тексту. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ یہ اب اسکین کو اس وقت سے بہتر پڑھتا ہے جب اس نے اس کتاب کا متن بنایا تھا۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
+            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ ممکن ہے اس بار مزید متن ملے۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. Hiện TextMouth đọc bản quét tốt hơn so với khi tạo văn bản của sách này. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
+            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. TextMouth có thể tìm thấy thêm văn bản. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。与当初生成这本图书的文本时相比，它现在读取扫描件的效果更好。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
+            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。这次可能会识别出更多文本。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。與當初產生這本書籍的文字時相比，它現在讀取掃描頁面的效果更好。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
+            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。這次可能會辨識出更多文字。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
           }
         }
       }

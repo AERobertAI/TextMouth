@@ -433,6 +433,35 @@ final class FormattedTextFollowingTests: XCTestCase {
 
     // MARK: - Skips and Jumps from inside the Text (FR95)
 
+    /// The skip asks for its own focus. With automatic following on, the
+    /// page must not blur and focus the same paragraph again, either in
+    /// this chapter or as the next one finishes loading.
+    func testAutomaticFollowingDoesNotRepeatASkipsFocus() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter, sample.chapter])
+        defer { host.takeDown() }
+        host.following.movesVoiceOver = true
+        host.coordinator.landingDelay = 0
+        guard await host.load(place(0)) else { return }
+        await moveVoiceOver(toBlock: 0, in: host)
+        host.focusIsInView = true
+        var landed = 0
+        host.coordinator.pageTookFocus = { landed += 1 }
+
+        for chapter in 0...1 {
+            let next = place(sample.mark("second").lowerBound, chapter: chapter)
+            await host.skip(to: next)
+            let active = await focused(in: host)
+            XCTAssertEqual(active, "b8")
+            XCTAssertEqual(landed, chapter + 1, "the page took focus twice for one skip")
+
+            // The next refresh of the same place must not move focus either.
+            host.coordinator.show(next)
+            _ = await focused(in: host)
+            XCTAssertEqual(landed, chapter + 1)
+        }
+    }
+
     /// A skip made in the text brings it to the speech, and VoiceOver to the
     /// paragraph there, by page and by chapter, playing and paused; on that
     /// paragraph already, VoiceOver stays, and nothing is asked.
@@ -580,6 +609,85 @@ final class FormattedTextFollowingTests: XCTestCase {
         }
     }
 
+    /// The page's previous focus can be reported after a new skip, before
+    /// that skip has even asked for focus. Only the new landing may decide
+    /// whether the skip still needs to speak its sentence.
+    func testALateLandingDoesNotTakeTheNextSkipsWords() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        text.landingsAreTold = true
+        (text.landingDelay, text.landingAfterFocus, text.landingOnNewPage) = (3_600, 3_600, 3_600)
+        let spoken = sample.mark("second").lowerBound
+        guard await host.load(place(spoken)) else { return }
+        await moveVoiceOver(toBlock: 2, in: host)
+        host.focusIsInView = true
+
+        var said = 0
+        text.commandMoved(to: place(spoken + 3))
+        XCTAssertTrue(text.landsOnAnotherParagraph)
+        text.sayIfVoiceOverStays = { said += 1 }
+        text.voiceOverMovedInText()
+        XCTAssertEqual(text.focusedBlock, 2)
+        XCTAssertNotNil(text.sayIfVoiceOverStays)
+        XCTAssertEqual(said, 0)
+
+        // End the pause between presses. No landing is reported for the
+        // second paragraph, so the app says its words once.
+        (text.landingDelay, text.landingAfterFocus) = (0, 0)
+        text.skipPressedAgain()
+        let ended = await host.wait { text.focusedBlock == 8 && text.sayIfVoiceOverStays == nil }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(said, 1)
+    }
+
+    /// A skip's words cannot be saved up for a later visit to the text.
+    func testLeavingOrGivingAnotherFocusCommandDropsTheWaitingSentence() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        guard await host.load(place(0)) else { return }
+        host.focusIsInView = true
+        text.landingDelay = 0
+        text.commandMoved(to: place(0))
+        text.sayIfVoiceOverStays = { XCTFail("spoke after the listener left") }
+        host.focusIsInView = false
+        await text.landing?.value
+        XCTAssertNil(text.sayIfVoiceOverStays)
+
+        host.focusIsInView = true
+        text.commandMoved(to: place(0))
+        text.sayIfVoiceOverStays = { XCTFail("spoke after a different command took over") }
+        text.focusLastOrSpokenBlock()
+        XCTAssertNil(text.landing)
+        XCTAssertNil(text.sayIfVoiceOverStays)
+    }
+
+    /// A command may also take over after WebKit gave the paragraph
+    /// focus, while the iPhone is still waiting for VoiceOver to land.
+    func testAFocusCommandAfterThePagesFocusForgetsTheSkipsWords() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        text.landingsAreTold = true
+        (text.landingDelay, text.landingAfterFocus, text.landingOnNewPage) = (0, 3_600, 3_600)
+        guard await host.load(place(0)) else { return }
+        await moveVoiceOver(toBlock: 0, in: host)
+        host.focusIsInView = true
+        text.voiceOverMovedInText()
+
+        text.commandMoved(to: place(sample.mark("second").lowerBound))
+        text.sayIfVoiceOverStays = { XCTFail("spoke the skip after a new focus command") }
+        let arrived = await host.wait { text.focusedBlock == 8 }
+        XCTAssertTrue(arrived)
+        XCTAssertNil(text.landing)
+        XCTAssertNotNil(text.sayIfVoiceOverStays, "the skip must keep its own sentence until VoiceOver lands")
+        text.focusLastOrSpokenBlock()
+        XCTAssertNil(text.sayIfVoiceOverStays)
+    }
+
     /// A skip to another page: VoiceOver can't be on its paragraph already.
     /// However late it lands there, the landing is the one the app asked for,
     /// and the next one is the listener's own. What the skip left for
@@ -674,6 +782,40 @@ final class FormattedTextFollowingTests: XCTestCase {
             FormattedTextFollowPolicy.landingDelay, ReaderViewModel.skipDebounceWindow,
             "skips as quick as the keys take them land one by one"
         )
+    }
+
+    /// A new skip can arrive while the page requested by the previous
+    /// command is loading. The old page must neither take focus nor end
+    /// the wait for the new skip. Moving to another control still wins.
+    func testALoadingPageCannotCancelANewerSkip() async throws {
+        for leaves in [false, true] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            guard await host.load(place(0)) else { return }
+            let text = host.coordinator
+            host.focusIsInView = true
+            text.goToSpokenPassage(at: place(3, chapter: 2))
+            XCTAssertTrue(text.owesFocus)
+
+            // The old page gives up the keyboard. No other view has it.
+            host.focusIsInView = false
+            text.landingDelay = 3_600
+            text.commandMoved(to: place(30, chapter: 2))
+            let loaded = await host.wait { host.settled.count >= 2 }
+            XCTAssertTrue(loaded)
+            XCTAssertEqual(text.shown?.window, 0..<22)
+            XCTAssertEqual(host.focusRequests, 0)
+            XCTAssertNotNil(text.landing)
+
+            if leaves { host.keyboardHolderElsewhere = ObjectIdentifier(host.window) }
+            text.landingDelay = 0
+            text.skipPressedAgain()
+            let ended = await host.wait { text.landing == nil && text.isReady }
+            XCTAssertTrue(ended)
+            XCTAssertEqual(text.shown?.window, leaves ? 0..<22 : 22..<39)
+            XCTAssertEqual(host.focusRequests, leaves ? 0 : 1)
+            XCTAssertFalse(text.owesFocus)
+        }
     }
 
     /// VoiceOver outside the text is never brought in: not by a skip pressed

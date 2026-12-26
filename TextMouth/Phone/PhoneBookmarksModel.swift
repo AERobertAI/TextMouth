@@ -65,6 +65,13 @@ enum PhoneBookmarksWording {
         InterfaceText.line("phoneBookmarks.removeQuestion", "Remove Bookmark \(String(number))?")
     }
 
+    /// What VoiceOver says when Remove found the bookmark another one than the question named: its note, number or
+    /// place changed meanwhile, as a sync from another device changes them, so nothing went.
+    static func notRemoved(number: Int) -> String {
+        // Translators: VoiceOver announcement on the iPhone after Remove was pressed in the question "Remove Bookmark 3?", when the bookmark or its note changed while the question was open, for instance on another device. The bookmark is kept. %@ is the bookmark's number, an identifier written without digit grouping.
+        InterfaceText.line("phoneBookmarks.notRemoved", "Bookmark \(String(number)) changed. Nothing was removed.")
+    }
+
     /// The question's button that removes the bookmark. Removing a bookmark
     /// deletes it, so the Spanish says "Eliminar", as the Mac's "Delete
     /// bookmark" does. The reader's own question shows it too
@@ -112,6 +119,29 @@ struct PhoneBookmarkPlace: Equatable, Sendable {
     let chapterIndex: Int
     /// The place's offset in that unit, in UTF-16 code units.
     let characterOffset: Int
+}
+
+/// The book and the exact bookmark named by Remove. Playback can move
+/// while the question is open, and sync can replace or edit the note.
+struct PhoneBookmarkRemoval {
+    let bookID: UUID
+    let bookmark: Bookmark
+
+    /// The same question in the reader, over a sheet and in Bookmarks.
+    var title: String { PhoneReaderWording.removeBookmarkTitle(bookmark) }
+
+    /// What is said when `remove(from:)` removed nothing, in the reader and in Bookmarks.
+    var refusal: String { PhoneBookmarksWording.notRemoved(number: bookmark.number) }
+
+    /// Check the library itself, since its change may not have reached the
+    /// reader yet. Never remove a changed note or one in another book.
+    @MainActor
+    func remove(from reader: ReaderViewModel) -> Bool {
+        guard !reader.hasClosed, reader.book.id == bookID,
+              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return false }
+        reader.removeBookmark(bookmark)
+        return true
+    }
 }
 
 // MARK: - The sheet

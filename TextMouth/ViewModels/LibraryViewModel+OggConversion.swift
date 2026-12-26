@@ -120,10 +120,16 @@ enum OggConversionWording {
         InterfaceText.line("oggConversion.inLine", "Waiting for another conversion to finish")
     }
 
-    /// What VoiceOver says the Cancel button of a conversion does.
+    /// The Library can be downloading and importing at the same time. Name what this Cancel stops, as those buttons do.
+    static var cancelButtonLabel: String {
+        // Translators: VoiceOver name of Cancel on the Library's audio conversion progress, beside other Cancel buttons.
+        InterfaceText.line("oggConversion.cancelButtonLabel", "Cancel Audio Conversion")
+    }
+
+    /// Stop what's left. Only the result can say whether a track was already converted (FU107).
     static var cancelHint: String {
         // Translators: VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.
-        InterfaceText.line("oggConversion.cancelHint", "Stops converting this book's audio and leaves the book as it was.")
+        InterfaceText.line("oggConversion.cancelHint", "Stops converting this book's audio.")
     }
 
     /// The alert's title.

@@ -23,7 +23,7 @@ enum ScanReadingWording {
         switch question {
         case .readAgain:
             // Translators: Message of the question titled "Read This Book's Pages Again?". %@ is the book's title. Its buttons are Read Again and Leave As It Is. "Play" is the reader's Play button.
-            InterfaceText.line("scanReading.readAgain.message", "TextMouth will read the scanned pages of “\(bookTitle)” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is.")
+            InterfaceText.line("scanReading.readAgain.message", "TextMouth will read the scanned pages of “\(bookTitle)” again in the background, which can take several minutes. It may find more text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is.")
         case .lessText(let pages): lessTextMessage(pages)
         }
     }

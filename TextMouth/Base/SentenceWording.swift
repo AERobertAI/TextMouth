@@ -8,6 +8,17 @@ import Foundation
 /// `" "` typed at each call site: a translator changes it once for every
 /// text that joins sentences.
 package enum SentenceWording {
+    /// End a title or a spoken phrase only if it needs a stop. The existing mark belongs to the book's language,
+    /// while a stop the app adds follows the interface language.
+    package static func endingSentence(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        // Look inside spaced French quotes and the closing marks of German, as moving by sentence does.
+        let end = text.sentenceWords(before: text.endIndex).end
+        guard !text[..<end].endsSentence else { return text }
+        // Translators: Ends a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.
+        return InterfaceText.line("common.valuePeriod", "\(text).")
+    }
+
     /// `sentences` joined into one text, each already ended with its own
     /// full stop, in order. Nothing is joined to nothing: an empty list is
     /// "" and a single sentence is returned as it is, so no stray separator

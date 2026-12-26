@@ -1245,7 +1245,7 @@ struct StorageExtractionRows: View {
             ScanReadingWording.lessTextTitle, isPresented: $extraction.asksAboutPoorerPages, presenting: extraction.poorerPages
         ) { question in
             PoorerPagesAlert.buttons { text in
-                Task { await extraction.answer(question, with: text, in: library) { VoiceOverAnnouncer.announce($0) } }
+                Task { await extraction.answer(question, with: text, in: library) { Self.sayAnswer($0) } }
             }
         } message: { question in
             Text(ScanReadingWording.lessTextMessage(question))
@@ -1285,6 +1285,13 @@ struct StorageExtractionRows: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Says what an answer to the question about scans with less text came to, and with it what the redo did, which
+    /// waited for that answer. Change Nothing is done before the question has closed, and VoiceOver's landing back in
+    /// Settings would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's do.
+    static func sayAnswer(_ words: String) {
+        VoiceOverAnnouncer.announceAfterSheetCloses(words, from: nil)
     }
 
     /// Asks about scans an earlier redo left waiting for an answer.

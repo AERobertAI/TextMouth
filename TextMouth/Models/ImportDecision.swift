@@ -418,7 +418,7 @@ struct ImportDecisionWording: Equatable {
     /// What VoiceOver announces when the question appears: its title, then
     /// what it asks.
     var announcement: String {
-        SentenceWording.joined([Self.endingSentence(title), message])
+        SentenceWording.joined([SentenceWording.endingSentence(title), message])
     }
 
     /// What the question about a ZIP archive's books asks: how many books
@@ -437,8 +437,8 @@ struct ImportDecisionWording: Equatable {
     /// title that ends in a question mark already pauses there.
     static func counted(_ title: String, position: Int, total: Int) -> String {
         guard total > 1 else { return title }
-        // A title that ends in a question mark already pauses there.
-        if title.hasSuffix("?") {
+        // A title with its own pause needs no comma, whether the question mark is ?, ؟ or ？.
+        if title.endsSentence {
             // Translators: A question's title followed by its place among the questions waiting, when the title ends in a question mark. %1$@ is the title, %2$lld the question's place and %3$lld the number of questions, such as "Create Folder for Imported Books? 2 of 3".
             return InterfaceText.line("importDecision.counted", "\(title) \(number: position) of \(number: total)")
         }
@@ -512,11 +512,10 @@ struct ImportDecisionWording: Equatable {
 
     /// What Replace Existing keeps of a copy read from text when the new one
     /// is a recording of its words, as a narrated EPUB is (FU83): its places,
-    /// moved to where they are read (`NarratedPlaces`), but not its voice
-    /// and speed.
+    /// moved to where they are read or to an estimated time (`NarratedPlaces`), but not its voice and speed.
     static var replacingWithNarrationSentence: String {
-        // Translators: Part of the question asked about a duplicate where the library's copy is read aloud from text and the new copy is an audiobook of the same words, recorded by the book's publisher: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy.
-        InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's own recording instead of reading it aloud from text. Replacing keeps the existing copy's reading position and bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and its folder and place on the reading list, but not its settings.")
+        // Translators: What Replace Existing keeps when an audiobook replaces its text version. A bookmark or reading position may move to an estimated time if TextMouth can't match the words.
+        InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
     }
 
     /// What Replace Existing keeps of the library's copy, in the format
@@ -592,14 +591,6 @@ struct ImportDecisionWording: Equatable {
             paragraphs.append(SentenceWording.joined([incomplete, warning]))
         }
         return paragraphs.joined(separator: "\n\n")
-    }
-
-    /// `text` ending a sentence: as it is when it ends in a full stop,
-    /// question mark, or exclamation mark, and with a full stop otherwise.
-    private static func endingSentence(_ text: String) -> String {
-        guard let last = text.last, !".?!".contains(last) else { return text }
-        // Translators: Ends a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.
-        return InterfaceText.line("common.valuePeriod", "\(text).")
     }
 }
 

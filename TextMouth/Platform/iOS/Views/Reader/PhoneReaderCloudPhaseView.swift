@@ -6,7 +6,8 @@ import SwiftUI
 /// reason the book isn't ready with the one button that tries again. What it shows
 /// is `PhoneReaderCloudPhaseContent`'s; this only draws it. VoiceOver's focus moves
 /// to the progress bar, or to the reason, once the screen has settled. Back still works, so
-/// there is no Close.
+/// there is no Close. Command-Period cancels a download and Return takes
+/// Download or Try Again, only while this screen is in front.
 ///
 /// Nothing here has run on a phone: that VoiceOver lands on the bar, hears its value step
 /// every few seconds, and that Cancel and Try Again are reachable is a hand check.
@@ -35,7 +36,7 @@ struct PhoneReaderCloudPhaseView: View {
                 if case .downloading(let download) = phase {
                     progress(of: download, label: progressLabel)
                 }
-                Button(cancel.title) { reader.cancelDownload() }
+                PhoneReaderKeyButton(title: cancel.title, shortcut: .phoneCancelButton) { reader.cancelDownload() }
                     .accessibilityHint(cancel.hint)
             case .message(let text, let action):
                 Image(systemName: "icloud.and.arrow.down")
@@ -47,7 +48,7 @@ struct PhoneReaderCloudPhaseView: View {
                     .phonePrimaryText()
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($reasonFocused)
-                Button(action.title) { perform(action: phase) }
+                PhoneReaderKeyButton(title: action.title, shortcut: .defaultAction) { perform(action: phase) }
                     .accessibilityHint(action.hint)
             }
         }
