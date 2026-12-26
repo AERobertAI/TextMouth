@@ -812,7 +812,11 @@ extension PhoneImportCopyTests {
         waitForQueuedImports(in: model)
         XCTAssertEqual(model.library.books.count, 1, model.errorMessage ?? "")
         let playlistBook = try XCTUnwrap(model.readingListBooks.first)
-        XCTAssertEqual(try BookContentAnalysisService.load(book: playlistBook).content.chapters.map(\.title), ["Intro", "Interview"])
+        // The phone's copied list must also play on without a pause (B306).
+        let loaded = try BookContentAnalysisService.load(book: playlistBook)
+        XCTAssertEqual(loaded.content.chapters.map(\.title), ["Intro", "Interview"])
+        XCTAssertEqual(loaded.index.audioLayout, .multiFile)
+        XCTAssertEqual(ChapterPauses.betweenTracks(of: loaded.index, inAudioFolder: playlistBook.bookFileURL), .none)
         XCTAssertTrue(opened.ids.isEmpty)
 
         let cue = folder.appendingPathComponent("Interview.cue")

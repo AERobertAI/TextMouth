@@ -2354,11 +2354,13 @@ enum FileImportService {
             try run.begin(.copying, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
             try copyTracks(tracks.map { (path: $0.path, source: $0.url) }, into: audioDirectory)
-            // The manifest gives the playlist's order and titles; the check
-            // and the format conversion that follow treat it as any other.
-            var manifest = AudioManifest()
-            manifest.title = bookTitle
-            manifest.tracks = tracks.map { .track(AudioManifestTrack(file: $0.path, title: $0.title)) }
+            // The list supplies order and titles, but asks for no silence.
+            // Keep a folder's continuous playback even across a mid-sentence
+            // split. An omitted pause would add 250 ms at each join (B306).
+            let manifest = AudioManifest(
+                title: bookTitle, pauseBetweenTracksMs: 0,
+                tracks: tracks.map { .track(AudioManifestTrack(file: $0.path, title: $0.title)) }
+            )
             try BookManifestFile.encoded(manifest)
                 .write(to: audioDirectory.appendingPathComponent(AudioManifest.fileName))
 

@@ -100,10 +100,12 @@ An entry is one of:
   A group heading takes heading alone: a title or pauseAfterMs on one, an empty heading, and an empty file name are mistakes the import reports.
 
 ### pauseBetweenTracksMs
-<!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift -->
+<!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/FileImportService.swift -->
 The silence between one track's end and the next track's start, in milliseconds, while the book plays on.
 - The default is 250, a quarter of a second, for every book whose ZIP has a manifest, whether it uses tracks or the older order and chapters, and for books imported earlier with a manifest too.
   A ZIP without a manifest plays straight from one track into the next, since many audiobooks split a sentence across two tracks.
+  A [playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists) imported from version 0.6.14 on gets 0.
+  An earlier import keeps the pause it had.
 - Any number from 0 (no pause) to 60000 (one minute).
 - A pause lasts the same real time at every playback speed.
 - There is no pause after the last track, and none when you jump: a pause comes only as one track plays on into the next.
