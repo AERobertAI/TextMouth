@@ -14,6 +14,7 @@ If you used the Headings button, closing the sheet takes you back to it.
 
 If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:
 
+- Only while the book's audio [is being converted](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays): Converting Audio, with the percentage, and Cancel.
 - Book content.
 - Skip backward, Play, and Skip forward.
 - The Sleep Timer, only while a timer runs: its value is the time left.
@@ -93,15 +94,17 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
 - An empty Bookmarks list says how to add one: with Add Bookmark, or, with a hardware keyboard, "Command + B adds a bookmark at the current position."
   The key works there too, and adds the bookmark at once, without a note.
+- A bookmark's actions and menu have Edit Note and Delete.
+  A bookmark with a note is removed only after a question, here and with Remove bookmark in the reader.
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
   The book stays open.
   When the sheet closes, VoiceOver returns to Book Actions; after a move it says where the episode went.
-- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, comes after them.
-  Neither opens a sheet of the reader's.
-  Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
+- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
+  It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
+- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
@@ -141,7 +144,7 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
-- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone a few seconds after each change, and as TextMouth goes to the background.
+- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone within about 10 seconds of a change, and as TextMouth goes to the background.
   The next time you open the same text, the editor opens on them, and the note above the text says they were not saved, and, when what is saved has changed since, that Save replaces it.
   A save that is taken, or Discard, removes them.
   If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
@@ -184,8 +187,6 @@ Plain text, until you choose, is the text described under Book content above.
 - While a book is loading, or locked behind a password, the plain text's words stand in place of formatted text.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
   The book goes on playing, and Plain text shows it as before.
-
-The sections after this one describe the formatted text in turn: its lists, tables, and other structure; its web links; a book's own pages, with their pictures and style; and how it follows the speech, and a long chapter's parts.
 
 ## The formatted text's structure
 <!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
@@ -246,11 +247,9 @@ A link changes nothing about the speech or the highlight.
   It covers the feed sheets too.
 - A link has no touch-and-hold menu, so it has no Copy Link: a double tap, which asks, is its one way out of the page.
 
-What VoiceOver said in the simulator, going forward one element at a time: "the harbour site Link", and after a double tap on it "Open example.com in your browser?" and then "Cancel Button".
-
 Limits today (FU46):
 - After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
-- Not tried on a phone: the question's words as VoiceOver speaks them, and where VoiceOver lands after Cancel.
+- This was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
 <!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode, text size; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
