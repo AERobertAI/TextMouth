@@ -31,7 +31,7 @@ When a stop interrupts a conversion, the next launch records CONVERSION_SETTLED 
 ## afconvert, the audio converter
 <!-- id: afconvert-audio-converter; keys: AAC, Apple Lossless, converter limits, AUDIO_CONVERSION_KILLED; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
-TextMouth converts Ogg audio, and the other audio its import converts (see [What TextMouth reads](reads-audiobooks.md)), to AAC, or to Apple Lossless when the source is lossless, with Apple's own afconvert tool, run as a separate process that TextMouth stops when:
+On the Mac, TextMouth converts Ogg audio, and the other audio its import converts (see [What TextMouth reads](reads-audiobooks.md)), to AAC, or to Apple Lossless when the source is lossless, with Apple's own afconvert tool, run as a separate process that TextMouth stops when:
 
 - it runs longer than a minute plus a tenth of the track's length,
 - grows past 1 GB,
@@ -94,6 +94,7 @@ An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the imp
 - The Use ffmpeg for filters switch in Settings covers the audio editor's filters only, and those still run an ffmpeg installed on the Mac when the switch allows (see [Editing audio](editing-audio.md)).
 - Cancel stops the converter at once.
 - The iPhone starts no program, so there the converter runs inside TextMouth itself, one step at a time, under the same limits, except that time counts only while TextMouth is running.
+  It also converts there what afconvert converts on the Mac.
   Switching to another app in the middle of an import does not use up its time.
   It keeps at least 512 MB of the app's memory free, or half of what was free when the conversion began if that is less, and the sentences when it stops are in [What TextMouth reads](reads-audiobooks.md#on-the-iphone).
 
@@ -137,7 +138,7 @@ A book the helper stopped fails to import with "TextMouth stopped the braille tr
 The debug log records BRAILLE_HELPER_KILLED, with what the helper was doing (back for braille to print, forward for print to braille), the table, and the reason.
 When the helper fails by itself, because it is missing, could not start, ended with an error, or wrote output that does not match its input, the debug log records BRAILLE_HELPER_FAILED, with the same and what happened.
 Neither line holds any text of a book.
-The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in the refusal's words (see [Settings](settings-braille.md)).
+The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in English (see [Settings](settings-braille.md)).
 A check that could not run is not logged so, and the line holds no text of a book.
 Before the check measures a table again because it seemed too slow, the debug log records BRAILLE_MAC_TABLE_TIMED_AGAIN, with the table's name and how many milliseconds loading it, translating print to braille, and, for a table that reads braille, reading it back took.
 The debug log records BRAILLE_TABLES_UNAVAILABLE when a braille table cannot be unpacked from the app's pack, with the file's name and why, once for each cause, and never a folder or a book's text.
