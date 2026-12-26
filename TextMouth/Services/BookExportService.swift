@@ -2158,7 +2158,7 @@ struct UniqueNames {
         let ext = (name as NSString).pathExtension
         var number = 1
         while true {
-            let candidate = number == 1 ? name : (ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)")
+            let candidate = number == 1 ? name : Self.numbered(base, pathExtension: ext, number: number)
             let url = folder.appendingPathComponent(candidate)
             let key = candidate.lowercased()
             if !taken[folder.path, default: []].contains(key) && !fileExists(url) {
@@ -2167,5 +2167,18 @@ struct UniqueNames {
             }
             number += 1
         }
+    }
+
+    /// An original file may already take the whole name limit. Fit each
+    /// number afresh, keeping the extension and every letter's marks.
+    private static func numbered(_ base: String, pathExtension ext: String, number: Int) -> String {
+        let ending = ext.isEmpty ? "" : ".\(ext)"
+        let suffix = " \(number)" + ending
+        let stem = base.fileNamePrefix(within: .limit - FileNameLength(of: suffix))
+        if !stem.isEmpty { return stem + suffix }
+        // Even an extension that leaves no room for a whole first letter
+        // must leave the number, so the next attempt has a different name.
+        let digits = String(number)
+        return digits + ending.fileNamePrefix(within: .limit - FileNameLength(of: digits))
     }
 }

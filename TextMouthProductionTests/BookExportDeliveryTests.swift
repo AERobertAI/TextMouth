@@ -287,6 +287,32 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Harbour 2.txt"), encoding: .utf8), "the book")
     }
 
+    /// A book's own file may already take the disk's whole name limit.
+    /// Only the new copy gives up the room its number needs.
+    func testANumberStillFitsAfterALongOriginalName() throws {
+        let sandbox = try makeSandboxDirectory("Numbered Original")
+        let stem = String(repeating: "x", count: 251)
+        let name = stem + ".txt"
+        let taken = sandbox.appendingPathComponent(name)
+        try Data("earlier".utf8).write(to: taken, options: .withoutOverwriting)
+        let offer = try makeOffer(named: name, bytes: "later", in: sandbox)
+
+        let outcome = BookExportService.export([offer], kinds: [.originalFile], to: sandbox)
+
+        XCTAssertEqual(outcome.failures, [])
+        let copy = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(copy.lastPathComponent, String(stem.dropLast(2)) + " 2.txt")
+        XCTAssertEqual(try Data(contentsOf: copy), Data("later".utf8))
+        XCTAssertEqual(try Data(contentsOf: taken), Data("earlier".utf8))
+
+        // These 83 letters take 249 UTF-16 units when decomposed. They
+        // still fit, but the two letters after them must go for the number.
+        let letters = String(repeating: "ǖ", count: 83)
+        let original = letters + "ab.txt"
+        var names = UniqueNames(fileExists: { $0.lastPathComponent == original })
+        XCTAssertEqual(names.claim(original, in: sandbox).lastPathComponent, letters + " 2.txt")
+    }
+
     /// Whatever way an export ends, no scratch folder is left: after it
     /// delivered a file, after Stop was pressed before the file was put in
     /// place, and after the delivery failed.
