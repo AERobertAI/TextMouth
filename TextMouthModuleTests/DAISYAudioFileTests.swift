@@ -7,6 +7,36 @@ import ZIPFoundation
 /// versions of DAISY.
 final class DAISYAudioFileTests: XCTestCase {
 
+    // MARK: - A Talking Book's Printed Pages
+
+    /// Page targets share the heading map's vocabulary. Keep the two lists
+    /// separate and use the printed label before the numeric fallback.
+    func testNCXKeepsPageLabelsAndDestinationsApartFromHeadings() throws {
+        let ncx = """
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/">
+          <navMap><navPoint><navLabel><text>Notes</text></navLabel>
+            <content src="one.smil#notes"/></navPoint></navMap>
+          <pageList>
+            <navLabel><text>Pages</text></navLabel>
+            <pageTarget type="front" value="4"><navLabel><text> iv </text></navLabel>
+              <content src="one.smil#preface"/></pageTarget>
+            <pageTarget type="normal" value="84"><navLabel><audio src="number.mp3"/></navLabel>
+              <content src="two.smil#number"/></pageTarget>
+            <pageTarget type="special" value="1"><navLabel><text>A &amp; B</text></navLabel>
+              <content src="two.smil#plate"/></pageTarget>
+          </pageList>
+          <navList><navTarget><navLabel><text>Figure 3</text></navLabel>
+            <content src="two.smil#figure"/></navTarget></navList>
+        </ncx>
+        """
+        let parser = DAISYNCXParser(data: Data(ncx.utf8), file: "book.ncx")
+        let headings = try parser.parse()
+        XCTAssertEqual(headings.map(\.label), ["Notes"])
+        XCTAssertEqual(headings.map(\.contentSrc), ["one.smil#notes"])
+        XCTAssertEqual(parser.pages.map(\.label), ["iv", "84", "A & B"])
+        XCTAssertEqual(parser.pages.map(\.href), ["one.smil#preface", "two.smil#number", "two.smil#plate"])
+    }
+
     // MARK: - Finding a Track
 
     /// A book whose tracks have accents in their names converts whole, however
