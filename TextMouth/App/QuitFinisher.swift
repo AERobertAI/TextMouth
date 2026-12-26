@@ -24,10 +24,12 @@ enum QuitHoldWording {
         InterfaceText.line("quitHold.message", "TextMouth is finishing up before it quits: \(list(phrases)). It quits when that is done.")
     }
 
-    /// The words for `works`, each as it describes itself now.
+    /// The words for `works`, each as it describes itself now; nil when none
+    /// of them has anything to say.
     @MainActor
-    static func message(for works: [QuitHold.Work]) -> String {
-        message(finishing: works.map { $0.finishing() })
+    static func message(for works: [QuitHold.Work]) -> String? {
+        let phrases = works.map { $0.finishing() }.filter { !$0.isEmpty }
+        return phrases.isEmpty ? nil : message(finishing: phrases)
     }
 
     /// `items` in a sentence: "a", "a and b", or "a, b, and c" in English,
@@ -69,7 +71,8 @@ final class QuitFinisher {
 
     /// The wait for the work, while it runs.
     private var finishing: Task<Void, Never>?
-    /// What is said while the work runs, to say again.
+    /// What is said while the work runs, to say again; nil for work that is
+    /// too short to speak of.
     private var message: String?
     /// The kinds of work being waited for now.
     private var waitingFor: Set<String> = []
@@ -109,7 +112,7 @@ final class QuitFinisher {
         let words = QuitHoldWording.message(for: running)
         message = words
         waitingFor = Set(running.map(\.kind))
-        tell(words)
+        if let words { tell(words) }
         finishing = Task { [weak self] in
             for work in running {
                 await QuitHold.end(work)
@@ -124,8 +127,8 @@ final class QuitFinisher {
     /// returns true, for the delegate to cancel that request. Returns false
     /// when no work is being finished.
     func answerRepeatedRequest() -> Bool {
-        guard isFinishing, let message else { return false }
-        tell(message)
+        guard isFinishing else { return false }
+        if let message { tell(message) }
         return true
     }
 
@@ -136,8 +139,8 @@ final class QuitFinisher {
     /// being finished. Only the first reply is kept: a second session end
     /// while one is pending quits at once, whatever is answered.
     func answerSessionEnd(replyLater: @escaping @MainActor (Bool) -> Void) -> Bool {
-        guard isFinishing, let message else { return false }
-        tell(message)
+        guard isFinishing else { return false }
+        if let message { tell(message) }
         if sessionReply == nil {
             sessionReply = replyLater
         }
@@ -189,7 +192,7 @@ final class QuitFinisher {
             replyLater($0)
         }
         guard held else { return .terminateNow }
-        tell(QuitHoldWording.message(for: running))
+        if let words = QuitHoldWording.message(for: running) { tell(words) }
         return .terminateLater
     }
 #endif

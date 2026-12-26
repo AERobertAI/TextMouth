@@ -476,6 +476,26 @@ struct SyncCenterEnvironment {
         requestRun(reason)
     }
 
+    /// The longest a quit waits for its last changes to reach the sync folder, in seconds.
+    private static let longestQuitWait: TimeInterval = 2
+
+    /// What a quit of the Mac's TextMouth waits for: the last changes, such as the place just left, are recorded and copied
+    /// into the sync folder, as when the iPhone's TextMouth leaves the screen (`PhoneSyncLifeCycle`). It is too short to
+    /// speak of. A folder that is missing or slow holds the quit no longer, and what it didn't take goes at the next launch,
+    /// since a change counts as sent only once its file is there (B299).
+    func quitWork() -> QuitHold.Work {
+        QuitHold.Work(
+            isRunning: { [self] in status.isOn && scheduler.hasUnsentChange },
+            end: { [self] in
+                moment(.quit)
+                await waitUntilIdle()
+            },
+            longestWait: .seconds(Self.longestQuitWait),
+            kind: "sync",
+            finishing: { "" }
+        )
+    }
+
     /// Reserve time for the feed fetch itself. The feed waiter has its
     /// own five-second deadline because file coordination can overrun.
     nonisolated static func readLimits(for reason: SyncReason) -> SyncReadLimits {
@@ -837,7 +857,7 @@ struct SyncCenterEnvironment {
         // The iPhone going to the background and the Mac quitting only send, in a bounded time: no store.json
         // read, no apply, no backup (section 7).
         if !Self.reads(reason) {
-            let seconds: TimeInterval = reason == .quit ? 2 : 20
+            let seconds = reason == .quit ? Self.longestQuitWait : 20
             let sent = await bounded(seconds) {
                 try await access.withFolder { root -> Int in
                     try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false).pendingChanges

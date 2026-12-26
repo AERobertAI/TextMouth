@@ -205,14 +205,16 @@ Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (
 - "text re-reads" finish a book's text that is being read again, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again", or "reading the text of 3 books again" when several run.
 - "speech exports" stop with their finished chapters kept, for 5 seconds at most (SpeechExportsUnderWay.longestQuitWait), saying "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
 - "feed records" finish the feed changes still queued to write, for 10 seconds at most (FeedStore.longestQuitWait, FeedStore.quitWork(longestWait:)), saying "saving the changes to your feed subscriptions"; one it gives up on is reported as unsaved first (QuitHold.Work.gaveUp), with no Retry.
+- "sync" records the last changes, such as the place just left, and copies them into the sync folder, for 2 seconds at most (SyncCenter.quitWork(), B299).
+  It runs only while a change waits that no sync has sent, and its phrase is empty, so the quit says nothing of it and shows no panel for it alone.
 - The phrase is read when the quit is asked, not when the work is made, so a count is right.
 
 ### Holding a quit for unfinished work
-<!-- id: holding-quit-unfinished-work; keys: Quitting TextMouth panel, VoiceOver announcement, 18 seconds, terminateCancel; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: holding-quit-unfinished-work; keys: Quitting TextMouth panel, VoiceOver announcement, 30 seconds, terminateCancel; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 A quit the person asks for while any of that work runs is cancelled, not left pending (QuitFinisher.finish(_:) returns true, and the delegate answers .terminateCancel).
 TextMouth then says what it is finishing and that it will quit, ends each piece of work in turn, each for at most its longest wait (QuitHold.end(_:)), and asks to quit again (QuitRequest.ask()).
-Nothing here waits longer than the sum of the waits, 18 seconds, so work that cannot end never keeps TextMouth open.
+Nothing here waits longer than the sum of the waits, 30 seconds, so work that cannot end never keeps TextMouth open.
 
 The request that follows the work is told which kinds of work were waited for (QuitFinisher.takeFinished()), and goes ahead without waiting for those kinds again, even when the work gave up waiting, so it cannot loop.
 A kind that began while TextMouth was waiting is waited for, once.
