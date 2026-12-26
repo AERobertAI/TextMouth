@@ -486,16 +486,14 @@ final class TranscriptExportTests: XCTestCase {
         XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst(4).dropLast(2)), "one list of writers")
     }
 
-    /// The picker beside Transcript is called "Convert transcript to", and
-    /// every other, Text as Markdown's included, keeps "Convert to", so the
-    /// two never sound alike when one export shows both.
+    /// Each picker that can appear beside Transcript has a distinct name
+    /// for VoiceOver, including the audio picker added in FMT30.
     func testThePickersLabels() {
         XCTAssertEqual(BookExportWording.convertToLabel(for: .transcript), "Convert transcript to")
         XCTAssertEqual(BookExportWording.convertToLabel(for: .markdown), "Convert to")
-        // The headings' picker has a name of its own too (FMT24); the
-        // bookmarks, of one format, have no picker (FMT06).
+        XCTAssertEqual(BookExportWording.convertToLabel(for: .audio), "Convert audio to")
         XCTAssertEqual(BookExportWording.convertToLabel(for: .headings), "Convert headings to")
-        for kind in BookExportKind.allCases where kind != .transcript && !kind.writesChapterList {
+        for kind in BookExportKind.allCases where kind != .transcript && kind != .audio && kind != .headings {
             XCTAssertEqual(BookExportWording.convertToLabel(for: kind), BookExportWording.convertToLabel, "\(kind)")
         }
         XCTAssertEqual(BookExportWording.convertToLabel, "Convert to")
@@ -1066,17 +1064,25 @@ final class TranscriptExportTests: XCTestCase {
                 3,
                 "Audio, Headings, and Transcript; the dialog is \(model.phase), listing \(model.choices.map(\.kind))"
             )
+            // Audio starts checked. Identify both pickers by their spoken
+            // names, so the first pop-up cannot stand in for Transcript.
+            let audio = "Convert audio to"
+            let transcript = "Convert transcript to"
+            XCTAssertTrue(model.isChecked(.audio))
             XCTAssertFalse(model.isChecked(.transcript))
-            XCTAssertEqual(popUps(in: hostingView).count, 0, "Transcript is unchecked: no picker")
+            let initial = popUps(in: hostingView)
+            XCTAssertEqual(initial.map(\.label), [audio])
+            XCTAssertEqual(initial.first?.titleOfSelectedItem, "Unchanged")
 
             model.setChecked(true, for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).count == 1
+                return self.popUps(in: hostingView).map(\.label).sorted() == [audio, transcript]
             }, "checking the transcript draws its picker")
-            XCTAssertEqual(popUps(in: hostingView).first?.titleOfSelectedItem, "JSON and Markdown")
+            let picker = popUps(in: hostingView).first { $0.label == transcript }
+            XCTAssertEqual(picker?.titleOfSelectedItem, "JSON and Markdown")
             XCTAssertEqual(
-                popUps(in: hostingView).first?.itemTitles,
+                picker?.itemTitles,
                 ["JSON and Markdown", "Markdown with times", "Plain Text", "Plain text with times"]
                     + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
             )
@@ -1084,14 +1090,16 @@ final class TranscriptExportTests: XCTestCase {
             model.setConversionID("transcript-srt", for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).first?.titleOfSelectedItem == "SubRip"
-            }, "the picker shows the format chosen")
+                let pickers = self.popUps(in: hostingView)
+                return pickers.first { $0.label == transcript }?.titleOfSelectedItem == "SubRip"
+                    && pickers.first { $0.label == audio }?.titleOfSelectedItem == "Unchanged"
+            }, "only the transcript format changes")
 
             model.setChecked(false, for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).isEmpty
-            }, "unchecking the transcript takes its picker away")
+                return self.popUps(in: hostingView).map(\.label) == [audio]
+            }, "unchecking the transcript leaves only the audio picker")
         }
     }
 
