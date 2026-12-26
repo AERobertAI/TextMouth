@@ -42,7 +42,8 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
 
 - A file already in the format chosen is copied, not converted again, so it loses nothing.
   An M4A chosen as M4B keeps its sound too.
-- Any other file is converted from the book's audio: M4A, M4B, and MP3 lose a little sound each time, and the others lose none.
+- Any other file is converted from the book's audio: M4A, M4B, and MP3 lose a little sound each time.
+  The others lose none, but FLAC holds at most 24 bits a sample.
 - M4A, M4B, Apple Lossless, MP3, and FLAC files name the book's title and author, and the narrator, the series, and the number there.
 - An MP3 holds 255 chapters and a FLAC file 999.
   When a book has more, the first ones are written, and the end of the export says so, as in "Moby-Dick.mp3 has only the first 255 of 300 chapters, the most its format holds."
