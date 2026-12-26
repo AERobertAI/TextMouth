@@ -108,6 +108,58 @@ final class ReaderUITests: TextMouthUITestCase {
 
     // MARK: - Show Text By (FR95)
 
+    /// A DAISY 2.02 audiobook sent to the app as a ZIP. The phone must
+    /// offer the publisher's page label alongside the recording's time.
+    /// Take the starting page by its button so no typing or sound is needed.
+    func testGoToPageInADaisyAudiobook() throws {
+        let app = try launchIntoTheReader(sendingBookAt: printedPagesBook())
+        _ = try openReaderSheet("Go To", titled: "Go To", waitingFor: "Cancel", in: app)
+        let page = app.textFields["Page"]
+        let jump = app.buttons["Jump to page"]
+        XCTAssertTrue(app.textFields["Time in the recording"].appears(within: Self.patience))
+        // The keyboard is in Time, the last field in an audiobook.
+        // Scroll to the first field if the keyboard has put it above us.
+        if !page.exists || !page.isHittable { app.swipeDown() }
+        XCTAssertTrue(page.appears(within: Self.patience), "No Page field in Go To:\n\(app.debugDescription)")
+        XCTAssertEqual(page.value as? String, "iv")
+        XCTAssertTrue(jump.becomesHittable(within: Self.patience), "No Jump to page:\n\(app.debugDescription)")
+        jump.tap()
+        XCTAssertTrue(app.navigationBars["Go To"].disappears(within: Self.patience))
+        XCTAssertTrue(app.buttons["Go To"].becomesHittable(within: Self.patience))
+    }
+
+    /// Make the book from a silent WAV, its navigation and two phrases.
+    /// Foundation gives the accessor a temporary ZIP of the folder for
+    /// .forUploading. Keep its bytes before the accessor returns.
+    private func printedPagesBook() throws -> String {
+        let track = try writeSilentWAV(named: "reading.wav", seconds: 8)
+        let folder = URL(fileURLWithPath: track).deletingLastPathComponent()
+        let ncc = """
+        <html><head><title>Bookbinding</title><meta name="dc:title" content="Bookbinding"/>
+        <meta name="ncc:multimediaType" content="audioNcc"/></head><body>
+        <h1><a href="reading.smil#start">Binding</a></h1>
+        <span class="page-front"><a href="reading.smil#start">iv</a></span>
+        <span class="page-normal"><a href="reading.smil#p84">84</a></span>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="start"><audio src="reading.wav" clip-begin="npt=0s" clip-end="npt=4s"/></par>
+        <par id="p84"><audio src="reading.wav" clip-begin="npt=4s" clip-end="npt=8s"/></par>
+        </seq></body></smil>
+        """
+        try Data(ncc.utf8).write(to: folder.appendingPathComponent("ncc.html"))
+        try Data(smil.utf8).write(to: folder.appendingPathComponent("reading.smil"))
+        var archive: Result<Data, Error>?
+        var problem: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: folder, options: .forUploading, error: &problem) { zip in
+            archive = Result { try Data(contentsOf: zip) }
+        }
+        if let problem { throw problem }
+        return try writeFileToSend(named: "Bookbinding.zip", data: XCTUnwrap(archive).get())
+    }
+
     /// In a book of three pages, Show text by comes after Show text as while
     /// the text is formatted, and only then. With "Page" the text holds one
     /// page's words; Next page and Previous page, the page's own buttons, show
