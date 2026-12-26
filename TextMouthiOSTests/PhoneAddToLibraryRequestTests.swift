@@ -157,6 +157,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         deliver([one, two], to: model, at: .readingList)
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest != nil })
         XCTAssertEqual(model.readingListBooks.map(\.title), ["Receipts", "Ledger"])
+        // Trying the first password looks at each book again. The rows must
+        // already say Locked if the listener leaves without trying one.
+        XCTAssertEqual(model.readingListBooks.map(\.isLockedForDisplay), [true, true])
         XCTAssertNil(model.phoneImportSheet)
         XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.title), ["Receipts", "Ledger"])
         model.listenerPlace = { .library }

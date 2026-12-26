@@ -128,6 +128,20 @@ package enum ProtectionDetector {
         remembered.withLock { $0[url.standardizedFileURL.path] }?.scheme.flatMap(ProtectionScheme.init(rawValue:))
     }
 
+    /// After the import renames a package, keep its file's answer under
+    /// the new name. The file has not changed, so the same size and date
+    /// still tell a later look whether it can use the answer.
+    package static func didMoveFile(from source: URL, to destination: URL) {
+        let oldPath = source.standardizedFileURL.path
+        let newPath = destination.standardizedFileURL.path
+        remembered.withLock { answers in
+            if let answer = answers.removeValue(forKey: oldPath) {
+                answers[newPath] = answer
+            }
+        }
+        saveSoon()
+    }
+
     /// The formats whose file is a ZIP archive that a password can lock.
     private static let zipFormats: Set<BookFormat> = [.epub, .daisy, .comic, .kfx, .docx, .odt, .slides, .spreadsheet]
 

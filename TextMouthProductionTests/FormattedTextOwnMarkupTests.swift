@@ -709,9 +709,17 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         defer { host.takeDown() }
         guard await host.load(place(0)) else { return }
         host.focusIsInView = true
-        await host.script("document.getElementById('link').focus(); document.getElementById('link').click(); return true")
+        // WebKit reports focus and navigation separately. Start the press
+        // only once the coordinator knows which paragraph owns the link.
+        await host.script("document.getElementById('link').focus(); return true")
+        let focused = await host.wait { host.coordinator.linkHasFocus && host.coordinator.focusedBlock == 1 }
+        XCTAssertTrue(focused, "the coordinator did not receive focus on the second paragraph's link")
+        await host.script("document.getElementById('link').click(); return true")
         let kept = await host.wait { host.coordinator.linkReturn != nil }
         XCTAssertTrue(kept, "the link was not followed")
+        XCTAssertEqual(host.coordinator.linkReturn?.link, 0, "Go Back must remember the link itself")
+        let arrived = await host.wait { host.coordinator.focusedBlock == 0 && !host.coordinator.linkHasFocus }
+        XCTAssertTrue(arrived, "the destination did not receive focus before the change to pages")
 
         let nobody = offset(of: "Nobody", in: text)
         let road = offset(of: "The road", in: text)
@@ -719,13 +727,28 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         host.coordinator.scopeChanged()
         let chosen = await host.wait { host.settled.count == 2 }
         XCTAssertTrue(chosen, "the choice loaded nothing")
+        XCTAssertEqual(host.coordinator.shown?.window, 0..<nobody, "the destination is on page one")
+        // The coordinator's page number can change before WebKit lays out
+        // the page. Check what a reader has in front of them before Go Back.
+        let firstPage = await pageComesTo(host, """
+        return document.getElementById('ferry')?.getClientRects().length > 0
+          && document.getElementById('link')?.getClientRects().length === 0;
+        """)
+        XCTAssertTrue(firstPage, "page one did not show the destination alone")
 
         XCTAssertTrue(host.coordinator.returnToLink())
         let back = await host.wait { host.settled.count == 3 }
         XCTAssertTrue(back, "Go Back did not show the link's page")
         XCTAssertEqual(host.coordinator.shown?.window, nobody..<road)
-        let onLink = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'link'")
-        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+        let onLink = await pageComesTo(host, """
+        const link = document.getElementById('link');
+        return link?.getClientRects().length > 0 && document.activeElement === link
+          && document.getElementById('ferry')?.getClientRects().length === 0;
+        """)
+        if !onLink {
+            let active = await answer(host, "return document.activeElement?.outerHTML?.slice(0, 200)")
+            XCTFail("Go Back did not put focus on the link. Active element: \(active), loads: \(host.settled)")
+        }
     }
 
     // MARK: - A Book Kept as a Folder

@@ -555,6 +555,23 @@ final class PortableXMLDifferentialTests: XCTestCase {
         XCTAssertNil(try PortableXMLDocument(xmlString: "<a/>").rootElement()?.children)
     }
 
+    /// A nested element's declarations apply to its own name and attributes,
+    /// and neither an empty binding nor a shadowed prefix leaks to its siblings.
+    func testNamespaceBindingsAreRestoredWhenEachElementCloses() throws {
+        let xml = """
+        <r xmlns="urn:outer" xmlns:p="urn:first">
+          <a xmlns="" xmlns:p="urn:second" p:k="1"><b xmlns="urn:inner"/><c/></a>
+          <p:d/><e/>
+        </r>
+        """
+        let root = try XCTUnwrap(PortableXMLDocument(xmlString: xml).rootElement())
+        let children = try XCTUnwrap(root.children?.compactMap { $0 as? PortableXMLElement })
+        let local = try XCTUnwrap(children.first)
+        XCTAssertEqual(children.map(\.uri), ["", "urn:first", "urn:outer"])
+        XCTAssertEqual(local.attribute(forName: "p:k")?.uri, "urn:second")
+        XCTAssertEqual(local.children?.map(\.uri), ["urn:inner", ""])
+    }
+
     /// The order of an element's attributes does not change from one reading
     /// to the next, though XMLParser hands them over unordered.
     func testAttributeOrderIsStable() throws {
@@ -578,6 +595,24 @@ final class PortableXMLDifferentialTests: XCTestCase {
         let tidied = try PortableXMLDocument(xmlString: truncated, options: [.documentTidyXML, .nodeLoadExternalEntitiesNever])
         XCTAssertEqual(tidied.rootElement()?.name, "rss")
         XCTAssertEqual(try tidied.nodes(forXPath: "//*[local-name()='title']").map { $0.stringValue }, ["T", "I"])
+    }
+
+    /// Moving the Mac's feed repair to the portable reader must preserve a
+    /// wide XML file and the declaration of a single-byte one. An ordinary
+    /// attribute near the start has no say in the document's encoding.
+    func testFeedRepairHonoursTheXMLByteOrderAndDeclaration() throws {
+        let xml = #"<rss encoding="utf-8"><title>Café</title><item>Q & A</item></rss>"#
+        let latin = #"<?xml version="1.0" encoding = "iso-8859-1"?>"# + xml
+        let cases: [(String, String.Encoding)] = [
+            (latin, .isoLatin1), (xml, .utf16), (xml, .utf16BigEndian),
+            (xml, .utf32), (xml, .utf32LittleEndian),
+            (xml.replacingOccurrences(of: "utf-8", with: "iso-8859-1"), .utf8),
+        ]
+        for (text, encoding) in cases {
+            let data = try XCTUnwrap(text.data(using: encoding))
+            let root = try XCTUnwrap(PortableXMLDocument(repairingFeed: data)?.rootElement(), "\(encoding)")
+            XCTAssertEqual(root.children?.first?.stringValue, "Café", "\(encoding)")
+        }
     }
 
     /// No data is an error in both readings; a document of text only has no

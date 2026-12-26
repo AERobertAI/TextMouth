@@ -33,8 +33,8 @@ final class BookExportConvertToTests: XCTestCase {
         )
     }
 
-    /// The checkbox's name and hint say the conversion for the text kind
-    /// alone, and are today's words without one.
+    /// Text names the writer in both the checkbox and the hint. Audio and
+    /// lists name their own formats. Unconverted choices keep their words.
     func testTheCheckboxNameAndHintSayTheConversion() {
         XCTAssertEqual(BookExportWording.name(of: .markdown, convertedTo: "HTML"), "Text as HTML")
         XCTAssertEqual(
@@ -57,13 +57,13 @@ final class BookExportConvertToTests: XCTestCase {
             if !kind.convertsText {
                 XCTAssertEqual(BookExportWording.hint(for: kind, convertedTo: "HTML"), BookExportWording.hint(for: kind))
             }
-            // The headings are always written in a format, which their name
-            // says (FMT24).
-            if !kind.convertsText && !kind.writesChapterList {
+            // FMT24 lists and FMT30 audio name the chosen format too.
+            if !kind.convertsText && !kind.writesChapterList && kind != .audio {
                 XCTAssertEqual(BookExportWording.name(of: kind, convertedTo: "HTML"), BookExportWording.name(of: kind))
             }
         }
         XCTAssertEqual(BookExportWording.name(of: .headings, convertedTo: "CUE sheet"), "Headings as CUE sheet")
+        XCTAssertEqual(BookExportWording.name(of: .audio, convertedTo: "MP3"), "Audio as MP3")
     }
 
     /// A converted checkbox's label names the conversion and says no size (a
@@ -113,7 +113,7 @@ final class BookExportConvertToTests: XCTestCase {
     // MARK: - The Picker's Choices
 
     /// The picker beside "Text as Markdown" lists Markdown, then each writer,
-    /// with the hints the user hears; no other kind has a picker. The first
+    /// with the hints the user hears. Audio offers its own formats. The first
     /// six choices are pinned exactly (Markdown, HTML, and the word
     /// processors' formats); every choice after Markdown is then checked against
     /// `TextExportWriters.all`, so a writer added later is checked against
@@ -162,9 +162,21 @@ final class BookExportConvertToTests: XCTestCase {
             Array(choices.dropFirst()),
             TextExportWriters.all.map { BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint) }
         )
-        // The headings' and bookmarks' pickers list the chapter list formats
-        // (FMT24, FMT06).
-        for kind in BookExportKind.allCases where kind != .markdown && kind != .transcript && !kind.writesChapterList {
+        // An audio picker lists no text writer. The model rejects a text
+        // writer's ID before a label such as "Audio as HTML" could be made.
+        XCTAssertEqual(
+            model.conversionChoices(for: .audio).map(\.id),
+            ["audio-unchanged", "audio-m4a", "audio-m4b", "audio-appleLossless", "audio-flac",
+             "audio-wav", "audio-aiff", "audio-caf", "audio-mp3"]
+        )
+        model.setConversionID("html", for: .audio)
+        XCTAssertEqual(model.conversionID(for: .audio), "audio-unchanged")
+        model.setConversionID("audio-mp3", for: .markdown)
+        XCTAssertEqual(model.conversionID(for: .markdown), "markdown")
+        // Transcript and Headings have their own formats (FMT23, FMT24).
+        // Bookmarks has just one format and therefore no picker.
+        let kindsWithPickers: Set<BookExportKind> = [.markdown, .audio, .transcript, .headings]
+        for kind in BookExportKind.allCases where !kindsWithPickers.contains(kind) {
             XCTAssertEqual(model.conversionChoices(for: kind), [], "\(kind) has no picker")
         }
     }

@@ -250,15 +250,35 @@ final class DOCXMarginTests: XCTestCase {
 
     // MARK: - Damage
 
+    /// The diagnostic itself names the damaged part. String interpolation can
+    /// give just the type name where the app ships without reflection metadata.
+    private func assertDamage(
+        _ reports: [DOCXParserError], in part: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        guard reports.count == 1, case let .malformedXML(path, _)? = reports.first else {
+            return XCTFail("Expected one malformed part, got \(reports.map(\.logDescription))", file: file, line: line)
+        }
+        XCTAssertEqual(path, part, file: file, line: line)
+    }
+
     /// A header that is damaged, or that the package does not hold, is left
     /// out: the book is read, and the damage is reported.
     func testADamagedHeaderNeverRefusesTheBook() throws {
         let body = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("header", "a"))\(reference("footer", "missing"))</w:sectPr>"
-        var damage: [String] = []
-        let read = try markdown(body, margins: ["a": "<w:hdr><w:p>"], as: .headersAndFooters) { damage.append("\($0)") }
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, margins: ["a": "<w:hdr><w:p>"], as: .headersAndFooters) { damage.append($0) }
         XCTAssertEqual(compact(read), "Words")
-        XCTAssertEqual(damage.count, 1)
-        XCTAssertTrue(damage.first?.contains("word/a.xml") == true, "\(damage)")
+        assertDamage(damage, in: "word/a.xml")
+    }
+
+    /// A broken footer leaves both the text and a readable header intact.
+    func testADamagedFooterKeepsTheHeaderAndTheBook() throws {
+        let body = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("header", "top"))\(reference("footer", "bottom"))</w:sectPr>"
+        let margins = ["top": marginXML(docxParagraph(docxRun("Draft"))), "bottom": "<w:ftr><w:p>"]
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, margins: margins, as: .headersAndFooters) { damage.append($0) }
+        XCTAssertEqual(try heard(read), ["Header: Draft", "Words"])
+        assertDamage(damage, in: "word/bottom.xml")
     }
 
     /// Several relationships can name the same part. The first actual
@@ -348,10 +368,10 @@ final class DOCXMarginTests: XCTestCase {
     /// part loses the comments and not the book.
     func testDamagedComments() throws {
         let body = docxParagraph(docxRun("Words") + commentReference(1))
-        var damage = 0
-        let read = try markdown(body, comments: "<w:comment w:id=\"1\"><w:p>", as: .comments) { _ in damage += 1 }
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, comments: "<w:comment w:id=\"1\"><w:p>", as: .comments) { damage.append($0) }
         XCTAssertEqual(compact(read), "Words")
-        XCTAssertEqual(damage, 1)
+        assertDamage(damage, in: DOCXParser.Part.comments)
     }
 }
 

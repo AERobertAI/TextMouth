@@ -147,18 +147,26 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         try turnOnTheRestartGesture(in: app)
         let name = "Gesture time window"
         let slider = app.otherElements[name]
-        // A full swipe passed the slider between two snapshots where it
-        // existed but wasn't hittable. Reach Add as in the gesture test,
-        // then use the helper's short drags for the rows just below it.
+        // The adjustable element and the native slider have the same
+        // frame. Waiting for XCTest to find a hit point on the former
+        // scrolled past both. Bring the controls on either side on screen
+        // so VoiceOver can approach the slider from both directions.
         let add = app.buttons["Add gesture step"]
+        let next = app.switches["Move VoiceOver to the spoken paragraph"]
         try scrollToTheRun(from: app.buttons["Step 1"], through: add, in: app)
-        try scrollToTheRun(from: add, through: slider, in: app)
+        try scrollToTheRun(from: add, through: next, in: app)
+        XCTAssertTrue(slider.exists, "No adjustable row between Add and Reading:\n\(app.debugDescription)")
+        let frame = slider.frame
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertGreaterThanOrEqual(frame.minY, add.frame.maxY)
+        XCTAssertLessThanOrEqual(frame.maxY, next.frame.minY)
         XCTAssertEqual(slider.value as? String, "2 seconds")
 
         let record = try turnOnVoiceOver(at: "settings-slider")
         let service = XCUIDevice.shared.voiceOverService
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1)
-        record.action("tap \(name)") { slider.tap() }
+        // Touch the shared frame and check the words VoiceOver actually reads.
+        record.action("tap \(name)") { slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         var heard = [("a touch", listen(service, record: record, after: "a touch", for: 6))]
         for time in 1...2 {
             for (back, way) in [(true, "a flick back and one forward"), (false, "a flick forward and one back")] {
@@ -179,6 +187,7 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
                 XCTAssertTrue(counts.contains(1), "After \(way) VoiceOver was not on the slider: \(words)")
             }
         }
+        XCTAssertEqual(slider.value as? String, "2.5 seconds", "The swipe did not adjust the time window by one step")
     }
 
     /// Cancel in the reader, while the audio is converted that Play asked for, takes VoiceOver to Play as the strip goes,

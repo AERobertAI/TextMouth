@@ -47,7 +47,7 @@ import SwiftSoup
 /// - resolves each element's and attribute's namespace from the `xmlns`
 ///   declarations in scope, which are kept out of the attributes, as in
 ///   Foundation;
-/// - refuses a tree nested more than `PortableXMLDocument.maximumDepth` deep.
+/// - refuses a tree nested more than `maximumDepth` deep.
 package final class PortableXMLTreeBuilder {
     /// The namespace the `xml` prefix is always bound to.
     private static let xmlNamespace = "http://www.w3.org/XML/1998/namespace"
@@ -60,18 +60,26 @@ package final class PortableXMLTreeBuilder {
     /// Foundation; when true, a name that cannot be resolved is read as it
     /// stands, and the text is normalized (see the class).
     package let isTidy: Bool
+    /// The same ceiling for the scan before parsing and for the tree we build.
+    let maximumDepth: Int
     /// The elements that are open, outermost first.
     private var open: [PortableXMLElement] = []
-    /// The namespace declarations of each open element, by prefix (the empty
-    /// string for the default namespace); nil for an element with none.
-    private var scopes: [[String: String]?] = []
+    /// Only the innermost binding of each prefix ("" for the default). Looking
+    /// through all open elements for every name took quadratic time in a
+    /// deeply nested feed even when it declared no namespaces (B300).
+    private var namespaces: [String: String] = [:]
+    /// What to restore when each open element closes. A nil value removes
+    /// the binding, whereas "" restores an explicitly empty namespace.
+    private var scopes: [[(prefix: String, previous: String?)]] = []
     /// The text read since the last node, not yet made a node.
     private var pendingText = ""
 
-    /// A builder that adds nodes to `document`, which is empty.
-    package init(document: PortableXMLDocument, isTidy: Bool) {
+    /// A builder that adds nodes to an empty document. Only the iterative
+    /// readers of damaged feeds and subscription lists ask for a deeper tree.
+    package init(document: PortableXMLDocument, isTidy: Bool, maximumDepth: Int = PortableXMLDocument.maximumDepth) {
         self.document = document
         self.isTidy = isTidy
+        self.maximumDepth = maximumDepth
     }
 
     // MARK: Events
@@ -83,7 +91,7 @@ package final class PortableXMLTreeBuilder {
     ///   `NSXMLParserErrorDomain` error for a name that cannot be resolved.
     package func startElement(_ qualifiedName: String, attributes: [(name: String, value: String)]) throws {
         flushText()
-        guard open.count < PortableXMLDocument.maximumDepth else { throw PortableXMLError.tooDeep }
+        guard open.count < maximumDepth else { throw PortableXMLError.tooDeep }
 
         // Namespace declarations are scope, not attributes.
         var declared: [String: String] = [:]
@@ -100,7 +108,10 @@ package final class PortableXMLTreeBuilder {
                 plain.append(attribute)
             }
         }
-        scopes.append(declared.isEmpty ? nil : declared)
+        // The new declarations apply to this element's own name too.
+        scopes.append(declared.map { prefix, uri in
+            (prefix, namespaces.updateValue(uri, forKey: prefix))
+        })
 
         let element = PortableXMLElement()
         try name(element, qualifiedName, isAttribute: false)
@@ -121,7 +132,9 @@ package final class PortableXMLTreeBuilder {
         flushText(endsElement: true)
         guard !open.isEmpty else { return }
         open.removeLast()
-        scopes.removeLast()
+        for binding in scopes.removeLast() {
+            namespaces[binding.prefix] = binding.previous
+        }
     }
 
     /// Text, a character reference, or CDATA: all of them join the text node
@@ -277,10 +290,7 @@ package final class PortableXMLTreeBuilder {
     /// prefix for the default namespace), or nil when it is bound to none.
     private func namespace(forPrefix prefix: String) -> String? {
         if prefix == "xml" { return Self.xmlNamespace }
-        for scope in scopes.reversed() {
-            if let uri = scope?[prefix] { return uri }
-        }
-        return nil
+        return namespaces[prefix]
     }
 
     /// An error of `XMLParser`'s domain, as Foundation raises for the same
@@ -421,7 +431,7 @@ package enum PortableXMLLenientReader {
         guard !data.isEmpty else { throw PortableXMLTreeBuilder.error(XMLParser.ErrorCode.emptyDocumentError.rawValue, "zero length data") } // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
         let parsed: Document
         do {
-            parsed = try MarkupGuard.parseXML(decodedText(of: data), deepestNesting: PortableXMLDocument.maximumDepth)
+            parsed = try MarkupGuard.parseXML(decodedText(of: data), deepestNesting: builder.maximumDepth)
         } catch MarkupRefusal.nestedTooDeeply {
             throw PortableXMLError.tooDeep
         }
@@ -465,24 +475,27 @@ package enum PortableXMLLenientReader {
         ["ENTITY", "ELEMENT", "ATTLIST", "NOTATION"].contains { text.hasPrefix($0) }
     }
 
-    /// `data` as text: in the encoding its XML declaration names when that
-    /// is not UTF-8, else as UTF-8, with U+FFFD for every byte that is not
-    /// valid UTF-8, as libxml2's recovery reads a document that claims to be
-    /// UTF-8 and is not. A byte order mark is dropped.
+    /// Read the same byte order and declaration the input guard saw. A feed
+    /// in UTF-16 or UTF-32 needs its code units decoded even to find "<".
+    /// Invalid UTF-8 still gets replacement characters as in XML recovery.
     private static func decodedText(of data: Data) -> String {
-        if let declared = declaredEncoding(in: data), declared != .utf8, let text = String(data: data, encoding: declared) {
-            return text
+        let (start, encoding) = data.withUnsafeBytes { raw -> (Int, String.Encoding) in
+            let units = XMLInputGuard.CodeUnits(raw.bindMemory(to: UInt8.self))
+            switch units.width {
+            case 2: return (units.start, units.asciiOffset == 0 ? .utf16LittleEndian : .utf16BigEndian)
+            case 4: return (units.start, units.asciiOffset == 0 ? .utf32LittleEndian : .utf32BigEndian)
+            default: return (units.start, declaredEncoding(of: units) ?? .utf8)
+            }
         }
-        let text = String(decoding: data, as: UTF8.self)
-        return text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        let bytes = data.dropFirst(start)
+        if encoding != .utf8, let text = String(data: bytes, encoding: encoding) { return text }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
-    /// The encoding the XML declaration at the start of `data` names, if it
-    /// names one Foundation knows.
-    private static func declaredEncoding(in data: Data) -> String.Encoding? {
-        let start = String(decoding: data.prefix(200), as: UTF8.self)
-        guard let range = start.range(of: "encoding=") else { return nil }
-        let name = start[range.upperBound...].drop { $0 == "\"" || $0 == "'" }.prefix { $0 != "\"" && $0 != "'" && $0 != "?" }
+    /// Only the XML declaration chooses an encoding. An attribute named
+    /// "encoding" on an element in the feed cannot change how it is read.
+    private static func declaredEncoding(of units: XMLInputGuard.CodeUnits) -> String.Encoding? {
+        guard let name = XMLInputGuard.declaredEncoding(of: units) else { return nil }
         let encoding = CFStringConvertIANACharSetNameToEncoding(String(name) as CFString)
         guard encoding != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))

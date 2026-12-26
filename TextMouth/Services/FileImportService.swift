@@ -4142,12 +4142,10 @@ enum FileImportService {
             }
         }
         // Safari web archives, read as their main page (FMT03), and SSML
-        // files, read as text (FMT07). macOS declares no SSML type; the app
-        // imports one in Info.plist. `importedAs` returns that declared type
-        // whether or not the system has registered it yet, so the panel
-        // always offers .ssml.
+        // files, read as text (FMT07). The app imports its SSML type in
+        // Info.plist and also accepts the system's choice for .ssml.
         types.append(.webArchive)
-        types.append(UTType(importedAs: "org.w3.ssml", conformingTo: .xml))
+        types += importedXMLTypes("org.w3.ssml", for: "ssml")
         // Kindle books (FMT42, FMT48): .mobi, .prc, .azw, and .azw3, for which macOS
         // declares no type; the app imports one in Info.plist.
         types.append(UTType(importedAs: "com.textmouth.mobi", conformingTo: .data))
@@ -4156,10 +4154,11 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.apnx", conformingTo: .data))
         // Kindle KFX books (FMT52): .kfx, .kfx-zip, .azw8, and .kpf, the same.
         types.append(UTType(importedAs: "com.textmouth.kfx", conformingTo: .data))
-        // Include the system's preferred types beside our declarations.
-        types += [UTType.emailMessage, UTType(importedAs: "com.textmouth.eml", conformingTo: .emailMessage),
-                  UTType(importedAs: "com.textmouth.mbox", conformingTo: .data)]
-        types += BookFormat.email.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        // A mail reader can own either extension. Files may still arrive
+        // with TextMouth's declared type, even on that Mac (FMT45).
+        types.append(.emailMessage)
+        types += importedFileTypes("com.textmouth.eml", for: "eml", conformingTo: .emailMessage)
+        types += importedFileTypes("com.textmouth.mbox", for: "mbox", conformingTo: .data)
         // FictionBooks (FMT26): .fb2, an XML file for which macOS declares no
         // type; the app imports one in Info.plist.
         types += importedXMLTypes("com.textmouth.fb2", for: "fb2")
@@ -4202,7 +4201,7 @@ enum FileImportService {
             "org.oasis-open.opendocument.presentation",
             "org.oasis-open.opendocument.presentation-template",
         ].compactMap { UTType($0) })
-        types.append(UTType(importedAs: "com.textmouth.fodp", conformingTo: .xml))
+        types += importedXMLTypes("com.textmouth.fodp", for: "fodp")
         // PowerPoint 97-2003 presentations, shows, and templates, read by
         // TextMouth's own reader of their compound files (FMT57).
         types.append(contentsOf: [
@@ -4346,14 +4345,27 @@ enum FileImportService {
         return types
     }
 
-    /// The XML type the app imports in Info.plist as `identifier`, for files
-    /// whose names end in `fileExtension`, and beside it whatever other type
-    /// the system gives such a file (an office suite installed here may
-    /// declare its own), so that one can always be chosen.
+    /// An office suite can give an XML document its own type. Let either
+    /// app's declaration through, as for mail.
     private static func importedXMLTypes(_ identifier: String, for fileExtension: String) -> [UTType] {
-        let imported = UTType(importedAs: identifier, conformingTo: .xml)
-        guard let given = UTType(filenameExtension: fileExtension), given != imported else { return [imported] }
-        return [imported, given]
+        importedFileTypes(identifier, for: fileExtension, conformingTo: .xml)
+    }
+
+    /// The picker needs the type named in Info.plist as well as the active
+    /// import. `importedAs` can substitute another app's type for the same
+    /// extension (UTType.h, importedTypeWithIdentifier:conformingToType:).
+    /// The extension alone can name a third type outside the parent, as
+    /// when macOS takes a .pef braille book for a camera image.
+    private static func importedFileTypes(
+        _ identifier: String, for fileExtension: String, conformingTo parent: UTType
+    ) -> [UTType] {
+        let active = UTType(importedAs: identifier, conformingTo: parent)
+        var offered = [active]
+        if let declared = UTType(identifier), declared != active { offered.append(declared) }
+        if let preferred = UTType(filenameExtension: fileExtension), !offered.contains(preferred) {
+            offered.append(preferred)
+        }
+        return offered
     }
 
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove

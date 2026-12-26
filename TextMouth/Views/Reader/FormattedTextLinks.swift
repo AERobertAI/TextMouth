@@ -4,6 +4,7 @@ import TextMouthBase
 import AppKit
 #else
 import UIKit
+import WebKit
 #endif
 
 // MARK: - Opening a Web Link (FR78's phase 4)
@@ -45,14 +46,18 @@ enum WebLinkOpener {
 ///
 /// Open is handed the link the alert was shown for. The Mac's alert ends the
 /// question before Open's action runs, so the action holds the link itself.
-/// On the iPhone SwiftUI hands it over (`presenting`), as Feed Info's
-/// confirmation has it: SwiftUI sets `isPresented` to false as a button is
-/// pressed, and says nothing of whether that comes before or after the
-/// button's action.
+/// On the iPhone the alert's own Cancel is also its preferred action, which
+/// is what UIKit presses for a hardware Return.
 private struct FormattedTextLinkQuestion: ViewModifier {
     /// The coordinator whose page holds the link.
     @ObservedObject var coordinator: FormattedTextCoordinator
 
+    #if os(iOS)
+    /// Only this page's question can go away with the page.
+    @State private var phoneQuestion: UIAlertController?
+    #endif
+
+    /// Present the platform's question while this page is in front.
     func body(content: Content) -> some View {
         #if os(macOS)
         content.alertWithSafeKeys(
@@ -62,14 +67,54 @@ private struct FormattedTextLinkQuestion: ViewModifier {
             if let link { coordinator.openAskedLink(link) }
         }
         #else
-        content.alert(question, isPresented: isAsking, presenting: coordinator.linkQuestion) { link in
-            Button(BookContentWording.cancelLinkTitle, role: .cancel) { coordinator.endLinkQuestion() }
-                .keyboardShortcut(.defaultAction)
-            Button(BookContentWording.openLinkTitle) { coordinator.openAskedLink(link) }
-        }
+        content
+            .onChange(of: coordinator.linkQuestion) { _, link in
+                if let link { ask(onPhoneAbout: link) }
+                else { phoneQuestion = nil }
+            }
+            .onDisappear {
+                // The page can go before the view has presented its question.
+                phoneQuestion?.dismiss(animated: false)
+                phoneQuestion = nil
+                if coordinator.linkQuestion != nil { coordinator.endLinkQuestion() }
+            }
         #endif
     }
 
+    #if os(iOS)
+    /// A SwiftUI Cancel with a default shortcut sometimes left this question
+    /// up on Return. Give UIKit both roles on one action. This works over a
+    /// feed's sheet as well as the reader and takes no key from another alert.
+    private func ask(onPhoneAbout link: FormattedTextLinkPolicy.WebLink) {
+        let page = coordinator.webView
+        guard let window = page.window as? MagicTapWindow, let front = window.frontController,
+              let screen = front.viewIfLoaded, page.isDescendant(of: screen), !front.isBeingDismissed else {
+            // The link's page was covered or closed before the question came up.
+            coordinator.endLinkQuestion()
+            return
+        }
+        let alert = UIAlertController(title: link.question, message: nil, preferredStyle: .alert)
+        let cancel = UIAlertAction(title: BookContentWording.cancelLinkTitle, style: .cancel) { [weak coordinator] _ in
+            guard let coordinator, coordinator.linkQuestion == link else { return }
+            #if DEBUG && targetEnvironment(simulator)
+            // The keyboard test can distinguish Cancel from an Open that
+            // found no browser. No link or book text goes in the note.
+            if let folder = PhoneLaunchRequest.noteFolder(PhoneLaunchRequest.keysVariable, ProcessInfo.processInfo.environment) {
+                PhoneLaunchRequest.note("web link Cancel", in: folder) // l10n: no (test diagnostic)
+            }
+            #endif
+            coordinator.endLinkQuestion()
+        }
+        alert.addAction(cancel)
+        alert.addAction(UIAlertAction(title: BookContentWording.openLinkTitle, style: .default) { [weak coordinator] _ in
+            guard let coordinator, coordinator.linkQuestion == link else { return }
+            coordinator.openAskedLink(link)
+        })
+        alert.preferredAction = cancel
+        phoneQuestion = alert
+        front.present(alert, animated: true)
+    }
+    #else
     /// What the alert asks.
     private var question: String { coordinator.linkQuestion?.question ?? "" }
 
@@ -81,6 +126,7 @@ private struct FormattedTextLinkQuestion: ViewModifier {
             set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
         ).droppingRepeats
     }
+    #endif
 }
 
 extension View {

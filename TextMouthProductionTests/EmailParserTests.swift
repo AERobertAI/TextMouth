@@ -149,15 +149,23 @@ final class EmailParserTests: XCTestCase {
         XCTAssertThrowsError(try EmailParser.markdown(url: url)) { XCTAssertTrue($0 is EmailDamage) }
     }
 
-    /// Both pickers offer the extensions and the system's preferred types.
+    /// Both pickers offer our declarations as well as the system's choices.
+    /// A Mac with another mail reader can give the same extension two types.
     func testOpenBook() throws {
         let offered = FileImportService.supportedTypes
-        for ext in ["eml", "mbox"] {
+        XCTAssertTrue(offered.contains(.emailMessage))
+        XCTAssertEqual(Set(BookFormat.email.fileExtensions), ["eml", "mbox"])
+        for ext in BookFormat.email.fileExtensions {
             XCTAssertEqual(BookFormat.format(forExtension: ext), .email)
-            XCTAssertTrue(offered.contains(try XCTUnwrap(UTType(filenameExtension: ext))))
-            let type = try XCTUnwrap(UTType("com.textmouth.\(ext)"))
-            XCTAssertTrue(type.conforms(to: .data))
-            XCTAssertTrue(offered.contains(type))
+            let preferred = try XCTUnwrap(UTType(filenameExtension: ext), ext)
+            XCTAssertTrue(offered.contains(preferred), preferred.identifier)
+            let identifier = "com.textmouth.\(ext)"
+            let type = try XCTUnwrap(UTType(identifier), identifier)
+            XCTAssertTrue(type.conforms(to: .data), identifier)
+            XCTAssertTrue(type.tags[.filenameExtension]?.contains(ext) == true, identifier)
+            XCTAssertTrue(offered.contains(type), "Missing \(identifier) when the system prefers \(preferred.identifier)")
+            let active = UTType(importedAs: identifier, conformingTo: ext == "eml" ? .emailMessage : .data)
+            XCTAssertTrue(offered.contains(active), active.identifier)
         }
         XCTAssertEqual(BookFormat.email.displayName, "Email")
         XCTAssertTrue(BookFormat.email.isBookBesideTracks)

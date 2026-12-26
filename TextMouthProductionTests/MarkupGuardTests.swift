@@ -737,6 +737,47 @@ final class MarkupGuardTests: XCTestCase {
         }
     }
 
+    /// Both apps use the deeper limit only for feed repair. At that exact
+    /// depth the last title survives. One level deeper, no partial feed.
+    func testTheFeedRepairDepthBoundaryOnAWorkerStack() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression in XML nesting could overflow the worker stack")
+        /// A damaged description invokes repair. The root and channel also count.
+        func feed(atDepth depth: Int) -> Data {
+            let levels = max(0, depth - 2)
+            let nested = String(repeating: "<x>", count: levels) + String(repeating: "</x>", count: levels)
+            return Data("<rss version=\"2.0\"><channel><description>A & B</description>\(nested)<title>Maps</title></channel></rss>".utf8)
+        }
+        let limit = PortableXMLDocument.maximumFeedDepth
+        let within = feed(atDepth: limit)
+        let beyond = feed(atDepth: limit + 1)
+        let result = onWorkerSizedStack {
+            let repaired = try? FeedParser.parse(within, baseURL: nil)
+            let refused = (try? FeedParser.parse(beyond, baseURL: nil)) == nil
+            return (title: repaired?.title, refused: refused)
+        }
+        XCTAssertEqual(result?.title, "Maps")
+        XCTAssertEqual(result?.refused, true)
+    }
+
+    /// If all requests for a large stack fail, even an iterative feed
+    /// reader may only give SwiftSoup ordinary nesting on the caller.
+    func testFeedRepairWithoutAParserThreadKeepsTheCallerDepthLimit() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression could parse deep XML on the caller's stack")
+        var limits = MarkupGuard.Limits.standard
+        limits.allowsParserThread = false
+        let depth = limits.deepestNesting + 1
+        let deep = String(repeating: "<x>", count: depth) + String(repeating: "</x>", count: depth)
+        try MarkupGuard.$limits.withValue(limits) {
+            let shallow = Data("<rss><title>Books & maps</title></rss>".utf8)
+            let root = try XCTUnwrap(PortableXMLDocument(repairingFeed: shallow)?.rootElement())
+            XCTAssertEqual(root.name, "rss")
+            XCTAssertThrowsError(try MarkupGuard.parseXML(deep, deepestNesting: PortableXMLDocument.maximumFeedDepth)) {
+                XCTAssertEqual($0 as? MarkupRefusal, .nestedTooDeeply(limit: limits.deepestNesting))
+            }
+            XCTAssertNil(PortableXMLDocument(repairingFeed: Data(deep.utf8)))
+        }
+    }
+
     /// Parsing from a worker thread, whose stack is 512 KiB, still works and
     /// gives the same tree as SwiftSoup alone, in each of the three parsers.
     func testAParseFromAWorkerThreadReadsAsSwiftSoupDoes() throws {

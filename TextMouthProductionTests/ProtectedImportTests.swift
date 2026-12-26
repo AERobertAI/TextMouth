@@ -614,6 +614,8 @@ final class ProtectedImportTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: source)
         let book = imported.book
         XCTAssertEqual(book.title, "Sluice Notes")
+        // A row asks before isLocked has had a chance to inspect the published file.
+        XCTAssertTrue(book.isLockedForDisplay, "The new row must say Locked on its first appearance")
         XCTAssertTrue(book.isLocked)
         let package = book.tmbDirectory
         let names = try files(in: package)
@@ -675,6 +677,7 @@ final class ProtectedImportTests: XCTestCase {
     func testAnUnlockedBookStaysProtectedWhenItsFileIsReplaced() throws {
         try prepare()
         let book = try FileImportService.importFileWithReport(from: try zipLockedDocx()).book
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL), .zip)
         XCTAssertTrue(book.isLocked)
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .docx, password: Secret("secret"))
         defer { UnlockedSources.release(book.bookFileURL) }

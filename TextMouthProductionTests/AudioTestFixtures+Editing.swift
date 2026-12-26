@@ -85,6 +85,9 @@ extension AudioTestFixtures {
     /// writes an MP3 book's file: its ID3 tag titled "Canal Survey" and its
     /// gapless records.
     static func writeToneMP3(to url: URL, frames: Int = 24_000, sampleRate: Double = 8_000, kilobitsPerSecond: Int = 32) throws {
+        // A one-file book supplies a fresh package path. Like writeTone,
+        // make the directory before the encoder creates the file in it.
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = try MP3Encoder(
             writingTo: url,
             settings: MP3EncoderSettings(sampleRate: Int(sampleRate), channels: 1, kilobitsPerSecond: kilobitsPerSecond),

@@ -124,7 +124,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
     /// content.md holds it, with the book's own words, once asked (naming the
     /// book and the chapter's number), and one nested as far as the limit
     /// allows as it always did, with no question. Each format is read back its
-    /// own way: Markdown through the walk, HTML as text, the word processors'
+    /// own way: Markdown through the walk, HTML as XHTML, the word processors'
     /// formats through TextMouth's own readers, EPUB's chapter file through its EPUB
     /// reader, BRF and PEF cell for cell against the same words in a shallow
     /// book.
@@ -194,7 +194,19 @@ final class ExportDeepChapterExportTests: XCTestCase {
                 XCTAssertTrue(text.contains(words), name)
             }
         case "html":
-            XCTAssertTrue(text.contains(words), name)
+            // The two sentences now straddle an accessible page break
+            // (PG15). Its label is a place in the paragraph, never words.
+            let html = try PortableXMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever])
+            let paragraphs = try html.nodes(forXPath: "//*[local-name()='p']")
+            XCTAssertEqual(paragraphs.map(\.stringValue), [isDeep ? line : words], name)
+            let children = try XCTUnwrap(paragraphs.first?.children, name)
+            XCTAssertEqual(children.count, 3, name)
+            XCTAssertEqual(children.last?.stringValue, " Then left.", name)
+            let page = try XCTUnwrap(children.dropFirst().first as? PortableXMLElement, name)
+            XCTAssertEqual(page.name, "span", name)
+            XCTAssertEqual(page.attribute(forName: "role")?.stringValue, "doc-pagebreak", name)
+            XCTAssertEqual(page.attribute(forName: "aria-label")?.stringValue, "12", name)
+            XCTAssertEqual(page.stringValue, "", name)
             XCTAssertFalse(text.contains("\\,") || text.contains("<!--") || text.contains("page: 12"), name)
             XCTAssertEqual(text.contains("<blockquote"), !isDeep, name)
         case "rtf", "doc", "docx", "odt":
