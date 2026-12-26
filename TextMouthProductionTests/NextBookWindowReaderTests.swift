@@ -58,7 +58,10 @@ final class NextBookWindowReaderTests: XCTestCase {
         let reader = makeReader(for: folder.first, in: folder.world, switcher: switcher)
 
         reader.handleEndOfBook()
-        XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
+        // A hard-coded production delay would let an unwanted ask come
+        // after every test of silence that uses waitOutAnotherAsk().
+        letTheMainQueueRun(for: NextBookAsk.longEnoughForAnother)
+        XCTAssertFalse(asked().isEmpty, "The end of a book ignored the injected delay")
 
         XCTAssertEqual(asked().map(\.nextBookID), [folder.second.id])
         XCTAssertTrue(switcher.shown.isEmpty)
@@ -397,6 +400,22 @@ final class NextBookWindowReaderTests: XCTestCase {
         XCTAssertTrue(timer.isActive)
     }
 
+    /// A slow book gets twenty minutes to take a timer, including after a
+    /// second move. The deadline goes straight to asyncAfter, so the service
+    /// has no stored interval to inspect. Check both defaults here and run
+    /// the actual retries with short deadlines below.
+    func testTheHeldTimerDeadlineIsTwentyMinutesForBothKindsOfMove() throws {
+        XCTAssertEqual(SleepTimerService.heldTimerDeadline, 20 * 60)
+        let file = AppSourceFile.folder.appendingPathComponent("Services/SleepTimerService.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let compact = source.filter { !$0.isWhitespace }
+        for name in ["hold", "passOnHold"] {
+            let start = try XCTUnwrap(compact.range(of: "func\(name)("), name)
+            let signature = compact[start.upperBound...].prefix { $0 != "{" }
+            XCTAssertTrue(signature.contains("deadline:TimeInterval=SleepTimerService.heldTimerDeadline,"), name)
+        }
+    }
+
     /// A timer held for a book whose reader is still opening it, in a download
     /// or a load that outlasts the deadline, stays held: the reader exists and
     /// is responsible for it. The deadline does not stop it, VoiceOver is not
@@ -411,34 +430,42 @@ final class NextBookWindowReaderTests: XCTestCase {
         timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
         let opening = makeLoadingReader(for: folder.second, in: folder.world, switcher: switcher, inOwnWindow: true)
         _ = folder.world.autoplayRequests.request(for: folder.second.id, from: folder.first.id)
-        // Each deadline asks whether the book is open, and acts in the same
-        // turn when it is not.
+        // Each deadline asks the registry and, while the reader is open,
+        // gives it another full interval. Count the original five intervals.
+        let delay: TimeInterval = 0.05
         var looks = 0
-        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID, deadline: 0.05) { bookID in
+        var armed = DispatchTime.now()
+        var early = false
+        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID, deadline: delay) { bookID in
+            let now = DispatchTime.now()
+            if now < armed + delay { early = true }
+            armed = now
             looks += 1
             return opening.bookIsOpenCheck(bookID)
         })
         timer.markAsked(forBook: folder.second.id)
 
-        let recorder = recordingAnnouncements {
-            XCTAssertTrue(eventually { looks >= 3 }, "The deadline came \(looks) times and was not set again")
+        // The last check must hear the load and the transfer of the timer.
+        recordingAnnouncementsAsHeard { recorder in
+            XCTAssertTrue(eventually { looks >= 5 }, "The deadline came \(looks) times and was not set again")
+            XCTAssertFalse(early, "A deadline asked before its full interval")
+
+            XCTAssertTrue(timer.isActive, "The deadline stopped a timer held for a book that is still opening")
+            XCTAssertTrue(timer.isHeld(forBook: folder.second.id))
+            XCTAssertFalse(
+                recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
+                "VoiceOver said the book could not be opened"
+            )
+
+            heldLoadQueue?.activate()
+            waitForReaderToLoad(opening)
+            XCTAssertEqual(
+                opening.sleepTimerService.ownerID, opening.readerID, "The reader that opened the book did not take the timer"
+            )
+            XCTAssertFalse(timer.isActive, "The old window's timer ran on beside the one carried to the book's window")
+            XCTAssertTrue(eventually(within: 15) { opening.isCurrentlyPlaying }, "The book never played")
+            XCTAssertFalse(recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook })
         }
-
-        XCTAssertTrue(timer.isActive, "The deadline stopped a timer held for a book that is still opening")
-        XCTAssertTrue(timer.isHeld(forBook: folder.second.id))
-        XCTAssertFalse(
-            recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
-            "VoiceOver said the book could not be opened"
-        )
-
-        heldLoadQueue?.activate()
-        waitForReaderToLoad(opening)
-        XCTAssertEqual(
-            opening.sleepTimerService.ownerID, opening.readerID, "The reader that opened the book did not take the timer"
-        )
-        XCTAssertFalse(timer.isActive, "The old window's timer ran on beside the one carried to the book's window")
-        XCTAssertTrue(eventually(within: 15) { opening.isCurrentlyPlaying }, "The book never played")
-        XCTAssertFalse(recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook })
     }
 
     /// N1's slow load through a reader: the book takes longer to open than a
@@ -774,28 +801,31 @@ final class NextBookWindowReaderTests: XCTestCase {
         timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
         XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
 
+        let delay: TimeInterval = 0.1
+        let sentence = SleepTimerHandOverWording.noBook
+        // Prove that a delayed sentence fits the observation window first.
+        // A late one from the restart case must not satisfy this check.
+        recordingAnnouncementsAsHeard { heard in
+            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: delay))
+            XCTAssertFalse(heard.announcements.contains { $0.message == sentence }, "The sentence interrupted the reason")
+            letTheMainQueueRun(for: delay * 3)
+            XCTAssertEqual(heard.announcements.filter { $0.message == sentence }.count, 1, "Expected one delayed sentence")
+        }
+
+        timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
+        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
         let meanwhile = recordingAnnouncements {
-            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: 0.1))
+            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: delay))
             timer.start(duration: .minutes(10), ownerID: old.readerID, onExpire: {})
-            // Three times the delay the sentence would come after.
-            spinMainRunLoop(for: 0.3)
+            // Keep the original window. End it on the same queue as the
+            // announcement even when a long run-loop turn delays both.
+            letTheMainQueueRun(for: 0.8)
         }
         XCTAssertFalse(
-            meanwhile.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
+            meanwhile.announcements.contains { $0.message == sentence },
             "The sentence was said over a timer that is running"
         )
         XCTAssertTrue(timer.isActive)
-
-        // With nothing started meanwhile, the sentence is said after the delay.
-        timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
-        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
-        recordingAnnouncementsAsHeard { heard in
-            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: 0.1))
-            XCTAssertTrue(
-                eventually { heard.announcements.contains { $0.message == SleepTimerHandOverWording.noBook } },
-                "The sentence was never said"
-            )
-        }
     }
 
     /// The expiry is said even if the reader whose handler it is has gone: a
@@ -834,7 +864,8 @@ final class NextBookWindowReaderTests: XCTestCase {
             return opening.bookIsOpenCheck(bookID)
         })
         timer.markAsked(forBook: folder.second.id)
-        XCTAssertTrue(eventually { looks >= 2 }, "The deadline never came")
+        // The former 0.7-second wait covered three 0.2-second deadlines.
+        XCTAssertTrue(eventually { looks >= 3 }, "The deadline came only \(looks) times")
         XCTAssertTrue(timer.isHeld(forBook: folder.second.id), "The deadline acted while the book's reader was open")
 
         let silent = recordingAnnouncements { opening.close() }
@@ -1301,6 +1332,8 @@ final class NextBookWindowReaderTests: XCTestCase {
         let watcher = timer.objectWillChange.sink { publishedDuringMake += 1 }
         defer { watcher.cancel() }
         var reader: ReaderViewModel?
+        let delay: TimeInterval = 3
+        XCTAssertEqual(SleepTimerHandOverWording.afterTheReason, delay)
         let recorder = recordingAnnouncementsAsHeard { heard in
             // Stores and a center of the test's own, not the app's.
             reader = BookReaderWindowView.makeReader(
@@ -1321,20 +1354,27 @@ final class NextBookWindowReaderTests: XCTestCase {
             // is still held. The sentence waits for the error view's reason.
             XCTAssertEqual(publishedDuringMake, 0, "The timer published while the reader was made")
             XCTAssertTrue(timer.isHeld(forBook: deleted), "The release was not deferred")
+            let sentence = SleepTimerHandOverWording.noBook
+            XCTAssertFalse(heard.announcements.contains { $0.message == sentence }, "The timer spoke while the reader was made")
+            // Observe the actual post. A slow poll can disguise an early one.
+            let record = VoiceOverAnnouncer.poster
+            let earliest = DispatchTime.now() + delay
+            VoiceOverAnnouncer.poster = { words, window in
+                if words.message == sentence {
+                    XCTAssertGreaterThanOrEqual(DispatchTime.now(), earliest, "The timer interrupted the reason")
+                }
+                record(words, window)
+            }
+            defer { VoiceOverAnnouncer.poster = record }
             waitForMainQueueTurn()
             XCTAssertFalse(timer.isActive, "The timer was left held for a book that is gone after one turn")
             XCTAssertTrue(
                 SleepTimerHandOverWording.afterTheReason > 1.2,
                 "The sentence would come before the error view's own focus reads the reason"
             )
-            XCTAssertTrue(
-                eventually(within: SleepTimerHandOverWording.afterTheReason + 5) {
-                    heard.announcements.contains { $0.message == SleepTimerHandOverWording.noBook }
-                },
-                "The listener was never told"
-            )
-            // A second sentence would come of the same release, a moment after.
-            waitOutAnotherAsk()
+            // Keep the recorder through the whole original interval. A
+            // second sentence half a second after the first must fail too.
+            letTheMainQueueRun(for: delay + 1)
         }
         if let reader {
             addTeardownBlock { reader.close() }
@@ -1467,7 +1507,10 @@ final class NextBookWindowReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.goThroughFolder(.down)
             XCTAssertTrue(opened().isEmpty, "Opened before the announcement had a moment")
-            XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the next book")
+            // A manual move schedules its own ask, independently of the
+            // one at the end of a book. It must meet the same deadline.
+            letTheMainQueueRun(for: NextBookAsk.longEnoughForAnother)
+            XCTAssertFalse(opened().isEmpty, "Next in Folder ignored the injected delay")
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: B Volume"])

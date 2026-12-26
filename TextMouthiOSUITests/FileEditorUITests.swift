@@ -18,7 +18,8 @@ import XCTest
 /// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
 ///
 /// A test that looks only at settled screens launches `withoutAnimations`.
-/// Escape's test keeps them, and so do the jumps to the end of a long text
+/// The tests of Escape and Discard keep the alert and sheet transitions,
+/// as do the jumps to the end of a long text
 /// (`PhoneLibraryStorageVoiceOverUITests.swift`): their fault was an animated
 /// scroll (B75), which a still app never makes.
 @MainActor
@@ -125,10 +126,7 @@ final class FileEditorUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
-        question.buttons["Discard"].tap()
-
-        XCTAssertTrue(area.disappears(within: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
+        discardChanges(answering: question, closing: area, returningTo: app.buttons["Play"], in: app)
     }
 
     /// Save takes a change typed into a book's text: the editor closes back
@@ -152,7 +150,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// asks before it throws the change away.
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
-        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
+        let app = try launch(sendingTheBook: false)
         let edit = try interfaceTextButtons(in: app).edit
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
@@ -179,8 +177,10 @@ final class FileEditorUITests: TextMouthUITestCase {
         app.buttons["Cancel"].tap()
         let question = app.alerts["Discard your changes?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing after a refused save:\n\(app.debugDescription)")
-        question.buttons["Discard"].tap()
-        XCTAssertTrue(app.navigationBars["Interface Text"].disappears(within: Self.patience), "Discard left the editor open")
+        discardChanges(
+            answering: question, closing: app.navigationBars["Interface Text"],
+            returningTo: app.navigationBars["Settings"].buttons.firstMatch, in: app
+        )
     }
 
     /// Settings has Edit Interface Text… above Export Interface Text…; it

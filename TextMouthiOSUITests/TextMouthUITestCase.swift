@@ -208,8 +208,8 @@ class TextMouthUITestCase: XCTestCase {
     ///
     /// Only a test may use this that changes nothing the app keeps (no setting, no bookmark, no place in the book, no book)
     /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
-    /// `handBack(_:on:)`. A test that fails never gets there, and every other launch ends the app, so the next test then
-    /// starts an app of its own: no failure passes from one test to another.
+    /// `handBack(_:on:)`. It declines an app after a recorded test failure,
+    /// and any fresh launch clears the previous handoff.
     func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
         // Taken, not borrowed: this test has to hand it back itself.
         let waiting = Self.handedBack
@@ -230,11 +230,11 @@ class TextMouthUITestCase: XCTestCase {
     /// next test of the class (`appToRead(on:)`).
     func handBack(_ app: XCUIApplication, on screen: FirstScreen) {
         let first = screen == .reader ? readersOwnButton(in: app) : app.buttons["Add to Library"]
-        let isFree = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: first)
-        XCTAssertTrue(
-            (first.exists && first.isHittable) || XCTWaiter().wait(for: [isFree], timeout: Self.patience) == .completed,
-            "The app is not back on its first screen:\n\(app.debugDescription)"
-        )
+        guard first.becomesHittable(within: Self.patience) else {
+            return XCTFail("The app is not back on its first screen:\n\(app.debugDescription)")
+        }
+        // Never pass on the app if XCTest continued after recording a failure.
+        guard testRun?.totalFailureCount == 0 else { return }
         Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
     }
 
@@ -243,6 +243,25 @@ class TextMouthUITestCase: XCTestCase {
         let bar = app.navigationBars[title]
         bar.buttons[button].tap()
         XCTAssertTrue(bar.disappears(within: Self.patience), "\(button) left \(title) open:\n\(app.debugDescription)")
+    }
+
+    /// Close both the question and the editor. The text can disappear
+    /// behind the alert and return as it closes if Discard does nothing.
+    /// Require an accessible control on the screen underneath before judging absence.
+    func discardChanges(
+        answering question: XCUIElement, closing editor: XCUIElement, returningTo control: XCUIElement, in app: XCUIApplication,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        question.buttons["Discard"].tap()
+        XCTAssertTrue(question.disappears(within: Self.patience), "Discard left the question open", file: file, line: line)
+        XCTAssertTrue(
+            control.becomesHittable(within: Self.patience),
+            "Discard did not return to the screen underneath:\n\(app.debugDescription)", file: file, line: line
+        )
+        XCTAssertTrue(
+            editor.waitForNonExistence(timeout: Self.patience),
+            "Discard left the editor open:\n\(app.debugDescription)", file: file, line: line
+        )
     }
 
     /// Launches into the reader of a silent audiobook that must be converted before it plays, as one does that was added
@@ -588,8 +607,8 @@ class TextMouthUITestCase: XCTestCase {
         return previous
     }
 
-    /// Scrolls the list on screen to its end and back to its start, waiting for it to be still after each swipe, so that
-    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`). The way back is a tap on
+    /// Scrolls the list to its end and back to its start, checking for stillness at each end before the audit.
+    /// The swipes let the list lay out rows as they come into view (`swipeThroughTheList`). The way back is a tap on
     /// the clock, which brings a list to its top in about 3 seconds where twenty swipes took 55 (TL93). The swipes after it
     /// find the list there, one of them moving nothing, or go on to the top themselves.
     func scrollThroughTheList(of app: XCUIApplication) throws {
@@ -600,10 +619,9 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Swipes the list on screen toward its end (or its start) until `isDone` says so or a swipe moves nothing, which is the
-    /// list's end, and at most twenty swipes; returns how many it made. Either counts only once the screen is still
-    /// (`waitUntilStill`), so the caller finds it at rest. Between two swipes one look is enough, since XCUITest itself waits
-    /// for the momentum to end after each swipe and before the next: of 307 swipes in one run of the suite, 305 left a
-    /// screen that the first look already found still (TL93).
+    /// list's end, and at most twenty swipes. Returns how many it made. After a swipe that might end the search,
+    /// check the frames again once the screen is still (`waitUntilStill`). Between other swipes one look usually
+    /// suffices. Of 307 swipes in one run, 305 left a screen that the first look already found still (TL93).
     ///
     /// A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
     /// a swipe's momentum carries the list a little farther or shorter from run to run, so no fixed count of swipes
@@ -638,9 +656,9 @@ class TextMouthUITestCase: XCTestCase {
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
     /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
     /// So the screen swipes up until `first` can be touched, then moves on a quarter of the screen at a time, by drags
-    /// that carry no momentum, until all of `last` is on the screen too. It waits for the screen to be still after each
-    /// move and fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names
-    /// the two elements by their queries, since reading the label of one that is not there fails on its own.
+    /// that carry no momentum, until all of `last` is on the screen too. It waits for a still screen after the swipes
+    /// and after each drag and fails with the tree if the run never shows whole. The limit is twenty swipes and ten drags.
+    /// The failure names both queries, since reading a missing element's label fails on its own.
     ///
     /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
     /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
@@ -1480,6 +1498,12 @@ extension XCUIElement {
     /// `waitForExistence` also gives that the second to come.
     func appears(within timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
+    }
+
+    /// A button under a closing sheet can be in the tree before it can be pressed.
+    func becomesHittable(within timeout: TimeInterval) -> Bool {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: self)
+        return (exists && isHittable) || XCTWaiter().wait(for: [ready], timeout: timeout) == .completed
     }
 
     /// Whether the element is gone within `timeout` seconds, looking first without waiting, as `appears(within:)` does. It

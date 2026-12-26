@@ -139,8 +139,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         // The download cannot arrive before this line, which runs first on
         // the main actor.
         reader.hasFinishedBook = false
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertEqual(heard.asked, [])
@@ -158,8 +157,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         reader.handleEndOfBook()
         reader.close()
         XCTAssertNil(reader.nextEpisodeWait, "Closing left the wait")
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertEqual(heard.asked, [])
@@ -178,10 +176,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.handleEndOfBook()
         reader.hasFinishedBook = false
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        XCTAssertNotNil(
-            setup.world.center.store.record(of: setup.feedID)?.item("guid:ep-1")?.state.failureReason, "The download did not fail"
-        )
+        await waitForDownload(heard, in: setup, expecting: .failure)
 
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertNil(reader.nextEpisodeWait, "The wait outlived the failure")
@@ -226,8 +221,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.handleEndOfBook()
         reader.sleepTimerService._expireForTesting()
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, [
             "Finished: Middle part. Downloading the next episode: Bottom part.",
@@ -318,8 +312,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         startSleepTimer(.minutes(30), for: reader)
         reader.startSleepTimer(duration: .minutes(30))
         reader.sleepTimerService._expireForTesting()
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, [
             "Finished: Middle part. Downloading the next episode: Bottom part.",
@@ -349,8 +342,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         XCTAssertNil(reader.nextEpisodeWait, "Play left the wait")
         let saidSoFar = heard.announced
 
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, saidSoFar, "The arrival said something after the wait ended")
         XCTAssertEqual(heard.asked, [])
@@ -370,8 +362,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         XCTAssertEqual(heard.announced.last, "Finished: Middle part")
         XCTAssertNil(reader.nextEpisodeWait, "Play left the wait")
 
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.announced, [
             "Finished: Middle part. Downloading the next episode: Bottom part.",
@@ -396,8 +387,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         XCTAssertEqual(heard.announced.last, "Finished: Middle part. Every book after it in the folder is finished.")
         XCTAssertNil(reader.nextEpisodeWait, "The second decision left the wait")
 
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.asked, [])
         XCTAssertEqual(heard.announced.count, 2, "The arrival said something after the wait ended")
@@ -436,13 +426,6 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         return TwoReaders(setup: setup, heard: heard, coordinator: coordinator, ending: ending, other: other)
     }
 
-    /// Waits for the bottom episode's download to finish (or fail), and for
-    /// any hand-over to be asked for.
-    private func waitForTheDownloadToSettle(_ heard: Heard) async {
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
-    }
-
     /// Another reader takes the controls (it plays, so it is the active
     /// owner) while the download runs: the arrival hands nothing over and
     /// says nothing.
@@ -452,7 +435,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         readers.ending.handleEndOfBook()
         readers.other.nowPlayingService.activateRemoteCommandsIfNeeded()
         XCTAssertEqual(readers.coordinator.activeOwnerID, readers.other.readerID, "The other reader did not take the controls")
-        await waitForTheDownloadToSettle(readers.heard)
+        await waitForDownload(readers.heard, in: readers.setup)
 
         XCTAssertEqual(readers.heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertEqual(readers.heard.asked, [])
@@ -466,7 +449,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         readers.ending.handleEndOfBook()
         readers.other.nowPlayingService.activateRemoteCommandsIfNeeded()
-        await waitForTheDownloadToSettle(readers.heard)
+        await waitForDownload(readers.heard, in: readers.setup, expecting: .failure)
 
         XCTAssertEqual(readers.heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertNil(readers.ending.nextEpisodeWait, "The wait outlived the failure")
@@ -480,7 +463,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         readers.ending.handleEndOfBook()
         readers.other.windowBecameKey()
         XCTAssertEqual(readers.coordinator.activeOwnerID, readers.other.readerID, "The other window did not take the focus")
-        await waitForTheDownloadToSettle(readers.heard)
+        await waitForDownload(readers.heard, in: readers.setup)
 
         XCTAssertEqual(readers.heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
         XCTAssertEqual(readers.heard.asked, [])
@@ -553,8 +536,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.handleEndOfBook()
         setup.world.center.cancelDownload("guid:ep-1", of: setup.feedID)
-        await waitFor("the cancel is heard") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
 
         XCTAssertEqual(heard.announced, [
             "Finished: Middle part. Downloading the next episode: Bottom part.",
@@ -573,8 +555,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.handleEndOfBook()
         _ = setup.world.center.cancelEveryDownload()
-        await waitFor("the cancel is heard") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
 
         XCTAssertEqual(heard.announced.last, "Download cancelled, so playback stopped.")
         XCTAssertEqual(heard.announced.count, 2)
@@ -592,9 +573,11 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         reader.handleEndOfBook()
         reader.hasFinishedBook = false
         setup.world.center.cancelDownload("guid:ep-1", of: setup.feedID)
-        // The cancel is heard once the download task has wound up.
-        await waitFor("the wait hears the cancel") { reader.nextEpisodeWait == nil }
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
+        XCTAssertNil(reader.nextEpisodeWait, "The wait outlived the cancel")
 
+        XCTAssertEqual(heard.asked, [])
+        XCTAssertEqual(heard.opened, [])
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
     }
 
@@ -608,7 +591,11 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         reader.handleEndOfBook()
         reader.close()
         setup.world.center.cancelDownload("guid:ep-1", of: setup.feedID)
+        // A running download publishes its cancellation only when its task ends.
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
 
+        XCTAssertEqual(heard.asked, [])
+        XCTAssertEqual(heard.opened, [])
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
     }
 
@@ -819,8 +806,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.goThroughFolder(.down)
         reader.close()
-        await waitFor("the download ends") { heard.downloadsEnded == ["guid:ep-1"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup)
 
         XCTAssertEqual(heard.opened, [], "A closed reader opened the episode")
         XCTAssertNil(reader.nextEpisodeWait)
@@ -855,8 +841,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         reader.goThroughFolder(.up)
         setup.world.center.cancelDownload("guid:ep-3", of: setup.feedID)
-        await waitFor("the cancel is heard") { heard.downloadsEnded == ["guid:ep-3"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup, itemID: "guid:ep-3", expecting: .cancellation)
 
         XCTAssertEqual(heard.announced, [
             "Downloading the previous episode: Top part",
@@ -1027,8 +1012,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
 
         XCTAssertNil(reader.nextEpisodeWait, "The command left the wait")
         await waitFor("the list's book is asked for") { !heard.asked.isEmpty }
-        await waitFor("the episode's download ends") { heard.downloadsEnded == ["guid:ep-3"] }
-        await waitOutAnotherAskAsync()
+        await waitForDownload(heard, in: setup, itemID: "guid:ep-3")
         XCTAssertEqual(heard.asked, [bottom.id], "The episode was started, or the list's book was not asked for")
     }
 
@@ -1202,11 +1186,9 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         var asked: [UUID] = []
         /// The items whose downloads started, in order.
         var downloadsStarted: [FeedItem.ID] = []
-        /// The items whose downloads arrived, failed, or were cancelled, in
-        /// order. The engine tells every listener in one call, a reader that
-        /// waits for the item included, so once a test sees an item here, on
-        /// a later turn, such a reader has decided what to do about it.
-        var downloadsEnded: [FeedItem.ID] = []
+        /// The engine tells all listeners, including the reader, in one call.
+        /// Keep the outcome so cancellation cannot stand in for an arrival.
+        var downloadsEnded: [FeedEvent] = []
         /// The books `.openBookWindow` asked to open, in order.
         var opened: [UUID] = []
     }
@@ -1357,14 +1339,53 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
                 switch event {
                 case .downloadStarted(_, let itemID):
                     heard.downloadsStarted.append(itemID)
-                case .downloadFinished(_, let itemID, _), .downloadFailed(_, let itemID, _), .downloadCancelled(_, let itemID):
-                    heard.downloadsEnded.append(itemID)
+                case .downloadFinished, .downloadFailed, .downloadCancelled:
+                    heard.downloadsEnded.append(event)
                 default:
                     break
                 }
             }
             .store(in: &subscriptions)
         return heard
+    }
+
+    /// The ending that must exercise a reader's decision to stay quiet.
+    private enum DownloadOutcome {
+        case arrival, failure, cancellation
+    }
+
+    /// Wait past any request the download could start. Check both the event
+    /// and its effect on the library, even when the reader has closed.
+    private func waitForDownload(
+        _ heard: Heard, in setup: Setup, itemID: FeedItem.ID = "guid:ep-1",
+        expecting outcome: DownloadOutcome = .arrival, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        await waitFor("the download ends") { !heard.downloadsEnded.isEmpty }
+        await waitOutAnotherAskAsync()
+
+        let expected: FeedEvent
+        let state = setup.world.center.store.record(of: setup.feedID)?.item(itemID)?.state
+        switch outcome {
+        case .arrival:
+            guard let arrived = book(of: itemID, in: setup) else {
+                return XCTFail("No book for \(itemID) after \(heard.downloadsEnded)", file: file, line: line)
+            }
+            XCTAssertEqual(state, .downloaded(bookID: arrived.id), "Wrong feed record for \(itemID)", file: file, line: line)
+            expected = .downloadFinished(feedID: setup.feedID, itemID: itemID, bookID: arrived.id)
+        case .failure:
+            guard let reason = state?.failureReason else {
+                return XCTFail("The download of \(itemID) did not fail", file: file, line: line)
+            }
+            XCTAssertNil(book(of: itemID, in: setup), "The failed download added \(itemID)", file: file, line: line)
+            expected = .downloadFailed(feedID: setup.feedID, itemID: itemID, reason: reason)
+        case .cancellation:
+            // The cancel event alone cannot show that the item is no
+            // longer downloading or that the import did not race the stop.
+            XCTAssertEqual(state, .notDownloaded, "Cancellation left \(itemID) pending", file: file, line: line)
+            XCTAssertNil(book(of: itemID, in: setup), "The cancelled download added \(itemID)", file: file, line: line)
+            expected = .downloadCancelled(feedID: setup.feedID, itemID: itemID)
+        }
+        XCTAssertEqual(heard.downloadsEnded, [expected], file: file, line: line)
     }
 
     /// The book the item `itemID` of the setup's feed downloaded as, if it

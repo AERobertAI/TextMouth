@@ -472,15 +472,22 @@ final class BrailleLibraryTests: XCTestCase {
                 Unicode.Scalar(0x2800 + UInt32.random(in: 0...255, using: &random))
             }))
         }
+        /// A successful call must have consumed the whole batch. As in
+        /// BrailleTranslator, count a header and a text and code line per record.
+        func complete(_ outcome: Outcome, records: Int) -> Bool {
+            guard Int(outcome.status) == Int(TMB_EXIT_DONE), outcome.output.starts(with: header.utf8) else { return false }
+            return outcome.output.split(separator: 0x0A, omittingEmptySubsequences: false).count == 2 + 2 * records
+        }
+
         for (first, table) in offered.enumerated() {
-            let rounds = Array(stride(from: first, to: paragraphs.count, by: offered.count))
-            let together = try call(Data((header + rounds.map { record(paragraphs[$0]) }.joined()).utf8), mode: TMB_MODE_BACK, table: table)
-            guard Int(together.status) != Int(TMB_EXIT_DONE) else { continue }
-            XCTFail("\(table): status \(together.status)")
+            let rounds = paragraphs.enumerated().filter { $0.offset % offered.count == first }
+            let together = try call(Data((header + rounds.map { record($0.element) }.joined()).utf8), mode: TMB_MODE_BACK, table: table)
+            guard !complete(together, records: rounds.count) else { continue }
+            XCTFail("\(table): expected \(rounds.count) records, status \(together.status), \(together.output.count) bytes")
             // Each alone, to name those it does not read.
-            for round in rounds {
-                let outcome = try call(Data((header + record(paragraphs[round])).utf8), mode: TMB_MODE_BACK, table: table)
-                XCTAssertEqual(Int(outcome.status), Int(TMB_EXIT_DONE), "round \(round), \(table): \(paragraphs[round].unicodeScalars.count) cells")
+            for (round, cells) in rounds {
+                let outcome = try call(Data((header + record(cells)).utf8), mode: TMB_MODE_BACK, table: table)
+                XCTAssertTrue(complete(outcome, records: 1), "round \(round), \(table): \(cells.unicodeScalars.count) cells, status \(outcome.status)")
             }
         }
     }

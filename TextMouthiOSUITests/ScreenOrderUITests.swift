@@ -15,7 +15,7 @@ import XCTest
 /// only where sound is allowed (`TextMouthUITestCase.requireSound`).
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
-    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of one sheet's lists after each other.
+    /// Keep the transitions for successive lists and the return to the marked Add to Library button.
     override class var showsAnimations: Bool { false }
 
     /// Apple's short description of its Dynamic Type finding on plain words that do grow, for a cause not known (FU61).
@@ -62,11 +62,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
-    /// book"), "New from Text…" (FR85), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
-    /// after them (the note on what only the Mac had went with DR27), and passes the audit.
-    /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
+    /// book"), "New from Text…" (FR85), "New Recording…", "Add Feed…" and "Add from URL…"
+    /// in the Mac's order, and passes the audit. After Cancel the marked Library button
+    /// must be ready for VoiceOver to return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try launch(sendingBookAt: nil, environment: Self.withAnimations)
         XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
@@ -86,9 +86,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         sheet.buttons["Cancel"].tap()
         XCTAssertTrue(sheet.disappears(within: Self.patience), "Cancel left the sheet open")
         let button = app.buttons["library-bar-addToLibrary"]
-        XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
+        XCTAssertTrue(button.becomesHittable(within: Self.patience), "No marked button:\n\(app.debugDescription)")
         XCTAssertEqual(button.label, "Add to Library")
-        handBack(app, on: .emptyLibrary)
     }
 
     // MARK: - Transcribe Audio

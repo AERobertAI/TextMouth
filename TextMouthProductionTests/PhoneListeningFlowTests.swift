@@ -816,8 +816,7 @@ final class PhoneListeningFlowTests: XCTestCase {
     /// Volume", and the book moved to opens without playing. A command that
     /// finds no book that way leaves the press waiting.
     func testAMoveDropsAPressOfPlayThatWaitedForTheBookLeft() throws {
-        // The app's own delay, so that the book left has loaded, and could
-        // play, before the next is asked for.
+        // Exercise the full interval between announcing a move and opening its book.
         let flow = try makeFlow("PhoneMoveWaitingPlay", nextBookDelay: ReaderViewModel.continueToNextBookDelay)
         let loads = holdLoads()
         flow.loads.queue = loads.queue
@@ -833,10 +832,20 @@ final class PhoneListeningFlowTests: XCTestCase {
         model.go(try XCTUnwrap(PhoneReaderControl.previousInFolder.bookMove))
         XCTAssertTrue(session.playWhenLoaded, "A command that moved nowhere dropped the press")
 
+        // Time the actual change of reader. A slow load can make even an
+        // immediate switch look late by the time letReadAndHandOver returns.
+        let commanded = ProcessInfo.processInfo.systemUptime
+        let opening = session.$reader.sink { next in
+            guard next?.book.id == flow.second.id else { return }
+            XCTAssertGreaterThanOrEqual(
+                ProcessInfo.processInfo.systemUptime - commanded, ReaderViewModel.continueToNextBookDelay,
+                "The reader moved before VoiceOver had time to say which book was opening"
+            )
+        }
+        defer { opening.cancel() }
         model.go(try XCTUnwrap(PhoneReaderControl.nextInFolder.bookMove))
         XCTAssertFalse(session.playWhenLoaded, "The press still waits for the book left")
-        // The book left loads before the next is asked for, half a second
-        // after the command.
+        // Let the book left finish loading while the move is pending.
         loads.letReadAndHandOver()
         XCTAssertTrue(eventually(within: 30) { session.reader?.book.id == flow.second.id }, "The next book never took the screen")
         let next = try XCTUnwrap(session.reader)

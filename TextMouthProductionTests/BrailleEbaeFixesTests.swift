@@ -89,7 +89,11 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
         let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
         let samples = withoutEnd + listOfSigns
-        XCTAssertEqual(try readings(samples, contracted).map(\.text), try readings(samples, contracted, liblouisAlone: true).map(\.text))
+        let readingsWithFixes = try readings(samples, contracted)
+        let byLiblouis = try readings(samples, contracted, liblouisAlone: true)
+        for (sample, (reading, unchanged)) in zip(samples, zip(readingsWithFixes, byLiblouis)) {
+            XCTAssertEqual(reading.text, unchanged.text, sample)
+        }
         XCTAssertTrue(try read("_+a.b ! BOY _+c.d_:4", contracted).text.hasSuffix("the boy c.d."))
     }
 

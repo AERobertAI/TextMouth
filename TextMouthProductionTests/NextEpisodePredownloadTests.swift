@@ -45,7 +45,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         XCTAssertEqual(setup.world.center.store.record(of: setup.feed.id)?.item("guid:ep-4")?.downloadOrigin, .listener)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        try await settle()
 
         XCTAssertEqual(asked(of: setup), ["guid:ep-4"])
         XCTAssertEqual(setup.world.server.requests(to: "/audio/4.m4a").count, 1)
@@ -173,7 +173,9 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await waitForMainQueueTurnAsync()
+        // A redundant fetch need not change a book already marked as
+        // downloaded. Give it time to reach the server on its loading thread.
+        try await settle()
 
         XCTAssertTrue(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -417,9 +419,8 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
     /// listener's. Episodes put among the downloaded by a test do not
     /// count. In order of their IDs.
     ///
-    /// So a request made wrongly shows here in the very turn it was made in,
-    /// as the right ones do in the tests above, and the tests that nothing is
-    /// asked for wait for no more than that.
+    /// Tests of this state can check after one main-queue turn. Tests of
+    /// requests reaching the server have a separate wait (`settle()`).
     private func asked(of setup: Setup) -> [FeedItem.ID] {
         let playingID = setup.playing.feedLink?.itemID
         let items = setup.world.center.store.record(of: setup.feed.id)?.items ?? []
@@ -442,9 +443,10 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         XCTAssertEqual(asked(of: setup), [])
     }
 
-    /// Waits long enough for a file asked for twice to reach the server twice.
-    private func settle() async {
-        try? await Task.sleep(for: .seconds(0.4))
+    /// URL loading reaches the stub on another thread, outside main-queue
+    /// ordering. Keep the original observation window, scaled for the runner.
+    private func settle() async throws {
+        try await Task.sleep(for: .seconds(TestMachine.allowed(0.4)))
     }
 
     /// The app's shared statistics, which readers count in, emptied for the

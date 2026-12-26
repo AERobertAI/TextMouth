@@ -10,8 +10,8 @@ import XCTest
 /// `ScreenOrderUITests` pushed its job past the runner's time limit and left
 /// the tests after them unrun (train 1213-0535).
 final class BookInfoRereadUITests: TextMouthUITestCase {
-    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`). The question that follows a choice as its
-    /// list closes is met with the animations in `KeptCopiesUITests`, which goes the same way (`openKeptCopies`).
+    /// The braille lists only cancel. Keep the real dismissals for Text
+    /// Encoding, which asks again after the first question is cancelled.
     override class var showsAnimations: Bool { false }
 
     /// Book Information of a text book added from a file (FR89): Text
@@ -23,7 +23,10 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
     /// plays, and nothing is typed.
     func testATextBooksBookInformationReadsItAgainInAnotherEncoding() throws {
         let words = "The ferry leaves the north pier at seven.\n\nTea and poppy-seed rolls are sold on board.\n"
-        let app = try launchIntoTheReader(sendingBookAt: writeFileToSend(named: "Harbour Notes.txt", data: Data(words.utf8)))
+        let app = try launchIntoTheReader(
+            sendingBookAt: writeFileToSend(named: "Harbour Notes.txt", data: Data(words.utf8)),
+            environment: Self.withAnimations
+        )
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
         let row = app.buttons["Text Encoding"]
         let list = app.navigationBars["Text Encoding"]

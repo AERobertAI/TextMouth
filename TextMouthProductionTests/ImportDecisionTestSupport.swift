@@ -59,10 +59,22 @@ extension LibraryViewModel {
     /// second, not after the app's 0.6: for a test of what comes before and
     /// after the closing, which is the same however long it takes. A test
     /// whose own steps must come while something closes keeps the app's wait.
-    func closesBriefly() {
+    ///
+    /// The app's wait is invalidated at the end of a hosted case (B319).
+    /// Keep that boundary here too, even when a failed test leaves a screen
+    /// covered and its library would keep checking it. Return the teardown
+    /// action so the isolation test can exercise it within one case.
+    @discardableResult
+    func closesBriefly(in test: XCTestCase) -> @Sendable () -> Void {
+        let active = LockedValue(true)
+        let end: @Sendable () -> Void = { active.value = false }
+        test.addTeardownBlock { end() }
         onceClosed = { work in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { work() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if active.value { work() }
+            }
         }
+        return end
     }
 }
 

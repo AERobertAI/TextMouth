@@ -46,15 +46,21 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
         private let file: Data
         private let streamRange: Range<Int>
 
-        init(of stream: [UInt8]) {
+        /// Reject an empty read or a changed layout before either mutation loop
+        /// can replace bytes outside the file or choose a byte modulo zero.
+        init?(of stream: [UInt8]) {
+            guard !stream.isEmpty else { return nil }
             var builder = CompoundFileBuilder()
             builder.streams = [("WordDocument", stream)]
             let (data, layout) = builder.build()
-            let first = layout.startSectors["WordDocument"] ?? 0
+            guard let first = layout.startSectors["WordDocument"] else { return nil }
             // A stream under 4,096 bytes lies in the mini stream, whose sectors of 64 bytes begin the file.
             let start = stream.count < 4096 ? layout.offset(ofSector: 0) + first * 64 : layout.offset(ofSector: first)
+            let range = start..<start + stream.count
+            guard range.lowerBound >= data.startIndex, range.upperBound <= data.endIndex,
+                  data[range].elementsEqual(stream) else { return nil }
             file = data
-            streamRange = start..<start + stream.count
+            streamRange = range
         }
 
         /// The file with `damaged`, as long as the document's own stream, in its place.
@@ -148,7 +154,7 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
 
     func testEveryFieldOfTheFibPointedPastTheEndOrSetToTheLargestReadsOrThrowsAtOnce() throws {
         for (name, stream) in try realStreams() + builtStreams() {
-            let container = Container(of: stream)
+            let container = try XCTUnwrap(Container(of: stream), "No contiguous WordDocument bytes in \(name)")
             XCTAssertEqual(container.holding(stream), file(holding: stream), name)
             XCTAssertLessThan(read(file(holding: stream)), limit, "\(name) as it is")
             for offset in stride(from: 0x18, to: min(0x170, stream.count - 4), by: 4) {
@@ -180,7 +186,7 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
     func testRandomByteFlipsOfRealAndBuiltDocumentsReadOrThrowAtOnce() throws {
         var generator = SeededGenerator(state: 0x6F66_6669_6365)
         for (name, stream) in try realStreams() + builtStreams() {
-            let container = Container(of: stream)
+            let container = try XCTUnwrap(Container(of: stream), "No contiguous WordDocument bytes in \(name)")
             for round in 0..<120 {
                 var damaged = stream
                 for _ in 0..<(1 + round % 4) {

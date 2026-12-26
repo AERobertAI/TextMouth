@@ -295,6 +295,11 @@ final class ReaderUITests: TextMouthUITestCase {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
         tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions")
+        // A text label alone would satisfy the order check. Both commands
+        // must be buttons, though pressing either would speak aloud.
+        for command in SpeakInfoUITests.commands {
+            XCTAssertTrue(app.buttons[command].appears(within: Self.patience), "No \(command) button in Book Actions")
+        }
         assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
         app.buttons["Book Info"].tap()

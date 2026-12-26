@@ -11,7 +11,7 @@ import XCTest
 /// played, and a result's jump is silent, since Auto-play after navigation is
 /// off in the sandbox the launch gets.
 final class SearchUITests: TextMouthUITestCase {
-    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of what a result does.
+    /// Keep the transitions for repeated Display choices and the jump from a result.
     override class var showsAnimations: Bool { false }
 
     /// The word every search here is for: in Alice's Adventures in Wonderland
@@ -71,14 +71,14 @@ final class SearchUITests: TextMouthUITestCase {
         leaveTheSheet(in: app)
     }
 
-    /// Reformat the same match in place. The chosen value and the result
-    /// both change only after the choice sheet has closed.
+    /// A choice changes the result in place as the list closes. Check both
+    /// values after dismissal and open the list again on the same sheet.
     func testDisplayChangesThePlaceSpokenForTheSameResult() throws {
         try requireSound("Typing a search")
         // One form feed gives this text two pages and just one match.
         let words = "Departure times are posted here.\u{000C}The Cheshire service calls at noon."
         let path = try writeFileToSend(named: "Departures.txt", data: Data(words.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: path)
+        let app = try launchIntoTheReader(sendingBookAt: path, environment: Self.withAnimations)
         _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
         try type(Self.word, intoFieldLabeled: Self.searchFieldLabel, in: app)
         _ = try waitForResults(in: app)
@@ -91,7 +91,7 @@ final class SearchUITests: TextMouthUITestCase {
             let choice = app.buttons[mode].firstMatch
             guard choice.waitForExistence(timeout: Self.patience) else { return XCTFail("Missing \(mode)") }
             choice.tap()
-            XCTAssertTrue(app.navigationBars["Display"].disappears(within: Self.patience))
+            XCTAssertTrue(app.navigationBars["Display"].disappears(within: Self.patience), "Display stayed open after choosing \(mode)")
             let result = app.buttons.matching(
                 NSPredicate(format: "label CONTAINS[c] %@ AND label ENDSWITH %@", Self.word, ending)
             ).firstMatch

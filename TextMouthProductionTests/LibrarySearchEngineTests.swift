@@ -202,6 +202,9 @@ final class LibrarySearchEngineTests: XCTestCase {
                 .joined(separator: "\n\n")))
         }
         let library = try makeLibrary(books)
+        // A shorter list would silently omit books from every comparison,
+        // and a longer one would have no corpus for its extra entries.
+        XCTAssertEqual(library.books.count, books.count, "Each random book needs a search corpus")
         let corpora = zip(books, library.books).map { corpus(markdown: $0.markdown, title: $1.title) }
         var compared = 0
         for round in 0..<120 {
@@ -216,8 +219,8 @@ final class LibrarySearchEngineTests: XCTestCase {
             for matchCase in [false, true] {
                 let options = TextSearchOptions(matchCase: matchCase, isRegularExpression: false)
                 let found = search(query, options, in: library)
-                for (index, book) in library.books.enumerated() {
-                    let expected = oracle(query, options, in: corpora[index])
+                for (book, text) in zip(library.books, corpora) {
+                    let expected = oracle(query, options, in: text)
                     XCTAssertEqual(
                         found.results[book.id]?.matches ?? [], expected,
                         "round \(round), query \(query.unicodeScalars.map { String($0.value, radix: 16) }), match case \(matchCase), \(book.title)"

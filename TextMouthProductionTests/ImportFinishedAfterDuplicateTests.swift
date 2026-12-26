@@ -106,7 +106,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.keepOriginal)
         model.library = Library()
-        model.closesBriefly()
+        model.closesBriefly(in: self)
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
@@ -1711,6 +1711,21 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
     }
 
+    /// XCTest can keep the old model alive. Even its already queued work
+    /// must miss the next test's recorder after the teardown action runs.
+    func testBriefSheetClosingsEndWithTheirTest() {
+        let old = LibraryViewModel(initializeServices: false)
+        let end = old.closesBriefly(in: self)
+        var calls = 0
+        old.onceClosed { calls += 1 }
+        end()
+        old.onceClosed { calls += 1 }
+
+        // The current test's library still takes its own turn.
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(calls, 0, "A previous test's sheet work escaped teardown")
+    }
+
     /// A message raised while the alert shows another waits until that one
     /// has closed, and keeps its own title. Messages that wait together
     /// under one title are shown together, a line each, in their order. One
@@ -1737,20 +1752,35 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message raised as the alert closed was lost")
         XCTAssertEqual(model.errorMessage, "Fifth")
         model.showError = false
-        waitForWordsAfterAnswers(in: model)
-        XCTAssertFalse(model.showError, "a message was shown twice")
+        assertAlert(shown: false, "A message was shown twice")
+        XCTAssertFalse(model.isAlertUp, "The wait ended before the fifth alert closed")
     }
 
     /// The app gives an alert `VoiceOverAnnouncer.afterSheetDelay` to close,
-    /// which the other tests here shorten (`closesBriefly()`).
+    /// which the other tests here shorten (`closesBriefly(in:)`).
     func testTheNextMessageComesOnceTheAlertHasHadItsTimeToClose() {
         let library = LibraryViewModel(initializeServices: false)
         library.presentAlert("First")
         library.presentAlert("Second")
-        let closed = ProcessInfo.processInfo.systemUptime
+        XCTAssertEqual(VoiceOverAnnouncer.afterSheetDelay, 0.6)
+        // Measure both publications. Setup and slow polling cannot then
+        // disguise a second alert that appeared too soon.
+        var closed: DispatchTime?
+        let watch = library.$showError.dropFirst().sink { showing in
+            if !showing {
+                closed = .now()
+            } else if let closed {
+                XCTAssertGreaterThanOrEqual(DispatchTime.now(), closed + 0.6, "The next alert came too soon")
+            } else {
+                XCTFail("The second alert appeared before the first one closed")
+            }
+        }
+        defer { watch.cancel() }
         library.showError = false
-        XCTAssertTrue(eventually(within: 10) { library.showError }, "the second message was never shown")
-        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - closed, VoiceOverAnnouncer.afterSheetDelay)
+        // The app schedules the next alert on this same queue. A second
+        // full closing delay would still fit an eventual ten-second wait.
+        letTheMainQueueRun(for: 0.7)
+        XCTAssertTrue(library.showError, "The second message missed its turn")
         XCTAssertEqual(library.errorMessage, "Second")
     }
 
@@ -1783,8 +1813,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             XCTAssertEqual(model.errorMessage, message)
             model.showError = false
         }
-        waitForWordsAfterAnswers(in: model)
-        XCTAssertFalse(model.showError, "a book was told of twice")
+        assertAlert(shown: false, "A book was told of twice")
+        XCTAssertFalse(model.isAlertUp, "The wait ended before the import alert closed")
     }
 
     /// On the iPhone a sheet or an editor can cover the screen that the alert
@@ -1793,12 +1823,15 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// waits until it has closed, with those raised meanwhile (B85). It waits
     /// for a second screen that follows the first at once, too.
     func testAMessageWaitsForWhatCoversTheScreen() {
-        model.isScreenCovered = { true }
-        model.presentAlert("First")
-        model.presentAlert("Second")
-        // The library looks twice whether the screen is still covered.
-        for _ in 1...2 { waitForWordsAfterAnswers(in: model) }
-        XCTAssertFalse(model.showError, "shown over what covers the screen")
+        var checks = 0
+        model.isScreenCovered = { checks += 1; return true }
+        var initial = 0
+        assertAlert(shown: false, turns: 2, "Shown over what covers the screen") {
+            model.presentAlert("First")
+            model.presentAlert("Second")
+            initial = checks
+        }
+        XCTAssertGreaterThanOrEqual(checks - initial, 2, "The library never rechecked the cover twice")
 
         model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the messages went with what covered the screen")
@@ -1837,9 +1870,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model)?.decisionID == decision.id },
             "the question went with the alert"
         )
-        model.presentAlert("The drive is full.")
-        waitForWordsAfterAnswers(in: model)
-        XCTAssertEqual(model.showError, !takesTurns)
+        assertAlert(shown: !takesTurns, "The duplicate question and alert took the wrong turns") {
+            model.presentAlert("The drive is full.")
+        }
 
         model.answerImportDecision(decision.id, with: .keepBoth)
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
@@ -2019,15 +2052,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
         model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, title: "Locked")], proceed: {})
 
-        model.presentAlert("Broken Log.epub could not be read.")
-        waitForWordsAfterAnswers(in: model)
-        XCTAssertEqual(model.showError, !Self.alertAndQuestionsTakeTurns)
+        assertAlert(shown: !Self.alertAndQuestionsTakeTurns, "The password question and alert took the wrong turns") {
+            model.presentAlert("Broken Log.epub could not be read.")
+        }
 
         model.importPasswordRequest = nil
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
     }
 
     // MARK: - Helpers
+
+    /// Remember even an alert that disappears before the final sample. A
+    /// momentary presentation can displace the sheet already on screen.
+    private func assertAlert(
+        shown expected: Bool, turns: Int = 1, _ message: String, file: StaticString = #filePath, line: UInt = #line,
+        during action: () -> Void = {}
+    ) {
+        var appeared = false
+        let watch = model.$showError.sink { if $0 { appeared = true } }
+        defer { watch.cancel() }
+        // Subscribe before asking, including when presentation is synchronous.
+        action()
+        for _ in 0..<turns { waitForWordsAfterAnswers(in: model) }
+        XCTAssertEqual(appeared, expected, message, file: file, line: line)
+        XCTAssertEqual(model.showError, expected, message, file: file, line: line)
+    }
 
     /// A VoiceOver that tells how it ended what a model has it say of
     /// imports, as an iPhone's does, once a test has it end.
@@ -2082,7 +2131,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             initializeServices: false, importProgress: ImportProgress(now: { Date(timeIntervalSince1970: 0) })
         )
         model.library = Library()
-        model.closesBriefly()
+        model.closesBriefly(in: self)
         return model
     }
 

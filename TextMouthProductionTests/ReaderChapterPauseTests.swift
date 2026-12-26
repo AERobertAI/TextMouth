@@ -155,6 +155,7 @@ final class ReaderChapterPauseTests: XCTestCase {
         let sounds = try XCTUnwrap(reader.soundEffectService as? RecordedSoundEffects)
         defer { reader.stop() }
         try playIntoThePause(reader)
+        let moments = Moments(of: reader)
 
         reader.togglePlayPause()
 
@@ -163,6 +164,7 @@ final class ReaderChapterPauseTests: XCTestCase {
         XCTAssertTrue(reader.isCurrentlyPaused, "The book does not show paused")
         XCTAssertEqual(sounds.played.last, .pause)
         letTheMainQueueRun(for: Self.pause)
+        XCTAssertNil(moments.pause, "The next track played during the pause")
         XCTAssertFalse(service.isPlaying, "The next track started after a pause")
         XCTAssertEqual(reader.currentChapterIndex, 1)
         XCTAssertEqual(reader.currentCharacterOffset, 0)
@@ -185,6 +187,7 @@ final class ReaderChapterPauseTests: XCTestCase {
             let reader = try openBook(in: world, title: "Harbor Plays", trackDurations: [0.4, 3], manifest: Self.pausing)
             let service = reader.audioPlaybackService
             try playIntoThePause(reader)
+            let moments = Moments(of: reader)
 
             if closing {
                 reader.close()
@@ -195,6 +198,7 @@ final class ReaderChapterPauseTests: XCTestCase {
             XCTAssertFalse(reader.isWaitingOutChapterPause, "closing: \(closing)")
             XCTAssertFalse(reader.isCurrentlyPlaying, "closing: \(closing)")
             letTheMainQueueRun(for: Self.pause)
+            XCTAssertNil(moments.pause, "The next track played after stopping, closing: \(closing)")
             XCTAssertFalse(service.isPlaying, "The next track started after the reader stopped; closing: \(closing)")
             reader.stop()
         }
@@ -211,6 +215,7 @@ final class ReaderChapterPauseTests: XCTestCase {
         defer { reader.stop() }
         reader.startSleepTimer(duration: .minutes(30))
         try playIntoThePause(reader)
+        let moments = Moments(of: reader)
 
         // The timer is the reader's window's.
         reader.sleepTimerService._expireForTesting()
@@ -219,6 +224,7 @@ final class ReaderChapterPauseTests: XCTestCase {
         XCTAssertTrue(reader.isCurrentlyPaused)
         XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerExpiredAnnouncement)
         letTheMainQueueRun(for: Self.pause)
+        XCTAssertNil(moments.pause, "The next track played after the timer ran out")
         XCTAssertFalse(service.isPlaying, "The next track started after the timer ran out")
     }
 
@@ -371,7 +377,8 @@ private struct PauseNeverBegan: Error {}
 
 /// When the pause between a reader's first two tracks began, the moment
 /// its cursor moved to the second, and how long it lasted: until its audio
-/// service played again.
+/// service played again. Subscribing during the pause also catches a
+/// start that stops again before the test looks at the player.
 @MainActor
 private final class Moments {
     /// When the cursor moved to the second track.
