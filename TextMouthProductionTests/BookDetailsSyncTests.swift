@@ -222,29 +222,41 @@ final class BookDetailsSyncTests: XCTestCase {
         }
     }
 
-    /// Two devices whose files of a book name different narrators hold the
-    /// same one in the end, whether they met before they read them or after.
+    /// Two devices whose files of a book name different narrators show the
+    /// same one after two syncs each, and still do after both start again.
+    /// Where the iPhone had heard of the Mac's before it read its own file,
+    /// that is the Mac's; where its row had taken the Mac's already, its
+    /// file's, read later, replaces it, as a changed detail does.
     func testDevicesWithDifferentFilesAgreeOnTheDetails() async throws {
-        for phoneHearsFirst in [false, true] {
+        enum Meeting: CaseIterable { case afterBothRead, heardOfTheMacs, tookTheMacs }
+        for meeting in Meeting.allCases {
             let id = UUID()
-            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-files"))
+            var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-files"))
             var (onMac, onPhone) = try await plainLibraries(of: [id], in: world)
             refresh(&onMac, narrator: "Computer Voice")
-            refresh(&onPhone, narrator: "Benedikt Vandersloot")
-            if phoneHearsFirst {
-                onMac = try await world.sync(world.mac.engine, holding: onMac).library
-            } else {
-                // Each writes its own before it has read the other's.
-                try await world.mac.engine.record(library: onMac)
-                try await world.phone.engine.record(library: onPhone)
-            }
-            for _ in 0..<2 {
+            onMac = try await world.sync(world.mac.engine, holding: onMac).library
+            switch meeting {
+            case .afterBothRead: break
+            case .heardOfTheMacs: _ = try await world.phone.engine.exchange(in: world.folder)
+            case .tookTheMacs:
                 onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
-                onMac = try await world.sync(world.mac.engine, holding: onMac).library
+                XCTAssertEqual(onPhone.books.first?.details[.narrator], "Computer Voice")
             }
-            let narrators = [onMac, onPhone].map { $0.books.first?.details[.narrator] }
-            XCTAssertEqual(narrators[0], narrators[1], "the iPhone \(phoneHearsFirst ? "had" : "had not") heard of the Mac's")
-            XCTAssertNotNil(narrators[0])
+            refresh(&onPhone, narrator: "Benedikt Vandersloot")
+
+            for launch in ["at first", "after the next launch"] {
+                for _ in 0..<2 {
+                    onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+                    onMac = try await world.sync(world.mac.engine, holding: onMac).library
+                }
+                let macs = onMac.books.first?.details[.narrator], phones = onPhone.books.first?.details[.narrator]
+                XCTAssertNotNil(macs, "\(meeting) \(launch)")
+                XCTAssertEqual(macs, phones, "\(meeting) \(launch)")
+                if meeting == .heardOfTheMacs { XCTAssertEqual(phones, "Computer Voice", launch) }
+                if meeting == .tookTheMacs { XCTAssertEqual(phones, "Benedikt Vandersloot", launch) }
+                try world.restart(\.mac)
+                try world.restart(\.phone)
+            }
         }
     }
 
