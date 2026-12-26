@@ -157,7 +157,7 @@ final class BookWindowsTests: XCTestCase {
         let library = editor.library
         let other = Book(title: "Weir Log", format: .audio, filePath: "", md5Hash: "weir")
         library.library.addBook(other)
-        library.oggConversion.enqueueUntilCancelled(bookID: other.id) {}
+        await startConversionUntilCancelled(of: other, in: library) {}
         defer { _ = library.oggConversion.cancel(other.id) }
         editor.answer = .cancel
         var isRemoved = false
