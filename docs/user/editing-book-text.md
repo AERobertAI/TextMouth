@@ -138,6 +138,7 @@ VoiceOver says which, as in "Text not updated: the edited transcript of Moby-Dic
 Put it back and save again; the book keeps its old text until then." and "Text not updated: the edited transcript of Moby-Dick adds words to a chapter with no speech, where they can't be kept.
 Remove them and save again; the book keeps its old text until then.", each followed by where the copy was kept.
 When the transcript changed too, as when the book was transcribed again on another Mac, the edit isn't taken either, and is kept the same way; the book's text is written from that transcript again the next time the book opens.
+A save made while TextMouth is still taking the one before it is never written over: TextMouth takes it next, or keeps it under [Kept Copies](kept-copies.md) and says so.
 An edit saved while TextMouth is closed, or outside Edit Text, is replaced the next time the book opens by the text written from the transcript, after TextMouth keeps it beside content.md.
 An audiobook without a transcript has no text to edit: transcribe it first.
 

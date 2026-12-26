@@ -76,6 +76,13 @@ Other players may show those references as written.
 A transcript that keeps its text and no times, such as one that holds only Markdown, can't be written as captions.
 The export says "Couldn't export … - Transcript.vtt: The book has no timed transcript to write as captions."
 
+## A transcript with no text
+<!-- id: export-transcript-no-text; keys: Markdown text is unavailable, transcript.json only, Couldn't export; src: TextMouth/Services/BookExportService.swift, TextMouth/Models/BookExportWording+App.swift -->
+
+When the book has only the transcript's JSON file, and not the text TextMouth writes from it, JSON and Markdown exports that file alone, and WebVTT and SubRip work as usual.
+Every other choice fails with "Couldn't export … - Transcript.md: The transcript's Markdown text is unavailable.", with the ending of the format chosen.
+Open the audiobook once, so that TextMouth writes the text again, then export.
+
 ## A transcript only in the cloud
 <!-- id: export-transcript-in-cloud; keys: not downloaded, Download Now; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
 

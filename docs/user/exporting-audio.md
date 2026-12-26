@@ -40,7 +40,7 @@ This checkbox on the Mac or switch on the iPhone starts on.
 - Turn it off for a folder named after the book.
   Each file starts with its track number, as in "01 - The Harbour.mp3".
 
-A CUE sheet of the headings exported at the same time names the converted files, and for a joined book gives each heading's time in the one file.
+A [CUE sheet](exporting-books.md#headings-and-bookmarks-as-cue-sheets-and-labels) of the headings exported at the same time names the converted files, and for a joined book gives each heading's time in the one file.
 Audacity labels, which mark one audio file, can be written beside a joined book too.
 
 ## What a converted file keeps
