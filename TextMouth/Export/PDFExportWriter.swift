@@ -81,12 +81,14 @@ enum PDFDocumentMetadata {
     /// Whether a PDF of `book` with the headings `outline` may say it is a
     /// PDF/UA-1 file. The writer sees to the rules of structure itself; these
     /// are the ones that are the book's: it has a title to show, its language
-    /// is known, and its headings begin at level 1 and never go down more
-    /// than one level at a time. A book that does not meet them is tagged the
-    /// same, with its headings at the levels it gives them, and says nothing
-    /// of the standard.
-    static func meetsAccessibilityStandard(_ book: ExportBookDetails, outline: [PDFOutlineEntry]) -> Bool {
-        guard XMLEscaping.hasVisibleText(book.title), book.knownLanguage != nil else { return false }
+    /// is known, every picture has words that say what it shows, and its
+    /// headings begin at level 1 and never go down more than one level at a
+    /// time. A book that does not meet them is tagged the same, with its
+    /// headings at the levels it gives them, and says nothing of the standard.
+    static func meetsAccessibilityStandard(
+        _ book: ExportBookDetails, outline: [PDFOutlineEntry], everyPictureIsDescribed: Bool
+    ) -> Bool {
+        guard everyPictureIsDescribed, XMLEscaping.hasVisibleText(book.title), book.knownLanguage != nil else { return false }
         var last = 0
         for heading in outline {
             guard heading.level <= last + 1 else { return false }
@@ -95,8 +97,9 @@ enum PDFDocumentMetadata {
         return true
     }
 
-    /// The packet for a PDF of `book` whose headings are `outline`.
-    static func packet(for book: ExportBookDetails, outline: [PDFOutlineEntry]) -> Data {
+    /// The packet for a PDF of `book` whose headings are `outline`, and whose
+    /// pictures are all described or not.
+    static func packet(for book: ExportBookDetails, outline: [PDFOutlineEntry], everyPictureIsDescribed: Bool) -> Data {
         var properties = ""
         if XMLEscaping.hasVisibleText(book.title) {
             properties += "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(XMLEscaping.text(book.title))</rdf:li></rdf:Alt></dc:title>\n" // l10n: no (XMP)
@@ -107,7 +110,7 @@ enum PDFDocumentMetadata {
         if let language = book.knownLanguage {
             properties += "<dc:language><rdf:Bag><rdf:li>\(XMLEscaping.text(language))</rdf:li></rdf:Bag></dc:language>\n" // l10n: no (XMP)
         }
-        if meetsAccessibilityStandard(book, outline: outline) {
+        if meetsAccessibilityStandard(book, outline: outline, everyPictureIsDescribed: everyPictureIsDescribed) {
             properties += "<pdfuaid:part>1</pdfuaid:part>\n" // l10n: no (XMP)
         }
         let packet = "<?xpacket begin=\"\u{FEFF}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" // l10n: no (XMP)

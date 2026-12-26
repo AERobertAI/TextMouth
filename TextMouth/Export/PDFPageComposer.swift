@@ -164,6 +164,8 @@ final class PDFPageComposer {
     private var structure = PDFStructure()
     /// The headings drawn so far.
     private var outline: [PDFOutlineEntry] = []
+    /// Whether every picture met so far has words that say what it shows.
+    private var everyPictureIsDescribed = true
     /// The fonts made so far, by what they are.
     private var fonts: [FontKey: CTFont] = [:]
 
@@ -306,7 +308,9 @@ final class PDFPageComposer {
             composer.endPage()
             composer.structure.putCutContentInSpans()
             composer.addOutline()
-            context.addDocumentMetadata(PDFDocumentMetadata.packet(for: document.book, outline: composer.outline) as CFData)
+            context.addDocumentMetadata(PDFDocumentMetadata.packet(
+                for: document.book, outline: composer.outline, everyPictureIsDescribed: composer.everyPictureIsDescribed
+            ) as CFData)
         }
         try file.close()
         return PDFDrawing(structure: composer.structure, outline: composer.outline)
@@ -838,6 +842,7 @@ final class PDFPageComposer {
             for run in group.runs where !run.isPlace {
                 if let picture = run.picture, let (image, size) = image(of: picture, widest: width, tallest: tallest) {
                     flushText()
+                    if picture.isUndescribed || !XMLEscaping.hasVisibleText(run.text) { everyPictureIsDescribed = false }
                     items.append(Item(
                         content: .picture(image, size: size, alternativeText: run.text, link: link), height: size.height
                     ))

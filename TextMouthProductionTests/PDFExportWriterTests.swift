@@ -324,6 +324,22 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.pageCount, 1, "a picture larger than the page is made to fit its cell")
     }
 
+    /// A book says it is PDF/UA-1 when every picture has words that say what it
+    /// shows, and not when one has none, or only TextMouth's word that it found
+    /// nothing to say of it.
+    func testAPictureNobodyDescribedLeavesOutTheClaim() throws {
+        func claims(_ words: String, isUndescribed: Bool = false) throws -> Bool {
+            let picture = ExportPicture(number: 1, kind: .png, isUndescribed: isUndescribed) { Self.picture(width: 40, height: 40) }
+            let blocks: [ExportBlock] = [.paragraph([ExportRun("Before "), ExportRun(words, picture: picture)])]
+            let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Claim", language: "en"), blocks: blocks), named: "Claim \(words)").pdf
+            XCTAssertEqual(pdf.problems, [])
+            return pdf.claimsStandard
+        }
+        XCTAssertTrue(try claims("A coil of rope"))
+        XCTAssertFalse(try claims(""))
+        XCTAssertFalse(try claims("Image, no description.", isUndescribed: true))
+    }
+
     /// A photo stays a JPEG in the PDF, and a drawing, whose lines a JPEG
     /// would blur, stays as sharp as it was.
     func testAPhotoStaysAJPEG() throws {
