@@ -83,10 +83,10 @@ final class RTFExportWriterTests: XCTestCase {
                 + #"{\field{\*\fldinst{HYPERLINK "https://example.com/a"}}{\fldrslt{\ul see {\b here}}}}, "#
                 + #"then\line new line. Caf\u233? \u8364?5 \u-21504? \u-10179?\u-8704? back\\slash \{braces\}\par"#,
             #"\pard\plain\s2\sb240\sa120\keepn\outlinelevel1\b\f0\fs38 Berths\par"#,
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 \u8226?\tab First\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 3.\tab Three\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 4.\tab Four\par"#,
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 \u8226?\tab Second one\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}First\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720\fi-360\f0\fs24 {\tmlisttext 3.\tab}Three\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720\fi-360\f0\fs24 {\tmlisttext 4.\tab}Four\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}Second one\par"#,
             #"\pard\plain\s0\sa60\li360\f0\fs24 Second two\par"#,
             #"\pard\plain\s3\sb240\sa120\keepn\outlinelevel2\b\f0\fs34 Tides\par"#,
             #"\pard\plain\s0\sa120\li720\f0\fs24 Quoted.\par"#,
@@ -339,7 +339,9 @@ final class RTFExportWriterTests: XCTestCase {
             ExportListItem(blocks: [.codeBlock("code"), .paragraph([ExportRun("after")])]),
         ])
         let lines = try RTFExportWriter.rtf(of: documentOf([.list(list)])).components(separatedBy: "\n")
-        let start = try XCTUnwrap(lines.firstIndex(of: #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 7.\tab\par"#), "\(lines)")
+        let start = try XCTUnwrap(
+            lines.firstIndex(of: #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext 7.\tab}\par"#), "\(lines)"
+        )
         XCTAssertEqual(lines[start + 1], #"\pard\plain\s0\sa120\li360\f1\fs24 code\par"#)
         XCTAssertEqual(lines[start + 2], #"\pard\plain\s0\sa60\li360\f0\fs24 after\par"#)
     }
@@ -352,7 +354,9 @@ final class RTFExportWriterTests: XCTestCase {
         let quoted = ExportBlock.blockQuote([.blockQuote([.paragraph([ExportRun("deep")]), .list(list)])])
         let lines = try RTFExportWriter.rtf(of: documentOf([quoted])).components(separatedBy: "\n")
         XCTAssertTrue(lines.contains(#"\pard\plain\s0\sa120\li1440\f0\fs24 deep\par"#), "\(lines)")
-        XCTAssertTrue(lines.contains(#"\pard\plain\s0\sa60\li1800\fi-360\f0\fs24 \u8226?\tab item\par"#), "\(lines)")
+        XCTAssertTrue(
+            lines.contains(#"\pard\plain\s0\sa60\ilvl0\li1800\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}item\par"#), "\(lines)"
+        )
     }
 
     // MARK: - Tables
@@ -616,11 +620,11 @@ final class RTFExportWriterTests: XCTestCase {
         let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
         let paragraphs = try RTFExportWriter.rtf(of: document).components(separatedBy: "\n").filter { $0.hasPrefix(#"\pard"#) }
 
-        let bullet = #"\u8226?\tab "#
+        let bullet = #"\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}"#
         XCTAssertEqual(paragraphs, [
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 "# + bullet + #"Alpha\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 "# + bullet + #"Xray\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 "# + bullet + #"Yankee\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360"# + bullet + #"Alpha\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720"# + bullet + #"Xray\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720"# + bullet + #"Yankee\par"#,
             #"\pard\plain\s0\sa60\li360\f0\fs24 Bravo\par"#,
         ])
     }

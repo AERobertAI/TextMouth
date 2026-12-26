@@ -47,8 +47,9 @@ package enum RTFDestination: Equatable {
     case author
     /// The list table and the list override table.
     case listTable
-    /// The number or bullet a list item shows (`\listtext`, `\pntext`),
-    /// read only to learn which kind of list it is, and never read aloud.
+    /// The number or bullet a list item shows (`\listtext`, `\pntext`, and
+    /// `\tmlisttext` of TextMouth's own export), read only to learn which
+    /// kind of list it is and the item's number, and never read aloud.
     case listText
     /// The text of a shape's text box (`\shptxt`, `\dptxbxtext`): the body of the
     /// document set in a frame, read right after the paragraph that holds the
@@ -108,7 +109,7 @@ package enum RTFDestination: Equatable {
             "rtf": .body, "field": .field, "fldrslt": .body,
             "fonttbl": .fontTable, "stylesheet": .styleSheet, "info": .info,
             "listtable": .listTable, "listoverridetable": .listTable,
-            "listtext": .listText, "pntext": .listText,
+            "listtext": .listText, "pntext": .listText, "tmlisttext": .listText,
             "NeXTGraphic": .attachment, "NeXTPlainFile": .attachment,
             "shp": .shape, "shpgrp": .shape, "do": .shape,
             "pict": .picture, "shppict": .picture

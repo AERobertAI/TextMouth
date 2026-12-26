@@ -77,6 +77,60 @@ final class RichDocumentMarkupTests: XCTestCase {
         return "<\(names.table)>" + cells.map { "<\(names.row)>\($0)</\(names.row)>" }.joined() + "</\(names.table)>"
     }
 
+    // MARK: - TextMouth's Own Exports
+
+    /// What the exports write as a link, a numbered list, a table, or a line
+    /// comes back as one from each of the three files.
+    func testTheExportsReadBackAsTheyWere() throws {
+        let text = """
+            # Rope Work
+
+            See [the index](https://example.org/index?a=1&b=2), [the **old** one](https://example.org/old), or [write](mailto:desk@example.org).
+
+            ## [Tools](https://example.org/tools) and twine
+
+            1. Cut the rope
+            2. Dress the end
+                1. Whip it
+                    - Waxed twine
+                2. Seal it
+            3. Coil the rest
+
+            After the list
+
+            3. Third
+            4. Fourth
+
+            1) Of another list
+            2) Its second
+
+            - Knife
+            - Fid
+
+            ---
+
+            | Knot | Use |
+            | --- | --- |
+            | Bowline | Loops |
+            |  | Rescue |
+
+            Done.
+            """
+        let whole = try document(text)
+        let folder = try makeSandboxDirectory("RichDocument")
+        /// The file that `writer` makes of the text.
+        func sample<Writer: TextExportFileWriter>(
+            _ writer: Writer, _ name: String
+        ) throws -> Sample where Writer.Options == NoTextExportOptions {
+            let url = folder.appendingPathComponent(name)
+            try writer.write(whole, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
+            return (name, url)
+        }
+        try check([
+            sample(DOCXExportWriter(), "Rope.docx"), sample(ODTExportWriter(), "Rope.odt"), sample(RTFExportWriter(), "Rope.rtf"),
+        ], readAs: text)
+    }
+
     // MARK: - Tables
 
     /// A table in a cell of another: its rows stand between the words of the
