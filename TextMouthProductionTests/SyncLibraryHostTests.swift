@@ -258,6 +258,41 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: package, contentFile: added.bookFileURL))
     }
 
+    /// Remove from Library Only keeps a book's package and marks it. When another device brings the book back, it gets
+    /// a package of its own. In the kept one it left the library again at every launch, and none of its places were
+    /// saved with it.
+    func testABookBroughtBackLeavesThePackageKeptFromIt() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let newBook = makeNewBook("Brought Back")
+        // Under its usual name, as an import makes it.
+        let kept = try SyncPlaceholder.makePackage(for: newBook, storeID: UUID())
+        made.append(kept.tmbDirectory)
+        try Data("Kept words".utf8).write(to: kept.bookFileURL)
+        /// The files of the kept package, by name.
+        func keptFiles() throws -> [String: Data] {
+            let names = try FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path)
+            return try Dictionary(uniqueKeysWithValues: names.map { name in
+                (name, try Data(contentsOf: kept.tmbDirectory.appendingPathComponent(name)))
+            })
+        }
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+        XCTAssertNil(model.bookByID(kept.id))
+        let before = try keptFiles()
+
+        _ = await model.applySync(makeApplication(library: Library(), add: [newBook]))
+
+        let back = try XCTUnwrap(model.bookByID(kept.id))
+        made.append(back.tmbDirectory)
+        XCTAssertEqual(try keptFiles(), before, "the listener's files are as they were")
+        XCTAssertEqual(try BookInfo.load(from: back.tmbDirectory).metadata.bookID, kept.id)
+        var launched = model.library
+        RemovedFromLibraryMarker.removeRetiredBooks(from: &launched)
+        XCTAssertEqual(launched.books.map(\.id), [kept.id], "the next launch keeps the book")
+        let again = try SyncPlaceholder.makePackage(for: newBook, storeID: UUID())
+        XCTAssertEqual(again.tmbDirectoryName, back.tmbDirectoryName, "a merge made again leaves no second package")
+    }
+
     /// Another device's new book is left out when a row here has its checksum, which can be wrong: an audiobook keeps its
     /// archive's when a track of it is edited, and a text can have that of a file it had once. The new book then never
     /// came, and nothing said so (B269). The next sync adds it now. A book that is here already stays one book, as does one
