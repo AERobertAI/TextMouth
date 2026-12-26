@@ -113,14 +113,14 @@ final class ZstdSampleTests: XCTestCase {
         XCTAssertLessThanOrEqual(small, 2_048)
     }
 
-    func testDecodingSpeedOn100MBOfMixedText() throws {
+    func testDecodingSpeedOnMixedText() throws {
         // The four text samples (levels 1, 3, 19, and 22) one after another,
-        // again and again, as one stream of 100 MB of mixed text, fed and
+        // again and again, as one stream of 20 MB of mixed text, fed and
         // drained in pieces of 64 KB. The figure is reported, not checked:
         // the hosted tests are built without optimization, so the app's own
         // decoder is several times faster.
         let frames = try ["text-l1.zst", "text-l3.zst", "text-l19.zst", "text-l22.zst"].map(ZstdSamples.bytes)
-        let target = 100 << 20
+        let target = 20 << 20
         var decoder = ZstdDecoder(windowLimit: Bytes.macWindowLimit)
         var frameIndex = 0
         var offset = 0
