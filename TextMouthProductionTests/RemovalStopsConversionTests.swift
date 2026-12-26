@@ -250,6 +250,46 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// The preference can change in another window while the question is
+    /// open. A move to Trash cannot become a permanent delete.
+    func testDeleteEverythingStopsIfTheTrashSettingChangesBeforeTheAnswer() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Preference Change")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Index", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        library.library.folders = [folder]
+        ConfigService.shared.config.moveToTrashInsteadOfDeleting = true
+        let sheet = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library)
+        ConfigService.shared.config.moveToTrashInsteadOfDeleting = false
+
+        let result = await sheet.deleteEverything()
+        XCTAssertNil(result)
+        XCTAssertEqual(library.errorMessage, RemovalText.libraryChanged)
+        XCTAssertNotNil(library.bookByID(book.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// Even a request with the right books must stop when its sync warning
+    /// no longer matches. Simulate the earlier state without starting sync.
+    func testDeleteEverythingRefusesAChangeInSync() throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Sync Change")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Index", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        library.library.folders = [folder]
+        let now = library.folderDeletion(folder)
+        let before = LibraryViewModel.FolderDeletion(
+            books: now.books, mode: now.mode, syncIsOn: !now.syncIsOn, retention: now.retention
+        )
+
+        library.removeFolderAndEverything(folder, confirmed: before)
+        XCTAssertEqual(library.errorMessage, RemovalText.libraryChanged)
+        XCTAssertNotNil(library.bookByID(book.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
     // MARK: - The Question
 
     /// The question says in one sentence which book stops playing, that open

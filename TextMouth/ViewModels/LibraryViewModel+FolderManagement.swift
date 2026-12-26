@@ -135,15 +135,46 @@ extension LibraryViewModel {
         recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles
     }
 
-    /// The books still in the packages counted by Delete Everything. A
-    /// replacement keeps the ID but brings its own package. Check before
-    /// stopping any work, then again after waiting for it to stop.
-    func stillCountedForRemoval(_ counted: [Book]) -> [Book] {
-        counted.compactMap { before in
+    /// What the two Delete Folder questions offer, including where the
+    /// files go and whether the deletion reaches another device.
+    struct FolderDeletion {
+        var books: [Book]
+        let mode: RemovalMode
+        let syncIsOn: Bool
+        let retention: BookRetention?
+    }
+
+    /// The period named by the question on devices with Recently Deleted.
+    private var folderRetention: BookRetention? {
+        recentlyDeleted == nil ? nil : RecentlyDeletedBooks.retention
+    }
+
+    /// Capture the books and the consequences together before asking.
+    func folderDeletion(_ folder: BookFolder) -> FolderDeletion {
+        FolderDeletion(
+            books: library.booksInFolderTree(folder.fullPath),
+            mode: removalFailureMode,
+            syncIsOn: SyncCenter.shared.status.isOn,
+            retention: folderRetention
+        )
+    }
+
+    /// Check before stopping any work and after waiting. A different
+    /// setting could turn a move to Trash into permanent deletion. A
+    /// replacement keeps the ID but brings its own package.
+    func checkedFolderDeletion(_ request: FolderDeletion) -> FolderDeletion? {
+        guard request.mode == removalFailureMode, request.syncIsOn == SyncCenter.shared.status.isOn,
+              request.retention == folderRetention else {
+            presentAlert(RemovalText.libraryChanged)
+            return nil
+        }
+        var checked = request
+        checked.books = request.books.compactMap { before in
             guard let now = bookByID(before.id), now.folderPath == before.folderPath,
                   now.tmbDirectoryName == before.tmbDirectoryName, !now.isFeedItem else { return nil }
             return now
         }
+        return checked
     }
 
     /// Remove a folder and delete all its contents (books, subfolders, .tmb
@@ -159,7 +190,7 @@ extension LibraryViewModel {
     /// or a file put there in Finder. The question counted none of it, so it
     /// goes to the Trash even where the preference deletes for good (B253).
     /// - Parameters:
-    ///   - counted: The books in the folder when the question opened,
+    ///   - confirmed: The settings and books when the question opened,
     ///     where the deletion may have waited since
     ///     (`whenReadyForRemoval(of:_:)`). The question counted no other, so
     ///     one that has come in stays, and keeps the folder; the error alert
@@ -167,7 +198,7 @@ extension LibraryViewModel {
     ///   - trashItem: Moves an item to the Trash; a test gives its own.
     func removeFolderAndEverything(
         _ folder: BookFolder,
-        counting counted: [Book]? = nil,
+        confirmed: FolderDeletion? = nil,
         trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
     ) {
         let path = folder.fullPath
@@ -195,7 +226,13 @@ extension LibraryViewModel {
             return
         }
         let booksToRemove = library.booksInFolderTree(path)
-        let countedIDs = counted.map { Set(stillCountedForRemoval($0).map(\.id)) }
+        let countedIDs: Set<UUID>?
+        if let confirmed {
+            guard let checked = checkedFolderDeletion(confirmed) else { return }
+            countedIDs = Set(checked.books.map(\.id))
+        } else {
+            countedIDs = nil
+        }
         var pending: [UUID] = []
         var failures: [String] = []
         let shared = sharedPackages()
