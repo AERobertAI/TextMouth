@@ -208,11 +208,11 @@ Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (
 - The phrase is read when the quit is asked, not when the work is made, so a count is right.
 
 ### Holding a quit for unfinished work
-<!-- id: holding-quit-unfinished-work; keys: Quitting TextMouth panel, VoiceOver announcement, 18 seconds, terminateCancel; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: holding-quit-unfinished-work; keys: Quitting TextMouth panel, VoiceOver announcement, 28 seconds, terminateCancel; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 A quit the person asks for while any of that work runs is cancelled, not left pending (QuitFinisher.finish(_:) returns true, and the delegate answers .terminateCancel).
 TextMouth then says what it is finishing and that it will quit, ends each piece of work in turn, each for at most its longest wait (QuitHold.end(_:)), and asks to quit again (QuitRequest.ask()).
-Nothing here waits longer than the sum of the waits, 18 seconds, so work that cannot end never keeps TextMouth open.
+Nothing here waits longer than the sum of the waits, 28 seconds, so work that cannot end never keeps TextMouth open.
 
 The request that follows the work is told which kinds of work were waited for (QuitFinisher.takeFinished()), and goes ahead without waiting for those kinds again, even when the work gave up waiting, so it cannot loop.
 A kind that began while TextMouth was waiting is waited for, once.
