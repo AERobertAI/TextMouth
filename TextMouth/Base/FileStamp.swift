@@ -1,5 +1,62 @@
 import Foundation
 
+// MARK: - File Identity
+
+/// The device and inode of the file a URL leads to once symbolic links are
+/// followed. Two URLs with the same identity name one file, however they
+/// spell it: through a link, a hard link, or a difference in case on a
+/// case-insensitive volume. A file must not be removed while another
+/// record still reads it, or when it is the copy that replaces it.
+package struct FileIdentity: Codable, Hashable, Sendable {
+    /// The device holding the file.
+    let device: UInt64
+    /// The file's inode number on that device.
+    let inode: UInt64
+
+    /// The identity of a file or directory, following symbolic links.
+    package init?(of url: URL) {
+        guard let status = Self.status(of: url) else { return nil }
+        self.init(status)
+    }
+
+    /// The file and volume numbers from one look at the file.
+    fileprivate init(_ status: stat) {
+        device = UInt64(truncatingIfNeeded: status.st_dev)
+        inode = UInt64(status.st_ino)
+    }
+
+    /// Ask once for the file's size, date and identity. Separate lookups
+    /// could describe two files if a download replaces one between them.
+    fileprivate static func status(of url: URL) -> stat? {
+        var status = stat()
+        let examined = url.withUnsafeFileSystemRepresentation { path -> Bool in
+            guard let path else { return false }
+            return stat(path, &status) == 0
+        }
+        return examined ? status : nil
+    }
+}
+
+/// What an import read before it may remove a file (B265). A replacement
+/// can have exactly the same size and date. Keep its identity here, on
+/// this device alone, out of the stamps saved with books and their caches.
+package struct OriginalFileStamp: Equatable, Sendable {
+    /// Which file the import read.
+    package let identity: FileIdentity
+    /// Its size and modification time at that moment.
+    package let stamp: FileStamp
+
+    /// A regular file only. An import never removes a folder.
+    package init?(of url: URL) {
+        guard let status = FileIdentity.status(of: url), status.st_mode & S_IFMT == S_IFREG else { return nil }
+        identity = FileIdentity(status)
+        stamp = FileStamp(
+            byteCount: Int64(status.st_size),
+            modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
+        )
+    }
+}
+
 /// What stat(2) reports about a regular file without reading it (or, for an
 /// RTFD folder, about the files inside it): its size and when its content
 /// last changed. A file whose stamp is unchanged is
@@ -64,16 +121,7 @@ package struct FileStamp: Codable, Hashable, Sendable {
     /// The stamp of the regular file at `url` from stat(2), following
     /// symbolic links; nil for anything else.
     private static func stamp(ofRegularFile url: URL) -> FileStamp? {
-        var status = stat()
-        let examined = url.withUnsafeFileSystemRepresentation { path -> Bool in
-            guard let path else { return false }
-            return stat(path, &status) == 0
-        }
-        guard examined, status.st_mode & S_IFMT == S_IFREG else { return nil }
-        return FileStamp(
-            byteCount: Int64(status.st_size),
-            modificationTimeNanoseconds: nanoseconds(since1970: status.st_mtimespec)
-        )
+        OriginalFileStamp(of: url)?.stamp
     }
 
     /// The stamp of the RTFD folder at `folder`: the sum of the sizes and

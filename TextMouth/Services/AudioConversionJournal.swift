@@ -16,8 +16,8 @@ import TextMouthParsers
 /// Nothing in the package tells such a file from one the listener put there,
 /// so the next launch goes by this note
 /// (`LibraryViewModel.settleStoppedConversions(access:)`): a file counts as
-/// TextMouth's own only while its size and its time, to the nanosecond, are
-/// those of the file TextMouth wrote.
+/// TextMouth's own only while its identity, size and modification time
+/// match the file TextMouth wrote.
 struct AudioConversionJournal: Sendable {
     /// One file of the book, and the one made from it.
     struct File: Codable, Equatable, Sendable {
@@ -25,8 +25,14 @@ struct AudioConversionJournal: Sendable {
         var source: String
         /// The source as it was converted.
         var sourceStamp: FileStamp
+        /// An unrelated file can take the source's place with the same stamp.
+        var sourceIdentity: FileIdentity?
         /// The converted file, whose stamp its new name leaves as it is.
         var convertedStamp: FileStamp
+        /// Renaming a track keeps its device and inode. A file already
+        /// there can have the same size and date, even with different
+        /// sound. Older notes lack this proof and leave both files alone.
+        var convertedIdentity: FileIdentity?
     }
 
     /// The note, as it is kept in JSON.
@@ -58,9 +64,12 @@ struct AudioConversionJournal: Sendable {
         folder: URL = MachineLocalPaths.conversionJournals
     ) -> AudioConversionJournal? {
         let files = conversions.compactMap { conversion -> File? in
-            guard let source = FileStamp(of: conversion.source), let converted = FileStamp(of: conversion.converted) else { return nil }
+            guard let source = OriginalFileStamp(of: conversion.source),
+                  let converted = OriginalFileStamp(of: conversion.converted) else { return nil }
             return File(
-                source: AudioBookParser.relativeName(of: conversion.source, in: base), sourceStamp: source, convertedStamp: converted
+                source: AudioBookParser.relativeName(of: conversion.source, in: base),
+                sourceStamp: source.stamp, sourceIdentity: source.identity,
+                convertedStamp: converted.stamp, convertedIdentity: converted.identity
             )
         }
         let url = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("json")
@@ -118,8 +127,10 @@ struct AudioConversionJournal: Sendable {
     private func pairs(in base: URL) -> [ImportAudioConverter.Conversion] {
         record.files.compactMap { file in
             let source = base.appendingPathComponent(file.source)
-            guard FileStamp(of: source) == file.sourceStamp,
-                  let converted = Self.convertedFile(beside: source, file.convertedStamp) else { return nil }
+            guard let now = OriginalFileStamp(of: source),
+                  now.identity == file.sourceIdentity, now.stamp == file.sourceStamp,
+                  let identity = file.convertedIdentity,
+                  let converted = Self.convertedFile(beside: source, file.convertedStamp, identity: identity) else { return nil }
             return ImportAudioConverter.Conversion(
                 source: source, converted: converted, duration: 0, secondsTaken: 0,
                 bytesBefore: file.sourceStamp.byteCount, bytesAfter: file.convertedStamp.byteCount, bitRate: nil
@@ -127,18 +138,18 @@ struct AudioConversionJournal: Sendable {
         }
     }
 
-    /// The file beside `source` that has the stamp `stamp` under one of the
+    /// The file beside `source` with the noted identity and stamp under one of the
     /// names its converted file can have taken
     /// (`ImportAudioConverter.givingFinalName(_:)`): "03.m4a", or, when others
     /// had that and the next, "03 2.m4a", "03 3.m4a", ….
-    private static func convertedFile(beside source: URL, _ stamp: FileStamp) -> URL? {
+    private static func convertedFile(beside source: URL, _ stamp: FileStamp, identity: FileIdentity) -> URL? {
         let stem = source.deletingPathExtension().lastPathComponent
         var number = 1
         while true {
             let name = ImportAudioConverter.candidateName(stem: stem, number: number)
             let file = source.deletingLastPathComponent().appendingPathComponent(name)
-            guard let found = FileStamp(of: file) else { return nil }
-            if found == stamp { return file }
+            guard let found = OriginalFileStamp(of: file) else { return nil }
+            if found.stamp == stamp, found.identity == identity { return file }
             number += 1
         }
     }
