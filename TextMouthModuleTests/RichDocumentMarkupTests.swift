@@ -224,4 +224,50 @@ final class RichDocumentMarkupTests: XCTestCase {
             7. Seven
             """)
     }
+
+    // MARK: - Links
+
+    /// One link over words in two styles is one link; a place in the document
+    /// and an address that isn't safe to open leave the words alone.
+    func testLinksKeepTheirAddressesInEveryFormat() throws {
+        /// A Word document's link to the relationship or the place in `target`.
+        func wordLink(_ target: String, _ runs: String) -> String { "<w:hyperlink \(target)>\(runs)</w:hyperlink>" }
+        let word = "<w:p>" + docxRun("Read ") + wordLink("r:id=\"rId5\"", docxRun("the ") + docxRun("knots", "<w:b/>")) + docxRun(", ")
+            + wordLink("w:anchor=\"_Toc1\"", docxRun("page two")) + docxRun(" and ") + wordLink("r:id=\"rId6\"", docxRun("mine")) + docxRun(".") + "</w:p>"
+        let open = """
+            <text:p xmlns:xlink="http://www.w3.org/1999/xlink">Read <text:a xlink:type="simple" xlink:href="https://example.org/knots">the \
+            <text:span text:style-name="T1">knots</text:span></text:a>, <text:a xlink:href="#Two|outline">page two</text:a> and \
+            <text:a xlink:href="file:///tmp/mine">mine</text:a>.</text:p>
+            """
+        /// A field of rich text that links `words` by the instruction `link`.
+        func field(_ link: String, _ words: String) -> String {
+            #"{\field\fldedit{\*\fldinst { HYPERLINK "# + link + #" }{{\*\datafield 00d0c9ea}}}{\fldrslt "# + words + "}}"
+        }
+        let rich = "Read " + field(#""https://example.org/knots" \\t "_blank""#, #"{\ul the }{\b\ul knots}"#) + ", "
+            + field(#"\\l "_Toc1""#, "page two") + " and " + field(#""file:///tmp/mine""#, "mine") + #".\par"#
+        let samples: [Sample] = try [
+            ("Word document", docx(word, links: ["rId5": "https://example.org/knots", "rId6": "file:///tmp/mine"])),
+            ("OpenDocument", makeODT(body: open, automaticStyles: """
+                <style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+                """)),
+            ("rich text", rtf(rich)),
+        ]
+        try check(samples, readAs: "Read [the **knots**](https://example.org/knots), page two and mine.")
+        for sample in samples {
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown(of: sample.url)).text, "Read the knots, page two and mine.", sample.name)
+        }
+        for sample in samples.dropFirst() {
+            XCTAssertFalse(try markdown(of: sample.url).contains("file:"), sample.name)
+        }
+    }
+
+    /// A link that goes on past the end of a paragraph is a link in each.
+    func testALinkOverTwoParagraphsIsOneInEach() throws {
+        let rich = #"{\field{\*\fldinst HYPERLINK "https://example.org/two"}{\fldrslt Splice\par Whipping}} and more\par"#
+        try check([("rich text", rtf(rich))], readAs: """
+            [Splice](https://example.org/two)
+
+            [Whipping](https://example.org/two) and more
+            """)
+    }
 }

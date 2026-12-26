@@ -498,13 +498,14 @@ package struct RTFInterpreter {
             case "\\o", "\\t", "\\*": _ = argument()
             case "\\m", "\\n": break
             default:
-                guard address == nil, !token.hasPrefix("\\") else { return nil }
-                address = token
+                // The text of a switch not known here could pass for the
+                // address, unless that has come.
+                if address == nil, token.hasPrefix("\\") { return nil }
+                address = address ?? token
             }
         }
-        var target = address ?? ""
-        if let bookmark, !bookmark.isEmpty, !target.contains("#") { target += "#" + bookmark }
-        return DocumentLink.destination(target)
+        if let bookmark, !bookmark.isEmpty, address?.contains("#") == false { address? += "#" + bookmark }
+        return DocumentLink.destination(address)
     }
 
     /// The destination `name` starts in a header or footer that is read: a

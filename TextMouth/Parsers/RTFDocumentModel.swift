@@ -19,13 +19,12 @@ package enum DocumentLink {
     /// Never make a link to a truncated address.
     static let longestAddress = 16_384
 
-    /// The destination to keep with a label, including a bookmark in the
-    /// document itself. Scripts, files and malformed addresses keep only the words.
+    /// The destination to keep with a label. A place in the document itself,
+    /// a script, a file, and a malformed address keep only the words.
     static func destination(_ address: String?) -> String? {
         guard let address, address.utf8.count <= longestAddress else { return nil }
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .controlCharacters) == nil,
-              hasAllowedScheme(trimmed) || (trimmed.hasPrefix("#") && trimmed != "#") else { return nil }
+        guard trimmed.rangeOfCharacter(from: .controlCharacters) == nil, hasAllowedScheme(trimmed) else { return nil }
         return trimmed
     }
 }

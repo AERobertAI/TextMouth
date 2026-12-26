@@ -262,15 +262,18 @@ final class RTFExportWriterTests: XCTestCase {
             {\field\fldedit{\*\fldinst {\ltrch HYPER}{\lang1033 LINK "https://example.org/a(b)?x=1&y=2" \\l "part" \\o "a tip" \\* MERGEFORMAT }}
             {\fldrslt{\ul the {\b map}}}} and {\field{\*\fldinst{HYPERLINK "mailto:desk@example.org"}}{\fldrslt{\ul mail}}}\~
             {\field{\fldinst hyperlink https://example.org/caf\'e9}{\fldrslt{\plain another}}}\~
-            {\field{\*\fldinst HYPERLINK \\l "section"}{\fldrslt here}} too.\par}
+            {\field{\*\fldinst HYPERLINK \\l "section"}{\fldrslt here}},
+            {\field{\*\fldinst HYPERLINK "https://example.org/z" \\z "https://example.org/not"}{\fldrslt there}} too.\par}
             """#
         let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
         let text = try HTMLToMarkdownConverter.convert(html)
         XCTAssertTrue(text.contains("[the **map**](<https://example.org/a(b)?x=1&y=2#part>)"), text)
         XCTAssertTrue(text.contains("[mail](<mailto:desk@example.org>)"), text)
         XCTAssertTrue(text.contains("[another](<https://example.org/café>)"), text)
-        XCTAssertTrue(text.contains("[here](<#section>)"), text)
-        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here too.")
+        XCTAssertTrue(text.contains("[there](<https://example.org/z>)"), text)
+        // A place in the document itself is no address, as in a Word document.
+        XCTAssertTrue(text.contains(#" here\,"#) && !text.contains("section"), text)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here,there too.")
     }
 
     /// No instruction, nested result in an instruction or hidden link can
