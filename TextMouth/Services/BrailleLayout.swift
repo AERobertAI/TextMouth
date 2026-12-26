@@ -602,8 +602,18 @@ enum BrailleLayout {
                    linesNeeded(fromBlockAt: index) > usableLines - current.count {
                     finishPage()
                 }
-                if let start = block.pageStart { beginPrintPage(start, before: block) }
-                if block.blankBefore { addBlank() }
+                // On a four-line sheet with a footer, an unnumbered
+                // indicator, a blank and two lines of text cannot all fit.
+                // Where BF §§1.11.3c and 1.11.4 conflict, keep the text
+                // with the indicator and give up only the necessary blanks.
+                var tightStart = false
+                if let start = block.pageStart {
+                    if current.isEmpty, case .unnumbered = start, block.blankBefore {
+                        tightStart = linesNeeded(fromBlockAt: index) > usableLines
+                    }
+                    beginPrintPage(start, before: block)
+                }
+                if block.blankBefore && !tightStart { addBlank() }
                 // A list item that runs over begins on a page with room for
                 // its first two lines (FMT20, E6). Alone at a page's foot, its
                 // first line would leave its runover at the next page's top,
@@ -613,7 +623,7 @@ enum BrailleLayout {
                 // only a line, as before.
                 if !current.isEmpty, block.linesKeptTogether(width: width) > usableLines - current.count { finishPage() }
                 addText(of: block)
-                if block.blankAfter { addBlank() }
+                if block.blankAfter, !tightStart || !block.isHeading || current.count + 1 < usableLines { addBlank() }
             }
             if !current.isEmpty { finishPage() }
             return pages
@@ -629,9 +639,9 @@ enum BrailleLayout {
         /// can be learned from it.
         private func linesNeeded(fromBlockAt index: Int) -> Int {
             var needed = 0
-            // A blank line is added only below text, so one is already
-            // present at a page's top (an empty page counts as blank).
-            var aboveIsBlank = current.last?.isEmpty ?? true
+            // Only an actual blank line can move below an indicator.
+            // An indicator at the top of an empty sheet needs its own row.
+            var aboveIsBlank = current.last?.isEmpty == true
             for block in blocks[index...] {
                 if block.pageStart != nil {
                     // The blank line above moves below the indicator, for a

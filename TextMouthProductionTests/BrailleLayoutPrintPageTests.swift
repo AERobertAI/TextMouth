@@ -238,6 +238,27 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.first?.printPageNumber, brailleCells("#A"))
     }
 
+    /// The shortest page with a footer has only three lines of text.
+    /// An unnumbered change line must never occupy a page by itself.
+    func testUnnumberedIndicatorStaysWithItsTextOnTheShortestPage() throws {
+        let first = [paragraph("NORTH", pages: ["1"]), paragraph("SOUTH"), paragraph("WEST")]
+        let item = block(.listItem(depth: 1, text: brailleCells("LONG FIRST LIST ITEM HERE")), pages: ["Plate"])
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let laidOut = BrailleLayout.pages(of: first + [item], format: format)
+        XCTAssertEqual(laidOut.count, 2)
+        XCTAssertEqual(laidOut.last?.map(brailleASCII), ["--------------------", "LONG FIRST LIST ITEM", "  HERE", "                  #B"])
+        let read = try readBoth(laidOut, format: format)
+        XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }.joined(separator: " "), "NORTH SOUTH WEST LONG FIRST LIST ITEM HERE")
+
+        for level in [1, 3] {
+            let heading = block(.heading(level: level, text: brailleCells("TITLE")), pages: ["Plate"])
+            let result = pages(first + [heading, paragraph("HERE")], lines: 4, numbered: true)
+            XCTAssertEqual(result.count, 2)
+            XCTAssertEqual(result.last?.first, "--------------------")
+            XCTAssertEqual(result.last?.dropFirst(2).first, "  HERE")
+        }
+    }
+
     /// A single line of text on a padded last page can still carry the
     /// print page number. No braille footer was requested for this book.
     func testShortFinalPageWithoutABrailleFooterKeepsItsPrintNumber() throws {
