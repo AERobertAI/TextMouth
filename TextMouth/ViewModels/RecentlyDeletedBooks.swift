@@ -202,21 +202,38 @@ extension SyncCenter {
     }
 }
 
+/// The two promises a removal question makes about shared files. Keep
+/// only the affected IDs while a question is open, not the whole index.
+struct RemovalSharing: Equatable {
+    var local = Set<UUID>()
+    var staying = Set<UUID>()
+
+    /// A removal that becomes local or keeps more files is safe. The
+    /// opposite could take the only copy here or on another device.
+    @MainActor func stillHolds(for books: [Book], in library: LibraryViewModel) -> Bool {
+        guard !local.isEmpty else { return true }
+        let now = library.removalSharing(books)
+        return local.isSubset(of: now.local) && staying.isSubset(of: now.staying)
+    }
+}
+
 extension LibraryViewModel {
-    /// Plan the question against all the rows, including owners that
-    /// could not themselves be selected.
-    func booksLeavingTheirFiles(among books: some Collection<Book>) -> [Book] {
+    /// Only a complete selection of the owners can take their files.
+    func removalSharing(_ books: some Collection<Book>) -> RemovalSharing {
         let own = books.compactMap { bookByID($0.id) }.filter { !$0.isFeedItem }
-        guard !own.isEmpty else { return [] }
+        guard !own.isEmpty else { return RemovalSharing() }
         let packages = RemovalPackages(library)
         let going = Set(own.map(\.id))
-        return own.filter { packages.needsFiles(of: $0, excluding: going) }
+        return RemovalSharing(
+            local: Set(own.filter(packages.wasShared).map(\.id)),
+            staying: Set(own.filter { packages.needsFiles(of: $0, excluding: going) }.map(\.id))
+        )
     }
 
     /// Whether the files of every one of `books` stay when they are removed.
     /// The question then speaks of no Trash and no Recently Deleted.
     func allFilesStay(removing books: [Book]) -> Bool {
-        !books.isEmpty && booksLeavingTheirFiles(among: books).count == books.count
+        !books.isEmpty && removalSharing(books).staying.count == books.count
     }
 
     /// Replacement has already taken the old row out. Include it in the

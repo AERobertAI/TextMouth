@@ -289,7 +289,7 @@ enum PhoneLibraryOffer {
 /// reader's Export sheet, whose kind switches lost their taps beside it.
 enum PhoneLibraryAlert: Equatable {
     /// Asks whether to remove `book` from the library.
-    case removal(Book)
+    case removal(Book, sharing: RemovalSharing? = nil)
     /// The counted question from Edit Mode, including any feed downloads.
     case selection(PhoneLibraryRemoval)
     /// Says why Remove Download left a book's download, in the words the command gave.
@@ -299,7 +299,7 @@ enum PhoneLibraryAlert: Equatable {
     var title: String {
         switch self {
         case .selection(let request): return request.title
-        case .removal(let book): return PhoneRowWording.removalTitle(for: book)
+        case .removal(let book, _): return PhoneRowWording.removalTitle(for: book)
         case .removeDownloadRefused(let refusal): return refusal.title
         }
     }
@@ -311,15 +311,17 @@ enum PhoneLibraryAlert: Equatable {
     func message(syncIsOn: Bool, in library: LibraryViewModel) -> String {
         switch self {
         case .selection(let request):
-            let message = library.allFilesStay(removing: request.books) ? request.messageLeavingFiles : request.message
-            return library.deletionMessage(message, deleting: request.books)
-        case .removal(let book):
+            let sharing = request.sharing ?? library.removalSharing(request.books)
+            let message = sharing.staying.count == request.books.count ? request.messageLeavingFiles : request.message
+            return library.deletionMessage(message, deleting: request.books, sharing: sharing)
+        case .removal(let book, let captured):
+            let sharing = captured ?? library.removalSharing([book])
             let message = book.isFeedItem
                 ? FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
-                : library.allFilesStay(removing: [book])
+                : sharing.staying.contains(book.id)
                 ? PhoneLibraryRemoval(books: [book], syncIsOn: syncIsOn).messageLeavingFiles
                 : PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
-            return library.deletionMessage(message, deleting: [book])
+            return library.deletionMessage(message, deleting: [book], sharing: sharing)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

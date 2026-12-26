@@ -185,6 +185,8 @@ struct PhoneLibraryRemoval: Equatable {
     let id = UUID()
     let books: [Book]
     let syncIsOn: Bool
+    /// Which selected books share files when the alert opens.
+    var sharing: RemovalSharing?
 
     /// The shared title and destructive button name downloads when alone.
     var question: RemovalChoiceWording {
@@ -364,8 +366,8 @@ extension PhoneLibraryRows {
     }
 
     /// Asking again, even about the same books, supersedes the old alert.
-    func removalQuestion(for books: [Book], syncIsOn: Bool) -> PhoneLibraryRemoval {
-        let question = PhoneLibraryRemoval(books: books, syncIsOn: syncIsOn)
+    func removalQuestion(for books: [Book], syncIsOn: Bool, sharing: RemovalSharing? = nil) -> PhoneLibraryRemoval {
+        let question = PhoneLibraryRemoval(books: books, syncIsOn: syncIsOn, sharing: sharing)
         pendingRemovalID = question.id
         return question
     }

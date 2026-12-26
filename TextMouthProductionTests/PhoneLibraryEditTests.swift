@@ -1175,6 +1175,22 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// A sync can remove the other owner while the single-book alert is
+    /// open. The answer cannot authorize moving the package or syncing it.
+    func testSharedPhoneQuestionRefusesWhenTheOtherBookGoes() throws {
+        let (_, book, folder) = try removalFixture(current: true)
+        let other = book.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        let sharing = host.removalSharing([book])
+        host.library.removeBook(id: other.id)
+        var changed = false
+        host.whenReadyForPhoneRemoval(
+            of: book, sharing: sharing, syncWhenAsked: true, syncIsOn: { true }, changed: { changed = true }
+        ) { XCTFail("Moved the sole copy") }
+        XCTAssertTrue(changed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
     /// Only the last owner can return with the package. A crash just after
     /// its move must not bring the first two back as rows with no files.
     func testRemovingThreeOwnersCheckpointsBeforeMovingAndRecoversOne() throws {

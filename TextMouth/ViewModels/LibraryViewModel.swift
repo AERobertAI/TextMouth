@@ -389,7 +389,11 @@ final class LibraryViewModel: ObservableObject {
 
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
-    @Published var pendingRemoveBooks: [Book] = []
+    @Published var pendingRemoveBooks: [Book] = [] {
+        didSet { pendingRemovalSharing = removalSharing(pendingRemoveBooks) }
+    }
+    /// Capture once when the command asks, never on every window redraw.
+    private(set) var pendingRemovalSharing = RemovalSharing()
 
     /// Last folder path a book was moved to, used as default in move sheet
     @Published var lastMovedFolderPath: String = ""

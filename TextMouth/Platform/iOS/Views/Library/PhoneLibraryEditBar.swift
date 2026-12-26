@@ -122,7 +122,8 @@ extension PhoneLibraryView {
     /// report on partial failure. On success let the question close first.
     func removeSelection(_ request: PhoneLibraryRemoval) {
         library.whenReadyForRemoval(of: request.books, checking: {
-            guard !rows.stillAsks(request, syncIsOn: SyncCenter.shared.maySendRemovals(from: library)) else { return true }
+            if rows.stillAsks(request, syncIsOn: SyncCenter.shared.maySendRemovals(from: library)),
+               request.sharing?.stillHolds(for: request.books, in: library) != false { return true }
             library.presentAlert(PhoneLibraryEditWording.changed)
             return false
         }) {

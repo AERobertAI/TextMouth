@@ -142,6 +142,7 @@ extension LibraryViewModel {
         let mode: RemovalMode
         let syncIsOn: Bool
         let retention: BookRetention?
+        var sharing = RemovalSharing()
     }
 
     /// The period named by the question on devices with Recently Deleted.
@@ -151,11 +152,12 @@ extension LibraryViewModel {
 
     /// Capture the books and the consequences together before asking.
     func folderDeletion(_ folder: BookFolder) -> FolderDeletion {
-        FolderDeletion(
-            books: library.booksInFolderTree(folder.fullPath),
+        let books = library.booksInFolderTree(folder.fullPath)
+        return FolderDeletion(
+            books: books,
             mode: removalFailureMode,
             syncIsOn: SyncCenter.shared.maySendRemovals(from: self),
-            retention: folderRetention
+            retention: folderRetention, sharing: removalSharing(books)
         )
     }
 
@@ -207,7 +209,7 @@ extension LibraryViewModel {
     /// replacement keeps the ID but brings its own package.
     func checkedFolderDeletion(_ request: FolderDeletion) -> FolderDeletion? {
         guard request.mode == removalFailureMode, request.syncIsOn == SyncCenter.shared.maySendRemovals(from: self),
-              request.retention == folderRetention else {
+              request.retention == folderRetention, request.sharing.stillHolds(for: request.books, in: self) else {
             presentAlert(RemovalText.libraryChanged)
             return nil
         }

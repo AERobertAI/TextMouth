@@ -91,9 +91,10 @@ struct LibraryWindowView: View {
         // Use the same books, sync state and file choice for the words
         // and the answer, even if another window changes the library.
         let books = libraryViewModel.pendingRemoveBooks
+        let sharing = libraryViewModel.pendingRemovalSharing
         let syncWhenAsked = !books.isEmpty && SyncCenter.shared.maySendRemovals(from: libraryViewModel)
         let removalChoice = RemovalChoiceWording(
-            books: books, movesToTrash: removal.preferences.movesToTrash, filesStay: libraryViewModel.allFilesStay(removing: books)
+            books: books, movesToTrash: removal.preferences.movesToTrash, filesStay: !books.isEmpty && sharing.staying.count == books.count
         )
         ZStack {
             // While the data directory can't be used, the whole window says
@@ -252,7 +253,7 @@ struct LibraryWindowView: View {
             if removalChoice.offersDeletion {
                 Button(removalChoice.deleteButtonTitle, role: .destructive) {
                     libraryViewModel.pendingRemoveBooks = []
-                    libraryViewModel.confirmRemoval(of: books, mode: removalChoice.deletion.mode, syncWhenAsked: syncWhenAsked) { report in
+                    libraryViewModel.confirmRemoval(of: books, mode: removalChoice.deletion.mode, sharing: sharing, syncWhenAsked: syncWhenAsked) { report in
                         // Say what Delete Download kept after the question closes (REV11 F6).
                         VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
                     }
@@ -263,7 +264,9 @@ struct LibraryWindowView: View {
             if removalChoice.offersLibraryOnly {
                 Button(removalChoice.keepButtonTitle) {
                     libraryViewModel.pendingRemoveBooks = []
-                    libraryViewModel.confirmRemoval(of: books, mode: .keepFiles, syncWhenAsked: syncWhenAsked) { _ in }
+                    libraryViewModel.confirmRemoval(of: books, mode: .keepFiles, sharing: sharing, syncWhenAsked: syncWhenAsked) { report in
+                        VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
+                    }
                 }
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
@@ -272,7 +275,7 @@ struct LibraryWindowView: View {
         } message: {
             if !books.isEmpty {
                 Text(libraryViewModel.deletionMessage(
-                    removalChoice.message(syncIsOn: syncWhenAsked), deleting: books
+                    removalChoice.message(syncIsOn: syncWhenAsked), deleting: books, sharing: sharing
                 ))
             }
         }

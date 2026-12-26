@@ -383,9 +383,9 @@ struct PhoneLibraryView: View {
             presenting: alert
         ) { shown in
             switch shown {
-            case .removal(let book):
+            case .removal(let book, let sharing):
                 Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
-                    remove(book, syncWhenAsked: syncWhenAsked)
+                    remove(book, sharing: sharing, syncWhenAsked: syncWhenAsked)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .selection(let request):
@@ -649,7 +649,9 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.maySendRemovals(from: library)))
+        alert = .selection(rows.removalQuestion(
+            for: books, syncIsOn: SyncCenter.shared.maySendRemovals(from: library), sharing: library.removalSharing(books)
+        ))
     }
 
     // MARK: - Sheets
@@ -1413,7 +1415,7 @@ struct PhoneLibraryView: View {
             let sync = SyncCenter.shared.maySendRemovals(from: library)
             if library.asksBeforeRemoving([book]) {
                 rowSyncWhenAsked = sync
-                alert = .removal(book)
+                alert = .removal(book, sharing: library.removalSharing([book]))
             } else {
                 remove(book, syncWhenAsked: sync)
             }
@@ -1497,9 +1499,9 @@ struct PhoneLibraryView: View {
     }
 
     /// Removes the book once nothing writes into it any more.
-    private func remove(_ requested: Book, syncWhenAsked: Bool) {
+    private func remove(_ requested: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool) {
         library.whenReadyForPhoneRemoval(
-            of: requested, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.maySendRemovals(from: library) },
+            of: requested, sharing: sharing, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.maySendRemovals(from: library) },
             changed: removalChanged
         ) { removeNow(requested) }
     }

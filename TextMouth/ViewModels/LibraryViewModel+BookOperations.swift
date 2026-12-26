@@ -47,11 +47,12 @@ extension LibraryViewModel {
     /// A single iPhone row can wait for edits or conversion too. Check the reach of Remove
     /// before stopping work and again afterwards. Delete Download stays local (B313).
     func whenReadyForPhoneRemoval(
-        of book: Book, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
+        of book: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
         changed: @escaping @MainActor () -> Void, remove: @escaping @MainActor () -> Void
     ) {
-        whenReadyForRemoval(of: [book], checking: {
-            guard book.isFeedItem || syncWhenAsked == syncIsOn() else {
+        let promised = sharing ?? removalSharing([book])
+        whenReadyForRemoval(of: [book], checking: { [self] in
+            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: [book], in: self)) else {
                 changed()
                 return false
             }
@@ -63,7 +64,7 @@ extension LibraryViewModel {
     /// about saving or a conversion finishes, sync can start or the Trash
     /// preference can change. Neither may widen what the listener agreed to.
     func confirmRemoval(
-        of books: [Book], mode: RemovalMode, syncWhenAsked: Bool,
+        of books: [Book], mode: RemovalMode, sharing: RemovalSharing? = nil, syncWhenAsked: Bool,
         syncIsOn: (@MainActor () -> Bool)? = nil,
         announce: @escaping @MainActor (String) -> Void
     ) {
@@ -73,11 +74,11 @@ extension LibraryViewModel {
         let localOnly = books.allSatisfy(\.isFeedItem)
         // Files that were to stay for another book must not go because that
         // book left the library during the wait.
-        let staying = mode == .keepFiles ? [] : Set(booksLeavingTheirFiles(among: books).map(\.id))
+        let promised = sharing ?? removalSharing(books)
         whenReadyForRemoval(of: preparing, checking: { [self] in
             guard localOnly || syncWhenAsked == (syncIsOn?() ?? SyncCenter.shared.maySendRemovals(from: self)),
                   mode == .keepFiles || mode == removalPreferences.deletionMode,
-                  staying.isEmpty || staying.isSubset(of: booksLeavingTheirFiles(among: books).map(\.id)) else {
+                  promised.stillHolds(for: books, in: self) else {
                 presentAlert(RemovalText.libraryChanged)
                 return false
             }
@@ -211,7 +212,7 @@ extension LibraryViewModel {
         deleteTMB: Bool,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> String? {
-        let leavesFiles = deleteTMB && !booksLeavingTheirFiles(among: books).isEmpty
+        let leavesFiles = deleteTMB && !removalSharing(books).local.isEmpty
         let outcome = removeBooksReturningOutcome(
             books,
             deletingPackages: deleteTMB,

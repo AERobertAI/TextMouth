@@ -20,6 +20,7 @@ final class DuplicateFinderModel: ObservableObject {
         let emptied: [DuplicateGroup]
         let wording: RemovalWording
         let syncIsOn: Bool
+        let sharing: RemovalSharing
         /// The question's message.
         let question: String
     }
@@ -432,10 +433,11 @@ final class DuplicateFinderModel: ObservableObject {
         case .confirm(let wording):
             let emptied = emptiedGroups(by: bookIDs)
             let syncIsOn = self.syncIsOn()
+            let sharing = library.removalSharing(books)
             let question = DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
             pendingRemoval = PendingRemoval(
                 bookIDs: bookIDs, emptied: emptied, wording: wording, syncIsOn: syncIsOn,
-                question: library.deletionMessage(question, deleting: books)
+                sharing: sharing, question: library.deletionMessage(question, deleting: books, sharing: sharing)
             )
         case .removeNow:
             // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.
@@ -470,6 +472,7 @@ final class DuplicateFinderModel: ObservableObject {
     private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup], confirmed: PendingRemoval? = nil) {
         let books = library.library.books.filter { bookIDs.contains($0.id) }
         let sync = confirmed?.syncIsOn ?? syncIsOn()
+        let sharing = confirmed?.sharing ?? library.removalSharing(books)
         // An offer of the Trash never allows a permanent deletion, even
         // when the preference changes before the removal can finish.
         let promisedTrash = (confirmed?.wording.mode ?? library.removalPreferences.deletionMode) == .moveToTrash
@@ -477,7 +480,7 @@ final class DuplicateFinderModel: ObservableObject {
             // A second device can take the other copy before the listener
             // answers, or sync can start while a conversion finishes.
             guard sync == syncIsOn(), !promisedTrash || library.removalPreferences.movesToTrash,
-                  listHolds(for: bookIDs, emptying: expected) else {
+                  sharing.stillHolds(for: books, in: library), listHolds(for: bookIDs, emptying: expected) else {
                 finish(with: .failure(RemovalText.libraryChanged))
                 return false
             }
