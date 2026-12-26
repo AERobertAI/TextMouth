@@ -111,8 +111,8 @@ struct IWorkMargins {
     /// without words.
     mutating func takeComments() -> [String] {
         var paragraphs: [String] = []
-        var read: Set<UInt64> = []
-        for comment in comments { read(comment, into: &paragraphs, read: &read) }
+        var seen: Set<UInt64> = []
+        for comment in comments { read(comment, into: &paragraphs, seen: &seen) }
         comments = []
         return paragraphs
     }
@@ -120,8 +120,8 @@ struct IWorkMargins {
     /// Adds what the comment `identifier` (`TSD.CommentStorageArchive`) reads
     /// as to `paragraphs`: its words (1) after the name (1) of its author (3),
     /// then the answers to it (4), which have none of their own.
-    private func read(_ identifier: UInt64, into paragraphs: inout [String], read: inout Set<UInt64>, isAnswer: Bool = false) {
-        guard read.insert(identifier).inserted,
+    private func read(_ identifier: UInt64, into paragraphs: inout [String], seen: inout Set<UInt64>, isAnswer: Bool = false) {
+        guard seen.insert(identifier).inserted,
               let comment = texts.store.message(identifier, of: IWorkType.commentStorage) else { return }
         let words = (comment.string(1) ?? "").split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -131,6 +131,6 @@ struct IWorkMargins {
             paragraphs += words.dropFirst()
         }
         guard !isAnswer else { return }
-        for answer in comment.references(4) { self.read(answer, into: &paragraphs, read: &read, isAnswer: true) }
+        for answer in comment.references(4) { read(answer, into: &paragraphs, seen: &seen, isAnswer: true) }
     }
 }
