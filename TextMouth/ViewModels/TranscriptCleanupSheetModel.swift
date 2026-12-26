@@ -425,6 +425,9 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
         guard canApply, let preview, let rules, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.applyFailed) else { return }
         phase = .working(TranscriptCleanupWording.applyingLine)
+        // The feeds' cleanup leaves the book until this has written (B293).
+        TranscriptStore.rewriting.hold([self.book.id])
+        defer { TranscriptStore.rewriting.release([self.book.id]) }
         guard await services.loadRules() == rules else {
             phase = .ready
             return await refresh()
@@ -458,6 +461,9 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
         guard canPressUndo, let preview, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.undoFailed) else { return }
         phase = .working(TranscriptCleanupWording.undoingLine)
+        // Held as `apply()` holds the book (B293).
+        TranscriptStore.rewriting.hold([self.book.id])
+        defer { TranscriptStore.rewriting.release([self.book.id]) }
         let book = library.bookByID(self.book.id) ?? self.book
         // The session is paused, and begins again on failure, as in `apply()`.
         let wasEditing = await services.pauseTextEdit(book)

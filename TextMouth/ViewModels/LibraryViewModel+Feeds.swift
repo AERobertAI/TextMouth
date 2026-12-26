@@ -278,6 +278,10 @@ extension LibraryViewModel: FeedLibraryHost {
     /// Work that keeps a download even when its reader has finished (B206).
     private var feedBooksAtWork: Set<UUID> {
         var held = textEditSessions.bookIDs.union(oggConversion.pendingBookIDs)
+        // Clean Up, its Undo, Delete, and Attach Transcript write into the
+        // package off the main actor, with or without a reader (B293).
+        held.formUnion(TranscriptStore.rewriting.bookIDs)
+        held.formUnion(TranscriptAttachments.shared.bookIDs)
         for (use, ids) in feedBookUses where use != .openInReader { held.formUnion(ids) }
         return held
     }

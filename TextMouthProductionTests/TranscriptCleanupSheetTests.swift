@@ -528,6 +528,31 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(changed))
     }
 
+    /// The feeds' automatic removal of an episode counts Apply and Undo
+    /// Cleanup as work on the book while each rewrites it, and no longer
+    /// once it has (B293).
+    func testApplyAndUndoHoldTheBookFromTheFeedsCleanupWhileTheyWrite() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Held")
+        let book = try transcribedBook(in: world)
+        let held = CallLog<Bool>()
+        var services = makeCleanupServices()
+        services.pauseTextEdit = { paused in
+            held.record(world.library.feedBooksInUse.contains(paused.id))
+            return false
+        }
+        let applying = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+        await applying.load()
+        XCTAssertFalse(world.library.feedBooksInUse.contains(book.id), "showing the changes held the book")
+        await applying.apply()
+        XCTAssertFalse(world.library.feedBooksInUse.contains(book.id), "Apply held the book after it wrote")
+        let undoing = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+        await undoing.load()
+        await undoing.undo()
+
+        XCTAssertEqual(held.calls, [true, true], "the cleanup would remove a book while Apply or Undo writes it")
+        XCTAssertFalse(world.library.feedBooksInUse.contains(book.id), "Undo held the book after it wrote")
+    }
+
     // MARK: - The Edit Text Session
 
     /// An edit saved in content.md but not yet checked is taken before

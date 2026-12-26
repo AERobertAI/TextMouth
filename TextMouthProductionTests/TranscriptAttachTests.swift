@@ -240,6 +240,27 @@ final class TranscriptAttachTests: XCTestCase {
         XCTAssertTrue(transcribedBooks.contains(book.id), "the row does not say the book is transcribed")
     }
 
+    /// The feeds' automatic removal of an episode counts Attach Transcript
+    /// as work on the book while it saves, and no longer afterwards (B293).
+    func testAttachingHoldsTheBookFromTheFeedsCleanup() async throws {
+        let world = try makeIntegrationWorld("Attach Transcript Held")
+        let book = try world.makeSilentAudioFileBook(title: "Four Tones", duration: 4)
+        let url = try copyOfFormatSample("vtt/tone4.vtt")
+        let held = CallLog<Bool>()
+        let presenter = TranscriptionPresenter(services: {
+            self.makeSheetServices(pauseTextEdit: { paused in
+                held.record(world.library.feedBooksInUse.contains(paused.id))
+                return false
+            })
+        })
+
+        await presenter.attachTranscript(fileAt: url, to: book, library: world.library, window: nil)
+
+        XCTAssertNil(presenter.notice, presenter.notice?.message ?? "")
+        XCTAssertEqual(held.calls, [true], "the cleanup would remove a book while a transcript is attached to it")
+        XCTAssertFalse(world.library.feedBooksInUse.contains(book.id))
+    }
+
     /// The word-by-word LRC sample attached to the same audiobook times its
     /// words, and the TTML sample, named .dfxp as an older file is, names its
     /// speakers. A line that would outlast the audio ends with it.

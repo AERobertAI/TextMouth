@@ -1270,35 +1270,29 @@ final class BookExportModel: ObservableObject, Identifiable {
 
     // MARK: Books Being Exported
 
-    /// How many exports under way read each book, by ID: every dialog's
-    /// export counts apart, so two exports of one book both end before the
-    /// book is no longer read (REV11 F1).
-    private static var exportsReading: [UUID: Int] = [:]
+    /// The books the exports under way read: every dialog's export counts
+    /// apart (`BookHolds`).
+    private static var exportsReading = BookHolds()
 
     /// The books the exports under way are reading now, by ID. The feed
     /// engine's rules never remove a download one of them reads, leaving it
     /// for their next pass (`LibraryViewModel.feedBooksInUse`), so no
     /// export loses its file partway (REV11 F1).
     static var booksBeingExported: Set<UUID> {
-        Set(exportsReading.keys)
+        exportsReading.bookIDs
     }
 
     /// Notes that an export reads the books `bookIDs` from now until
     /// `noteExportEnded(_:)` says it ended.
     static func noteExportStarted(_ bookIDs: [UUID]) {
-        for bookID in Set(bookIDs) {
-            exportsReading[bookID, default: 0] += 1
-        }
+        exportsReading.hold(bookIDs)
     }
 
     /// Notes that an export of the books `bookIDs`, begun with
     /// `noteExportStarted(_:)`, has ended; a book another export still reads
     /// stays in use.
     static func noteExportEnded(_ bookIDs: [UUID]) {
-        for bookID in Set(bookIDs) {
-            guard let count = exportsReading[bookID] else { continue }
-            exportsReading[bookID] = count > 1 ? count - 1 : nil
-        }
+        exportsReading.release(bookIDs)
     }
 
     /// Whether `folder` is TextMouth's data directory or inside it, where

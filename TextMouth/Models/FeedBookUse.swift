@@ -2,6 +2,31 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+// MARK: - Books Held by Work
+
+/// Which books some kind of work holds now, counted for each book, so that
+/// two of the kind on one book both end before it is free (REV11 F1).
+struct BookHolds {
+    /// How many holds each book has; a book with none has no entry.
+    private var counts: [UUID: Int] = [:]
+
+    /// The books held now.
+    var bookIDs: Set<UUID> { Set(counts.keys) }
+
+    /// Holds each of `ids` once more, until `release(_:)`.
+    mutating func hold(_ ids: [UUID]) {
+        for id in Set(ids) { counts[id, default: 0] += 1 }
+    }
+
+    /// Ends one `hold(_:)` of each of `ids`; a book not held stays so.
+    mutating func release(_ ids: [UUID]) {
+        for id in Set(ids) {
+            guard let count = counts[id] else { continue }
+            counts[id] = count > 1 ? count - 1 : nil
+        }
+    }
+}
+
 // MARK: - A Feed Download in Use
 
 /// How a feed item's download is in use now (REV11 F1; the feed follow-ups
