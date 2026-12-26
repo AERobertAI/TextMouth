@@ -1045,6 +1045,9 @@ enum BookExportService {
         let file: BookExportFile
         /// Where to write it.
         let target: URL
+        /// For audio exported with a CUE sheet, the name its chapter list
+        /// expects before this export chooses folders and numbers taken names.
+        var audioReference: String? = nil
         /// Where the book's pictures are, for a conversion that keeps them
         /// (DR22); nil for a book whose own file holds none its text names.
         var pictureSource: BookExportPictureSource? = nil
@@ -1112,7 +1115,8 @@ enum BookExportService {
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
             for item in items {
                 var folder = bookFolder
-                if !foldersPerBook, let folderName = item.folderName, !becomesOneFile(item, by: conversions[item.kind]) {
+                let itemFolder = becomesOneFile(item, by: conversions[item.kind]) ? nil : item.folderName
+                if !foldersPerBook, let folderName = itemFolder {
                     folder = names.claim(folderName, in: destination)
                 }
                 for file in files(of: item, for: book, conversions: conversions) {
@@ -1121,9 +1125,11 @@ enum BookExportService {
                     let target = file.path.contains("/")
                         ? folder.appendingPathComponent(file.path)
                         : names.claim(file.path, in: folder)
-                    planned.append(PlannedFile(
-                        book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource
-                    ))
+                    var plannedFile = PlannedFile(book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource)
+                    if item.kind == .audio, kinds.contains(.headings) {
+                        plannedFile.audioReference = (itemFolder.map { $0 + "/" } ?? "") + file.path
+                    }
+                    planned.append(plannedFile)
                 }
             }
         }
@@ -1262,6 +1268,32 @@ enum BookExportService {
         file.source.url.lastPathComponent == TextMouthPaths.transcriptFileName
     }
 
+    /// The audio that goes with one book's lists. Audio comes first in
+    /// the offer, so by the time a sheet is written we know which files
+    /// really landed. A sheet exported on its own keeps the usual names.
+    struct ChapterListAudio {
+        /// The format and joining choice, nil for the unchanged audio.
+        var conversion: AudioExportConversion?
+        /// Delivered URLs by the list's original names, nil when the
+        /// listener asked for the list without its audio.
+        var files: [String: URL]?
+
+        /// Substitute paths relative to the sheet, keeping the converted
+        /// times. A failed delivery must not point a player at a different
+        /// recording that happened to take the same name.
+        func named(_ entries: [ChapterListEntry], beside sheet: URL) throws -> [ChapterListEntry] {
+            guard let files else { return entries }
+            let folder = sheet.deletingLastPathComponent().pathComponents
+            return try entries.map { entry in
+                guard let parts = files[entry.file]?.pathComponents, parts.starts(with: folder) else {
+                    throw TextExportError(BookExportWording.missingCueAudio)
+                }
+                let path = parts.dropFirst(folder.count).joined(separator: "/")
+                return ChapterListEntry(title: entry.title, file: path, start: entry.start)
+            }
+        }
+    }
+
     /// Exports the `kinds` chosen of `offers` into `destination`, as `plan`
     /// lays them out, and says what it did.
     ///
@@ -1332,9 +1364,9 @@ enum BookExportService {
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
         outcome.failures += missingTranscriptSources(offers, kinds: kinds, conversions: conversions)
         outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
-        // The format the books' audio is exported in too, which a list of its headings names (FMT30).
-        var audio: AudioExportConversion?
-        if kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio] { audio = conversion }
+        var audio = ChapterListAudio()
+        if kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio] { audio.conversion = conversion }
+        var currentBook: UUID?
         // One token for the whole export, so a conversion has one to check
         // even when the caller passed none.
         let token = cancellation ?? BookExportCancellation()
@@ -1351,6 +1383,12 @@ enum BookExportService {
                 outcome.wasCancelled = true
                 break
             }
+            // Offers are planned one book at a time. A second book may
+            // have exactly the same track names as the first.
+            if kinds.contains(.audio), kinds.contains(.headings), currentBook != planned.book.id {
+                currentBook = planned.book.id
+                audio.files = [:]
+            }
             write(
                 planned,
                 access: access,
@@ -1360,7 +1398,7 @@ enum BookExportService {
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
                 chapterReached: chapterReached,
-                audio: audio,
+                audio: &audio,
                 audioReached: { chapters?(BookExportProgress(done: number, total: files.count, audio: $0)) },
                 into: &outcome
             )
@@ -1421,7 +1459,7 @@ enum BookExportService {
         memoryGuard: BookExportMemoryGuard?,
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
-        audio: AudioExportConversion?,
+        audio: inout ChapterListAudio,
         audioReached: @escaping @Sendable (Double) -> Void,
         into outcome: inout BookExportOutcome
     ) {
@@ -1492,6 +1530,7 @@ enum BookExportService {
                 missingPictures = pictures?.missing
             }
             outcome.exported.append(planned.target)
+            if let reference = planned.audioReference { audio.files?[reference] = planned.target }
             if let missingPictures {
                 outcome.pictureLosses.append(
                     BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
@@ -1562,18 +1601,19 @@ enum BookExportService {
         textBytes: Int64,
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
-        audio: AudioExportConversion?
+        audio: ChapterListAudio
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
         if case .chapterList(let format, let listSource) = conversion {
             let stem = fileNameStem(for: book.title)
             var entries = try chapterListEntries(of: listSource, ofAudioAt: source, stem: stem, access: access)
-            if let audio {
+            if let conversion = audio.conversion {
                 entries = try Self.entries(
-                    entries, in: audio, ofAudioAt: source, stem: stem, access: access, cancellation: cancellation
+                    entries, in: conversion, ofAudioAt: source, stem: stem, access: access, cancellation: cancellation
                 )
             }
+            if format == .cueSheet { entries = try audio.named(entries, beside: target) }
             try cancellation.checkCancelled()
             let bytes = try format.fileBytes(of: entries, book: book)
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in

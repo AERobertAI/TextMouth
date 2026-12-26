@@ -87205,6 +87205,162 @@
         }
       }
     },
+    "bookExport.missingCueAudio" : {
+      "comment" : "Why an audiobook's list of chapters could not be exported. CUE is the file format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُصدَّر أحد ملفات الصوت التي يحتاج إليها ملف CUE هذا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই CUE শিটের জন্য প্রয়োজনীয় একটি অডিও ফাইল রপ্তানি করা হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine für dieses CUE-Sheet erforderliche Audiodatei wurde nicht exportiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An audio file this CUE sheet needs wasn't exported."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha exportado un archivo de audio necesario para esta hoja CUE."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یکی از فایل‌های صوتی مورد نیاز این برگهٔ CUE صادر نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un fichier audio nécessaire à cette feuille CUE n’a pas été exporté."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ שמע שנדרש לקובץ CUE זה לא יוצא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस CUE शीट के लिए ज़रूरी एक ऑडियो फ़ाइल निर्यात नहीं हुई।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salah satu file audio yang diperlukan lembar CUE ini tidak diekspor."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un file audio necessario per questo file CUE non è stato esportato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この CUE シートに必要なオーディオファイルが書き出されませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 CUE 시트에 필요한 오디오 파일을 내보내지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een audiobestand dat deze CUE-sheet nodig heeft, is niet geëxporteerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie wyeksportowano pliku audio wymaganego przez ten plik CUE."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um arquivo de áudio necessário para este arquivo CUE não foi exportado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не экспортирован аудиофайл, необходимый для этого файла CUE."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En ljudfil som den här CUE-filen behöver exporterades inte."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้ส่งออกไฟล์เสียงที่ไฟล์ CUE นี้ต้องใช้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu CUE sayfası için gerekli bir ses dosyası dışa aktarılmadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Аудіофайл, потрібний для цього файлу CUE, не експортовано."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس CUE شیٹ کے لیے درکار ایک آڈیو فائل برآمد نہیں ہوئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một tệp âm thanh cần cho bảng CUE này chưa được xuất."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未导出此 CUE 表所需的一个音频文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 CUE sheet 所需的一個音訊檔未輸出。"
+          }
+        }
+      }
+    },
     "bookExport.modeHint" : {
       "comment" : "The hint of the choice at the top of the Export screen between sharing and saving.",
       "extractionState" : "manual",

@@ -177,6 +177,39 @@ final class BookExportDeliveryTests: XCTestCase {
 
     // MARK: - An export through each delivery
 
+    /// A CUE sheet for tracks joined into one recording needs the actual
+    /// numbered name, with each chapter at its converted time. A file at
+    /// that name that the export did not deliver must never be linked.
+    func testTheSheetNamesOnlyTheJoinedRecordingThatLanded() throws {
+        let folder = try makeSandboxDirectory("Joined Recording")
+        let sheet = folder.appendingPathComponent("Minutes.cue")
+        let original = folder.appendingPathComponent("Minutes.m4b")
+        try Data("older".utf8).write(to: original)
+        let tracks = folder.appendingPathComponent("Tracks", isDirectory: true)
+        let book = Book(title: "Minutes", format: .audio, filePath: tracks.path, md5Hash: "")
+        let track = BookExportFile(source: .copy(tracks.appendingPathComponent("a.wav")), path: "01 - Vote.wav", byteCount: 1)
+        let item = BookExportItem(kind: .audio, folderName: "Minutes", files: [track], fileInCloud: nil)
+        let offer = BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        let plan = BookExportService.plan(
+            [offer], kinds: [.audio, .headings], conversions: [.audio: .audio(AudioExportConversion(format: .m4b))], in: folder
+        )
+        let joined = try XCTUnwrap(plan.files.first)
+        let entries = [ChapterListEntry(title: "Vote", file: "Minutes.m4b", start: 7.5)]
+        var audio = BookExportService.ChapterListAudio()
+        XCTAssertEqual(try audio.named(entries, beside: sheet), entries, "A sheet exported alone keeps the usual name")
+
+        audio.files = [:]
+        XCTAssertThrowsError(try audio.named(entries, beside: sheet)) { error in
+            XCTAssertEqual(error.localizedDescription, BookExportWording.missingCueAudio)
+        }
+        audio.files = [try XCTUnwrap(joined.audioReference): joined.target]
+        XCTAssertEqual(
+            try audio.named(entries, beside: sheet),
+            [ChapterListEntry(title: "Vote", file: "Minutes 2.m4b", start: 7.5)]
+        )
+        XCTAssertEqual(try Data(contentsOf: original), Data("older".utf8))
+    }
+
     /// A package can hold transcript.json before it has the Markdown made
     /// from it. A text conversion must name the missing text even when a
     /// second book succeeds. Copying the JSON itself still works.

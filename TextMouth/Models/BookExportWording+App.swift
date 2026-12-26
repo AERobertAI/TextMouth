@@ -216,6 +216,12 @@ extension BookExportWording {
         InterfaceText.line("bookExport.noTranscriptTextReason", "The transcript's Markdown text is unavailable.")
     }
 
+    /// A sheet must never refer to another recording after a failed export.
+    static var missingCueAudio: String {
+        // Translators: Why an audiobook's list of chapters could not be exported. CUE is the file format.
+        InterfaceText.line("bookExport.missingCueAudio", "An audio file this CUE sheet needs wasn't exported.")
+    }
+
     /// What the picker's hint says while `format` is chosen: what reads the
     /// format, and how its captions are laid out.
     static func transcriptChoiceHint(for format: TranscriptExportFormat) -> String {

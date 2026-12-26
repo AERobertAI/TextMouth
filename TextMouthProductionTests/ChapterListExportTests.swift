@@ -105,6 +105,41 @@ final class ChapterListExportTests: XCTestCase {
         XCTAssertEqual(try BookContentAnalysisService.load(book: again).content.chapters.map(\.title), index.chapters.map(\.title))
     }
 
+    /// A previous export can already own the folder. A second sheet must
+    /// point at the new tracks, and in a batch the tracks sit beside it.
+    func testACUESheetUsesTheFoldersActuallyChosenForItsTracks() throws {
+        let world = try makeIntegrationWorld("Headings And Taken Names")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 2])
+        let offer = BookExportService.offer(for: book)
+        let names = try XCTUnwrap(offer.item(.audio)).files.map(\.path)
+        let destination = try makeSandboxDirectory("Headings And Taken Names Destination")
+        let taken = destination.appendingPathComponent("Minutes", isDirectory: true)
+        try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: false)
+        let older = taken.appendingPathComponent(try XCTUnwrap(names.first))
+        try Data("older".utf8).write(to: older)
+
+        let single = BookExportService.export([offer], kinds: [.audio, .headings], to: destination)
+        XCTAssertEqual(single.failures, [])
+        let first = try CueSheet.read(at: XCTUnwrap(single.exported.first { $0.pathExtension == "cue" }))
+        XCTAssertEqual(first.files, names.map { "Minutes 2/\($0)" })
+        XCTAssertEqual(try Data(contentsOf: older), Data("older".utf8))
+
+        let other = try world.makeSilentAudioBook(title: "Votes", trackDurations: [2, 1])
+        let batch = BookExportService.export(
+            [offer, BookExportService.offer(for: other)], kinds: [.audio, .headings], to: destination
+        )
+        XCTAssertEqual(batch.failures, [])
+        let sheets = batch.exported.filter { $0.pathExtension == "cue" }
+        XCTAssertEqual(sheets.count, 2)
+        for sheet in sheets {
+            let tracks = try CueSheet.read(at: sheet).files
+            XCTAssertEqual(tracks.count, 2)
+            for track in tracks {
+                XCTAssertTrue(batch.exported.contains(sheet.deletingLastPathComponent().appendingPathComponent(track)), track)
+            }
+        }
+    }
+
     /// A book of sections, as a DAISY audiobook is read, writes each section
     /// at its own start in the file it begins in.
     func testABookOfSectionsWritesEachSectionsStart() throws {
