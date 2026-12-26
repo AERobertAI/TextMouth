@@ -16,6 +16,25 @@ It lists:
 - each location's sort (that of Feeds, and of a view of your own, under a key that begins with "/views/", as "/views/Feeds"),
 - and the reading list, with its order and options, as compact JSON, without line breaks.
 
+### When another Mac saves
+<!-- id: another-mac-saves; keys: conflict, changed index, backup, Show in Finder; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConflictCopies.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift -->
+
+Open a shared library folder on one Mac at a time.
+If another Mac replaces `library.json` while you have the library open, the two lists of books, places and bookmarks can differ.
+TextMouth saves your changes here and keeps a copy of the other index when it detects the change.
+It does not combine the two lists.
+
+- `library.json.changed-first` holds the first readable copy up to 8 MiB.
+- `library.json.changed-latest` holds one further copy, including a larger index or one TextMouth could only keep by linking to it.
+  Each new copy here replaces the previous one.
+- If TextMouth cannot safely replace the index, it reports the failed save and tries to keep your latest changes in `library.json.changed-local`.
+  Use **Retry** once the folder and its files are available again.
+
+At the next launch, **Conflicting Copies Found** lists new copies.
+Choose **Show in Finder** and copy any you want to keep to another folder.
+These files cover the whole library index.
+**Kept Copies** in Book Information lists files of one book.
+
 ### Feeds are not in library.json
 <!-- id: feeds-are-not-library-json; keys: feed episodes, articles, feed index; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Feeds/FeedIndex.swift -->
 

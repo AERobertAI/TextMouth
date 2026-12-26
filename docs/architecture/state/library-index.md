@@ -24,7 +24,7 @@ The editor's Sort By and Order save under the same key as the Sort menu.
 An older TextMouth keeps these keys, reading every key of folderSortSettings and writing them back.
 
 ### Who may write the library
-<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift -->
+<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/ConflictCopies.swift -->
 
 Who may write it: LibraryViewModel and its extensions, on the main actor.
 Each change is followed by save(), which hands a snapshot to LibraryPersistenceService.save(_:).
@@ -33,16 +33,19 @@ A reading checkpoint goes through saveReadingCheckpoint(_:of:writingWithin:) ins
 Any ordinary save writes it sooner, and writePendingIndexSoon() brings it forward when a reader closes (unregisterOpenBook) and when a record cannot take its checkpoint, being only in the cloud or failing to be written.
 Until an index write holds every checkpoint, ReadingCheckpointJournal names the books whose records are ahead in reading-checkpoints.json, noting each before its record is written.
 And launch's repair gives each book it names its record's newer position and last-opened date (booksWithCheckpointsAhead() and adoptNewerRecordedPositions). flushPendingSave() writes a waiting snapshot before the app quits.
-Every write first writes each feed's index whose bytes changed or whose file is gone (see [Feed items](library-index-reading-feeds.md)), then replaces library.json atomically, as compact JSON with sorted keys (encodedIndex(_:)), unless it holds those bytes already.
-They equal what this process last read or wrote of it, and the file is still there (writeLibraryFileIfChanged(_:), through libraryIndexOnDisk, a SavedFile.OnDiskMemory confined to the save queue like the feed indexes' memory).
-A save that changes nothing of the library's own books, as the reading checkpoints of a feed episode do while it plays (its row is in its feed's index), therefore writes nothing to library.json.
-The keys are sorted because Library.folderSortSettings is a dictionary, whose order can differ between two equal ones; the first save after upgrading from a release that wrote them unsorted rewrites the file once.
-A write skipped so still counts as a save.
-It settles an earlier failed write (failureCenter.recordSuccess(.libraryIndex)), such as a feed's index that could not be written and is written by the retry while library.json is unchanged, and clears the checkpoint journal, as a write does.
-A write of library.json that throws, as a write of a feed's index does, forgets what the file was remembered to hold (SavedFile.OnDiskMemory.write(_:for:using:), in [shared helpers](../shared-helpers.md)), since the file's state is then unknown.
-The retry, and any later save whatever it holds, writes again.
-Reading library.json notes its bytes (rememberLibraryIndex(_:readFrom:)), so the first save after launch writes nothing when it changes nothing.
-A library.json that cannot be read or decoded is forgotten, so the next save writes it whatever it would encode to.
+The save queue writes changed [feed indexes](library-index-reading-feeds.md) first, then the library’s own books as compact JSON with sorted keys.
+`SavedFile.OnDiskMemory` remembers the bytes read or written in this directory.
+A save can skip an index that still exists and already holds those bytes.
+Success settles earlier failures and clears the journal once no newer snapshot or skipped feed needs it.
+A failed write forgets the bytes so even an undo writes again.
+
+In a custom Mac folder, `writeLibraryFileIfChanged` also checks the file’s size, inode and times before skipping a save or replacing the index.
+A move supplies the bytes it staged, since the file at the new path may already have changed.
+When the file looks different, TextMouth compares its bytes with downloads off and keeps an unexpected version [beside the index](../../user/data-directory-files.md#when-another-mac-saves).
+It can keep a partial file without decoding it and an unreadable file by linking it.
+A failed check leaves the index in place and reports the save failure even if the local snapshot could be kept separately.
+The check and rename are separate operations, so another writer can still slip between them.
+`saveAndWait` and the quit flush wait for this disk work.
 
 ### How others observe the library
 <!-- id: how-others-observe-library; keys: ObservableObject, Published, sort setting, sort order, FolderSortSetting, Sort menu, manual order; src: TextMouth/Models/Library.swift, TextMouth/Models/LibrarySortState.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
