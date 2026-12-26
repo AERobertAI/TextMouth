@@ -61,9 +61,13 @@ extension ReaderViewModel {
         guard transcriptPlay != nil || narrationSpeech != nil else { return }
         if playbackBackendPaused {
             restartPlaybackBackendOnNextResume = true
-        } else if isPlaybackUnderWay && !isWaitingOutChapterPause && audioPausedForMove == nil {
-            restartPlaybackAtCursor()
+            return
         }
+        // A chapter downloaded during Where Am I also counts as playing.
+        // Leave it to the announcement's end, which uses the new choice.
+        guard isPlaybackUnderWay, !isWhereAmIUnderWay, !isWhereAmISpeakingOrSoundingItsEnd,
+              !isWaitingOutChapterPause, audioPausedForMove == nil else { return }
+        restartPlaybackAtCursor()
     }
 
     /// The service holding a paused play, including a voice reading timed words.

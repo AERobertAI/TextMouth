@@ -1063,6 +1063,41 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: book, lookup: .found(transcript)))
     }
 
+    /// A downloaded chapter may be waiting for Where Am I. Switching
+    /// must leave it there. Once playing, either choice takes effect at
+    /// the current time, including after a jump within the chapter.
+    func testChangingNarrationDuringAnAnnouncementAndDuringPlayback() throws {
+        let world = try makeIntegrationWorld("Narration in play")
+        let book = try world.makeSilentAudioBook(title: "Crossings", trackDurations: [9, 6])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        transcript.source = .narration
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.isChapterHeldByWhereAmI = true
+        reader.chooseNarrationText(true)
+        XCTAssertTrue(reader.isChapterHeldByWhereAmI)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        reader.startPlayHeldByWhereAmI()
+        XCTAssertTrue(reader.speechService.isSpeaking)
+
+        reader.navigateTo(chapterIndex: 0, characterOffset: 32)
+        XCTAssertEqual(reader.narrationSpeech?.offset, 39)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        reader.chooseNarrationText(false)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+        XCTAssertEqual(reader.currentCharacterOffset, 32)
+        let previousEnd = reader.audioPlaybackService.onPlaybackFinished
+        reader.chooseNarrationText(true)
+        XCTAssertFalse(reader.audioPlaybackService.isPlaying)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        previousEnd?()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, 32)
+    }
+
     /// An unpaired chapter must play its recording. Advancing to it hands
     /// back the voice and a second end report cannot advance again.
     func testUnmappedChapterKeepsItsRecordingWhenTextIsChosen() throws {
