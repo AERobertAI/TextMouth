@@ -1019,9 +1019,9 @@ final class LibrarySearchModel: ObservableObject {
     /// Fold one book into the original tally, keeping local rows and
     /// any Show All expansion. Reject late results after deletion or Stop.
     private func searchArrival(_ item: LibrarySearchCloud.Item, generation: Int) async {
-        let (outcome, result) = await searchOne(item.book, limits: .library)
+        let (outcome, result, changed) = await searchOne(item.book, limits: .library, pointer: item.version)
         guard generation == self.generation else { return }
-        guard currentBook(for: item.book, quietly: true) == item.book else {
+        guard !changed, currentBook(for: item.book, quietly: true) == item.book else {
             completedCloudBooks.insert(item.book.id)
             cloudOffer.failures.insert(.changed)
             return
@@ -1138,16 +1138,16 @@ final class LibrarySearchModel: ObservableObject {
         stopShowAll()
         showAllTask = Task { [weak self] in
             guard let self else { return }
-            let outcome = await searchOne(book, limits: .wholeBook)
-            finishShowAll(of: group, outcome: outcome.0, result: outcome.1, generation: generation)
+            let scan = await searchOne(book, limits: .wholeBook)
+            finishShowAll(of: group, outcome: scan.outcome, result: scan.result, generation: generation)
         }
     }
 
     /// A downloaded book and Show All both search exactly one book on
     /// the search queue. Neither may sweep the rest of the library.
     private func searchOne(
-        _ book: LibrarySearchBook, limits: LibrarySearchLimits
-    ) async -> (LibrarySearchOutcome, LibrarySearchBookResult?) {
+        _ book: LibrarySearchBook, limits: LibrarySearchLimits, pointer: ContentFileIdentity? = nil
+    ) async -> (outcome: LibrarySearchOutcome, result: LibrarySearchBookResult?, changed: Bool) {
         let query = foundQuery
         let options = foundOptions
         let runner = runner
@@ -1160,7 +1160,9 @@ final class LibrarySearchModel: ObservableObject {
                     let outcome = runner(query, options, [book], limits, { flag.isCancelled }, { result, _ in
                         found.withLock { $0 = result }
                     })
-                    continuation.resume(returning: (outcome, found.withLock { $0 }))
+                    // Check the version on this queue, never on the main actor.
+                    let changed = pointer.map { !book.stillNeedsText(for: $0) } ?? false
+                    continuation.resume(returning: (outcome, found.withLock { $0 }, changed))
                 }
             }
         } onCancel: {

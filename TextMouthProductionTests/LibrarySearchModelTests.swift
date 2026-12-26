@@ -419,6 +419,40 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(drive.readNames.count, 2)
     }
 
+    /// A sync can replace the pointer without changing any field of the
+    /// library row. Replace it after the engine finds the old match but
+    /// before the model can list it. No obsolete passage should be spoken.
+    func testAnotherVersionDuringTheScanDiscardsTheOldMatch() async throws {
+        let (cloud, item, _, _) = try cloudFixture()
+        let package = try XCTUnwrap(item.book.packageURL)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let engine = LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live)
+        let model = cloudModel(cloud, list: BookList([item.book]), spoken: spoken) { query, options, books, limits, cancelled, report in
+            let outcome = engine(query, options, books, limits, cancelled, report)
+            if case .finished(let tally) = outcome, tally.matches == 1 {
+                do {
+                    var pointer = try XCTUnwrap(StoreFetch.storedPointer(in: package))
+                    pointer.manifest = "replacement"
+                    try StoreFetch.write(pointer, in: package)
+                } catch { XCTFail("Could not replace the pointer: \(error)") }
+            }
+            return outcome
+        }
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertNotEqual(item.book.searchPointer()?.version, item.version)
+        XCTAssertTrue(model.groups.isEmpty)
+        XCTAssertNil(model.cloudAction)
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.bookChanged))
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+    }
+
     /// More books than transfer slots, including one with no text.
     /// A refusal can't block the eligible books, reorder hits or change
     /// how many bytes the button offers.

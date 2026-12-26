@@ -7,6 +7,17 @@ import TextMouthSearch
 // MARK: - A Library Row as Search Library Reads It
 
 extension LibrarySearchBook {
+    /// A sync can replace the pointer without changing the library row.
+    /// Recheck the two local files after a wait or a scan without decoding
+    /// the same pointer again. A newly arrived local text takes precedence.
+    func stillNeedsText(for version: ContentFileIdentity) -> Bool {
+        guard let packageURL else { return false }
+        return DatalessFiles.withoutDownloading {
+            ContentFileIdentity(of: packageURL.appendingPathComponent(StorePointer.fileName)) == version
+                && ContentFileIdentity(of: contentURL) == nil
+        }
+    }
+
     /// The pointer is written atomically. Take its identity on both sides
     /// of the read so no search can put yesterday's text under today's key.
     /// Ignore a replaced book's old pointer and a deliberate deletion.
@@ -241,9 +252,7 @@ struct LibrarySearchCloud: Sendable {
                 }
                 guard file.size <= Self.maximumBytes else { throw Failure.tooLarge }
                 guard checking || item.bytes == file.size else { throw Failure.changed }
-                guard book.searchPointer()?.version == version, ContentFileIdentity(of: book.contentURL) == nil else {
-                    throw Failure.changed
-                }
+                guard book.stillNeedsText(for: version) else { throw Failure.changed }
                 result.bytes = file.size
                 result.file = file
             }
@@ -282,9 +291,7 @@ struct LibrarySearchCloud: Sendable {
         /// offer. A later change makes this cache key unusable too.
         func keep(_ url: URL, for book: LibrarySearchBook, version: ContentFileIdentity, in store: LibrarySearchTextStore) throws {
             try Task.checkCancellation()
-            guard book.searchPointer()?.version == version, ContentFileIdentity(of: book.contentURL) == nil else {
-                throw Failure.changed
-            }
+            guard book.stillNeedsText(for: version) else { throw Failure.changed }
             try store.cacheDownload(at: url, for: book, version: version)
         }
     }
