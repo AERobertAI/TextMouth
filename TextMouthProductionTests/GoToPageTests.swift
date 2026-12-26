@@ -763,6 +763,55 @@ final class GoToPageTests: XCTestCase {
         }
     }
 
+    /// The same from inside plain text. As the panel's field goes, VoiceOver
+    /// lands on the window's toolbar, and is then asked for the text, which
+    /// begins at the reading position after the jump and after Cancel (B291).
+    func testThePagePanelAskedForFromPlainTextGoesBackIntoIt() throws {
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        let size = NSSize(width: 640, height: 400)
+        for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
+            for isInText in [true, false] {
+                let what = "\(button), asked for from inside the text: \(isInText)"
+                var asked: [String] = []
+                VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+                let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
+                defer { reader.close() }
+                reader.currentCharacterOffset = 120
+                reader.refreshPlaybackUI(chapterIndex: 0, offset: 120)
+                /// The words in the plain text's area, once SwiftUI has made their element.
+                func words(in view: NSView) -> NSObject? {
+                    let area = appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
+                    return area.flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
+                }
+                /// Whether the panel shows.
+                func isOpen(in view: NSView) -> Bool {
+                    view.layoutSubtreeIfNeeded()
+                    return !accessibilityElements(labelled: button, in: view).isEmpty
+                }
+                try withHostedView(
+                    VStack { BookInfoBar(viewModel: reader); ReaderTextArea(viewModel: reader) }.frame(width: size.width, height: size.height),
+                    size: size, until: { !accessibleControls(in: $0).isEmpty && words(in: $0) != nil }
+                ) { view in
+                    reader.hostWindow = view.window
+                    let percent = try XCTUnwrap(appElement(under: view) { $0.accessibilityRole?() == .button }, "no button in the row")
+                    let text = try XCTUnwrap(words(in: view), "no text")
+                    VoiceOverLanding.shared.voiceOverLanded(on: isInText ? text : percent)
+                    reader.requestGoToPage()
+                    XCTAssertTrue(waitUntil(timeout: 5) { isOpen(in: view) }, "no panel: \(what)")
+                    try pressButton(named: button, in: view)
+                    XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
+                    XCTAssertEqual(asked, [], what)
+
+                    VoiceOverLanding.shared.voiceOverLanded(on: percent)
+                    XCTAssertEqual(asked, isInText ? [ReaderTextArea.accessibilityID] : [], what)
+                }
+            }
+        }
+    }
+
     /// The labels of the buttons the status row of `reader` exposes,
     /// hosted in a frame of fixed size, which fails the test where the row's
     /// buttons are drawn as none (the percent button, always drawn, is the

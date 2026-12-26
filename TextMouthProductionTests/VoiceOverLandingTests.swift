@@ -576,6 +576,63 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(keyboardMoves, [], "The keyboard took VoiceOver out of the text again")
     }
 
+    /// A scroll area called "area" in the window of `place`, holding `words`.
+    private func addArea(holding words: NSView, to place: Place) -> NSScrollView {
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        area.documentView = words
+        place.window.contentView?.addSubview(area)
+        return area
+    }
+
+    /// A panel closes that the listener had opened from inside a text. VoiceOver goes to the window's toolbar by itself, and only then is it asked
+    /// for the text: once, if it lands on the words in there, and a second time if it doesn't follow, having been told its window first (B291).
+    func testVoiceOverComesBackIntoATextOnceItHasLostItsPanel() throws {
+        for follows in [true, false] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let words = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            let area = addArea(holding: words, to: place)
+            (moves, told) = ([], [])
+            // The panel's field, which is about to go.
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            XCTAssertEqual(moves, [], "VoiceOver was asked before it had lost its place")
+
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertEqual(moves, [area], "VoiceOver was left on the toolbar")
+            if follows { VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words.cell)) }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(moves, follows ? [area] : [area, area], "VoiceOver follows: \(follows)")
+            XCTAssertEqual(told, follows ? [] : [place.window], "VoiceOver follows: \(follows)")
+        }
+    }
+
+    /// A VoiceOver that comes back into the text by itself is asked nothing. One that the listener takes elsewhere, after the first request or by a
+    /// key before it, stays there (B291).
+    func testVoiceOverIsNotAskedBackWhereItIsNorFromWhereTheListenerGoes() {
+        for way in ["by itself", "moved on", "a key"] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let area = addArea(holding: NSTextField(labelWithString: "The clerk copied the times out by hand."), to: place)
+            moves = []
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            switch way {
+            case "by itself":
+                VoiceOverLanding.shared.voiceOverLanded(on: area)
+            case "a key":
+                VoiceOverLanding.shared.keyGoesOn(in: place.window)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            default:
+                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(moves, way == "moved on" ? [area] : [], way)
+        }
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }
