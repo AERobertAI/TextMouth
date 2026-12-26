@@ -8149,6 +8149,7 @@ static const char *const KOREAN_COM[] = {
 	"noback always \\s\\x2013\\scom 36-36-14-135-134",
 	"noback always \\s\\x2014\\scom 36-36-14-135-134",
 	"noback always \\s-\\scom 36-36-14-135-134",
+	"noback always \\s--\\scom 36-36-14-135-134",
 };
 
 /* MARK: - Marks without a word */

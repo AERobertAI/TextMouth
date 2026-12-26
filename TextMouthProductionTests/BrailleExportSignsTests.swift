@@ -717,7 +717,10 @@ final class BrailleExportSignsTests: XCTestCase {
     func testEnglishComAfterADashInKorean() throws {
         for table in ["ko-g2.ctb", "ko-2006-g2.ctb"] {
             try assertCells(
-                [("now\u{2013}come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now \u{2014} come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now - come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("e\u{2011}commerce", "⠰⠑⠤⠉⠕⠍⠍⠻⠉⠑")], table
+                [
+                    ("now\u{2013}come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now \u{2014} come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now - come", "⠝⠪⠤⠤⠉⠕⠍⠑"),
+                    ("now -- come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("e\u{2011}commerce", "⠰⠑⠤⠉⠕⠍⠍⠻⠉⠑"),
+                ], table
             )
         }
     }
