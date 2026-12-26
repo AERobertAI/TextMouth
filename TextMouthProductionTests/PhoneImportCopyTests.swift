@@ -444,10 +444,12 @@ final class PhoneImportCopyTests: XCTestCase {
             [0, 1, 2])
     }
 
-    /// The picker offers the older naming's volumes, which have no declared type.
+    /// One offered type can cover many volumes. TextMouth's iPhone declaration
+    /// alone covers .r00 through .s99, with only one preferred extension.
     func testThePickerCanChooseOldVolumes() {
-        let extensions = Set(PhoneImportCopyPlan.olderVolumeTypes.compactMap(\.preferredFilenameExtension))
-        XCTAssertTrue(extensions.isSuperset(of: ["r00", "r99", "s00"]))
+        let extensions = Set(PhoneImportCopyPlan.olderVolumeTypes.flatMap { $0.tags[.filenameExtension] ?? [] })
+        let required: Set<String> = ["r00", "r99", "s00", "s99"]
+        XCTAssertEqual(required.subtracting(extensions), [])
     }
 
     // MARK: - Helpers
