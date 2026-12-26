@@ -1425,9 +1425,19 @@ extension XCTestCase {
     @MainActor
     @discardableResult
     func recordingAnnouncements(_ body: () throws -> Void) rethrows -> AnnouncementRecorder {
+        try recordingAnnouncementsAsHeard { _ in try body() }
+    }
+
+    /// Run `body` as `recordingAnnouncements(_:)` does, and give it the
+    /// recorder, for a body that waits until something is announced rather
+    /// than for a time by which it should have been.
+    /// - Returns: The recorder holding everything `body` announced.
+    @MainActor
+    @discardableResult
+    func recordingAnnouncementsAsHeard(_ body: (AnnouncementRecorder) throws -> Void) rethrows -> AnnouncementRecorder {
         let (recorder, previousPoster) = startRecordingAnnouncements()
         defer { VoiceOverAnnouncer.poster = previousPoster }
-        try body()
+        try body(recorder)
         return recorder
     }
 
