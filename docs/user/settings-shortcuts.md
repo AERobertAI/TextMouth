@@ -150,7 +150,7 @@ They do nothing in Settings or the New Recording window either.
 The keyboard's own play key and your AirPods still play and pause the book.
 A reader's other shortcuts go on working in its sheets, such as those for the speed, Toggle Bookmark and Where Am I?.
 
-On the Mac with VoiceOver, Space in a sheet presses the button or checkbox you are on, so on "10 minutes" it sets the Sleep Timer.
+On the Mac with VoiceOver, Space in a sheet presses the button or checkbox you are on, so on "Set timer for 10 minutes" it sets the Sleep Timer.
 It does the same on the buttons of Go to Percent, Go to Time and Go to Page.
 On anything that can't be pressed it does nothing, and in a text field it types a space.
 Without VoiceOver, it goes to the control that has the keyboard.
