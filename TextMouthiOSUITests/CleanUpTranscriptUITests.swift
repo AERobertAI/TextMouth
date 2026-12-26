@@ -54,7 +54,10 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript")).firstMatch
         try scrollToTheRun(from: row, through: row, in: app)
         let details = try elementsOfSheet(titled: title, in: app)
-        let rows = details.filter { $0.label.hasPrefix("Transcript") }
+        // The row's label is its name and its value together, as VoiceOver
+        // reads it. XCTest also lists the row's two texts below it, and the
+        // name alone, "Transcript", isn't a row.
+        let rows = details.filter { $0.label.hasPrefix("Transcript, ") }
         XCTAssertEqual(rows.count, 1, Self.describe(details))
         let detail = try XCTUnwrap(rows.first, Self.describe(details))
         let words = detail.label + " " + (detail.value ?? "")

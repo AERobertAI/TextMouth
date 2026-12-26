@@ -1119,6 +1119,9 @@ enum BookExportService {
         /// A chapter list exported beside these tracks must name the files
         /// in the same order, even if the book is changed during export.
         var accompanyingTracks: AudioExportSource?
+        /// For audio exported with a CUE sheet, the name its chapter list
+        /// expects before this export chooses folders and numbers taken names.
+        var audioReference: String? = nil
         /// Where the book's pictures are, for a conversion that keeps them
         /// (DR22); nil for a book whose own file holds none its text names.
         var pictureSource: BookExportPictureSource? = nil
@@ -1180,27 +1183,39 @@ enum BookExportService {
         var names = UniqueNames(fileExists: fileExists)
         var planned: [PlannedFile] = []
         let foldersPerBook = offers.count > 1
+        let wantsSheet = kinds.contains(.headings)
+            && conversions[.headings] != .chapterList(.audacityLabels, of: .headings)
         for (book, items) in exporting {
             let stem = fileNameStem(for: book.title)
             let pictureSource = BookExportPictureSource(book)
             let audioSource = items.first { $0.kind == .audio }?.audioSource
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
+            let writesSheet = wantsSheet && items.contains { $0.kind == .headings }
             for item in items {
+                /// Only audio accompanying a CUE sheet needs a spelling
+                /// the sheet can name. Claim that spelling before numbering
+                /// collisions and keep the original as the lookup key.
+                func nameForDelivery(_ name: String) -> String {
+                    item.kind == .audio && writesSheet ? CueSheetWriter.fileName(name) : name
+                }
                 var folder = bookFolder
-                if !foldersPerBook, let folderName = item.folderName, !becomesOneFile(item, by: conversions[item.kind]) {
-                    folder = names.claim(folderName, in: destination)
+                let itemFolder = becomesOneFile(item, by: conversions[item.kind]) ? nil : item.folderName
+                if !foldersPerBook, let folderName = itemFolder {
+                    folder = names.claim(nameForDelivery(folderName), in: destination)
                 }
                 for file in files(of: item, for: book, conversions: conversions) {
                     // A file inside folders of its own keeps them, below a
                     // folder that is new; a name of its own is made unique.
-                    let target = file.path.contains("/")
-                        ? folder.appendingPathComponent(file.path)
-                        : names.claim(file.path, in: folder)
-                    var output = PlannedFile(
-                        book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource
-                    )
-                    if item.kind.chapterListSource != nil { output.accompanyingTracks = audioSource }
-                    planned.append(output)
+                    let path = nameForDelivery(file.path)
+                    let target = path.contains("/")
+                        ? folder.appendingPathComponent(path)
+                        : names.claim(path, in: folder)
+                    var plannedFile = PlannedFile(book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource)
+                    if item.kind.chapterListSource != nil { plannedFile.accompanyingTracks = audioSource }
+                    if item.kind == .audio, wantsSheet {
+                        plannedFile.audioReference = (itemFolder.map { $0 + "/" } ?? "") + file.path
+                    }
+                    planned.append(plannedFile)
                 }
             }
         }
@@ -1305,24 +1320,82 @@ enum BookExportService {
         }
     }
 
-    /// The captions asked of `offers` that cannot be made, each a failure
-    /// a listener hears with the export's end (S4): a book whose Transcript
-    /// item holds its Markdown but no transcript.json, as when its
-    /// transcript was set aside as unusable, has no timed transcript to
-    /// write, and would otherwise be skipped in silence. One whose
-    /// transcript.json is only in the cloud is left in the cloud instead
-    /// (`plan`), and one in the cloud as a whole is not asked here.
-    private static func captionsWithoutATranscript(
+    /// A choice in the dialog counts only the books that offered it. If a
+    /// refresh drops an item, the plan has no file left to report it for.
+    /// Keep that failure alongside the files that still export in a batch.
+    private static func noteMissingItems(
+        from listed: [BookExportOffer],
+        in offers: [BookExportOffer],
+        kinds: Set<BookExportKind>,
+        conversions: [BookExportKind: BookExportConversion],
+        into outcome: inout BookExportOutcome
+    ) {
+        guard !listed.isEmpty else { return }
+        /// One missing item or file, named as the original offer listed it.
+        func unavailable(_ name: String) {
+            outcome.failures.append(BookExportFailure(
+                name: name,
+                reason: BookExportWording.noLongerAvailable,
+                logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
+            ))
+        }
+        let current = Dictionary(offers.map { ($0.book.id, $0) }) { first, _ in first }
+        let refused = Set(outcome.failures.map(\.name))
+        for original in listed {
+            let fresh = current[original.book.id]
+            guard fresh?.isPackageInCloud != true else { continue }
+            // A refusal for a moved recording already covers any
+            // accompanying lists withheld with it.
+            let movedAudio = kinds.contains(.audio) && !refused.isEmpty
+                && fresh.map { $0.book.fileLocation != original.book.fileLocation } == true
+                && original.item(.audio).map { refused.contains($0.suggestedName) } == true
+            for item in original.items where kinds.contains(item.kind) && !item.isInCloud {
+                if movedAudio && (item.kind == .audio || item.kind.writesChapterList) { continue }
+                guard let remaining = fresh?.item(item.kind) else {
+                    let file = files(of: item, for: original.book, conversions: conversions).first
+                    unavailable(item.folderName ?? file?.path ?? item.suggestedName)
+                    continue
+                }
+                // A set of originals or a JSON-and-Markdown pair can lose
+                // just one file. Conversions and audio have their own checks
+                // below, and the plan already reports a whole cloud item.
+                guard !remaining.isInCloud,
+                      item.kind == .originalAudio || item.kind == .originalFile || item.kind == .transcript,
+                      conversions[item.kind]?.applies(to: item.kind) != true,
+                      !item.files.elementsEqual(remaining.files, by: { $0.source.url == $1.source.url }) else { continue }
+                let present = Set(remaining.files.map { $0.source.url })
+                for file in item.files where !present.contains(file.source.url) {
+                    if remaining.transcriptInCloud == file.source.url {
+                        outcome.noteInCloud(BookExportBookName(original.book))
+                    } else {
+                        unavailable(file.path)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A transcript can have only one of its two files. Name the missing
+    /// source when the chosen conversion needs it, even among successful
+    /// books. The plan already reports items left in the cloud.
+    private static func missingTranscriptSources(
         _ offers: [BookExportOffer],
         kinds: Set<BookExportKind>,
         conversions: [BookExportKind: BookExportConversion]
     ) -> [BookExportFailure] {
         guard kinds.contains(.transcript), let conversion = conversions[.transcript],
-              case .timedText = conversion else { return [] }
+              conversion.applies(to: .transcript) else { return [] }
         return offers.compactMap { offer in
             guard !offer.isPackageInCloud, let item = offer.item(.transcript), !item.isInCloud,
-                  item.transcriptInCloud == nil, !item.files.contains(where: isTranscriptFile) else { return nil }
+                  files(of: item, for: offer.book, conversions: conversions).isEmpty else { return nil }
             let name = "\(fileNameStem(for: offer.book.title)) - Transcript.\(conversion.fileExtension)"
+            if case .text = conversion {
+                return BookExportFailure(
+                    name: name, reason: BookExportWording.noTranscriptTextReason,
+                    logReason: "the transcript's Markdown text is unavailable" // l10n: no (debug log, stays English)
+                )
+            }
+            guard item.transcriptInCloud == nil else { return nil }
             return BookExportFailure(
                 name: name, reason: BookExportWording.noTimedTranscriptReason,
                 logReason: "the book has no timed transcript to write as captions" // l10n: no (debug log, stays English)
@@ -1334,6 +1407,49 @@ enum BookExportService {
     /// captions are made of and a text writer leaves out (FMT23).
     private static func isTranscriptFile(_ file: BookExportFile) -> Bool {
         file.source.url.lastPathComponent == TextMouthPaths.transcriptFileName
+    }
+
+    /// The audio that goes with one book's lists. Audio comes first in
+    /// the offer, so by the time a sheet is written we know which files
+    /// really landed. A sheet exported on its own keeps the usual names.
+    struct ChapterListAudio {
+        /// The format and joining choice, nil for the unchanged audio.
+        var conversion: AudioExportConversion?
+        /// Delivered recordings by the list's original names, nil when the
+        /// listener asked for the list without its audio.
+        var files: [String: (url: URL, identity: ItemIdentity)]?
+
+        /// Remember what landed, without reading the recording. Another
+        /// program can replace it while later tracks are still exporting.
+        mutating func record(_ reference: String, at target: URL) {
+            guard files != nil else { return }
+            files?[reference] = ItemIdentity(ofItemAt: target).map { (target, $0) }
+        }
+
+        /// Substitute paths relative to the sheet, keeping the converted
+        /// times. A failed delivery must not point a player at a different
+        /// recording that happened to take the same name.
+        func named(_ entries: [ChapterListEntry], beside sheet: URL) throws -> [ChapterListEntry] {
+            guard let files else { return entries }
+            let folder = sheet.deletingLastPathComponent().pathComponents
+            // A joined recording can have thousands of headings. Check
+            // its identity and work out its path only once per sheet.
+            var paths: [String: String] = [:]
+            return try entries.map { entry in
+                let path: String
+                if let known = paths[entry.file] {
+                    path = known
+                } else {
+                    guard let file = files[entry.file], file.identity.kind == S_IFREG,
+                          file.url.pathComponents.starts(with: folder), ItemIdentity(ofItemAt: file.url) == file.identity else {
+                        throw TextExportError(BookExportWording.missingCueAudio)
+                    }
+                    path = file.url.pathComponents.dropFirst(folder.count).joined(separator: "/")
+                    paths[entry.file] = path
+                }
+                return ChapterListEntry(title: entry.title, file: path, start: entry.start)
+            }
+        }
     }
 
     /// Exports the `kinds` chosen of `offers` into `destination`, as `plan`
@@ -1410,11 +1526,12 @@ enum BookExportService {
         let (files, booksInCloud) = plan(offers, kinds: kinds, conversions: conversions, in: destination)
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
         outcome.failures += moved
-        outcome.failures += captionsWithoutATranscript(offers, kinds: kinds, conversions: conversions)
+        noteMissingItems(from: asOffered, in: offers, kinds: kinds, conversions: conversions, into: &outcome)
+        outcome.failures += missingTranscriptSources(offers, kinds: kinds, conversions: conversions)
         outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
-        // The format the books' audio is exported in too, which a list of its headings names (FMT30).
-        var audio: AudioExportConversion?
-        if kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio] { audio = conversion }
+        var audio = ChapterListAudio()
+        if kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio] { audio.conversion = conversion }
+        var currentBook: UUID?
         // One token for the whole export, so a conversion has one to check
         // even when the caller passed none.
         let token = cancellation ?? BookExportCancellation()
@@ -1431,6 +1548,12 @@ enum BookExportService {
                 outcome.wasCancelled = true
                 break
             }
+            // Offers are planned one book at a time. A second book may
+            // have exactly the same track names as the first.
+            if kinds.contains(.audio), kinds.contains(.headings), currentBook != planned.book.id {
+                currentBook = planned.book.id
+                audio.files = [:]
+            }
             write(
                 planned,
                 access: access,
@@ -1440,7 +1563,7 @@ enum BookExportService {
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
                 chapterReached: chapterReached,
-                audio: audio,
+                audio: &audio,
                 audioReached: { chapters?(BookExportProgress(done: number, total: files.count, audio: $0)) },
                 into: &outcome
             )
@@ -1501,7 +1624,7 @@ enum BookExportService {
         memoryGuard: BookExportMemoryGuard?,
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
-        audio: AudioExportConversion?,
+        audio: inout ChapterListAudio,
         audioReached: @escaping @Sendable (Double) -> Void,
         into outcome: inout BookExportOutcome
     ) {
@@ -1580,6 +1703,7 @@ enum BookExportService {
                 missingPictures = pictures?.missing
             }
             outcome.exported.append(planned.target)
+            if let reference = planned.audioReference { audio.record(reference, at: planned.target) }
             if let missingPictures {
                 outcome.pictureLosses.append(
                     BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
@@ -1648,7 +1772,7 @@ enum BookExportService {
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
         accompanyingTracks: AudioExportSource?,
-        audio: AudioExportConversion?
+        audio: ChapterListAudio
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
@@ -1657,11 +1781,12 @@ enum BookExportService {
             var entries = try chapterListEntries(
                 of: listSource, ofAudioAt: source, stem: stem, access: access, matching: accompanyingTracks
             )
-            if let audio {
+            if let conversion = audio.conversion {
                 entries = try Self.entries(
-                    entries, in: audio, tracks: accompanyingTracks, stem: stem, access: access, cancellation: cancellation
+                    entries, in: conversion, tracks: accompanyingTracks, stem: stem, access: access, cancellation: cancellation
                 )
             }
+            if format == .cueSheet { entries = try audio.named(entries, beside: target) }
             try cancellation.checkCancelled()
             let bytes = try format.fileBytes(of: entries, book: book)
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
@@ -1707,7 +1832,7 @@ enum BookExportService {
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
-            try withScratchFile(for: target, delivery: delivery) { scratch in
+            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
                 try SpeechExportJob.run(
                     request,
                     markdown: bytes,
@@ -1715,9 +1840,7 @@ enum BookExportService {
                     to: scratch,
                     context: speech,
                     cancellation: cancellation,
-                    deliver: {
-                        try moveScratchFile(scratch, to: target, cancellation: cancellation, delivery: delivery)
-                    }
+                    deliver: deliver
                 )
             }
         case .timedText(let format):
@@ -1750,37 +1873,30 @@ enum BookExportService {
         delivery: BookExportDelivery,
         write: (_ scratch: URL) throws -> Void
     ) throws {
-        try withScratchFile(for: target, delivery: delivery) { scratch in
+        try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
             try write(scratch)
-            try moveScratchFile(scratch, to: target, cancellation: cancellation, delivery: delivery)
+            try deliver()
         }
     }
 
-    /// Runs `body` with where to make the file that will become `target`: a
-    /// URL of the same name in a new scratch folder (`delivery` makes it),
-    /// which is removed however `body` ends.
+    /// Gives the writer a new folder for its file and a way to deliver it
+    /// once it is whole. A long job can outlive the folder. If another
+    /// takes its name, neither deliver its contents nor remove it.
     private static func withScratchFile(
         for target: URL,
+        cancellation: BookExportCancellation,
         delivery: BookExportDelivery,
-        _ body: (_ scratch: URL) throws -> Void
+        _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
-        defer { try? FileManager.default.removeItem(at: scratchFolder) }
-        try body(scratchFolder.appendingPathComponent(target.lastPathComponent))
-    }
-
-    /// Delivers the whole file `scratch` to `target` the way `delivery` does
-    /// (a move, or a coordinated copy), unless Stop was pressed; the folder of
-    /// `target` is made then too, by the delivery, so that a stopped export
-    /// leaves none.
-    private static func moveScratchFile(
-        _ scratch: URL,
-        to target: URL,
-        cancellation: BookExportCancellation,
-        delivery: BookExportDelivery
-    ) throws {
-        try cancellation.checkCancelled()
-        try delivery.deliver(scratch, target, cancellation)
+        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw posixError(errno) }
+        defer { removeItem(at: scratchFolder, ifStill: made) }
+        let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
+        try body(scratch) {
+            try cancellation.checkCancelled()
+            try verifyIdentity(at: scratchFolder, made: made)
+            try delivery.deliver(scratch, target, cancellation)
+        }
     }
 
     /// Moves `source` (a file, or a folder such as an RTFD package) to
@@ -1806,6 +1922,7 @@ enum BookExportService {
         to target: URL,
         rename: (_ source: URL, _ target: URL) -> Int32 = renameWithoutReplacing
     ) throws {
+        let original = ItemIdentity(ofItemAt: source)
         guard rename(source, target) != 0 else { return }
         // Read at once: anything that follows may change errno.
         let code = errno
@@ -1813,8 +1930,17 @@ enum BookExportService {
         case EEXIST:
             throw targetExistsError(target)
         case EXDEV, ENOTSUP, EINVAL:
-            try copyExclusively(source, to: target)
-            try FileManager.default.removeItem(at: source)
+            // A file that takes the source name during the rename or
+            // the copy belongs to someone else. Check inside the copy
+            // so its own cleanup also runs if that happens.
+            try copyExclusively(source, to: target) { from, _, copy in
+                try verifyIdentity(at: from, made: original)
+                try copy()
+                try verifyIdentity(at: from, made: original)
+            }
+            if let original, ItemIdentity(ofItemAt: source) == original {
+                try FileManager.default.removeItem(at: source)
+            }
         default:
             throw posixError(code)
         }
@@ -1826,6 +1952,9 @@ enum BookExportService {
         renamex_np(source.path, target.path, UInt32(RENAME_EXCL))
     }
 
+    /// Run the copy between any checks needed for the source and target.
+    typealias CopyContents = (_ source: URL, _ target: URL, _ copy: () throws -> Void) throws -> Void
+
     /// Copies `source`, a file or a folder with all it holds, to `target`.
     ///
     /// The copy first creates `target` itself, exclusively: an empty file
@@ -1834,6 +1963,8 @@ enum BookExportService {
     /// written and it throws `CocoaError.fileWriteFileExists`. It notes the
     /// identity of the item it created (`ItemIdentity`: its volume and file
     /// number) the moment it exists, then copies into it (`copyContents`).
+    /// Before reporting success or letting a move remove its source, it
+    /// checks that this copy still holds the name.
     ///
     /// When the copy then fails, the item at `target` is removed only while
     /// it is still the one this copy created: another app's file that took
@@ -1844,38 +1975,69 @@ enum BookExportService {
     /// team's follow-up of October 19, a data-loss item in the October 30
     /// triage.)
     ///
-    /// `copyContents` copies the source into the item made at its second
-    /// argument (`copyIntoCreatedItem`): a file's bytes and attributes into
-    /// the descriptor given, or a folder's items into it, given no
-    /// descriptor. It exists only so a test can make a copy fail
-    /// after `target` is made, and replace `target` with a file of its own
-    /// first. `closeFile` stands for `close(2)`, which can report a write the
-    /// file system deferred and then failed, so a test can make it fail too.
+    /// `copyContents` surrounds the actual copy so a move can check its
+    /// source on both sides of it, and a test can take a name or fail the
+    /// copy after `target` is made. `closeFile` stands for `close(2)`, which
+    /// can report a write the file system deferred and then failed.
     static func copyExclusively(
         _ source: URL,
         to target: URL,
-        copyContents: (_ source: URL, _ target: URL, _ targetDescriptor: Int32?) throws -> Void = copyIntoCreatedItem,
-        closeFile: (_ descriptor: Int32) -> Int32 = { close($0) }
+        copyContents: CopyContents = { _, _, copy in try copy() },
+        closeFile: @escaping (_ descriptor: Int32) -> Int32 = { close($0) }
     ) throws {
-        if isFolder(source) {
-            guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
-            // Noted at once: what is at `target` from here on may not stay ours.
-            let made = ItemIdentity(ofItemAt: target)
-            do {
-                try copyContents(source, target, nil)
-            } catch {
-                removeItem(at: target, ifStill: made)
-                throw error
-            }
+        guard isFolder(source) else {
+            _ = try makeFileCopy(from: source, at: target, closeFile: closeFile, copyContents: copyContents)
             return
         }
+        // Owning a folder does not mean we own everything that arrives
+        // inside it. Record each creation and undo it children first.
+        var made = [try makeFolderCopy(source, at: target)]
+        do {
+            try copyContents(source, target) {
+                try copyFolderContents(&made, closeFile: closeFile)
+            }
+            for item in made {
+                try verifyIdentity(at: item.target, made: item.identity)
+            }
+            // Apply permissions and dates only after filling and checking
+            // the whole package, deepest folders first.
+            let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_NOFOLLOW)
+            for folder in made.reversed() where folder.identity.kind == S_IFDIR {
+                try verifyIdentity(at: folder.target, made: folder.identity)
+                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw posixError(errno) }
+            }
+        } catch {
+            for item in made.reversed() where ItemIdentity(ofItemAt: item.target) == item.identity {
+                if item.identity.kind == S_IFDIR {
+                    FolderContents.removeIfEmpty(item.target)
+                } else {
+                    unlink(item.target.path)
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Make an exclusive file, returning the open file's identity for
+    /// cleanup if a later part of the same package fails.
+    private static func makeFileCopy(
+        from source: URL,
+        at target: URL,
+        closeFile: (_ descriptor: Int32) -> Int32,
+        copyContents: CopyContents
+    ) throws -> ItemIdentity {
         let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
         guard descriptor >= 0 else { throw creationError(errno, target: target) }
         // The descriptor names the file this copy created, whatever later
         // happens to the name `target`.
-        let made = ItemIdentity(ofDescriptor: descriptor)
+        var made = ItemIdentity(ofDescriptor: descriptor)
         do {
-            try copyContents(source, target, descriptor)
+            try copyContents(source, target) {
+                // Take the file's stamp even after a short write.
+                // A later save through this same file must survive cleanup.
+                defer { made = ItemIdentity(ofDescriptor: descriptor) }
+                try copyFileContents(source, into: descriptor)
+            }
         } catch {
             _ = closeFile(descriptor)
             removeItem(at: target, ifStill: made)
@@ -1888,17 +2050,17 @@ enum BookExportService {
             removeItem(at: target, ifStill: made)
             throw posixError(code)
         }
+        return try verifyIdentity(at: target, made: made)
     }
 
-    /// The copy `copyExclusively` makes into the item it created at
-    /// `target`: a file's contents into `targetDescriptor`, or a folder's
-    /// items into the folder at `target` when there is no descriptor.
-    static func copyIntoCreatedItem(_ source: URL, _ target: URL, _ targetDescriptor: Int32?) throws {
-        if let targetDescriptor {
-            try copyFileContents(source, into: targetDescriptor)
-        } else {
-            try copyFolderContents(source, into: target)
-        }
+    /// Writing to a descriptor can succeed even after another program moves
+    /// the file away or takes its name. The same can happen to a folder.
+    @discardableResult
+    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
+        guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let made else { throw POSIXError(.EIO) }
+        guard found == made else { throw targetExistsError(target) }
+        return made
     }
 
     /// Copies the file at `source`, its bytes and its attributes (extended
@@ -1914,40 +2076,90 @@ enum BookExportService {
         }
     }
 
-    /// Copies every item of the folder at `source`, hidden ones included,
-    /// each with all it holds and its attributes, into the new, empty folder
-    /// at `target`, and gives that folder the source's permissions. Each item
-    /// is created exclusively, so nothing in `target` is replaced.
-    /// - Throws: the system's error, as a `POSIXError`, or the file
-    ///   manager's.
-    private static func copyFolderContents(_ source: URL, into target: URL) throws {
-        let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_EXCL)
-        for name in try FileManager.default.contentsOfDirectory(atPath: source.path) {
-            let from = source.appendingPathComponent(name)
-            let to = target.appendingPathComponent(name)
-            guard copyfile(from.path, to.path, nil, flags) == 0 else { throw posixError(errno) }
-        }
-        if let permissions = try FileManager.default.attributesOfItem(atPath: source.path)[.posixPermissions] {
-            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: target.path)
+    /// One item created in a package, including the package folder itself.
+    private typealias CopiedItem = (source: URL, target: URL, identity: ItemIdentity)
+
+    /// A new folder only this copy may fill. Keep it writable until every
+    /// file inside has reached disk.
+    private static func makeFolderCopy(_ source: URL, at target: URL) throws -> CopiedItem {
+        guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
+        guard let made = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard made.kind == S_IFDIR else { throw targetExistsError(target) }
+        return (source, target, made)
+    }
+
+    /// Walk the folders we create, including hidden items. A recursive
+    /// copyfile cannot tell us which children it made before it failed.
+    /// Copy links as links, without following one outside the package.
+    private static func copyFolderContents(_ made: inout [CopiedItem], closeFile: (Int32) -> Int32) throws {
+        let manager = FileManager.default
+        var next = 0
+        while next < made.count {
+            let folder = made[next]
+            next += 1
+            guard folder.identity.kind == S_IFDIR else { continue }
+            try verifyIdentity(at: folder.target, made: folder.identity)
+            for name in try manager.contentsOfDirectory(atPath: folder.source.path) {
+                let from = folder.source.appendingPathComponent(name)
+                let to = folder.target.appendingPathComponent(name)
+                guard let original = ItemIdentity(ofItemAt: from) else { throw posixError(errno) }
+                switch original.kind {
+                case S_IFDIR:
+                    made.append(try makeFolderCopy(from, at: to))
+                case S_IFREG:
+                    let id = try makeFileCopy(from: from, at: to, closeFile: closeFile) { _, _, copy in try copy() }
+                    made.append((from, to, id))
+                case S_IFLNK:
+                    let link = try manager.destinationOfSymbolicLink(atPath: from.path)
+                    try manager.createSymbolicLink(atPath: to.path, withDestinationPath: link)
+                    guard let id = ItemIdentity(ofItemAt: to) else { throw posixError(errno) }
+                    made.append((from, to, id))
+                default:
+                    throw POSIXError(.ENOTSUP)
+                }
+            }
         }
     }
 
-    /// What tells one item of the file system from every other while it
-    /// exists: the volume it is on and its file number there. The name an
-    /// item has can be given to another in an instant; these cannot.
+    /// What identifies the item this copy made and distinguishes it
+    /// from a later save, even an edit to the same file in place.
     struct ItemIdentity: Equatable {
         /// The volume (`st_dev`).
         let device: dev_t
         /// The file number on that volume (`st_ino`).
         let fileNumber: ino_t
+        /// The item itself, so cleanup never follows a link or removes a
+        /// nonempty folder.
+        let kind: mode_t
+        /// The length and status-change time catch an in-place save that
+        /// keeps the file number and can even restore the modification date.
+        /// A folder changes as we fill it, so check only its identity.
+        private let stamp: FileStamp?
+        private let statusChange: Int64?
+
+        /// Use the same fields for an open file and the item at its name.
+        private init(_ info: stat) {
+            device = info.st_dev
+            fileNumber = info.st_ino
+            kind = info.st_mode & S_IFMT
+            if kind == S_IFREG {
+                stamp = FileStamp(
+                    byteCount: Int64(info.st_size),
+                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: info.st_mtimespec)
+                )
+                statusChange = FileStamp.nanoseconds(since1970: info.st_ctimespec)
+            } else {
+                stamp = nil
+                statusChange = nil
+            }
+        }
 
         /// The identity of what is at `url` now, itself, not what a symbolic
         /// link there points to (`lstat`); nil when nothing is there.
         init?(ofItemAt url: URL) {
             var info = stat()
             guard lstat(url.path, &info) == 0 else { return nil }
-            device = info.st_dev
-            fileNumber = info.st_ino
+            self.init(info)
         }
 
         /// The identity of the open file `descriptor`; nil when the system
@@ -1955,8 +2167,7 @@ enum BookExportService {
         init?(ofDescriptor descriptor: Int32) {
             var info = stat()
             guard fstat(descriptor, &info) == 0 else { return nil }
-            device = info.st_dev
-            fileNumber = info.st_ino
+            self.init(info)
         }
     }
 
@@ -2016,7 +2227,7 @@ enum BookExportService {
     static func makeTemporaryScratchFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(BookExportDelivery.scratchFolderPrefix)\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         return folder
     }
 
@@ -2070,15 +2281,20 @@ enum BookExportService {
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's
     /// text under its title, the chapters apart by two blank lines, ending
-    /// with a line break. A chapter whose text already begins with its
-    /// title, as one opening with its heading does, is not given it again,
-    /// and a chapter with no words is left out.
+    /// with a line break. A chapter that opens with its title on a line
+    /// of its own is not given it again. A chapter with no words is left out.
     static func plainText(of chapters: [Chapter]) -> String {
         let blocks = chapters.compactMap { chapter -> String? in
             let text = chapter.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
-            guard !title.isEmpty, !text.hasPrefix(title) else { return text }
+            guard !title.isEmpty else { return text }
+            if text.hasPrefix(title) {
+                // Stop at the first extra word, even on a very long line.
+                // A title of "1" still belongs above "10 tickets remain."
+                let restOfLine = text.dropFirst(title.count).lazy.prefix(while: { !$0.isNewline })
+                if restOfLine.allSatisfy(\.isWhitespace) { return text }
+            }
             return "\(title)\n\n\(text)"
         }
         return blocks.isEmpty ? "" : blocks.joined(separator: "\n\n\n") + "\n"
@@ -2150,13 +2366,13 @@ enum BookExportService {
         safe = safe.droppingMarksAFileNameRefuses()
         safe = safe.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         // Leading dots and white space go together, in whatever order they
-        // come, so that ". .config" or "\u{00A0}.config" cannot leave a name
-        // that begins with a dot (and is hidden in Finder).
-        while let first = safe.first,
-              first == "." || first.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
-            safe.removeFirst()
+        // come. Finder hides a dot even under an accent, so test the first
+        // scalar and drop the whole character. Scan the prefix only once.
+        let visible = safe.drop { character in
+            guard let first = character.unicodeScalars.first else { return false }
+            return first == "." || first.properties.isWhitespace
         }
-        let cut = safe.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
+        let cut = visible.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
     }
 
@@ -2189,7 +2405,7 @@ struct UniqueNames {
         let ext = (name as NSString).pathExtension
         var number = 1
         while true {
-            let candidate = number == 1 ? name : (ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)")
+            let candidate = number == 1 ? name : Self.numbered(base, pathExtension: ext, number: number)
             let url = folder.appendingPathComponent(candidate)
             let key = candidate.lowercased()
             if !taken[folder.path, default: []].contains(key) && !fileExists(url) {
@@ -2198,5 +2414,18 @@ struct UniqueNames {
             }
             number += 1
         }
+    }
+
+    /// An original file may already take the whole name limit. Fit each
+    /// number afresh, keeping the extension and every letter's marks.
+    private static func numbered(_ base: String, pathExtension ext: String, number: Int) -> String {
+        let ending = ext.isEmpty ? "" : ".\(ext)"
+        let suffix = " \(number)" + ending
+        let stem = base.fileNamePrefix(within: .limit - FileNameLength(of: suffix))
+        if !stem.isEmpty { return stem + suffix }
+        // Even an extension that leaves no room for a whole first letter
+        // must leave the number, so the next attempt has a different name.
+        let digits = String(number)
+        return digits + ending.fileNamePrefix(within: .limit - FileNameLength(of: digits))
     }
 }

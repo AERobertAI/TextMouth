@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// What saving a transcript into its book did (`TranscriptStore.install`).
 struct TranscriptInstallation: Sendable {
@@ -30,9 +31,8 @@ extension TranscriptStore {
     /// not what the transcript the package held wrote (`writeText`'s
     /// `previous`).
     ///
-    /// content.md must be on this Mac: when it is only in the cloud,
-    /// nothing is read, downloaded, or written, transcript.json stays as it
-    /// was, and `TranscriptTextError.textOnlyInCloud` is thrown. When content.md
+    /// When either transcript.json or content.md is only in the cloud,
+    /// neither file is downloaded or replaced. When content.md
     /// holds text that must be kept first and no copy can be made
     /// (`TranscriptTextLoader.writeText`), `TranscriptTextError.textNotKept`
     /// is thrown.
@@ -63,9 +63,9 @@ extension TranscriptStore {
     ///   only the podcast's own, untouched, gives way to the one fetched
     ///   (`FeedEpisodeExtras.attach(_:to:)`). The look is made inside the storage
     ///   work, at the book's package as it is now, before anything is read,
-    ///   so no data-directory move comes between it and the install's write;
-    ///   installs are not made one at a time, though, so another install of
-    ///   the same book at the same moment still could.
+    ///   so no data-directory move comes between it and the install's write.
+    ///   The install checks the actual bytes it replaces too, since a
+    ///   transcript could be saved even while the audio files are checked.
     /// - Parameter givingWayToAnUntouchedPodcastTranscript: With
     ///   `keepingExisting`, a transcript that is the podcast's own and that
     ///   the listener has neither edited nor cleaned up
@@ -81,7 +81,7 @@ extension TranscriptStore {
     /// - Throws: `TranscriptionError.notAnAudiobook`, `.audioChanged` when a
     ///   file of the book is no longer the one transcribed,
     ///   `OutsideTranscriptError.alreadyTranscribed` when the book has a
-    ///   transcript to keep, `TranscriptTextError.textOnlyInCloud` or
+    ///   transcript to keep, `TranscriptTextError.transcriptOnlyInCloud`, `.textOnlyInCloud` or
     ///   `.textNotKept`, and the error that kept a file from being written.
     @discardableResult
     static func install(
@@ -130,18 +130,38 @@ extension TranscriptStore {
             case .current:
                 break
             }
-            // Before transcript.json is written: a content.md only in the
-            // cloud is neither read nor replaced, and nothing changes.
+            // A transcription can take hours after the sheet's first check.
+            // Leave both files in place if either has gone to the cloud.
+            let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            guard !isDataless(transcriptURL) else { throw TranscriptTextError.transcriptOnlyInCloud }
             try TranscriptTextLoader.requireTextOnThisMac(
                 at: TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory),
                 isDataless: isDataless
             )
-            // The transcript the package's content.md was written from, read
-            // before it is replaced (nothing is downloaded: only a transcript
-            // on this Mac is found), so a content.md that is exactly what an
-            // edited transcript wrote is replaced without a copy.
-            var previous: Transcript?
-            if case .found(let found) = read(from: book.tmbDirectory) { previous = found }
+            // A second install or an edit can have landed after the first
+            // check. Decide from exactly the bytes we are about to replace
+            // and could put back. Never let a feed replace a listener's edit.
+            let transcriptBefore = PackageFileBeforeInstall(transcriptURL)
+            let earlier = transcriptBefore.keptFile
+            if keepingExisting, let earlier,
+               !(givingWayToAnUntouchedPodcastTranscript
+                 && holdsUntouchedPodcastTranscript(in: book.tmbDirectory, using: { _ in earlier.bytes })) {
+                throw OutsideTranscriptError.alreadyTranscribed
+            }
+            // An unchanged content.md written by the old transcript needs
+            // no kept copy. Decode the same snapshot for that comparison.
+            let previous: Transcript?
+            switch read(from: book.tmbDirectory, using: { url in
+                if let earlier { return earlier.bytes }
+                return try SavedFile.readWithoutDownloading(url)
+            }) {
+            case .found(let found): previous = found
+            case .inCloud: throw TranscriptTextError.transcriptOnlyInCloud
+            case .missing, .unsupportedVersion, .unusable: previous = nil
+            }
+            guard transcriptBefore.isKept else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
+            }
             // transcript.json is written first, since the text's layer
             // fingerprints it as the text's source (`writeText`), so a later
             // step can fail with the new transcript in place: writing the
@@ -152,17 +172,21 @@ extension TranscriptStore {
             // review, item 3). The text then still agrees with its
             // transcript, and a session's next save is never laid over a
             // transcript this install left behind.
-            let transcriptBefore = PackageFileBeforeInstall(TextMouthPaths.transcriptPath(in: book.tmbDirectory))
-            let textBefore = PackageFileBeforeInstall(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
-            // The stamp each file had once the install wrote it, nil until
-            // then: only a file still holding that write is put back.
-            var transcriptWritten: FileStamp?
-            var textWritten: FileStamp?
+            // Size and date alone cannot distinguish a competing save.
+            // Remember only files we actually wrote, with their digests.
+            var transcriptWritten: String?
+            var textWritten: (before: PackageFileBeforeInstall, digest: String)?
             do {
-                try write(transcript, into: book.tmbDirectory)
-                transcriptWritten = FileStamp(of: transcriptBefore.url)
+                let bytes = try encoded(transcript)
+                guard try installText(bytes, replacing: earlier, for: book, at: transcriptURL) != nil else {
+                    if keepingExisting { throw OutsideTranscriptError.alreadyTranscribed }
+                    throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
+                }
+                let sourceDigest = hasher.digestOfData(bytes)
+                transcriptWritten = sourceDigest
                 let written = try TranscriptTextLoader.writeText(
                     of: transcript,
+                    sourceDigest: sourceDigest,
                     for: book,
                     over: audioIndex,
                     replacing: writtenDigest,
@@ -171,7 +195,9 @@ extension TranscriptStore {
                     isDataless: isDataless,
                     keepCopy: keepCopy
                 )
-                textWritten = written.layer.textCacheFingerprint.cache.stamp
+                if let before = written.replaced {
+                    textWritten = (before, written.layer.textCacheFingerprint.cache.digest)
+                }
                 // A transcription again replaces the text whatever its bytes,
                 // so the reading text kept for the old one goes too.
                 ReadingTextCache.shared.remove(bookID: book.id)
@@ -180,10 +206,12 @@ extension TranscriptStore {
                 let recorded = try saveIndex(book, index)
                 return TranscriptInstallation(index: index, text: written.text, recordedBook: recorded)
             } catch {
-                PackageFileBeforeInstall.putBack(
-                    [(transcriptBefore, transcriptWritten), (textBefore, textWritten)],
-                    of: book
-                )
+                if let transcriptWritten {
+                    transcriptBefore.putBack(overDigest: transcriptWritten, of: book, logTag: logTag, hasher: hasher)
+                }
+                if let textWritten {
+                    textWritten.before.putBack(overDigest: textWritten.digest, of: book, logTag: logTag, hasher: hasher)
+                }
                 throw error
             }
         }
@@ -293,11 +321,32 @@ struct PackageFileBeforeInstall {
         case kept(Data, stamp: FileStamp, times: [timespec])
         /// The file was only in the cloud, or could not be read.
         case unkept
+
+        /// Keep the times from before the read, including the access time.
+        static func snapshot(_ bytes: Data, status: stat) -> State {
+            .kept(bytes, stamp: stamp(of: status), times: [status.st_atimespec, status.st_mtimespec])
+        }
     }
 
     /// Where the file is.
     let url: URL
     private let state: State
+
+    /// A stamp from the same examination that established the file's type.
+    private static func stamp(of status: stat) -> FileStamp {
+        FileStamp(
+            byteCount: Int64(status.st_size),
+            modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
+        )
+    }
+
+    /// An exchange or rollback acts on the name itself. A link that has
+    /// taken its place can point to identical bytes and still isn't ours.
+    static func regularFileStamp(_ url: URL) -> FileStamp? {
+        var status = stat()
+        guard lstat(url.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { return nil }
+        return stamp(of: status)
+    }
 
     /// The file at `url` as it is now: examined first, then read with
     /// dataless files left in the cloud.
@@ -312,16 +361,28 @@ struct PackageFileBeforeInstall {
         case .missing:
             state = .missing
         case .contents(let bytes) where examined:
-            state = .kept(
-                bytes,
-                stamp: FileStamp(
-                    byteCount: Int64(status.st_size),
-                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
-                ),
-                times: [status.st_atimespec, status.st_mtimespec]
-            )
+            state = .snapshot(bytes, status: status)
         case .contents, .inCloud, .unreadable:
             state = .unkept
+        }
+    }
+
+    /// Only a free name or a regular file we can read may be replaced by
+    /// transcript text. A read follows a link, but an exchange moves it.
+    /// This snapshot serves both the exchange and a possible rollback.
+    init(checkingTextAt url: URL) throws {
+        self.url = url
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else {
+            guard errno == ENOENT else { throw TranscriptTextError.textNotKept }
+            state = .missing
+            return
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else { throw TranscriptTextError.textNotKept }
+        switch SavedFile.read(url, using: SavedFile.readWithoutDownloading) {
+        case .contents(let bytes): state = .snapshot(bytes, status: status)
+        case .inCloud: throw TranscriptTextError.textOnlyInCloud
+        case .missing, .unreadable: throw TranscriptTextError.textNotKept
         }
     }
 
@@ -344,34 +405,47 @@ struct PackageFileBeforeInstall {
     ) {
         let replaced = files.filter { $0.file.stillHolds($0.written) }.map(\.file)
         guard replaced.allSatisfy(\.isKept) else { return }
-        for file in replaced {
-            do {
-                try file.restore()
-            } catch {
-                // Named by its domain and code: its own words can name the
-                // package's folder by its absolute path.
-                let failure = error as NSError
-                DiagnosticLog.event(
-                    .storage,
-                    "\(logTag): \(book.title): \(file.url.lastPathComponent) could not be put back "
-                        + "after \(work) failed: error \(failure.code) in \(failure.domain)"
-                )
-            }
+        for file in replaced { file.restoreOrLog(for: book, after: work, logTag: logTag) }
+    }
+
+    /// Report a failed recovery by domain and code. The system's own
+    /// words can name the package's folder by its absolute path.
+    private func restoreOrLog(for book: Book, after work: String, logTag: String) {
+        do {
+            try restore()
+        } catch {
+            let failure = error as NSError
+            DiagnosticLog.event(
+                .storage,
+                "\(logTag): \(book.title): \(url.lastPathComponent) could not be put back "
+                    + "after \(work) failed: error \(failure.code) in \(failure.domain)"
+            )
         }
     }
 
-    /// Undo only the bytes this operation installed (B124). The stamp
-    /// checked by putBack closes the gap while we read and hash the file.
-    /// If someone saved since, keep the earlier version beside their save.
-    func putBack(overDigest written: String?, of book: Book, logTag: String) {
-        let stamp = FileStamp(of: url)
-        let current = try? SavedFile.readWithoutDownloading(url)
-        if let current, FingerprintHasher.md5.digestOfData(current) == written,
-           let stamp, FileStamp(of: url) == stamp {
-            Self.putBack([(self, stamp)], of: book, after: "the update", logTag: logTag) // l10n: no (debug log)
+    /// Read a possible write of ours. Only confirm its stamp if the bytes
+    /// match and the same regular file survived the comparison. A sync can
+    /// restore both length and date while we read or hash a long file.
+    /// The bytes alone can still tell us whether to keep an earlier copy.
+    static func checkWrite(at url: URL, matching matches: (Data) -> Bool) -> (bytes: Data?, confirmedStamp: FileStamp?) {
+        guard let stamp = regularFileStamp(url), let identity = ContentFileIdentity(of: url),
+              let bytes = try? SavedFile.readWithoutDownloading(url) else { return (nil, nil) }
+        guard matches(bytes), ContentFileIdentity(of: url) == identity,
+              regularFileStamp(url) == stamp else { return (bytes, nil) }
+        return (bytes, stamp)
+    }
+
+    /// Undo only the bytes this operation installed (B124). A coarse
+    /// timestamp can survive a rewrite, so compare the actual bytes with
+    /// the old ones too. Keep the earlier version beside a later save.
+    func putBack(overDigest written: String?, of book: Book, logTag: String, hasher: FingerprintHasher = .md5) {
+        let current = Self.checkWrite(at: url) { hasher.digestOfData($0) == written }
+        if let stamp = current.confirmedStamp {
+            if let earlier = keptFile, earlier.stamp == stamp, earlier.bytes == current.bytes { return }
+            restoreOrLog(for: book, after: "the update", logTag: logTag) // l10n: no (debug log)
             return
         }
-        guard let earlier = keptBytes, earlier != current else { return }
+        guard let earlier = keptBytes, earlier != current.bytes else { return }
         guard let copy = BookTextEditSessions.keepCopy(of: url, bytes: earlier) else {
             DiagnosticLog.event(.storage, "\(logTag): \(book.title): could not keep the earlier \(url.lastPathComponent)")
             return
@@ -391,7 +465,7 @@ struct PackageFileBeforeInstall {
     private func stillHolds(_ written: FileStamp?) -> Bool {
         guard let written else { return false }
         if case .kept(_, let stamp, _) = state, stamp == written { return false }
-        return FileStamp(of: url) == written
+        return Self.regularFileStamp(url) == written
     }
 
     /// Whether the file's state before the install is known, so it can be
@@ -401,11 +475,14 @@ struct PackageFileBeforeInstall {
         return true
     }
 
-    /// The bytes the file had; nil when there was none, or they were not kept.
-    var keptBytes: Data? {
-        if case .kept(let bytes, _, _) = state { return bytes }
+    /// The bytes and the stamp they had when read, for a checked exchange.
+    var keptFile: (bytes: Data, stamp: FileStamp)? {
+        if case .kept(let bytes, let stamp, _) = state { return (bytes, stamp) }
         return nil
     }
+
+    /// The bytes the file had, nil when there was none or they were not kept.
+    var keptBytes: Data? { keptFile?.bytes }
 
     /// Puts the file back as it was: removes a file there was none of, or
     /// writes its bytes back and then its times.

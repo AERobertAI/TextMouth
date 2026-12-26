@@ -549,6 +549,25 @@ final class MarkdownExportWriterTests: XCTestCase {
         XCTAssertEqual(try markdown([code("em", emphasis: true)]), "x `em` y\n")
     }
 
+    /// A URL may contain the literal spelling of a character reference.
+    /// It may even contain a delimiter joined to a combining mark. Each
+    /// must remain part of the same address when the Markdown is read back.
+    func testLinksKeepLiteralCharacterReferencesAndDelimiters() throws {
+        let addresses = [
+            "https://example.org/?part=1&copy;=2&other=three",
+            "https://example.org/a&#x23;",
+            "https://example.org/b&#00000065;&#x00000041;",
+            "https://example.org/path\nnew?x=one  two&y=3",
+            "https://example.org/a>\u{301}b",
+            "https://example.org/a?x=1&y=2",
+        ]
+        let blocks = addresses.map { ExportBlock.paragraph([ExportRun("details", link: $0)]) }
+        let written = try markdown(blocks)
+
+        XCTAssertEqual(try walk(written).blocks, blocks, written)
+        XCTAssertTrue(written.contains("a?x=1&y=2"), written)
+    }
+
     /// Neighbouring runs of one link are one link; its address has `\`, `<`,
     /// and `>` escaped; a link holds its emphasis.
     func testLinkRuns() throws {

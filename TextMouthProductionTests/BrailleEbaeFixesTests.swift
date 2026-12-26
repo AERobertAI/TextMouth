@@ -451,6 +451,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("A3\\NT", "account"), ("SO3]", "soccer"), ("SU3E/", "succest"), ("4COV]", "discover"), ("@4,,TMP", "$TMP")])
     }
 
+    /// No capital sign comes after "com", so ⠤ before one is a hyphen: "-John Smith" under a quotation read "comJohn Smith" (B324).
+    /// liblouis's own "-Come", with the sign for "com" after the hyphen, reads as before, and so does "BY COMPANY".
+    func testAHyphenBeforeANameIsNotCom() throws {
+        try assertFixed([
+            ("-,JOHN ,SMI?", "-John Smith"), ("8,NO40 -,ANNE", "\"No.\" -Anne"), ("7-,,NASA7", "(-NASA)"), ("-,COME", "-Come"),
+            (",,N[---,,JOHN", "NOW -- -JOHN"),
+        ])
+        try assertUnchanged([("-,-E", "-Come"), ("-MON", "common"), (",-PANY", "Company"), ("--,JOHN", " -- John"), (",,0-PANY", "BY COMPANY")])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."

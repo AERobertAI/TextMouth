@@ -1120,7 +1120,10 @@ final class BookTextEditSessions: Sendable {
             return refuse(.noChapters, tag: "TEXT_EDIT_REFUSED", "content.md holds no chapter with anything in it") // l10n: no (debug-log reason)
         }
         if book.format.isAudio {
-            return takeTranscriptEdit(of: book, parsed: parsed, markdown: text, cache: cache, readingTexts: readingTexts, access: access, refuse: refuse)
+            return takeTranscriptEdit(
+                of: book, parsed: parsed, markdown: text, cache: cache, source: source,
+                readingTexts: readingTexts, access: access, refuse: refuse
+            )
         }
 
         let index = takenIndex(of: parsed, for: book, source: source, cache: cache)
@@ -1237,6 +1240,7 @@ final class BookTextEditSessions: Sendable {
         parsed: DocumentContent,
         markdown: String,
         cache: FileFingerprint,
+        source: FileFingerprint?,
         readingTexts: ReadingTextCache,
         access: MaintenanceFileAccess,
         refuse: (BookTextEditRefusal, String, String) -> (found: BookTextEditCheck, baseline: BookTextBaseline?)
@@ -1248,6 +1252,7 @@ final class BookTextEditSessions: Sendable {
                 markdown: markdown,
                 cache: cache,
                 of: book,
+                expectedSource: source,
                 isDataless: access.isInCloud,
                 hasher: access.hasher
             )
@@ -1275,6 +1280,8 @@ final class BookTextEditSessions: Sendable {
                 "TEXT_EDIT_REFUSED",
                 "the transcript no longer describes the audio: \(reason)" // l10n: no (debug-log reason)
             )
+        } catch TranscriptEditError.transcriptChanged {
+            return refuse(.transcriptChanged, "TEXT_EDIT_SOURCE_CHANGED", "the transcript changed while taking the edit") // l10n: no (debug-log reason)
         } catch TranscriptEditError.transcriptUnavailable {
             return refuse(.failed(BookTextEditWording.transcriptUnavailable), "TEXT_EDIT_FAILED", "transcript.json could not be read") // l10n: no (debug-log reason)
         } catch TranscriptEditError.unindexable(let failure) {

@@ -11,10 +11,13 @@ package enum SentenceWording {
     /// End a title or a spoken phrase only if it needs a stop. The existing mark belongs to the book's language,
     /// while a stop the app adds follows the interface language.
     package static func endingSentence(_ text: String) -> String {
-        guard !text.isEmpty else { return text }
+        // Where a text runs right to left, the system wraps what it puts into a line in invisible direction marks,
+        // which would hide the stop before them.
+        let visible = text.filter { !$0.isDirectionControl }
+        guard !visible.isEmpty else { return text }
         // Look inside spaced French quotes and the closing marks of German, as moving by sentence does.
-        let end = text.sentenceWords(before: text.endIndex).end
-        guard !text[..<end].endsSentence else { return text }
+        let end = visible.sentenceWords(before: visible.endIndex).end
+        guard !visible[..<end].endsSentence else { return text }
         // Translators: Ends a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.
         return InterfaceText.line("common.valuePeriod", "\(text).")
     }

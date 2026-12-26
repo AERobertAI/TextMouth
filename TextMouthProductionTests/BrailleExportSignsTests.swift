@@ -668,6 +668,63 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(samples.map(\.0), british), samples.map(\.1))
     }
 
+    /// The sign for "com" "must never be used in contact with a hyphen, a dash, or an apostrophe, even when a composition sign
+    /// intervenes" (English Braille American Edition, XIII.44, whose own examples most of these are). After a dash it was a third
+    /// ⠤ in a row, which was taken away: "will—come" came back as "will -- every" (B324).
+    func testAmericanComHasNoSignAfterADash() throws {
+        let examples = [
+            ("I will\u{2014}come what may.", ",I W--COME :AT MAY4"), ("Will \u{2019}e \u{2019}commodate me?", ",W 'E 'COMMODATE ME8"),
+            ("The book\u{2014}comparatively\u{2014}is not good.", ",! BOOK--COMP>ATIVELY--IS N GD4"), ("anti-Communist", "ANTI-,COMMUNI/"),
+            ("commerce", "-M]CE"), ("coming", "-+"), ("Company", ",-PANY"), ("Com\u{2019}ere", ",COM']E"), ("3\u{2014}commas", "#C--COMMAS"),
+            ("\u{201C}Come\u{201D} (coming) [comma]", "8,-E0 7-+7 ,7-MA7'"), ("O\u{2019}Comb", ",O',COMB"), ("\u{2019}Commodate me", "',COMMODATE ME"),
+            ("e\u{2011}commerce", ";E-COMM]CE"), ("E\u{2011}COMMERCE", ";,,E-COMM]CE"),
+        ]
+        XCTAssertEqual(try written(examples.map(\.0), contracted), examples.map(\.1))
+        // However the dash is typed. It reads back with blanks, as a listener needs it.
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--", "---"]
+        for (word, braille) in [("come", "COME"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "telecom\($0)\(word)" }, contracted)
+            XCTAssertEqual(cells, dashes.map { _ in "TELECOM--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "telecom -- " + word }
+            )
+        }
+    }
+
+    /// "The contraction for com must not be used in contact with the apostrophe, hyphen or dash. Examples: com'st; in-comer;
+    /// most–comely" (British Braille, 8.4.20), nor with a capital sign between, which "does not affect the use of adjacent
+    /// contractions" (5.2.15). "most–comely" was ⠍⠕⠌⠤⠤⠤⠑⠇⠽, a longer dash and "ely".
+    func testBritishComHasNoSignAfterADash() throws {
+        try skipWithoutBritishTables()
+        let samples = [
+            ("in-comer", "9-COM]"), ("anti-Communist", "ANTI-,COMMUNI/"), ("O\u{2019}Comb", ",O',COMB"), ("O\u{2019}COMB", ",,O'COMB"), ("coming to come", "-+ 6-E"),
+            ("\u{201C}Come\u{201D} (coming)", "8,-E0 7-+7"),
+        ]
+        try assertWrites(samples, british)
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--"]
+        for (word, braille) in [("comely", "COMELY"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "most\($0)\(word)" }, british)
+            XCTAssertEqual(cells, dashes.map { _ in "MO/--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: british, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "most -- " + word }
+            )
+        }
+    }
+
+    /// Korean has American braille's contractions for its English words, and lost "com" too.
+    func testEnglishComAfterADashInKorean() throws {
+        for table in ["ko-g2.ctb", "ko-2006-g2.ctb"] {
+            try assertCells(
+                [
+                    ("now\u{2013}come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now \u{2014} come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now - come", "⠝⠪⠤⠤⠉⠕⠍⠑"),
+                    ("now -- come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("e\u{2011}commerce", "⠰⠑⠤⠉⠕⠍⠍⠻⠉⠑"),
+                ], table
+            )
+        }
+    }
+
     /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
     /// hyphenated compound word" (8.2.7, whose own examples these are).
     func testBritishWordSignsStandApartFromACompound() throws {
@@ -891,7 +948,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("wh-where", ":-:]E"), ("wh-which", ":-:I*"), ("m-m-m-mine", "M-M-M-M9E"), ("f-f-father", "F-F-FA!R"), ("st-st-stop", "/-/-/OP"),
             ("th-the way", "?-?E WAY"), ("c-c-can", "C-C-CAN"), ("d-d-do", "D-D-DO"), ("c-can't", "C-CAN'T"), ("w-was", "W-WAS"), ("g-good", "G-GD"),
             ("“W-what is it?”", "8,W-WHAT IS X80"), ("N-not I-I", ",N-NOT ,I-,I"), ("i-it's", "I-IT'S"), ("t-to work", "T-TO \"W"), ("i-into it", "I-INTO X"),
-            ("‘Y-you?’", ",8,Y-Y\\80'"),
+            ("‘Y-you?’", ",8,Y-Y\\80'"), ("c-come", "C-COME"), ("C-c-company", ",C-C-COMPANY"),
             // Speech hesitation and spelling (Rule II.13.b; British 5.6.11).
             ("we-e-ek", "WE-E-EK"), ("br-r-r", "BR-R-R"), ("c-h-e-e-s-e", "C-H-E-E-S-E"), ("S-T-O-P", ",S-,T-,O-,P"), ("w-i-n-d-o-w", "W-I-N-D-O-W"),
             // Compounds.
@@ -902,6 +959,25 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("w-will", "W-WILL"), ("th-these", "TH-THESE"), ("W-what", ",W-WHAT"), ("s-t-o-p", "S-T-O-P")], uncontracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
+    }
+
+    /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
+    /// hyphen (`testAnAmericanWordInCapitalsHasOneSign`), "THE HOME-COMING" had the hyphen and the sign for "com" side by side, the
+    /// cells of a dash, and came back as "THE HOME -- ing"; the others had the letters twice, "new-comcomer's" and "c-comcome" (B324).
+    func testComAfterAHyphenHasItsLettersOnce() throws {
+        let samples = [
+            ("the new-comer\u{2019}s horse", "! NEW-COM]'S HORSE"), ("a late-comer's seat", "A LATE-COM]'S S1T"), ("an all-comer's race", "AN ALL-COM]'S RACE"),
+            ("The Home-Coming", ",! ,HOME-,COM+"), ("C-c-come here", ",C-C-COME \"H"), ("C-company", ",C-COMPANY"), ("O'COMB", ",,O'COMB"),
+        ]
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-COM+'S ,,5D"),
+        ], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-,,COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-,,COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-,,COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-,,COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-,,COM+'S ,,5D"),
+        ], british)
     }
 
     /// UEB's word in letters needs its grade 1 indicator, "w-will" ⠰⠺⠤⠺, since a letter beside a hyphen stands alone (2.6 and 5.2).

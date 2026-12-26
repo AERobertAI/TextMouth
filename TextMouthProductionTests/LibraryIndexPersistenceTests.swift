@@ -660,6 +660,19 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+
+        // A single copy under the name "latest" would pass the check
+        // above and then disappear as soon as the other Mac wrote again.
+        let copies = LibraryPersistenceService.changedIndexCopies(of: file)
+        XCTAssertEqual(try Data(contentsOf: copies.first), foreign)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copies.latest.path))
+        let second = try LibraryIndexSandbox.encoded(Library(folders: [BookFolder(name: "Changed elsewhere")]))
+        try second.write(to: file, options: .atomic)
+        here.folders.append(BookFolder(name: "Another change here"))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+        XCTAssertEqual(try Data(contentsOf: copies.first), foreign)
+        XCTAssertEqual(try Data(contentsOf: copies.latest), second)
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
     }
 
     /// A library that arrived between a missing load and the very first

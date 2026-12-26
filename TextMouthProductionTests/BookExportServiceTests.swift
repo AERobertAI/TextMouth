@@ -824,6 +824,22 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(BookExportService.plainText(of: []), "")
     }
 
+    /// A chapter number or the first word of a sentence can happen to be
+    /// the title. Only a title on a line of its own counts as the heading.
+    func testPlainTextKeepsATitleThatOnlyStartsTheFirstLine() {
+        let chapters = [
+            Chapter(title: "1", text: "10 tickets remain."),
+            Chapter(title: "Terms", text: "Terms of payment apply."),
+            Chapter(title: "Notes", text: "Notes \t\r\nChanges agreed."),
+            Chapter(title: "Appendix", text: "Appendix"),
+        ]
+
+        XCTAssertEqual(
+            BookExportService.plainText(of: chapters),
+            "1\n\n10 tickets remain.\n\n\nTerms\n\nTerms of payment apply.\n\n\nNotes \t\r\nChanges agreed.\n\n\nAppendix\n"
+        )
+    }
+
     /// A title becomes a safe name: no slash or colon, no control
     /// character, no leading dot, no run of spaces, and no more bytes than a
     /// name has room for, cut between characters.
@@ -841,6 +857,15 @@ final class BookExportServiceTests: XCTestCase {
         let cut = BookExportService.safeFileName(long, fallback: "x")
         XCTAssertLessThanOrEqual(cut.utf8.count, BookExportService.maximumStemByteCount)
         XCTAssertEqual(cut, String(repeating: "é", count: BookExportService.maximumStemByteCount / 2))
+    }
+
+    /// Finder hides names whose first byte is a dot even when Swift reads
+    /// the dot and a following mark as a single character.
+    func testADotWithAMarkCannotHideAnExport() {
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}notes", fallback: "x"), "notes")
+        XCTAssertEqual(BookExportService.safeFileName(" .\u{FE0F}.draft", fallback: "x"), "draft")
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}", fallback: "x"), "x")
+        XCTAssertEqual(BookExportService.safeFileName("e\u{301}.draft", fallback: "x"), "e\u{301}.draft")
     }
 
     /// A stem whose UTF-8 bytes fit in 180 but whose decomposed UTF-16 units
@@ -1036,7 +1061,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Someone else's".utf8).write(to: target)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
@@ -1084,7 +1109,7 @@ final class BookExportServiceTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: taken, rename: otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Someone else's")
         XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
@@ -1096,6 +1121,31 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path), "the source was kept")
         XCTAssertEqual(try String(contentsOf: freePackage.appendingPathComponent("TXT.rtf"), encoding: .utf8), "inside")
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.path), "the source folder was kept")
+    }
+
+    /// A different file can hold the source name by the time a failed
+    /// rename turns into a copy. Neither export that file nor delete it.
+    func testACrossVolumeMoveLeavesAReplacementSourceAlone() throws {
+        let folder = try makeSandboxDirectory("Export Source Changed")
+        let source = folder.appendingPathComponent("source.txt")
+        let moved = folder.appendingPathComponent("moved.txt")
+        let target = folder.appendingPathComponent("chosen.txt")
+        let original = Data("original".utf8)
+        let other = Data("someone else's".utf8)
+        try original.write(to: source)
+
+        XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target, rename: { from, _ in
+            do {
+                try FileManager.default.moveItem(at: from, to: moved)
+                try other.write(to: from, options: .withoutOverwriting)
+            } catch { XCTFail(error.localizedDescription) }
+            errno = EXDEV
+            return -1
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteFileExists)) }
+
+        XCTAssertEqual(try Data(contentsOf: moved), original)
+        XCTAssertEqual(try Data(contentsOf: source), other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
     /// Any other error of the rename is thrown as it is, and nothing moves.
@@ -1111,7 +1161,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EACCES)
+            XCTAssertExportFileError(error, POSIXError(.EACCES))
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
@@ -1131,7 +1181,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Another app's".utf8).write(to: taken)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: taken, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another app's")
@@ -1153,7 +1203,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "\(name): what the copy made is left")
         }
@@ -1161,7 +1211,7 @@ final class BookExportServiceTests: XCTestCase {
         let missing = folder.appendingPathComponent("missing.txt")
         let target = folder.appendingPathComponent("from missing.txt")
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: target, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOENT)
+            XCTAssertExportFileError(error, POSIXError(.ENOENT))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
@@ -1186,7 +1236,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EIO)
+            XCTAssertExportFileError(error, POSIXError(.EIO))
         }
         XCTAssertEqual(closes, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "a copy whose close failed was left")
@@ -1213,7 +1263,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Another app's", name)
         }
