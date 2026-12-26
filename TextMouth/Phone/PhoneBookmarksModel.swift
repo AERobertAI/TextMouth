@@ -114,6 +114,26 @@ struct PhoneBookmarkPlace: Equatable, Sendable {
     let characterOffset: Int
 }
 
+/// The book and the exact bookmark named by Remove. Playback can move
+/// while the question is open, and sync can replace or edit the note.
+struct PhoneBookmarkRemoval {
+    let bookID: UUID
+    let bookmark: Bookmark
+
+    /// The same question in the reader, over a sheet and in Bookmarks.
+    var title: String { PhoneReaderWording.removeBookmarkTitle(bookmark) }
+
+    /// Check the library itself, since its change may not have reached the
+    /// reader yet. Never remove a changed note or one in another book.
+    @MainActor
+    func remove(from reader: ReaderViewModel) -> Bool {
+        guard !reader.hasClosed, reader.book.id == bookID,
+              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return false }
+        reader.removeBookmark(bookmark)
+        return true
+    }
+}
+
 // MARK: - The sheet
 
 /// What the phone's Bookmarks sheet lists and decides for one book: its

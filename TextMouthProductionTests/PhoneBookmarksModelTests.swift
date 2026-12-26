@@ -159,6 +159,18 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
         }
     }
 
+    /// The reader's own alert and the UIKit alert over a sheet must both
+    /// pass the captured question to the model. A second toggle would act
+    /// at the new playback position instead.
+    func testBothRemoveButtonsUseTheAskedAboutBookmark() throws {
+        let reader = try String(
+            contentsOf: AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Reader/PhoneReaderView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertEqual(reader.components(separatedBy: "model.confirmBookmarkRemoval(").count - 1, 2)
+        XCTAssertEqual(reader.components(separatedBy: "model.toggleBookmark()").count - 1, 1, "Only a press that needs no question")
+    }
+
     /// The iPhone's sheets say Cancel, Save, and Remove through the Mac's localized words, never through
     /// `PhoneAppWording`'s English or `PhoneReaderWording`'s copies, which left the question half Spanish
     /// (finding 4 of the pilot's review). The source is read, since the language cannot change in the test host.

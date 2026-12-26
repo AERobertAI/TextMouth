@@ -722,14 +722,25 @@ final class PhoneReaderModel {
 
     /// The bookmark at the place that has a note, which Add bookmark asks
     /// about before removing; nil when there's none, or it has no note.
-    var bookmarkToConfirmRemoving: Bookmark? {
+    var bookmarkToConfirmRemoving: PhoneBookmarkRemoval? {
         guard let reader,
               let bookmark = reader.nearbyBookmark(
                   chapterIndex: reader.currentChapterIndex,
                   characterOffset: reader.currentCharacterOffset
               ),
-              bookmark.label.nonBlank != nil else { return nil }
-        return bookmark
+              PhoneBookmarksModel.asksBeforeRemoving(bookmark) else { return nil }
+        return PhoneBookmarkRemoval(bookID: reader.book.id, bookmark: bookmark)
+    }
+
+    /// Remove answers the question heard in the reader or over a sheet.
+    /// A second toggle could add a bookmark or remove a different note.
+    func confirmBookmarkRemoval(_ question: PhoneBookmarkRemoval) {
+        answer { reader in
+            let message = question.remove(from: reader)
+                ? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
+                : RemovalText.libraryChanged
+            reader.announceToVoiceOver(message)
+        }
     }
 
     /// Adds a bookmark at the place, or removes the one there, saying the
