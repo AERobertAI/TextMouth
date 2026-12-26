@@ -154,10 +154,13 @@ extension LibraryViewModel {
     /// Makes the package that `former` shared, and has left, the other
     /// book's: its record may still name `former`, which a rebuilt index
     /// would then list again in the other's place. Text edited by hand is in
-    /// the one content.md, so the mark that keeps it goes along.
+    /// the one content.md, so the mark that keeps it goes along. The record
+    /// is written at once: until then the package holds the place and the
+    /// bookmarks of a book that is gone, and nothing of the one that stays.
     func handOverPackage(of former: Book) {
         guard let heir = bookNamingPackage(of: former) else { return }
         updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
     }
 
     /// Both the folder loop and all single and multiple removals use this

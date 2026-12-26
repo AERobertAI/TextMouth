@@ -378,6 +378,53 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         XCTAssertFalse(exists(record(of: owner)))
     }
 
+    /// Whichever of two books that share a package goes, the other keeps its
+    /// place and its bookmarks: in its record at once, though that was the
+    /// other's until now, after a restart, after Rebuild Directory, and in a
+    /// library made again from the files alone. The one removed stays out.
+    @MainActor
+    func testTheOtherBookOfASharedPackageLosesNothing() throws {
+        for removesTheFirst in [true, false] {
+            /// `book` with a place and a bookmark of its own, both at `offset`.
+            func marked(_ book: Book, at offset: Int) -> Book {
+                var book = book
+                book.readingPosition = ReadingPosition(characterOffset: offset)
+                book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: offset, label: "Stop \(offset)")]
+                return book
+            }
+            let first = marked(try makePackage(title: "The Timetable"), at: 5)
+            let second = marked(first.withID(UUID()), at: 9)
+            let (gone, stays, offset) = removesTheFirst ? (first, second, 9) : (second, first, 5)
+            try gone.saveBookInfoThrowing()
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [first, second])
+            /// That `book` is the one that stays, with all that was its own.
+            func check(_ book: Book?, _ place: String, line: UInt = #line) {
+                XCTAssertEqual(book?.id, stays.id, place, line: line)
+                XCTAssertEqual(book?.readingPosition?.characterOffset, offset, place, line: line)
+                XCTAssertEqual(book?.bookmarks.map(\.label), ["Stop \(offset)"], place, line: line)
+                XCTAssertEqual(book?.filePath, stays.filePath, place, line: line)
+            }
+
+            model.removeBooksFromLibraryOnly([gone])
+
+            XCTAssertNil(model.errorMessage)
+            check(model.library.books.first, "in the library")
+            XCTAssertEqual(try BookInfo.load(from: stays.tmbDirectory).metadata.bookID, stays.id, "the record waits to be written")
+            LibraryPersistenceService.flushPendingSave()
+            let restarted = LibraryViewModel(initializeServices: false)
+            restarted.loadLibraryIndex()
+            check(restarted.bookByID(stays.id), "after a restart")
+            try FileImportService.rebuildDirectoryStructure(library: &restarted.library)
+            check(restarted.bookByID(stays.id), "after Rebuild Directory")
+            XCTAssertNil(restarted.bookByID(gone.id))
+            let adopted = adoptedFromLibraryDirectory().books.filter { $0.tmbDirectoryName == stays.tmbDirectoryName }
+            XCTAssertEqual(adopted.count, 1)
+            check(adopted.first, "made again from the files")
+            XCTAssertTrue(exists(URL(fileURLWithPath: stays.filePath)))
+        }
+    }
+
     /// Remove from Library Only takes the row out, marks the package, and
     /// keeps its content file; the other books and their records stay.
     @MainActor
