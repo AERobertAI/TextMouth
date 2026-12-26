@@ -1725,8 +1725,9 @@ struct BookInfoBar: View {
         case time
     }
 
-    /// Whether Go to Page… was asked for from inside formatted text, where a
-    /// jump then takes VoiceOver back (`ReaderViewModel.returnIntoText()`).
+    /// Whether Go to Page… was asked for from inside formatted text. Closing
+    /// the panel then takes VoiceOver back there: a jump to the page's first
+    /// paragraph, and Cancel to the one it came from (B291).
     @State private var pageAskedFromText = false
 
     var body: some View {
@@ -1750,7 +1751,10 @@ struct BookInfoBar: View {
                         expandedPanel = nil
                         if pageAskedFromText { viewModel.returnIntoText() }
                     },
-                    onCancel: { expandedPanel = nil }
+                    onCancel: {
+                        expandedPanel = nil
+                        if pageAskedFromText { viewModel.formattedText?.focusLastOrSpokenBlock() }
+                    }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
             } else if expandedPanel == .time {
