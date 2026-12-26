@@ -354,6 +354,8 @@ enum TranscriptTextLoader {
     /// An existing item that cannot be read as a regular file, or text
     /// that `keepCopy` cannot preserve, stops the write before anything
     /// replaces content.md.
+    /// - Returns: The text and its layer, with the earlier file for rollback
+    ///   only if this call actually changed content.md.
     /// - Throws: `TranscriptTextError.textOnlyInCloud` or `.textNotKept`, or
     ///   why content.md or the fingerprints could not be written.
     static func writeText(
@@ -366,7 +368,7 @@ enum TranscriptTextLoader {
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         keepCopy: (URL, Data?) -> URL? = BookTextEditSessions.keepCopy(of:bytes:),
         sessions: BookTextEditSessions? = nil
-    ) throws -> (layer: BookContentTranscriptIndex, text: TranscriptText) {
+    ) throws -> (layer: BookContentTranscriptIndex, text: TranscriptText, replaced: PackageFileBeforeInstall?) {
         let chapters = TranscriptTextBuilder.chapters(
             of: transcript,
             over: audioIndex,
@@ -383,8 +385,10 @@ enum TranscriptTextLoader {
             let bytes = Data(text.markdown.utf8)
             // Nothing is read until content.md is known to be on this Mac.
             try requireTextOnThisMac(at: cacheURL, isDataless: isDataless)
-            let previousText = try existingText(at: cacheURL)
+            let before = try PackageFileBeforeInstall(checkingTextAt: cacheURL)
+            let previousText = before.keptFile
             var cacheStamp = previousText?.stamp
+            var replaced: PackageFileBeforeInstall?
             if previousText?.bytes != bytes {
                 if let existing = previousText?.bytes,
                    unwrittenTextNeedsKeeping(
@@ -406,6 +410,7 @@ enum TranscriptTextLoader {
                     throw TranscriptTextError.textNotKept
                 }
                 cacheStamp = written
+                replaced = before
                 ReadingTextCache.shared.remove(bookID: book.id)
             }
             guard let source = FileFingerprint(of: transcriptURL, hasher: hasher), let cacheStamp else {
@@ -420,7 +425,7 @@ enum TranscriptTextLoader {
             // work, so the window in which a check could find the new
             // content.md under the old baseline is as short as it can be.
             sessions?.textRebuilt(book, writing: bytes, fingerprint: fingerprint)
-            return (layer, TranscriptText(chapters: text.chapters, index: layer))
+            return (layer, TranscriptText(chapters: text.chapters, index: layer), replaced)
         }
     }
 
@@ -489,28 +494,6 @@ enum TranscriptTextLoader {
     /// missing file is not in the cloud.
     static func requireTextOnThisMac(at url: URL, isDataless: (URL) -> Bool) throws {
         if isDataless(url) { throw TranscriptTextError.textOnlyInCloud }
-    }
-
-    /// Read content.md only if the item we would replace is a regular
-    /// file. A read follows a link while a rename replaces the link itself.
-    /// Only a missing name means there is no earlier text to protect.
-    private static func existingText(at url: URL) throws -> (bytes: Data, stamp: FileStamp)? {
-        var status = stat()
-        guard lstat(url.path, &status) == 0 else {
-            if errno == ENOENT { return nil }
-            throw TranscriptTextError.textNotKept
-        }
-        guard status.st_mode & S_IFMT == S_IFREG else { throw TranscriptTextError.textNotKept }
-        switch SavedFile.read(url, using: SavedFile.readWithoutDownloading) {
-        case .contents(let bytes):
-            let stamp = FileStamp(
-                byteCount: Int64(status.st_size),
-                modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
-            )
-            return (bytes, stamp)
-        case .inCloud: throw TranscriptTextError.textOnlyInCloud
-        case .missing, .unreadable: throw TranscriptTextError.textNotKept
-        }
     }
 
     /// Whether the content.md `existing`, about to be replaced by `text`,

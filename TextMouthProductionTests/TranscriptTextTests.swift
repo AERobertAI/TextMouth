@@ -611,6 +611,39 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
     }
 
+    /// A sync service can preserve both the length and the modification
+    /// date of a newer save. Rollback must neither delete it on a first
+    /// install nor replace it on a later one. Keep the old versions too.
+    func testFailedInstallKeepsLaterSavesWithTheSameStamps() throws {
+        let world = try makeIntegrationWorld("Transcript rollback with matching dates")
+        for first in [true, false] {
+            let book = try world.makeSilentAudioBook(title: uniqueTitle("Council"), trackDurations: [9, 6])
+            let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+            if !first { try TranscriptStore.install(transcript, for: book) }
+            let files = [TextMouthPaths.transcriptPath(in: book.tmbDirectory), MarkdownCacheService.cacheURL(for: book)]
+            let earlier = files.map { try? Data(contentsOf: $0) }
+            var later: [URL: Data] = [:]
+
+            XCTAssertThrowsError(try TranscriptStore.install(cleanedUp(transcript), for: book, saveIndex: { _, _ in
+                for url in files {
+                    let stamp = try XCTUnwrap(FileStamp(of: url))
+                    try self.rewriteKeepingSizeAndDate(url)
+                    XCTAssertEqual(FileStamp(of: url), stamp)
+                    later[url] = try Data(contentsOf: url)
+                }
+                throw CocoaError(.fileWriteOutOfSpace)
+            })) { XCTAssertEqual(($0 as NSError).code, NSFileWriteOutOfSpaceError) }
+
+            for (url, initial) in zip(files, earlier) {
+                XCTAssertEqual(try Data(contentsOf: url), try XCTUnwrap(later[url]))
+                if let initial {
+                    let copies = LibraryIndexQuarantine.existingCopies(of: url, marker: TextMouthPaths.keptTextCopyMarker)
+                    XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), initial)
+                }
+            }
+        }
+    }
+
     // MARK: - Reading the Text as the Book Opens
 
     /// A saved text is read as the book opens, from content.md, without

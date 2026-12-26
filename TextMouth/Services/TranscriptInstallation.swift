@@ -171,17 +171,17 @@ extension TranscriptStore {
             // review, item 3). The text then still agrees with its
             // transcript, and a session's next save is never laid over a
             // transcript this install left behind.
-            let textBefore = PackageFileBeforeInstall(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
-            // The stamp each file had once the install wrote it, nil until
-            // then: only a file still holding that write is put back.
-            var transcriptWritten: FileStamp?
-            var textWritten: FileStamp?
+            // Size and date alone cannot distinguish a competing save.
+            // Remember only files we actually wrote, with their digests.
+            var transcriptWritten: String?
+            var textWritten: (before: PackageFileBeforeInstall, digest: String)?
             do {
-                guard let stamp = try installText(encoded(transcript), replacing: earlier, for: book, at: transcriptURL) else {
+                let bytes = try encoded(transcript)
+                guard try installText(bytes, replacing: earlier, for: book, at: transcriptURL) != nil else {
                     if keepingExisting { throw OutsideTranscriptError.alreadyTranscribed }
                     throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
                 }
-                transcriptWritten = stamp
+                transcriptWritten = hasher.digestOfData(bytes)
                 let written = try TranscriptTextLoader.writeText(
                     of: transcript,
                     for: book,
@@ -192,7 +192,9 @@ extension TranscriptStore {
                     isDataless: isDataless,
                     keepCopy: keepCopy
                 )
-                textWritten = written.layer.textCacheFingerprint.cache.stamp
+                if let before = written.replaced {
+                    textWritten = (before, written.layer.textCacheFingerprint.cache.digest)
+                }
                 // A transcription again replaces the text whatever its bytes,
                 // so the reading text kept for the old one goes too.
                 ReadingTextCache.shared.remove(bookID: book.id)
@@ -201,10 +203,12 @@ extension TranscriptStore {
                 let recorded = try saveIndex(book, index)
                 return TranscriptInstallation(index: index, text: written.text, recordedBook: recorded)
             } catch {
-                PackageFileBeforeInstall.putBack(
-                    [(transcriptBefore, transcriptWritten), (textBefore, textWritten)],
-                    of: book
-                )
+                if let transcriptWritten {
+                    transcriptBefore.putBack(overDigest: transcriptWritten, of: book, logTag: logTag, hasher: hasher)
+                }
+                if let textWritten {
+                    textWritten.before.putBack(overDigest: textWritten.digest, of: book, logTag: logTag, hasher: hasher)
+                }
                 throw error
             }
         }
@@ -314,6 +318,18 @@ struct PackageFileBeforeInstall {
         case kept(Data, stamp: FileStamp, times: [timespec])
         /// The file was only in the cloud, or could not be read.
         case unkept
+
+        /// Keep the times from before the read, including the access time.
+        static func snapshot(_ bytes: Data, status: stat) -> State {
+            .kept(
+                bytes,
+                stamp: FileStamp(
+                    byteCount: Int64(status.st_size),
+                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
+                ),
+                times: [status.st_atimespec, status.st_mtimespec]
+            )
+        }
     }
 
     /// Where the file is.
@@ -333,16 +349,28 @@ struct PackageFileBeforeInstall {
         case .missing:
             state = .missing
         case .contents(let bytes) where examined:
-            state = .kept(
-                bytes,
-                stamp: FileStamp(
-                    byteCount: Int64(status.st_size),
-                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
-                ),
-                times: [status.st_atimespec, status.st_mtimespec]
-            )
+            state = .snapshot(bytes, status: status)
         case .contents, .inCloud, .unreadable:
             state = .unkept
+        }
+    }
+
+    /// Only a free name or a regular file we can read may be replaced by
+    /// transcript text. A read follows a link, but an exchange moves it.
+    /// This snapshot serves both the exchange and a possible rollback.
+    init(checkingTextAt url: URL) throws {
+        self.url = url
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else {
+            guard errno == ENOENT else { throw TranscriptTextError.textNotKept }
+            state = .missing
+            return
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else { throw TranscriptTextError.textNotKept }
+        switch SavedFile.read(url, using: SavedFile.readWithoutDownloading) {
+        case .contents(let bytes): state = .snapshot(bytes, status: status)
+        case .inCloud: throw TranscriptTextError.textOnlyInCloud
+        case .missing, .unreadable: throw TranscriptTextError.textNotKept
         }
     }
 
@@ -384,10 +412,10 @@ struct PackageFileBeforeInstall {
     /// Undo only the bytes this operation installed (B124). The stamp
     /// checked by putBack closes the gap while we read and hash the file.
     /// If someone saved since, keep the earlier version beside their save.
-    func putBack(overDigest written: String?, of book: Book, logTag: String) {
+    func putBack(overDigest written: String?, of book: Book, logTag: String, hasher: FingerprintHasher = .md5) {
         let stamp = FileStamp(of: url)
         let current = try? SavedFile.readWithoutDownloading(url)
-        if let current, FingerprintHasher.md5.digestOfData(current) == written,
+        if let current, hasher.digestOfData(current) == written,
            let stamp, FileStamp(of: url) == stamp {
             Self.putBack([(self, stamp)], of: book, after: "the update", logTag: logTag) // l10n: no (debug log)
             return
