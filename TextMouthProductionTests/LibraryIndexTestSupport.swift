@@ -223,20 +223,17 @@ struct LibraryIndexSandbox {
 }
 
 extension XCTestCase {
-    /// Lets every library save asked for so far, of library.json or a book's
-    /// record, come due and end, so a test can show that a save which must
-    /// not happen really did not happen, or read what one wrote.
+    /// Waits past the ordinary half-second debounce of library.json and a
+    /// book's record. The five-minute checkpoint save must stay pending.
     ///
-    /// The order of the saves' own queues says when that is, so no time to
-    /// spare is needed, not even on a busy Mac. The first `betweenWrites`
-    /// ends once those saves wait out their delay; what comes due does so in
-    /// the order of its times, so the wait of the same delay that begins then
-    /// ends after theirs; and the second ends once they have written. The
-    /// delay is half a second for both (`LibraryPersistenceService`).
+    /// First let both queues schedule their saves. Allow the original extra
+    /// 0.3 seconds for the timers to submit their work. A timer on the main
+    /// queue at exactly 0.5 cannot order delivery on either writer's queue.
+    /// Wait out any write in progress before examining the files.
     func waitPastLibrarySaveDebounce() {
         LibraryPersistenceService.betweenWrites {}
         let elapsed = expectation(description: "Library save debounce interval elapsed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { elapsed.fulfill() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { elapsed.fulfill() }
         wait(for: [elapsed], timeout: 20)
         LibraryPersistenceService.betweenWrites {}
     }
