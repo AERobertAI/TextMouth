@@ -34,3 +34,11 @@ Built on feature/0614-audio-export; the tests have not run yet.
 The FFmpeg built in has no encoders, so it can't write FLAC. `FLACEncoder` takes the frames from Core Audio and writes the blocks before them: STREAMINFO with the length and the MD5, and a Vorbis comment (`FLACTag`) with title, artist, narrator, series, number, and CHAPTERnnn with CHAPTERnnnNAME, at most 999.
 FLAC is in the audio editor's Export and in the Export dialog's Convert audio to, on the Mac and the iPhone. Samples are 16 or 24 bits; Core Audio's encoder refuses 32.
 Saving a FLAC book in place still makes it Apple Lossless, as before.
+
+### 2026-12-25, audio-export, at dfa3f6d9c (feature/0614-audio-export), 5 lines
+
+Measured on macOS 27 with the app's own `FLACEncoder` and `flac -t` as the judge: 16 files of one to eight channels, 8,000 to 192,000 Hz, 16 and 24 bits, up to 700 seconds. Every sample is right, the checksums agree, and AVFoundation reads the chapters.
+
+The first version was wrong, and is cured: with more than two channels Core Audio wrote silence of the right length until the converter got a channel map, and it writes nothing for a sound shorter than 4,608 samples, which the encoder now fills with silence.
+
+Found beside it, not changed: AVFoundation gives a FLAC file's TITLE and ARTIST no common names, and `AudioPlaybackService.commonTags` reads only those. So a FLAC file imported into TextMouth has no title or author from its tags (its narrator and series are read). Seen on the files written here; not tried on a FLAC file of another program.
