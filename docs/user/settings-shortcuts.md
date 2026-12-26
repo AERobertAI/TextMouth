@@ -13,15 +13,18 @@ Full Summary, Speak Info, Speak Full Info, Speak Import Progress, and Speak Down
 It also changes the shortcuts for the library's actions, the File menu's Open Book…, New from Text…, and New Recording…, the New Recording window's buttons, under New Recording, the window's name.
 It changes those of the audio editor too, whose group, Audio Editor, works only in an editor window (see [Editing audio](editing-audio.md)).
 A key set there acts before the menus see it, except a menu command's.
-Open Book…, New from Text…, and New Recording… (under File), Import Folder…, Add Feed…, and Search Library… (under Library), and Copy Reading Position and Search in Book (under Playback) keep their keys in their menu items, which show the key in force, as VoiceOver reads it.
+Menu commands keep their keys in their menu items, which show the key in force, as VoiceOver reads it.
+They are Open Book…, New from Text…, and New Recording… (in the tab's group File), Import Folder…, Add Feed…, Search Library…, and Sync Now (in Library), and Copy Reading Position and Search in Book (in Playback).
 The New Recording window's Record, Pause or Resume, Stop, and Add Marker (under New Recording) keep theirs in that window's buttons, whose hints name the key in force; Add Marker's default is Command-K, and the window has no menu.
 Each holds one key, one press of a key with Command or Control that a text field doesn't edit with.
-Any other is refused, saying why, as in "W not recorded for Open Book…: a menu command's shortcut is one press of a key with Command or Control." or "Control + A not recorded for Open Book…: a text field edits with it, and a menu command's shortcut would take it from the field."
+Any other is refused, saying why, as in "W not recorded for Open Book…: a menu command's shortcut is one press of a key with Command or Control." or "Control + A not recorded for Open Book…: text fields use it for editing."
 No shortcut may take a key one of macOS's own commands has in the menus, unless it is that action's own default, as Select All's Command-A is.
 Those commands are Quit (Command-Q), Close (Command-W), Close All (Option-Command-W), Settings (Command-Comma), Hide (Command-H), Hide Others (Option-Command-H), Minimize (Command-M), and Minimize All (Option-Command-M).
 The Edit menu's commands are Undo (Command-Z), Redo (Shift-Command-Z), Cut (Command-X), Copy (Command-C), Paste (Command-V), Paste and Match Style (Option-Shift-Command-V), and Select All (Command-A).
-A refusal says so, as in "Command + Q not recorded for Where Am I?: Quit TextMouth has it in the menus, and no shortcut may take it."
-TextMouth keeps a record of the shortcuts you change, and only those, and a shortcut can be one key pressed twice:
+A refusal says so, as in "Command + Q not recorded for Where Am I?: Quit TextMouth uses it in the menus."
+Every action that isn't a menu command or a New Recording button can have up to three keys: "Add shortcut" in its row adds one.
+TextMouth keeps a record of the shortcuts you change, and only those.
+On a keyboard layout without Latin letters, such as Russian, Greek, Hebrew, or Arabic, a letter shortcut is the key that has the letter on a Latin keyboard.
 
 ### How VoiceOver reads a row
 <!-- id: how-voiceover-reads-row; keys: row label, key names, spoken keys, twice, punctuation in words; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift -->
@@ -36,7 +39,6 @@ A key pressed twice is said and shown with "twice" after it, as in "W twice".
 A shortcut you change is marked Edited, after its keys on screen and at the end of its row's label, as in "Release Media Controls: Shift + R. Edited.", and stays yours, even set back to its default keys, until you give it back.
 Reset to Default, a button on each edited row and one of the row's actions in VoiceOver's Actions menu (VO-Command-Space), gives the action back TextMouth's default keys, less any that an action you changed holds.
 It says the keys it has then, as in "Next Bookmark reset to default: Option + Shift + Command + B."
-Reset to Defaults, at the end of the tab, asks first, then gives every action back its default keys and where it works by default.
 
 ### Defaults, and taking a key from another action
 <!-- id: defaults-taking-key-from-another; keys: Taken from, key conflict, duplicate key, default follows, new default; src: TextMouth/Models/ShortcutEdits.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift -->
@@ -51,23 +53,26 @@ One you haven't isn't marked Edited for the loss, says on its row, on screen and
 ### Reset to Defaults for all shortcuts
 <!-- id: reset-defaults-all-shortcuts; keys: Reset Keyboard Shortcuts?, alert, restore all shortcuts; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/ShortcutEdits.swift -->
 
-Reset to Defaults, at the foot of the tab, asks first, in an alert, "Reset Keyboard Shortcuts?", and then gives every action its default keys again; once the alert has closed, VoiceOver says "Shortcuts reset to defaults."
+Reset to Defaults, at the foot of the tab, which VoiceOver calls "Reset all shortcuts to defaults", asks first, in an alert, "Reset Keyboard Shortcuts?".
+Reset then gives every action its default keys, and where it works by default; once the alert has closed, VoiceOver says "Shortcuts reset to defaults."
 
 ### Works in: where a shortcut works
 <!-- id: works-where-shortcut-works; keys: worksIn, Every window, Library windows, Reader windows, sheet, audio editor window; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/ShortcutEdits.swift -->
 
 Works in, a pop-up button on the row of each action that can work in more than one kind of window, sets where its shortcuts work: Every window, Library windows, or Reader windows.
 Its label is "Works in", its value the choice, as in "Library windows" on New from Text…'s row, and its hint "Choosing makes the shortcut yours; Reset to Default restores where it works by default."
-By default New from Text… works in Library windows and Show Sleep Timer in reader windows, so Shift-Command-T is each one's in its own kind of window.
+By default New from Text… and Go to View 1 to Go to View 9 work in Library windows and Show Sleep Timer in reader windows, so Shift-Command-T is New from Text…'s in one and Show Sleep Timer's in the other.
 The formatted text's three actions work in reader windows by default too (see [Switching the text, Control-Tab, and Go to Spoken Passage](#switching-the-text-control-tab-and-go-to-spoken-passage)).
-Import Folder… and Add Feed… always work in Library windows, and Copy Reading Position and Search in Book in reader windows, where their menus are; the audio editor's actions work in its windows, and the New Recording window's buttons in that window.
+Import Folder… and Add Feed… always work in Library windows, Copy Reading Position and Search in Book in reader windows, and Search Library… and Sync Now in every window.
+The audio editor's actions work in its windows, and the New Recording window's buttons in that window.
 Current Heading works in the Headings list alone.
 Its key is Control-C, since VoiceOver's Quick Nav takes a letter alone.
 Every other action works by default in every window but an audio editor's, though a File menu command that works in every window, as Open Book… and New Recording… do by default, works in an audio editor's window too, as menus do, and any menu command works when no window is open.
 So such a command's key is its own in an editor's window too: giving it a key an editor action has takes the key from that action, as in "Command + S, recorded for Open Book… Taken from Audio Editor: Save."
 A sheet uses the shortcuts of the window it is over, and a sheet over a sheet those of the window under them both, though no shortcut works in a sheet over an audio editor's window.
 Over a reader some of them wait (see [Keys while a sheet is open](#keys-while-a-sheet-is-open)).
-No shortcut works in an alert, or in an Open or Save panel.
+No shortcut works in an alert, in an Open or Save panel, or in the window that Share opens.
+In the Search Library window only menu commands' keys work.
 A row's VoiceOver label says where its action works when that is Library or reader windows or the Headings list, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
 Choosing makes the action yours and takes its keys from any other action that works in any of the same windows, as in "New from Text… works in every window.
 Taken from Show Sleep Timer."
@@ -163,6 +168,7 @@ On the Mac, some windows that are no sheet keep these keys for their own buttons
 - the New Recording window keeps Escape, which closes it;
 - a reader keeps Escape while its book downloads from the cloud, for Cancel;
   when it says why the book isn't ready, it keeps Return, for Download or Try Again, and Escape, for Close;
+- a reader keeps Escape while its book's audio is converted, for Cancel;
 - a reader's password panel, Go to Percent, Go to Time and Go to Page keep Return and Escape;
 - Library Not Available keeps Return, for Try Again;
 - Storage settings keep Escape, for Cancel, while your library moves.
@@ -171,7 +177,7 @@ On the Mac, some windows that are no sheet keep these keys for their own buttons
 <!-- id: go-view-1-go-view; keys: Command-1, Go to View submenu, view shortcuts, Library menu; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/App/MenuCommands.swift -->
 
 Go to View 1 to Go to View 9, under Library, go to the first to the ninth view the Library window's View pop-up offers, and have Command-1 to Command-9 until you change them.
-Like the other Library actions they work in Library windows, and each is changed, recorded, and reset like any other shortcut.
+Each is changed, recorded, and reset like any other shortcut.
 While a Library window is in front, the Library menu's Go to View submenu shows the key each of its first nine views has in force.
 A key with no view says "There is no view 7.
 Go to View reaches 6 views."
@@ -242,6 +248,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.
+- In a sheet, Space presses the button VoiceOver is on, as on the Mac.
 - In a sheet, Escape does what VoiceOver's two-finger scrub does.
   It presses Cancel, Close or Done, or takes you back to the book from Headings or Search in Book.
   When one sheet opens another, Escape leaves just the one in front.
@@ -255,6 +262,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
   VoiceOver may use Caps Lock, Quick Nav may take letters and arrows, and Full Keyboard Access may take Space.
   Try another key if one of these doesn't reach TextMouth.
 - Some commands work with a key alone, including playback, moving through a book, opening the selected book and hearing information.
+  F and B, which change the skip unit on the Mac, do nothing on the iPhone: give those two actions a key with Command or Control.
   To cut, trim, mark or record in the audio editor, include Command or Control.
   In the Library a letter alone types the beginning of a title (see [Letter keys and Speak Info](library-typing-and-speak-info.md#letter-keys-on-the-iphone)).
 - A choice the Mac made, such as a key kept for a window the iPhone doesn't have, stays saved; the form offers a scope that works here, and keeps your key.
