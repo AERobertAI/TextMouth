@@ -144,6 +144,24 @@ final class DelimitedTextReaderTests: XCTestCase {
         XCTAssertEqual(sheets, [1, 2])
     }
 
+    /// A worksheet may repeat a space-only stored value many times.
+    /// At the row limit a list must stop before expanding even one copy.
+    func testSeparateCellsStopAtARepeatedBlankValueAfterTheLimit() throws {
+        var limits = SheetLimits()
+        limits.rowsPerSheet = 1
+        let writer = SheetBookWriter(limits: limits, byteLimit: 2) { _, cells in
+            XCTAssertEqual(cells, ["a"])
+        }
+        writer.beginSheet(named: nil)
+        try writer.addRow(["a"])
+        // The next row would cost more than the entire allowance. A
+        // workbook reader asks whether to repeat it after this first call.
+        try writer.addRow(index: 1, cells: [(0, "   ")])
+        XCTAssertFalse(writer.wantsMoreRows)
+        writer.endSheet()
+        XCTAssertTrue(writer.cutShort)
+    }
+
     // MARK: - Limits
 
     /// A file of more rows than the limit ends with the notice, and the

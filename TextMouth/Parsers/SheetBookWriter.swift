@@ -242,8 +242,15 @@ package final class SheetBookWriter {
     /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
         try ImportCancellation.throwIfCancelled()
+        // Do not expand the row past a track list's limit. Even a stored
+        // value of just spaces can repeat a billion times in OpenDocument.
+        // A book still looks for another spoken row before adding a notice.
+        if requiresCompleteRows, rowsWritten >= limits.rowsPerSheet {
+            isCut = texts.contains { !$0.isEmpty }
+            return
+        }
         var cells = try texts.map { text in
-            guard requiresCompleteRows, rowsWritten < limits.rowsPerSheet else {
+            guard requiresCompleteRows else {
                 return cellText(String(text.prefix(limits.charactersPerCell)))
             }
             // Charge repeated cells before making any copies, even those
