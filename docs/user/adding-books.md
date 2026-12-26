@@ -285,8 +285,16 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
-- If TextMouth skips a recording already in your library and leaves its transcript behind, it names the transcript and keeps the archive.
-  It does the same for a WavPack correction file or a Kindle page file left beside a book it skips.
+- When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
+  This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
+- If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.
+  A transcript that another track took, or one whose words and times TextMouth could match to the same recording in your library, doesn't keep the archive.
+  A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
+- A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
+  TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
+  Other pictures and system files don't keep it.
+- With recordings in the batch, TextMouth also keeps the archive for manifest.json, podcastChapters.json, chapters.json, transcript.json, names ending in .chapters.json or .transcript.json, and a .json file named for a recording beside it.
+  A .txt file comes in as a separate book.
 - In a ZIP of several books, files in a DAISY book's folder that don't belong to the book aren't imported.
   The alert "Some Files Not Imported" gives the folder's name and theirs, and the ZIP is kept.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
