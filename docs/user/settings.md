@@ -10,7 +10,7 @@ Settings has these tabs.
 
 Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Braille (the language, the braille code, and its contraction), Sounds, Stats (listening time, streak, and books finished), Library (the Library window's views), Feeds (podcast and article feeds), Storage, and Miscellaneous.
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
-A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
+A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
 They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
@@ -149,7 +149,7 @@ Each hint is shown as a caption under its checkbox, and VoiceOver says it once, 
   It works while the book is paused and VoiceOver is on a paragraph of the formatted text: the Play / Pause key, and Play / Pause in the Playback menu, then play from the start of that paragraph.
   On the paragraph where the speech stopped, they play on from where it stopped, as they always do.
   The Play button, the media keys, and a headphone's button play as before.
-- "Ask before opening web links", on by default, has a web or mail link in the formatted text ask "Open example.com in your browser?" before it opens your browser or mail app.
+- "Ask before opening web links", on by default, has a web or mail link in the formatted text ask first, as in "Open example.com in your browser?" or "Write to someone@example.com in your mail app?".
   See [Reader windows](reader-windows.md#web-links-in-formatted-text).
   Off, a link opens at once.
   It covers the links in a feed's description too, in Feed Info and Show Description….
@@ -234,15 +234,20 @@ Its alert, "Rules Exported", counts the rules written and the ones left out.
 When none can be written, it says "No rules to export: only plain text rules that are on can be written in a lexicon." and asks for no file.
 On the iPhone the two buttons are on the Text screen and open the Files app, with the same alerts, counts, and limits.
 A .pls lexicon added as a book is refused on both: the Mac says "To use it, choose Import Rules… on the Text tab in Settings.", and the iPhone "To use it, choose Import Rules… in Settings, under Text."
-Text rules stay on each device, so a lexicon exported on one and imported on the other is how they move (see [Syncing your library](syncing-your-library.md)).
+While sync is on, your text rules, regular expressions among them, go to your other devices by themselves (see [Syncing your library](syncing-your-library.md#what-sync-carries)).
+Without sync, a lexicon exported on one device and imported on the other moves the plain text ones.
 
 ## Reset the text rules
 <!-- id: reset-text-rules; keys: substitutions, substitutions.json, regular expression, $1, Reset to Defaults, pronunciation rules; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Services/TextSubstitutionService.swift -->
 
-The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 15 rules in the list will be replaced by TextMouth's 16 default rules.
+The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 17 rules in the list will be replaced by TextMouth's 15 default rules.
 Rules you added or changed will be lost."
+While sync is on, it adds that what you remove is also deleted on your other devices.
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
+
+A rule you changed on two devices before they synced stands in the list in both versions.
+A line above the rules, on the Mac and the iPhone, begins "Changed on more than one device before they synced:" and names it, until you delete or change one of them.
 
 ## Text rules on the iPhone
 <!-- id: iphone-text-rules; keys: Text row, Text screen, Add Rule, Disable, Enable, Move Up, Move Down, Files app; src: TextMouth/Platform/iOS/Views/Settings/PhoneTextSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRulesView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRuleEditorView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRepeatedSymbolsRows.swift, TextMouth/Phone/PhoneTextRulesModel.swift -->
@@ -275,12 +280,13 @@ Reset to Defaults, at the end of the Mac's Sounds tab and of Sounds on the iPhon
 <!-- id: books-finished-listening-time; keys: reading_stats.json, streak, Recently Finished, Today, This Week, All Time, sleep; src: TextMouth/Views/Settings/ReadingStatsView.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Services/ReadingStatsService.swift -->
 
 The Stats tab's Books Finished This Year and Books Finished All Time count text books, audiobooks, and podcast episodes apart as well as together, under each count and spoken with it as one sentence, as in "7 books finished this year: 4 text books, 2 audiobooks, and 1 podcast episode".
+On the iPhone the same figures are in Settings, under Statistics, in Reading Statistics.
 An article from a feed counts as a text book.
 A book finished before TextMouth counted kinds counts by its kind while it is in the library, and among other books once it has left.
 Books Finished counts each book once, however often it is finished, in the year it was first finished, and a rewind that replays a finished book's end counts nothing.
 Recently Finished lists the last ten books counted, newest first, each once, by the first time it was finished.
 The repeats an earlier version wrote, at each end of a book, stay in reading_stats.json and are counted once.
-Once on each Mac, after a launch's maintenance that has read reading_stats.json, TextMouth puts each book Books Finished counts whose row reads 100 percent exactly at its end, so it says Finished.
+Once on each device, after a launch's maintenance that has read reading_stats.json, TextMouth puts each book Books Finished counts whose row reads 100 percent exactly at its end, so it says Finished.
 It keeps the date the book was last opened, so Recently Opened, the Last Opened sort, and Speak Info stay as they were.
 While the statistics file is missing or cannot be read, nothing is moved, and the first launch that reads it makes the move.
 A book whose record is only in the cloud, or that is open in a window, waits for a later launch, and one whose content index disagrees with its row is left where it is.
