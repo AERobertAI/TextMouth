@@ -243,7 +243,7 @@ extension LibraryViewModel {
     ) {
         guard importPasswordRequest?.id == id else { return }
         let store = CredentialStores.current
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        CredentialStores.writes.async { [weak self] in
             var choice = choice
             if choice.remember {
                 for key in opened.compactMap(\.key) { store.remember(choice.password, forBook: key) }
@@ -417,7 +417,7 @@ extension LibraryViewModel {
     private func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String) {
         // Unless another copy of the same file is in the library, which still needs it.
         if !library.books.contains(where: { $0.id != bookID && $0.md5Hash == oldHash }) {
-            CredentialStores.current.forget(forBook: oldHash)
+            CredentialStores.forgetLater(forBook: oldHash)
         }
         updateBook(id: bookID) { $0.becomeBook(withoutPassword: newHash) }
         bookUpdates.passwordRemoved(bookID: bookID, newHash: newHash)

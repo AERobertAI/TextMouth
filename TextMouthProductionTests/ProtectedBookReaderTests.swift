@@ -266,6 +266,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(reader.canRemovePassword)
         XCTAssertFalse(book.isPasswordProtected)
         XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
+        CredentialStores.waitForWrites()
         XCTAssertNil(store.password(forBook: book.md5Hash))
         XCTAssertEqual(reader.libraryViewModel.bookByID(book.id)?.md5Hash, try FileImportService.importHash(of: book.bookFileURL))
         XCTAssertEqual(reader.libraryViewModel.textRereads.begun, 1, "nothing else was kept off the book meanwhile")

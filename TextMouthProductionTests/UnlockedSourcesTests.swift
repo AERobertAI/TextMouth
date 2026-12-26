@@ -319,6 +319,27 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertEqual(store.rememberedPasswords(), [Secret("two")])
     }
 
+    /// Only the formats a password can lock cost a Keychain call when a book of one is deleted (FU10).
+    func testOnlySomeFormatsCanBeProtected() {
+        for format in [BookFormat.pdf, .epub, .daisy, .comic, .docx, .spreadsheet] {
+            XCTAssertTrue(ProtectionDetector.canBeProtected(format), "\(format)")
+        }
+        for format in [BookFormat.txt, .markdown, .audio] {
+            XCTAssertFalse(ProtectionDetector.canBeProtected(format), "\(format)")
+        }
+    }
+
+    /// A store's writes asked for off the main thread happen in order (FU10).
+    func testForgettingLaterWaitsForItsTurn() {
+        let mine = InMemoryCredentialStore()
+        let restore = CredentialStores.use(mine)
+        defer { restore() }
+        CredentialStores.writes.async { mine.remember(Secret("one"), forBook: "a") }
+        CredentialStores.forgetLater(forBook: "a")
+        CredentialStores.waitForWrites()
+        XCTAssertNil(mine.password(forBook: "a"))
+    }
+
     /// A test's own store is used until it puts the default back.
     func testATestCanReplaceTheStore() {
         let mine = InMemoryCredentialStore()

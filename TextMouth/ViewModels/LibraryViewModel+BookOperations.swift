@@ -286,9 +286,10 @@ extension LibraryViewModel {
         ReadingTextCache.shared.remove(bookID: book.id)
         HeldTextReadings.remove(book.id)
         // The password remembered for it goes too, unless a copy of the same
-        // file is still in the library (FR41).
-        if !library.books.contains(where: { $0.md5Hash == book.md5Hash }) {
-            CredentialStores.current.forget(forBook: book.md5Hash)
+        // file is still in the library (FR41). A format a password can't lock,
+        // such as an audiobook or plain text, costs no Keychain call (FU10).
+        if ProtectionDetector.canBeProtected(book.format), !library.books.contains(where: { $0.md5Hash == book.md5Hash }) {
+            CredentialStores.forgetLater(forBook: book.md5Hash)
         }
     }
 

@@ -74,6 +74,23 @@ enum CredentialStores {
     /// The store a test put in place, or nil.
     private static let override = OSAllocatedUnfairLock<(any CredentialStore)?>(initialState: nil)
 
+    /// Where the Keychain is written: never on the main thread, since it can
+    /// be slow, and in the order asked, so a forget never overtakes the
+    /// remember before it (FU10).
+    static let writes = DispatchQueue(label: "TextMouth.CredentialStores", qos: .userInitiated) // l10n: no (a queue's name)
+
+    /// Forgets the password of the book with `key`, off the main thread.
+    static func forgetLater(forBook key: String) {
+        let store = current
+        writes.async { store.forget(forBook: key) }
+    }
+
+    /// Waits for the writes asked for so far, for a test that looks at what
+    /// the store holds.
+    static func waitForWrites() {
+        writes.sync {}
+    }
+
     /// Puts `store` in use until the returned call is made; nil restores the default.
     @discardableResult
     static func use(_ store: (any CredentialStore)?) -> () -> Void {

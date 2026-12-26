@@ -92,9 +92,28 @@ extension ReaderViewModel {
     }
 
     /// What follows an attempt: on success, the password is remembered when
-    /// asked (unless it is being taken off the book), the password is
-    /// removed when asked, and the book loads; on failure, the panel says why.
+    /// asked (unless it is being taken off the book), off the main thread
+    /// since the Keychain may be slow, and the book goes on to open.
     private func finishUnlock(_ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book) {
+        guard case .success = outcome, choice.remember, !hasClosed else {
+            return takeUnlockOutcome(outcome, choice: choice, book: book, kept: true)
+        }
+        let store = CredentialStores.current
+        CredentialStores.writes.async { [weak self] in
+            let kept = store.remember(choice.password, forBook: book.md5Hash)
+            DispatchQueue.main.async {
+                guard let self else { return UnlockedSources.release(book.bookFileURL) }
+                self.takeUnlockOutcome(outcome, choice: choice, book: book, kept: kept)
+            }
+        }
+    }
+
+    /// What the attempt leads to, once a password asked to be remembered has
+    /// been (`kept` says whether it was): the password is removed when asked,
+    /// and the book loads; on failure, the panel says why.
+    private func takeUnlockOutcome(
+        _ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book, kept: Bool
+    ) {
         var choice = choice
         defer { choice.password.wipe() }
         guard !hasClosed else {
@@ -107,10 +126,6 @@ extension ReaderViewModel {
             unlockPrompt = nil
             // The library's row stops saying "Locked".
             libraryViewModel.objectWillChange.send()
-            // Remembered first, even when the password is about to come off,
-            // so a removal that fails leaves the book with its password saved.
-            var kept = true
-            if choice.remember { kept = CredentialStores.current.remember(choice.password, forBook: book.md5Hash) }
             if choice.removePassword {
                 removePasswordThenLoad()
             } else {
