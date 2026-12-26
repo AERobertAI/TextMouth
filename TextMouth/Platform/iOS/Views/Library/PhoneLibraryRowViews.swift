@@ -71,6 +71,9 @@ struct PhoneBookRow: View, Equatable {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .accessibilityHidden(true)
                 }
+                if let symbol = value.formatSymbol {
+                    Image(systemName: symbol).accessibilityHidden(true)
+                }
                 PhoneRowLines(title: value.title, detail: value.detail)
             }
         }

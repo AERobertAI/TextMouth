@@ -150,6 +150,18 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - A Book's Row
 
+    /// The envelope on each platform has a spoken equivalent in the label.
+    func testEmailRowNamesItsFormat() throws {
+        var message = PhoneLibraryFixture.book("Desk")
+        message.format = .email
+        let model = PhoneLibraryFixture.model(books: [message])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        let row = try XCTUnwrap(rows.row(.book(message.id)))
+        XCTAssertEqual(row.formatSymbol, "envelope")
+        XCTAssertEqual(row.formatSymbol, BookRow(book: message).formatSymbol)
+        XCTAssertTrue(row.label.contains("Email"), row.label)
+    }
+
     /// A book's row says exactly what the Mac's row says, title first.
     func testABookRowSaysExactlyTheMacsLabel() throws {
         let book = PhoneLibraryFixture.book("Middlemarch", by: "George Eliot", percent: 42)

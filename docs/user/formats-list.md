@@ -23,9 +23,16 @@ The level is one of four, and it says how well tested a format is, not how good 
 "iPhone: no" means it refuses the file.
 
 ## Text files
-<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift -->
+<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
 
 Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-pages-and-limits.md).
+
+- Email (.eml, .mbox) opens on Mac and iPhone as one book with a heading for each message, including forwarded messages attached as email.
+  The heading gives the subject, sender and date when present.
+  TextMouth reads the plain text if available, otherwise the words of the HTML, including quoted replies as written.
+  It names attachments and never fetches remote pictures.
+  A single message and the book’s extracted text must each fit within 64 MB.
+  Test level is Basic.
 
 - Markdown (.md, .markdown): text, headings, lists, tables, emphasis, and pages where it holds page lines; iPhone: yes; Well tested.
 - Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, headings from chapter lines, underlines, and capitals, and pages from form feeds; iPhone: yes; Tested with real files.
