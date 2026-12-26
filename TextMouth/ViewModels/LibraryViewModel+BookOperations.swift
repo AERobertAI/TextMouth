@@ -71,9 +71,13 @@ extension LibraryViewModel {
         // request so the refusal names them, without stopping their work.
         let preparing = mode == .keepFiles ? books.filter { !$0.isFeedItem } : books
         let localOnly = books.allSatisfy(\.isFeedItem)
-        whenReadyForRemoval(of: preparing, keepingFiles: mode == .keepFiles, checking: { [self] in
+        // Files that were to stay for another book must not go because that
+        // book left the library during the wait.
+        let staying = mode == .keepFiles ? [] : Set(booksLeavingTheirFiles(among: books).map(\.id))
+        whenReadyForRemoval(of: preparing, checking: { [self] in
             guard localOnly || syncWhenAsked == (syncIsOn?() ?? SyncCenter.shared.maySendRemovals(from: self)),
-                  mode == .keepFiles || mode == removalPreferences.deletionMode else {
+                  mode == .keepFiles || mode == removalPreferences.deletionMode,
+                  staying.isEmpty || staying.isSubset(of: booksLeavingTheirFiles(among: books).map(\.id)) else {
                 presentAlert(RemovalText.libraryChanged)
                 return false
             }
@@ -95,8 +99,7 @@ extension LibraryViewModel {
     /// either problem is reported through the library's error alert.
     ///
     /// A package that another book uses too stays that book's, unmarked and
-    /// with its record. Remove & Delete refuses such a book, so this is the
-    /// listener's one way to take it off the list.
+    /// with its record, as when its files were to go (`removeWithFiles`).
     func removeBooksFromLibraryOnly(_ books: [Book]) {
         var refused: [String] = []
         var recordsLeft: [String] = []
@@ -108,7 +111,7 @@ extension LibraryViewModel {
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
             if let refusal = removalTargetChanged(requested, current: current) ?? removalRefusalWhileMoving(current)
-                ?? packageRemovalRefusal(current, shared: []) {
+                ?? packageRemovalRefusal(current) {
                 refused.append(refusal)
                 continue
             }
@@ -168,13 +171,13 @@ extension LibraryViewModel {
     }
 
     /// Remove books from the library and delete their .tmb packages, to the
-    /// Trash or permanently as the preference chooses. Books whose packages
-    /// cannot be deleted stay, and the error alert names them in the words
-    /// of that mode.
+    /// Trash or permanently as the preference chooses, except those that
+    /// other books use too. Books whose packages cannot be deleted stay, and
+    /// the error alert names them in the words of that mode.
     /// - Returns: For feed items alone, their Delete Download, what it did
-    ///   and kept, which the Remove question's owner says once the question
-    ///   has closed, so its closing never cuts the words off (REV11 F6); nil
-    ///   otherwise.
+    ///   and kept, and for books whose files stay, that they do, which the
+    ///   Remove question's owner says once the question has closed, so its
+    ///   closing never cuts the words off (REV11 F6); nil otherwise.
     @discardableResult
     func removeBooksAndDelete(_ books: [Book]) -> String? {
         performRemoveBooks(books, deleteTMB: true)
@@ -199,28 +202,32 @@ extension LibraryViewModel {
     ///   (FR11), what it did and what it kept, for the caller to say through
     ///   VoiceOver, as the feed's own Delete Download says what it did, since
     ///   the row that leaves becomes an item's row saying "Not Downloaded":
-    ///   at once, or once the Remove question has closed (REV11 F6); nil for
-    ///   any other removal, which the rows' leaving says.
+    ///   at once, or once the Remove question has closed (REV11 F6). The same
+    ///   for a removal that leaves the files of a book, which another uses;
+    ///   nil for any other, which the rows' leaving says.
     @discardableResult
     func performRemoveBooks(
         _ books: [Book],
         deleteTMB: Bool,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> String? {
+        let leavesFiles = deleteTMB && !booksLeavingTheirFiles(among: books).isEmpty
         let outcome = removeBooksReturningOutcome(
             books,
             deletingPackages: deleteTMB,
             deletePackage: deletePackage
         )
         presentFailure(of: outcome)
-        guard outcome.succeeded, deleteTMB, !books.isEmpty, books.allSatisfy(\.isFeedItem) else { return nil }
+        guard outcome.succeeded, deleteTMB, !books.isEmpty, leavesFiles || books.allSatisfy(\.isFeedItem) else { return nil }
         return outcome.message
     }
 
     /// Removes `books` from the library. With `deletingPackages`, each
     /// package is deleted first, through the Trash-aware path unless a test
     /// injects `deletePackage`, and a book whose package cannot be deleted
-    /// stays. Returns the outcome in the words of the deleting mode in force.
+    /// stays. A package that another book uses too stays, and its book goes
+    /// (`removeWithFiles`). Returns the outcome in the words of the deleting
+    /// mode in force.
     ///
     /// Each book is removed as the library holds it now, found by its ID: a
     /// confirmation or a sheet may have captured it before a data-directory
@@ -237,6 +244,8 @@ extension LibraryViewModel {
     ) -> OperationOutcome {
         var pending: [UUID] = []
         var removed: [Book] = []
+        // Those of them whose files another book goes on using.
+        var leaving = Set<UUID>()
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
@@ -246,7 +255,7 @@ extension LibraryViewModel {
         let allowed = books.compactMap { requested -> Book? in
             guard let book = bookByID(requested.id) else { return nil }
             if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
-                ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
+                ?? (deletingPackages ? packageRemovalRefusal(book) : nil) {
                 failures.append(refusal)
                 return nil
             }
@@ -269,24 +278,21 @@ extension LibraryViewModel {
                 continue
             }
             do {
-                // A synced removal already has its own stamp. Reissuing it
-                // here could outweigh a later recovery on the other device.
-                if fromSync {
-                    try takePackage(book, pending: &pending)
-                } else {
-                    try SyncCenter.shared.removing(book.id, from: self) {
-                        guard deletingPackages else { return }
-                        if let deletePackage { try takePackage(book, pending: &pending, delete: deletePackage) }
-                        else { try takePackage(book, pending: &pending) }
-                    }
+                guard deletingPackages else {
+                    try SyncCenter.shared.removing(book.id, from: self) {}
+                    library.removeBook(id: book.id)
+                    removed.append(book)
+                    continue
                 }
+                let filesStay = try removeWithFiles(
+                    book, shared: shared, fromSync: fromSync, pending: &pending,
+                    delete: deletePackage ?? { try FileImportService.deleteBookPackage($0) }
+                )
+                if filesStay { leaving.insert(book.id) }
+                removed.append(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
-                continue
             }
-            if deletingPackages { removeDeletedBook(book) }
-            else { library.removeBook(id: book.id) }
-            removed.append(book)
         }
         if fromSync, recentlyDeleted == nil { save() }
         else { saveRemoval(pending) }
@@ -303,7 +309,7 @@ extension LibraryViewModel {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
+        let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty, leaving: leaving)
         guard !failures.isEmpty else { return .success(completion) }
         let report = [completion, removalFailureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
@@ -315,15 +321,18 @@ extension LibraryViewModel {
     /// lost only their downloads, saying of those in `kept`, the rows kept
     /// on their feeds' shelves, what each package still holds and nothing
     /// more: "Moved “Notes” to the Trash. Moved the download of “Ep. 368” to
-    /// the Trash. Its place and bookmarks are kept."
+    /// the Trash. Its place and bookmarks are kept." The books `leaving`
+    /// their files to others that use them only left the library.
     nonisolated static func removalCompletion(
-        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false
+        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false, leaving: Set<UUID> = []
     ) -> String? {
-        let books = removed.filter { !$0.isFeedItem }
+        let books = removed.filter { !$0.isFeedItem && !leaving.contains($0.id) }
+        let sharing = removed.filter { leaving.contains($0.id) }
         let downloads = removed.filter(\.isFeedItem)
         let wording = RemovalWording(mode, books: books)
         let sentences = [
             books.isEmpty ? nil : retained ? RecentlyDeletedWording.moved(wording.subject) : wording.completionMessage,
+            sharing.isEmpty ? nil : RemovalWording(.keepFiles, books: sharing).completionLeavingFiles,
             downloads.isEmpty ? nil : FeedDownloadRemovalWording(mode, items: downloads)
                 .completionMessage(kept: downloads.compactMap { kept[$0.id] }),
         ].compactMap { $0 }

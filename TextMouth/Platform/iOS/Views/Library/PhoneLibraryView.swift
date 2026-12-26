@@ -1521,10 +1521,11 @@ struct PhoneLibraryView: View {
         let follow = rows.row(.book(book.id)).flatMap {
             PhoneFeedFocusRequest.following(removalOf: book, from: $0, among: rows.rowIDs)
         }
-        if let downloadReport = library.removeBooksAndDelete([book]) {
+        let report = library.removeBooksAndDelete([book])
+        if book.isFeedItem, let report {
             // Command-Delete leaves VoiceOver where the row's own Delete Download does (`feedRowsChanged(to:)`).
             feedFocus = follow
-            PhoneLibraryEdit.announceResult(downloadReport)
+            PhoneLibraryEdit.announceResult(report)
             rows.rebuild()
             return
         }
@@ -1535,7 +1536,8 @@ struct PhoneLibraryView: View {
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
         }
-        let said = PhoneRowWording.removalDone(title: book.title)
+        // The report is of a book whose files another book uses: it went to no Recently Deleted (B322).
+        let said = report ?? PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
             PhoneAnnouncer.sayResult(said)
         }

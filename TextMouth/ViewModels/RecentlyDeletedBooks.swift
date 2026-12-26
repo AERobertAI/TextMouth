@@ -118,7 +118,8 @@ final class RecentlyDeletedBooks: ObservableObject {
 
 extension LibraryViewModel {
     /// A legacy package can still have two owners if launch could not
-    /// separate it. Deleting either book would take the other's only file.
+    /// separate it. Taking it with either book would take the other's only
+    /// file, so it stays until the last of them goes (`removeWithFiles`).
     /// Check once per batch, including packages belonging to an unreadable
     /// row. A row that names no package of its own shares none: its deletion
     /// is refused for that (`managedPackageURLForDeletion`).
@@ -133,6 +134,28 @@ extension LibraryViewModel {
             }
         }
         return shared
+    }
+
+    /// The books of `books` whose files stay when all of `books` are removed,
+    /// since a book that isn't among them uses the files too: what a question
+    /// says before a removal, and a report after it.
+    func booksLeavingTheirFiles(among books: some Collection<Book>) -> [Book] {
+        let own = books.compactMap { bookByID($0.id) }.filter { !$0.isFeedItem }
+        let shared = own.isEmpty ? [] : sharedPackages()
+        guard !shared.isEmpty else { return [] }
+        let going = Set(own.map(\.id)), unreadable = library.keptRowPackages
+        let needed = Set(library.books.lazy.filter { !$0.isFeedItem && !going.contains($0.id) }.map(RecentlyDeleted.Recovery.key))
+        return own.filter { book in
+            let key = RecentlyDeleted.Recovery.key(book)
+            return shared.contains(key)
+                && (needed.contains(key) || unreadable.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName))
+        }
+    }
+
+    /// Whether the files of every one of `books` stay when they are removed.
+    /// The question then speaks of no Trash and no Recently Deleted.
+    func allFilesStay(removing books: [Book]) -> Bool {
+        !books.isEmpty && booksLeavingTheirFiles(among: books).count == books.count
     }
 
     /// Whether a row of the library, or one this TextMouth can't read, names
@@ -163,20 +186,49 @@ extension LibraryViewModel {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
     }
 
+    /// Takes `book` out of the library with its files or, while another book
+    /// uses them too, without them (B322): its row goes, and the package is
+    /// the other's alone. The last of them takes the files along. A removal
+    /// that a sync brings goes the same way, so a device where two books
+    /// share a package keeps it when another, where each has its own,
+    /// removes one of them.
+    /// - Parameters:
+    ///   - shared: `sharedPackages()` as the batch began, so that a book that
+    ///     shares nothing costs no look at the other rows.
+    ///   - fromSync: Whether the removal has its stamp already. Reissuing it
+    ///     could outweigh a later recovery on the other device.
+    ///   - delete: Deletes the Mac's package; a test gives its own.
+    /// - Returns: Whether the files stayed.
+    func removeWithFiles(
+        _ book: Book, shared: Set<String>, fromSync: Bool = false, pending: inout [UUID],
+        delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
+    ) throws -> Bool {
+        let filesStay = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
+        if fromSync {
+            try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
+        } else {
+            try SyncCenter.shared.removing(book.id, from: self) {
+                try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
+            }
+        }
+        removeDeletedBook(book)
+        if filesStay { handOverPackage(of: book) }
+        return filesStay
+    }
+
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
-    /// - Parameter delete: Deletes the Mac's package; a test gives its own.
-    func takePackage(
-        _ book: Book, pending: inout [UUID], delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
-    ) throws {
+    /// - Parameter leavingIt: Whether the package stays where it is, another
+    ///   book's; only the saves of `book` into it end.
+    private func takePackage(_ book: Book, leavingIt: Bool, pending: inout [UUID], delete: (Book) throws -> Void) throws {
         try requireNothingWrites(into: book)
         // The place that its reader saved as it closed goes with it: a
         // package can come back, from the Trash too.
-        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        if !leavingIt { LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id) }
         guard let bin = recentlyDeleted else {
             // Even a missing phone model must never fall back to unlink.
             guard !ThisDevice.isPhone else { throw CocoaError(.fileWriteUnknown) }
-            try delete(book)
+            if leavingIt { _ = LibraryPersistenceService.leaveSharedPackage(of: book) } else { try delete(book) }
             return
         }
         guard !book.isFeedItem, !LibraryPersistenceService.areIndexWritesSuspended else {
@@ -186,6 +238,10 @@ extension LibraryViewModel {
         // still owns the package must finish before we can move it.
         if isBookOpenNow(book.id) { throw FeedDownloadInUseError(title: book.title, use: .openInReader) }
         guard !isBookBusyForSync(book.id) else { throw LibraryEditFailure(message: RecentlyDeletedWording.busy) }
+        if leavingIt {
+            _ = LibraryPersistenceService.leaveSharedPackage(of: book)
+            return
+        }
         // A restored iPhone's row names its file where the app's folder
         // was before. Launch names it anew only for a package that is
         // there, and a book that another device has removed since gets no

@@ -310,10 +310,14 @@ enum PhoneLibraryAlert: Equatable {
     @MainActor
     func message(syncIsOn: Bool, in library: LibraryViewModel) -> String {
         switch self {
-        case .selection(let request): return library.deletionMessage(request.message, deleting: request.books)
+        case .selection(let request):
+            let message = library.allFilesStay(removing: request.books) ? request.messageLeavingFiles : request.message
+            return library.deletionMessage(message, deleting: request.books)
         case .removal(let book):
             let message = book.isFeedItem
                 ? FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+                : library.allFilesStay(removing: [book])
+                ? PhoneLibraryRemoval(books: [book], syncIsOn: syncIsOn).messageLeavingFiles
                 : PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
             return library.deletionMessage(message, deleting: [book])
         case .removeDownloadRefused(let refusal): return refusal.message

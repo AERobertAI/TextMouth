@@ -204,12 +204,19 @@ final class RemovalOutcomeTests: XCTestCase {
         earlier.folderPath = "Before"
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [owner, sharing])
-        model.readerCloser = { _ in XCTFail("Closed a reader for a book that must stay") }
+        var closed: [UUID] = []
+        model.readerCloser = { closed.append($0) }
         model.playingBookID = { sharing.id }
-        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [earlier]), "Remove?", "The shared book keeps playing")
+        XCTAssertEqual(
+            model.deletionMessage("Remove?", deleting: [earlier]),
+            "Remove? The files of “Second entry” stay, because another book in your library uses them. "
+                + "Its place and bookmarks are deleted. “Second entry” stops playing and closes."
+        )
         let outcome = model.removeBooksAndDeleteReturningOutcome([earlier]) { _ in XCTFail("Deleted the shared package") }
-        XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.filesAreShared) == true)
-        XCTAssertEqual(model.library.books, [owner, sharing])
+        XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
+        XCTAssertTrue(outcome.message?.contains(RemovalText.filesAreShared) == true, "The report says that the files stayed")
+        XCTAssertEqual(closed, [sharing.id])
+        XCTAssertEqual(model.library.books.map(\.id), [owner.id])
     }
 
     /// Remove & Delete reports what it did in the words of the mode in
@@ -283,9 +290,11 @@ final class RemovalOutcomeTests: XCTestCase {
 
     /// Two rows can name one package, where the launch's repair couldn't
     /// separate them. Deleting either book took the other's only file with
-    /// it. Both stay, a folder's Delete Everything leaves them too, and the
-    /// listener hears why (B253). Two books with no package share nothing.
-    func testABookIsNotDeletedWhoseFilesAreAnothers() throws {
+    /// it (B253), and then neither could be deleted at all (B322). The book
+    /// goes, by hand or by sync, and the files stay until the last of the
+    /// two goes, as with a folder's Delete Everything. The question and the
+    /// report say so. Two books with no package share nothing.
+    func testTheLastBookOfASharedPackageTakesItsFiles() throws {
         try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
             let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
             let place = TextMouthPaths.libraryDir.appendingPathComponent(folder.fullPath, isDirectory: true)
@@ -297,14 +306,29 @@ final class RemovalOutcomeTests: XCTestCase {
             model.library = Library(books: [owner, sharer], folders: [folder])
             let reason = "Another book in your library uses the same files, so they were not deleted."
 
-            let message = try XCTUnwrap(model.removeBooksAndDeleteReturningOutcome([sharer]).message)
-            XCTAssertTrue(message.hasSuffix("\nAtlas, Volume 2: " + reason), message)
-            model.removeFolderAndEverything(folder)
+            let question = RemovalChoiceWording(books: [sharer], movesToTrash: true, filesStay: model.allFilesStay(removing: [sharer]))
+            XCTAssertFalse(question.offersDeletion, "Move to Trash would move nothing")
+            XCTAssertEqual(question.message(syncIsOn: false), "“Atlas, Volume 2” will be removed from the library.")
+            XCTAssertFalse(model.allFilesStay(removing: [owner, sharer]), "The last of them takes the files")
 
-            XCTAssertTrue(model.errorMessage?.contains("\nAtlas: " + reason) ?? false, model.errorMessage ?? "nothing said")
-            XCTAssertEqual(model.library.books.map(\.id), [owner.id, sharer.id])
-            XCTAssertEqual(model.library.folders.map(\.id), [folder.id])
-            XCTAssertTrue(FileManager.default.fileExists(atPath: owner.filePath), "the only file of both is gone")
+            for fromSync in [false, true] {
+                let going = sharer.withID(UUID())
+                model.library = Library(books: [owner, going], folders: [folder])
+                XCTAssertEqual(
+                    model.removeBooksAndDeleteReturningOutcome([going], fromSync: fromSync),
+                    .success("Removed “Atlas, Volume 2” from the library. " + reason)
+                )
+                XCTAssertEqual(model.library.books.map(\.id), [owner.id])
+                XCTAssertTrue(FileManager.default.fileExists(atPath: owner.filePath), "the only file of both is gone")
+                XCTAssertEqual(try BookInfo.load(from: owner.tmbDirectory).metadata.bookID, owner.id)
+            }
+
+            model.library = Library(books: [owner, sharer.withID(UUID())], folders: [folder])
+            model.removeFolderAndEverything(folder)
+            XCTAssertNil(model.errorMessage)
+            XCTAssertEqual(model.library.books, [])
+            XCTAssertEqual(model.library.folders, [])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: owner.filePath), "nobody has the files that stayed")
 
             model.library = Library(books: [unpackagedBook("Loose"), unpackagedBook("Leaves")])
             XCTAssertEqual(model.sharedPackages(), [])

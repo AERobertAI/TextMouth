@@ -1175,6 +1175,42 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// Two books can share one package, and the iPhone could delete neither,
+    /// by hand or by sync (B322). The first goes without the files, so not
+    /// to Recently Deleted, and the question says so. The last goes there
+    /// with them.
+    func testOneOfTwoBooksOfAPackageGoesWithoutItsFiles() throws {
+        for fromSync in [false, true] {
+            let (store, book, folder) = try removalFixture(current: true)
+            var other = book.withID(UUID())
+            other.title = "Venice by Night"
+            let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+            host.recentlyDeleted = RecentlyDeletedBooks()
+            XCTAssertEqual(
+                PhoneLibraryAlert.removal(other).message(syncIsOn: false, in: host),
+                "“Venice by Night” will be removed from the library. " + PhoneRowWording.removalReach(syncIsOn: false)
+                    + " The files of “Venice by Night” stay, because another book in your library uses them. Its place and bookmarks are deleted."
+            )
+            let both = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
+            XCTAssertEqual(PhoneLibraryAlert.selection(both).message(syncIsOn: false, in: host), both.message)
+
+            XCTAssertEqual(
+                host.removeBooksAndDeleteReturningOutcome([other], fromSync: fromSync),
+                .success("Removed “Venice by Night” from the library. " + RemovalText.filesAreShared)
+            )
+            XCTAssertEqual(host.library.books.map(\.id), [book.id])
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.bookID, book.id)
+            XCTAssertTrue(try store.entries().isEmpty)
+
+            XCTAssertTrue(host.removeBooksAndDeleteReturningOutcome([book], fromSync: fromSync).succeeded)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertEqual(try store.entries().map { $0.record?.book.id }, [book.id])
+        }
+    }
+}
+
+extension PhoneLibraryEditTests {
     /// Duplicates and single removals use the same last check after
     /// closing a reader. A refusal names the action that can clear it.
     func testRemovalExplainsAnOpenBookAndStorageFailures() throws {

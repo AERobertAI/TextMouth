@@ -337,10 +337,10 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         XCTAssertEqual(try packageSnapshot(of: moved), before)
     }
 
-    /// Remove & Delete refuses a book whose files are another's too, so
-    /// Remove from Library Only must take it off the list. Retiring the
-    /// package would erase the other book's record and drop its saves: it is
-    /// left as it is, and the last book that names it is removed as ever.
+    /// Remove from Library Only takes a book whose files are another's too
+    /// off the list. Retiring the package would erase the other book's
+    /// record and drop its saves: it is left as it is, and the last book
+    /// that names it is removed as ever.
     @MainActor
     func testABookLeavesThePackageItSharesToTheOther() throws {
         let owner = try makePackage(title: "The timetable")
@@ -355,8 +355,7 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         var closed: [UUID] = []
         model.readerCloser = { closed.append($0) }
         model.playingBookID = { other.id }
-        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [other]), "Remove?", "Deleting it is refused, so it plays on")
-        XCTAssertNotEqual(model.deletionMessage("Remove?", deleting: [other], keepingFiles: true), "Remove?")
+        XCTAssertTrue(model.deletionMessage("Remove?", deleting: [other]).contains("stops playing and closes"))
 
         model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in }
         LibraryPersistenceService.saveBookInfo(for: other)
@@ -376,6 +375,32 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         XCTAssertEqual(model.library.books, [])
         XCTAssertTrue(exists(marker(of: owner)))
         XCTAssertFalse(exists(record(of: owner)))
+    }
+
+    /// The question said that the files stay, for the other book. If that
+    /// one leaves the library during the wait, they would go after all.
+    @MainActor
+    func testFilesThatWereToStayDoNotGoOnceTheOtherBookLeft() async throws {
+        let owner = try makePackage(title: "The Timetable")
+        let other = owner.withID(UUID())
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, other])
+        model.unsavedEditsReview = { _ in
+            {
+                model.library.removeBook(id: owner.id)
+                return true
+            }
+        }
+
+        model.confirmRemoval(
+            of: [other], mode: model.removalPreferences.deletionMode, syncWhenAsked: false, syncIsOn: { false }
+        ) { _ in XCTFail("Reported a removal") }
+
+        let finished = await eventually(timeout: 10) { model.showError || model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+        XCTAssertEqual(model.library.books.map(\.id), [other.id])
+        XCTAssertTrue(exists(URL(fileURLWithPath: owner.filePath)))
     }
 
     /// Whichever of two books that share a package goes, the other keeps its

@@ -284,7 +284,7 @@ extension LibraryViewModel {
                 failures.append("\(original.title): \(RemovalText.libraryChanged)")
                 continue
             }
-            if let refusal = packageRemovalRefusal(original, shared: shared) {
+            if let refusal = packageRemovalRefusal(original) {
                 failures.append(refusal)
                 continue
             }
@@ -292,10 +292,7 @@ extension LibraryViewModel {
             // Closing the reader can advance the place we are keeping.
             guard let book = bookByID(original.id) else { continue }
             do {
-                try SyncCenter.shared.removing(book.id, from: self) {
-                    try takePackage(book, pending: &pending)
-                }
-                removeDeletedBook(book)
+                _ = try removeWithFiles(book, shared: shared, pending: &pending)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
             }

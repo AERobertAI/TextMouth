@@ -208,6 +208,15 @@ struct PhoneLibraryRemoval: Equatable {
         ])
     }
 
+    /// What the question says instead of `message` when every book's files
+    /// stay for others that use them: nothing goes to Recently Deleted. That
+    /// they stay, and why, follows (`LibraryViewModel.deletionMessage`).
+    var messageLeavingFiles: String {
+        SentenceWording.joined([
+            RemovalWording(.keepFiles, books: books).removalSentence, PhoneRowWording.removalReach(syncIsOn: syncIsOn),
+        ])
+    }
+
     /// One confirmation covers both groups, each with its own count.
     var title: String { Self.mixedTitle(for: books) ?? question.title }
 
@@ -296,13 +305,8 @@ extension LibraryViewModel {
 
     /// Recheck every entry point before closing a reader. In particular
     /// a refused export must not stop a book playing behind Settings.
-    /// - Parameter shared: The packages of several books (`sharedPackages()`),
-    ///   which stay on the Mac too, where little else is asked here.
-    func packageRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
+    func packageRemovalRefusal(_ book: Book) -> String? {
         guard !book.isFeedItem else { return nil }
-        if shared.contains(RecentlyDeleted.Recovery.key(book)) {
-            return "\(book.title): \(RemovalText.filesAreShared)"
-        }
         guard recentlyDeleted != nil else { return workRefusal(of: book) }
         if let reason = workRefusal(of: book, cloud: { BookCloudStates.shared.state(of: $0) }) { return reason }
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
