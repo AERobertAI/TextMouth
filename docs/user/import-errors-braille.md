@@ -3,7 +3,7 @@
 
 Part of [Import progress and errors](import-progress-and-errors.md).
 
-The iPhone gives these sentences too, and one more for a book that needs one of a Mac's own braille tables (see [Braille files](reads-daisy-and-braille.md#braille-files)).
+The iPhone gives these sentences too, one more for a book that needs one of a Mac's own braille tables (see [Braille files](reads-daisy-and-braille.md#braille-files)), and two for [a translation that it had to abandon](helper-programs.md#textmouthbraille-the-braille-helper).
 
 ## Braille files that can't be read
 <!-- id: braille-files-that-cant-be; keys: BRF, BRL, PEF, braille ASCII, Eurobraille, Unicode braille patterns, eight-dot, liblouis; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift -->
@@ -38,7 +38,7 @@ The iPhone gives these sentences too, and one more for a book that needs one of 
     Try again."
     - The table is not refused, and trying again checks it again.
     - The other reasons are listed in [Settings](settings-braille.md).
-  - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Where TextMouth keeps your library](helper-programs.md)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
+  - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Helper programs](helper-programs.md#textmouthbraille-the-braille-helper)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
     - The 11 seconds are the 10 allowed plus a share for the book's size.
     - The reasons are the watchdog's, listed under "Converting X was stopped because ..." in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#importing-audio-that-textmouth-converts).
   - For a translation that failed any other way, because the helper is missing, could not start, ended with an error, or wrote output that does not match what it was given: "TextMouth could not translate this braille."
