@@ -140,6 +140,24 @@ final class PhoneBookTextEditingTests: XCTestCase {
 
     // MARK: - A Save Taken
 
+    /// Kept Copies recognizes the recovery name as soon as it exists.
+    /// A short write must never leave an apparently usable partial book.
+    func testFullDiskWhileKeepingThePreviousTextOffersNoFragment() throws {
+        let folder = try makeSandboxDirectory("Phone Short Recovery Write")
+        let cache = folder.appendingPathComponent("content.md")
+        let before = Data(Self.twoChapters.utf8)
+        try before.write(to: cache)
+        XCTAssertThrowsError(try PhoneBookTextEditing.SaveRecovery(before, beside: cache) { bytes, url in
+            try bytes.prefix(20).write(to: url, options: .withoutOverwriting)
+            XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
+    }
+
     /// Another device replaces the submitted text after the rename but
     /// before the check. Neither taking its valid edit nor refusing its
     /// blank edit may close this editor or roll the other device back.

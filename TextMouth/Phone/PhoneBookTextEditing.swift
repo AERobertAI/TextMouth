@@ -355,11 +355,23 @@ final class PhoneBookTextEditing {
 
         /// A new file owned by this save alone. A normal keepCopy may
         /// instead return a user's existing copy, which must never go.
-        init(_ before: Data, beside cache: URL) throws {
+        init(
+            _ before: Data, beside cache: URL,
+            write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) }
+        ) throws {
             let base = LibraryIndexQuarantine.copyURL(for: cache, at: Date(), marker: TextMouthPaths.keptTextCopyMarker)
             url = base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
-            try before.write(to: url, options: .withoutOverwriting)
-            guard let written = ContentFileIdentity(of: url) else { throw CocoaError(.fileReadUnknown) }
+            // A partial file under its final name already appears in
+            // Kept Copies. Finish the write away from the package first.
+            let folder = try BookExportService.makeScratchFolder(near: cache)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let staged = folder.appendingPathComponent(cache.lastPathComponent)
+            try write(before, staged)
+            try SavedFile.flushToDisk(staged)
+            try BookExportService.moveExclusively(staged, to: url)
+            guard let written = ContentFileIdentity(of: url), written.byteCount == before.count else {
+                throw CocoaError(.fileReadUnknown)
+            }
             identity = written
         }
 
