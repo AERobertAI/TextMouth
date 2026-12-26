@@ -231,11 +231,12 @@ extension XCTestCase {
     /// spare is needed, not even on a busy Mac. The first `betweenWrites`
     /// ends once those saves wait out their delay; what comes due does so in
     /// the order of its times, so the wait of the same delay that begins then
-    /// ends after theirs; and the second ends once they have written.
+    /// ends after theirs; and the second ends once they have written. The
+    /// delay is half a second for both (`LibraryPersistenceService`).
     func waitPastLibrarySaveDebounce() {
         LibraryPersistenceService.betweenWrites {}
         let elapsed = expectation(description: "Library save debounce interval elapsed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + LibraryPersistenceService.saveDelay) { elapsed.fulfill() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { elapsed.fulfill() }
         wait(for: [elapsed], timeout: 20)
         LibraryPersistenceService.betweenWrites {}
     }
