@@ -329,8 +329,8 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 # The results, as the sender downloads them.
 # ---------------------------------------------------------------------------
 
-def _published_results(folder):
-    """Yield verdicts in folder order, without descending into recordings or counting an old sender's scratch copy."""
+def published_results(folder):
+    """Yield (artifact folder, verdict) in folder order, skipping recordings and an old sender's scratch copies."""
     root = Path(folder)
     for directory, children, files in os.walk(root):
         children.sort()
@@ -349,7 +349,7 @@ def _published_results(folder):
         if isinstance(content, dict) and isinstance(content.get("name"), str):
             # Everything else under a result belongs to it, even if a recording also contains a part.json.
             children.clear()
-            yield content
+            yield place, content
 
 
 def results(folder):
@@ -357,7 +357,7 @@ def results(folder):
     twice the first stays, by the folders' order, or the first that didn't pass (a pass must not hide a failure, TL39), except
     that any result that actually ran tests supersedes NO_SIMULATOR and NO_SIMULATOR never hides PASSED (TL103)."""
     found = {}
-    for content in _published_results(folder):
+    for _, content in published_results(folder):
         earlier = found.get(content["name"])
         if earlier is None or (
             content.get("verdict") != NO_SIMULATOR
@@ -370,10 +370,19 @@ def results(folder):
 
 def no_simulator_retries(folder):
     """The parts in `folder` whose only result so far is a single NO_SIMULATOR (tested nothing, and not yet tried again, TL103)."""
-    counts = {}
-    for content in _published_results(folder):
-        counts.setdefault(content["name"], []).append(content.get("verdict"))
-    return {name for name, verdicts in counts.items() if verdicts == [NO_SIMULATOR]}
+    first, retry = {}, set()
+    for place, content in published_results(folder):
+        # A job may upload its result twice or an old sender may collect it twice. Both copies have the same
+        # start time on the same Mac. For older reports without a start time, keep counting each folder.
+        name = content["name"]
+        attempt = (content.get("began", place), content.get("job"))
+        if name not in first:
+            first[name] = attempt
+            if content.get("verdict") == NO_SIMULATOR:
+                retry.add(name)
+        elif first[name] != attempt or content.get("verdict") != NO_SIMULATOR:
+            retry.discard(name)
+    return retry
 
 
 def result_line(content):

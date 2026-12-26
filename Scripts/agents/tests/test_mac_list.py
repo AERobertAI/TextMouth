@@ -124,6 +124,27 @@ class OlderSenderTests(MacListCase):
         self.assertEqual(self.gh_calls(), [])
         self.assertEqual(self.pushed_refs(), {})
 
+    def test_a_legacy_resume_can_leave_the_same_run_in_two_folders(self):
+        """An older send created a new folder even for a recovered run. An earlier pass must not hide a late failure."""
+        request = github_run.read_list(self.results)["request"]
+        key = github_run.request_key(self.repo, self.head, request)
+        github_run.record_run(self.results / github_run.PENDING_FILE, key, remote_case.STARTED, self.head)
+        # The first send got the pass. Its next try made run-10, then stopped before getting the other job's failure.
+        passed = "part-a.1.2.1.1"
+        earlier = self.results / "run-9" / "a" / passed
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["artifacts"]["7001"][passed] = {"part.json": (earlier / "part.json").read_text()}
+        state["view"] = [{"headSha": self.head, "status": "completed", "conclusion": "failure"}]
+        self.gh_state(state)
+        status, said = self.do("send", self.results, entries=request["list"])
+        self.assertEqual(status, 1, said)
+        self.assertIn("a: FAILED", said)
+        self.assertFalse((self.run / "a" / passed).exists(), "the previous complete download is still there")
+        self.assertTrue((self.run / "a" / self.artifact / "part.log").is_file())
+        self.assertEqual(self.pushed_refs(), {})
+
     def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
         """One specific stuck part, no other download, no mail and no pushes from the helper."""
         records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]

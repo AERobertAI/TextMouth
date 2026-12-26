@@ -934,11 +934,11 @@ def recording(folder):
     return target
 
 
-def download_parts(run_id, destination, names, on_error=None, *, before_publish=None, progress=list_progress):
+def download_parts(run_id, destination, names, on_error=None, *, saved=(), before_publish=None, progress=list_progress):
     """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
     During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
-    record of this run stays for the next send. A helper working beside an older sender can check that it is still safe to
-    publish each folder just before its rename."""
+    record of this run stays for the next send. Skip artifacts already `saved` in earlier folders. A helper working beside
+    an older sender can check that it is still safe to publish each folder just before its rename."""
     failures = []
     destination = Path(destination)
     # An older add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
@@ -949,7 +949,7 @@ def download_parts(run_id, destination, names, on_error=None, *, before_publish=
             if not isinstance(artifact, str) or not artifact or Path(artifact).name != artifact:
                 raise ValueError("missing or invalid artifact name")
             part = shared_list.part_of(artifact)
-            if part not in names:
+            if part not in names or artifact in saved:
                 continue
             folder = destination / part / artifact
             if folder.exists():
@@ -1349,8 +1349,10 @@ class Collector:
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
         self.collect_only = collect_only
         self.mails, self.mailed, self.seen, self.refusals = mails, [], None, set()
-        # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
-        self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
+        # An old sender could spread one run over several folders. Skip only the jobs already collected, since
+        # another job's failure can overturn a pass. A NO SIMULATOR retry in a new run can reuse the artifact name.
+        self.saved = {place.name for place, content in shared_list.published_results(destination)
+                      if content.get("verdict") != shared_list.NO_SIMULATOR}
 
     def prepare(self, recovered):
         """Use the same folder for the same verified run. Only a new run gets a fresh folder."""
@@ -1358,9 +1360,6 @@ class Collector:
             previous = latest_run(self.destination)
             if previous:
                 self.folder = previous
-                # Check this run by artifact, not just by part. A missing second job can overturn a pass (TL39).
-                # A NO SIMULATOR result already in this folder must not count twice either (TL103).
-                self.here.difference_update(shared_list.results(previous))
                 return
         elif self.collect_only:
             raise RemoteFailure("could not verify the pending run to finish collecting its results. No new run was sent")
@@ -1424,8 +1423,9 @@ class Collector:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
             if going and self.mails and listed != self.seen:
                 just_mailed = self._mail(run_id, commit, listed)
-            wanted = {entry["name"] for entry in listed} - self.here
-            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None, progress=self.progress):
+            wanted = {entry["name"] for entry in listed}
+            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None,
+                                         saved=self.saved, progress=self.progress):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
                     collected.append(content)

@@ -234,7 +234,7 @@ If `pending.json` still names a `commit`, its first parent is that original comm
 
 Both commands check that the tree and list match the folder, allowing for parts added since.
 The second collects any pending run and can start a new run for missing parts.
-It uses the same run folder once GitHub confirms the commit.
+Once GitHub confirms the commit, the sender continues in the latest run folder and checks earlier folders for results an older sender already collected.
 If two jobs did the same part, it still looks for the other result because a failure on either job counts.
 You can repeat the command after each interruption while GitHub still has the results.
 When every part has a result and the sender cannot verify the pending run, it stops without sending another request.
@@ -266,6 +266,7 @@ Each with what it costs, and when it can go.
   An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
 - **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
   The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
+  Two copies of one job's report count as one attempt.
 - **A Mac wears out after four to five hours of mixed parts** (TL103).
   In one run, two of three Macs could boot no simulator after 10 and 11 parts, because the sound's service gave it no route.
   Then `xcodebuild` hung on both in plain Mac parts, without a line in `run.log`, until the parts' limits.

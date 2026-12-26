@@ -262,6 +262,19 @@ class ResultsTests(unittest.TestCase):
             (recording / shared_list.PART_FILE).write_text('{"name":"a","verdict":"FAILED"}')
             self.assertEqual(shared_list.results(folder)["a"]["verdict"], "PASSED")
 
+    def test_two_copies_of_one_job_still_need_a_simulator_retry(self):
+        """An older sender may have downloaded the same result once per recovery, each in its own folder."""
+        with tempfile.TemporaryDirectory() as folder:
+            verdict = {"name": "a", "verdict": shared_list.NO_SIMULATOR, "job": 1, "began": 100}
+            for run in ("run-1", "run-2"):
+                result = Path(folder) / run / "a" / "part-a.1.1.1.1"
+                result.mkdir(parents=True)
+                (result / shared_list.PART_FILE).write_text(json.dumps(verdict))
+            self.assertEqual(shared_list.no_simulator_retries(folder), {"a"})
+            # Another run can use the same artifact name, but the job began at a different time.
+            (result / shared_list.PART_FILE).write_text(json.dumps({**verdict, "began": 200}))
+            self.assertEqual(shared_list.no_simulator_retries(folder), set())
+
     def test_of_a_part_that_two_jobs_did_a_failure_is_never_hidden_and_else_the_first_counts(self):
         for verdicts, job in ((("PASSED", "PASSED"), 1), (("PASSED", "FAILED"), 2), (("STOPPED", "PASSED"), 1), (("FAILED", "STOPPED"), 1)):
             with self.subTest(verdicts=verdicts), tempfile.TemporaryDirectory() as folder:
