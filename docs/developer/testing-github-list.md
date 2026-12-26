@@ -19,7 +19,7 @@ A list's Macs build from nothing once and keep what they built.
 2. **Order it.**
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
-   Parts of 25 to 60 minutes bring results early.
+   Parts of 25 to 60 minutes bring results early; a Mac's first part also builds the app, about 10 minutes that its `minutes` must have room for.
    A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
    With versions that the Mac had already built, 10 minutes were enough.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
@@ -262,7 +262,8 @@ Each with what it costs, and when it can go.
 - **No Mac waits for work.**
   GitHub's terms forbid a burden out of proportion to the use, so a part that comes after the last one ended waits for a new run and its Macs.
   Long work at the list's end is the way around it.
-- **A part that was sent can't be taken back or changed.**
+  Parts added when most Macs have ended are left to the few that remain, and a new run begins only after those (TL108): add a long list early, or send it as the next list.
+- **A part that a Mac may have read can't be taken back or changed.**
   The jobs read the mail at different times, and would disagree.
   Add the right part under another name, and ignore the wrong one's result.
 - **A version's `.github` must equal the one on GitHub's main**, and so must that of an app version that a VoiceOver part measures.
