@@ -73,6 +73,15 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   - A Mac table whose file name the iPhone's pack has is read as the pack's table, and gives the same text as that table by its own name.
 - The refusal itself and the iPhone's pack are described under [The eBraille reader](../architecture/state/imports-ebraille.md#the-ebraille-reader).
 
+## The folder classes the iPhone shares
+<!-- id: folder-classes-iphone-shares; keys: Import Folder, unpacked book, PublicationFolderFixtures, scratch copy, makeLibraryForImports; src: project.yml, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthProductionTests/PhoneImportCopyTests.swift, TextMouthProductionTests/DAISYPackageImportTests.swift, TextMouthProductionTests/ImportDecisionTestSupport.swift -->
+
+- `PublicationFolderTests` and `PublicationFolderImportTests` are shared, so GitHub shows that the iPhone tells and imports an unpacked book as the Mac does.
+  Neither is fenced.
+- `PhoneImportCopyTests` covers the iPhone's way in on both hosts, up to the copy of the chosen folder.
+  `testAChosenFolderIsImportedFromItsCopyAlone`, on iOS alone, removes the folder after the copying and imports the copy.
+- `DAISYPackageImportTests` stays on the Mac: it chooses through the Mac's open panel and menu, and makes its sound files with `AudioTestFixtures`.
+
 ## Type-checking and planning shared files
 <!-- id: shared-tests-type-checks-planner; keys: census, typecheck-ios-tests, typecheck-tests-census, planner, SECONDS_PER_TEST; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py -->
 
