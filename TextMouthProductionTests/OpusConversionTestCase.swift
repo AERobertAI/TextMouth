@@ -3,17 +3,21 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-extension OggConversionProgress {
-    /// Stands in for a conversion of the book `bookID` that goes on until it
-    /// is cancelled, takes a moment to clear up, and tells `cleared` that it
-    /// has.
-    func enqueueUntilCancelled(bookID: UUID, _ cleared: @escaping @MainActor () -> Void) {
-        enqueue(bookID: bookID) {
+extension XCTestCase {
+    /// Waits until the stand-in conversion has begun. Cancelling a job still
+    /// in line skips its body entirely, including the check at cleanup.
+    @MainActor
+    func startConversionUntilCancelled(of book: Book, in library: LibraryViewModel, _ cleared: @escaping @MainActor () -> Void) async {
+        let started = expectation(description: "The conversion began")
+        started.assertForOverFulfill = false
+        library.oggConversion.enqueue(bookID: book.id) {
+            started.fulfill()
             try? await Task.sleep(for: .seconds(60))
             await Task.detached { try? await Task.sleep(for: .milliseconds(100)) }.value
             cleared()
             return .cancelled
         }
+        await fulfillment(of: [started], timeout: 10)
     }
 }
 

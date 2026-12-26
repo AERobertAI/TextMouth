@@ -537,7 +537,7 @@ final class RemovalOutcomeTests: XCTestCase {
         library.library = Library(books: copies)
         let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
         var wasListed: Bool?
-        library.oggConversion.enqueueUntilCancelled(bookID: checked.id) { wasListed = library.bookByID(checked.id) != nil }
+        await startConversionUntilCancelled(of: checked, in: library) { wasListed = library.bookByID(checked.id) != nil }
         defer { _ = library.oggConversion.cancel(checked.id) }
 
         // Scan while the conversion is pending. The synchronous scan helper

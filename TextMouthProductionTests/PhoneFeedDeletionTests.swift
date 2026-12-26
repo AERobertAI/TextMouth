@@ -145,7 +145,7 @@ final class PhoneFeedDeletionTests: XCTestCase {
             let library = episode.world.library
             library.openBookIDs = []
             var wasListed: Bool?
-            library.oggConversion.enqueueUntilCancelled(bookID: episode.book.id) {
+            await startConversionUntilCancelled(of: episode.book, in: library) {
                 wasListed = library.bookByID(episode.book.id) != nil
             }
 

@@ -172,7 +172,7 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
             let world = try makeIntegrationWorld("Removal Commands")
             let book = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
             var wasThere: Bool?
-            world.library.oggConversion.enqueueUntilCancelled(bookID: book.id) {
+            await startConversionUntilCancelled(of: book, in: world.library) {
                 wasThere = FileManager.default.fileExists(atPath: book.tmbDirectory.path)
             }
 
