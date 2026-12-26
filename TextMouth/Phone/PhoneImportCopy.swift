@@ -384,7 +384,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
                 // be missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
                 // but a TextMouth package.
                 let inside = folder.resolvingSymlinksInPath().path.dropFirst(base.count)
-                let isPassedOver = inside.contains("/.") && url.pathExtension.lowercased() != "tmb"
+                let isPassedOver = inside.contains("/.") && !FileImportService.isBookPackage(url)
                 if !isPassedOver { unlisted = error }
                 return isPassedOver
             }
