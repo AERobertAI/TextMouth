@@ -163,8 +163,9 @@ struct SyncCenterEnvironment {
     private var writers: [SyncKey: String] = [:]
     /// The names devices call themselves, by device ID, from what was read.
     private var deviceNames: [String: String] = [:]
-    /// The confirmation asked of the engine when Sync Now was pressed with removals held.
-    private var confirmation: Task<Void, Never>?
+    /// The removals in the status, and those a queued Sync Now was asked to send.
+    private var heldKeys: Set<SyncKey> = []
+    private var pendingConfirmation: Set<SyncKey> = []
     /// Whether the host left keys alone at the last apply (a row it didn't touch, an open book's removal), so the
     /// next sync applies again even when nothing new arrives.
     private var applyAgain = false
@@ -312,6 +313,8 @@ struct SyncCenterEnvironment {
         // Deferred work belongs only to this engine. The next one starts
         // with its own launch apply, even when the host object is reused.
         pendingReason = nil
+        heldKeys = []
+        pendingConfirmation = []
         applyAgain = false
         hostWantsMerge = false
         wasReadAgain = false
@@ -473,15 +476,8 @@ struct SyncCenterEnvironment {
     func syncNow() {
         guard status.isOn else { return }
         environment.announce(SyncWording.announceSyncing)
-        // The removals held now are the ones the person is answering: the confirmation is asked of the engine at once,
-        // ahead of any record made after the press, and the run waits for it.
-        if status.heldRemovals > 0 || status.heldFeedRemovals > 0 {
-            confirmation = Task { [weak self] in
-                guard let engine = await self?.readyEngine() else { return }
-                await engine.confirmHeldRemovals()
-            }
-        }
-        requestRun(.syncNow)
+        // Only the removals reported at the press, even if another record runs while the folder is being read.
+        requestRun(.syncNow, confirming: heldKeys)
     }
 
     /// A moment to sync at (launch, activation, background, quit); the timed ones come from the scheduler.
@@ -657,13 +653,18 @@ struct SyncCenterEnvironment {
         return reads(waiting) ? waiting : incoming
     }
 
+    /// Keeps a confirmation with the Sync Now that asked for it when two requests meet.
+    private func queued(_ reason: SyncReason, confirming keys: Set<SyncKey>) -> Bool {
+        guard isRunning else { return false }
+        pendingReason = Self.folded(pendingReason, reason)
+        if reason == .syncNow { pendingConfirmation = keys }
+        return true
+    }
+
     /// Runs `reason` now, or after the run going now: one run at a time.
-    private func requestRun(_ reason: SyncReason) {
-        if isRunning {
-            pendingReason = Self.folded(pendingReason, reason)
-            return
-        }
-        runTask = Task { await run(reason) }
+    private func requestRun(_ reason: SyncReason, confirming keys: Set<SyncKey> = []) {
+        guard !queued(reason, confirming: keys) else { return }
+        runTask = Task { await run(reason, confirming: keys) }
     }
 
     /// Waits until no run is going or waiting, including the one a moment made during another. A test
@@ -767,14 +768,19 @@ struct SyncCenterEnvironment {
     }
 
     /// Records what `library`, `feeds`, and `rules` changed, and reports the removals held back.
-    private func record(_ library: Library, feeds: [Feed]?, rules: SyncRuleFiles, with engine: SyncEngine) async throws {
+    private func record(
+        _ library: Library, feeds: [Feed]?, rules: SyncRuleFiles, with engine: SyncEngine, confirming keys: Set<SyncKey> = []
+    ) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
         let requests = try local?.removalIDs() ?? []
         wasReadAgain = false
-        let result = try await engine.record(library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests)
+        let result = try await engine.record(
+            library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys
+        )
         try requireCurrent(engine)
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
+        heldKeys = result.heldKeys
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
         status.unreadable = result.unreadable
@@ -817,35 +823,18 @@ struct SyncCenterEnvironment {
         }
     }
 
-    /// One sync, with its Sync Now confirmation: a Sync Now chosen while removals are held back is the person's
-    /// word that exactly those are meant, and it ends with the run, however the run ends.
-    private func run(_ reason: SyncReason) async {
-        if reason == .syncNow, let pending = confirmation {
-            confirmation = nil
-            await pending.value
-        }
-        await runOnce(reason)
-        if let engine { await engine.clearConfirmation() }
-    }
-
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
-    private func runOnce(_ reason: SyncReason) async {
+    private func run(_ reason: SyncReason, confirming keys: Set<SyncKey>) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
         guard let engine = await readyEngine() else { return refuseRun() }
         // Two requests made before either began meet here: the later waits for the earlier.
-        if isRunning {
-            pendingReason = Self.folded(pendingReason, reason)
-            return
-        }
+        guard !queued(reason, confirming: keys) else { return }
         guard await renewBookmarkIfStale() else {
             if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
             return refuseRun()
         }
         // Another request may have started while the bookmark was looked at.
-        if isRunning {
-            pendingReason = Self.folded(pendingReason, reason)
-            return
-        }
+        guard !queued(reason, confirming: keys) else { return }
         // Reinstalling a library or leaving the store retires the old
         // engine even when the new library uses the same folder.
         guard self.engine === engine else { return }
@@ -870,7 +859,9 @@ struct SyncCenterEnvironment {
             }
             if let next = pendingReason {
                 pendingReason = nil
-                requestRun(next)
+                let confirmed = pendingConfirmation
+                pendingConfirmation = []
+                requestRun(next, confirming: confirmed)
             }
             resumeIdleWaiters()
         }
@@ -892,12 +883,24 @@ struct SyncCenterEnvironment {
 
         let exchange: Result<SyncExchangeResult, any Error>
         do {
-            exchange = .success(try await access.withFolder { root in
+            var result = try await access.withFolder { root in
                 let folder = SyncFolder(root: root, access: access)
                 let limits = Self.readLimits(for: reason)
                 _ = try await folder.readStore(expecting: storeID, within: limits.perFile)
                 return try await engine.exchange(in: folder, readsOthers: true, limits: limits)
-            })
+            }
+            // A held removal is a choice made now. Read the other devices first, or an older choice made on a
+            // clock days ahead can still bring the book back. Keep the batch held if the read was incomplete.
+            if !keys.isEmpty, problem(of: result) == nil, self.engine === engine, host.maySyncNow, !wasReadAgain {
+                // The read has advanced the cursors. Apply its changes next time even if this second send fails.
+                applyAgain = true
+                try await record(host.library, feeds: host.syncFeeds, rules: host.syncRules, with: engine, confirming: keys)
+                try requireCurrent(engine)
+                result.uploadProblem = try await access.withFolder { root in
+                    try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false).uploadProblem
+                }
+            }
+            exchange = .success(result)
         } catch {
             exchange = .failure(error)
         }

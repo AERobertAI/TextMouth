@@ -880,6 +880,35 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.center.status.heldRemovals, 0)
     }
 
+    /// A phone whose clock is days ahead asked to keep a book before the Mac confirmed removing it. Sync Now is the
+    /// listener's later choice, even if this is the Mac's first chance to read the phone's entry (FU109).
+    func testAConfirmedRemovalFollowsTheOtherDevicesUnseenChoice() async throws {
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        let first = try XCTUnwrap(books.first)
+        let (world, _) = try await makeDriveWorld(books: books)
+        let ahead = TimerClock().now.addingTimeInterval(3 * 86_400)
+        let (other, folder) = try anotherDevice(in: world, now: { ahead })
+        _ = try await other.exchange(in: folder)
+
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library([])
+        await world.center.recordNow()
+        XCTAssertEqual(world.center.status.heldRemovals, books.count)
+        try await other.recordKeep(true, for: [first.id])
+        _ = try await other.exchange(in: folder)
+
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, 0)
+        _ = try await other.exchange(in: folder)
+        let heard = await other.entry(for: .book(first.id, .presence))
+        let kept = await other.entry(for: .book(first.id, .keep))
+        let removal = try XCTUnwrap(heard), choice = try XCTUnwrap(kept)
+        XCTAssertEqual(removal.value, .null)
+        XCTAssertEqual(choice.value, .bool(true))
+        XCTAssertFalse(choice.bringsBack(from: removal))
+    }
+
     /// The status says that a list this version can't read isn't syncing, until the list can be read (B134).
     func testTheStatusFollowsWhatCantBeRead() async throws {
         let world = try makeWorld()
@@ -1151,10 +1180,10 @@ final class SyncCenterTests: XCTestCase {
     }
 
     /// Another device's engine and the sync folder it writes to.
-    private func anotherDevice(in world: World) throws -> (engine: SyncEngine, folder: SyncFolder) {
+    private func anotherDevice(in world: World, now: @escaping @Sendable () -> Date = { Date() }) throws -> (engine: SyncEngine, folder: SyncFolder) {
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
         let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
-        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"))
+        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"), now: now)
         return (other, folder)
     }
 
@@ -1173,7 +1202,7 @@ final class SyncCenterTests: XCTestCase {
     // MARK: - As the Mac's TextMouth quits (B299)
 
     /// Joins a drive that the test can take away or make read-only after the first exchange.
-    private func makeQuitWorld(books: [Book] = []) async throws -> (World, SyncTestDrive) {
+    private func makeDriveWorld(books: [Book] = []) async throws -> (World, SyncTestDrive) {
         let accesses = Accesses(), world = try makeWorld(accesses: accesses)
         let folder = try SyncFolder.create(in: world.parent, creator: "Test Mac", version: "0.6.0").folder
         let drive = SyncTestDrive(root: folder)
@@ -1190,7 +1219,7 @@ final class SyncCenterTests: XCTestCase {
     /// even if the listener hasn't moved again since the failed attempt.
     func testAQuitRetriesAPlaceThatDidNotReachTheFolder() async throws {
         let book = SyncTestFixtures.book()
-        let (world, drive) = try await makeQuitWorld(books: [book])
+        let (world, drive) = try await makeDriveWorld(books: [book])
         let (other, folder) = try anotherDevice(in: world)
         _ = try await other.exchange(in: folder)
 
@@ -1240,7 +1269,7 @@ final class SyncCenterTests: XCTestCase {
 
     /// With the sync folder away, a quit goes on, and the change isn't taken for sent: it goes once the folder is back.
     func testAQuitWithoutTheSyncFolderLosesNoChange() async throws {
-        let (world, drive) = try await makeQuitWorld()
+        let (world, drive) = try await makeDriveWorld()
         let work = world.center.quitWork(), before = drive.copiedPaths
         drive.setFolderLost(true)
         let book = SyncTestFixtures.book(title: "The Mill")

@@ -606,8 +606,9 @@ extension SyncMergePropertyTests {
                 if quits { try phone.reopen(removal + 1) }
                 let result = try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
                 XCTAssertEqual(result.heldRemovals, count > 1 ? count : 0, label)
-                await phone.engine.confirmHeldRemovals()
-                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+                try await phone.engine.record(
+                    library: phone.library, feeds: [], removalIDs: phone.files.removalIDs(), confirming: result.heldKeys
+                )
 
                 try await mac.receive(phone.entries, time: ahead + removal)
                 try await phone.receive(mac.entries, time: removal + 2)

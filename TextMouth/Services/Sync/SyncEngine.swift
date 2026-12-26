@@ -37,6 +37,8 @@ struct SyncRecordResult: Equatable, Sendable {
     var heldRemovals = 0
     /// How many feed removals were held back, not sent, the same way (FR56).
     var heldFeedRemovals = 0
+    /// Exactly the rows counted above, so Sync Now cannot confirm a later batch.
+    var heldKeys: Set<SyncKey> = []
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
@@ -107,11 +109,10 @@ actor SyncEngine {
     private let snapshotEvery = 100
     /// How long a snapshot may go without being renewed, in seconds.
     private let snapshotInterval: TimeInterval = 86_400
-    /// The book removals the last record held back, and the ones the person has confirmed.
+    /// The book and feed removals the last record held back.
     private var heldKeys: Set<SyncKey> = []
     /// The subset backed by explicit, local book removal requests.
     private var heldBookIDs: Set<UUID> = []
-    private var confirmedKeys: Set<SyncKey> = []
     /// How many runs in a row found a file of this device in the folder that could not be read.
     private var unreadableRuns = 0
     /// The most book removals one record may send: more, or most of the library at once, is held back.
@@ -209,7 +210,6 @@ actor SyncEngine {
         launchHold = SyncLaunchHold()
         heldBookIDs = []
         heldKeys = []
-        confirmedKeys = []
         snapshotDue = true
     }
 
@@ -285,10 +285,11 @@ actor SyncEngine {
     ///   - rules: the lists of rules (FR117): one that can't be read now is not recorded.
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
+    ///   - confirming: the removals held when the listener chose Sync Now. Only this record may send them.
     @discardableResult
     func record(
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
-        removalIDs: Set<UUID>? = nil
+        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = []
     ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
@@ -365,16 +366,19 @@ actor SyncEngine {
         // feeds (FR56), at once. Books and feeds are each measured against their own number.
         // A batch held at an earlier record waits for its own answer, and isn't counted again: it would take every
         // removal made after it for a part of it.
+        let confirmedKeys = heldKeys.intersection(confirming)
         let waiting = Set(requests.filter(\.held).map { SyncKey.book($0.book, .presence) }.filter { requested[$0] != nil })
         var heldBooks = massRemoval(in: changes.filter { !waiting.contains($0.key) }) {
             if case .book(_, .presence) = $0 { return true } else { return false }
         }
         // Only requests the listener made can protect a local absence
         // from re-addition. Never hide a book missing through index loss.
-        heldBooks.formUnion(waiting.subtracting(confirmedKeys))
+        heldBooks.formUnion(waiting)
+        heldBooks.subtract(confirmedKeys)
         for request in requests where heldBooks.contains(.book(request.book, .presence)) { try local.hold(request) }
         heldBookIDs = Set(heldBooks.intersection(requested.keys).compactMap(\.bookID))
         let heldFeeds = massRemoval(in: changes) { if case .feed(_, .presence) = $0 { return true } else { return false } }
+            .subtracting(confirmedKeys)
         heldKeys = heldBooks.union(heldFeeds)
         for key in heldKeys { changes[key] = nil }
         if !heldKeys.isEmpty {
@@ -454,7 +458,8 @@ actor SyncEngine {
         }
         try stopAfter?(.record)
         return SyncRecordResult(
-            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty,
+            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
+            returnsBooks: !returned.isEmpty,
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }
@@ -551,25 +556,12 @@ actor SyncEngine {
 
     /// The removals of one kind (`isKind`: the presence keys of books, or of feeds) that `changes`
     /// reports and that look like a mass removal, to be held back: more than `massRemovalLimit` at
-    /// once, or more than half of the kind's at least four in the baseline. Empty when they look
-    /// like a person's, and empty of the removals the person confirmed with Sync Now
-    /// (`confirmHeldRemovals`), which are theirs.
+    /// once, or more than half of the kind's at least four in the baseline. The caller takes the confirmed ones out.
     private func massRemoval(in changes: [SyncKey: JSONValue], ofKind isKind: (SyncKey) -> Bool) -> Set<SyncKey> {
         let removals = changes.filter { key, value in isKind(key) && value == .null }.keys
         let known = baseline.values.keys.filter(isKind).count
         guard removals.count > Self.massRemovalLimit || (known >= 4 && removals.count * 2 > known) else { return [] }
-        return Set(removals.filter { !confirmedKeys.contains($0) })
-    }
-
-    /// The person chose Sync Now while removals were held: exactly those removals are now theirs to send. Any other
-    /// removal, held later, stays held.
-    func confirmHeldRemovals() {
-        confirmedKeys = heldKeys
-    }
-
-    /// Takes the confirmation back, at the end of the run it was given for, however that run ended.
-    func clearConfirmation() {
-        confirmedKeys = []
+        return Set(removals)
     }
 
     /// Ends the launch hold, once the first apply after launch has had its chance to put books back:
