@@ -2049,6 +2049,75 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// Another device's version changes the files of the whole package. So it waits while any book of it is in use (B342).
+    func testAnUpdateWaitsForEveryBookOfThePackage() async throws {
+        let world = try await makeWorld(), edition = "The other book, corrected on the iPhone."
+        let other = try await addSharingBook(to: world)
+        try write(edition, as: Name.book, in: package(of: other, on: world.phone))
+        await sync(world.phone)
+        world.mac.host.busy = [world.bookID]
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, as it was first imported.")
+
+        world.mac.host.busy = []
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), edition)
+    }
+
+    /// The Mac's package holds a second file, which only the book that its pointer doesn't name opens. The iPhone deletes
+    /// it from its copy of the other book. It stays on the Mac. Where the Mac's files are away as that version comes, only
+    /// the pointer as it is can bring them all back, so the version waits for the download (B342).
+    func testAnUpdateKeepsAFileThatAnotherBookOfThePackageOpens() async throws {
+        let name = "retold.txt", own = "The same story, told another way."
+        for isAway in [false, true] {
+            let world = try await makeWorld()
+            try write(own, as: name, in: world.macPackage)
+            await sync(world.mac)
+            await sync(world.phone)
+            let other = try await addSharingBook(to: world)
+            world.mac.host.library.edit(world.bookID) { $0.filePath = world.macPackage.appendingPathComponent(name).path }
+            if isAway {
+                for file in [Name.book, name, Name.descriptions] {
+                    try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(file))
+                }
+                await sync(world.mac)
+            }
+
+            try deleteInTextMouth([name], in: package(of: other, on: world.phone))
+            await sync(world.phone)
+            await sync(world.mac)
+            if isAway { _ = try await download(other, on: world.mac, from: world.folder) }
+            for _ in 0..<2 {
+                XCTAssertEqual(text(of: name, in: world.macPackage), own, "away before: \(isAway)")
+                await sync(world.mac)
+                await sync(world.phone)
+            }
+            XCTAssertEqual(text(of: name, in: world.macPackage), own, "away before: \(isAway)")
+            XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, as it was first imported.")
+        }
+    }
+
+    /// Both books open the same file, and the iPhone puts another in the place of the other book's. A new text is for both,
+    /// so the old one goes on the Mac too. A recording isn't for a book that is read as text, whose file stays (B342).
+    func testTheFileOfBothBooksGoesOnlyWhereBothTakeTheNewOne() async throws {
+        for (name, format) in [("retold.txt", BookFormat.txt), ("aloud.m4b", .audio)] {
+            let world = try await makeWorld(), edition = "The other book, made anew on the iPhone."
+            let other = try await addSharingBook(to: world), phonePackage = try package(of: other, on: world.phone)
+            try write(edition, as: name, in: phonePackage)
+            try deleteInTextMouth([Name.book], replacedBy: name, in: phonePackage)
+            world.phone.host.library.edit(other) { row in
+                row.format = format
+                row.md5Hash = "made anew"
+                row.filePath = phonePackage.appendingPathComponent(name).path
+            }
+            await sync(world.phone)
+            await sync(world.mac)
+            await sync(world.mac)
+            XCTAssertEqual(text(of: name, in: world.macPackage), edition)
+            XCTAssertEqual(text(of: Name.book, in: world.macPackage), format == .audio ? "The book, as it was first imported." : nil)
+        }
+    }
+
     // MARK: - What the merge lists
 
     /// The winning content of a book this device holds, naming another manifest, is listed as an update

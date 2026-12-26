@@ -938,6 +938,100 @@ final class SyncSpaceCommandsTests: XCTestCase {
         }
     }
 
+    // MARK: - Two books in one package (B342)
+
+    /// Remove Download takes the files of every book of the package along. So what holds another of them holds the chosen
+    /// one too, and the alert names that other book. No copy is read back for it.
+    func testADownloadStaysWhileAnotherBookNeedsItsFiles() async {
+        let holds: [(reason: BookCloudError, begin: @MainActor (SpaceFixture, UUID) -> Void)] = [
+            (.bookIsOpen, { $0.model.openBookIDs = [$1] }),
+            (.bookInUse, { $0.model.audioEditActivity.beginUse(of: $1) }),
+            (.keptOnAllDevices, { $0.kept.setSyncedBooks([$1]) }),
+            (.keptOnThisMac, { _ = $0.kept.keep([$1]) }),
+            (.keptForReadingList, { $0.kept.setReadingListBooks([$1]) }),
+        ]
+        for (reason, begin) in holds {
+            let (book, other) = booksInOnePackage()
+            let fixture = SpaceFixture(books: [book, other])
+            begin(fixture, other.id)
+            let refusal = await fixture.commandsRemoving([book])
+            XCTAssertEqual(refusal?.message, "“Letters, Read Aloud” uses the same files. " + reason.explanation(in: .iCloudDrive))
+            XCTAssertEqual(fixture.storage.proofs, [])
+            XCTAssertNil(fixture.states.state(of: book.id), "still whole here")
+        }
+    }
+
+    /// On the iPhone the readers of the chosen books close. Another book of the package plays on, so its files stay, and
+    /// where that one is chosen too, both go.
+    func testOnlyTheReadersOfTheChosenBooksClose() async {
+        let (book, other) = booksInOnePackage()
+        let fixture = SpaceFixture(books: [book, other])
+        let closed = fixture.openOnThePhone([other])
+        let refusal = await fixture.commandsRemoving([book])
+        XCTAssertEqual(refusal?.message, "“Letters, Read Aloud” uses the same files. " + BookCloudError.bookInUse.explanation(in: .iCloudDrive))
+        XCTAssertEqual(fixture.storage.proofs, [])
+        XCTAssertEqual(closed.value, [])
+
+        let both = await fixture.commandsRemoving([book, other])
+        XCTAssertNil(both)
+        XCTAssertEqual(closed.value, [other.id])
+        XCTAssertEqual(fixture.states.state(of: book.id), .inCloud)
+    }
+
+    /// The other book is opened, or kept, while the copy is read back, which can take minutes. The last look finds it.
+    func testTheLastLookAsksAboutEveryBookOfThePackage() async {
+        for isOpened in [true, false] {
+            let (book, other) = booksInOnePackage()
+            let fixture = SpaceFixture(books: [book, other])
+            fixture.storage.duringTheProof { [fixture] _ in
+                Task { @MainActor in
+                    if isOpened { fixture.model.openBookIDs = [other.id] } else { _ = fixture.kept.keep([other.id]) }
+                }
+            }
+            let refusal = await fixture.commandsRemoving([book])
+            XCTAssertEqual(refusal?.message, SyncWording.removeBookInUse)
+            XCTAssertEqual(fixture.storage.lastLookAnswers[book.id], false)
+            XCTAssertNil(fixture.states.state(of: book.id), "still whole here")
+        }
+    }
+
+    /// The sweep of unopened books leaves a package while something protects another book of it, or that one was opened
+    /// within the days. No copy is read back for it, since every sync would do so again.
+    func testTheSweepLeavesFilesThatAnotherBookNeeds() async {
+        for isProtected in [true, false] {
+            let (book, other) = booksInOnePackage(otherOpenedDaysAgo: isProtected ? 100 : 1)
+            let fixture = SpaceFixture(books: [book, other])
+            let report = await fixture.sweep(settings: fixture.settings(days: 7)) { isProtected && $0.id == other.id }
+            XCTAssertEqual(report.removed, [])
+            XCTAssertEqual(report.waiting, 0)
+            XCTAssertEqual(fixture.storage.proofs, [])
+        }
+    }
+
+    /// While the files go, every book of the package is held busy, for a person's command and for a sweep.
+    func testEveryBookOfThePackageIsHeldWhileItsFilesGo() async {
+        for isSweep in [true, false] {
+            let (book, other) = booksInOnePackage()
+            let fixture = SpaceFixture(books: [book, other])
+            let held = Box<[Bool]>([])
+            fixture.storage.afterTheLastLook { [fixture] _ in
+                for id in [book.id, other.id] {
+                    held.value.append(fixture.model.booksBeingFreed.contains(id) && fixture.model.bookUpdates.isPackageMoving(id))
+                }
+            }
+            if isSweep {
+                _ = await fixture.sweep(settings: fixture.settings(days: 7))
+            } else {
+                _ = await fixture.commandsRemoving([book])
+            }
+            XCTAssertEqual(Set(held.value), [true])
+            for id in [book.id, other.id] {
+                XCTAssertFalse(fixture.model.booksBeingFreed.contains(id), "the hold is over")
+                XCTAssertFalse(fixture.model.bookUpdates.isPackageMoving(id))
+            }
+        }
+    }
+
     // MARK: - The arrival date
 
     /// The date a book's files arrived is the pointer's last write; a package with no pointer has none.
@@ -959,6 +1053,15 @@ final class SyncSpaceCommandsTests: XCTestCase {
         var book = cloudTestBook(title)
         book.lastOpened = SpaceFixture.start.addingTimeInterval(-days * day)
         return book
+    }
+
+    /// Two books whose rows name one package, as an older import could leave them. The first was last opened 100 days before
+    /// the fixture's clock.
+    private func booksInOnePackage(otherOpenedDaysAgo days: Double = 100) -> (book: Book, other: Book) {
+        var book = fixtureBook("Letters", openedDaysAgo: 100), other = fixtureBook("Letters, Read Aloud", openedDaysAgo: days)
+        book.tmbDirectoryName = "Letters.tmb"
+        other.tmbDirectoryName = book.tmbDirectoryName
+        return (book, other)
     }
 }
 
