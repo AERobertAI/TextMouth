@@ -14,15 +14,36 @@ import shared_list
 
 # Enough for a group of small logs in one call, and a bound on the size of any one transfer.
 BLOCK_BYTES = 1024 * 1024
+# ZIP APPNOTE 4.3.12 and 4.3.16. Even a single file has a directory header before the end record.
+DIRECTORY_HEADER_BYTES = 46
+END_BYTES = 22
 
 
 class _Ranges(io.RawIOBase):
     """A read-only file backed by fetch(start, stop), with a movable end for the buffer's read-ahead."""
 
     def __init__(self, size, fetch):
-        """The first reads are of the index at the end of the ZIP."""
-        self.size = self.end = size
+        """Get the end record and the ZIP64 locator together, staying within the smallest nonempty ZIP's index."""
         self.fetch, self.position = fetch, 0
+        self.tail_start = max(0, size - END_BYTES - DIRECTORY_HEADER_BYTES)
+        tail = self._fetch(self.tail_start, size)
+        # GitHub's uploader sets no comment. Strip a short one if present, but never let zipfile search 64 KiB
+        # backwards for a missing end record. That search can bring in a recording before we know where it is.
+        # The comment length is the final two bytes of the fixed end record. Expose a comment-free view.
+        signature = b"PK\x05\x06"
+        start = tail.rfind(signature, 0, len(tail) - END_BYTES + len(signature))
+        end = start + END_BYTES
+        if start < 0 or end + int.from_bytes(tail[end - 2:end], "little") != len(tail):
+            raise ValueError("missing ZIP end record or unexpected long archive comment")
+        self.tail = tail[:end - 2] + b"\0\0"
+        self.size = self.end = self.tail_start + len(self.tail)
+
+    def _fetch(self, start, stop):
+        """A short response is a broken transfer, even on the first read of the index."""
+        data = self.fetch(start, stop)
+        if len(data) != stop - start:
+            raise ValueError(f"asked for {stop - start} bytes at {start}, received {len(data)}")
+        return data
 
     def readable(self):
         """Allow BufferedReader to read from this source."""
@@ -37,7 +58,7 @@ class _Ranges(io.RawIOBase):
         return self.position
 
     def seek(self, offset, whence=os.SEEK_SET):
-        """A seek from the end always counts from the ZIP's real end."""
+        """A seek from the end counts from the end record, independent of the current read-ahead limit."""
         start = {os.SEEK_SET: 0, os.SEEK_CUR: self.position, os.SEEK_END: self.size}[whence]
         if start + offset < 0:
             raise OSError("seek before the start of the ZIP")
@@ -45,14 +66,16 @@ class _Ranges(io.RawIOBase):
         return self.position
 
     def readinto(self, buffer):
-        """Read at most one block. A short response is a broken transfer, not an early end of file."""
+        """Read at most one block. Serve the cached end of the index without fetching it a second time."""
         start = self.position
         stop = min(start + min(len(buffer), BLOCK_BYTES), self.end)
         if stop <= start:
             return 0
-        data = self.fetch(start, stop)
-        if len(data) != stop - start:
-            raise ValueError(f"asked for {stop - start} bytes at {start}, received {len(data)}")
+        if start >= self.tail_start:
+            data = self.tail[start - self.tail_start:stop - self.tail_start]
+        else:
+            stop = min(stop, self.tail_start)
+            data = self._fetch(start, stop)
         buffer[:len(data)] = data
         self.position = stop
         return len(data)

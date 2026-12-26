@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import part_archive  # noqa: E402
@@ -20,10 +21,11 @@ class PartArchiveTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.folder, self.reads = Path(scratch.name), []
 
-    def pack(self, files):
+    def pack(self, files, comment=b""):
         """Store the recording uncompressed so its first and last byte in the ZIP are known exactly."""
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w") as archive:
+            archive.comment = comment
             for name, content in files.items():
                 method = zipfile.ZIP_STORED if ".xcresult/" in name else zipfile.ZIP_DEFLATED
                 archive.writestr(name, content, compress_type=method)
@@ -71,6 +73,38 @@ class PartArchiveTests(unittest.TestCase):
             self.assertEqual((target / name).read_bytes(), content)
         self.assertLessEqual(max(stop - start for start, stop in self.reads), part_archive.BLOCK_BYTES)
         self.assertLess(len(self.reads), 15, self.reads)
+
+    def test_a_trailing_comment_or_broken_end_cannot_trigger_a_scan_into_the_recording(self):
+        """zipfile normally searches the last 64 KiB if the end record isn't in the last 22 bytes."""
+        bundle = b"x" * 100_000
+        for comment in (b"", b"zip comment", b"damaged", b"x" * 47):
+            with self.subTest(comment=comment):
+                self.pack({"part.json": b"{}", "result.xcresult/Data/1": bundle}, comment=comment)
+                recording, index = self.data.index(bundle), self.data.index(b"PK\x01\x02")
+                self.reads.clear()
+                target = self.folder / str(len(comment))
+                if comment == b"damaged":
+                    self.data = self.data.replace(b"PK\x05\x06", b"gone")
+                if comment == b"damaged" or len(comment) > part_archive.DIRECTORY_HEADER_BYTES:
+                    with self.assertRaises(ValueError):
+                        part_archive.unpack(target, len(self.data), self.fetch)
+                else:
+                    self.assertTrue(part_archive.unpack(target, len(self.data), self.fetch))
+                    self.assertEqual((target / "part.json").read_bytes(), b"{}")
+                self.assertTrue(all(end <= recording or start >= index for start, end in self.reads), self.reads)
+                self.assertLessEqual(len(self.reads), 3, self.reads)
+
+    def test_a_zip64_directory_still_finds_the_logs_before_the_recording(self):
+        """Force a real ZIP64 end record and locator without allocating a large archive."""
+        bundle = b"x" * 5000
+        with mock.patch.object(zipfile, "ZIP64_LIMIT", 1000):
+            self.pack({"part.json": b"{}", "result.xcresult/Data/1": bundle})
+        self.assertIn(b"PK\x06\x06", self.data)
+        target = self.folder / "zip64"
+        self.assertTrue(part_archive.unpack(target, len(self.data), self.fetch))
+        self.assertEqual((target / "part.json").read_bytes(), b"{}")
+        start = self.data.index(bundle)
+        self.assertTrue(all(b <= start or a >= start + len(bundle) for a, b in self.reads), self.reads)
 
     def test_an_archive_of_logs_alone_needs_no_recording(self):
         """Keep the old relative names and handle long deflated files and non-ASCII text."""
