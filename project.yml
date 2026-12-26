@@ -1826,6 +1826,8 @@ targets:
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
       - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
+      - TextMouthProductionTests/PDFExportWriterTests.swift
+      - TextMouthProductionTests/PDFStructureReader.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageImportCancellationTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
