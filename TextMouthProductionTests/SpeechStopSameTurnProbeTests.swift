@@ -190,7 +190,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         speech.speak(Self.unrenderedText)
         let restarted = Date()
         speech.speak(Self.secondUnrenderedText)
-        let watched = watch(speech, from: restarted, name: "service-start-again", upTo: 4, starts: 2)
+        let watched = watch(speech, from: restarted, name: "service-start-again", upTo: 4, awaitingReplacement: true)
 
         let staleStart = watched.lines.last { Self.isStaleStart($0.message) }
         let accepted = watched.lines.filter { $0.message.hasPrefix("DIRECT_START_ACCEPTED") }
@@ -295,21 +295,20 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// Turn the main run loop from `start` on, sampling whether `speech`'s synthesizer speaks every 50 ms; then
     /// print what was watched, each line beginning `SPEECHSTOP`.
     ///
-    /// The synthesizer starts what it was handed once, so once the service has written a start of each utterance
-    /// handed over, nothing is left to come but what those starts do: the watch goes on for 2 seconds after the
-    /// last, longer than `quietAllowance` and than the playback watchdog takes to speak again, whose own start
-    /// would lengthen the watch again. While a start is missing, the watch goes on up to `seconds`.
+    /// Keep watching for two seconds after a start, past `quietAllowance`
+    /// and the playback watchdog's two ticks. When replacing speech, wait
+    /// for both the old start and an accepted one before ending early.
+    /// One stale utterance can log DIRECT_START_IGNORED at its start and
+    /// DIRECT_STALE_STOPPED when the watchdog checks it half a second later.
     ///
-    /// - Parameters:
-    ///   - seconds: How long to watch for a start that does not come.
-    ///   - starts: How many starts may come, one for each utterance handed over.
+    /// - Parameter seconds: How long to watch for a start that does not come.
     @MainActor
     private func watch(
         _ speech: SpeechService,
         from start: Date,
         name: String,
         upTo seconds: TimeInterval = 5,
-        starts: Int = 1
+        awaitingReplacement: Bool = false
     ) -> WatchedSpeech {
         var watched = WatchedSpeech(name: name)
         let milliseconds = { (date: Date) in Int((date.timeIntervalSince(start) * 1_000).rounded()) }
@@ -327,7 +326,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
                 .filter { $0.time >= start && Self.saysTheSynthesizerStarted($0.message) }
             if let last = started.last {
                 let quieted = last.time.addingTimeInterval(2)
-                deadline = min(limit, started.count >= starts ? quieted : max(withoutStarts, quieted))
+                let bothStarted = started.contains { Self.isStaleStart($0.message) }
+                    && started.contains { $0.message.hasPrefix("DIRECT_START_ACCEPTED") }
+                deadline = min(limit, awaitingReplacement && !bothStarted ? max(withoutStarts, quieted) : quieted)
             }
         }
         watched.milliseconds = milliseconds(Date())
