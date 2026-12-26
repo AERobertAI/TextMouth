@@ -1457,6 +1457,43 @@ enum FileImportService {
         )
     }
 
+    /// Imports the mailbox that Mail exported as the folder `folder`, whose
+    /// file of messages is `messages` (`EmailMailbox.exportedFile(in:)`,
+    /// FMT45): one book with a chapter for each message, titled by the
+    /// folder's name, as a mailbox kept as one file "X.mbox" is. The book's
+    /// messages and its source name the folder.
+    ///
+    /// The file inside has no extension to be read by, so it is imported by
+    /// a link to it that has the folder's name, in a scratch folder of its
+    /// own, removed once the book is imported or refused. The link is only
+    /// read through: the book's package gets a copy of the file under that
+    /// name (`stageContent`), and nothing in the folder is changed.
+    ///
+    /// The original is a folder, which may hold more than was read, so it is
+    /// never deleted or offered for deletion (`ImportedBook.isFromFolder`).
+    /// - Throws: an `ImportFailure` naming the folder.
+    private static func importExportedMailbox(
+        _ messages: URL, in folder: URL, checksum: String?, toFolder folderPath: String, observer: ImportStepObserver?
+    ) throws -> ImportedBook {
+        var scratch: ArchiveExtractionDirectory?
+        defer { scratch?.remove() }
+        let link: URL = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
+            try run.begin(.readingSource)
+            try TextMouthPaths.ensureDirectoryStructure()
+            let directory = try ArchiveExtractionDirectory.make()
+            scratch = directory
+            try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
+            let link = directory.archiveDirectory.appendingPathComponent(folder.lastPathComponent, isDirectory: false)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
+            return link
+        }
+        var imported = try importFileWithReport(
+            from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer
+        )
+        imported.isFromFolder = true
+        return imported
+    }
+
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
     /// does, knowing it by `checksum` when the caller has already read it,
     /// as a ZIP batch has for its duplicate check (`importHash(of:)`), so
@@ -1498,6 +1535,13 @@ enum FileImportService {
         // heading per track (FMT24).
         if isCueSheetFile(sourceURL) {
             return try importCueSheetWithReport(from: sourceURL, toFolder: folderPath, observer: observer)
+        }
+        // A mailbox that Mail exported is a folder around its file of
+        // messages, and imports as that file does (FMT45).
+        if original == nil, let messages = EmailMailbox.exportedFile(in: sourceURL) {
+            return try importExportedMailbox(
+                messages, in: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer
+            )
         }
         // A book kept unpacked in a folder (an EPUB, a Word or OpenDocument
         // file) imports as the single file the folder unpacks from (FR79).
@@ -1821,6 +1865,11 @@ enum FileImportService {
     /// - Throws: when the source cannot be read, or is a folder that is not
     ///   one DAISY book.
     static func importHash(of source: URL) throws -> String {
+        // A mailbox that Mail exported is known by its file of messages, as
+        // the same mailbox kept as one file is (FMT45).
+        if let messages = EmailMailbox.exportedFile(in: source) {
+            return try contentChecksum(of: messages, format: .email)
+        }
         let format = BookFormat.detect(from: source)
         try checkCaptionSize(at: source, format: format)
         return try importHash(of: source, package: daisyPackage(of: source, format: format))
@@ -3067,11 +3116,20 @@ enum FileImportService {
                     found.books.append(url)
                     continue
                 }
+                // A mailbox that Mail exported is one book too (FMT45). The
+                // walk goes on into it, for a mailbox kept inside another.
+                if EmailMailbox.exportedFile(in: url) != nil {
+                    found.books.append(url)
+                    continue
+                }
                 let packageFiles = DAISYParser.packageEntryPoints(in: url)
                 guard !packageFiles.isEmpty else { continue }
                 entries.skipDescendants()
                 found.books += packageFiles.count == 1 ? [url] : packageFiles
                 found.failures += try leftBeside(packageFiles, in: url, named: url.lastPathComponent)
+            } else if EmailMailbox.isPartOfExportedMailbox(url) {
+                // Its mailbox, a folder, is the book.
+                continue
             } else if ArchiveInspection.isArchiveOrCompressedFile(named: url.lastPathComponent) {
                 if DAISYParser.isDAISYZip(url: url) {
                     found.books.append(url)

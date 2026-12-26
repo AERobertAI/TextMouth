@@ -210,6 +210,101 @@ final class EmailParserTests: XCTestCase {
         XCTAssertEqual(result.books.map(\.title).sorted(), ["Desk", "two"])
     }
 
+    // MARK: - A Mailbox That Mail Exported
+
+    /// A mailbox of one message for each of `subjects`.
+    private static func mailbox(_ subjects: [String]) -> Data {
+        Data(subjects.map { "From desk@example.org Mon Jan  5 08:00:00 2026\nSubject: \($0)\n\nAbout \($0).\n" }.joined(separator: "\n").utf8)
+    }
+
+    /// Writes a mailbox as Mail exports one: a folder `name` around a file
+    /// named "mbox" and Mail's own list, in `parent` or a new sandbox folder.
+    private func exportedMailbox(named name: String, subjects: [String], in parent: URL? = nil) throws -> URL {
+        let folder = try (parent ?? makeSandboxDirectory("MailExport")).appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Self.mailbox(subjects).write(to: folder.appendingPathComponent("mbox"))
+        try Data([0, 1, 2]).write(to: folder.appendingPathComponent("table_of_contents"))
+        return folder
+    }
+
+    /// The folder that Mail exports is one book, titled by the folder's
+    /// name, with a heading for each message: the book that the same
+    /// mailbox kept as one file is, by the same checksum. The folder stays
+    /// as it was, and is never offered for deletion: it is a folder.
+    func testAMailboxThatMailExportedIsOneBook() throws {
+        let subjects = ["Ferry", "Train"]
+        let folder = try exportedMailbox(named: "Trips.mbox", subjects: subjects)
+        let plain = try file(String(decoding: Self.mailbox(subjects), as: UTF8.self), name: "Trips.mbox")
+
+        let imported = try importedForTest(folder)
+
+        let book = imported.book
+        XCTAssertEqual(book.title, "Trips")
+        XCTAssertEqual(book.format, .email)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "Trips.mbox")
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Self.mailbox(subjects))
+        XCTAssertEqual(try book.bookFileURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink, false)
+        XCTAssertEqual(book.sourceFilePath, folder.path)
+        XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: Ferry", "1: Train"])
+        XCTAssertEqual(book.md5Hash, try FileImportService.importHash(of: plain))
+        XCTAssertEqual(try FileImportService.importHash(of: folder), book.md5Hash)
+        XCTAssertTrue(imported.isFromFolder)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertNil(imported.originalKeptNotice)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["mbox", "table_of_contents"])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("mbox")), Self.mailbox(subjects))
+    }
+
+    /// A folder only named like a mailbox, and one whose file holds no
+    /// message, are refused by the folder's name, and leave no book.
+    func testAMailboxFolderWithNothingToReadIsRefused() throws {
+        let parent = try makeSandboxDirectory("MailRefused")
+        let empty = parent.appendingPathComponent("Empty.mbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try Data("Notes".utf8).write(to: empty.appendingPathComponent("notes.txt"))
+        let damaged = try exportedMailbox(named: "Damaged.mbox", subjects: [], in: parent)
+        try Data("No message begins here.\n".utf8).write(to: damaged.appendingPathComponent("mbox"))
+
+        XCTAssertNil(EmailMailbox.exportedFile(in: empty))
+        for folder in [empty, damaged] {
+            XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder), folder.lastPathComponent) { error in
+                XCTAssertEqual((error as? ImportFailure)?.fileName, folder.lastPathComponent)
+            }
+        }
+    }
+
+    /// Several mailboxes exported into one folder are a book each, also
+    /// those of a mailbox's own mailboxes, which Mail puts into a folder
+    /// beside it. A mailbox chosen by itself is that one book. In an
+    /// archive, a mailbox kept inside another is a book as well, and neither
+    /// file of a mailbox counts as a file that is no book.
+    func testMailboxesExportedTogetherAreABookEach() throws {
+        let parent = try makeSandboxDirectory("MailSeveral")
+        let archive = try exportedMailbox(named: "Archive.mbox", subjects: ["Old"], in: parent)
+        let notes = try exportedMailbox(named: "Notes.mbox", subjects: ["New"], in: parent)
+        let sub = try exportedMailbox(named: "Sub.mbox", subjects: ["Older"], in: parent.appendingPathComponent("Archive"))
+        let paths = { (urls: [URL]) in Set(urls.map(\.standardizedFileURL.path)) }
+
+        XCTAssertEqual(paths(LibraryViewModel.importSources(for: parent)), paths([archive, notes, sub]))
+        XCTAssertEqual(LibraryViewModel.importSources(for: notes), [notes])
+        XCTAssertEqual(EmailMailbox.exportedMailboxes(in: notes), [])
+
+        let zip = try makeTemporaryZip(prefix: "MailExported", orderedEntries: [
+            TestZIPEntry("Mail/Trips.mbox/mbox", Self.mailbox(["Ferry"])),
+            TestZIPEntry("Mail/Trips.mbox/table_of_contents", Data([0, 1, 2])),
+            TestZIPEntry("Mail/Trips.mbox/Earlier.mbox/mbox", Self.mailbox(["Coach"])),
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let result = try FileImportService.importZip(from: zip)
+        for book in result.books {
+            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertTrue(result.failures.isEmpty, "\(result.failures)")
+        XCTAssertEqual(result.books.map(\.title).sorted(), ["Earlier", "Trips"])
+        XCTAssertEqual(result.books.map(\.format), [.email, .email])
+        XCTAssertFalse(result.keepsOriginal)
+    }
+
     /// An import cancelled before its first read opens neither source.
     func testCancel() throws {
         let cancellation = ImportCancellation()
