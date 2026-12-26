@@ -48,7 +48,7 @@ final class ReadOnlyFileTests: XCTestCase {
     }
 
     /// Gives `folder` and everything in it the permissions that they have on many a CD.
-    private func makeReadOnly(_ folder: URL) throws {
+    private func makeAllReadOnly(_ folder: URL) throws {
         for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) + [""] {
             Self.setPermissions(0o555, of: folder.appendingPathComponent(path))
         }
@@ -69,7 +69,7 @@ final class ReadOnlyFileTests: XCTestCase {
     /// A folder of the listener's on a CD, with two tracks.
     private func makeTapes() throws -> URL {
         let folder = try DAISYPackageFixtures.writeFolder(["Side A/01.mp3": "one", "Side A/02.mp3": "two"], named: "Tapes", in: sources)
-        try makeReadOnly(folder)
+        try makeAllReadOnly(folder)
         return folder
     }
 
@@ -117,7 +117,7 @@ final class ReadOnlyFileTests: XCTestCase {
     /// So do the files of a talking book, which its CD holds in folders.
     func testATalkingBookOnACDIsWritableInTheLibrary() throws {
         let disc = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing", in: sources)
-        try makeReadOnly(disc)
+        try makeAllReadOnly(disc)
 
         let book = try FileImportService.importFileWithReport(from: disc, toFolder: folderPath).book
 
@@ -133,7 +133,7 @@ final class ReadOnlyFileTests: XCTestCase {
         try Data("Not part of the book.".utf8).write(to: outside)
         Self.setPermissions(0o444, of: outside)
         try FileManager.default.createSymbolicLink(at: package.appendingPathComponent("Outside.txt"), withDestinationURL: outside)
-        try makeReadOnly(package)
+        try makeAllReadOnly(package)
 
         let book = try FileImportService.importFileWithReport(from: package, toFolder: folderPath).book
 
@@ -222,7 +222,7 @@ final class ReadOnlyFileTests: XCTestCase {
         config.config.moveToTrashInsteadOfDeleting = false
         defer { config.config.moveToTrashInsteadOfDeleting = previous }
         let book = try FileImportService.importFileWithReport(from: makeRichTextPackage(), toFolder: folderPath).book
-        try makeReadOnly(book.bookFileURL)
+        try makeAllReadOnly(book.bookFileURL)
 
         try FileImportService.deleteBookPackage(book)
 
