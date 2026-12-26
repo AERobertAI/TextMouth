@@ -112,10 +112,9 @@ enum SyncPlaceholder {
         }
     }
 
-    /// The name for the package of `book`, which has none here: its usual one, unless Remove from Library Only kept a
-    /// package of that name. That one's files are the listener's, and its marker would take the book out of the library
-    /// again at every launch, so a book that another device brings back gets a package beside it. Its name counts the
-    /// time added a second later for each kept package, so a merge that is made again finds the same name.
+    /// The name for the package of `book`, which has none here: its usual one, unless a package of that name isn't its
+    /// own any more (`isTaken`). A book that another device brings back then gets a package beside it. Its name counts
+    /// the time added a second later for each such package, so a merge that is made again finds the same name.
     private static func packageName(for book: Book, in libraryDirectory: URL) -> String {
         DatalessFiles.withoutDownloading {
             var row = book
@@ -123,9 +122,21 @@ enum SyncPlaceholder {
             repeat {
                 row.tmbDirectoryName = TextMouthPaths.tmbName(title: book.title, author: book.author, dateAdded: added, bookID: book.id)
                 added += 1
-            } while RemovedFromLibraryMarker.retires(book.id, in: packageDirectory(of: row, in: libraryDirectory))
+            } while isTaken(packageDirectory(of: row, in: libraryDirectory), from: book.id)
             return row.tmbDirectoryName
         }
+    }
+
+    /// Whether the package at `package`, which has the usual name of the book `id`, isn't that book's any more:
+    /// - Remove from Library Only kept it. Its files are the listener's, and its marker would take the book out of the
+    ///   library again at every launch.
+    /// - Its record names another book, which shared the package and has it to itself since this one was removed (B328).
+    ///   A placeholder's record and pointer would take the place of that book's. So they could where the record can't be
+    ///   read.
+    private static func isTaken(_ package: URL, from id: UUID) -> Bool {
+        if RemovedFromLibraryMarker.retires(id, in: package) { return true }
+        return MaintenanceFileAccess.hasItem(at: TextMouthPaths.bookInfoPath(in: package))
+            && (try? StoredBookRecord.read(from: package))?.info.metadata.bookID != id
     }
 
     /// The name given to a content file when the row names none.
