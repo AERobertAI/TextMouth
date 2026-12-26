@@ -143,7 +143,8 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             (",give x 6..hm1 n 6.me6", #"Give it to *him\, not to µe*\!"#),
             (",0.default", #"By \.default"#),
             (".,0.,george6", #"*By George*\!"#),
-            ("..,6]r is .human4", #"*To err is \.human*\."#),
+            // Joined "To err" makes "human" the fourth word (II §10b).
+            ("..,6]r is .human4", #"*To err is human*\."#),
             (".,hel,'lo6", #"*Hel*lo\!"#),
             ("8.,help60 ! boy yell$4", #"\"*Help*\!\" the boy yelled\."#),
             (".,/op--.,n[6", #"*Stop* \-\- *Now*\!"#),
