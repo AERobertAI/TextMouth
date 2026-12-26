@@ -620,8 +620,9 @@ final class PhoneImportCopyRun {
         let temporary = temporaryDirectory
         let availableBytes = availableBytes
         workQueue.async { [weak self] in
-            // Read once, so the closures below capture a constant.
-            let run = self
+            // Read once, so the closures below capture a constant. A run cancelled and let go by now starts no scope,
+            // which nothing would stop.
+            guard let run = self else { return }
             // The scopes start first: listing a security-scoped folder needs it.
             let scoped = sources.filter { $0.startAccessingSecurityScopedResource() }
             var planned: [PhoneImportCopyItem] = []
@@ -648,7 +649,7 @@ final class PhoneImportCopyRun {
             let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run?.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
+                run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
             }
         }
     }
@@ -761,20 +762,23 @@ final class PhoneImportCopyRun {
         cancellation.cancel()
         stopStallWatch()
         coordinator?.cancel()
+        // Still planning: a file provider that never lists the chosen folder can't hold up Cancel Import (FU39).
+        if items.isEmpty { finish(reason) }
     }
 
     /// Ends the run with `outcome`, once: the scopes stop on the work queue,
     /// the card hears nothing is under way, and `completion` is told.
     private func finish(_ outcome: Outcome) {
-        guard let completion else { return }
-        self.completion = nil
-        stopStallWatch()
-        coordinator = nil
+        // Before the guard: the scopes of a run cancelled while it was planned come with the plan, after its end.
         let scoped = scopedURLs
         scopedURLs = []
         workQueue.async {
             for url in scoped { url.stopAccessingSecurityScopedResource() }
         }
+        guard let completion else { return }
+        self.completion = nil
+        stopStallWatch()
+        coordinator = nil
         statusChanged(nil)
         completion(outcome)
     }

@@ -465,6 +465,35 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
     }
 
+    /// Cancelled while its files are still being listed, a run ends at once, and the plan that comes later starts
+    /// nothing: a file provider that never lists a folder can't hold up Cancel Import, or the imports after it (FU39).
+    func testARunCancelledWhileItIsPlannedEndsAtOnce() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportCancelPlan")
+        let file = sandbox.appendingPathComponent("Dune.epub")
+        try Data("the spice".utf8).write(to: file)
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        // The free space is asked for on the queue that lists the files, so it holds the plan up as a slow listing does.
+        let listing = DispatchSemaphore(value: 0)
+        var run: PhoneImportCopyRun? = PhoneImportCopyRun(sources: [file], temporaryDirectory: temporary, availableBytes: { _ in
+            // Limited, so that a failed test can't hold the queue for good.
+            _ = listing.wait(timeout: .now() + 30)
+            return .max
+        })
+        weak var planning: PhoneImportCopyRun?
+        planning = run
+        var outcomes: [PhoneImportCopyRun.Outcome] = []
+        run?.start { outcomes.append($0) }
+
+        run?.cancel()
+
+        XCTAssertEqual(outcomes, [.cancelled], "Cancel Import waits for the listing")
+        run = nil
+        listing.signal()
+        XCTAssertTrue(eventually { planning == nil }, "The plan never ended")
+        XCTAssertEqual(outcomes, [.cancelled])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
+    }
+
     /// A file that isn't there fails the run, naming it.
     func testAMissingFileFailsTheRun() throws {
         let sandbox = try makeSandboxDirectory("PhoneImportMissing")
