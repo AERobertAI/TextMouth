@@ -1065,6 +1065,28 @@ final class PhoneSentFilesTests: XCTestCase {
         )
     }
 
+    /// After Try Again the alert says first that the same file failed again, and then why (B318). About a file that wasn't
+    /// tried again, or of which something came, it says the reason alone.
+    func testTheAlertAfterTryAgainSaysThatItFailedAgain() throws {
+        let model = try makeLibraryForImports()
+        let (dune, emma) = (URL(fileURLWithPath: "/tmp/Inbox/Dune.epub"), URL(fileURLWithPath: "/tmp/Inbox/Emma.epub"))
+        let nothing = ImportProgressWording.nothingImportedTitle
+        model.filesTriedAgain = ["Dune.epub"]
+        for (title, files, words) in [
+            (nothing, [dune], "It failed again. It is damaged."),
+            (nothing, [emma], "It is damaged."),
+            (nothing, [dune, emma], "It is damaged."),
+            (nothing, [], "It is damaged."),
+            (ImportProgressWording.bookImportedTitle, [dune], "It is damaged."),
+        ] {
+            model.presentAlert("It is damaged.", title: title, keeping: files)
+            XCTAssertTrue(eventually { model.showError }, "no alert about \(files)")
+            XCTAssertEqual(model.errorMessage, words, "\(title), \(files.map(\.lastPathComponent))")
+            model.showError = false
+            XCTAssertTrue(eventually { !model.isAlertUp })
+        }
+    }
+
     /// What Remove deleted is said by its name, and several files by their number (B325).
     func testWhatRemoveDeletedIsSaid() {
         XCTAssertEqual(PhoneImportWording.deleted(["Dune.epub"]), "Deleted “Dune.epub” permanently.")

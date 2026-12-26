@@ -132,7 +132,7 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   That is the label of the page holding the cursor once the move is done (currentPagePosition): the last of the pages that begin at that place, and so the page the status row and Where Am I? name, else the page's own label.
   The cursor is read after the move, since a move may stop short of a page's place (the book's last word is as far as the reader goes).
   ReaderViewModel.goToPage(typed:) takes JumpInputValidator.page(_:in:currentIndex:), which compares labels without case and takes a label that more than one page has at the first such page after the current one (currentPageIndex), else at the first, so it wraps after the last.
-  JumpInputValidator.pageIndices(named:in:) is the one rule that picks a label's pages, which goToPageLabelIsRepeated(_:) and occurrence(ofPageAt:) count by too.
+  JumpInputValidator.pageIndices(named:in:) is the one rule that picks a label's pages, which occurrence(ofPageAt:) counts by too.
   ReaderViewModel.goToPage(typed:) navigates the same way and says jumpAnnouncement(toPage:at:), which once said the label it had matched, so a blank page that shares its place with the next said one page while the row named the other.
   With the cursor on the page asked for it says ReaderPageWording.jumped(to:occurrence:), the occurrence being which of the pages that carry its label it is, counted from 1 in book order and nil for a label of one page.
   With the cursor elsewhere it says where (ReaderPageWording.cursorPlace, from currentPagePosition) and why when the pages say, read from the pages and the skipped sections themselves and never from the cursor's being elsewhere, which after a jump while the book plays can have another reason.
@@ -143,9 +143,9 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   A page asked for whose label other pages carry is named as which of them it is, so a reason never denies the words of another page of its label.
   The function goToPage(typed:) returns a refusal as the panel's error.
   requestGoToPage() counts goToPageRequests, which BookInfoBar answers by opening JumpToPagePanel, a JumpFieldPanel.
-  A JumpFieldPanel takes the label it started at as no answer (JumpFieldOutcome.unchanged), unless goToPageLabelIsRepeated(_:) holds for it.
-  The panel hands that to JumpFieldPanel.submitsUnchanged, and JumpFieldOutcome.taking(_:startedAt:submitsUnchanged:submit:) then submits the starting label.
-  So Return goes to that label's next page, the only way on from one page of a label to the next without typing another first.
+  A JumpFieldPanel takes the value it started at as no answer (JumpFieldOutcome.unchanged), since Go to Percent and Go to Time round the place.
+  Go to Page's label is an answer (JumpFieldPanel.submitsUnchanged): Return goes to that page's start, or to the label's next page where several carry it.
+  BookInfoBar remembers whether the panel was asked for from formatted text (pageAskedFromText), and takes VoiceOver back there when it closes, by a jump or by Cancel.
   The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and the unit cycle, which steps through navigationUnitChoices(keeping:), passes it over in a book without pages.
 
 ## Book pages: how others observe them

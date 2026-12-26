@@ -365,6 +365,7 @@ final class PhoneImportCopier: ObservableObject {
     /// once the alert that offered it has closed, which would cut off
     /// "Importing Dune".
     func tryAgain(_ files: [URL]) {
+        library.filesTriedAgain.formUnion(files.map(\.lastPathComponent))
         let inbox = sentFiles.inbox
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             Task { @MainActor in
@@ -421,6 +422,8 @@ final class PhoneImportCopier: ObservableObject {
     /// Publishes the files of the Inbox, `found`, that nothing imports now. VoiceOver leaves the row that asked about a
     /// file with that file.
     private func showKeptFiles(among found: [PhoneSentFiles.Kept]) {
+        // Another file sent later under the name of one that has gone is tried for the first time.
+        library.filesTriedAgain.formIntersection(found.map(\.id))
         let names = Set((holding.heldFiles + busyFiles).map(\.lastPathComponent))
         let kept = found.filter { !names.contains($0.id) }
         if kept != keptFiles { keptFiles = kept }

@@ -223,6 +223,10 @@ final class LibraryViewModel: ObservableObject {
     /// though not in the library: its buttons try them again, remove them or
     /// keep them (B274). Empty for every other alert, and on the Mac.
     @Published private(set) var errorFiles: [URL] = []
+    /// The names of the sent files that Try Again has imported again. An alert
+    /// that nothing came of them once more begins by saying so: in the same
+    /// words as the first, it would sound as if the press did nothing (B318).
+    var filesTriedAgain: Set<String> = []
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
     /// anywhere, is never given a title meant for another, and what waited
@@ -906,6 +910,9 @@ final class LibraryViewModel: ObservableObject {
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
     func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = []) {
+        let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
+            && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
+        let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
         queue(WaitingAlert(message: message, title: title, keeping: files))
     }
 

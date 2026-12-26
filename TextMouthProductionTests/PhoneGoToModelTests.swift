@@ -90,12 +90,13 @@ final class PhoneGoToModelTests: XCTestCase {
         XCTAssertEqual(submitted, [])
     }
 
-    /// A label the book uses twice is an answer as it stands.
-    func testARepeatedLabelIsTakenUnchanged() {
+    /// The label of the page being read is an answer like any other, and
+    /// goes to that page's start (B291).
+    func testThePagesOwnLabelIsAnAnswer() {
         var model = textBook(pages: threePages)
         var submitted: [String] = []
 
-        let outcome = model.take("ii", from: .page, submitsUnchanged: true) { text in
+        let outcome = model.take("ii", from: .page) { text in
             submitted.append(text)
             return nil
         }
