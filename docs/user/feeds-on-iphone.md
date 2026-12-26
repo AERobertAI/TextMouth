@@ -19,12 +19,12 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 
 - A Feeds section lists each feed in one row, in the Mac's words: its title, Feed, its episodes counted, and its last check.
   The Library view sheet offers Feeds, and any view that lists feeds, once there is a feed.
-- Opening a feed's row opens its folder, which lists its episodes or articles, newest first, under a summary line; Back returns focus to the feed's row.
-- An episode's row says its state in the Mac's words ("Not downloaded", "Downloading, 40 percent", "Downloaded", "Played") and the place you stopped at.
+- Opening a feed's row opens its folder, which lists its episodes or articles, newest first, under a heading that counts them, with a summary line after the last row; Back returns focus to the feed's row.
+- An episode's row says its state in the Mac's words ("Not Downloaded", "Downloading", "Waiting to Download", "Download Failed", "In Library"), "Played" once you have heard it, and the place you stopped at; a downloaded one has its book's row.
   A double tap opens an episode in the reader, downloading it first when it isn't here; the reader opening says that download's end.
 - Each row's commands are on VoiceOver's Actions rotor and in its context menu, under the Mac's names:
-  - a feed's: Check Feed, Feed Info…, Mark All Played, Unsubscribe… or Resubscribe, and Delete Feed…;
-  - an episode's: Open, Download, Cancel Download, Delete Download, Mark Played or Mark Unplayed, Show Description…, Move to Library… once it is downloaded, and Delete Episode….
+  - a feed's: Check Feed, Feed Info…, Mark All Played, Unsubscribe or Resubscribe, and Delete Feed…;
+  - an episode's: Open, Download, Cancel Download, Mark Played or Mark Unplayed, Show Description…, Move to Library… and Delete Download once it is downloaded, and Delete Episode….
   A downloaded episode's book row offers the same, beside the book's own.
 - On a downloaded episode's or article's row, Command-Delete on a keyboard deletes the download, and asks first while Confirm before removing a book is on, or the episode or article is open or playing.
   VoiceOver then goes to the episode's own row, and Delete Download names the key while a keyboard is connected.
@@ -74,7 +74,8 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   A feed's choice applies to its episodes when a book of the Reading List or a choice made for one book doesn't decide first; see [Listening on to the next episode](feed-listening-and-settings.md#listening-on-to-the-next-episode).
 - The next switch gives the feed [a speed and pitch of its own](own-voice-and-speed.md), and for articles a voice.
 - Last, in a group of their own, are Unsubscribe or Resubscribe and Delete Feed….
-  Each of those two asks first, as the Mac does, and says what it did once its alert has closed.
+  Delete Feed… asks first, and so does Unsubscribe… when it would delete a place kept for a removed download, as on the Mac.
+  VoiceOver says what each did, once any alert has closed.
 - Closing a list of choices returns focus to the row that opened it.
 - Show Description… reads the episode's title as a heading, Close, a line of its feed, date, and duration, and its text as formatted text, and then its web page.
   Focus starts on the text.
@@ -93,7 +94,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - An episode uses cellular data only with Download on cellular on, in Settings; otherwise it waits for Wi-Fi.
   VoiceOver says so as the download begins, as in "A map you can touch waits for Wi-Fi: Download on cellular is off in Settings."; its row says "Downloading" meanwhile.
   The episodes TextMouth downloads by itself wait for a network without data limits, as on the Mac, and say so.
-- An article's page is fetched while TextMouth is open, as before.
+- An article's page is fetched while TextMouth is open.
 - A Feed Downloads card at the top of the Library says how many are done and which is under way, with Cancel Feed Downloads after it.
   A download that waits says why in the Mac's words, naming this iPhone: for a network without data limits, or for room.
 - VoiceOver says "Downloading" as a download you asked for starts and its result as it ends, as in "A map you can touch, Downloaded" or "Download Failed" with the reason.
@@ -106,7 +107,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - TextMouth asks iOS for time to check every feed in the background, no sooner than the hours of "Refresh feeds every" after it last asked.
   iOS picks the moment, by how often you open TextMouth, the battery, and the network, so a check may come hours later, and never comes in Low Power Mode.
 - With "Only at launch and when I ask" on, or no subscribed feed, TextMouth asks for none.
-- With Background App Refresh off for TextMouth in the iPhone's own Settings, iOS gives no time at all, and the Feeds section says so.
+- With Background App Refresh off for TextMouth in the iPhone's own Settings, iOS gives no time at all, and the Feeds section says so, as it does in Low Power Mode.
 - A check in the background says nothing aloud, and stops when iOS says its time is up; a feed it did not reach is checked the next time.
   It never uses a network with data limits, as the Mac's own checks never do.
 
@@ -139,7 +140,7 @@ The section ends with the commands on every feed, which the Mac has in its Libra
 - iOS asks permission for notifications only when you turn the second switch on, never in the background.
   If you say no, the switch is dimmed and VoiceOver reads it with "Notifications for TextMouth are off in iPhone Settings."; the button "Open Notification Settings" follows it and opens that page.
   When you come back to TextMouth, the switch reads iOS's permission again.
-- While TextMouth is in front, the alert waits for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
+- While TextMouth is in front, the alert waits until you have left the reader, for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
   An episode that another device already announced is not announced again here, as sync allows; two devices that can't reach each other may both announce it.
 - Tap a notification to go to the current folder of the first feed it names.
   If it names just one item and that item is still new in a feed you follow, TextMouth opens it.
