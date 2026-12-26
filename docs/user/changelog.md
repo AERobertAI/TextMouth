@@ -57,6 +57,8 @@ A device that still has an older version ignores the synced text rules, and does
 - Pages, Keynote, Numbers and spreadsheet books are read again once for this. Bookmarks and notes keep their places.
 - More damaged FictionBook files open. If one can't, TextMouth says what is wrong.
 - Narrated EPUBs play their pauses, and books that play their audio files out of order can be added.
+- Pictures in Word and rich text documents are read by their descriptions.
+  Signs from a symbol font such as Wingdings are read right also where only a table's style names the font.
 - In a Kindle book with a page file, Go to Page finds every page's own first word.
 
 ### Braille
@@ -64,6 +66,7 @@ A device that still has an older version ignores the synced text rules, and does
 - Imported braille books read better: headings in capitals, H₂O, words divided at a line's end, and contents pages as lists.
 - Uncontracted British braille, which was mostly misread, is read properly.
 - Braille exports write a.m., capitals, spelled words, web addresses and British times by each code's rules.
+- In contracted American braille, a word such as "come" no longer loses its first letters after a dash.
 
 ### Audio
 
@@ -84,6 +87,7 @@ A device that still has an older version ignores the synced text rules, and does
 - A book you replace while sync is off reaches your other devices once sync is on again.
 - A book, bookmark or feed you remove stays removed, even if another device's clock is days ahead.
 - When two devices change different files of one book, both changes are kept.
+- Bookmarks you add, rename or delete on another device show in a book you have open as soon as they are synced.
 - A book's speed, pitch or skipped headings that only a newer TextMouth can read are no longer dropped by an older one.
 - If a book's file in the sync folder was cut short, a device that has the whole file sends it again after launch or Sync Now.
 - TextMouth says when a book's copy in iCloud Drive is damaged or incomplete, and Settings names books that aren't copied because their file is empty.
@@ -95,6 +99,9 @@ A device that still has an older version ignores the synced text rules, and does
 - TextMouth no longer deletes an original that changed after its import began, or that it can't look at.
 - An audiobook's ZIP that also holds something TextMouth didn't import, such as a comic or another archive, is kept, and TextMouth says what it left out.
 - A book's damaged details file is kept as a copy before TextMouth writes a new one, and one that can't be read just now is never overwritten.
+- Find Duplicate Books compares the files themselves, so a book's only copy is never offered as a duplicate.
+  Each row says whether its copy holds bookmarks, an edited text or a transcript of yours.
+- A folder that can't be read just now is no longer taken for an empty one and deleted with the books in it.
 - On the Mac, Book Information now lists a book's Kept Copies, as on the iPhone: export one, put an earlier text back, or delete it.
 - When two devices give a book different files, the one that isn't in use stays in Kept Copies, and that device tells you once.
 - A web page book whose copy is gone opens again with its place and bookmarks. TextMouth asks first if the page has changed.
@@ -104,6 +111,7 @@ A device that still has an older version ignores the synced text rules, and does
 ### Both apps
 
 - On the iPhone, a Library with many books redraws faster, and closing the audio editor takes you to the book's row.
+- With Remove books when finished on, a finished book also leaves the Reading List when you quit the Mac app with its window open.
 - While one long book is exported, the progress names the chapter it has reached.
 - Temporary files left when TextMouth stops while opening a RAR, 7z or tar archive are cleared at a later launch.
 
