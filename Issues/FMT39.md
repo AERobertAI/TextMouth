@@ -42,3 +42,7 @@ Measured on macOS 27 with the app's own `FLACEncoder` and `flac -t` as the judge
 The first version was wrong, and is cured: with more than two channels Core Audio wrote silence of the right length until the converter got a channel map, and it writes nothing for a sound shorter than 4,608 samples, which the encoder now fills with silence.
 
 Found beside it, not changed: AVFoundation gives a FLAC file's TITLE and ARTIST no common names, and `AudioPlaybackService.commonTags` reads only those. So a FLAC file imported into TextMouth has no title or author from its tags (its narrator and series are read). Seen on the files written here; not tried on a FLAC file of another program.
+
+### 2026-12-25, audio-export, at 8321cf990 (feature/0614-audio-export), 1 line
+
+The gap found beside it is B302, cured on this branch. Tried with files written by metaflac and by FFmpeg: they read as TextMouth's own do, so the import was at fault, not the writer. AVFoundation reads the comments, but leaves them out of its common metadata, all the import asked for; it now looks title, author, album, genre, and date up by the comments' own names. The tests have not run yet.

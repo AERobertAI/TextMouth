@@ -139,23 +139,14 @@ final class FLACEncoderTests: XCTestCase {
         let before = try AudioTestFixtures.int16Samples(of: base)
         XCTAssertEqual(try AudioTestFixtures.int16Samples(of: output), Array(before[0..<8_000] + before[16_000...]))
         let content = try await AudioBookParser.parse(url: output)
-        let title = try await Self.comment("TITLE", in: output), artist = try await Self.comment("ARTIST", in: output)
-        XCTAssertEqual(title, "Canal Survey")
-        XCTAssertEqual(artist, "Ferry Office")
+        XCTAssertEqual(content.title, "Canal Survey")
+        XCTAssertEqual(content.author, "Ferry Office")
         XCTAssertEqual(content.chapters.map(\.title), ["Canal Survey", "Locks; Weirs = Water"])
         let tags = await AudioPlaybackService.extractFullMetadata(from: output)
         XCTAssertEqual(tags.details.narrator, "Bram Oduya")
     }
 
     // MARK: - Helpers
-
-    /// The value of the comment `name` of the FLAC file `file`, nil for none.
-    /// AVFoundation reads every comment, but gives none a common name, so
-    /// TextMouth's own reader finds no title or author in a FLAC file.
-    static func comment(_ name: String, in file: URL) async throws -> String? {
-        let items = try await AVURLAsset(url: file).load(.metadata)
-        return try await items.first { $0.identifier?.rawValue == "vorb/\(name)" }?.load(.stringValue)
-    }
 
     /// `frames` frames of `channels` channels of a tone with some noise, as
     /// packed integers of `bits` bits, the least byte first.

@@ -116,13 +116,32 @@ final class AudiobookAudioExportTests: XCTestCase {
             XCTAssertEqual(export(book, as: format, to: destination).failures, [], format.title)
             let file = destination.appendingPathComponent("Tide Clock Recordings.\(format.fileExtension)")
             let tags = await AudioPlaybackService.extractFullMetadata(from: file)
-            // A FLAC file's title and author have no common names, so they are read as its comments.
-            let isFLAC = format == .flac
-            let title = isFLAC ? try await FLACEncoderTests.comment("TITLE", in: file) : tags.title
-            let artist = isFLAC ? try await FLACEncoderTests.comment("ARTIST", in: file) : tags.artist
-            XCTAssertEqual(title, "Tide Clock Recordings", format.title)
-            XCTAssertEqual(artist, "Ada Okafor", format.title)
+            XCTAssertEqual(tags.title, "Tide Clock Recordings", format.title)
+            XCTAssertEqual(tags.artist, "Ada Okafor", format.title)
             XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Bram Oduya"]), format.title)
+        }
+    }
+
+    /// A book exported as FLAC and added again, under another file name, keeps
+    /// its title, its author, and its chapters (B302).
+    func testAFLACExportAddedAgainKeepsTitleAuthorAndChapters() async throws {
+        let world = try makeIntegrationWorld("Audio FLAC Again")
+        var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 2, 1])
+        book.author = "Ada Okafor"
+        let titles = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex).chapters.map(\.title)
+        let destination = try makeSandboxDirectory("Audio FLAC Again Folder")
+        XCTAssertEqual(export(book, as: .flac, to: destination).failures, [])
+        let renamed = destination.appendingPathComponent("Copied.flac")
+        try FileManager.default.moveItem(at: destination.appendingPathComponent("Tide Clock Recordings.flac"), to: renamed)
+
+        let again = try world.importBook(from: renamed)
+
+        XCTAssertEqual(again.title, "Tide Clock Recordings")
+        XCTAssertEqual(again.author, "Ada Okafor")
+        let chapters = await AudioPlaybackService.extractChapters(from: again.bookFileURL)
+        XCTAssertEqual(chapters.map(\.title), titles)
+        for (chapter, start) in zip(chapters, [0.0, 1, 3]) {
+            XCTAssertEqual(chapter.startTime, start, accuracy: 0.02, chapter.title)
         }
     }
 
