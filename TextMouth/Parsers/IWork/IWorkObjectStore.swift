@@ -23,6 +23,10 @@ package struct IWorkObject {
 package enum IWorkType {
     /// Pages' document, `TP.DocumentArchive`.
     package static let pagesDocument = 10_000
+    /// `TP.SectionArchive`, a section of its body, and
+    /// `TP.PageMasterArchive`, the headers and footers of some of its pages.
+    package static let section = 10_011
+    package static let pageMaster = 10_143
     /// Keynote's and Numbers' document.
     package static let document = 1
     /// Keynote's show, `KN.ShowArchive`, and Numbers' sheet, `TN.SheetArchive`.
@@ -40,6 +44,14 @@ package enum IWorkType {
     package static let drawableAttachment = 2003
     /// `TSWP.FootnoteReferenceAttachmentArchive`.
     package static let footnoteReference = 2008
+    /// `TSWP.NumberAttachmentArchive`, the page's number or the count of pages.
+    package static let numberAttachment = 2043
+    /// `TSWP.HighlightArchive`, words marked for a comment,
+    /// `TSD.CommentStorageArchive`, the comment, and
+    /// `TSK.AnnotationAuthorArchive`, who wrote it.
+    package static let highlight = 2013
+    package static let commentStorage = 3056
+    package static let annotationAuthor = 212
     /// `TSWP.ShapeInfoArchive`, a shape that may hold a text.
     package static let shape = 2011
     /// `TSWP.ParagraphStyleArchive`.
