@@ -923,7 +923,11 @@ final class BookManifestEditSessions: Sendable {
         }
         // The take reads every track, so it waits until all are on this Mac.
         guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
-        return take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed)
+        // A changed manifest makes the launch analyze every track, before
+        // the statistics pass gets a chance to protect that reading.
+        return ReadingNotes.whileReading(book) {
+            take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed)
+        }
     }
 
     /// Whether the manifest `bytes`, at `location` in the audio folder whose

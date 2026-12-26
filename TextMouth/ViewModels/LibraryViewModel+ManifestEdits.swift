@@ -163,8 +163,11 @@ extension LibraryViewModel {
         // Weak here too: a strong capture would hold the library until the
         // looks end, though the closure below is written for its going.
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let found = books.map { book in
-                (bookID: book.id, found: sessions.look(at: book, isDataless: isDataless))
+            // A changed manifest can trigger the very same track analysis
+            // that ended the previous launch. An explicit open still tries.
+            let found = books.compactMap { book -> (bookID: UUID, found: BookManifestEditCheck)? in
+                guard !ReadingNotes.closedTextMouth(book) else { return nil }
+                return (book.id, sessions.look(at: book, isDataless: isDataless))
             }
             DispatchQueue.main.async { [weak self] in
                 if let self {

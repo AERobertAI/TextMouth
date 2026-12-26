@@ -421,6 +421,25 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertFalse(ReadingNotes.closedTextMouth(sheet))
     }
 
+    #if os(macOS)
+    /// The launch looks for changed manifests before it updates statistics.
+    /// A changed order must not make it retry a track that ended the app.
+    @MainActor
+    func testAnInterruptedTrackReadingWaitsEvenWithANewManifestOrder() async throws {
+        let world = try makeIntegrationWorld("Interrupted manifest reading")
+        let book = try world.makeSilentAudioBook(title: "Two tracks", trackDurations: [0.2, 0.2])
+        let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        try Data(#"{"tracks":["02.wav","01.wav"]}"#.utf8).write(to: manifest)
+        try endTextMouth(whileReading: book)
+        let done = expectation(description: "Launch checked the manifest")
+        done.assertForOverFulfill = false
+        world.library.takeOutsideManifestEdits { done.fulfill() }
+        await fulfillment(of: [done], timeout: 10)
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["01.wav", "02.wav"])
+        XCTAssertTrue(ReadingNotes.closedTextMouth(book))
+    }
+    #endif
+
     /// An RTFD is a folder without tracks. Its document and attachments
     /// still identify a reading that must wait until its source changes.
     func testARichTextFolderKeepsItsReadingNoteUntilAnAttachmentChanges() throws {
