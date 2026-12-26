@@ -86,6 +86,25 @@ final class SyncPlaceholderTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, "0123abcd.manifest.json")
     }
 
+    /// The package of the usual name can be another book's, which shared it
+    /// until this one was removed (B328). When this one comes back, it gets a
+    /// package beside that, and the same one if the merge is made again.
+    func testAPackageThatIsAnotherBooksNowIsLeftToIt() throws {
+        let library = makeLibraryDirectory(), storeID = UUID(), returning = makeNewBook()
+        /// Makes the package of `book`.
+        func make(_ book: SyncNewBook) throws -> Book {
+            try SyncPlaceholder.makePackage(for: book, storeID: storeID, libraryDirectory: library)
+        }
+        let shared = try make(returning).tmbDirectoryName
+        let staying = try make(makeNewBook(packageName: shared))
+        let back = try make(returning).tmbDirectoryName
+        XCTAssertNotEqual(back, shared)
+        XCTAssertEqual(try make(returning).tmbDirectoryName, back)
+        let package = SyncPlaceholder.packageDirectory(of: staying, in: library)
+        XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, staying.id)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.bookID, staying.id)
+    }
+
     /// Orphan adoption keeps a placeholder as a book, its file named as its
     /// record names it, and never takes the pointer for the book's file.
     func testAdoptionKeepsAPlaceholder() throws {
