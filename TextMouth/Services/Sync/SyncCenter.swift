@@ -619,7 +619,8 @@ struct SyncCenterEnvironment {
         guard let wake = scheduler.nextWake(after: environment.now()) else { return }
         let delay = max(0, wake.timeIntervalSince(environment.now()))
         wakeTask = Task { [weak self] in
-            guard let self else { return }
+            // Set anew before it began, it has nothing to wait for.
+            guard let self, !Task.isCancelled else { return }
             try? await self.environment.sleep(delay)
             if Task.isCancelled { return }
             self.fire()
