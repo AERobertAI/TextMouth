@@ -475,24 +475,27 @@ package enum PortableXMLLenientReader {
         ["ENTITY", "ELEMENT", "ATTLIST", "NOTATION"].contains { text.hasPrefix($0) }
     }
 
-    /// `data` as text: in the encoding its XML declaration names when that
-    /// is not UTF-8, else as UTF-8, with U+FFFD for every byte that is not
-    /// valid UTF-8, as libxml2's recovery reads a document that claims to be
-    /// UTF-8 and is not. A byte order mark is dropped.
+    /// Read the same byte order and declaration the input guard saw. A feed
+    /// in UTF-16 or UTF-32 needs its code units decoded even to find "<".
+    /// Invalid UTF-8 still gets replacement characters as in XML recovery.
     private static func decodedText(of data: Data) -> String {
-        if let declared = declaredEncoding(in: data), declared != .utf8, let text = String(data: data, encoding: declared) {
-            return text
+        let (start, encoding) = data.withUnsafeBytes { raw -> (Int, String.Encoding) in
+            let units = XMLInputGuard.CodeUnits(raw.bindMemory(to: UInt8.self))
+            switch units.width {
+            case 2: return (units.start, units.asciiOffset == 0 ? .utf16LittleEndian : .utf16BigEndian)
+            case 4: return (units.start, units.asciiOffset == 0 ? .utf32LittleEndian : .utf32BigEndian)
+            default: return (units.start, declaredEncoding(of: units) ?? .utf8)
+            }
         }
-        let text = String(decoding: data, as: UTF8.self)
-        return text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        let bytes = data.dropFirst(start)
+        if encoding != .utf8, let text = String(data: bytes, encoding: encoding) { return text }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
-    /// The encoding the XML declaration at the start of `data` names, if it
-    /// names one Foundation knows.
-    private static func declaredEncoding(in data: Data) -> String.Encoding? {
-        let start = String(decoding: data.prefix(200), as: UTF8.self)
-        guard let range = start.range(of: "encoding=") else { return nil }
-        let name = start[range.upperBound...].drop { $0 == "\"" || $0 == "'" }.prefix { $0 != "\"" && $0 != "'" && $0 != "?" }
+    /// Only the XML declaration chooses an encoding. An attribute named
+    /// "encoding" on an element in the feed cannot change how it is read.
+    private static func declaredEncoding(of units: XMLInputGuard.CodeUnits) -> String.Encoding? {
+        guard let name = XMLInputGuard.declaredEncoding(of: units) else { return nil }
         let encoding = CFStringConvertIANACharSetNameToEncoding(String(name) as CFString)
         guard encoding != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))

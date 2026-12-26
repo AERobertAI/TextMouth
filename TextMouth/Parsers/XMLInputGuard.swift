@@ -442,7 +442,7 @@ package enum XMLInputGuard {
     /// that begins with EBCDIC's `<?xm` (the bytes `4C 6F A7 94`); nil when
     /// it declares none. White space around the `=` is any XML white space,
     /// the line ends included.
-    private static func declaredEncoding(of units: CodeUnits) -> String? {
+    static func declaredEncoding(of units: CodeUnits) -> String? {
         if units.bytes.count >= 4, units.bytes[0] == 0x4C, units.bytes[1] == 0x6F, units.bytes[2] == 0xA7, units.bytes[3] == 0x94 {
             return "EBCDIC"
         }
