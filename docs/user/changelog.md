@@ -4,6 +4,114 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.13 (December 26, 2026)
+
+Update TextMouth on every device together.
+A device that still has an older version ignores the synced text rules, and doesn't send a book that you replaced while sync was off.
+
+### VoiceOver in the reader
+
+- In Formatted Text, VoiceOver now goes along when you skip, or press Next or Previous Heading, from inside the text. On the iPhone this works reliably; on the Mac so far only some of the time.
+  It does so while the book plays and while it is paused.
+- [Show Text By](reader-pages.md#one-page-at-a-time-in-formatted-text), in the View menu and in the iPhone's reader, shows formatted text a page at a time, with Next page and Previous page buttons.
+  They take VoiceOver to the page's first paragraph, and so does Go to Page asked for from the text.
+- On the Mac, closing Bookmarks or Search in Book brings VoiceOver back to where it was in the book's window, also to a text such as the speed.
+- On the Mac, hiding Plain Text takes VoiceOver to Play, and switching from Plain Text to Formatted Text takes it into the formatted text.
+- VoiceOver no longer says "1 updated item" as it comes to Plain Text, or to the iCloud Sync status in Settings.
+- On the Mac, Edit Note and Add Bookmark bring VoiceOver to the note's field. After Save, VoiceOver is back on the bookmark at once; it took about 2 seconds.
+- Next and Previous Sentence no longer stop on a French closing mark, between spaced dots, or before a German or Danish closing quotation mark.
+- In Chinese, Japanese and Thai, Play starts sooner, and Where Am I? quotes only the start of a very long sentence.
+
+### Keys
+
+- Escape in a bookmark's note closes only the note, and VoiceOver goes back to the bookmark, or to Add Bookmark.
+  Escape in a new folder's name closes only those fields.
+- One Escape cancels the renaming of a marker in the audio editor. It took two.
+- Escape in New Book from Text asks before your text is discarded, as Cancel does.
+- On the Mac, Escape pressed the moment a sheet opens, or just as a question closes, does what Cancel does.
+  Before, the sheet could close without asking.
+- Letter shortcuts now work with Russian, Greek, Hebrew, Arabic and other keyboard layouts without Latin letters.
+- On the Mac, letters you type in the window that Share opens no longer start or stop a book.
+- On the iPhone with a keyboard, Space, J, K and L no longer play or move the book behind an open sheet, and a sheet's own key closes it.
+- On the iPhone with a keyboard, Command-Left Bracket is Go Back, as on the Mac: it returns to where you were before the last jump.
+- On the Mac, an audiobook's two unit menus no longer offer Sentence and Paragraph, which it has no words for.
+  If you chose either for all books, an audiobook skips by 15 seconds instead, or by 30 with Shift.
+
+### Books and files
+
+- Book Information shows a book's series, its number there, and an audiobook's narrator, and you can edit them.
+  They sync, and the Library's search finds books by them.
+- Remove Password…, in the Book menu on the Mac and in Book Information on the iPhone, takes the password off a book you have unlocked.
+- Scanned PDFs, comics and pictures of pages in Arabic, Hindi, Thai, Korean, Japanese and Chinese are now read.
+  Redo Text Extraction adds such lines to books you already have, and a page that is read worse than before keeps the text it had.
+- Long numbers in spreadsheets, such as phone, order and card numbers, are read with every digit.
+  True and false cells are read in TextMouth's language.
+- PowerPoint slides show the bullets and numbers of the file, and each slide's heading says its number.
+- Keynote's notes begin with "Speaker notes:", and the Pictures setting now works in Pages, Keynote and Numbers documents.
+- Numbered lists in web pages and EPUB books that start past 1, count backwards or skip numbers keep their numbers in formatted text, braille and exports.
+- In older PowerPoint files (.ppt), a line has a bullet only where the presentation gives it one.
+- A short sound tells you when a picture's description starts. Choose another, or None, beside Pictures read in Settings.
+- Where a book gives a picture no description, TextMouth says "Image, no description.", and no longer reads the picture's file name.
+  Book Information says how many pictures a book has, and how many have no description.
+- A picture between numbered steps no longer starts the numbers again.
+- Pages, Keynote, Numbers and spreadsheet books are read again once for this. Bookmarks and notes keep their places.
+- More damaged FictionBook files open. If one can't, TextMouth says what is wrong.
+- Narrated EPUBs play their pauses, and books that play their audio files out of order can be added.
+- In a Kindle book with a page file, Go to Page finds every page's own first word.
+
+### Braille
+
+- Imported braille books read better: headings in capitals, H₂O, words divided at a line's end, and contents pages as lists.
+- Uncontracted British braille, which was mostly misread, is read properly.
+- Braille exports write a.m., capitals, spelled words, web addresses and British times by each code's rules.
+
+### Audio
+
+- MP4 files with MP3 or MP2 sound that were refused can now be added.
+- If TextMouth stops while it saves edited audio, the next launch finishes the save, and no edit is made twice.
+- If part of a book's audio can't be converted, or a recording comes out shorter than it was, TextMouth says so and keeps the original with the book.
+- A conversion that was interrupted leaves no second copy of a track behind, and a book converted only in part keeps its transcript.
+- A transcript is no longer trusted after its audio file has been replaced, and a second Clean Up Transcript no longer risks the transcript from before the first.
+- Before Start Over, the audio editor says which edits and markers are removed and that your recordings stay.
+- On the iPhone, Play and Pause on the lock screen, headphones and AirPods work the audio editor's sound while it is open, not the book.
+- With TextMouth in front on the iPhone, the AirPods gesture that restarts the sleep timer says so before the book plays.
+
+### Sync
+
+- Your text rules and Clean Up Transcript rules now sync.
+  A rule changed on two devices is kept in both versions, and TextMouth names it.
+- When you replace a book's text with its narrated EPUB, your place, bookmarks and notes stay, and they reach your other devices together with the new file.
+- A book you replace while sync is off reaches your other devices once sync is on again.
+- A book, bookmark or feed you remove stays removed, even if another device's clock is days ahead.
+- When two devices change different files of one book, both changes are kept.
+- A book's speed, pitch or skipped headings that only a newer TextMouth can read are no longer dropped by an older one.
+- If a book's file in the sync folder was cut short, a device that has the whole file sends it again after launch or Sync Now.
+- TextMouth says when a book's copy in iCloud Drive is damaged or incomplete, and Settings names books that aren't copied because their file is empty.
+- A new book from another device is no longer left out because an audiobook you edited came from the same archive. You may now see both copies.
+- On the iPhone, a large book that iCloud Drive is still downloading is no longer given up after two minutes.
+
+### Nothing gets lost
+
+- TextMouth no longer deletes an original that changed after its import began, or that it can't look at.
+- An audiobook's ZIP that also holds something TextMouth didn't import, such as a comic or another archive, is kept, and TextMouth says what it left out.
+- A book's damaged details file is kept as a copy before TextMouth writes a new one, and one that can't be read just now is never overwritten.
+- On the Mac, Book Information now lists a book's Kept Copies, as on the iPhone: export one, put an earlier text back, or delete it.
+- When two devices give a book different files, the one that isn't in use stays in Kept Copies, and that device tells you once.
+- A web page book whose copy is gone opens again with its place and bookmarks. TextMouth asks first if the page has changed.
+- Books imported from locked files can be changed, updated and deleted again.
+- If text recognition stops working, as it can when the disk is nearly full, TextMouth says so and reads the missed pages later instead of leaving them empty.
+
+### Both apps
+
+- On the iPhone, a Library with many books redraws faster, and closing the audio editor takes you to the book's row.
+- While one long book is exported, the progress names the chapter it has reached.
+- Temporary files left when TextMouth stops while opening a RAR, 7z or tar archive are cleared at a later launch.
+
+### Known
+
+- In Formatted Text, a choice in Headings, Bookmarks or Search in Book moves the speech, and VoiceOver stays on the paragraph where it was.
+- On the Mac, if you went from Play into Plain Text with Control-Tab, Control-Tab takes only the keyboard back to Play, and VoiceOver stays on the text.
+
 ## 0.6.12 (December 25, 2026)
 
 ### VoiceOver in the reader
