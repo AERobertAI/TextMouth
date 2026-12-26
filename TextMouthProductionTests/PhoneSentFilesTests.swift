@@ -391,8 +391,12 @@ final class PhoneSentFilesTests: XCTestCase {
         let result = try FileImportService.importZip(from: archive, existingHashes: [hash])
         XCTAssertEqual(result.skippedDuplicates, 1)
         try verifyArchiveStays(archive, after: result, in: model)
-        let message = try XCTUnwrap(model.errorMessage)
-        XCTAssertTrue(message.contains("The original file was kept, because"), message)
+        // No book came in, so the alert mustn't be the one that counts those that did.
+        XCTAssertEqual(
+            model.errorMessage,
+            "No new books in “\(archive.lastPathComponent)”: its one book was already in your library. "
+                + "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."
+        )
     }
 
     /// A later failure or cancellation cannot swallow the earlier skipped

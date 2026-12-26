@@ -805,8 +805,8 @@ struct ZipImportResult {
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
-    /// already in the library, or it found none. Unless a match is unproven,
-    /// `failureSummary` is nil and the library's alert says
+    /// already in the library, or it found none. `failureSummary` is nil for
+    /// such a batch and no question follows it, so the library's alert says
     /// what it found instead (`ImportProgressWording.nothingImported`).
     var foundNoNewBook: Bool {
         books.isEmpty && failures.isEmpty && cancellation == nil
@@ -825,7 +825,7 @@ struct ZipImportResult {
     /// (`failureSummary`), which a listener is then not told otherwise.
     var hasSummary: Bool {
         !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
-            || skippedUnproven
+            || (skippedUnproven && !books.isEmpty)
     }
 
     /// What the library's alert says about the batch: where it stopped, when
@@ -889,8 +889,7 @@ struct ZipImportResult {
         if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
             lines.append(Self.originalKeptSentence)
         } else if skippedUnproven {
-            // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
-            lines.append(InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."))
+            lines.append(Self.originalKeptUnprovenSentence)
         }
         return lines.joined(separator: "\n")
     }
@@ -899,6 +898,12 @@ struct ZipImportResult {
     static var originalKeptSentence: String {
         // Translators: Sentence of an import's notice or alert: the original file was kept because something was left out of the book or the batch.
         InterfaceText.line("zipImportResult.originalKeptSentence", "The original file was kept.")
+    }
+
+    /// The sentence that says why an import kept the original file though it found all its books in the library.
+    static var originalKeptUnprovenSentence: String {
+        // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
+        InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it.")
     }
 
     /// One "file: message" line per entry.
