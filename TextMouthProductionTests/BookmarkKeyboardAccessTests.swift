@@ -748,6 +748,64 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// The panel is offscreen. A Mac with VoiceOver running must not put
+    /// this test on the path that waits for a landing in a key window.
+    /// A notice elsewhere while it waits ends that arrival and drops its
+    /// keyboard request (B296). No real VoiceOver is involved.
+    func testAnOffscreenEditIsIndependentOfTheMacsVoiceOver() throws {
+        let runs = VoiceOverLanding.voiceOverRuns
+        defer { VoiceOverLanding.voiceOverRuns = runs }
+        VoiceOverLanding.voiceOverRuns = { true }
+        let reader = makeReader(bookmarks: makeBookmarks(count: 3))
+        defer { reader.close() }
+        try withRenderedPanel(for: reader) { view in
+            XCTAssertFalse(try XCTUnwrap(view.window).isKeyWindow)
+            _ = try escapeFromThirdNote(in: view)
+            // The arrival has begun, but an offscreen window cannot take
+            // VoiceOver. Give it an unrelated notice before the keyboard.
+            VoiceOverLanding.shared.voiceOverLanded(on: view)
+            assertVoiceOverIsAskedFor(row: 2, after: "Escape offscreen", in: view)
+        }
+    }
+
+    /// In the listener's window a key can beat the delayed keyboard move.
+    /// Give the first Up Arrow the shortcut monitor's ordinary handoff.
+    /// It must move from the edited row, even on the newly made list (B296).
+    func testTheFirstArrowAfterEscapeLeavesTheEditedRow() throws {
+        let reader = makeReader(bookmarks: makeBookmarks(count: 3))
+        defer { reader.close() }
+        try withRenderedPanel(for: reader) { view in
+            try asIfVoiceOverStood(in: view) { _ in
+                let window = try escapeFromThirdNote(in: view, standingOnField: true)
+                let list = try XCTUnwrap(self.list(in: view))
+                VoiceOverLanding.shared.keyComes(in: window)
+                guard window.firstResponder === list else { return XCTFail("The first arrow would miss the list") }
+                XCTAssertEqual(list.keyboardIndex, 2)
+                press(.upArrow, in: view)
+                XCTAssertEqual(list.keyboardIndex, 1)
+            }
+        }
+    }
+
+    /// Stop as soon as the new list has registered its arrival. The field
+    /// stays alive through that turn so its removal and release are distinct.
+    private func escapeFromThirdNote(in view: NSView, standingOnField: Bool = false) throws -> NSWindow {
+        let window = try XCTUnwrap(view.window)
+        try press(.editNote, row: 2, in: view)
+        waitForTheNoteField(in: view)
+        let field = try XCTUnwrap(noteFields(in: view).first)
+        defer { withExtendedLifetime(field) {} }
+        try typeReplacingText("A thought", in: field, of: view)
+        if standingOnField { VoiceOverLanding.shared.voiceOverLanded(on: field) }
+        let before = VoiceOverLanding.shared.arrivalCount(of: window)
+        XCTAssertTrue(try pressKeyAsInASheet(.escape, in: view))
+        XCTAssertTrue(waitUntil {
+            view.layoutSubtreeIfNeeded()
+            return VoiceOverLanding.shared.arrivalCount(of: window) > before && self.list(in: view) != nil
+        })
+        return window
+    }
+
     /// Cancel and Save, pressed as VoiceOver presses them, do the same.
     func testCancelAndSaveReturnVoiceOverFocusToTheEditedRow() throws {
         try assertFinishingAnEditTargetsItsRow(by: [BookmarkPanelView.cancelTitle, BookmarkPanelView.saveTitle]) { title, hostingView in
