@@ -82,6 +82,7 @@ enum InterfaceTextProof {
     /// numbered one keeps its own. Xcode's compile of a plural writes `%1$@ ... %2$lld` where the catalog (and so the
     /// pack) writes `%@ ... %lld`; the two read alike once both are numbered. `%%` stays.
     static func withPositions(_ text: String) -> String {
+        guard text.utf8.contains(UInt8(ascii: "%")) else { return text }
         let characters = Array(text)
         var result = ""
         var next = 1
@@ -149,8 +150,25 @@ final class InterfaceTextShippedPackTests: XCTestCase {
         let languages: [String]
     }
 
+    /// `Shipped`, read once for all the tests, none of which can change it; nil once the class is done with it.
+    private nonisolated(unsafe) static var shippedOnce: Result<Shipped, Error>?
+
+    /// Lets go of the catalog, some 50,000 texts.
+    override class func tearDown() {
+        shippedOnce = nil
+        super.tearDown()
+    }
+
     /// The pack the host ships and the repository's catalog; fails with what is missing.
     private func shipped() throws -> Shipped {
+        if let read = Self.shippedOnce { return try read.get() }
+        let read = Result { try readShipped() }
+        Self.shippedOnce = read
+        return try read.get()
+    }
+
+    /// Reads them.
+    private func readShipped() throws -> Shipped {
         let packURL = resources.appendingPathComponent("\(InterfaceTextPack.resourceName).\(InterfaceTextPack.resourceExtension)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: packURL.path), "the host ships no Strings.pack in \(resources.path)")
         let pack = try InterfaceTextPack(contentsOf: packURL)
@@ -196,7 +214,8 @@ final class InterfaceTextShippedPackTests: XCTestCase {
             for (position, id) in host.ids.enumerated() {
                 compared += 1
                 let want = host.catalog.entry(of: id, language: language)
-                if positioned(entries[position]) != positioned(want) {
+                // Most are the same as they stand; the positions tell of the others.
+                if entries[position] != want, positioned(entries[position]) != positioned(want) {
                     wrong.append("\(language) \(id): pack \(entries[position]), catalog \(want)")
                 }
             }
@@ -216,22 +235,25 @@ final class InterfaceTextShippedPackTests: XCTestCase {
         let started = Date()
         var compared = 0
         var wrong: [String] = []
+        // Each ID's English, as the code writes it (the calls' format), and the calls it makes: the same in every language.
+        var asked: [(id: String, source: String, calls: [InterfaceText.Format])] = []
+        for id in host.ids {
+            guard let source = host.catalog.english(of: id) else { wrong.append("\(id): the catalog has no English"); continue }
+            let askings = InterfaceTextProof.askings(ofEnglish: source)
+            let calls = (0..<askings).compactMap { InterfaceTextProof.call(forEnglish: source, asking: $0) }
+            if calls.count < askings { wrong.append("\(id): the lookups cannot feed this English") }
+            asked.append((id, source, calls))
+        }
         for language in host.languages {
             let locale = InterfaceLanguage.locale(forScope: language)
-            for id in host.ids {
-                // The ID's English, as the code writes it: the call's format.
-                guard let source = host.catalog.english(of: id) else { wrong.append("\(language) \(id): the catalog has no English"); continue }
+            for (id, source, calls) in asked {
                 // The catalog's entry, else English's (the engine's fallback), else the call's own English; and the language
                 // whose plural rules choose the form: the entry's own, or English's for the fallback.
                 let own = host.catalog.entry(of: id, language: language)
                 let english = language == "en" ? InterfaceTextEntry.absent : host.catalog.entry(of: id, language: "en")
                 let entry: InterfaceTextEntry = own != .absent ? own : (english != .absent ? english : .plain(source))
                 let rules = own == .absent ? "en" : language
-                for asking in 0..<InterfaceTextProof.askings(ofEnglish: source) {
-                    guard let call = InterfaceTextProof.call(forEnglish: source, asking: asking) else {
-                        wrong.append("\(language) \(id): the lookups cannot feed this English")
-                        break
-                    }
+                for (asking, call) in calls.enumerated() {
                     let want = Self.text(of: entry, rules: rules, call: call, locale: locale)
                     let got = engine.text(runtimeID: id, english: call, language: language, locale: locale)
                     compared += 1
