@@ -131,6 +131,10 @@ struct BookExportItem: Equatable, Sendable {
     /// are refused as an item in the cloud is, never left out in silence
     /// (`BookExportService.plan`). Nil for every other item.
     var transcriptInCloud: URL? = nil
+    /// The audio files an audiobook's record names that are not in its folder
+    /// of tracks, by their paths inside it. A copy leaves them out; a
+    /// conversion says so (FMT30).
+    var missingTracks: [String] = []
 
     /// The item's size in bytes: its files' sizes together.
     var byteCount: Int64 {
@@ -219,6 +223,9 @@ struct BookExportOutcome: Equatable, Sendable {
     /// The files of `exported` that were written without a picture their book's
     /// text names, or without any (DR22), in the order written.
     var pictureLosses: [BookExportPictureLoss] = []
+    /// The files of `exported`, converted audio, that hold not every chapter
+    /// they were to have (FMT30), in the order written.
+    var chapterLosses: [BookExportChapterLoss] = []
     /// Whether the export stopped early because it was cancelled.
     var wasCancelled = false
 
@@ -272,8 +279,9 @@ extension BookExportKind {
 ///   SubRip, one file for the book, timed from the start of its audio.
 /// - Headings (FMT24): an audiobook's chapters, written as a chapter list
 ///   (a CUE sheet) that names the audio as Export writes it.
-///
-/// Another audio kind (FMT30) can gain a case of its own the same way.
+/// - Audio (FMT30): an audiobook's audio, encoded again in another format by
+///   the audio editor's renderer, its tracks joined into one file or each
+///   converted (`AudioExportJob`).
 enum BookExportConversion: Sendable, Equatable {
     /// content.md, walked and written by a text writer with its options.
     case text(TextExportConversion)
@@ -292,6 +300,10 @@ enum BookExportConversion: Sendable, Equatable {
     /// says, written as a chapter list in the format: made from its audio
     /// and its saved record (`BookExportService.chapterListEntries(of:ofAudioAt:stem:access:)`).
     case chapterList(ChapterListFormat, of: ChapterListSource)
+
+    /// An audiobook's audio in another format (FMT30): the whole book, or the
+    /// one track the conversion names.
+    case audio(AudioExportConversion)
 
     /// The Markdown an export writes of a text book (and of an audiobook's
     /// transcript): written afresh from the walk of its content.md with only
@@ -319,6 +331,8 @@ enum BookExportConversion: Sendable, Equatable {
             return format.fileExtension
         case .chapterList(let format, _):
             return format.fileExtension
+        case .audio(let conversion):
+            return conversion.format.fileExtension
         }
     }
 
@@ -327,8 +341,8 @@ enum BookExportConversion: Sendable, Equatable {
     /// transcript's text, its Markdown (TODO 3984); a speech conversion those
     /// of "Text as spoken audio" alone; captions a transcript's alone
     /// (FMT23); a chapter list of headings an audiobook's headings alone
-    /// (FMT24), and one of bookmarks its bookmarks alone (FMT06). Each is
-    /// ignored for any other kind.
+    /// (FMT24), and one of bookmarks its bookmarks alone (FMT06); audio's
+    /// Audio alone (FMT30). Each is ignored for any other kind.
     func applies(to kind: BookExportKind) -> Bool {
         switch self {
         case .text:
@@ -340,6 +354,8 @@ enum BookExportConversion: Sendable, Equatable {
             return kind == .transcript
         case .chapterList(_, let source):
             return kind.chapterListSource == source
+        case .audio:
+            return kind == .audio
         }
     }
 
@@ -356,6 +372,8 @@ enum BookExportConversion: Sendable, Equatable {
             return format.name
         case .chapterList(let format, _):
             return format.name
+        case .audio(let conversion):
+            return conversion.format.title
         }
     }
 }
@@ -559,7 +577,7 @@ enum BookExportService {
 
     /// The size of the regular file at `url` from its metadata alone, or 0
     /// when it cannot be read: a size that only labels the dialog.
-    private static func byteCount(of url: URL) -> Int64 {
+    static func byteCount(of url: URL) -> Int64 {
         FileStamp(of: url)?.byteCount ?? 0
     }
 
@@ -579,14 +597,16 @@ enum BookExportService {
         guard let listed = try? access.read(file, { try audioFiles(in: file) }) else {
             return BookExportItem(kind: .audio, folderName: stem, files: [], fileInCloud: file)
         }
-        let named = exportedTrackNames(listed: listed, index: savedContentIndex(of: book, access: access))
+        let index = savedContentIndex(inPackage: book.tmbDirectory, access: access)
+        let named = exportedTrackNames(listed: listed, index: index)
         guard !named.isEmpty else { return nil }
         let files = named.map { copy(file.appendingPathComponent($0.path), as: $0.name) }
         return BookExportItem(
             kind: .audio,
             folderName: stem,
             files: files,
-            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first
+            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first,
+            missingTracks: missingTracks(listed: listed, index: index)
         )
     }
 
@@ -615,7 +635,7 @@ enum BookExportService {
     /// left out. Lists with dataless files left in the cloud when the
     /// caller runs it so (`MaintenanceFileAccess.read`): a listing that
     /// would download throws.
-    private static func audioFiles(in folder: URL) throws -> [String] {
+    static func audioFiles(in folder: URL) throws -> [String] {
         try regularFiles(in: folder).filter { audioExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
     }
 
@@ -645,19 +665,26 @@ enum BookExportService {
 
         var ordered: [(path: String, title: String?)] = []
         var placed: Set<String> = []
-        for chapter in index?.chapters ?? [] {
-            let paths = [chapter.audioFilePath].compactMap { $0 }
-                + (chapter.audio?.clips?.compactMap(\.audioFilePath) ?? [])
-            for path in paths {
-                let pathKey = key(path)
-                guard let found = listedByKey[pathKey], placed.insert(pathKey).inserted else { continue }
-                ordered.append((path: found, title: chapter.title))
-            }
+        for named in namedAudioFiles(of: index) {
+            let pathKey = key(named.path)
+            guard let found = listedByKey[pathKey], placed.insert(pathKey).inserted else { continue }
+            ordered.append((path: found, title: named.title))
         }
         let rest = listed
             .filter { !placed.contains(key($0)) }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         return ordered + rest.map { (path: $0, title: nil) }
+    }
+
+    /// Every audio file the chapters of `index` play, in their order, each
+    /// chapter's own file before its clips', with the chapter's title; a file
+    /// comes as often as a chapter plays it.
+    static func namedAudioFiles(of index: BookContentIndex?) -> [(path: String, title: String)] {
+        (index?.chapters ?? []).flatMap { chapter in
+            ([chapter.audioFilePath] + (chapter.audio?.clips ?? []).map(\.audioFilePath)).compactMap { path in
+                path.map { (path: $0, title: chapter.title) }
+            }
+        }
     }
 
     // MARK: Headings and Bookmarks (FMT24, FMT06)
@@ -778,7 +805,7 @@ enum BookExportService {
 
     /// Where each chapter of the book whose saved index is `index` begins in
     /// its file, as `chapterListEntries` describes for headings.
-    private static func headingStarts(of index: BookContentIndex, audio: URL, access: MaintenanceFileAccess) throws -> [TimeInterval] {
+    static func headingStarts(of index: BookContentIndex, audio: URL, access: MaintenanceFileAccess) throws -> [TimeInterval] {
         switch index.audioLayout {
         case .segmented?:
             return index.chapters.map { $0.audio?.startTime ?? 0 }
@@ -841,12 +868,11 @@ enum BookExportService {
         }
     }
 
-    /// The content index saved in `book`'s package, read with dataless
+    /// The content index saved in the book's `package`, read with dataless
     /// files left in the cloud; nil when there is none, or it cannot be
     /// read here.
-    private static func savedContentIndex(of book: Book, access: MaintenanceFileAccess) -> BookContentIndex? {
-        let package = book.tmbDirectory
-        return (try? access.read(package) { try BookInfo.load(from: package) })?.contentIndex
+    static func savedContentIndex(inPackage package: URL, access: MaintenanceFileAccess) -> BookContentIndex? {
+        (try? access.read(package) { try BookInfo.load(from: package) })?.contentIndex
     }
 
     // MARK: Originals an Edit Kept
@@ -1047,7 +1073,8 @@ enum BookExportService {
     /// the conversion's extension in place of its own, as "Moby-Dick -
     /// Text.md" becoming "Moby-Dick - Text.html", and is then named uniquely
     /// like any other. A conversion given for a kind it cannot make
-    /// (`BookExportConversion.applies(to:)`) is ignored.
+    /// (`BookExportConversion.applies(to:)`) is ignored. An audiobook's tracks
+    /// joined into one converted file (FMT30) need no folder of their own.
     ///
     /// "Text as spoken audio" (FMT43) is never copied: its file is planned
     /// only with a speech conversion made for its own book, named by the
@@ -1090,7 +1117,7 @@ enum BookExportService {
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
             for item in items {
                 var folder = bookFolder
-                if !foldersPerBook, let folderName = item.folderName {
+                if !foldersPerBook, let folderName = item.folderName, !becomesOneFile(item, by: conversions[item.kind]) {
                     folder = names.claim(folderName, in: destination)
                 }
                 for file in files(of: item, for: book, conversions: conversions) {
@@ -1108,6 +1135,13 @@ enum BookExportService {
         return (planned, cloud.booksInCloud)
     }
 
+    /// Whether `conversion` joins the files of `item`, an audiobook's tracks,
+    /// into one (FMT30).
+    private static func becomesOneFile(_ item: BookExportItem, by conversion: BookExportConversion?) -> Bool {
+        guard item.kind == .audio, case .audio(let audio)? = conversion else { return false }
+        return audio.makesOneFile(of: item)
+    }
+
     /// The files of `item` of `book` to write: as they are, unless the item's
     /// kind has a conversion in `conversions` that applies to it, when each
     /// copied or already converted file (the Markdown the offer lists, made
@@ -1120,7 +1154,8 @@ enum BookExportService {
     /// the Markdown written from it is not exported with them. A text
     /// writer, the other way about, writes the transcript's text alone (TODO
     /// 3984), "Moby-Dick - Transcript.md" becoming "Moby-Dick -
-    /// Transcript.html", and its transcript.json is not exported.
+    /// Transcript.html", and its transcript.json is not exported. Audio is
+    /// planned by its own rules (FMT30, `convertedAudioFiles`).
     private static func files(
         of item: BookExportItem,
         for book: Book,
@@ -1131,6 +1166,9 @@ enum BookExportService {
         }
         guard let conversion = conversions[item.kind], conversion.applies(to: item.kind) else {
             return item.files
+        }
+        if case .audio(let audio) = conversion {
+            return convertedAudioFiles(of: item, for: book, by: audio)
         }
         let details = ExportBookDetails(book)
         var toConvert = item.files
@@ -1251,7 +1289,8 @@ enum BookExportService {
     /// on the caller's thread: call it off the main thread.
     ///
     /// `chapters` hears, inside a text conversion of several chapters, how far
-    /// through them the file under way is (DR23), on the walk's own thread.
+    /// through them the file under way is (DR23), on the walk's own thread,
+    /// and how much of an audio file under way is converted (FMT30).
     ///
     /// `speech` is what a speech conversion (FMT43) runs with: the
     /// synthesizer, the voice lookup, the power assertion, the disk checks,
@@ -1294,6 +1333,10 @@ enum BookExportService {
         let (files, booksInCloud) = plan(offers, kinds: kinds, conversions: conversions, in: destination)
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
         outcome.failures += captionsWithoutATranscript(offers, kinds: kinds, conversions: conversions)
+        outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
+        // The format the books' audio is exported in too, which a list of its headings names (FMT30).
+        var audio: AudioExportConversion?
+        if kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio] { audio = conversion }
         // One token for the whole export, so a conversion has one to check
         // even when the caller passed none.
         let token = cancellation ?? BookExportCancellation()
@@ -1319,6 +1362,8 @@ enum BookExportService {
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
                 chapterReached: chapterReached,
+                audio: audio,
+                audioReached: { chapters?(BookExportProgress(done: number, total: files.count, audio: $0)) },
                 into: &outcome
             )
             // A Stop pressed during this file ended it, and the export too.
@@ -1365,7 +1410,10 @@ enum BookExportService {
     /// conversion (`BookExportMemoryGuard`); `deepChapters` decides what a
     /// text conversion does with a chapter nested too deeply (nil refuses it).
     /// A file written without some of its book's pictures is written all the
-    /// same, and `outcome.pictureLosses` names them.
+    /// same, and `outcome.pictureLosses` names them. `audio` is how the books'
+    /// audio is converted in the same export, nil when it isn't, which a list
+    /// of headings names its files by; `audioReached` hears how much of an
+    /// audio file is converted, from 0 to 1 (FMT30).
     private static func write(
         _ planned: PlannedFile,
         access: MaintenanceFileAccess,
@@ -1375,6 +1423,8 @@ enum BookExportService {
         memoryGuard: BookExportMemoryGuard?,
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
+        audio: AudioExportConversion?,
+        audioReached: @escaping @Sendable (Double) -> Void,
         into outcome: inout BookExportOutcome
     ) {
         let source = planned.file.source.url
@@ -1387,6 +1437,7 @@ enum BookExportService {
         // so a failure or Stop leaves nothing in the folder chosen and the
         // export never removes anything from it.
         var missingPictures: BookExportPictureLoss.Missing?
+        var missingChapters: BookExportChapterLoss?
         do {
             switch planned.file.source {
             case .copy(let url):
@@ -1408,6 +1459,18 @@ enum BookExportService {
                 // it is, it fails alone, named with the reason, and the
                 // export goes on.
                 throw CocoaError(.featureUnsupported)
+            case .converted(let url, let book, .audio(let conversion)):
+                missingChapters = try writeConvertedAudio(
+                    url,
+                    book: book,
+                    by: conversion,
+                    to: planned.target,
+                    access: access,
+                    cancellation: cancellation,
+                    environment: speech.environment,
+                    delivery: delivery,
+                    progress: audioReached
+                )
             case .converted(let url, let book, let conversion):
                 let pictures = conversion.keepsPictures
                     ? planned.pictureSource.map { BookExportPictures(of: $0, access: access, cancellation: cancellation) }
@@ -1425,7 +1488,8 @@ enum BookExportService {
                     memoryGuard: memoryGuard,
                     textBytes: planned.file.byteCount,
                     deepChapters: deepChapters,
-                    chapterReached: chapterReached
+                    chapterReached: chapterReached,
+                    audio: audio
                 )
                 missingPictures = pictures?.missing
             }
@@ -1435,10 +1499,11 @@ enum BookExportService {
                     BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
                 )
             }
+            if let missingChapters { outcome.chapterLosses.append(missingChapters) }
         } catch is CancellationError {
             // Stop: nothing of this file is left, and it is not a failure.
             outcome.wasCancelled = true
-        } catch where DatalessFiles.isDownloadRefusal(error) {
+        } catch where DatalessFiles.isDownloadRefusal(error) || error as? AudioEditError == .audioInCloud {
             outcome.noteInCloud(planned.book)
         } catch {
             outcome.failures.append(BookExportFailure(
@@ -1474,6 +1539,8 @@ enum BookExportService {
     /// `pictures` (DR22), which finds the book's pictures for a conversion that
     /// keeps them. `delivery` is how the scratch file is put in place
     /// (`BookExportDelivery`).
+    /// An audiobook's audio is `writeConvertedAudio`'s; `audio` says how the
+    /// same export converts it, for a list of its headings (FMT30).
     /// `memoryGuard` is asked, with the conversion's writer and `textBytes`, the size of the text the
     /// source holds, before a text conversion reads the source at all.
     /// - Throws: `CancellationError` when stopped, or when `deepChapters` says
@@ -1496,14 +1563,19 @@ enum BookExportService {
         memoryGuard: BookExportMemoryGuard?,
         textBytes: Int64,
         deepChapters: ExportDeepChapterDecider?,
-        chapterReached: ExportChapterReport?
+        chapterReached: ExportChapterReport?,
+        audio: AudioExportConversion?
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
         if case .chapterList(let format, let listSource) = conversion {
-            let entries = try chapterListEntries(
-                of: listSource, ofAudioAt: source, stem: fileNameStem(for: book.title), access: access
-            )
+            let stem = fileNameStem(for: book.title)
+            var entries = try chapterListEntries(of: listSource, ofAudioAt: source, stem: stem, access: access)
+            if let audio {
+                entries = try Self.entries(
+                    entries, in: audio, ofAudioAt: source, stem: stem, access: access, cancellation: cancellation
+                )
+            }
             try cancellation.checkCancelled()
             let bytes = try format.fileBytes(of: entries, book: book)
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
@@ -1519,7 +1591,7 @@ enum BookExportService {
             try memoryGuard?(text.writerID, textBytes)
         case .timedText:
             try memoryGuard?(captionsGuardID, textBytes)
-        case .speech, .chapterList:
+        case .speech, .chapterList, .audio:
             break
         }
         let bytes = try access.read(source) { try Data(contentsOf: source) }
@@ -1566,8 +1638,8 @@ enum BookExportService {
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try format.fileBytes(of: transcript.bookTimelineCues).write(to: scratch, options: .withoutOverwriting)
             }
-        case .chapterList:
-            // Written above, from the audio and the index.
+        case .chapterList, .audio:
+            // Written above, from the audio and the index, and by `writeConvertedAudio`.
             break
         }
     }
@@ -1584,7 +1656,7 @@ enum BookExportService {
     /// through it: a copy and the reading text as well as a conversion, a
     /// speech export's (FMT43), whose job speaks and encodes its one audio
     /// file into the scratch URL and moves in itself, as well as a text one's.
-    private static func writeThroughScratchFile(
+    static func writeThroughScratchFile(
         to target: URL,
         cancellation: BookExportCancellation,
         delivery: BookExportDelivery,
@@ -1876,6 +1948,9 @@ enum BookExportService {
         for loss in outcome.pictureLosses {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.missing.logDescription)")
         }
+        for loss in outcome.chapterLosses {
+            DiagnosticLog.event(.storage, "BOOK_EXPORT_CHAPTERS: \(loss.fileName): \(loss.kept) of \(loss.total) written")
+        }
     }
 
     // MARK: Reading Text
@@ -1978,7 +2053,7 @@ enum BookExportService {
     }
 
     /// Whether `url` is a folder, following a symbolic link to one.
-    private static func isFolder(_ url: URL) -> Bool {
+    static func isFolder(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }

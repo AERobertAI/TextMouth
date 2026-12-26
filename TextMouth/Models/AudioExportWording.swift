@@ -1,0 +1,68 @@
+import Foundation
+import TextMouthBase
+
+/// The words of the Export dialog's audio conversion (FMT30): the choices of
+/// the Convert audio to picker, the option of an audiobook of several tracks,
+/// and the progress.
+enum AudioExportWording {
+    // MARK: The Picker
+
+    /// The name of the picker beside the Audio checkbox.
+    static var convertToLabel: String {
+        // Translators: The name of the picker beside the Audio checkbox in the Export dialog that chooses the format an audiobook's audio is exported in.
+        InterfaceText.line("audioExport.convertToLabel", "Convert audio to")
+    }
+
+    /// The picker's first choice, the audio as it is.
+    static var unchangedName: String {
+        // Translators: The first choice of the Convert audio to picker in the Export dialog: the audio files are copied as they are, not converted.
+        InterfaceText.line("audioExport.unchangedName", "Unchanged")
+    }
+
+    /// What the picker's hint says of its first choice.
+    static var unchangedHint: String {
+        // Translators: The hint of the Convert audio to picker in the Export dialog while Unchanged is chosen.
+        InterfaceText.line("audioExport.unchangedHint", "Copies the audio files as they are.")
+    }
+
+    /// What the picker's hint says of `format`, and the checkbox while it is
+    /// chosen: the sound it holds, and what becomes of the chapters there.
+    static func hint(for format: AudioExportFormat) -> String {
+        switch format {
+        case .m4a, .m4b:
+            // Translators: The hint of the M4A and M4B choices of the Convert audio to picker in the Export dialog.
+            return InterfaceText.line("audioExport.hint.aac", "Small files with chapters.")
+        case .mp3:
+            // Translators: The hint of the MP3 choice of the Convert audio to picker in the Export dialog. %@ is the most chapters an MP3 file can have, 255.
+            return InterfaceText.line("audioExport.hint.mp3", "Small files for any player, with at most \(String(MP3Tag.maximumChapters)) chapters each.")
+        case .appleLossless, .flac:
+            // Translators: The hint of the Apple Lossless and FLAC choices of the Convert audio to picker in the Export dialog: the sound loses nothing.
+            return InterfaceText.line("audioExport.hint.lossless", "Large files with all of the sound and with chapters.")
+        case .wav, .aiff, .caf:
+            // Translators: The hint of the WAV, AIFF, and CAF choices of the Convert audio to picker in the Export dialog. Markers are places marked in a sound file; TextMouth reads them as chapters.
+            return InterfaceText.line("audioExport.hint.pcm", "Very large files. Chapters are written as markers, which most players don't show.")
+        }
+    }
+
+    // MARK: A Book of Tracks
+
+    /// The option of a book of tracks: one file of them all.
+    static var joinLabel: String {
+        // Translators: A checkbox under the Audio checkbox in the Export dialog, for an audiobook of several audio files (tracks) that is converted to another format.
+        InterfaceText.line("audioExport.joinLabel", "Join the tracks into one file")
+    }
+
+    /// What the option does, on and off.
+    static var joinHint: String {
+        // Translators: The hint of the "Join the tracks into one file" checkbox in the Export dialog.
+        InterfaceText.line("audioExport.joinHint", "The book's headings become the file's chapters. Turn this off to convert each track into a file of its own.")
+    }
+
+    // MARK: Progress
+
+    /// The progress of an export while its one audio file is converted.
+    static var converting: String {
+        // Translators: The progress of an export while an audiobook's audio is converted to another format.
+        InterfaceText.line("audioExport.converting", "Converting the audio…")
+    }
+}

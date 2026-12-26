@@ -492,7 +492,7 @@ struct PhoneExportSheet: View {
     }
 
     /// The options of the writer chosen beside `kind`, while it takes any:
-    /// braille's rows for a BRF or a PEF.
+    /// braille's rows for a BRF or a PEF, and the audio's one switch.
     @ViewBuilder
     private func optionRows(for kind: BookExportKind) -> some View {
         if kind == .spokenAudio {
@@ -507,6 +507,10 @@ struct PhoneExportSheet: View {
                     }
                 )
             }
+        } else if kind == .audio {
+            // Whether an audiobook's tracks are joined, a switch (FMT30).
+            model.optionsView(for: .audio)
+                .disabled(model.isExporting)
         } else if let state = model.optionsState(for: kind), state.brailleOptions != nil {
             PhoneBrailleExportRows(
                 kind: kind,

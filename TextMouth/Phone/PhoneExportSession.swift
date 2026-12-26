@@ -103,7 +103,7 @@ final class PhoneExportSession: ObservableObject {
         return running !== model
     }
 
-    /// Runs `model`'s export, as Export is pressed: asks for the system's continued task if it exports spoken audio (a
+    /// Runs `model`'s export, as Export is pressed: asks for the system's continued task if it exports spoken or converted audio (a
     /// text export takes seconds, and the background task every export holds is enough), shows the export's progress to
     /// the task while it runs, and ends the task when the export ends, however it ends. Called with the person's press
     /// of Export, on the main actor, which the system requires before it takes a continued task.
@@ -131,8 +131,8 @@ final class PhoneExportSession: ObservableObject {
             cardEvents.send(.replaced)
         }
         current = model
-        // A task only for spoken audio, and only for an export that can begin: Export dimmed asks for nothing.
-        guard model.isChecked(.spokenAudio), model.canExport else { return }
+        // A task only for spoken audio and converted audio, and only for an export that can begin: Export dimmed asks for nothing.
+        guard model.isChecked(.spokenAudio) || model.convertsAudio, model.canExport else { return }
         let first = taskUpdate(for: model)
         handle = tasking.begin(first.title, first.subtitle) { [weak self, weak model] in
             // The system's expiry, or Cancel in the Live Activity.
@@ -143,9 +143,9 @@ final class PhoneExportSession: ObservableObject {
         }
         guard handle != nil else { return }
         // The model changes its phase, speech progress, and chapter on the main actor; it is read after the change.
-        watching = model.$phase.combineLatest(model.$speechProgress, model.$chapterReached)
+        watching = model.$phase.combineLatest(model.$speechProgress, model.$chapterReached, model.$audioReached)
             .receive(on: RunLoop.main)
-            .sink { [weak self, weak model] _, _, _ in
+            .sink { [weak self, weak model] _, _, _, _ in
                 guard let self, let model else { return }
                 self.carry(model)
             }
@@ -179,7 +179,7 @@ final class PhoneExportSession: ObservableObject {
             title: model.title,
             progressText: model.progressText,
             fraction: PhoneExportTaskMirror.fraction(
-                done: done, total: total, speech: model.speechProgress, chapter: model.chapterReached
+                done: done, total: total, speech: model.speechProgress, chapter: model.chapterReached, audio: model.audioReached
             )
         )
     }
