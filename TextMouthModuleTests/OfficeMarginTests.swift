@@ -53,18 +53,20 @@ final class OpenDocumentMarginTests: XCTestCase {
     /// The HTML of the document with `body` and `masters`, read as `reading`:
     /// that of the package, after checking that the flat document's is the same.
     private func html(
-        _ body: String, masters: String = "", styles: String = "", as reading: MarginReading, includesPages: Bool = false,
+        _ body: String, masters: String = "", styles: String = "", namedStyles: String = "",
+        as reading: MarginReading, includesPages: Bool = false,
         file: StaticString = #filePath, line: UInt = #line
     ) throws -> String {
         let masterStyles = "<office:master-styles>\(masters)</office:master-styles>"
         let package = try makeODT(
             content: odfContent(body: body, automaticStyles: styles),
-            styles: odfStyles("").replacingOccurrences(of: "</office:document-styles>", with: "\(masterStyles)</office:document-styles>")
+            styles: odfStyles(namedStyles).replacingOccurrences(of: "</office:document-styles>", with: "\(masterStyles)</office:document-styles>")
         )
         let flat = try makeSandboxDirectory("FlatMargins").appendingPathComponent("Harbour.fodt")
         try Data("""
             <?xml version="1.0" encoding="UTF-8"?>
             <office:document \(Self.odfNamespaces) office:mimetype="application/vnd.oasis.opendocument.text">\
+            <office:styles>\(namedStyles)</office:styles>\
             <office:automatic-styles>\(styles)</office:automatic-styles>\(masterStyles)\
             <office:body><office:text>\(body)</office:text></office:body></office:document>
             """.utf8).write(to: flat)
@@ -91,6 +93,27 @@ final class OpenDocumentMarginTests: XCTestCase {
     }
 
     // MARK: - Headers and footers
+
+    /// Hidden material on a master page must stay as private as hidden
+    /// body text. A hidden-paragraph field hides earlier words too.
+    func testTheHiddenWordsOfAnOpenDocumentHeaderStayHidden() throws {
+        let styles = """
+            <style:style style:family="text" style:name="omit">
+              <style:text-properties text:display="none"/>
+            </style:style>
+            <style:style style:family="text" style:name="child" style:parent-style-name="omit"/>
+            """
+        let header = """
+            <style:header>
+              <text:p>Visits<text:span text:style-name="child"> on Saturday</text:span></text:p>
+              <text:p>Names<text:hidden-paragraph text:is-hidden="true"/> and addresses</text:p>
+              <text:section text:display="none"><text:p>Phone list</text:p></text:section>
+              <text:p><text:variable-set text:display="none">Internal</text:variable-set>June</text:p>
+            </style:header>
+            """
+        let text = try html(paragraph("Appointments"), masters: master("Standard", header), namedStyles: styles, as: .headersAndFooters)
+        XCTAssertEqual(try officeHeard(text), ["Header: Visits, June", "Appointments"])
+    }
 
     /// The headers and footers of the master page the text begins with, and of
     /// the one that follows it, are read before the first words; a paragraph

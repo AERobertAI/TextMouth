@@ -8,22 +8,28 @@ import Foundation
 struct MarginLines {
     /// The lines that have ended, in order.
     private(set) var lines: [String] = []
-    /// The paragraphs open, outermost first.
-    private var open: [String] = []
+    /// The paragraphs open, outermost first. A hidden paragraph has no
+    /// text, even if its hiding field came after some words.
+    private var open: [String?] = []
 
     /// A paragraph begins.
     mutating func beginParagraph() { open.append("") }
 
+    /// Discard the paragraph containing a hidden-paragraph field.
+    mutating func hideParagraph() {
+        if let last = open.indices.last { open[last] = nil }
+    }
+
     /// The paragraph begun last ends.
     mutating func endParagraph() {
-        if let line = open.popLast() { lines.append(line) }
+        if let finished = open.popLast(), let line = finished, !line.isEmpty { lines.append(line) }
     }
 
     /// Adds `text` as it stands to the paragraph open: a tab or a line break
     /// in it parts the words on either side. Outside a paragraph it is markup.
     mutating func add(_ text: String) {
         guard let last = open.indices.last else { return }
-        open[last] += text
+        open[last]? += text
     }
 
     /// Adds `text`, the file's own words, in which a line feed or a tab of the
