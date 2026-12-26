@@ -193,6 +193,8 @@ It downloads each part's results while the run goes on, about half a minute afte
 
 - A part that failed counts as done: a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
+- When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
+  Nothing is wrong with the list then, and the sender asks again by itself.
 - Each run's results are in a folder of their own, `run-1` and so on.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going, also after a restart of the Mac.
 - To go over to newer tools, send a new list with a new folder while the old run still works.
