@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The package editor (FR90): Book Info's title, author, publisher, and date
@@ -918,6 +919,63 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertTrue(declares("<?xml version='1.0' encoding = 'utf-8' standalone='yes'?>"))
         XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"))
         XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"windows-1252\"?>"))
+    }
+
+    /// An edit that only changes how an accent is stored (decomposed to
+    /// composed) plans a change and rewrites the package bytes for title,
+    /// author, and series, while saving the identical spelling plans no change
+    /// and returns the document untouched (B339).
+    func testAccentFormOnlyEditChangesPackageBytesAndIdenticalFormDoesNot() throws {
+        let composedTitle = "Caf\u{00E9}"
+        let decomposedTitle = "Cafe\u{0301}"
+        let composedAuthor = "Ren\u{00E9}"
+        let decomposedAuthor = "Rene\u{0301}"
+        let composedSeries = "S\u{00E9}rie"
+        let decomposedSeries = "Se\u{0301}rie"
+        let source = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="id">urn:uuid:accent-test</dc:identifier>
+                <dc:title>\(decomposedTitle)</dc:title>
+                <dc:creator>\(decomposedAuthor)</dc:creator>
+                <dc:language>fr</dc:language>
+                <meta property="belongs-to-collection" id="series">\(decomposedSeries)</meta>
+                <meta refines="#series" property="collection-type">series</meta>
+                <meta name="calibre:series" content="\(decomposedSeries)"/>
+              </metadata>
+            </package>
+            """
+
+        var titleOnly = try metadata(of: source)
+        titleOnly.title = composedTitle
+        let titleChanges = try EPUBParser.readingXML(source, file: "content.opf") {
+            EPUBPackageEditor.plan(for: titleOnly, in: $0)
+        }
+        XCTAssertEqual(titleChanges.count, 1)
+        XCTAssertEqual(titleChanges.first?.name, "title")
+        XCTAssertTrue(titleChanges.first?.value.hasSameSpelling(as: composedTitle) == true)
+
+        var allComposed = titleOnly
+        allComposed.author = composedAuthor
+        allComposed.seriesToWrite = EPUBSeries(name: composedSeries, number: nil)
+        let originalData = Data(source.utf8)
+        let writtenData = try EPUBPackageEditor.edited(originalData, file: "content.opf", taking: allComposed)
+        XCTAssertNotEqual(writtenData, originalData)
+
+        let writtenText = try XCTUnwrap(String(data: writtenData, encoding: .utf8))
+        let readBack = try metadata(of: writtenText)
+        XCTAssertTrue(readBack.title.hasSameSpelling(as: composedTitle))
+        XCTAssertTrue(readBack.author.hasSameSpelling(as: composedAuthor))
+        XCTAssertTrue(readBack.details.series.hasSameSpelling(as: composedSeries))
+        XCTAssertNotNil(writtenData.range(of: Data("content=\"\(composedSeries)\"".utf8)))
+        XCTAssertNil(writtenData.range(of: Data("content=\"\(decomposedSeries)\"".utf8)))
+
+        let unchangedChanges = try EPUBParser.readingXML(writtenText, file: "content.opf") {
+            EPUBPackageEditor.plan(for: allComposed, in: $0)
+        }
+        XCTAssertTrue(unchangedChanges.isEmpty)
+        XCTAssertEqual(try EPUBPackageEditor.edited(writtenData, file: "content.opf", taking: allComposed), writtenData)
     }
 }
 

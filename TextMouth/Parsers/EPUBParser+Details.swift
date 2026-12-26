@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Series and the Narrator a Package Names
 
@@ -121,8 +122,9 @@ extension EPUBParser {
         let wanted = NamedDetails(series: series.name, number: series.number)
         let number = series.number == nil && wanted.series == read.series ? read.seriesNumber : wanted.seriesNumber
         let position = NamedDetails.groupPosition(number) ?? ""
-        // The package is right as it is, as far as it can be.
-        if wanted.series == read.series, number == read.seriesNumber || position == read.seriesNumber { return [] }
+        // The package is right as it is, as far as it can be, comparing stored
+        // Unicode scalars so an accent-form edit is written (B339).
+        if wanted.series.hasSameSpelling(as: read.series), number == read.seriesNumber || position == read.seriesNumber { return [] }
 
         let metas = index.elements(named: "meta")
         /// What `meta`'s attribute `name` holds.
@@ -173,7 +175,7 @@ extension EPUBParser {
             ?? collections.first { $0.type == nil && (custom == nil || name(of: $0.element) == read.series) }
         if let target {
             let id = target.id.isEmpty ? freshID() : target.id
-            if name(of: target.element) != wanted.series {
+            if !name(of: target.element).hasSameSpelling(as: wanted.series) {
                 edits.append(.setText(.meta(target.meta), wanted.series))
                 removed.formUnion(refiners(of: [id], keeping: ["collection-type", "group-position"], in: index))
             }
@@ -205,7 +207,9 @@ extension EPUBParser {
             }
             let held = MetaAttribute(name: "content", value: content)
             if let first = places.first {
-                if value("content", of: metas[first]) != content { edits.append(.setAttribute(.meta(first), held)) }
+                if !(value("content", of: metas[first]) ?? "").hasSameSpelling(as: content) {
+                    edits.append(.setAttribute(.meta(first), held))
+                }
                 remove(Array(places.dropFirst()))
             } else {
                 edits.append(.add(attributes: [MetaAttribute(name: "name", value: name), held], text: nil))

@@ -222,6 +222,44 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
     }
 
+    /// An unpacked EPUB with an inner folder whose permissions prevent listing
+    /// is refused by name instead of being imported short, and imports in full
+    /// once its permissions return (B341). A hidden folder that can't be listed
+    /// is passed over as before.
+    func testAnUnpackedEPUBWithAnUnlistableInnerFolderIsRefusedByName() throws {
+        var files = Fixtures.epub()
+        files["OEBPS/illustrations/chart.png"] = "PNG picture bytes"
+        files[".Trashes/501/old.txt"] = "leftover"
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Charted Almanac", in: sources)
+        let illustrations = folder.appendingPathComponent("OEBPS/illustrations", isDirectory: true)
+        let trash = folder.appendingPathComponent(".Trashes/501", isDirectory: true)
+        // Restore permissions before teardown removes the sandbox directory.
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: illustrations.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trash.path)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: trash.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: illustrations.path)
+        try XCTSkipIf(
+            FileManager.default.isReadableFile(atPath: illustrations.path),
+            "this process lists folders whatever their permissions"
+        )
+
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+            XCTAssertEqual((error as? ImportFailure)?.step, .readingSource)
+            XCTAssertTrue(error.localizedDescription.contains("illustrations"), error.localizedDescription)
+        }
+        XCTAssertEqual(try folderEntries(), [])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: illustrations.path)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        XCTAssertEqual(book.format, .epub)
+        XCTAssertTrue(try readText(of: book).contains(Fixtures.epubSentence))
+        let entries = Array(try Archive(url: URL(fileURLWithPath: book.filePath), accessMode: .read)).map(\.path)
+        XCTAssertTrue(entries.contains("OEBPS/illustrations/chart.png"), "\(entries)")
+        XCTAssertFalse(entries.contains(".Trashes/501/old.txt"), "\(entries)")
+    }
+
     // MARK: - The Working Copy
 
     /// The packed file is a working copy: the extraction directory it is

@@ -48,13 +48,33 @@ package enum FolderContents {
         return paths
     }
 
-    /// `regularFilePaths(in:)`, or an error where a folder inside can't be
-    /// listed. That one passes over such a folder without a word, and an
-    /// audiobook whose second disc can't be read now would be the same as one
-    /// that never had it (B254).
-    package static func allRegularFilePaths(in folder: URL) throws -> [String] {
-        _ = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
-        return regularFilePaths(in: folder)
+    /// `regularFilePaths(in:keepsHidden:)`, or an error where `folder` or a
+    /// visible folder inside it can't be listed. `regularFilePaths` passes
+    /// over such a folder without a word, so an audiobook whose second disc
+    /// can't be read now would match one that never had it (B254), and an
+    /// unpacked book would be imported short (B341). A hidden folder that
+    /// `keepsHidden` passes over, such as a USB stick's `.Trashes`, is never
+    /// opened (FU39).
+    package static func allRegularFilePaths(
+        in folder: URL, keepsHidden: (String) -> Bool = { _ in false }
+    ) throws -> [String] {
+        var paths: [String] = []
+        var pending: [(url: URL, prefix: String)] = [(folder, "")]
+        while let current = pending.popLast() {
+            let names = try FileManager.default.contentsOfDirectory(atPath: current.url.path)
+            for name in names {
+                let relative = current.prefix.isEmpty ? name : "\(current.prefix)/\(name)"
+                if name.hasPrefix("."), !keepsHidden(relative) { continue }
+                let child = current.url.appendingPathComponent(name)
+                let type = try FileManager.default.attributesOfItem(atPath: child.path)[.type] as? FileAttributeType
+                if type == .typeRegular {
+                    paths.append(relative)
+                } else if type == .typeDirectory {
+                    pending.append((child, relative))
+                }
+            }
+        }
+        return paths
     }
 
     // MARK: - Removing an empty folder

@@ -348,7 +348,7 @@ private final class OpenEditor {
 }
 
 /// A window that counts how often it was closed.
-private final class CountingWindow: NSWindow {
+private final class CountingWindow: SilentTestWindow {
     /// How often it was closed.
     private(set) var closings = 0
 

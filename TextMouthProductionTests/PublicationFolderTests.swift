@@ -327,4 +327,77 @@ final class PublicationFolderTests: XCTestCase {
         XCTAssertEqual(publication.packedFileName(for: folder), "Tidal Almanac.docx")
         XCTAssertEqual(publication.packedFileName(for: sources.appendingPathComponent("Report.DOCX")), "Report.DOCX")
     }
+
+    /// Hashing and packing refuse an unpacked book whose inner folder can't be
+    /// listed, naming that folder, and succeed once its permissions return
+    /// (B341). A hidden folder that can't be listed is passed over.
+    func testUnlistableInnerFolderFailsChecksumAndPackingByName() throws {
+        var files = Fixtures.epub()
+        files["OEBPS/illustrations/chart.png"] = "PNG picture bytes"
+        files[".Trashes/501/old.txt"] = "leftover"
+        let folder = try writeFolder(files)
+        let publication = try XCTUnwrap(PublicationFolder.detect(at: folder))
+        let illustrations = folder.appendingPathComponent("OEBPS/illustrations", isDirectory: true)
+        let trash = folder.appendingPathComponent(".Trashes/501", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: illustrations.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trash.path)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: trash.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: illustrations.path)
+        try XCTSkipIf(
+            FileManager.default.isReadableFile(atPath: illustrations.path),
+            "this process lists folders whatever their permissions"
+        )
+
+        let packed = sources.appendingPathComponent("packed.epub")
+        XCTAssertThrowsError(try PublicationFolder.contentHash(of: folder)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("illustrations"), error.localizedDescription)
+        }
+        XCTAssertThrowsError(try publication.pack(folder, into: packed)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("illustrations"), error.localizedDescription)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packed.path))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: illustrations.path)
+        XCTAssertNoThrow(try PublicationFolder.contentHash(of: folder))
+        try publication.pack(folder, into: packed)
+        let paths = Array(try Archive(url: packed, accessMode: .read)).filter { $0.type == .file }.map(\.path)
+        XCTAssertTrue(paths.contains("OEBPS/illustrations/chart.png"), "\(paths)")
+        XCTAssertFalse(paths.contains(".Trashes/501/old.txt"), "\(paths)")
+    }
+
+    /// An RTFD folder whose inner folder can't be listed throws its checksum
+    /// naming that folder and has no stamp, instead of measuring the folder
+    /// short, and recovers once permissions return (B341).
+    func testRTFDWithUnlistableInnerFolderRefusesChecksumAndStamp() throws {
+        let rtfd = try writeFolder(
+            ["TXT.rtf": "{\\rtf1 Hello}", "attachments/fig.png": "PNG", ".Trashes/old.txt": "leftover"],
+            named: "Notes.rtfd"
+        )
+        let attachments = rtfd.appendingPathComponent("attachments", isDirectory: true)
+        let trash = rtfd.appendingPathComponent(".Trashes", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: attachments.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trash.path)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: trash.path)
+        let readableChecksum = try ContentChecksum.contentChecksum(of: rtfd, format: .rtfd)
+        XCTAssertNotNil(FileStamp(of: rtfd))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: attachments.path)
+        try XCTSkipIf(
+            FileManager.default.isReadableFile(atPath: attachments.path),
+            "this process lists folders whatever their permissions"
+        )
+
+        XCTAssertThrowsError(try ContentChecksum.contentChecksum(of: rtfd, format: .rtfd)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("attachments"), error.localizedDescription)
+        }
+        XCTAssertNil(FileStamp(of: rtfd))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: attachments.path)
+        XCTAssertEqual(try ContentChecksum.contentChecksum(of: rtfd, format: .rtfd), readableChecksum)
+        XCTAssertNotNil(FileStamp(of: rtfd))
+    }
 }
