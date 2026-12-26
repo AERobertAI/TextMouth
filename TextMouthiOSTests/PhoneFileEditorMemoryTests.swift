@@ -157,6 +157,12 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
     }
 
+    /// Call the Swift Find protocol. UITextView also exposes the Objective-C
+    /// overload, and both accept nil for the single document.
+    private func revealMatch(_ match: UITextRange, in search: some UITextSearching) {
+        search.scrollRangeToVisible(match, inDocument: nil)
+    }
+
     /// Reach the requested UTF-16 offset, including UIKit's next layout
     /// pass. A fast return that left the caret off screen is a failure.
     private func reach(_ jump: Jump, in view: UITextView) throws -> Int {
@@ -173,7 +179,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             target = match.location
             let first = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
             let last = try XCTUnwrap(view.position(from: first, offset: match.length))
-            view.scrollRangeToVisible(try XCTUnwrap(view.textRange(from: first, to: last)), inDocument: nil)
+            revealMatch(try XCTUnwrap(view.textRange(from: first, to: last)), in: view)
         case .readingPlace:
             let text = view.textStorage.string as NSString
             let paragraph = text.range(of: "The pilot boat ties", options: .backwards)
