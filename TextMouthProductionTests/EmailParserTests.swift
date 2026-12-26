@@ -64,7 +64,7 @@ final class EmailParserTests: XCTestCase {
         cancellation.cancel()
         for name in ["desk.eml", "desk.mbox"] {
             let url = try file("Subject: Update\n\nHello", name: name)
-            ImportCancellation.$current.withValue(cancellation) {
+            try ImportCancellation.$current.withValue(cancellation) {
                 XCTAssertThrowsError(try EmailParser.markdown(url: url)) { XCTAssertTrue($0 is ImportCancelled) }
             }
         }
