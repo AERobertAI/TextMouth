@@ -681,6 +681,8 @@ extension FileImportService {
         } catch {
             throw LegacyMigrationError.copyFailed(reason: error.localizedDescription)
         }
+        // As an import does with its copies (B205, B340).
+        SavedFile.unlock(pending)
         guard fingerprint.matchesFile(at: pending) else {
             throw LegacyMigrationError.copyDiffers
         }

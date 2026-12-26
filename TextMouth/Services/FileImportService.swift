@@ -2066,8 +2066,9 @@ enum FileImportService {
     /// link would point out of the package, to a place that may change or
     /// vanish. An audio file keeps today's handling (team audiofmt owns it).
     ///
-    /// Nothing copied stays locked, though the listener's file may be: a
-    /// locked copy could be neither changed nor removed (B205).
+    /// Nothing copied stays locked or read-only, though the listener's file
+    /// may be: a locked copy could be neither changed nor removed (B205), a
+    /// read-only one not replaced (B340).
     private static func stageContent(
         of source: URL,
         format: BookFormat,
@@ -2087,7 +2088,7 @@ enum FileImportService {
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             SavedFile.unlockAll(in: directory)
-            // Only now, for nothing can be removed from a locked folder.
+            // Only now, for nothing can be removed from a locked or read-only folder.
             if isText { try removeSymbolicLinks(in: stagedFile) }
             return stagedFile
         }
@@ -2310,7 +2311,7 @@ enum FileImportService {
     /// (`requireRoom(forCopying:onVolumeOf:)`), so a folder or playlist too
     /// big for the disk is refused before a byte is written, as an archive
     /// is (`ArchiveBudget.admit`), and not after minutes of copying. No copy
-    /// is locked, though its track may be (B205).
+    /// is locked or read-only, though its track may be (B205, B340).
     /// Internal so a test can show the disk is asked before the first copy.
     /// - Throws: `CocoaError.fileWriteOutOfSpace` when the disk lacks room,
     ///   which an import's failure words as a full disk
@@ -3457,9 +3458,13 @@ enum FileImportService {
     /// Delete a book's entire .tmb package.
     /// Respects the "Move to Trash" setting — uses Trash when enabled,
     /// permanent deletion otherwise.
+    ///
+    /// Earlier versions kept a folder from a CD, such as an RTFD document, as
+    /// read-only as it was there, and nothing in it could be deleted (B340).
     @MainActor
     static func deleteBookPackage(_ book: Book) throws {
         let tmbDir = try managedPackageURLForDeletion(book)
+        DatalessFiles.withoutDownloading { SavedFile.forAll(in: tmbDir, SavedFile.makeWritable) }
         try removeItemRespectingTrashSetting(at: tmbDir)
     }
 

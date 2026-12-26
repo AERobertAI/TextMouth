@@ -374,6 +374,18 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// The launch goes through the whole library, and changes no file that is only read-only (B340). One becomes writable when
+    /// TextMouth replaces it.
+    func testTheLaunchLeavesAReadOnlyFileAsItIs() throws {
+        let book = try makePackagedBook(title: "Read-Only")
+        XCTAssertEqual(chmod(book.filePath, 0o444), 0)
+
+        LibraryViewModel.unlockFile(of: book)
+        LibraryViewModel.unlockPackages(of: [book])
+
+        XCTAssertFalse(FileManager.default.isWritableFile(atPath: book.filePath))
+    }
+
     /// Locks `item` as the Finder's Get Info does, until the test ends.
     private func lock(_ item: URL) throws {
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: item.path)
