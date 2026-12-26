@@ -482,7 +482,10 @@ extension LibrarySearchTextStore {
             return .inCloud
         }
         guard let identity = ContentFileIdentity(of: book.contentURL) else {
-            return .withoutText
+            guard let version = fileAccess.cloudVersion(of: book) else { return .withoutText }
+            let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
+            guard let file = open(bookID: book.id, key: key) else { return .inCloud }
+            return .stored(file, key: key)
         }
         let key = LibrarySearchTextKey(content: identity, bookTitle: book.title, tableReading: book.tableReading)
         if let file = open(bookID: book.id, key: key) {
@@ -520,16 +523,32 @@ extension LibrarySearchTextStore {
         guard let markdown = try? ContentMarkdown.cacheText(from: bytes, at: book.contentURL, tables: key.tableReading) else {
             return .unreadable
         }
-        let chapters = ContentMarkdown.parseMultiChapterMarkdown(
-            markdown, bookTitle: book.title, bookAuthor: book.author
-        ).chapters
-        let text = LibrarySearchTextBook(parsed: chapters)
+        let text = parsed(markdown, for: book)
         // A content.md that changed while it was read is used as read, and
         // not kept: the next look finds it changed and reads it again.
         if ContentFileIdentity(of: book.contentURL) == key.content {
             try? store(text, for: book.id, key: key)
         }
         return .prepared(text)
+    }
+
+    /// A search download keeps just the ordinary, atomically written
+    /// search text. Its key describes the local pointer, never a temporary
+    /// file. The caller serializes parses and removes the checked original.
+    package func cacheDownload(at url: URL, for book: LibrarySearchBook, version: ContentFileIdentity) throws {
+        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: book.tableReading)
+        let text = parsed(markdown, for: book)
+        try Task.checkCancellation()
+        let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
+        try store(text, for: book.id, key: key)
+    }
+
+    /// A downloaded text and one in the package must agree on offsets.
+    private func parsed(_ markdown: String, for book: LibrarySearchBook) -> LibrarySearchTextBook {
+        LibrarySearchTextBook(parsed: ContentMarkdown.parseMultiChapterMarkdown(
+            markdown, bookTitle: book.title, bookAuthor: book.author
+        ).chapters)
     }
 }
 

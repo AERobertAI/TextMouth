@@ -375,7 +375,14 @@ private final class RefusedListing {
 /// are in the cloud (`isInCloud(_:)`) and reads through `read(_:_:)`, so a
 /// search never downloads a book. Each app installs `live` as its access at
 /// launch (`LibrarySearchFiles.install(_:)`).
-extension MaintenanceFileAccess: LibrarySearchFileAccess {}
+extension MaintenanceFileAccess: LibrarySearchFileAccess {
+    /// A missing file in a synced library can be a placeholder with no
+    /// dataless flag. Never ask a library without sync for a pointer.
+    func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity? {
+        guard SyncActivity.isOn else { return nil }
+        return book.searchPointer()?.version
+    }
+}
 
 // MARK: - Whether Two Books Are the Same File (B254)
 

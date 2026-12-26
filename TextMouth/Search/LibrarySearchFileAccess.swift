@@ -12,6 +12,10 @@ import TextMouthBase
 /// for the maintenance passes; a test passes one that pretends some items
 /// are dataless, since only a sync service makes dataless files.
 package protocol LibrarySearchFileAccess: Sendable {
+    /// For a missing content.md, the local file identifying its version
+    /// in sync. A change to this file invalidates a downloaded search text.
+    func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity?
+
     /// Whether the item at `url` is in the cloud: dataless itself, or behind
     /// a dataless folder, so that looking at it would download something.
     func isInCloud(_ url: URL) -> Bool
@@ -21,6 +25,11 @@ package protocol LibrarySearchFileAccess: Sendable {
     /// fails at once, with an error `DatalessFiles.isDownloadRefusal`
     /// recognizes, instead of downloading it.
     func read<Value>(_ url: URL, _ body: () throws -> Value) throws -> Value
+}
+
+extension LibrarySearchFileAccess {
+    /// Access without a sync folder never reads a placeholder.
+    package func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity? { nil }
 }
 
 // MARK: - The App's Access
