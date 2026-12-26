@@ -62,6 +62,7 @@ Below them, a read-only text area labelled Details, which VoiceOver reads line b
 - and the last 40 lines the book's speech logged, including the routine lines that the speech log's file keeps only while tracing is on, which hold offsets and lengths, never the book's words.
 
 Copy Details copies the whole report as plain text and says "Details copied"; Show Logs in Finder opens the folder the logs are written to, and says why, aloud and under the buttons, when Finder can't; and Close, Return, or Escape closes the sheet.
+The iPhone's sheet has the same report, Copy Details, and Close, and no Show Logs in Finder.
 With the book's window in front, VoiceOver moves to the sheet's heading and hears nothing else.
 When another window or app is in front, a panel such as Headings or Bookmarks, the Export dialog, a transcription dialog, or an error alert is open over the book, or the report is open already, VoiceOver says instead "Speech stopped: the speech engine refused this passage.
 Details are in the book's window.", and the sheet waits in the book's window, or until what is over the book closes, when VoiceOver moves to it.
@@ -186,7 +187,7 @@ The book starts when that finishes."
 - When the Mac slept, or iOS paused TextMouth, for more than 20 seconds, VoiceOver says "TextMouth was paused, and so was the conversion of “Harbour Pilots”.
   It goes on now, but the book won't start by itself."
 - The book keeps its name, your place, its bookmarks, its chapters, and its transcript.
-- Without enough free space, an alert titled "Not Enough Space to Convert Audio" says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
+- Without enough free space, an alert says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
   Free some space, then play the book, and TextMouth converts it."
 - When another part of the book is only in the cloud, an alert says "Part of Harbour Pilots isn't on this Mac.", or "this iPhone" there, and nothing is converted.
 - When the conversion fails, Play says "This book's audio could not be converted to a format TextMouth plays.
