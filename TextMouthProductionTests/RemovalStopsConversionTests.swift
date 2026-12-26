@@ -199,8 +199,8 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         library.library.folders = [folder]
         library.library.books.removeAll { $0.id == late.id }
         library.unsavedEditsReview = { _ in
-            { [weak library] in
-                library?.library.books.append(late)
+            {
+                library.library.books.append(late)
                 return true
             }
         }
