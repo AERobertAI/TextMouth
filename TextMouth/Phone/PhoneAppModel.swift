@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// Everything the iPhone app holds for as long as it runs: the library, the
 /// settings, the sounds, the session that owns the open readers, the navigation
@@ -130,6 +131,10 @@ final class PhoneAppModel: ObservableObject {
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
         #if os(iOS) && DEBUG
+        // A UI test's scan, read by no text recognition (FU98).
+        if let words = PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) {
+            PDFTextParser.defaultRecognizer = PhoneUITestRecognizer(words: words)
+        }
         // A UI test's stand-in, which converts nothing, and lasts until Cancel.
         if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
             let conversion = library.oggConversion

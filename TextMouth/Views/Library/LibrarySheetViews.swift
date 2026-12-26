@@ -567,7 +567,7 @@ extension View {
     func rereadConfirmation<Model: BookRereadChoosing>(of model: Model) -> some View {
         alert(
             model.pending.map { model.confirmTitle(for: $0.option) } ?? "",
-            isPresented: Binding(get: { model.pending != nil }, set: { if !$0 { model.cancel() } }),
+            isPresented: .droppingRepeats(get: { model.pending != nil }, set: { if !$0 { model.cancel() } }),
             presenting: model.pending
         ) { confirmation in
             Button(TextEncodingWording.confirmButton) {
@@ -579,6 +579,30 @@ extension View {
         } message: { confirmation in
             Text(model.confirmMessage(for: confirmation))
         }
+    }
+}
+
+// MARK: - An Alert Whose State a Model Publishes
+
+extension Binding where Value == Bool {
+    /// SwiftUI can write false a second time while updating the views after an alert closes.
+    /// Publishing then triggers a warning and runs the model's dismissal work twice.
+    /// Ask the model in the setter. A binding captured when the alert was up can still
+    /// read true during that update (SheetEscapeTests), and the same model can show another
+    /// question before the next dismissal.
+    @MainActor
+    static func droppingRepeats(
+        get: @escaping @MainActor () -> Bool, set: @escaping @MainActor (Bool) -> Void
+    ) -> Binding {
+        Binding(get: get, set: { value in
+            if get() != value { set(value) }
+        })
+    }
+
+    /// For a published flag, read the same property that a dismissal will write.
+    @MainActor
+    static func droppingRepeats<Model: AnyObject>(_ model: Model, _ flag: ReferenceWritableKeyPath<Model, Bool>) -> Binding {
+        .droppingRepeats(get: { model[keyPath: flag] }, set: { model[keyPath: flag] = $0 })
     }
 }
 
@@ -631,21 +655,39 @@ struct OperationFailureNotice: View {
     /// `failureMessage` holds what `message(after:)` gives. The owner closes
     /// the sheet after a success, as it does for an edit that finishes at
     /// once.
+    ///
+    /// VoiceOver is told `words`, if any, once: when the operation still runs
+    /// after `delay`, since silence after a press sounds as if nothing had
+    /// been pressed. One done sooner is heard only as its result. `announce`
+    /// speaks them; a test records instead.
     static func run(
         _ operation: @escaping @MainActor () async -> OperationOutcome,
         isWorking: Binding<Bool>,
-        failureMessage: Binding<String?>
+        failureMessage: Binding<String?>,
+        saying words: String? = nil,
+        after delay: TimeInterval = workDelay,
+        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
     ) {
         // The last failure was about the attempt before; a reason that
         // stayed would read as this attempt's until it ends.
         failureMessage.wrappedValue = nil
         isWorking.wrappedValue = true
+        let notice = words.map { words in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                if !Task.isCancelled { announce(words) }
+            }
+        }
         Task { @MainActor in
             let outcome = await operation()
+            notice?.cancel()
             failureMessage.wrappedValue = message(after: outcome)
             isWorking.wrappedValue = false
         }
     }
+
+    /// How long a sheet's operation may run before VoiceOver is told that it does, in seconds.
+    static let workDelay: TimeInterval = 1
 }
 
 /// What a sheet shows while its edit runs (PERF14): a small spinner beside

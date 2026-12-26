@@ -539,7 +539,7 @@ extension FeedItemPackage {
     static func putInPlace(
         _ staging: ImportStaging,
         of kept: URL,
-        swap: (URL, URL) -> Int32? = swapItems
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws {
         guard FileManager.default.fileExists(atPath: kept.path) else {
             try staging.publish()
@@ -562,19 +562,6 @@ extension FeedItemPackage {
             throw error
         }
         try? FileManager.default.removeItem(at: aside)
-    }
-
-    /// Swaps the items at `first` and `second`, on one volume, in one step
-    /// (`renamex_np` with `RENAME_SWAP`): nil once it did, or the errno that
-    /// kept it from it, as ENOTSUP on a volume that cannot swap two folders,
-    /// which leaves both where they were.
-    static func swapItems(_ first: URL, _ second: URL) -> Int32? {
-        first.withUnsafeFileSystemRepresentation { from in
-            second.withUnsafeFileSystemRepresentation { to in
-                guard let from, let to else { return EINVAL }
-                return renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 ? nil : errno
-            }
-        }
     }
 
     // MARK: A Kept Package Set Aside

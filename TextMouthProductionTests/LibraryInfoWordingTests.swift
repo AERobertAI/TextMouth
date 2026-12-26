@@ -96,6 +96,33 @@ final class LibraryInfoWordingTests: XCTestCase {
         )
     }
 
+    /// The full summary says the series, its number and the narrator right
+    /// after the title and the author, and the brief one says none (FU100).
+    func testAFullSummaryNamesSeriesAndNarratorAfterTheAuthor() {
+        var book = middlemarch
+        book.details.series = "Harbour Tales"
+        book.details.seriesNumber = "1.5"
+        book.details.narrator = "Ines Vale"
+        let full = LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+        XCTAssertTrue(
+            full.hasPrefix("Middlemarch. By George Eliot. Series: Harbour Tales, number 1.5. Narrated by Ines Vale. EPUB. In Classics."),
+            full
+        )
+        XCTAssertEqual(LibraryInfoWording.brief(.book(book)), LibraryInfoWording.brief(.book(middlemarch)))
+
+        // No number, no author: the series stands after the title alone, and
+        // a number without a series says nothing.
+        book.author = ""
+        book.details.seriesNumber = ""
+        book.details.narrator = ""
+        XCTAssertTrue(LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+            .hasPrefix("Middlemarch. Series: Harbour Tales. EPUB."))
+        book.details.series = " "
+        book.details.seriesNumber = "3"
+        XCTAssertTrue(LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+            .hasPrefix("Middlemarch. EPUB."))
+    }
+
     /// The dates and the file's size are in the interface's language, also after a switch of language (B152): Speak Info gives
     /// no locale of its own.
     func testAFullSummarysDatesAndSizeAreInTheInterfaceLanguage() {
@@ -240,6 +267,41 @@ final class LibraryInfoWordingTests: XCTestCase {
         )
         XCTAssertEqual(LibraryInfoWording.sentences([]), "")
         XCTAssertEqual(LibraryInfoWording.remaining(3_600), "1 hour remaining")
+    }
+
+    /// Titles and headings can use a different script from the interface. Never add a second stop after a question
+    /// mark, a quoted sentence or a danda, either in Speak Info or in a run of announcements on the phone. Such a run
+    /// can be joined with another. The iPhone wraps each sentence in invisible direction marks here, the Mac doesn't.
+    @MainActor
+    func testABooksOwnSentenceMarksSurviveInAnEnglishInterface() {
+        let parts = ["متى؟", "「はい。」", "वह लौटा।", "“When?”", "Next"]
+        let spoken = "متى؟ 「はい。」 वह लौटा। “When?” Next."
+        XCTAssertEqual(InterfaceLanguagePickerWording.withoutIsolates(LibraryInfoWording.sentences(parts)), spoken)
+        let run = PhoneAnnouncer.joined(parts)
+        XCTAssertEqual(run.map(InterfaceLanguagePickerWording.withoutIsolates), spoken)
+        let longer = PhoneAnnouncer.joined([run ?? "", "Last"])
+        XCTAssertEqual(longer.map(InterfaceLanguagePickerWording.withoutIsolates), spoken + " Last.")
+        XCTAssertEqual(PhoneReaderWording.audiobookHasNoText(heading: "「はい。」"), "This audiobook has no text. 「はい。」")
+    }
+
+    /// French can put a space inside the closing quote. A closing quote in German can open one in English.
+    /// Only the title without a sentence mark needs a full stop after the quote.
+    @MainActor
+    func testQuotedTitlesEndAtTheirOwnStopInFrenchAndGerman() {
+        let parts = ["„Was?“", "« Quand ? »", "»Nein.«", "« Titre »"]
+        let spoken = "„Was?“ « Quand ? » »Nein.« « Titre »."
+        XCTAssertEqual(LibraryInfoWording.sentences(parts), spoken)
+        XCTAssertEqual(PhoneAnnouncer.joined(parts), spoken)
+    }
+
+    /// An unpunctuated series and a question need just one Chinese full stop between them and no intervening space.
+    @MainActor
+    func testSpeakInfoAndThePhoneJoinWithTheInterfaceLanguagesOwnStops() {
+        InterfaceLanguage.withScope(language: "zh-Hans", region: "CN") {
+            let parts = ["第一卷", "几点了？"]
+            XCTAssertEqual(LibraryInfoWording.sentences(parts), "第一卷。几点了？")
+            XCTAssertEqual(PhoneAnnouncer.joined(parts), "第一卷。几点了？")
+        }
     }
 
     /// The words of a press with nothing selected, and the notes the

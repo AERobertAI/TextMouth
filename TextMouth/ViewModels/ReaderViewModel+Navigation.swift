@@ -299,7 +299,7 @@ extension ReaderViewModel {
         // A replay of the finished end that goes on after the skip, playing
         // or paused, is still that replay. One the skip brought to the end,
         // which rests finished again and took the mark, or stopped, is over.
-        let isPaused = isAudioBook ? audioPlaybackService.isPaused : speechService.isPaused
+        let isPaused = playbackBackendPaused
         if wasReplayingFinishedEnd, !hasFinishedBook, isPlaybackUnderWay || isPaused {
             replaysFinishedEnd = true
         }
@@ -912,8 +912,6 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        let wasPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
-
         var chapIdx = currentChapterIndex
         var charOffset = currentCharacterOffset + count
 
@@ -935,28 +933,28 @@ extension ReaderViewModel {
             }
         }
 
-        if chapIdx != currentChapterIndex {
-            audioPlaybackService.stop()
-            // Pre-rendered next-chapter engine is meaningless once we
-            // jump away — discard it so a stale render doesn't get
-            // adopted later. Same cleanup pattern as skipByTime() and
-            // navigateTo().
-            discardLookAhead()
+        moveAudioCursor(to: chapIdx, offset: charOffset)
+        savePosition()
+    }
 
-            currentChapterIndex = chapIdx
-            currentCharacterOffset = charOffset
-            if wasPlaying {
-                playAudioChapter()
-            }
+    /// A jump and a time skip both seek in recording ticks. A live voice
+    /// restarts at the destination sentence. A paused one waits for Play.
+    private func moveAudioCursor(to chapter: Int, offset: Int) {
+        let changesChapter = chapter != currentChapterIndex
+        let wasPlaying = usesAudioPlayer
+            ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
+            : speechService.isSpeaking && !speechService.isPaused
+        if changesChapter || transcriptPlay != nil {
+            stopTranscriptPlay()
+            audioPlaybackService.stop()
+            discardLookAhead()
+            currentChapterIndex = chapter
+            currentCharacterOffset = offset
+            if wasPlaying { playAudioChapter() }
         } else {
-            currentCharacterOffset = charOffset
-            // A segmented chapter's time counts from its start; the audio
-            // service finds the clip, and loads its file, for a time in
-            // another of the chapter's clips.
+            currentCharacterOffset = offset
             audioPlaybackService.seek(to: cursorSeekTime)
         }
-
-        savePosition()
     }
 
     /// Jump to the next heading after the current position, of any level
@@ -1030,18 +1028,7 @@ extension ReaderViewModel {
             // moves only the cursor, and the chapter waiting out the pause
             // starts from wherever the jump went once the pause is over
             // (`startCursorChapter(afterPause:)`).
-            let wasPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
-            if chapterIndex != currentChapterIndex {
-                audioPlaybackService.stop()
-                currentChapterIndex = chapterIndex
-                currentCharacterOffset = characterOffset
-                if wasPlaying {
-                    playAudioChapter()
-                }
-            } else {
-                currentCharacterOffset = characterOffset
-                audioPlaybackService.seek(to: cursorSeekTime)
-            }
+            moveAudioCursor(to: chapterIndex, offset: characterOffset)
             savePosition()
             return
         }

@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 
 /// The words of password-protected books (FR41): the unlock panel's labels,
 /// hints, and outcomes, and the refusals. Every line is short, so a braille
@@ -99,22 +100,29 @@ enum ProtectionWording {
 
     // MARK: Adding Protected Books
 
-    /// The heading of the panel that asks before several protected books are added.
-    static var importHeading: String {
-        // Translators: The heading of the panel that asks for the password of books being added.
-        InterfaceText.line("protection.importHeading", "Add protected books")
+    /// The heading when several books came in locked: how many, and what the
+    /// question does.
+    static func unlockBooksHeading(count: Int) -> String {
+        // Translators: The heading of the panel that asks for the password of several protected books just added. %lld is how many.
+        InterfaceText.line("protection.unlockBooks", "Unlock \(number: count) protected books")
+    }
+
+    /// The line under that heading: which books they are, a few by name.
+    static func addedLocked(titles: [String]) -> String {
+        // Translators: Under the heading of the panel that asks for the password of protected books just added: they are in the library, still locked. %@ is a list of their titles, such as "A, B, and C".
+        InterfaceText.line("protection.addedLocked", "Added locked: \(BookExportWording.shortList(titles)).")
+    }
+
+    /// The hint of the Import Locked button once the books are in.
+    static var leaveLockedHint: String {
+        // Translators: Hint of the Import Locked button after protected books were already added: it closes the panel and leaves them locked.
+        InterfaceText.line("protection.leaveLockedHint", "Leaves the books locked. You can unlock each one when you open it.")
     }
 
     /// The heading when only one of the books being added is protected.
     static func importHeading(title: String) -> String {
-        // Translators: The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. "Add" is the command, as in "Add protected books". Use the quotation marks of "Unlock “%@”".
+        // Translators: The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. "Add" is the command. Use the quotation marks of "Unlock “%@”".
         InterfaceText.line("protection.importHeading.add", "Add “\(title)”")
-    }
-
-    /// The line under that heading.
-    static var importExplanation: String {
-        // Translators: Under the heading of the panel shown when some books being added are protected by a password.
-        InterfaceText.line("protection.importExplanation", "Some of these books are protected by a password.")
     }
 
     /// The button that adds the books without unlocking them.
@@ -129,10 +137,18 @@ enum ProtectionWording {
         InterfaceText.line("protection.importLockedHint", "Adds the books locked. You can unlock each one when you open it.")
     }
 
-    /// What is said when the password opened only some of the books.
-    static var partlyOpened: String {
-        // Translators: Said when a typed password opened some of the protected books being added but not all.
-        InterfaceText.line("protection.partlyOpened", "Some books did not open with this password. Try another, or choose Import Locked.")
+    /// What is said when the passwords so far opened only some of the books:
+    /// how many, of how many there are to open.
+    static func partlyOpened(_ opened: Int, of total: Int) -> String {
+        // Translators: Said and shown when a typed password opened some of the protected books but not all. %1$lld is how many are open so far, %2$lld how many there were.
+        InterfaceText.line("protection.partlyUnlocked", "Books unlocked: \(number: opened) of \(number: total). Try another password, or choose Import Locked.")
+    }
+
+    /// What is said once every book in the question is open.
+    static func unlocked(books: Int) -> String {
+        guard books > 1 else { return unlocked }
+        // Translators: Said after a password opened every one of several protected books. %lld is how many.
+        return InterfaceText.line("protection.unlockedBooks", "Unlocked \(number: books) books.")
     }
 
     // MARK: Outcomes

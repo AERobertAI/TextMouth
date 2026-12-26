@@ -270,6 +270,9 @@ extension LibraryViewModel: SyncLibraryHost {
             && dataDirectoryMove == nil
     }
 
+    /// Whether the data directory is being moved: a join waits for its end (B279).
+    var isLibraryMoving: Bool { dataDirectoryMove != nil }
+
     /// The subscriptions the sync records and merges (FR56): the feed engine's,
     /// once its records have loaded, and nil before.
     var syncFeeds: [Feed]? {
@@ -402,8 +405,13 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 3. The fields, onto the library as the move left it.
         let merge = SyncRowMerge.make(applying: application, start: start, current: library, added: added)
+        let rowsBefore = merge.changedBookIDs.compactMap(bookByID)
         if merge.library != library { library = merge.library }
         save()
+        // The manifest of an audiobook of tracks holds the old title until its new file comes, which is no edit (B280).
+        for before in rowsBefore where BookManifestEditing.mayHaveTrackFolder(before) {
+            if let after = bookByID(before.id) { BookManifestEditSessions.shared.noteSynced(before, after) }
+        }
 
         // 4. The records of the rows the merge changed or added carry the
         // merged place, whatever place the record already held.
@@ -424,15 +432,15 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 5. Removals: a busy book, or one changed since the merge was made,
         // waits for a later sync.
-        // The phone saves the index synchronously at a package move.
-        // Commit all ordinary removals in one write, preserving the
-        // separate download operation and the Mac's existing path.
-        var phoneBooks: [Book] = []
+        // Check every owner before the first handover changes the next
+        // one's edit marker. Both platforms can then share one ownership
+        // snapshot and one final index write for the ordinary books.
+        var ordinaryBooks: [Book] = []
         for id in application.booksToRemove {
             guard let book = bookByID(id) else { continue }
             guard !isBookBusyForSync(id), startRows[id].map({ $0 == book }) ?? true else { failed.insert(id); continue }
-            if bin != nil, !book.isFeedItem {
-                phoneBooks.append(book)
+            if !book.isFeedItem {
+                ordinaryBooks.append(book)
                 continue
             }
             // The way a person's removal goes, for each kind of book: a feed
@@ -442,9 +450,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
             }
         }
-        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks, fromSync: true).succeeded {
+        if !ordinaryBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(ordinaryBooks, fromSync: true).succeeded {
             // A partial result still acknowledges every row that left.
-            failed.formUnion(phoneBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
+            failed.formUnion(ordinaryBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
         }
         if !application.booksToRemove.isEmpty { save() }
 
@@ -453,12 +461,7 @@ extension LibraryViewModel: SyncLibraryHost {
         // an older list would remove the book just added elsewhere.
         // Drain the queues off the main actor before acknowledging keys.
         if library != start || PersistenceFailureCenter.shared.hasUnsavedChanges {
-            let saved = await OffMainWork.run {
-                LibraryPersistenceService.flushPendingSave()
-                return !LibraryPersistenceService.areIndexWritesSuspended
-                    && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
-            }
-            guard saved, mayGoOn() else { return [] }
+            guard await syncSaveRows(), mayGoOn() else { return [] }
         }
 
         // 6. The feeds (FR56), once the folders they list in are in place. A
@@ -634,8 +637,16 @@ extension LibraryViewModel: SyncLibraryHost {
             let path = book.tmbDirectory.appendingPathComponent(contentPath).path
             if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
         }
+        noteArrivedManifest(of: bookID)
         // An edit made on another device comes before the first reading here (FU26).
         if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+    }
+
+    /// Tells the looks at the audiobooks' manifests that files of the book `bookID` came from another device: those at
+    /// `paths` in its package, or all of them. Their manifest may be older than the row (B280).
+    private func noteArrivedManifest(of bookID: UUID, at paths: [String]? = nil) {
+        guard let book = bookByID(bookID), BookManifestEditing.mayHaveTrackFolder(book) else { return }
+        BookManifestEditSessions.shared.noteArrived(book, at: paths)
     }
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
@@ -662,18 +673,39 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.keptBothFiles {
             VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
         }
+        // Once the row names the folder that came.
+        defer { noteArrivedManifest(of: bookID, at: outcome.changedPaths) }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
-        updateBook(id: bookID) { row in
+        // The checksum, duration and cache belong to the file as much as
+        // its name does. Apply them together, even for an in-place update.
+        func takeUpdate(_ row: inout Book) {
             if outcome.changedContent {
                 row.takeFiles(of: content)
                 if let path { row.filePath = path }
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // A recording in place of a text says nothing of a book that still reads the text.
+        if outcome.changedContent, content.format == book.format {
+            for row in rowsSharingContent(of: book) where library.books[row].format == book.format {
+                takeUpdate(&library.books[row])
+                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+            }
+        }
+        updateBook(id: bookID, takeUpdate)
         // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
+    }
+
+    /// Drains the queue of the library's saves, off the main thread. False while the library can't be written.
+    func syncSaveRows() async -> Bool {
+        await OffMainWork.run {
+            LibraryPersistenceService.flushPendingSave()
+            return !LibraryPersistenceService.areIndexWritesSuspended
+                && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
+        }
     }
 
     /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that
@@ -701,7 +733,22 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
-        if book.recordsNoReadingHere {
+        var unopened = book.recordsNoReadingHere
+        if unopened, let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
+            guard choice.fits(book) else { return .left }
+            let state = await OffMainWork.run {
+                DatalessFiles.withoutDownloading { Self.firstSwitchReading(of: book, access: .live) }
+            }
+            // A first opening or edit may have begun during the file check.
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            switch state {
+            case .kept: return .left
+            case .waits: return .waits
+            case .reread: unopened = false
+            case .unopened: break
+            }
+        }
+        if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
@@ -718,6 +765,15 @@ extension LibraryViewModel: SyncLibraryHost {
         guard fileIsHere else { return .waits }
         // Asked with the file here, since some kinds are told by it.
         guard choice.fits(book) else { return .left }
+        // A device may have turned both switches on and off again before
+        // the first sync. Record that explicit choice without replacing
+        // an identical reading or disturbing the listener's places.
+        if case .marginReading(let reading) = choice, book.marginReading == nil,
+           await OffMainWork.run({ DatalessFiles.withoutDownloading { Self.documentAlreadyRead(book, as: reading) } }) {
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            updateBook(id: book.id) { $0.marginReading = reading }
+            return .landed
+        }
         guard isFreeForEditedText(book) else { return .waits }
         var lasts = false
         switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true, notingLastingRefusal: { lasts = true }) {

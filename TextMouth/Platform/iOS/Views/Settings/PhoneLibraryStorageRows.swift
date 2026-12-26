@@ -36,7 +36,58 @@ struct PhoneLibraryStatistics: View {
     }
 }
 
-/// Library Maintenance: Find Duplicate Books and Redo Text Extraction.
+/// Files Not Imported: the files other apps sent that the library doesn't
+/// have, each with the space it takes, while there are any (B274). A press
+/// asks in the library's alert, as the failed import did, whether to try the
+/// file again, remove it or keep it.
+private struct PhoneFilesNotImported: View {
+    /// The library whose alert asks.
+    let library: LibraryViewModel
+    /// VoiceOver's focus, which the rows share with the commands under them.
+    let focus: AccessibilityFocusState<PhoneLibraryMaintenance.Target?>.Binding
+    /// The importer, which knows the files.
+    @ObservedObject private var copier = PhoneImportCopier.shared
+
+    /// Rows for `library`'s alert, bound to `focus`.
+    init(library: LibraryViewModel, focus: AccessibilityFocusState<PhoneLibraryMaintenance.Target?>.Binding) {
+        self.library = library
+        self.focus = focus
+    }
+
+    var body: some View {
+        if !copier.keptFiles.isEmpty {
+            PhoneGroupHeading(PhoneImportWording.notImportedHeading)
+            ForEach(copier.keptFiles) { file in
+                let size = ImportProgressWording.size(file.bytes)
+                Button { ask(about: file) } label: {
+                    PhoneValueRow(name: file.id, value: size)
+                }
+                .accessibilityLabel(file.id)
+                .accessibilityValue(size)
+                .accessibilityHint(PhoneImportWording.notImportedHint)
+                .accessibilityFocused(focus, equals: .file(file.id))
+            }
+        }
+    }
+
+    /// Asks what to do with `file`. Remove and Try Again take its row from under VoiceOver, which then goes to the row
+    /// after it, or before it, and after the last file to the heading that takes the rows' place (B325).
+    private func ask(about file: PhoneSentFiles.Kept) {
+        let rows = copier.keptFiles.map(\.id)
+        copier.rowAsks(about: file) {
+            let next = PhoneListFocus.fallback(
+                forGone: file.id, oldRows: rows, newRows: copier.keptFiles.map(\.id), otherwise: nil
+            )
+            PhoneListFocus.focus(next.map(PhoneLibraryMaintenance.Target.file) ?? .heading, state: focus)
+        }
+        // Under the heading's words: the message begins with the file's name, which a title would say twice.
+        library.presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url])
+    }
+}
+
+/// Library Maintenance: Find Duplicate Books and Redo Text Extraction. Above
+/// its heading stand the files not imported, while there are any: as the last
+/// of them goes, VoiceOver goes to this heading, so they share one focus.
 ///
 /// **For VoiceOver and braille.** Each command is a button whose hint says
 /// what it does; the caption under it says the same for the eye alone. Redo
@@ -63,7 +114,10 @@ struct PhoneLibraryMaintenance: View {
     @AccessibilityFocusState private var focus: Target?
 
     /// The rows focus is sent to, or asked about.
-    private enum Target: Hashable {
+    enum Target: Hashable {
+        /// The row of a file not imported, by the file's name.
+        case file(PhoneSentFiles.Kept.ID)
+        case heading
         case findDuplicates
         case redoExtraction
         case progress
@@ -79,7 +133,9 @@ struct PhoneLibraryMaintenance: View {
     }
 
     var body: some View {
+        PhoneFilesNotImported(library: library, focus: $focus)
         PhoneGroupHeading(Words.libraryMaintenanceHeader)
+            .accessibilityFocused($focus, equals: .heading)
         PhoneActionButton(title: Words.findDuplicatesTitle) { isFindingDuplicates = true }
             .accessibilityLabel(Words.findDuplicatesLabel)
             .accessibilityHint(Words.findDuplicatesHint)
@@ -122,6 +178,17 @@ struct PhoneLibraryMaintenance: View {
         } message: {
             Text(Words.redoMessage(editedBooks: editedBooks))
         }
+        // Scans of the redo that came back with less text on some pages (B225).
+        .phoneAlert(ScanReadingWording.lessTextTitle, isPresented: asksAboutPoorerPages, presenting: extraction.poorerPages) { question in
+            PoorerPagesAlert.buttons { answer(question, with: $0) }
+        } message: { question in
+            Text(ScanReadingWording.lessTextMessage(question))
+        }
+        .onAppear {
+            extraction.rowsAreShown = { true }
+            Task { await extraction.askAboutPoorerPages(in: library, rowsAppeared: true) }
+        }
+        .onDisappear { extraction.rowsAreShown = { false } }
         // The progress goes as the work ends, and focus left on it would go nowhere.
         .onChange(of: extraction.isExtracting) { _, isExtracting in
             if !isExtracting, focus == .progress {
@@ -151,6 +218,26 @@ struct PhoneLibraryMaintenance: View {
         Task {
             await extraction.redo(in: library) { PhoneTextRulesModel.sayOnceFocusIsBack([$0]) }
         }
+    }
+
+    /// Does what the listener chose for the scans of `question`, and says what
+    /// came of it as `redo()` does.
+    private func answer(_ question: PoorerPagesQuestion, with text: HeldTextReading.Text?) {
+        Task {
+            await extraction.answer(question, with: text, in: library) { PhoneTextRulesModel.sayOnceFocusIsBack([$0]) }
+        }
+    }
+
+    /// Whether the question about those scans is up. Focus returns as it
+    /// closes, as after the question before the redo.
+    private var asksAboutPoorerPages: Binding<Bool> {
+        Binding(
+            get: { extraction.asksAboutPoorerPages },
+            set: { isShowing in
+                extraction.asksAboutPoorerPages = isShowing
+                if !isShowing { returnFocus(to: .redoExtraction) }
+            }
+        )
     }
 
     /// Whether the question is up. Focus returns as it closes, whatever the

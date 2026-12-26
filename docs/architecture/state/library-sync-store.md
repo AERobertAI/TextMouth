@@ -115,11 +115,14 @@ Which books go when, in `SyncCenter.backUpBooks`:
 `StoreFetch.fetch` fills a placeholder:
 - each blob goes into `Staging/`, is checked against its SHA-256 and size, and is moved in once its bytes are on the disk (`SavedFile.flushAllToDisk`), so a package never holds a half file;
 - a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
+- if `content.md` or `contentIndex.json` made from the book's own files is damaged, the device skips that copy, logs only its kind (text or index) in `SYNC_RUN` to keep paths and names private, and reads the book here (`stageUnlessDamagedReading`, B275).
+- changes that a TextMouth before 0.6.10 sent in content.md alone go into `.editedText.json` before the first reading here (`bringEditInTextAlone`);
+- what a sync just replaced in a book's row is remembered (`noteSynced`, `noteArrived`), so its older manifest.json here doesn't take the row back (B280);
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`), unless TextMouth has replaced the file of that name here (B235); the device's own record is kept;
 - the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames(in:)`);
-- where several could open it, it is the one that opens on the device that made the version (`StoreManifest.opens`, `nameToOpen(in:)`, B237); 0.6.11 passes over the key and opens the first by name;
+- where several could open it, it is the one that opens on the device that made the version (`StoreManifest.opens`, `nameToOpen(in:)`, B237); 0.6.12 and earlier pass over the key and open the first by name;
 - the next scan mends a row that names a file no longer there (`nameMissed`);
 - on the iPhone the package is left out of iCloud Backup.
 
@@ -199,11 +202,12 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
 - a file whose digest the pointer names stays; a changed file that is away stays away; a changed file this device also changed and has not uploaded is kept, and the backup then uploads the two together (`keptLocalChanges`); any other changed file is fetched, a dropped one removed;
 - a version that names none of the book's own files deletes none, since an older TextMouth can upload one after someone deleted them (`readManifest`, B38);
-- one without room when its turn comes waits for a later sync, and only the debug log says so (FU21);
+- one without room when its turn comes waits for a later sync, and the status counts it (`SyncStatus.updatesShortOfRoom`, FU109);
 - a name that differs only in capitals is one file on a Mac's volume, so that file is given its new name and never removed;
 - of two files whose names differ only in capitals, a Mac takes one (`StoreManifest.split`), and the pointer's `unheld` keeps the other in every version made there (B176);
 - a file that can't be looked at puts the update off, with nothing changed;
 - every blob is checked in `Staging/` before anything in the package changes, `mayReplace` is asked again, the files move in, and the pointer is written last;
+- a file saved again after the update last read it is never replaced or deleted, and the update waits for the next sync (B263);
 - the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
 - `syncDidUpdateContent` then sets the row from the content (format, checksum, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed;
 - where Replace Existing has given the book another package meanwhile, the next sync brings the version to that one (B227).
@@ -220,8 +224,10 @@ When two devices record versions before either sees the other's, the registers k
 - `recording` names the version made here that is about to be recorded.
   It counts only if the version to take is that one or was made from it, and a download or an update clears it.
 - `arriving` lists the files of another device's version on their way in, each known by its bytes, and whether both devices' files are kept.
+- `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).
+- `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
-TextMouth 0.6.11 and earlier drop both keys, and `unheld`, when they write the pointer.
+An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->
@@ -267,12 +273,15 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 - The network back: a satisfied path after one that wasn't, held 30 seconds, at most once in five minutes.
 - Sync Now, and on the iPhone each activation after the first ([`PhoneSyncLifeCycle`](library-sync-devices.md#the-iphones-background-hold)).
 - The iPhone to the background, and the Mac quitting: record and copy only, bounded at 20 and 2 seconds, reading nothing and applying nothing.
+  A change, or a Keep on All Devices choice, counts as sent only once its file is in the folder, so a quit tries again what a run couldn't copy (`needsCopy`, B299).
 
 A refusal to start schedules another attempt after a minute (`SyncTiming.afterRefusal`).
 `libraryWasReadAgain` requests a run after index recovery and renews the launch hold.
 `applyAgain` carries an interrupted application into the next run.
 
 One run at a time: a moment during a run is folded (`SyncCenter.folded`) into the one run that follows it.
+Only while a run downloads books' changed files does the send at a quit or in the background go at once (`sendDuringDownload`, FU21).
+`SyncEngine.didApply` has then noted the rows that landed, so the send holds this device's own changes alone; `didApplyUpdates` later takes only the keys of files and reading choices.
 A run records, renews a stale bookmark, opens the folder, reads `store.json` (expecting this store), copies the outbox, reads the upload states, reads other devices' files, merges, applies, saves, and lets the backup go on.
 
 `NetworkReachability` keeps one `NWPathMonitor`, whose reports carry `isExpensive` and `isConstrained`.

@@ -64,11 +64,12 @@ extension XCTestCase {
 }
 
 /// Makes the data directory at `root` the current one again, when a test
-/// moved it elsewhere. Writes still queued are made first, so they land in
-/// the test's data directory and never in the one put back. Nothing
-/// changes when it is already there.
+/// moved it elsewhere. Writes still queued are made first, the logs' lines
+/// too, so they land in the test's data directory and never in the one put
+/// back. Nothing changes when it is already there.
 func restoreDataDirectory(_ root: URL) {
     guard TextMouthPaths.root.path != root.path else { return }
     LibraryPersistenceService.flushPendingSave()
+    TextMouthPaths.flushLogs()
     StorageBoundary.shared.publish(root: root)
 }

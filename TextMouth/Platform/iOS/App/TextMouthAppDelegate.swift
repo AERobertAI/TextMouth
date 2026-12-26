@@ -45,6 +45,27 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
                               NSStringFromClass(PhoneApplication.self), NSStringFromClass(TextMouthAppDelegate.self))
     }
 
+    /// Removing the key from UIKit's Preferences item still opened Apple's
+    /// Settings, even over Shortcuts. With our own priority command the
+    /// Library heard the key and a sheet kept it out (FR123, iOS 27.2).
+    ///
+    /// Command-Period stands here too, since UIKit finds the menu's commands
+    /// whatever has the keyboard. The same command among the window's
+    /// `keyCommands` stopped a search while its field was being typed in, but
+    /// with no field in use iOS brought the key and UIKit ran nothing, in 15
+    /// of 15 tries on iOS 27.2 (B332).
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system === UIMenuSystem.main else { return }
+        let menu = UIMenu(title: "", identifier: .preferences, options: .displayInline, children: MagicTapWindow.menuCommands)
+        if builder.menu(for: .preferences) != nil {
+            builder.replace(menu: .preferences, with: menu)
+        } else {
+            let parent: UIMenu.Identifier = builder.menu(for: .application) == nil ? .root : .application
+            builder.insertChild(menu, atStartOfMenu: parent)
+        }
+    }
+
     /// The app's one model, made at its first use and kept for the process.
     /// It belongs to the process, not to a scene delegate: Apple's documentation
     /// says UIKit "may also disconnect a scene in order to reclaim memory", and

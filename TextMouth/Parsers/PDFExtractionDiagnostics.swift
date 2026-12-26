@@ -73,6 +73,10 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// How text recognition stopped during this extraction, when it did
     /// (B252): the pages it left unread are read at the next launch.
     package var recognitionStop: TextRecognitionStop?
+    /// The pages that were read, and came back with clearly less text than
+    /// their book has of them (B225). One that text recognition failed on is
+    /// not among them.
+    package private(set) var pagesWithLessText: [Int] = []
 
     /// Diagnostics for `pages` of `medium`, with OCR unavailable for
     /// `ocrUnavailableReason` when one is given.
@@ -117,9 +121,18 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         if let reason = pages[index].couldNotRunReason {
             pages[index].recognition = .keptEarlierText(reason)
         } else {
+            pagesWithLessText.append(pages[index].pageNumber)
             pages[index].recognition = missed < Self.fewestLettersMissed
                 ? .recognizedText : .keptEarlierText("it was read with \(missed) letters fewer") // l10n: no (debug log)
         }
+    }
+
+    /// Whether every page that keeps its text was read, only with less text, so
+    /// that the listener can say which of the two texts the book is to have
+    /// (B225). Where recognition failed or stopped, there is no second text.
+    package var leavesTextsToChoose: Bool {
+        let kept = pagesKeepingEarlierText
+        return recognitionStop == nil && !kept.isEmpty && Set(pagesWithLessText).isSuperset(of: kept)
     }
 
     /// Whether recognition stopped (B252) and the page at `index` was not read

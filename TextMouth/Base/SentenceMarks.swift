@@ -19,6 +19,12 @@ extension Character {
         default: mark == "\"" || mark == "'"
         }
     }
+
+    /// Whether this is one of the invisible controls of writing direction,
+    /// which books and the system put around words that run right to left.
+    package var isDirectionControl: Bool {
+        unicodeScalars.allSatisfy(\.properties.isBidiControl)
+    }
 }
 
 extension BidirectionalCollection<Character> {

@@ -30,6 +30,9 @@ package enum ZipDecryptor {
         /// The archive uses a scheme or a size this reader does not (strong
         /// encryption, an unknown compression method, ZIP64 sizes).
         case unsupported
+        /// The book's file or its contents exceed the in-memory reader's
+        /// byte limits. Its data and password have not been judged.
+        case tooLarge
         /// The archive's bytes do not hold together.
         case damaged
     }
@@ -48,8 +51,10 @@ package enum ZipDecryptor {
     /// - Throws: `Failure`.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attributes[.size] as? NSNumber, size.intValue <= largestArchive,
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let size = attributes[.size] as? NSNumber else { throw Failure.damaged }
+        // Refuse by size before mapping any bytes, even for a sparse file.
+        guard size.uint64Value <= UInt64(largestArchive) else { throw Failure.tooLarge }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
         return try decrypt(archive: data, records: records, password: password)
     }
@@ -84,7 +89,7 @@ package enum ZipDecryptor {
         defer { output.close() }
         try decrypt(
             archive: data, records: records, password: password,
-            limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive),
+            limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive, sizeFailure: .unsupported),
             into: &output, isCancelled: isCancelled)
     }
 
@@ -124,30 +129,32 @@ package enum ZipDecryptor {
         let entry: (String) -> Int64
         /// The most bytes all the entries may hold.
         let total: Int64
+        /// The reader names its memory refusal. A collection written to
+        /// disk keeps its separate limits and existing refusal.
+        let sizeFailure: Failure
 
         /// The limits of an archive made plain in memory, for a reader: the
         /// document limit for each entry (256 MB for audio), and
         /// `largestArchive` for the whole.
         static var inMemory: Admission {
             let limits = ArchiveEntryLimits.current
-            return Admission(entry: { limits.limit(forEntryAt: $0) }, total: Int64(largestArchive))
+            return Admission(entry: { limits.limit(forEntryAt: $0) }, total: Int64(largestArchive), sizeFailure: .tooLarge)
         }
     }
 
     /// Refuses a hostile archive before any of it is decrypted: too many
     /// entries, an entry or a total past `limits`, a name too long to
     /// write, and entries whose data overlap each other (one set of bytes
-    /// standing for two files). Every refusal is `Failure.unsupported` or
-    /// `.damaged`, a sentence of its own, and none can trap.
+    /// standing for two files). Keep a size refusal distinct from damage.
     private static func admit(_ records: [ZipDirectoryRecord], within limits: Admission) throws {
         guard records.count <= largestEntryCount else { throw Failure.unsupported }
         var total: UInt64 = 0
         for record in records {
             guard record.name.utf8.count <= longestName else { throw Failure.unsupported }
             let limit = UInt64(max(0, limits.entry(record.name)))
-            guard record.uncompressedSize <= limit else { throw Failure.unsupported }
+            guard record.uncompressedSize <= limit else { throw limits.sizeFailure }
             total += record.uncompressedSize
-            guard total <= UInt64(max(0, limits.total)) else { throw Failure.unsupported }
+            guard total <= UInt64(max(0, limits.total)) else { throw limits.sizeFailure }
         }
         // Each entry's local header starts after the end of the one before it.
         var end: UInt64 = 0
@@ -291,13 +298,17 @@ package enum ZipDecryptor {
     private static func openZipCrypto(_ record: ZipDirectoryRecord, stored: Data, password: [UInt8]) throws -> PlainEntry? {
         guard stored.count >= 12 else { throw Failure.damaged }
         var keys = ZipCryptoKeys(password: password)
-        var plain = [UInt8](repeating: 0, count: stored.count)
-        for (index, byte) in stored.enumerated() { plain[index] = keys.decrypt(byte) }
-        // The last byte of the 12-byte header is a check: the checksum's high
-        // byte, or the time's when a data descriptor holds the checksum.
+        // The 12-byte header alone first: its last byte is a check, the
+        // checksum's high byte, or the time's when a data descriptor holds
+        // the checksum. It turns away nearly every wrong password before the
+        // whole entry, which may be large, is decrypted (FU10).
+        let header = stored.prefix(12).map { keys.decrypt($0) }
         let expected = record.flags & 0x0008 != 0 ? UInt8(record.modTime >> 8) : UInt8(record.checksum >> 24)
-        guard plain[11] == expected else { return nil }
-        let body = Data(plain[12...])
+        guard header[11] == expected else { return nil }
+        var body = Data(count: stored.count - 12)
+        body.withUnsafeMutableBytes { (plain: UnsafeMutableRawBufferPointer) in
+            for (index, byte) in stored.dropFirst(12).enumerated() { plain[index] = keys.decrypt(byte) }
+        }
         // One byte in 256 passes the check by chance: the checksum settles it.
         switch checksum(of: body, method: record.method, expectedSize: record.uncompressedSize) {
         case .value(let crc) where crc != record.checksum: return nil
@@ -555,6 +566,7 @@ extension ZipDecryptor.Failure {
         switch self {
         case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
         case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         }
     }

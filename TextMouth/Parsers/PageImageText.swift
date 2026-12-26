@@ -141,13 +141,14 @@ package enum PageImageText {
     ///   (B252). It then keeps any letter it has: a PDF page's own text can
     ///   hide that a few words of its picture are missing.
     package static func lettersMissed(by text: String, of earlier: String, isUnread: Bool = false) -> Int? {
-        /// How many letters and digits `text` has.
-        func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
         let before = letters(in: earlier), missed = before - letters(in: text)
         if isUnread { return before > 0 ? max(missed, 0) : nil }
         guard 20 * missed > before, !PageScripts.othersAre(in: text) || PageScripts.othersAre(in: earlier) else { return nil }
         return missed
     }
+
+    /// How many letters and digits `text` has.
+    static func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
 
     // MARK: - The Book's Markdown
 
@@ -222,6 +223,21 @@ package enum PageImageText {
     /// under each page's marker, as it is written there, and empty for a page
     /// without text.
     package static func pageTexts(in markdown: String) -> [String] {
+        pageLines(in: markdown).map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// A PDF marker and each page body end with one blank line. Remove
+    /// just those separators so a retained page keeps the extra newline
+    /// before an outline heading, exactly as a fresh reading writes it.
+    static func pdfPageTexts(in markdown: String) -> [String] {
+        pageLines(in: markdown).map { lines in
+            let body = lines.dropFirst(lines.first == "" ? 1 : 0)
+            return body.dropLast(body.last == "" ? 1 : 0).joined(separator: "\n")
+        }
+    }
+
+    /// The lines between successive markers, including their blank lines.
+    private static func pageLines(in markdown: String) -> [[Substring]] {
         let chapters = ContentMarkdown.splitChapters(markdown).map(\.content)
         var pages: [[Substring]] = []
         // A book of one page has no chapters.
@@ -234,6 +250,6 @@ package enum PageImageText {
                 }
             }
         }
-        return pages.map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+        return pages
     }
 }

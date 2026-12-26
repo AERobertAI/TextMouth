@@ -126,8 +126,13 @@ package enum ODPDeckReader {
 /// - the notes: the text of the frame of class `notes` in the page's
 ///   `presentation:notes`.
 ///
-/// **What is not read:** frames of class `page-number`, `date-time`,
-/// `footer`, and `header`; an empty placeholder
+/// **Headers and footers**, when the listener asks for them
+/// (`MarginReading`): the frames of class `date-time`, `footer`, and `header`,
+/// and the header, footer and date a page takes from its declarations,
+/// where its style says it shows them.
+///
+/// **What is not read:** frames of class `page-number`, and, unless they are
+/// asked for, of the classes `date-time`, `footer`, and `header`; an empty placeholder
 /// (`presentation:placeholder="true"`); comments (`office:annotation`),
 /// tracked changes, and ruby text; and the fields of the slide's number
 /// and the deck's count (`text:page-number`, `text:page-count`) wherever
@@ -170,8 +175,29 @@ package final class ODPContentReader: ODTXMLReader {
         "draw:frame", "draw:custom-shape", "draw:rect", "draw:ellipse", "draw:circle", "draw:line", "draw:connector",
         "draw:polygon", "draw:polyline", "draw:path", "draw:regular-polygon", "draw:caption", "draw:measure", "draw:g",
     ]
-    /// The classes of frame that repeat on every slide and are not read.
-    private static let furnitureClasses: Set<String> = ["page-number", "date-time", "footer", "header"]
+    /// ODF 1.3, 19.428–430 and 20.233–235. A slide names each declaration
+    /// separately and its style says which it displays.
+    private static let declared = SlideMargins.Part.allCases.map { part in
+        (
+            part: part, use: "presentation:use-\(part.rawValue)-name",
+            declaration: "presentation:\(part.rawValue)-decl", display: "presentation:display-\(part.rawValue)"
+        )
+    }
+    /// Whether headers and footers are read.
+    private let readsMargins = MarginReading.current.readsHeadersAndFooters
+    /// The words of the declarations, by element and name; the one being read;
+    /// and the drawing-page styles that show each, by the attribute that says so.
+    private var declarations: [String: String] = [:]
+    private var openDeclaration: String?
+    private var showingStyles: [String: Set<String>] = [:]
+    /// The words of the header and the footer of the open slide.
+    private var marginBoxes = SlideMargins()
+
+    /// Only a margin uses special characters round a slide number.
+    private var inMargin: Bool {
+        guard readsMargins, let name = shapes.last?.presentationClass else { return false }
+        return SlideMargins.Part(rawValue: name) != nil
+    }
     /// The elements whose whole content is not read.
     private static let unreadElements: Set<String> = [
         "office:annotation", "office:annotation-end", "text:tracked-changes", "text:ruby-text", "text:note",
@@ -238,8 +264,16 @@ package final class ODPContentReader: ODTXMLReader {
             return
         }
         guard slide != nil else {
-            if name == "draw:page" { beginSlide(attributes) }
+            if name == "draw:page" {
+                beginSlide(attributes)
+            } else if readsMargins, Self.declared.contains(where: { $0.declaration == name }) {
+                openDeclaration = "\(name) \(attributes["presentation:name"] ?? "")"
+            }
             return
+        }
+        if name == "text:page-number", inMargin {
+            // A footer says the slide's number as the page it is read on.
+            addText(MarginText.pageNumber(""))
         }
         if Self.unreadElements.contains(name) {
             skipSubtree()
@@ -299,7 +333,12 @@ package final class ODPContentReader: ODTXMLReader {
         case "style:style":
             openStyle = attributes["style:family"] == "drawing-page" ? attributes["style:name"] : nil
         case "style:drawing-page-properties":
-            if let openStyle, attributes["presentation:visibility"] == "hidden" { hidingStyles.insert(openStyle) }
+            guard let openStyle else { break }
+            if attributes["presentation:visibility"] == "hidden" { hidingStyles.insert(openStyle) }
+            guard readsMargins else { break }
+            for field in Self.declared where attributes[field.display] == "true" {
+                showingStyles[field.display, default: []].insert(openStyle)
+            }
         default:
             names.startElement(name)
         }
@@ -310,6 +349,12 @@ package final class ODPContentReader: ODTXMLReader {
         guard inPresentation else {
             if name == "style:style" { openStyle = nil }
             names.endElement(name)
+            return
+        }
+        if let openDeclaration {
+            // Normalize once. Every slide may point at this same string.
+            declarations[openDeclaration] = declarations[openDeclaration].map(SlideBookWriter.tidied)
+            self.openDeclaration = nil
             return
         }
         switch name {
@@ -350,6 +395,11 @@ package final class ODPContentReader: ODTXMLReader {
             names.characters(text)
             return
         }
+        if let openDeclaration {
+            chargeDeck { try budget.spend(text: text) }
+            declarations[openDeclaration, default: ""] += MarginText.cleaned(text)
+            return
+        }
         if let describing, !shapes.isEmpty {
             // A description is a sentence or two; one that holds more is not read further.
             if describing == "svg:desc", shapes[shapes.count - 1].description.utf8.count < 16_384 {
@@ -359,7 +409,7 @@ package final class ODPContentReader: ODTXMLReader {
             }
             return
         }
-        addText(text)
+        addText(inMargin ? MarginText.cleaned(text) : text)
     }
 
     // MARK: Slides
@@ -372,6 +422,15 @@ package final class ODPContentReader: ODTXMLReader {
         }
         let isHidden = attributes["draw:style-name"].map(hidingStyles.contains) ?? false
         slide = Slide(number: slides.count + 1, isHidden: isHidden)
+        marginBoxes = SlideMargins()
+        guard readsMargins, !isHidden, let style = attributes["draw:style-name"] else { return }
+        for field in Self.declared where showingStyles[field.display]?.contains(style) == true {
+            guard let name = attributes[field.use], let words = declarations["\(field.declaration) \(name)"] else { continue }
+            // The deck keeps a copy of the words for each slide, even
+            // when the writer will only say them on the first.
+            chargeDeck { try budget.spend(text: words) }
+            marginBoxes.add(words, to: field.part)
+        }
     }
 
     /// The open slide ends. Whatever it left open (damaged markup ends the
@@ -383,6 +442,8 @@ package final class ODPContentReader: ODTXMLReader {
             if slide.isHidden {
                 slide.blocks = []
                 slide.notes = []
+            } else {
+                slide.margins = marginBoxes.texts
             }
             slides.append(slide)
         }
@@ -404,7 +465,7 @@ package final class ODPContentReader: ODTXMLReader {
         // The date, footer, header, and number repeat on every slide; an
         // empty placeholder holds only its prompt; and of a page's notes
         // only the notes' own frame is read, not the slide's small picture.
-        let isUnread = Self.furnitureClasses.contains(presentationClass)
+        let isUnread = presentationClass == "page-number" || (!readsMargins && SlideMargins.Part(rawValue: presentationClass) != nil)
             || attributes["presentation:placeholder"] == "true"
             || (inNotes && name == "draw:frame" && presentationClass != "notes")
         guard !isUnread else {
@@ -419,6 +480,10 @@ package final class ODPContentReader: ODTXMLReader {
     /// A shape ended: its title becomes the slide's, or what it gives is
     /// added to the group it is in, to the slide, or to the slide's notes.
     private func finish(_ shape: Shape) {
+        if let part = SlideMargins.Part(rawValue: shape.presentationClass) {
+            for paragraph in shape.paragraphs { marginBoxes.add(paragraph.text, to: part) }
+            return
+        }
         if shape.presentationClass == "title", !inNotes, slide?.title.isEmpty == true, !shape.paragraphs.isEmpty {
             // The first title is the slide's heading; a second is text.
             slide?.title = shape.paragraphs.map(\.text).joined(separator: " ")

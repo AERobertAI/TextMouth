@@ -380,11 +380,14 @@ enum DataDirectoryMigrator {
     /// Copies the data directory at `oldRoot` to `newRoot`, points the
     /// library's books at the copy, checks it, and publishes it.
     /// - Returns: The library the published copy's library.json holds.
+    /// - Parameter stagedIndex: Receives the exact bytes the move wrote
+    ///   before publication, so a later replacement cannot pass for ours.
     static func prepareMigration(
         from oldRoot: URL,
         to newRoot: URL,
         library: Library,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        stagedIndex: (Data) -> Void = { _ in }
     ) throws -> Library {
         // The copy's library.json is written from `library`. While the index
         // cannot be read, that library is only the provisional one rebuilt
@@ -418,7 +421,7 @@ enum DataDirectoryMigrator {
         // deleted by the line above, like any copy that is not published.
         try copyItems(of: source.real, into: staging, fileManager: fileManager)
 
-        let migratedLibrary = try stage(library, from: source, to: destination, in: staging, fileManager: fileManager)
+        let migratedLibrary = try stage(library, from: source, to: destination, in: staging, fileManager: fileManager, stagedIndex: stagedIndex)
         try publish(staging, at: destination, keeping: source, fileManager: fileManager)
         // Renamed into place: nothing is left to clean up.
         MigrationStagingLeftovers.forget(staging)
@@ -590,7 +593,8 @@ enum DataDirectoryMigrator {
         from source: DataDirectoryLocation,
         to destination: DataDirectoryLocation,
         in staging: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        stagedIndex: (Data) -> Void
     ) throws -> Library {
         let destinationPath = destination.named.path
         var migratedLibrary = library
@@ -638,7 +642,9 @@ enum DataDirectoryMigrator {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(migratedLibrary).write(to: libraryURL, options: .atomic)
+        let bytes = try encoder.encode(migratedLibrary)
+        try SavedFile.write(bytes, to: libraryURL)
+        stagedIndex(bytes)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         // library.json holds the library's own books, never a feed item's
@@ -846,13 +852,15 @@ extension DataDirectoryMigrator {
 /// listing that names it can find it renamed away before it is reached,
 /// which stopped the move. Three names are made beside the target, inside
 /// the data directory:
-/// - Foundation's own, for every `Data.write(to:options: .atomic)` and
-///   `String.write(to:atomically:encoding:)` (the rules, the statistics,
-///   config.json, library.json, the feeds' files, and the rest). Apple
-///   documents no name, and it differs with the macOS: measured on
-///   November 16, 2026, macOS 26.3.1 makes a dot, "dat.nosync", the writing
-///   process's number in hexadecimal (upper case), a dot, and six letters
-///   or digits, as ".dat.nosync1F4C.AbC123"; the hosted runner's macOS
+/// - Foundation's own, for every atomic write of a `Data`, as
+///   `SavedFile.write(_:to:)` makes them (the rules, the statistics,
+///   config.json, library.json, the feeds' files, and the rest), or of a
+///   `String`. A new file that `SavedFile.write` makes itself has a name of
+///   the first form. Apple documents no name, and it differs with the
+///   macOS: measured on November 16, 2026, macOS 26.3.1 makes a dot,
+///   "dat.nosync", the writing process's number in hexadecimal (upper
+///   case), a dot, and six letters or digits, as
+///   ".dat.nosync1F4C.AbC123"; the hosted runner's macOS
 ///   (Xcode 26.0.1) makes the target's name, ".sb-", eight hexadecimal
 ///   digits, a dash, and six letters or digits, as
 ///   "config.json.sb-42f471cf-2CWLTV". Both are known. macOS 14 and 15 are
@@ -887,7 +895,7 @@ enum SaveTemporaryNames {
     /// moving it into place. Add a file's name here when a writer starts
     /// to stage it with `stagedName(for:)`; no other name is taken for a
     /// staged file.
-    static let stagedTargets: Set<String> = [TranscriptCleanupRuleFile.fileName]
+    static let stagedTargets: Set<String> = [TranscriptCleanupRuleFile.fileName, LibraryPersistenceService.latestChangedIndexName]
 
     /// The name of the file a save of the file named `target` (one of
     /// `stagedTargets`) stages whole beside it, to move it into place:

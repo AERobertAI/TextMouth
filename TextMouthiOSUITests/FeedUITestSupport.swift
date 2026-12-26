@@ -37,9 +37,9 @@ extension TextMouthUITestCase {
 
     /// Opens Add to Library, then Add Feed…, and waits for the sheet.
     func openAddFeed(in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
-        XCTAssertTrue(app.buttons["Add Feed…"].waitForExistence(timeout: Self.patience), "No Add Feed… in the sheet:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add Feed…"].appears(within: Self.patience), "No Add Feed… in the sheet:\n\(app.debugDescription)")
         app.buttons["Add Feed…"].tap()
         XCTAssertTrue(
             app.textFields[StandInFeed.addressLabel].waitForExistence(timeout: Self.patience),
@@ -66,7 +66,7 @@ extension TextMouthUITestCase {
         let feed = try subscribeToTheStandInFeed(in: app)
         feed.tap()
         let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
-        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
+        XCTAssertTrue(notDownloaded.appears(within: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
         notDownloaded.tap()
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
         return notDownloaded

@@ -618,6 +618,57 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":2,\"seconds\":61}")
     }
 
+    /// A new recording comes without its index or its text when their copies in the sync folder are damaged for good
+    /// (B275). The old index goes, since it tells of the old recording and nothing here would notice. The next opening
+    /// makes one of the new recording, and there is nothing to send, until this device's next change brings its own.
+    func testAnAudiobookUpdatesWithoutADamagedReading() async throws {
+        for damaged in [[Name.index], [Name.text], [Name.index, Name.text]] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                try self.write("The recording, trimmed in the audio editor.", as: Name.book, in: package)
+                try self.write("{\"index\":2,\"seconds\":61}", as: Name.index, in: package)
+                try self.write("The text of the trimmed recording.", as: Name.text, in: package)
+            }
+            for name in damaged {
+                let entry = try XCTUnwrap(next.manifest.files.first { $0.path == name })
+                try world.drive.write(Data("cut".utf8), to: world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob), replacing: true)
+            }
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+            XCTAssertTrue(outcome.changedContent, "\(damaged)")
+            XCTAssertEqual(text(of: Name.book, in: world.second), "The recording, trimmed in the audio editor.")
+            XCTAssertEqual(text(of: Name.index, in: world.second), damaged.contains(Name.index) ? nil : "{\"index\":2,\"seconds\":61}", "\(damaged)")
+            XCTAssertEqual(
+                text(of: Name.text, in: world.second),
+                damaged.contains(Name.text) ? "The second device's own, longer reading of the same book." : "The text of the trimmed recording.", "\(damaged)"
+            )
+            XCTAssertFalse(StoreFetch.isMissingFiles(world.second), "\(damaged)")
+            XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "\(damaged)")
+            try write("{\"index\":2,\"read\":\"here\"}", as: Name.index, in: world.second)
+            XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "\(damaged)")
+            // The next change brings this device's own, so the store has a whole version again.
+            try write("{\"pictures\":4,\"described\":\"a quay\"}", as: Name.descriptions, in: world.second)
+            let whole = try world.secondBackup.back(up: world.second, bookID: bookID)
+            for entry in whole.manifest.files {
+                let blob = world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob)
+                XCTAssertEqual(try FileDigest.sha256(of: blob), entry.sha256, "\(entry.path), \(damaged)")
+            }
+        }
+    }
+
+    /// The recording itself is never left out: damaged, it leaves the book as it was.
+    func testADamagedRecordingUpdatesNothing() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.write("The recording, trimmed in the audio editor.", as: Name.book, in: $0) }
+        let entry = try XCTUnwrap(next.manifest.files.first { $0.path == Name.book })
+        try world.drive.write(Data("cut".utf8), to: world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob), replacing: true)
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+            XCTFail("a damaged recording was taken")
+        } catch SyncProblem.damaged {}
+        XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
+        XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":1}")
+    }
+
     /// Both devices changed the book, in different files: each change stands, and the second device then
     /// uploads the two together.
     func testBothChangedDifferentFiles() async throws {
@@ -878,6 +929,49 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// A save that comes after its file was read for the last time, here while the next file is read, is neither written
+    /// over nor deleted (B263). The update stops with the package as it was, and the next one keeps the save. An editor
+    /// that opened once sync had its last answer can save so late, and on the Mac any program can.
+    func testASaveAfterTheLastReadingOutlivesTheUpdate() async throws {
+        let saved = "Corrected here at the last moment"
+        for dropped in [false, true] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                if dropped {
+                    // Both go: a plan reads the files that stay first, and the descriptions must come after the book's file.
+                    try FileManager.default.moveItem(
+                        at: package.appendingPathComponent(Name.book), to: package.appendingPathComponent("edition.txt")
+                    )
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
+                } else {
+                    try self.write("Their edition", as: Name.book, in: package)
+                    try self.write("New descriptions", as: Name.descriptions, in: package)
+                }
+            }
+            // The descriptions are read after the book's file, and are the same before and after, with the pipe's date.
+            let book = world.second.appendingPathComponent(Name.book)
+            let descriptions = world.second.appendingPathComponent(Name.descriptions)
+            let old = try XCTUnwrap(text(of: Name.descriptions, in: world.second))
+            let same = try makeSandboxDirectory("the-same").appendingPathComponent(Name.descriptions)
+            try Data(old.utf8).write(to: same)
+            try FileManager.default.setAttributes([.modificationDate: Self.pipeDate], ofItemAtPath: same.path)
+            do {
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                    StoreUpdateTests.replace(descriptions, by: same, whileItIsReadAs: old) {
+                        try? Data(saved.utf8).write(to: book, options: .atomic)
+                    }
+                })
+                XCTFail("The update went on over a save, dropped: \(dropped)")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved, "dropped: \(dropped)")
+            XCTAssertEqual(text(of: Name.descriptions, in: world.second), old, "nothing moved in, dropped: \(dropped)")
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest)
+            let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved, "dropped: \(dropped)")
+        }
+    }
+
     /// Another program saves over a file while TextMouth reads it and finds the bytes it looks for. The pointer never
     /// takes the save for those bytes, by a date read after them: the next backup finds it, and it goes up.
     func testASaveWhileAFileIsReadIsFoundByTheNextBackup() async throws {
@@ -911,16 +1005,22 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The date of the pipe that stands for a file while it is read.
+    private static let pipeDate = Date(timeIntervalSince1970: 1_000_000)
+
     /// Puts a pipe in the place of `file` that gives its reader `bytes`, with the file `save` moved over it before the
-    /// reading ends. False when the pipe can't be made.
-    private static func replace(_ file: URL, by save: URL, whileItIsReadAs bytes: String) -> Bool {
+    /// reading ends, after `meanwhile`. False when the pipe can't be made.
+    private static func replace(
+        _ file: URL, by save: URL, whileItIsReadAs bytes: String, meanwhile: @escaping @Sendable () -> Void = {}
+    ) -> Bool {
         try? FileManager.default.removeItem(at: file)
         guard mkfifo(file.path, 0o600) == 0 else { return false }
         // A date of its own, so that it can't be the save's by chance.
-        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file.path)
+        try? FileManager.default.setAttributes([.modificationDate: pipeDate], ofItemAtPath: file.path)
         Thread.detachNewThread {
             // Opening the pipe waits for its reader, which then waits for the bytes.
             guard let pipe = try? FileHandle(forWritingTo: file) else { return }
+            meanwhile()
             _ = rename(save.path, file.path)
             try? pipe.write(contentsOf: Data(bytes.utf8))
             try? pipe.close()
@@ -1312,6 +1412,15 @@ final class StoreUpdateTests: XCTestCase {
         let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertTrue(outcome.keptBothFiles)
         XCTAssertNil(StoreFetch.pointer(in: world.second)?.arriving)
+
+        // Stop after the final pointer, before the caller has had a chance to tell the listener (FU109).
+        try StoreFetch.reportedKeptFiles(in: world.second, bookID: bookID, storeID: world.storeID, manifest: world.manifest)
+        let resumed = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertTrue(resumed.keptBothFiles)
+        XCTAssertEqual(resumed.usesOwnFile, outcome.usesOwnFile)
+        try StoreFetch.reportedKeptFiles(in: world.second, bookID: bookID, storeID: world.storeID, manifest: next.manifestName)
+        let again = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertFalse(again.keptBothFiles)
     }
 
     /// TextMouth is stopped between the record of a version made here and the pointer that names it, and the book is

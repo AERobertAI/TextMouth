@@ -363,6 +363,8 @@ enum PhoneExportOffer {
             case linesPerPage
             /// Whether pages are numbered, a switch.
             case pageNumbers
+            /// Whether print pages are shown, a switch.
+            case printPages
         }
 
         /// What the row is.
@@ -376,7 +378,8 @@ enum PhoneExportOffer {
     }
 
     /// The braille rows for `options`, in the Mac's order: the braille code, the cells in a line, the lines on a page,
-    /// whether pages are numbered, and, for a BRF (`choosesLineEnds`), the line ends and the braille file characters.
+    /// whether pages are numbered, whether print pages are shown, and, for a BRF (`choosesLineEnds`), the line ends and the
+    /// braille file characters.
     static func brailleRows(_ options: BrailleExportOptions, choosesLineEnds: Bool) -> [BrailleRow] {
         var rows = [
             BrailleRow(
@@ -394,6 +397,10 @@ enum PhoneExportOffer {
             BrailleRow(
                 control: .pageNumbers, label: BrailleExportWording.numbersLabel,
                 value: nil, hint: BrailleExportWording.numbersHint
+            ),
+            BrailleRow(
+                control: .printPages, label: BrailleExportWording.printPagesLabel,
+                value: nil, hint: BrailleExportWording.printPagesHint
             )
         ]
         if choosesLineEnds {

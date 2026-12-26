@@ -252,10 +252,12 @@ final class UnsavedChangesTerminationGuard {
     /// then the statistics, whose open listening session is credited so far
     /// but stays open in case the user stays; then the settings changed in
     /// the last moment, whose config.json save waits for changes to pause
-    /// (PERF17). Substitution rules are written as they change, so nothing
-    /// of theirs is pending. Each write's failure reaches the failure center
-    /// before this returns. A quit then cancelled has only saved the places
-    /// sooner than their next checkpoints would have. Feed records are
+    /// (PERF17); then the Keychain, two seconds at most, so that a deleted
+    /// book's password isn't left there (FU10). Substitution rules are
+    /// written as they change, so nothing of theirs is pending. Each write's
+    /// failure reaches the failure center before this returns. A quit then
+    /// cancelled has only saved the places sooner than their next
+    /// checkpoints would have. Feed records are
     /// written on a queue of their own, which a quit waits for once it goes
     /// ahead (`FeedStore.quitWork()`), since a write there can be waiting
     /// for an operation only the main actor ends; here only those that wait
@@ -268,5 +270,6 @@ final class UnsavedChangesTerminationGuard {
         FeedCenter.shared.store.writeWhatSettles()
         ReadingStatsService.shared.flushPendingSaves()
         ConfigService.shared.flushScheduledSave()
+        CredentialStores.waitForWrites(until: .now() + 2)
     }
 }

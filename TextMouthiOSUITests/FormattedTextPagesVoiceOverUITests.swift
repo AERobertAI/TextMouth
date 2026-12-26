@@ -278,9 +278,11 @@ private extension TextMouthUITestCase {
         let isInside = move == .inside || move == .insideAfterReturn
         if outcome.stayed {
             // It was there already only if its words before the command were that paragraph's. Then it lands nowhere and doesn't
-            // say the paragraph again, and the app asks it only if it couldn't know. Paused, the app says the new sentence.
+            // say the paragraph again. While the book plays the app asks it all the same (B286). Paused it asks only if it was
+            // told of a swipe, which it isn't always, and says the new sentence.
+            let asks = playing ? 1...1 : 0...(move == .insideAfterReturn ? 1 : 0)
             return Leaves.leaf(in: standing) == aimed && outcome.said.isEmpty && outcome.landings == 0
-                && (outcome.asks == (move == .insideAfterReturn ? 1 : 0) || !isInside)
+                && (asks.contains(outcome.asks) || !isInside)
                 && sentences == (isInside && !playing ? 1 : 0)
         }
         // From anywhere else it comes to the paragraph and says that one, once. Paused, a skip inside VoiceOver's own paragraph

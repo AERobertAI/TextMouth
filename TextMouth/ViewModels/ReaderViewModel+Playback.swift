@@ -190,7 +190,7 @@ extension ReaderViewModel {
             return
         }
         if isAudioBook {
-            if audioPlaybackService.isPaused {
+            if playbackBackendPaused {
                 resumeAudioPlayback()
             } else if !isPlaybackUnderWay {
                 // The player is known not to be paused here, so this still
@@ -250,7 +250,8 @@ extension ReaderViewModel {
         // sleep timer have been cancelled or replaced during the pause, in
         // this window or another (TODO P01).
         fadeOutBeforeSleepTimerStop()
-        if audioPlaybackService.resume() {
+        let resumed = usesAudioPlayer ? audioPlaybackService.resume() : speechService.resume()
+        if resumed {
             isCurrentlyPaused = false
             nowPlayingService.updateNowPlayingInfo(
                 title: book.title, author: book.author, isPlaying: true
@@ -322,6 +323,7 @@ extension ReaderViewModel {
     func restartPlaybackAtCursor() {
         restartPlaybackBackendOnNextResume = false
         if isAudioBook {
+            stopTranscriptPlay()
             restartAudioAtCursor(volume: audioPlaybackService.intendedVolume)
             return
         }
@@ -416,7 +418,7 @@ extension ReaderViewModel {
         }
 
         if isAudioBook {
-            if audioPlaybackService.isPaused {
+            if playbackBackendPaused {
                 resumeAudioPlayback()
             } else if isPlaybackUnderWay {
                 // A reader waiting for its chapter's files to download
@@ -469,7 +471,7 @@ extension ReaderViewModel {
     /// it paused, or the one whose resume an announcement that ended by
     /// itself still owes, stays paused (`endWhereAmIWithoutResuming()`), and
     /// a Play held for its end (`isPlayHeldByWhereAmI`) is let go, the book
-    /// left as it was before the Play.
+    /// left as it was before the Play, and the sleep timer waits for the next.
     ///
     /// A play waiting to start, for its chapter's speech or files, for the
     /// announcement's end (`isChapterHeldByWhereAmI`), or for a package
@@ -484,6 +486,7 @@ extension ReaderViewModel {
         silenceWhereAmI()
         isPlayHeldByWhereAmI = false
         endWhereAmIWithoutResuming()
+        haltSleepTimerOverSilence()
         return true
     }
 
@@ -516,7 +519,7 @@ extension ReaderViewModel {
         // files to download or a Where Am I announcement to end, for a move
         // of the book's package to end, out the pause before a chapter, or
         // for a chapter's speech. Read before anything below lets it go.
-        let wasPaused = isAudioBook ? audioPlaybackService.isPaused : speechService.isPaused
+        let wasPaused = playbackBackendPaused
         let wasActive = isPlaybackUnderWay || wasPaused
         endWhereAmIAsTheBookStops()
 
@@ -526,6 +529,7 @@ extension ReaderViewModel {
         // full-volume audio (same fix pattern as pause()).
         if isAudioBook {
             stopAudioWaitingToPlay(because: "playback stopped") // l10n: no (debug-log reason)
+            stopTranscriptPlay()
             audioPlaybackService.stop()
         } else {
             stopWaitingForChapterSpeech()
@@ -1058,6 +1062,7 @@ extension ReaderViewModel {
     private func stopPlaybackForSleepTimer(waitingAt chapterIndex: Int, characterOffset: Int) {
         if isAudioBook {
             stopAudioWaitingToPlay(because: "the sleep timer stopped playback") // l10n: no (debug-log reason)
+            stopTranscriptPlay()
             audioPlaybackService.stop()
             isCurrentlyPlaying = false
             isCurrentlyPaused = false
@@ -2029,6 +2034,7 @@ extension ReaderViewModel {
             isPlayHeldByWhereAmI = false
             DiagnosticLog.trace(.playback, "play: Where Am I ended; starting the book for the Play pressed during it")
             playOrResume()
+            haltSleepTimerOverSilence()
             return
         }
         guard let awaited = chapterSpeechCache.awaitedByPlay,
@@ -2375,7 +2381,7 @@ extension ReaderViewModel {
         audioPlaybackService.onPositionUpdate = { [weak self] time in
             // AVPlayer time observer fires on main queue (setupTimeObserver uses queue: .main),
             // so this is already on the main thread
-            guard let self = self, self.isAudioBook else { return }
+            guard let self = self, self.usesAudioPlayer else { return }
 
             // Convert AVPlayer time → (chapterIndex, chapter-relative
             // offset) according to this book's layout. Without this
@@ -2453,6 +2459,28 @@ extension ReaderViewModel {
         stopWaitingOutChapterPause(because: "a chapter starts now") // l10n: no (debug-log reason)
         guard isAudioBook, let content = content,
               content.chapters.indices.contains(currentChapterIndex) else { return }
+        // A voice needs no player and no further downloads. The chapter's
+        // end still belongs to the audiobook, with its pauses and timer.
+        stopTranscriptPlay()
+        if let speech = narrationSpeech {
+            stopWaitingForConversion(because: "reading timed words") // l10n: no (debug-log reason)
+            stopWaitingForChapterDownload(because: "reading timed words") // l10n: no (debug-log reason)
+            audioPlaybackService.stop()
+            let play = beginChapterPlay()
+            transcriptPlay = play
+            speechService.onUtteranceFinished = { [weak self] in
+                guard let self, self.transcriptPlay == play else { return }
+                self.releaseNarrationVoice()
+                self.audioDidFinish(play)
+            }
+            applyNarrationVoiceSettings()
+            speechService.speak(speech.text, fromCharOffset: speech.offset)
+            guard transcriptPlay == play, speechService.isSpeaking else { return }
+            isCurrentlyPlaying = true
+            isCurrentlyPaused = false
+            nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
+            return
+        }
         // The book's package is moving (ST08), so its files are read only
         // once the move is over: the play waits, as playing audio set aside
         // for the move does. The reader shows Playing, and the move's end
@@ -3275,8 +3303,9 @@ extension ReaderViewModel {
 
     /// How long a finished book waits after announcing the next one before
     /// asking for it, so VoiceOver can begin "Starting: <title>" before the
-    /// next book's window takes focus.
-    static let continueToNextBookDelay: TimeInterval = 0.5
+    /// next book's window takes focus. Each reader keeps the delay it waits
+    /// (`nextBookDelay`).
+    nonisolated static let continueToNextBookDelay: TimeInterval = 0.5
 
     /// Hand listening over from this finished book to the book
     /// `nextBookID`, titled `title`, which `askForNextBook` then asks for:
@@ -3348,7 +3377,7 @@ extension ReaderViewModel {
             askingWith: askForNextBook
         )
         nextBookHandOver = handOver
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.continueToNextBookDelay) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + nextBookDelay) {
             handOver.askForNextBookIfNotYetAsked()
         }
         #if os(iOS)
@@ -3585,12 +3614,7 @@ extension ReaderViewModel {
                 playForSleepTimerOnceLoaded()
             } else {
                 playUnlessUnderWay()
-                // A book that doesn't play after all, such as a finished one,
-                // whose Play may only say so, leaves the time as it is, and
-                // so does one that waits for its audio to be converted.
-                if isSilentUnderItsSleepTimer || isWaitingForConversion {
-                    sleepTimerService.pauseCountdown(by: readerID)
-                }
+                haltSleepTimerOverSilence()
             }
         }
     }
@@ -3655,7 +3679,7 @@ extension ReaderViewModel {
         }
         let onFadeStep: (Float) -> Void = { [weak self] volume in
             guard let self = self else { return }
-            if self.isAudioBook {
+            if self.usesAudioPlayer {
                 self.audioPlaybackService.setVolume(volume)
             } else {
                 self.speechService.setSleepTimerFadeVolume(
@@ -3666,7 +3690,7 @@ extension ReaderViewModel {
         }
         let onFadeCancelled: () -> Void = { [weak self] in
             guard let self else { return }
-            if self.isAudioBook {
+            if self.usesAudioPlayer {
                 self.audioPlaybackService.restoreVolume()
             } else {
                 self.speechService.cancelSleepTimerFade()
@@ -3695,13 +3719,13 @@ extension ReaderViewModel {
     /// input event to the expiry.
     private func pauseForSleepTimerExpiry() {
         let bookToken = String(self.book.id.uuidString.prefix(8))
-        let wasPlaying = self.isAudioBook
+        let wasPlaying = self.usesAudioPlayer
             ? self.audioPlaybackService.isPlaying
             : self.speechService.isSpeaking
-        let wasPaused = self.isAudioBook
+        let wasPaused = self.usesAudioPlayer
             ? self.audioPlaybackService.isPaused
             : self.speechService.isPaused
-        let backend = self.isAudioBook ? "audiobook" : "speech"
+        let backend = self.usesAudioPlayer ? "audiobook" : "speech"
         SleepTimerService.log(
             .event,
             "EXPIRY_HANDLER_BEGIN book=\(bookToken) backend=\(backend) "
@@ -3715,10 +3739,10 @@ extension ReaderViewModel {
         // "just finished fading" case is treated the same as
         // a still-in-progress fade.
         self.pause(playingPauseSound: false)
-        let isPlayingAfterPause = self.isAudioBook
+        let isPlayingAfterPause = self.usesAudioPlayer
             ? self.audioPlaybackService.isPlaying
             : self.speechService.isSpeaking
-        let isPausedAfterPause = self.isAudioBook
+        let isPausedAfterPause = self.usesAudioPlayer
             ? self.audioPlaybackService.isPaused
             : self.speechService.isPaused
         SleepTimerService.log(
@@ -3870,7 +3894,7 @@ extension ReaderViewModel {
         // playback, a sleep fade needs stronger handling than pause(): the
         // engine is stopped at volume 0 so downstream time-pitch/mixer
         // buffers cannot be exposed when volume is restored.
-        if isAudioBook {
+        if usesAudioPlayer {
             // Stop waiting for a chapter's download, or for the end of a
             // move of the book's package, so that nothing starts the book
             // when it ends (a sleep timer that ran out would otherwise have
@@ -3903,7 +3927,7 @@ extension ReaderViewModel {
         // TTS restores inside SpeechService after the engine has stopped.
         if completingSleepFade {
             sleepTimerService.stop()
-            if isAudioBook { audioPlaybackService.restoreVolume() }
+            if usesAudioPlayer { audioPlaybackService.restoreVolume() }
         } else {
             // Halt any minutes-based countdown so it doesn't keep
             // ticking during the pause and expire while the user is
@@ -3990,7 +4014,7 @@ extension ReaderViewModel {
     /// (`isWaitingForConversion`, FU81), so whatever pauses a book that plays
     /// keeps this one from starting.
     var isPlaybackUnderWay: Bool {
-        if isAudioBook {
+        if usesAudioPlayer {
             return Self.wasActivelyPlaying(
                 isPlaying: audioPlaybackService.isPlaying,
                 isPaused: audioPlaybackService.isPaused
@@ -4349,7 +4373,7 @@ extension ReaderViewModel {
         if isWaitingForConversion {
             PhoneAudioSession.shared.listenerPaused()
         }
-        if !isAudioBook {
+        if !usesAudioPlayer {
             invalidatePlaybackBackendForAudioRouteChange()
         }
         pause(playingPauseSound: false)
@@ -4360,7 +4384,7 @@ extension ReaderViewModel {
     /// runs as the session deactivates (the engineer's review, F8).
     func prepareForAudioSessionDeactivation() {
         invalidatePlaybackBackendForAudioRouteChange()
-        if !isAudioBook {
+        if !usesAudioPlayer {
             speechService.pauseEngineForSessionDeactivation()
         }
     }

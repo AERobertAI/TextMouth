@@ -69,8 +69,6 @@ package struct WavPackHeader: Equatable {
     package static let length = 32
     /// The four bytes it starts with.
     package static let signature = "wvpk"
-    /// The largest block: its size field is under a megabyte.
-    package static let maximumBlockBytes = 1_048_576 + 8
     /// The stream versions read: 0x402 to 0x410.
     package static let versions = 0x402...0x410
 

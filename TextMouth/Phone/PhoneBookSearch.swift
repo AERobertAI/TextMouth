@@ -67,11 +67,15 @@ struct PhoneBookSearchSource: Sendable {
     )
 
     /// The model that runs the searches of this book: it waits for typing to
-    /// pause (`PhoneBookSearchVocabulary.typingPause`), searches off the main
-    /// actor, and says each completed search's status through `announce`.
+    /// pause (`PhoneBookSearchVocabulary.typingPause`, unless a test gives a
+    /// shorter `typingPause`), searches off the main actor, and says each
+    /// completed search's status through `announce`.
     @MainActor
-    func makeModel(announce: @escaping @MainActor (String) -> Void) -> BookSearchModel {
-        BookSearchModel(corpus: corpus, debounceInterval: PhoneBookSearchVocabulary.typingPause, announce: announce)
+    func makeModel(
+        typingPause: Duration = PhoneBookSearchVocabulary.typingPause,
+        announce: @escaping @MainActor (String) -> Void
+    ) -> BookSearchModel {
+        BookSearchModel(corpus: corpus, debounceInterval: typingPause, announce: announce)
     }
 
     /// The row of `result`: the words VoiceOver and the screen give it. On the

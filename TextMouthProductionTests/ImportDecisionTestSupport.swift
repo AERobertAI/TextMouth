@@ -54,7 +54,48 @@ extension ImportProgress {
     }
 }
 
+extension LibraryViewModel {
+    /// Has this library take what it closes as gone after a twentieth of a
+    /// second, not after the app's 0.6: for a test of what comes before and
+    /// after the closing, which is the same however long it takes. A test
+    /// whose own steps must come while something closes keeps the app's wait.
+    ///
+    /// The app's wait is invalidated at the end of a hosted case (B319).
+    /// Keep that boundary here too, even when a failed test leaves a screen
+    /// covered and its library would keep checking it. Return the teardown
+    /// action so the isolation test can exercise it within one case.
+    @discardableResult
+    func closesBriefly(in test: XCTestCase) -> @Sendable () -> Void {
+        let active = LockedValue(true)
+        let end: @Sendable () -> Void = { active.value = false }
+        test.addTeardownBlock { end() }
+        onceClosed = { work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if active.value { work() }
+            }
+        }
+        return end
+    }
+}
+
 extension XCTestCase {
+    /// A library of no books of the test's own, whose alerts show at once.
+    /// When the test ends, the library index is put back as it was, and the
+    /// packages of the books the library holds then are removed.
+    @MainActor
+    func makeLibraryForImports() throws -> LibraryViewModel {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        addTeardownBlock { @MainActor in
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        return model
+    }
+
     /// Wait for the imports already submitted, including a duplicate or a
     /// refusal that publishes no book. The serial queue finishes each import
     /// before this block runs. One main-queue turn also delivers any error
@@ -70,13 +111,13 @@ extension XCTestCase {
     }
 
     /// Waits until what the last answer left to tell has been said
-    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): a wait as long as the
-    /// library's own, begun after it, ends after it.
+    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): `library`'s own wait,
+    /// begun after the one the answer began, ends after it.
     @MainActor
-    func waitForWordsAfterAnswers() {
+    func waitForWordsAfterAnswers(in library: LibraryViewModel) {
         let said = expectation(description: "What the answers left to tell was said")
         said.assertForOverFulfill = false
-        VoiceOverAnnouncer.afterSheetCloses { said.fulfill() }
+        library.onceClosed { said.fulfill() }
         wait(for: [said], timeout: 10)
     }
 

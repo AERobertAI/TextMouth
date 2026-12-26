@@ -251,6 +251,11 @@ enum FormattedTextScript {
     /// - `linkfocus`: sent after `focus` when the focus is on a link, with
     ///   the link's block: Return then presses the link.
     /// - `blur`: the page lost focus.
+    /// - `live`: the page got the keyboard (its window's `focus`). WebKit
+    ///   tells a page so a moment after its view became first responder, and
+    ///   answers VoiceOver's question about the focus only from then on.
+    ///   `block` is the page's clock then, in milliseconds since 1970, for a
+    ///   measurement to lay beside the time of VoiceOver's question.
     /// - `scroll`: the person scrolled the page (not this script), at most
     ///   once a second.
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1), or
@@ -1038,6 +1043,10 @@ enum FormattedTextScript {
         if (linkOf(event.target)) { event.preventDefault(); }
       });
       window.addEventListener('blur', () => post('blur', -1));
+      // The page has the keyboard, and from here on WebKit answers for it
+      // when VoiceOver asks where the focus is (B290). The message carries
+      // the page's clock, which no message's way to the app delays.
+      window.addEventListener('focus', () => post('live', Date.now()));
       window.addEventListener('scroll', () => {
         const now = performance.now();
         // A scroll just after this script's own is its own.

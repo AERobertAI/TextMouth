@@ -111,7 +111,7 @@ struct BookOrigin: Codable, Equatable, Sendable {
     /// Writes this record into the package at `package`, replacing any
     /// record there in one step.
     func save(toPackage package: URL) throws {
-        try Self.encoder.encode(self).write(to: package.appendingPathComponent(Self.fileName), options: .atomic)
+        try SavedFile.write(Self.encoder.encode(self), to: package.appendingPathComponent(Self.fileName))
     }
 
     /// Whether `name` can be an original take's file name: one file at the

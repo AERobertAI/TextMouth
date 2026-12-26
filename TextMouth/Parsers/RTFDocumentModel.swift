@@ -39,6 +39,9 @@ package struct RTFParagraph: Equatable {
     /// `PPTXListCounter`): the number it shows. Nil, as in documents, for an
     /// item counted after the one before.
     package var listNumber: Int?
+    /// Whether it is a header or footer of the document's pages (DR16), which
+    /// stands beside the text: the guess at headings by size leaves it out.
+    var isMargin = false
 
     /// The paragraph's words with no markup: what a listener hears of the
     /// document's own text. A picture's description is not of it, so it is

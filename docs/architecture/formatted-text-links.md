@@ -21,9 +21,11 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   A press while a question is shown is passed over.
   With the setting on (`Links.asksFirst`) the link becomes `linkQuestion`; with it off, `Links.open` opens it at once.
 - The alert is `formattedTextLinkQuestion(of:)`, on both apps: Cancel comes first and has Return and Escape, and Open has no key.
-  The Mac's is [`alertWithSafeKeys`](state/windows-sheets.md#escape-in-mac-sheets), whose action holds the link; the iPhone's is SwiftUI's, whose `presenting:` hands it over.
+  The Mac's is [`alertWithSafeKeys`](state/windows-sheets.md#escape-in-mac-sheets), whose action holds the link.
+  The iPhone's is a `UIAlertController` (`ask(onPhoneAbout:)`), whose Cancel is both its cancel action and its preferred one: SwiftUI's alert sometimes stayed up on Return.
+  It comes up only while its page is on the screen in front, a button acts only while the question is still about its link, and it closes with the page.
   So Open opens the link the alert was shown for (`openAskedLink(_:)`), and `endLinkQuestion()` ends the question for Cancel, Escape, or the alert going away.
-  SwiftUI sets `isPresented` to false as a button is pressed, in an order it does not document; before the check's fix Open read `linkQuestion` back and could open nothing.
+  On the Mac, SwiftUI sets `isPresented` to false as a button is pressed, in an order it does not document; before the check's fix Open read `linkQuestion` back and could open nothing.
 - The repeat guard (`isRepeatedPress`, 1 second, a guess) applies only while the question is off: the second click of a double click on a link just opened is passed over.
   Before the check's fix it applied after Cancel too, so a press soon after Cancel was thrown away without a word.
 - `Links` is the seam: `asksFirst` and `open`.
@@ -32,7 +34,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   In a process that hosts a test bundle it opens nothing and logs `FORMATTED_LINK_NOT_OPENED`, with no address; tests hand in a recorder.
 - The script posts `linkfocus` after `focus` when focus is on a link, which sets `linkHasFocus`, so Return is the page's and presses the link (see [Parts of a long chapter](formatted-text.md#parts-of-a-long-chapter)).
   A click on a link inside a block presses the link and never plays from the block.
-- The iPhone's VoiceOver run on GitHub (run 48279232577, iPhone 17, iOS 27.2) double-tapped a link and read the question:
+- The iPhone's VoiceOver run on GitHub (run 48279232577, iPhone 17, iOS 27.2), made while the alert was SwiftUI's, double-tapped a link and read the question:
   - `VOPROBE formatted-links moveForward 4 0.53 s: spoke "the harbour site Link"`;
   - `VOPROBE formatted-links question shown true, titled "Open example.com in your browser?"`;
   - `VOPROBE formatted-links moveForward 1 0.79 s: spoke "Open example.com in your browser?"`, then `moveForward 2 0.56 s: spoke "Cancel Button"`;

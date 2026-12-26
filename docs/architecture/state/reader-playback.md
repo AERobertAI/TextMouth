@@ -22,7 +22,7 @@ Prepared speech: what the reader will say for each chapter.
 
 - Owner: ReaderViewModel.chapterSpeechCache, a ChapterSpeechCache, on the main actor.
   It holds each prepared ChapterSpeech with the ChapterSpeechInputs it was prepared from, for the four chapters prepared last (ChapterSpeechCache.capacity).
-  The inputs are the chapter's text, compared byte for byte, its skipped sections, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
+  The inputs are the chapter's text, compared byte for byte, its skipped sections, the pictures whose words are not spoken and those a short sound comes before, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
   It also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
   ChapterSpeechInputs.prepare() is pure, so the look-ahead prepares a chapter longer than SpeechRenderCoordinator.maximumTextLength off the main actor instead (prepareInBackground), never twice at once, and chooses again once it is ready; speech whose inputs changed meanwhile is not kept.

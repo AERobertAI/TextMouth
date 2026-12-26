@@ -195,7 +195,7 @@ final class DuplicateFinderTests: XCTestCase {
     /// read: what the Library's rows say of the reading list, the open book,
     /// its files, and its progress, after the Mac's row. A copy never opened
     /// is "New".
-    func testThePhonesRowSaysWhichCopyIsBeingRead() {
+    func testARowSaysWhichCopyIsBeingRead() {
         let added = Date(timeIntervalSince1970: 1_790_000_000)
         func copy(opened: Bool, at offset: Int?) -> Book {
             Book(
@@ -209,9 +209,8 @@ final class DuplicateFinderTests: XCTestCase {
         func phoneRow(
             _ book: Book, transcribed: Bool = false, inList: Bool = false, open: Bool = false, cloud: BookCloudState? = nil
         ) -> String {
-            DuplicateFinderWording.phoneBookLabel(
-                book, isTranscribed: transcribed, isInReadingList: inList, isOpen: open, cloudState: cloud
-            )
+            let notes = DuplicateFinderWording.readingNotes(book, isInReadingList: inList, isOpen: open, cloudState: cloud)
+            return DuplicateFinderWording.rowLabel(book, isTranscribed: transcribed, notes: notes)
         }
 
         XCTAssertEqual(phoneRow(copy(opened: false, at: nil)), macRow + ", New")
@@ -223,6 +222,30 @@ final class DuplicateFinderTests: XCTestCase {
             phoneRow(copy(opened: true, at: 420), transcribed: true, cloud: .inCloud), macRow + ", Transcribed, In Cloud, 42 percent"
         )
         XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
+    }
+
+    /// The Mac's row and the iPhone's say what the library holds of a copy
+    /// now: that it is on the reading list and open, and how far it has been
+    /// read, as `current(_:in:)` gives them (FU115).
+    @MainActor
+    func testARowTakesTheCopyAsTheLibraryHoldsItNow() {
+        let added = Date(timeIntervalSince1970: 1_790_000_000)
+        let found = Book(
+            title: "Atlas", author: "Dorothy Vance", format: .epub, filePath: "/nowhere/atlas.epub", md5Hash: "atlas",
+            dateAdded: added, totalCharacterCount: 1_000
+        )
+        var held = found
+        held.lastOpened = added
+        held.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 420, globalCharacterOffset: 420)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library.books = [held]
+        _ = library.library.readingList.append([held.id])
+        library.openBookIDs = [held.id]
+
+        let current = DuplicateFinderWording.current(found, in: library)
+
+        XCTAssertEqual(current.notes, ["In reading list", "Now Reading", "42 percent"])
+        XCTAssertEqual(current.book.readingPosition, held.readingPosition)
     }
 
     /// What a scan found is said in the right number; until October 6, 2026
@@ -732,11 +755,13 @@ private final class DuplicateSelectionBox: ObservableObject {
 /// The Duplicate Finder's results list over `groups`, its checks kept in
 /// `box`, as the sheet keeps them in its state.
 private struct DuplicateSelectionHost: View {
+    /// A library of no books, so the rows show each copy as the scan found it.
+    var library = LibraryViewModel(initializeServices: false)
     @ObservedObject var box: DuplicateSelectionBox
     let groups: [DuplicateGroup]
 
     var body: some View {
-        DuplicateGroupList(groups: groups, selection: $box.selection)
+        DuplicateGroupList(library: library, groups: groups, selection: $box.selection)
     }
 }
 

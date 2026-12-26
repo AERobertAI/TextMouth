@@ -154,7 +154,7 @@ final class NarratedPlacesTests: XCTestCase {
             var heard: [String] = []
             VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
             XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertEqual(model.bookByID(book.id)?.format, .audio)
             XCTAssertEqual(model.bookByID(book.id)?.bookmarks.count, marks.count)
             return heard.joined(separator: " ")
@@ -162,13 +162,15 @@ final class NarratedPlacesTests: XCTestCase {
 
         let near = try said(readingAt: "Every ferry on", marks: ["A bell rings", "brass bell", "The far shore", "on this coast"])
         XCTAssertTrue(near.contains(
-            "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were. "
-                + "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 4."
+            "Your reading position in the recording is approximate. "
+                + "2 bookmarks moved to estimated times in the recording. Bookmark 2 and Bookmark 4."
         ), near)
-        XCTAssertFalse(try said(readingAt: "follow the wake", marks: ["A bell rings"]).contains("nearest"))
+        let exact = try said(readingAt: "follow the wake", marks: ["A bell rings"])
+        XCTAssertFalse(exact.contains("approximate"), exact)
+        XCTAssertFalse(exact.contains("estimated"), exact)
         XCTAssertEqual(
             NarratedPlaces.PutNear(bookmarkNumbers: [7]).sentence,
-            "1 bookmark is at the nearest words the recording reads, because it doesn't read its own: Bookmark 7."
+            "1 bookmark moved to an estimated time in the recording. Bookmark 7."
         )
         XCTAssertNil(NarratedPlaces.PutNear().sentence)
     }
@@ -348,7 +350,7 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
         XCTAssertEqual(
-            preparation.putNear.sentence, "Can't be skipped in the recording, because it has no such heading: “A Note on Bells”."
+            preparation.putNear.sentence, "TextMouth couldn't find where to skip “A Note on Bells” in the recording."
         )
     }
 
@@ -363,8 +365,14 @@ final class NarratedPlacesTests: XCTestCase {
         let existing = try reading(book, at: "follow the wake", marks: ["A bell rings"])
         let share = try XCTUnwrap(existing.readingPosition?.anchor?.fraction)
 
-        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let replaced = preparation.book
 
+        // There are no recorded words here. The time was calculated from the fraction alone.
+        XCTAssertEqual(
+            preparation.putNear.sentence,
+            "Your reading position in the recording is approximate. 1 bookmark moved to an estimated time in the recording. Bookmark 1."
+        )
         let recording = PlaceClock.recording(of: try XCTUnwrap(BookInfo.load(from: replaced.tmbDirectory).contentIndex))
         XCTAssertEqual(try timeOfPosition(in: replaced), recording.length * share, accuracy: 0.11)
         XCTAssertEqual(replaced.bookmarks.map(\.label), ["On A bell rings"])
@@ -393,6 +401,10 @@ final class NarratedPlacesTests: XCTestCase {
         sameFile.md5Hash = existing.md5Hash
         XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: sameFile)) {
             XCTAssertEqual($0 as? NarratedPlaces.NotMoved, NarratedPlaces.NotMoved())
+            XCTAssertEqual(
+                ($0 as? NarratedPlaces.NotMoved)?.errorDescription,
+                "TextMouth couldn't find your saved places in the recording. Both copies are unchanged."
+            )
         }
         XCTAssertEqual(try bytes(in: existing.tmbDirectory), before)
     }
@@ -445,13 +457,13 @@ final class NarratedPlacesTests: XCTestCase {
 
         XCTAssertEqual(wording.replacingKeeps, .placesInRecording)
         XCTAssertTrue(wording.message.contains(
-            "The new copy plays the book's own recording instead of reading it aloud from text. Replacing keeps the existing "
-                + "copy's reading position and bookmarks with their notes, moved to where the recording reads those words or the "
-                + "nearest ones, and its folder and place on the reading list, but not its settings."
+            "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks "
+                + "to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. "
+                + "Settings for this book don't carry over."
         ), wording.message)
         XCTAssertEqual(
             ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps).hint,
-            "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position and bookmarks."
+            "Moves your reading position and bookmarks into the recording, estimating times if needed."
         )
     }
 }

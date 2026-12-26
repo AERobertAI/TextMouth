@@ -18,7 +18,7 @@ For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFilePro
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's name (`PackageDamage.missingFile`), once the conversion has looked for a file of that name in the book's other folders (B189).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.2" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.3" (it once shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
 A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.
 Clips are measured at import, so only a DAISY book imported again gains the times, and no text changes, so no version was raised for it.
@@ -101,6 +101,20 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `WebImportOrigin.takesNarration` is false for the reload of a book read as text, and a reload that gives another kind of book keeps the copy.
 - `DuplicateReplacement.transcriptOutcome` calls the narration's transcript no file (`.asBefore`), and an untouched transcript from outside gives way to it.
 - The copy names tracks apart that differ only in capitals (`uniqueAudioFileName`), as a DAISY book's copy does, since most disks take such names for one.
+
+## A DAISY audio book's timed words
+<!-- id: daisy-audio-timed-words; keys: FR113, DAISYAudioConversion.phrases, daisyNarration, memberPath, NCC, SMIL text; status: incomplete; issues: FR113; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouthProductionTests/DAISYPackageImportTests.swift -->
+
+- `DAISYAudioConverter` also returns `phrases`, a clip and the words of the element it reads, from each text document the played SMIL files name.
+  They keep the SMIL's own times where the player joins clips.
+- An NCC is navigation and never a transcript, and an element read by several clips gives its words once, at the first.
+- References are looked up as the audio's are (`ArchiveFileProvider.memberPath(for:)`), so each document is parsed once, whatever its case.
+- `NarrationTranscript.attach` writes them as it does an EPUB's, with `TranscriptSource.daisyNarration`.
+  A text that can't be read costs only the transcript: the audiobook still imports.
+- `attach` says whether it wrote at least one sentence.
+  The import passes that on as `ArchiveLeftovers.importedTimedText`, which chooses the first sentence of the notice about the kept archive.
+- Its origin is `narration`, so what asks for that origin treats the book as a narrated EPUB: Replace Existing moves a text copy's places into it (`NarratedPlaces.canFollow(from:to:)`).
+- Passages without a clip are not kept, which the rest of FR113 needs.
 
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->

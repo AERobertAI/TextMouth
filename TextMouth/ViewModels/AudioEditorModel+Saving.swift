@@ -53,7 +53,8 @@ enum AudioEditorPolicyChoice: String, CaseIterable, Identifiable, Sendable {
 
 extension AudioRenderFormat {
     /// Whether a file in this format keeps chapter markers: an MPEG-4
-    /// file's chapter track, an MP3's ID3 chapter frames (`MP3Tag`), and a
+    /// file's chapter track, an MP3's ID3 chapter frames (`MP3Tag`), a FLAC
+    /// file's Vorbis comment (`FLACTag`), and a
     /// WAVE, AIFF, or CAF file's markers (FMT11, `AudioMarkerList`), which
     /// the renderer writes once the audio is, and a book of any such file
     /// reads back as its chapters (`FileChapterReaders`, DR29 for a CAF).
@@ -61,7 +62,7 @@ extension AudioRenderFormat {
     /// leaves them out (`AudioEditorWording.chaptersLeftOut`) stays for a
     /// format that would not.
     var holdsChapterMarkers: Bool {
-        isMPEG4 || self == .mp3 || isPCM
+        isMPEG4 || self == .mp3 || self == .flac || isPCM
     }
 }
 

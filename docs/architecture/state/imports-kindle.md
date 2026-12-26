@@ -51,7 +51,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 - The refusals:
   - protected (MOBIError.copyProtected: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."),
   - damaged or not a Kindle book (MOBIError, the MOBI sentences),
-  - no flowing text (KFXError.noFlowingText: "This Kindle book has no flowing text to read, such as a comic or a print replica, so TextMouth can't read it."),
+  - no flowing text (KFXError.noFlowingText: "This Kindle book has no flowing text, as in a comic or print replica, so TextMouth can't read it."),
   - a Kindle Create package (KFXError.kindleCreatePackage: "This file is a Kindle Create package, which TextMouth can't read yet."), and
   - a partial container (KFXError.partOfABook: "This file holds only part of a Kindle book.
   Open the book's main .kfx file.").
@@ -70,9 +70,9 @@ The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)",
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
 TextutilInputFormat has no case for it, so it never reaches textutil.
-`PageReaderVersions.current(for: .mobi)` is "1.1.2" for the page file and word-start fixes below.
+`PageReaderVersions.current(for: .mobi)` is "1.1.4"; [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
-Each change brings a launch re-read of MOBI books, including .azw3, .azw and .prc.
+A change is for .azw3, .azw and .prc books too.
 Before 0.4.2 it had no page reader.
 
 ### Reading a MOBI 6 book
@@ -198,7 +198,7 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
   A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
   Neither source names the field, and no real file has confirmed it.
 - KF8 positions count bytes with the fragments put back.
-  `KF8Layout.textPositions(ofJoined:in:)` limits each position to the body of its joined document, then maps the anchor back to the stored bytes.
+  `KF8Layout.textPositions(ofJoined:in:encoding:)` limits each position to the body of its joined document, then maps the anchor back to the stored bytes.
   KF8 checks for generated contents before inserting anchors.
   At a calibre cut the join ignores the anchors and puts page markers inside the joined paragraph.
 - For MOBI 6 and KF8, `MOBIMarkup.anchors` moves a page inside a tag to the tag's start and one in a word to the word's start, keeping characters and character references whole.

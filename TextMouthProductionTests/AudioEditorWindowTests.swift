@@ -96,7 +96,7 @@ final class AudioEditorWindowTests: XCTestCase {
         XCTAssertFalse(presets.isEmpty)
         checkPopUp(in: AudioEditorFilterSheet(model: model), lists: presets)
         let formats = model.session.exportFormats.map(\.title)
-        XCTAssertEqual(Array(formats.prefix(6)), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
+        XCTAssertEqual(Array(formats.prefix(7)), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "FLAC", "WAV", "AIFF", "CAF"])
         checkPopUp(in: AudioEditorExportSheet(model: model), lists: formats)
         checkPopUp(in: AudioEditorInfoSheet(model: model), lists: [
             AudioEditorWording.useGlobal(model.globalPolicy), "Keep", "Don't keep", "Keep for a number of days",

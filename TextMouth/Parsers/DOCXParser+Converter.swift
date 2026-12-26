@@ -3,14 +3,16 @@ import TextMouthBase
 
 // MARK: - DOCX to Markdown Converter
 
-/// What the body of a document refers to in its notes parts: the notes a
-/// person who reads the body sees a reference to, and the character styles
-/// those references are written in.
+/// What the body of a document refers to in its notes parts: the notes and
+/// comments a person who reads the body sees a reference to, and the character
+/// styles the notes' references are written in.
 package struct DOCXNoteReferences {
     /// The `w:id` of each footnote the body refers to, in a run that was read.
     package var footnotes: Set<String> = []
     /// The `w:id` of each endnote the body refers to.
     package var endnotes: Set<String> = []
+    /// The `w:id` of each comment on the body's words, or on a note's.
+    var comments: Set<String> = []
     /// The character styles (`w:rStyle`) of the runs that hold a reference: a
     /// note's own number is written in one, and is not a word.
     package var runStyles: Set<String> = []
@@ -30,7 +32,8 @@ package struct DOCXConversion {
 }
 
 /// Converts the XML content of word/document.xml, or of a notes part
-/// (word/footnotes.xml, word/endnotes.xml), into Markdown text.
+/// (word/footnotes.xml, word/endnotes.xml, word/comments.xml), into Markdown
+/// text, and that of a header or footer part into its lines (`marginLines()`).
 /// Uses XMLParser (SAX-style) to walk through the document structure,
 /// tracking paragraph styles, run formatting, and list context to emit
 /// properly formatted Markdown.
@@ -261,10 +264,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// between Chinese or Japanese words (B159).
     private let keepsLineBreaks: Bool
 
-    /// Whether this converter reads the notes part (`word/footnotes.xml` or
-    /// `word/endnotes.xml`): its text is never a heading, the notes that only
-    /// separate the others are skipped, and so are the notes `noteIDs` (when
-    /// given) does not list.
+    /// Whether this converter reads a notes part (`word/footnotes.xml`,
+    /// `word/endnotes.xml`, or `word/comments.xml`): its text is never a
+    /// heading, the notes that only separate the others are skipped, and so
+    /// are the notes `noteIDs` (when given) does not list.
     private let readsNotes: Bool
 
     /// For a notes part: the `w:id` of the notes to read, those the body
@@ -281,6 +284,24 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// How many paragraphs of the note being read have begun.
     private var paragraphsOfNote = 0
+    /// What the first words of the comment being read follow: who wrote it.
+    private var commentLead: String?
+
+    // MARK: Headers and footers (DR16)
+
+    /// The headers and footers of each section; empty when they are not read.
+    private let margins: [[MarginText]]
+    /// Which of them are read where.
+    private var marginTracker = MarginTracker()
+    /// The index of the section being read, and whether its first block is
+    /// still to come.
+    private var marginSection = 0
+    private var marginSectionAwaitsBlock = true
+    /// The label of the page the section begins on; nil without pages.
+    private var marginPage: String?
+    /// In a header or footer part, the fields being read, which say where the
+    /// page's number stands; nil in any other part.
+    private var marginFields: WordMarginFields?
 
     /// What cuts a run in two.
     fileprivate enum RunCut {
@@ -315,6 +336,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// paragraph of it is a heading, and only the notes `noteIDs` lists are
     /// read. `referenceStyles` are the character styles the body's references
     /// are written in.
+    ///
+    /// `margins` are the headers and footers of each section, which are read
+    /// before its first words. With `readsMargin` the part is itself a header
+    /// or footer (`marginLines()`).
     /// - Throws: `ImportCancelled` when the import running it was cancelled
     ///   during the first pass over the part, which finds the sections.
     package init(
@@ -327,8 +352,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         keepsLineBreaks: Bool = false,
         readsNotes: Bool = false,
         noteIDs: Set<String>? = nil,
-        referenceStyles: Set<String> = []
+        referenceStyles: Set<String> = [],
+        margins: [[MarginText]] = [],
+        readsMargin: Bool = false
     ) throws {
+        self.margins = margins
+        if readsMargin {
+            marginFields = WordMarginFields()
+            // Its paragraphs are gathered as text, as a cell's are.
+            capture = []
+        }
         self.keepsLineBreaks = keepsLineBreaks
         self.readsNotes = readsNotes
         self.noteIDs = noteIDs
@@ -362,6 +395,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             closeOpenElements()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: damage)
         }
+    }
+
+    /// Convert a header or footer part to its lines, in Markdown: its
+    /// paragraphs, and the rows of its tables. A page's number stands in them
+    /// between the marks of `MarginText`, no word is emphasized, and no picture
+    /// (a letterhead's logo) is described.
+    /// - Throws: as `convert()`.
+    func marginLines() throws -> (lines: [String], diagnostic: DOCXParserError?) {
+        let diagnostic = try convert().diagnostic
+        return (capture ?? [], diagnostic)
     }
 
     // MARK: - XMLParserDelegate
@@ -492,6 +535,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                     paragraph.runSkipsText = true
                 }
             }
+        case "commentReference" where paragraph.isInRun && !runIsUnread:
+            if let id = attributes["w:id"] { references.comments.insert(id) }
+        case "fldSimple":
+            if let mark = marginFields?.beginSimple(code: attributes["w:instr"]) { appendStyled(mark, []) }
+        case "fldChar" where paragraph.isInRun:
+            if let mark = marginFields?.character(type: attributes["w:fldCharType"]) { paragraph.runText += mark }
         case "footnoteRef", "endnoteRef":
             // The note's own number: whatever else its run holds is its mark
             if paragraph.isInRun { paragraph.runSkipsText = true }
@@ -535,7 +584,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             paragraph.isInHyperlink = true
             paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
             paragraph.linkLine = StyledLine()
-        case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty:
+        case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty && !readingFlatTable:
             // The innermost table's style, which may hide its text (not the
             // style of a record of a change, which is nested deeper)
             tables[tables.count - 1].style = attributes["w:val"] ?? ""
@@ -543,13 +592,19 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // A table may begin a section, and a page pending when an
             // outermost one begins is written before it (PG07)
             pageTracker?.beginBlock()
+            beginMarginsOfSection()
             writePendingPageAsBlock()
-            // Start of a table, at the top level or inside a cell
-            tables.append(TableInProgress())
-        case "tr":
+            // Start of a table, at the top level or inside a cell. One past
+            // the limit is not opened: see `maximumNestedTables`.
+            if tables.count < Self.maximumNestedTables {
+                tables.append(TableInProgress())
+            } else {
+                tables[tables.count - 1].flatTables += 1
+            }
+        case "tr" where !readingFlatTable:
             // Table row
             startTableRow()
-        case "tc":
+        case "tc" where !readingFlatTable:
             // Table cell
             startTableCell()
         case "drawing", "pict", "object":
@@ -570,11 +625,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // and not in a subtree that is skipped, in a hidden run, or in text a
         // tracked change deleted or moved away (its words are read once, where
         // they were moved to)
+        if marginFields != nil {
+            if elementStack.last == "instrText" { marginFields?.addCode(string) }
+            if marginFields?.leavesWordsOut == true { return }
+        }
         if ignoredDepth == 0, !runIsUnread, !paragraph.runSkipsText, let lastElement = elementStack.last, lastElement == "t" {
             // Text typed in a symbol font (U+F020 to U+F0FF) is read in the run's font
             // (`WordXMLFonts`); almost no text holds any, and the look for it is cheap.
             let text = WordXMLFonts.mayHoldSymbolText(string) ? styles.fonts.readingSymbolText(string, inFont: fontOfRun) : string
-            paragraph.runText += text
+            paragraph.runText += marginFields == nil ? text : MarginText.cleaned(text)
             if !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 producedText = true
             }
@@ -646,17 +705,22 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "hyperlink":
             // End of hyperlink -- emit Markdown link
             endHyperlink()
+        case "tbl" where readingFlatTable:
+            // End of a table that was never opened
+            tables[tables.count - 1].flatTables -= 1
         case "tbl":
             // End of table -- written out, or kept in the cell holding it
             endTable()
-        case "tr":
+        case "tr" where !readingFlatTable:
             // End of table row
             endTableRow()
-        case "tc":
+        case "tc" where !readingFlatTable:
             // End of table cell
             endTableCell()
         case "drawing", "pict", "object":
             endDrawing()
+        case "fldSimple":
+            if let mark = marginFields?.end() { appendStyled(mark, []) }
         default:
             break
         }
@@ -731,6 +795,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             if Self.separatorNoteTypes.contains(attributes["w:type"] ?? "") { return .skip }
             if let noteIDs, !noteIDs.contains(attributes["w:id"] ?? "") { return .skip }
             paragraphsOfNote = 0
+        case "comment":
+            guard readsNotes else { break }
+            if let noteIDs, !noteIDs.contains(attributes["w:id"] ?? "") { return .skip }
+            paragraphsOfNote = 0
+            commentLead = MarkdownLiteral.escaped(MarginWording.comment(by: attributes["w:author"] ?? ""))
         case "txbxContent":
             // A text box anchored in text nobody reads is not read
             if runIsUnread { return .skip }
@@ -831,7 +900,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard !boxes.isEmpty else { return }
         paragraph.pendingBoxes = []
         for box in boxes {
-            if box.hasWords { placePendingPageBeforeBox() }
+            if box.hasWords {
+                placePendingPageBeforeBox()
+                if tables.isEmpty { writeWaitingMargins() }
+            }
             if let texts = box.texts {
                 for text in texts {
                     if !tables.isEmpty {
@@ -872,6 +944,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         if readsNotes { paragraphsOfNote += 1 }
         // The first paragraph of a section may begin a page (PG07)
         pageTracker?.beginBlock()
+        beginMarginsOfSection()
     }
 
     /// The heading level of the paragraph being read: its own outline
@@ -899,7 +972,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// Emit the completed paragraph as Markdown
     private func writeParagraph() {
-        let text = Self.removingLineIndentation(paragraph.line.markdown().trimmingCharacters(in: .whitespaces))
+        var text = Self.removingLineIndentation(paragraph.line.markdown().trimmingCharacters(in: .whitespaces))
 
         // Inside a table, the paragraph's words belong to the cell being read
         if !tables.isEmpty {
@@ -927,6 +1000,13 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             markdown += "\n"
             paragraph.isOpen = false
             return
+        }
+
+        // The section's headers and footers come before its first words
+        writeWaitingMargins()
+        if let lead = commentLead {
+            commentLead = nil
+            text = "\(lead) \(text)"
         }
 
         // Determine if this paragraph is a list item
@@ -1219,8 +1299,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // writes every stretch through `MarkdownLiteral`). A line break ends
         // the stretch; tabs are not punctuation, so they pass through.
         var style = MarkdownEmphasis.Style()
-        if paragraph.runIsBold { style.insert(.strong) }
-        if paragraph.runIsItalic { style.insert(.emphasis) }
+        if paragraph.runIsBold && marginFields == nil { style.insert(.strong) }
+        if paragraph.runIsItalic && marginFields == nil { style.insert(.emphasis) }
         // The run's lines (almost always one: splitting every run at its
         // line feeds read each Character of the book, 19% of a DOCX import
         // before the November 14, 2026 speed-up, H2).
@@ -1297,7 +1377,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// of the boxes inside it.
     private func endDrawing() {
         guard let drawing = paragraph.drawings.popLast() else { return }
-        let words = drawing.words
+        let words = marginFields == nil ? drawing.words : []
         guard !words.isEmpty else { return }
         if drawing.isFloating {
             let inCell = !tables.isEmpty || capture != nil
@@ -1365,6 +1445,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var cell: ReadTable.Cell?
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
+        /// How many tables past `maximumNestedTables` are open inside this one.
+        var flatTables = 0
+    }
+
+    /// The most tables read one inside another. A table is a value holding
+    /// the tables in its cells, so reading it, and even freeing it, takes
+    /// one call for each level, and a file with thousands overflowed the
+    /// stack and closed TextMouth (B300). Real documents nest three or four.
+    /// A table past the limit is not opened: its paragraphs, rows and all,
+    /// are read in order in the cell that holds it.
+    package static let maximumNestedTables = 64
+
+    /// Whether the element being read belongs to a table past the limit.
+    private var readingFlatTable: Bool {
+        (tables.last?.flatTables ?? 0) > 0
     }
 
     /// Start a row in the innermost table, finishing any row left open.
@@ -1446,6 +1541,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let written = table.nestsTables ? Self.paragraphMarkdown(of: table) : Self.markdownTable(of: table)
         guard let written else { return }
         paragraph.openListItems.removeAll()
+        writeWaitingMargins()
         markdown += written
     }
 
@@ -1612,6 +1708,27 @@ extension DOCXToMarkdownConverter {
         guard paragraph.endsSection else { return }
         paragraph.endsSection = false
         pageTracker?.endSection()
+        marginSection += 1
+        marginSectionAwaitsBlock = true
+    }
+
+    /// A paragraph or table begins. The first of a section brings the headers
+    /// and footers of the section's pages, which wait for its first words.
+    fileprivate func beginMarginsOfSection() {
+        guard marginSectionAwaitsBlock else { return }
+        marginSectionAwaitsBlock = false
+        guard margins.indices.contains(marginSection) else { return }
+        marginTracker.begin(margins[marginSection])
+        marginPage = pageTracker?.latestLabel
+    }
+
+    /// Writes the headers and footers that wait, each a paragraph, before the
+    /// words about to be written. Those of a text box are written later, after
+    /// the paragraph that holds its anchor, and so are not the next ones.
+    fileprivate func writeWaitingMargins() {
+        guard marginTracker.isWaiting, outsideBoxes.isEmpty else { return }
+        paragraph.openListItems.removeAll()
+        for line in marginTracker.take(page: marginPage) { markdown += "\n\(line)\n" }
     }
 
     /// Write the marker of the page that has begun, if one has, in the place

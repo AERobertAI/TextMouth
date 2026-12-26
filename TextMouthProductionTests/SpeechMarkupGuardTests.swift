@@ -433,8 +433,10 @@ final class SpeechMarkupGuardTests: XCTestCase {
     /// the first guard left alone, and the NUL character of October 9
     /// (#1542), render it in full once guarded: at least nine tenths of the
     /// frames the sentence renders without the shape. What the engine on
-    /// this Mac does with each raw shape is printed for the record, not
-    /// asserted, since the guard must hold whatever it does. Rendered
+    /// this Mac does with each raw shape is no test, since the guard must
+    /// hold whatever it does: a run that asks for the probes of the system
+    /// synthesizer (`speech_stop_probes`, as `SpeechStopSameTurnProbeTests`
+    /// says) renders those too and prints them for the record. Rendered
     /// offline: nothing is heard.
     func testShapesThatSwallowedTheirSentenceRenderInFullOnceGuarded() throws {
         let voice = try OfflineRenderProbe.compactVoice()
@@ -443,16 +445,19 @@ final class SpeechMarkupGuardTests: XCTestCase {
         let plain = OfflineRenderProbe("\(lead) \(tail)", voice: voice)
         XCTAssertEqual(render(plain), .finished, "the sentence alone did not render")
 
+        let printsRaw = ProcessInfo.processInfo.environment["TEXTMOUTH_SPEECH_STOP_PROBES"] != nil
         for shape in ["the omitted <...> passage", "<>", "a <=> b", "<a=b>", "a\u{0}b"] {
             let sentence = "\(lead) \(shape) \(tail)"
-            let raw = OfflineRenderProbe(sentence, voice: voice)
-            let rawEnd = render(raw)
+            if printsRaw {
+                let raw = OfflineRenderProbe(sentence, voice: voice)
+                let rawEnd = render(raw)
+                print("SpeechMarkupGuard: \(shape.debugDescription) raw \(rawEnd.map { "\($0)" } ?? "timed out") with \(raw.frames) frames")
+            }
             let guarded = OfflineRenderProbe(SpeechMarkupGuard.neutralized(sentence), voice: voice)
             let guardedEnd = render(guarded)
 
-            print("SpeechMarkupGuard: \(shape.debugDescription) raw \(rawEnd.map { "\($0)" } ?? "timed out") with "
-                + "\(raw.frames) frames, guarded \(guardedEnd.map { "\($0)" } ?? "timed out") with \(guarded.frames), "
-                + "the sentence alone \(plain.frames)")
+            print("SpeechMarkupGuard: \(shape.debugDescription) guarded \(guardedEnd.map { "\($0)" } ?? "timed out") with "
+                + "\(guarded.frames) frames, the sentence alone \(plain.frames)")
             XCTAssertEqual(guardedEnd, .finished, shape)
             XCTAssertGreaterThanOrEqual(guarded.frames * 10, plain.frames * 9, "the guarded \(shape.debugDescription) lost words")
         }

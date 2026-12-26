@@ -1632,8 +1632,10 @@ targets:
       - TextMouthModuleTests/BrailleFileReaderTests.swift
       - TextMouthProductionTests/BrailleFileWriterTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
+      - TextMouthProductionTests/BrailleLayoutPrintPageTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
+      - TextMouthProductionTests/BraillePrintPageNumberTests.swift
       - TextMouthProductionTests/BrailleReadingTestCase.swift
       - TextMouthProductionTests/BrailleSampleInAnotherCode.swift
       - TextMouthProductionTests/BrailleTablePackTests.swift
@@ -1660,6 +1662,7 @@ targets:
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthModuleTests/DOCXLineBreakTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
+      - TextMouthModuleTests/DOCXMarginTests.swift
       - TextMouthModuleTests/DOCXNotesTests.swift
       - TextMouthModuleTests/DOCXPictureAttributeTests.swift
       - TextMouthModuleTests/DOCXStructureTests.swift
@@ -1694,6 +1697,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
       - TextMouthProductionTests/ExportPictureTests.swift
+      - TextMouthModuleTests/ExportZIPFileTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FeedEngineTestSupport.swift
@@ -1706,6 +1710,7 @@ targets:
       - TextMouthProductionTests/FFmpegImportSnifferTests.swift
       - TextMouthProductionTests/FFmpegMetadataTests.swift
       - TextMouthProductionTests/FFmpegTestSupport.swift
+      - TextMouthProductionTests/EmailParserTests.swift
       - TextMouthProductionTests/FictionBookImportTests.swift
       - TextMouthModuleTests/FictionBookReaderTests.swift
       - TextMouthProductionTests/FileDigestTests.swift
@@ -1713,6 +1718,7 @@ targets:
       - TextMouthProductionTests/FinishedBookModelTests.swift
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
+      - TextMouthModuleTests/OfficeMarginTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
@@ -1723,6 +1729,7 @@ targets:
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
       - TextMouthModuleTests/IWorkBytesTests.swift
+      - TextMouthModuleTests/IWorkMarginTests.swift
       - TextMouthProductionTests/IWorkSampleTests.swift
       - TextMouthModuleTests/IWorkTableTests.swift
       - TextMouthProductionTests/IWorkTestSupport.swift
@@ -1828,6 +1835,7 @@ targets:
       - TextMouthProductionTests/PhoneFeedInfoWordingTests.swift
       - TextMouthProductionTests/PhoneFeedRefreshTests.swift
       - TextMouthProductionTests/PhoneFeedSettingsTests.swift
+      - TextMouthProductionTests/RTFDAttachmentTests.swift
       - TextMouthProductionTests/SeededGenerator.swift
       - TextMouthProductionTests/PatienceDiffTests.swift
       - TextMouthProductionTests/PhoneAudioErrorCodeTests.swift
@@ -1874,6 +1882,7 @@ targets:
       - TextMouthProductionTests/PhoneRowValueTests.swift
       - TextMouthProductionTests/PhoneRowWordingTests.swift
       - TextMouthProductionTests/PhoneScreenHoldsTests.swift
+      - TextMouthProductionTests/PhoneSentFilesTests.swift
       - TextMouthProductionTests/PhoneSettingsDefaultsTests.swift
       - TextMouthProductionTests/PhoneSettingsVocabularyTests.swift
       - TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift
@@ -1894,7 +1903,11 @@ targets:
       - TextMouthProductionTests/PlaybackFuzzOperationsTests.swift
       - TextMouthProductionTests/PreferenceStoreTests.swift
       - TextMouthProductionTests/PublicationFolderFixtures.swift
+      - TextMouthProductionTests/PublicationFolderImportTests.swift
+      - TextMouthProductionTests/PublicationFolderTests.swift
+      - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
@@ -1913,6 +1926,7 @@ targets:
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
       - TextMouthProductionTests/SlideBookWriterTests.swift
+      - TextMouthModuleTests/SlideFooterTests.swift
       - TextMouthProductionTests/SlideImportTests.swift
       - TextMouthProductionTests/SlideTestSupport.swift
       - TextMouthProductionTests/SoundEffectBundleTests.swift
@@ -1982,6 +1996,7 @@ targets:
       - TextMouthProductionTests/TranscriptTestSupport.swift
       - TextMouthModuleTests/UndescribedPictureTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
+      - TextMouthProductionTests/UnmarkedUnicodeTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/VoiceOverArrivalTests.swift
       - TextMouthProductionTests/WebAdmissionTests.swift

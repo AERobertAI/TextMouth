@@ -363,12 +363,15 @@ final class BrailleDocumentWriterTests: XCTestCase {
         let blocks: [BrailleBlock] = [.paragraph(text: news), .paragraph(text: "a" + nonCharacters + "b")]
         for table in BrailleTableCatalog.bundled.map(\.id) {
             let options = BrailleExportOptions(table: table)
-            let cells = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder).flatMap { $0 }.joined()
-            XCTAssertNil(BrailleCells.firstEightDotCell(in: cells), table)
-            // The iPhone's Akkadian table writes them as codes (B283): strict, so that its cure takes this expectation away.
-            XCTExpectFailure("B283", enabled: table == "akk.utb", strict: true) {
-                XCTAssertTrue(cells.contains("\u{280F}") && cells.contains("\u{2839}"), "\(table): \(cells)")
+            let cells: String
+            do {
+                cells = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder).flatMap { $0 }.joined()
+            } catch {
+                XCTFail("\(table): \(error)")
+                continue
             }
+            XCTAssertNil(BrailleCells.firstEightDotCell(in: cells), table)
+            XCTAssertTrue(cells.contains("\u{280F}") && cells.contains("\u{2839}"), "\(table): \(cells)")
             XCTAssertNoThrow(try BrailleDocumentWriter.brf(of: blocks, options: options, workingIn: folder), table)
         }
     }

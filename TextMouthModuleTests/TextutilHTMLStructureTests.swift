@@ -371,9 +371,10 @@ final class TextutilHTMLStructureTests: XCTestCase {
         let elapsed = try clock.measure { try TextutilHTMLStructure.restore(in: document) }
 
         XCTAssertEqual(try document.select("body > ul").size(), 1)
-        XCTAssertEqual(try document.select("body > ul > li").size(), 30_000)
-        XCTAssertEqual(try document.select("body > ul > li").first()?.text(), "Item 1")
-        XCTAssertEqual(try document.select("body > ul > li").last()?.text(), "Item 30000")
+        let items = try document.select("body > ul > li")
+        XCTAssertEqual(items.size(), 30_000)
+        XCTAssertEqual(try items.first()?.text(), "Item 1")
+        XCTAssertEqual(try items.last()?.text(), "Item 30000")
         XCTAssertEqual(try document.select("body > p").size(), 1_000)
         XCTAssertLessThan(elapsed, .seconds(8))
     }

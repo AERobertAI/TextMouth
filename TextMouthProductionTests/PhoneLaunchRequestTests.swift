@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 // `PhoneLaunchRequest` exists in debug builds only, and so do these tests of it.
 #if DEBUG
@@ -77,6 +78,50 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(keyboard.components(separatedBy: "PhoneLaunchRequest.hasAKeyboard(").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
     }
 
+    /// A search goes on until it is stopped only for a launch that asked for a sandbox and set the variable to exactly "1"
+    /// (FR123), and only in the iPhone's debug build.
+    func testOnlyASandboxedLaunchHoldsItsSearches() throws {
+        let key = "TEXTMOUTH_UI_HELD_SEARCH"
+        XCTAssertTrue(PhoneLaunchRequest.holdsSearches(["TEXTMOUTH_UI_TEST": "1", key: "1"]))
+        XCTAssertFalse(PhoneLaunchRequest.holdsSearches([key: "1"]), "no sandbox")
+        for value in ["", "0", "true"] {
+            XCTAssertFalse(PhoneLaunchRequest.holdsSearches(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let search = try Self.source("Phone/PhoneLibrarySearch.swift")
+        let debug = try Self.text(from: "#if os(iOS) && DEBUG", upTo: "#endif", in: search)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment)"))
+    }
+
+    /// The screen goes without animations only for a launch that asked for a sandbox and set the variable to exactly "1"
+    /// (TL93), and only in the iPhone's debug build: a person's app always has them.
+    func testOnlyASandboxedLaunchKeepsTheScreenStill() throws {
+        let key = "TEXTMOUTH_UI_STILL"
+        XCTAssertTrue(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1", key: "1"]))
+        XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill([key: "1"]), "no sandbox")
+        XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1"]))
+        for value in ["", "0", "true"] {
+            XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let scene = try Self.source("Platform/iOS/App/TextMouthSceneDelegate.swift")
+        let active = try Self.text(from: "func sceneDidBecomeActive(_ scene: UIScene) {\n        #if DEBUG\n", upTo: "#endif", in: scene)
+        XCTAssertTrue(active.contains("PhoneLaunchRequest.keepsTheScreenStill(ProcessInfo.processInfo.environment)"))
+        XCTAssertEqual(scene.components(separatedBy: "setAnimationsEnabled(").count - 1, 1, "Animations are switched outside #if DEBUG")
+    }
+
+    /// Only a launch that asked for a sandbox takes another folder for its Inbox, whose files it removes, and only in the
+    /// iPhone's debug build (B274).
+    func testOnlyASandboxedLaunchHasAnInboxOfItsOwn() throws {
+        let key = "TEXTMOUTH_UI_INBOX"
+        XCTAssertEqual(PhoneLaunchRequest.inbox(["TEXTMOUTH_UI_TEST": "1", key: "/tmp/sent"])?.path, "/tmp/sent")
+        XCTAssertNil(PhoneLaunchRequest.inbox([key: "/tmp/sent"]), "no sandbox")
+        for value in ["", "sent"] {
+            XCTAssertNil(PhoneLaunchRequest.inbox(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
+        let folder = try Self.text(from: "private static var inboxFolder: URL? {", upTo: "#endif", in: copier)
+        XCTAssertTrue(folder.contains("#if DEBUG\n        if let folder = PhoneLaunchRequest.inbox("))
+    }
+
     /// The formatted text's page is made longer only for a launch that asked for a sandbox and gave a length (FR95), and
     /// only by the iPhone's debug build.
     func testOnlyASandboxedLaunchShowsALongerFormattedPage() throws {
@@ -89,6 +134,33 @@ final class PhoneLaunchRequestTests: XCTestCase {
         let policy = try Self.source("Services/FormattedText/FormattedTextFollowPolicy.swift")
         let debug = try Self.text(from: "#if os(iOS)\n        #if DEBUG", upTo: "#endif", in: policy)
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.formattedWindow(ProcessInfo.processInfo.environment)"))
+    }
+
+    /// A scan's pages are read as a text only for a launch that asked for a sandbox and gave one (FU98), and only by the
+    /// iPhone's debug build. A page read again has less of it, which the second question asks about (B225).
+    func testOnlyASandboxedLaunchReadsAScanAsAText() throws {
+        let key = "TEXTMOUTH_UI_SCAN"
+        XCTAssertEqual(PhoneLaunchRequest.scanText(["TEXTMOUTH_UI_TEST": "1", key: "The ferry is late."]), "The ferry is late.")
+        XCTAssertNil(PhoneLaunchRequest.scanText([key: "The ferry is late."]), "no sandbox")
+        XCTAssertNil(PhoneLaunchRequest.scanText(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+        for (file, start) in [("Phone/PhoneAppModel.swift", "#if os(iOS) && DEBUG"), ("Models/PageReaderVersions.swift", "#if os(iOS)\n        #if DEBUG")] {
+            let debug = try Self.text(from: start, upTo: "#endif", in: Self.source(file))
+            XCTAssertTrue(debug.contains("PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment)"), file)
+        }
+
+        // Two empty pages, drawn here: the iPhone's tests, which have this class too, are without `PDFFixtures`.
+        let scan = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        addTeardownBlock { try FileManager.default.removeItem(at: scan) }
+        var page = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let drawing = try XCTUnwrap(CGContext(scan as CFURL, mediaBox: &page, nil))
+        for _ in 1...2 {
+            drawing.beginPDFPage(nil)
+            drawing.endPDFPage()
+        }
+        drawing.closePDF()
+        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
+        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
+        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
     }
 
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and
@@ -231,7 +303,8 @@ final class PhoneLaunchRequestTests: XCTestCase {
         let scene = try Self.source("Platform/iOS/App/TextMouthSceneDelegate.swift")
         let opening = try Self.text(from: "#if DEBUG", upTo: "#endif", in: scene)
         XCTAssertTrue(opening.contains("PhoneLaunchRequest.filesToOpen(ProcessInfo.processInfo.environment)"))
-        XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
+        // The other use is the still screen's (`testOnlyASandboxedLaunchKeepsTheScreenStill`).
+        XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 2, "PhoneLaunchRequest is read outside #if DEBUG")
 
         let delegate = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
         // Its window's own debug code comes first, for the simulator only (B168).

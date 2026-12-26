@@ -25,13 +25,16 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 - [The library index](docs/architecture/state/library-index.md)
   - [The reading list and feed items](docs/architecture/state/library-index-reading-feeds.md)
+  - [Removing books](docs/architecture/state/removals.md): the question, unsaved edits, conversions, and windows.
+  - [Books that share a package](docs/architecture/state/shared-packages.md): two rows of one package.
 - [Package records](docs/architecture/state/package-records.md)
   - [Package records: places, transcripts, origin, manifests](docs/architecture/state/package-records-places-and-files.md)
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
   - [Page markers and the page reader's version](docs/architecture/state/page-markers.md)
-  - [Kept texts, re-reads, and edited text](docs/architecture/state/text-caches-rereads-edits.md)
+  - [Kept texts and re-reads](docs/architecture/state/text-caches-rereads-edits.md)
+  - [Edited text and Kept Copies](docs/architecture/state/edited-text.md)
 - [The data directory](docs/architecture/state/data-directory.md)
 - [Cloud state](docs/architecture/state/cloud-state.md)
 - [Library sync](docs/architecture/state/library-sync.md): the folder, outbox, and merge.
@@ -50,7 +53,8 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
   - [Audiobook playback, failures, and pitch](docs/architecture/state/media-playback-audio-pitch.md)
   - [Voices](docs/architecture/state/voices.md), and a feed's or folder's own speed
-- [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
+- [The formatted Book content](docs/architecture/formatted-text.md): the web page and its map.
+  - [Focus and VoiceOver](docs/architecture/formatted-text-focus.md)
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)
   - [A book's own document](docs/architecture/formatted-text-own.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
@@ -77,6 +81,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
   - [Slides, sheets, and iWork](docs/architecture/state/imports-slides-sheets.md): the slide, sheet, compound-file, and iWork readers.
+  - [Saved mail](docs/architecture/state/imports-email.md): messages, mailboxes, and the types pickers offer.
   - [RAR archives](docs/architecture/state/imports-rar.md): the RAR decoders, passwords, and the stand-in ZIP.
   - [7z archives](docs/architecture/state/imports-7z.md): the 7z container, coders, filters, and passwords.
   - [Tar archives](docs/architecture/state/imports-tar.md): tar, gzip, bzip2, xz, and Zstandard, and their stand-in paths.
@@ -106,6 +111,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Exports on the iPhone](docs/architecture/state/exports-iphone.md): the delivery seam, kept folder, memory check.
 - [Logs](docs/architecture/state/logs.md)
 - [The hosted-test sandbox](docs/architecture/state/hosted-test-sandbox.md)
+  - [Hosted tests: views and waits](docs/architecture/state/hosted-test-views.md): controls read as VoiceOver does, redraws, waits.
 
 ## The rest
 

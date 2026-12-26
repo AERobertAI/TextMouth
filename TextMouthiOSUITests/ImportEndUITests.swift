@@ -1,14 +1,21 @@
+import PDFKit
+import UIKit
 import XCTest
 
 extension TextMouthUITestCase {
     /// Launches the app, sending it an archive of `files` named `name`, as another app would.
     func launch(sendingArchiveOf files: [(name: String, text: String)], named name: String) throws -> XCUIApplication {
+        try launch(sendingArchiveOf: files.map { (name: $0.name, data: Data($0.text.utf8)) }, named: name)
+    }
+
+    /// Launches as `launch(sendingArchiveOf:named:)` does, for files that are not words.
+    func launch(sendingArchiveOf files: [(name: String, data: Data)], named name: String) throws -> XCUIApplication {
         try launch(sendingBookAt: writeFileToSend(named: name, data: Self.tarArchive(of: files)))
     }
 
-    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
-    /// words, filled up to the next block.
-    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
+    /// A tar archive of `files`, each under its name: a block of 512 bytes that says what the file is, then its
+    /// bytes, filled up to the next block.
+    private static func tarArchive(of files: [(name: String, data: Data)]) -> Data {
         var archive = Data()
         for file in files {
             var header = [UInt8](repeating: 0, count: 512)
@@ -21,7 +28,7 @@ extension TextMouthUITestCase {
             }
             put(file.name, at: 0)
             put("0000644", at: 100)
-            put(String(format: "%011lo", file.text.utf8.count), at: 124)
+            put(String(format: "%011lo", file.data.count), at: 124)
             put("00000000000", at: 136)
             put("0", at: 156)
             put("ustar", at: 257)
@@ -31,11 +38,16 @@ extension TextMouthUITestCase {
             put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
             put("\0", at: 154)
             archive += header
-            archive += Data(file.text.utf8)
-            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
+            archive += file.data
+            archive += Data(count: (512 - file.data.count % 512) % 512)
         }
         // Two empty blocks end it.
         return archive + Data(count: 1024)
+    }
+
+    /// The launch variable that has the folder of `file` stand for the Inbox.
+    static func inbox(of file: URL) -> [String: String] {
+        ["TEXTMOUTH_UI_INBOX": file.deletingLastPathComponent().path]
     }
 }
 
@@ -78,11 +90,84 @@ final class ImportEndUITests: TextMouthUITestCase {
         XCTAssertFalse(alert.exists, "The alert shows beside the question")
         keepScreenshot(of: app, named: "An archive's question")
         app.buttons["No Thanks"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
 
         for title in ["Tide Tables", "Deck Notes"] {
             XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
         }
+    }
+
+    // MARK: - A File That Stays (B274)
+
+    /// A file another app sent stays on the iPhone when its import fails. The alert tries it again, which fails again, and
+    /// keeps it; Settings lists it under Storage, where the same alert removes it.
+    func testASentFileThatFailedIsTriedAgainKeptAndRemoved() throws {
+        let name = "Broken Log.epub"
+        let file = URL(fileURLWithPath: try writeFileToSend(named: name, data: Data("This is no EPUB.".utf8)))
+        let app = try launch(sendingBookAt: file.path, environment: Self.inbox(of: file))
+        let alert = app.alerts["Nothing Imported"]
+        /// The words of the alert that says the file stays, once it is up and says something else than `heard`.
+        func words(after heard: String = "") -> String {
+            let stays = NSPredicate(format: "label CONTAINS %@ AND label != %@", "“\(name)” stays on this iPhone", heard)
+            let message = alert.staticTexts.matching(stays).firstMatch
+            XCTAssertTrue(message.appears(within: Self.patience), "No such alert after “\(heard)”:\n\(app.debugDescription)")
+            XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label).sorted(), ["Keep", "Remove", "Try Again"])
+            return message.label
+        }
+        let first = words()
+        keepScreenshot(of: app, named: "A sent file that failed, before Try Again")
+        // So short a file fails again within a moment: the next alert is up before a look for the first one's going, once a
+        // second, finds none. The file now has another fault, an archive that holds nothing, which only a retry can tell of.
+        try (Data("PK\u{5}\u{6}".utf8) + Data(count: 18)).write(to: file)
+        alert.buttons["Try Again"].tap()
+        _ = words(after: first)
+        keepScreenshot(of: app, named: "A sent file that failed, before Keep")
+        alert.buttons["Keep"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Keep left the alert up")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone after Keep")
+
+        openSettings(in: app)
+        // The question has the title of its list in Settings, since its words begin with the file's name: said once.
+        let question = app.alerts["Files Not Imported"]
+        try pressInSettings(name, until: question, in: app)
+        keepScreenshot(of: app, named: "A sent file in Settings")
+        XCTAssertEqual(question.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1, question.debugDescription)
+        question.buttons["Remove"].tap()
+        XCTAssertTrue(app.buttons[name].waitForNonExistence(timeout: Self.patience), "Settings still lists the file")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Remove left the file")
+    }
+
+    /// TextMouth is closed while it imports a sent file, here at the question for its password. The next launch says so and
+    /// offers the file again; once its book is in the library, the file goes.
+    func testAnImportThatAClosingStoppedIsOfferedAgain() throws {
+        let file = URL(fileURLWithPath: try writeFileToSend(named: "Harbour Receipts.pdf", data: try Self.lockedPDF()))
+        let environment = Self.inbox(of: file)
+        var app = try launch(sendingBookAt: file.path, environment: environment)
+        XCTAssertTrue(app.buttons["Import Locked"].appears(within: Self.patience), "No question for the password:\n\(app.debugDescription)")
+        app.terminate()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone with the app")
+
+        app = try launch(sendingBookAt: nil, environment: environment)
+        let alert = app.alerts["Nothing Imported"]
+        XCTAssertTrue(alert.appears(within: Self.patience), "The stopped import was not told of:\n\(app.debugDescription)")
+        let stopped = NSPredicate(format: "label CONTAINS %@", "Importing “Harbour Receipts” was stopped when TextMouth closed.")
+        XCTAssertTrue(alert.staticTexts.matching(stopped).firstMatch.exists, "The alert says something else:\n\(app.debugDescription)")
+        tap(alert.buttons["Try Again"], until: app.buttons["Import Locked"], in: app, what: "Try Again")
+        app.buttons["Import Locked"].tap()
+        let isGone = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: file.path) }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [isGone], timeout: Self.patience), .completed, "The file stays though its book came in")
+    }
+
+    /// A PDF of one page that opens with a password alone.
+    private static func lockedPDF() throws -> Data {
+        let page = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 300)).pdfData { context in
+            context.beginPage()
+            NSString(string: "Two coils of rope, one lamp.").draw(at: CGPoint(x: 10, y: 10), withAttributes: [:])
+        }
+        let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: "rope", .ownerPasswordOption: "lamp"]
+        return try XCTUnwrap(PDFDocument(data: page)?.dataRepresentation(options: options))
     }
 
     // MARK: - Under VoiceOver

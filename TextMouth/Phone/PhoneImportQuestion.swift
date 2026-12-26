@@ -147,7 +147,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         return PhoneImportQuestion(decision: decision, wording: wording) { hint in
             guard case .duplicate(let duplicate) = decision.kind,
                   let match = library.duplicateMatch(for: duplicate.book) else { return hint }
-            return library.deletionMessage(hint, deleting: [match])
+            return library.hint(hint, closing: match)
         }
     }
 

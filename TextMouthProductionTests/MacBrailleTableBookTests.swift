@@ -438,37 +438,29 @@ final class MacBrailleTableBookTests: XCTestCase {
         XCTAssertEqual(written.brailleTable, "en_US.tbl")
     }
 
-    /// A table that says six dots but writes a character with eight, as the
-    /// Mac's Swedish table writes «, fails the book's export naming the
-    /// character, in a BRF and a PEF alike, rather than dropping the extra
-    /// dots (review R1); text without it exports.
-    func testAnEightDotCellFailsTheExportNamingTheCharacter() throws {
+    /// A Swedish book with "«" and an emoji exports as a BRF and a PEF: the Mac's table knows neither, and its own sign for both has
+    /// eight dots, which failed the whole book.
+    func testASwedishBookWithCharactersTheTableLacksExports() throws {
         let swedish = "mac:sv-g1.ctb"
         try XCTSkipIf(BrailleTableCatalog.table(withID: swedish) == nil,
                       "This Mac does not offer its Swedish table (\(BrailleTableCatalog.macTablesFolder.path))")
-        let folder = try makeSandboxDirectory("MacBrailleEightDots")
-        let book = ExportBookDetails(title: "Bok", author: nil, language: "sv")
-        let quoted = try ExportDocumentWalker.document(fromMarkdown: "Han sa \u{00AB}hej\u{00BB} till dem.\n", book: book)
+        let folder = try makeSandboxDirectory("MacBrailleSwedish")
+        let quoted = try ExportDocumentWalker.document(
+            fromMarkdown: "Han sa \u{00AB}hej\u{00BB} \u{1F642}\n", book: ExportBookDetails(title: "Bok", author: nil, language: "sv")
+        )
         let options = BrailleExportOptions(table: swedish)
-        let sentence = "The braille table writes \u{201C}\u{00AB}\u{201D} as an eight-dot cell, but "
-            + "TextMouth's BRF and PEF files are six-dot only."
+        let brf = folder.appendingPathComponent("bok.brf")
+        let pef = folder.appendingPathComponent("bok.pef")
         try MacBrailleTableCheck.$verdicts.withValue(MacBrailleTableCheck.Verdicts()) {
-            XCTAssertThrowsError(try BRFExportWriter().write(
-                quoted, options: options, to: folder.appendingPathComponent("bok.brf"), cancellation: BookExportCancellation()
-            )) {
-                XCTAssertEqual($0 as? TextExportError, TextExportError(sentence))
-            }
-            XCTAssertThrowsError(try PEFExportWriter().write(
-                quoted, options: options, to: folder.appendingPathComponent("bok.pef"), cancellation: BookExportCancellation()
-            )) {
-                XCTAssertEqual($0 as? TextExportError, TextExportError(sentence))
-            }
-            let plain = try ExportDocumentWalker.document(fromMarkdown: "Han sa hej till dem.\n", book: book)
-            XCTAssertNoThrow(try BRFExportWriter().write(
-                plain, options: options, to: folder.appendingPathComponent("plain.brf"), cancellation: BookExportCancellation()
-            ))
+            _ = try BRFExportWriter().write(quoted, options: options, to: brf, cancellation: BookExportCancellation())
+            _ = try PEFExportWriter().write(quoted, options: options, to: pef, cancellation: BookExportCancellation())
         }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["plain.brf"])
+        // Swedish's dot 5 around liblouis's code is a double quote in en-us-brf.dis. Both files keep
+        // the backslash as its six-dot part (BrailleFileWriter).
+        let text = try String(contentsOf: brf, encoding: .ascii)
+        XCTAssertTrue(text.contains("SA ;HEJ7B \"\\YAFFDB\""), text)
+        let xml = try String(contentsOf: pef, encoding: .utf8)
+        XCTAssertTrue(xml.contains("⠐⠳⠽⠁⠋⠋⠙⠃⠐"), xml)
     }
 
     /// A table that writes a rare symbol in eight-dot computer braille stays

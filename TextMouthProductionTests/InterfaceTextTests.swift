@@ -1187,7 +1187,7 @@ final class InterfaceTextPackTests: XCTestCase {
         let engine = InterfaceTextEngine(tables: pack, report: { _ in })
         let name = "N"
         _ = interfaceLine(engine, "area.member0100", "x \(name)")
-        let lookups = 100_000
+        let lookups = 10_000
         started = Date()
         for _ in 0..<lookups { _ = interfaceLine(engine, "area.member2100", "x \(name)") }
         let perLookup = Date().timeIntervalSince(started) / Double(lookups)

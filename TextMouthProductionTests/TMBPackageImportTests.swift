@@ -390,7 +390,7 @@ final class TMBPackageImportTests: XCTestCase {
 
         model.showError = false
         // Once the alert has closed, another would show at once.
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         let complete = Book(title: "Complete", format: .txt, filePath: "/tmp/complete.txt", md5Hash: UUID().uuidString)
         model.completePackageImport(ImportedBook(book: complete), openAfterImport: false)
         XCTAssertEqual(model.library.books.map(\.id), [partial.id, complete.id])

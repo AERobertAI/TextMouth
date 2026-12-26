@@ -178,6 +178,8 @@ final class LibraryViewDefinitionTests: XCTestCase {
             (.addedWithin(days: 7), items),
             (.openedWithin(days: 7), items),
             (.titleOrAuthorContains("Austen"), Set(LibraryViewItemKind.allCases)),
+            (.seriesContains("Tide"), items),
+            (.narratorContains("Vale"), items),
             (.hasNewItems, [.feeds]),
             (.subscribed, [.feeds]),
         ]
@@ -469,6 +471,25 @@ final class LibraryViewDefinitionTests: XCTestCase {
         let view = try XCTUnwrap(Self.read(entry))
         XCTAssertEqual(view.extraFields, ["icon": .string("books"), "pinned": .object(["since": .integer(3)])])
         XCTAssertEqual(view.fileEntry, entry)
+    }
+
+    /// The series and narrator conditions (FU100) are written and read back,
+    /// and a view holding a condition of a kind this TextMouth does not know
+    /// stays in config.json exactly as it was.
+    func testSeriesAndNarratorConditionsAreKept() throws {
+        let filter = LibraryViewFilter(
+            lists: [.books],
+            conditions: [
+                LibraryViewCondition(test: .seriesContains("Tide")),
+                LibraryViewCondition(test: .narratorContains("Vale"), isNegated: true)
+            ]
+        )
+        let view = LibraryViewDefinition(id: .custom(UUID()), name: "Told", visibility: .always, filter: filter)
+        XCTAssertEqual(Self.read(view.fileEntry)?.filter, filter)
+
+        let newer = try Self.json(#"{"id": "\#(UUID().uuidString)", "name": "Later", "visibility": "always", "filter": {"lists": ["books"], "conditions": [{"test": "seriesStartsWith", "text": "T"}]}}"#)
+        let entries = LibraryViewDefinitionList.shipped.fileEntries + [newer]
+        XCTAssertEqual(LibraryViewDefinitionList(fileEntries: entries).fileEntries, entries)
     }
 
     // MARK: - Fixtures

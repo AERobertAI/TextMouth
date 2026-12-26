@@ -37,6 +37,12 @@ package enum BookExportWording {
         InterfaceText.line("bookExport.noHeadingsReason", "TextMouth hasn't read this book's headings yet. Open the book once, then export again.")
     }
 
+    /// Why an offered list no longer has a place to write.
+    package static var emptyChapterList: String {
+        // Translators: Why no file was exported when none of the book's headings or bookmarks still has a position in the audio.
+        InterfaceText.line("bookExport.emptyChapterList", "No entries in this list point to a position in the book's audio.")
+    }
+
     /// Why labels were not written for a book whose audio is in
     /// `fileCount` files: labels mark one file.
     package static func labelsNeedOneFileReason(fileCount: Int) -> String {

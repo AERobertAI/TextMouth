@@ -11,7 +11,7 @@ A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no
 A folder with no unpacked book (see the next section), no DAISY book, and no tracks throws FolderWithoutBookError.
 
 ## A book kept unpacked in a folder
-<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79, FU39 -->
+<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79 -->
 
 A book kept unpacked in a folder (FR79, F1): an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped.
 `PublicationFolder.detect(at:)` tells the kind from the marker files at the folder's top and its `META-INF`, never from its name, in the order eBraille, EPUB, DAISY 2.02, DAISY 3 (an OPF of EPUB's namespace is EPUB's), Office Open XML, OpenDocument.
@@ -32,7 +32,8 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 - `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
   Its marker files are read only when there are several, since it runs on the main thread.
 - A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
-- Not built: a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
+- The iPhone's Import Folder… runs this code on its own copy of the folder (see [A folder chosen on the iPhone](imports.md#a-folder-chosen-on-the-iphone)).
+- Not built: a folder of several books and a ZIP holding an unpacked book (F3), and a talking book's folder with its audio (F4).
 - Left: a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 
@@ -63,6 +64,6 @@ The error's words (ImportProgressWording.noBookInFolder) list the files the fold
 <!-- id: folder-original-never-deleted; keys: delete original, keep original, folder import, cover, lyrics, Move to Trash; src: TextMouth/Services/FileImportService.swift -->
 
 A folder's original is never deleted.
-ImportedBook.isFromFolder (once isFromPackageFolder, set only for a DAISY book copied from its folder) is set for both folder branches, the DAISY book's and importAudioFolderWithReport's, so mayDeleteOriginal is false for a folder of tracks too.
+ImportedBook.isFromFolder is set for both folder branches, the DAISY book's and importAudioFolderWithReport's, so mayDeleteOriginal is false for a folder of tracks too.
 It holds files the import did not copy (a cover, lyrics, a Bonus folder), and is never deleted or offered for deletion.
 FileImportService.deleteOriginalFile(at:) refuses a folder too, or a link to one (fileExists(atPath:isDirectory:) follows links), whatever its caller decided: it removes nothing, sends nothing to the Trash, and does not throw, since nothing failed; it writes one ORIGINAL_KEPT line.

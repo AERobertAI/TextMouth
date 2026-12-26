@@ -1,7 +1,9 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
+import UniformTypeIdentifiers
 
 // MARK: - The Plan
 
@@ -15,6 +17,13 @@ enum PhoneImportCopyPlan {
     /// scratch copy: `tmp/PhoneImport`. Swept at launch, and once nothing
     /// imports and no question waits.
     static let scratchFolderName = "PhoneImport"
+
+    /// The types of a RAR archive's later volumes of the older naming, ".r00" to ".s99": the picker must offer them, or
+    /// they can't be chosen with their first volume (B281). Asked for by extension, since another app may declare a type
+    /// of its own for them, which then goes before TextMouth's.
+    static let olderVolumeTypes: [UTType] = ["r", "s"].flatMap { letter in
+        (0..<100).compactMap { UTType(filenameExtension: letter + ($0 < 10 ? "0" : "") + String($0)) }
+    }
 
     /// How many times a book's size must be free before it is copied: once
     /// for the scratch copy, once for the library's own copy the shared
@@ -66,6 +75,7 @@ enum PhoneImportCopyPlan {
             }
         }
         var folders = Array(names.indices)
+        for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under
             // its own name. The importer will explain Attach Transcript.
@@ -79,6 +89,19 @@ enum PhoneImportCopyPlan {
         return folders
     }
 
+    /// The later volumes among `names` that are copied beside the first volume of their archive (B281), by index: the
+    /// first's index, and the name the reader looks for, which is the volume's own save for letter case (an iPhone's
+    /// disk tells "Book.part2" from "book.part2"). The names are followed as the Mac's reader follows them
+    /// (`RARVolumeNames.laterVolumes(among:acrossFolders:folder:)`). A volume that no first takes keeps a folder of its
+    /// own, and its import says which volume is missing.
+    static func volumePlaces(
+        forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }
+    ) -> [Int: (first: Int, name: String)] {
+        RARVolumeNames.laterVolumes(among: names, acrossFolders: true) {
+            source($0)?.deletingLastPathComponent().standardizedFileURL.path
+        }
+    }
+
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
     /// keeps its item's own name (a book's title comes from it), except a matching caption or page
@@ -87,8 +110,10 @@ enum PhoneImportCopyPlan {
     /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as
     /// `Harbour.apnx`. A folder holds at most one companion per stem and extension.
     static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
-        folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
+        let volumes = volumePlaces(forItemsNamed: names, source: source)
+        return folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
+            if let volume = volumes[index] { return (folder, volume.name) }
             // Spelled as the book's import spells the page file beside the book's copy
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
             // not a path, so `isDirectory` spares a look at the disk.
@@ -164,9 +189,9 @@ enum PhoneImportCopyPlan {
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
-        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
-            copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
-            companionOf: OwnAudioConverter.companion(of:))
+        // An archive's later volumes stay too: the library reads them from
+        // its first, and says of each whether it did (B281).
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(copies)
         guard !used.isEmpty else { return books }
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.
@@ -328,7 +353,8 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 
     /// The item at `url`, planned by listing it. Reads metadata only: no
     /// file's content is read, and nothing is downloaded.
-    /// - Throws: the file system's error when `url` can't be read at all.
+    /// - Throws: the file system's error when `url` can't be read at all, or
+    ///   a folder in it can't be listed, which that error names.
     static func plan(for url: URL) throws -> PhoneImportCopyItem {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
         let values = try url.resourceValues(forKeys: keys)
@@ -347,22 +373,35 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         var files: [File] = []
         var bytes: Int64 = 0
         var needsDownload = false
+        var unlisted: Error?
+        let base = url.resolvingSymlinksInPath().path
         // Hidden files are listed too: iCloud may list a file not yet
         // downloaded as a hidden placeholder, which stands for a real file.
-        let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [])
-        let base = url.standardizedFileURL.resolvingSymlinksInPath().path
-        while let child = enumerator?.nextObject() as? URL {
+        guard let walk = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: Array(keys), options: [],
+            errorHandler: { folder, error in
+                // Passed over, a folder that can't be listed now, such as one in the cloud that times out (TN3150), would
+                // be missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
+                // but a TextMouth package.
+                let inside = folder.resolvingSymlinksInPath().path.dropFirst(base.count)
+                let isPassedOver = inside.contains("/.") && !FileImportService.isBookPackage(url)
+                if !isPassedOver { unlisted = error }
+                return isPassedOver
+            }
+        ) else { throw CocoaError(.fileReadUnknown) }
+        while let child = walk.nextObject() as? URL {
             let childValues = try? child.resourceValues(forKeys: keys)
             guard childValues?.isDirectory != true else { continue }
             let realChild = realURL(of: child)
-            let childPath = realChild.standardizedFileURL.resolvingSymlinksInPath().path
-            // The path inside the item; a child that somehow lies outside it
-            // is copied by its name alone.
-            let relative = childPath.hasPrefix(base + "/") ? String(childPath.dropFirst(base.count + 1)) : realChild.lastPathComponent
+            // Its place is where the walk met it. Resolving its path instead would move a link to the place it leads
+            // to, and a file not downloaded yet to the folder's top: Foundation takes "/private" off the paths of
+            // existing files only.
+            let relative = realChild.pathComponents.suffix(walk.level).joined(separator: "/")
             files.append(File(source: realChild, relativePath: relative))
             bytes += Int64(childValues?.fileSize ?? 0)
             needsDownload = needsDownload || isOnlyInCloud(child)
         }
+        if let unlisted { throw unlisted }
         files.sortStably { $0.relativePath < $1.relativePath }
         return PhoneImportCopyItem(source: url, name: name, isFolder: true, files: files, byteCount: bytes, needsDownload: needsDownload)
     }
@@ -522,8 +561,8 @@ final class PhoneImportCopyRun {
     private var stallWatch: PhoneImportStallWatch?
     /// Why the run is ending early, set before the coordinator is cancelled.
     private var endingReason: Outcome?
-    /// The copies made so far, in order.
-    private var copies: [URL] = []
+    /// The copies made so far, in the order of `sources`.
+    private(set) var copies: [URL] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
     /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
@@ -581,8 +620,9 @@ final class PhoneImportCopyRun {
         let temporary = temporaryDirectory
         let availableBytes = availableBytes
         workQueue.async { [weak self] in
-            // Read once, so the closures below capture a constant.
-            let run = self
+            // Read once, so the closures below capture a constant. A run cancelled and let go by now starts no scope,
+            // which nothing would stop.
+            guard let run = self else { return }
             // The scopes start first: listing a security-scoped folder needs it.
             let scoped = sources.filter { $0.startAccessingSecurityScopedResource() }
             var planned: [PhoneImportCopyItem] = []
@@ -609,7 +649,7 @@ final class PhoneImportCopyRun {
             let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run?.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
+                run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
             }
         }
     }
@@ -658,7 +698,7 @@ final class PhoneImportCopyRun {
             return
         }
         let item = items[index]
-        statusChanged(Status(name: PhoneImportWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
+        statusChanged(Status(name: ImportProgressWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
         let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
         let copyName = index < copyNames.count ? copyNames[index] : item.name
@@ -722,20 +762,23 @@ final class PhoneImportCopyRun {
         cancellation.cancel()
         stopStallWatch()
         coordinator?.cancel()
+        // Still planning: a file provider that never lists the chosen folder can't hold up Cancel Import (FU39).
+        if items.isEmpty { finish(reason) }
     }
 
     /// Ends the run with `outcome`, once: the scopes stop on the work queue,
     /// the card hears nothing is under way, and `completion` is told.
     private func finish(_ outcome: Outcome) {
-        guard let completion else { return }
-        self.completion = nil
-        stopStallWatch()
-        coordinator = nil
+        // Before the guard: the scopes of a run cancelled while it was planned come with the plan, after its end.
         let scoped = scopedURLs
         scopedURLs = []
         workQueue.async {
             for url in scoped { url.stopAccessingSecurityScopedResource() }
         }
+        guard let completion else { return }
+        self.completion = nil
+        stopStallWatch()
+        coordinator = nil
         statusChanged(nil)
         completion(outcome)
     }
@@ -789,7 +832,7 @@ final class PhoneImportCopyRun {
         let reminds = watch.takesReminder(at: date)
         stallWatch = watch
         if watch.hasStalled(at: date) {
-            end(early: .stalled(name: PhoneImportWording.displayName(ofFileNamed: item.name)))
+            end(early: .stalled(name: ImportProgressWording.displayName(ofFileNamed: item.name)))
         } else if reminds {
             stillDownloading(date.timeIntervalSince(watch.start))
         }

@@ -45,6 +45,30 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         return try launchIntoTheReader(sendingBookAt: folder.path)
     }
 
+    /// An editable audiobook gives the source of its transcript in one
+    /// accessible Book Information row, as a downloaded episode does.
+    func testBookInformationNamesTheImportedTranscriptOnce() throws {
+        let app = try launchIntoATranscribedBook()
+        let title = "Book Information"
+        _ = try openReaderSheet("Book Info", titled: title, waitingFor: "Save", in: app)
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript")).firstMatch
+        try scrollToTheRun(from: row, through: row, in: app)
+        let details = try elementsOfSheet(titled: title, in: app)
+        // The row's label is its name and its value together, as VoiceOver
+        // reads it. XCTest also lists the row's two texts below it, and the
+        // name alone, "Transcript", isn't a row.
+        let rows = details.filter { $0.label.hasPrefix("Transcript, ") }
+        XCTAssertEqual(rows.count, 1, Self.describe(details))
+        let detail = try XCTUnwrap(rows.first, Self.describe(details))
+        let words = detail.label + " " + (detail.value ?? "")
+        XCTAssertEqual(words.components(separatedBy: "Harbour Survey.vtt").count - 1, 1, words)
+        XCTAssertTrue(words.contains("at import"), words)
+
+        let sheet = app.navigationBars[title]
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), app.debugDescription)
+    }
+
     /// Opens the Clean Up sheet from the reader's Book Actions, and returns its title bar once the sheet has read the
     /// transcript and the rules.
     private func openTheSheet(in app: XCUIApplication) -> XCUIElement {
@@ -71,7 +95,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
             with: #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#, in: app
         )
         editor.buttons["Save"].tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(editor.disappears(within: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(
             app.staticTexts["1 correction in 1 sentence."].appears(within: Self.patience),
             "The sheet does not say what the rule changes:\n\(app.debugDescription)"
@@ -148,11 +172,11 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
             (textView(in: app).value as? String)?.contains("\"rules\""), true, "The editor does not hold the rules:\n\(app.debugDescription)"
         )
         editor.buttons["Cancel"].tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(editor.disappears(within: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
         assertStaysOpen(sheet, in: app)
 
         sheet.buttons["Cancel"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is not under the sheet:\n\(app.debugDescription)")
     }
 
@@ -166,12 +190,12 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
 
         try pressHardwareEscape()
 
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Escape left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(editor.disappears(within: Self.patience), "Escape left the editor open:\n\(app.debugDescription)")
         assertStaysOpen(sheet, in: app)
 
         try pressHardwareEscape()
 
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Escape left the sheet open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is not under the sheet:\n\(app.debugDescription)")
     }
 
@@ -189,12 +213,12 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
             in: try elementsOfSheet(titled: Self.sheetTitle, in: app)
         )
         sheet.buttons["Apply"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Apply left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Apply left the sheet open:\n\(app.debugDescription)")
         try waitForTheText(toHold: "The pier needs painting.", in: app)
 
         _ = openTheSheet(in: app)
         app.buttons["Undo Cleanup"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Undo Cleanup left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Undo Cleanup left the sheet open:\n\(app.debugDescription)")
         try waitForTheText(toHold: "The breakwater needs painting.", in: app)
     }
 
@@ -216,7 +240,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Clean Up sheet after a failure")
 
         close.tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Close left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Close left the sheet open:\n\(app.debugDescription)")
         try waitForTheText(toHold: "The breakwater needs painting.", in: app)
     }
 

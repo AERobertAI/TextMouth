@@ -271,17 +271,19 @@ package struct TableRowMarkdown {
         let pictures = PictureMarkdown.undescribed(in: markdown).map {
             (range: $0.range, silent: Silent(markdown: $0.markdown, isPicture: true, isInline: false))
         }
-        let found = (markers + pictures).sorted { $0.range.lowerBound < $1.range.lowerBound }
         let bytes = Array(markdown.utf8)
+        var found: [Silent] = []
         var rest: [UInt8] = []
         var position = 0
-        for item in found {
+        // What spells a marker in a picture's source is the picture's own.
+        for item in (markers + pictures).sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= position {
+            found.append(item.silent)
             rest += bytes[position..<item.range.lowerBound]
             position = item.range.upperBound
         }
         rest += bytes[position...]
         let words = String(decoding: rest, as: UTF8.self)
-        return (found.map(\.silent), words, trimmingEnd(of: Substring(words)).isEmpty)
+        return (found, words, trimmingEnd(of: Substring(words)).isEmpty)
     }
 
     /// Every marker of ours that `markdown` holds, in order and as written,

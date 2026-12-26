@@ -11,9 +11,9 @@ import Foundation
 /// Compared with textutil's reading, which this reader replaces where `isOn`
 /// says so: the headings are the document's own (the styles "heading 1" to
 /// "heading 9", and outline levels), where textutil guesses them from sizes;
-/// lists, tables, and emphasis are kept; page breaks are pages; hidden text,
-/// tracked deletions, comments, headers, and footers are not read; notes
-/// follow the text.
+/// lists, tables, and emphasis are kept; page breaks are pages; hidden text
+/// and tracked deletions are not read, and comments, headers, and footers only
+/// when the listener asks for them; notes follow the text.
 ///
 /// The format is Microsoft's Word 2003 XML (WordprocessingML 2003), published
 /// with the Office 2003 XML Reference Schemas. The reader is written from it
@@ -46,12 +46,13 @@ package enum WordMLDocumentReader {
     /// The HTML document of the Word 2003 XML in `data`, which the caller has
     /// held to the byte limit.
     package static func html(from data: Data, includesPages: Bool) throws -> String {
-        // The sections' types are stated at their ends, so the pages they
-        // begin are found by a first pass, when pages are asked for.
-        let sections = includesPages ? try WordMLSectionScanner.scan(data) : []
+        // The sections' types, headers, and footers are stated at their ends,
+        // so they are found by a first pass, when any of them is asked for.
+        let isScanned = includesPages || MarginReading.current.readsHeadersAndFooters
+        let sections = isScanned ? try WordMLSectionScanner.scan(data) : nil
         let reader = WordMLReader(
             data: data, file: "the document", includesPages: includesPages, limit: DocumentByteLimit.current, // l10n: no (a parser's damage reason)
-            sectionsStartPages: sections
+            sectionsStartPages: sections?.startsPage ?? [], margins: sections?.margins ?? []
         )
         try reader.read()
         let body = try reader.finish()

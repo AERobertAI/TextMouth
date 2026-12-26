@@ -9,19 +9,21 @@ Part of [TextMouth's documentation](../../README.md).
 The iPhone has an Export sheet of its own, for one book or for a folder's books (see [Exporting on the iPhone](exporting-on-iphone.md)).
 The Export dialog on the Mac lists what the books hold: a checkbox for each kind, labelled with its size and with its number of files when there are several, or, for several books, with how many of them hold it, as in "Original file, 1.2 MB", "Audio, 12 files, 340 MB", or "Audio, 2 books, 680 MB".
 The kinds are
-- Audio, an audiobook's file or its tracks;
+- Audio, an audiobook's file or its tracks, as they are or in [another format](exporting-audio.md);
 - Headings, an audiobook's headings as one file, with a Convert headings to pop-up that chooses CUE sheet (the first choice) or Audacity labels; listed only for a book of more than one heading;
 - Bookmarks, an audiobook's bookmarks as one Audacity label file; listed only for a book with bookmarks;
 - Original file, a text book's own file (an .rtfd, which is a folder, is copied whole, and its size is that of the files inside it) or,
-  - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, under [Settings](settings-storage.md)), those files as they were before:
+  - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, in [Settings: the Storage tab](settings-storage.md)), those files as they were before:
     - one file under its own name, or, for a book of tracks, a folder named like "Moby-Dick - Original Files", each original under its path inside the book's folder of tracks;
-- Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it HTML, RTF, a Word document, or braille instead);
+- Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it a web page, a word processor's document, an e-book, or braille instead);
 - Text as plain text, each chapter's words under its title, before any substitution rules;
+- Text as spoken audio, for one text book at a time, its text spoken by its voice into one audio file (see [Exporting text as spoken audio](exporting-spoken-audio.md));
 - Original recording, a recording as it was made, before any edits;
 - Original audio (before edits), an edited audiobook's audio as it was before its first edit, which TextMouth keeps while the Original audio setting does:
   - one file named after the book, as in "Moby-Dick - Original Audio.mp3", or, for a book of tracks, the edited tracks' originals in a folder of that name;
 - and Transcript, with a Convert transcript to pop-up of its own (see [Exporting captions](exporting-captions.md)):
   - JSON and Markdown, the first choice, copies its transcript.json as it is and, for an audiobook, its text as Markdown, written as Text as Markdown is (below);
+  - Markdown with times and Plain text with times write the transcript's text with the time each paragraph starts at, and Plain Text its words alone;
   - a text writer writes the transcript's text;
   - WebVTT and SubRip write captions.
 
@@ -41,6 +43,9 @@ VoiceOver starts on the first checkbox, and the first kind that can be exported 
 - A CUE sheet names the book's audio as Audio exports it, a FILE line for each file, and a track for each heading, with the book's title and author.
   It is UTF-8 with a byte-order mark and CRLF line ends, and a quotation mark in a title becomes an apostrophe, since the format can't hold one.
   TextMouth reads such a sheet back as the same headings.
+- Exported together with Audio, the sheet names the files under the names they were saved with, any added number included.
+  In those names a double quotation mark becomes an apostrophe, and a backslash a hyphen.
+  If one of them wasn't exported, or changed before the sheet was written, there is no sheet, and the end says why: "An audio file this CUE sheet needs wasn't exported."
 - Audacity labels mark one audio file, so they are written only for a book whose audio is one file.
   For a book of several files the export of them fails with "Audacity labels mark one audio file, and this book's audio is in N files."
 - A bookmark with no name is called "Bookmark" and its number.
@@ -67,6 +72,7 @@ Choose Folder… chooses another, and its New Folder button makes one; TextMouth
 One book's items go straight into the folder, except its tracks, or a DAISY book's loose files, which go into a folder named after the book: tracks are numbered in the order the book plays them and named for their chapters, as in "01 - The Harbour.mp3".
 Several books get a folder each.
 A name already in use gets a number, as in "Moby-Dick - Text 2.md", so nothing is ever replaced.
+A very long name is shortened to make room for the number.
 A long title is cut at a whole letter, and a letter keeps at most 31 accents, so that any disk takes the name.
 Each file, whether copied, plain text, or converted, is made first in a scratch folder, on the same disk as the folder you chose when the Mac provides one there, and moved into that folder only once it is whole, never over a file that is already there.
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
@@ -82,6 +88,7 @@ With several books it counts the items, and the bar still moves inside a long on
 Nothing is announced as it goes; VoiceOver and a braille display read the progress when you move to it.
 After the last chapter it says "Writing the file…", and the bar stands still meanwhile, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
+Something you checked that has gone since the dialog opened is counted among what couldn't be exported, with the reason "This item is no longer available to export.", and the rest is exported.
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
 ## Books in the cloud
@@ -95,21 +102,23 @@ When one book's file is gone and nothing can download it, as with sync off, the 
 A text book's text needs no file: it is exported from the text TextMouth saved.
 
 ## Converting a book's text
-<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word OpenDocument EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 ### The Convert to pop-up
-<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word (.docx), Word 97-2003 (.doc), OpenDocument Text (.odt); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 While Text as Markdown is checked, a pop-up named "Convert to" sits beside it, and VoiceOver reaches it right after the checkbox.
 Its label is "Convert to", its value is the choice made, and its hint is that choice's hint.
-The choices are Markdown, HTML, RTF, "Word 97-2003 (.doc)", EPUB, BRF, and PEF, and their hints are:
+The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "OpenDocument Text (.odt)", EPUB, BRF, and PEF, and their hints are:
 
 - Markdown: "The book's text as Markdown, with its headings, lists, and emphasis."
   The Text as Markdown checkbox has the same hint while Markdown is chosen.
 - HTML: "A web page of the book's text, with a contents list linking each heading."
 - RTF: "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit."
+- Word (.docx): "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
 - Word 97-2003 (.doc): "Word 97-2003 document.
   Its headings are plain text, so Word's navigation pane omits them."
+- OpenDocument Text (.odt): "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
 - EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
   A book imported from an EPUB keeps its pictures."
 - BRF: "Braille Ready Format: pages of braille, for braille displays and embossers."
@@ -125,17 +134,19 @@ An audiobook's Transcript has Convert transcript to, which starts on JSON and Ma
 ### The checkbox's name when a format is chosen
 <!-- id: export-text-checkbox-name; keys: Text as HTML, no size, checkbox label; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
-While HTML, RTF, Word, EPUB, BRF, or PEF is chosen, the checkbox is named for the choice, as in "Text as HTML" or "Text as Word 97-2003 (.doc)", and "Text as HTML, 2 books" for several books.
+While a format other than Markdown is chosen, the checkbox is named for the choice, as in "Text as HTML" or "Text as Word (.docx)", and "Text as HTML, 2 books" for several books.
 It then gives no size, since a converted file's size is known only once it is written; with Markdown chosen it keeps its size.
-Its hint is "The book's text as HTML, made from its Markdown.", with RTF, Word 97-2003 (.doc), EPUB, BRF, or PEF in place of HTML.
+Its hint is "The book's text as HTML, made from its Markdown.", with the format's name in place of HTML.
 
 ### File names of converted text
-<!-- id: file-names-converted-text; keys: Text.html, Text.rtf, Text.doc, Text.epub, Text.brf, Text.pef, file extension; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: file-names-converted-text; keys: Text.html, Text.rtf, Text.docx, Text.doc, Text.odt, Text.epub, Text.brf, Text.pef; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
 
 Each book gets its own file, named like the Markdown's but with the format's ending, as in
 - "Moby-Dick - Text.html",
 - "Moby-Dick - Text.rtf",
+- "Moby-Dick - Text.docx",
 - "Moby-Dick - Text.doc",
+- "Moby-Dick - Text.odt",
 - "Moby-Dick - Text.epub",
 - "Moby-Dick - Text.brf",
 - or "Moby-Dick - Text.pef",
@@ -149,7 +160,7 @@ Stop ends a braille export at once, even while its translation runs.
 A book that cannot be converted is named in the sentence VoiceOver says at the end, with why, and the other books still export.
 When Word's writer cannot make a book, the sentence is "Couldn't export Moby-Dick - Text.doc: The book's text could not be made into a Word 97-2003 document."
 When the braille translation fails, the sentence is the translator's, as in "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
-(see [Adding books](import-progress-and-errors.md) for its other sentences).
+(see [Import errors: braille files](import-errors-braille.md) for its other sentences).
 
 ## What a converted file holds
 <!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
@@ -158,7 +169,7 @@ When the braille translation fails, the sentence is the translator's, as in "Cou
 <!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 The text is the book's content.md, the Markdown TextMouth reads, with any edits you made in Edit Text (see [Editing a book's text](editing-book-text.md)), before any substitution rules.
-Markdown stays the base: Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF are each written from it, none copied.
+Markdown stays the base: every format is written from it, and none is a copy of it.
 
 ### A chapter nested too deeply
 <!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
@@ -197,7 +208,9 @@ Choose Edit Text, flatten the nesting, and save; then export again." for that bo
 ### What every format leaves out
 <!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Export/ExportDocumentWalker.swift -->
 
-Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF all leave out content.md's chapter-marker lines (an EPUB uses them to make its chapters, and its page lines to make its pages), its page lines, its navigation annotations, and any raw HTML.
+The words of every format leave out content.md's chapter-marker lines, its page lines, its navigation annotations, and any raw HTML.
+The marker lines do serve some formats: an EPUB makes its chapters and pages of them, a web page marks where each page begins, and braille shows the numbers of the printed book's pages (see [The pages of the printed book](exporting-braille.md#the-pages-of-the-printed-book)).
+Word, OpenDocument, and RTF files say nothing of pages.
 A picture becomes its alternative text, as plain words, except where an EPUB keeps it ([Pictures in an EPUB](#pictures-in-an-epub)).
 When the export keeps a table, the cells carry no added commas.
 TextMouth reads commas between them when you import the file as a new book.
@@ -212,8 +225,9 @@ The book's title becomes a level-1 heading, written first, only when the text ha
 <!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift -->
 
 Each file but a BRF and the Markdown carries the book's title, and its author when the library has one (a BRF has no place for them, and the Markdown is only the book's text).
-In Markdown, HTML, RTF, and EPUB, only http, https, and mailto addresses become links; any other link is plain text.
-An EPUB writes the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
+In Markdown, HTML, RTF, Word (.docx), OpenDocument, and EPUB, only http, https, and mailto addresses become links; any other link is plain text.
+An EPUB, a Word (.docx), and an OpenDocument file write the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
+So is a link in a .docx with an address longer than 2,083 characters.
 
 ### How Markdown is written
 <!-- id: how-markdown-written; keys: backslash escapes, emphasis, Markdown writer; src: TextMouth/Export/MarkdownExportWriter.swift -->
@@ -230,12 +244,14 @@ A comma, period, colon, question mark, quotation mark, or apostrophe has none, s
 The Transcript's Markdown is written the same way.
 
 ### HTML
-<!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute; src: TextMouth/Export/HTMLExportWriter.swift -->
+<!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute, doc-pagebreak, page numbers; src: TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 HTML is a web page (XHTML), and it carries the book's language when the book has one.
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
-The page carries the book's language only when it is a well-formed language tag, and so do the PEF and EPUB files.
+The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx), and OpenDocument files.
+Where a page of the book begins, the web page has an empty element with the role `doc-pagebreak`, named by the page's number.
+It shows nothing on the screen; TextMouth reads it back as a page, and other programs that know the role can.
 
 ### RTF
 <!-- id: export-rtf; keys: outline levels, heading sizes, bullet and tab, TextEdit Pages; src: TextMouth/Export/RTFExportWriter.swift -->
@@ -243,6 +259,25 @@ The page carries the book's language only when it is a well-formed language tag,
 RTF headings are bold and larger, from 22 point at level 1 down to 13 point at level 6, and carry outline levels, so TextMouth reads them back as headings at the same levels.
 A list is a run of paragraphs, each starting with a bullet or a number and a tab.
 A table of more than 63 columns becomes a paragraph for each row, its cells apart by tabs.
+
+### Word (.docx) and OpenDocument Text (.odt)
+<!-- id: export-docx-odt; keys: docx, odt, heading styles, outline levels, navigation pane, Navigator, LibreOffice, header row; src: TextMouth/Export/DOCXExportWriter.swift, TextMouth/Export/DOCXBody.swift, TextMouth/Export/ODTExportWriter.swift, TextMouth/Export/ODTBody.swift, TextMouth/Export/WordProcessorLook.swift, TextMouth/Export/ExportZIPFile.swift -->
+
+TextMouth writes both itself, on the Mac and on the iPhone.
+A heading is a real one, in the style "Heading 1" to "Heading 6" at its outline level, which is what a word processor's list of headings and a screen reader's heading commands go by.
+The document's properties hold the book's title, its author when the library has one, its language, and the date of the export, and the text is marked with the language too.
+
+- A list is the word processor's own, with the book's numbers, and a list inside another is one level deeper.
+  TextEdit shows its own marks instead: a bullet for each item of a Word document, even one that Word made, and in an OpenDocument one a count from 1.
+  The RTF export has the numbers as text, which TextEdit shows as they are.
+- A table is a table, and its first row is marked as the header row when the book marks it.
+  One of more than 63 columns is a paragraph for each row, its cells apart by tabs.
+- An OpenDocument list can't hold a table, so there the list ends before the table and goes on after it, with the numbers it would have had.
+- A quote is set in, code is in Courier New, and a break between two parts of the text is a line across the page.
+- Text in a right-to-left language runs from the right.
+  In a book that names no language, each paragraph goes by its first letter.
+- The finished file is read back before it takes its place.
+  One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
 <!-- id: export-word-97-2003; keys: doc, navigation pane, textutil, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
@@ -304,7 +339,7 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 <!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
-- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, and author,
+- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, author, and series (with its number when written as digits with points between them),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
 - and the date of the export.
 

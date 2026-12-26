@@ -1,3 +1,4 @@
+import TextMouthBase
 import XCTest
 @testable import TextMouth
 
@@ -116,7 +117,7 @@ final class LibraryIndexQuarantineTests: XCTestCase {
 
     /// A file that cannot be read is preserved by a hard link, which needs no
     /// read access and keeps the original contents after the index is later
-    /// replaced by an atomic write, as Rebuild Library Index does.
+    /// replaced, as Rebuild Library Index does.
     func testUnreadableFileIsPreservedByALinkThatOutlivesReplacement() throws {
         let bytes = Data(#"{"books":[],"folders":[]}"#.utf8)
         try bytes.write(to: indexURL)
@@ -128,7 +129,7 @@ final class LibraryIndexQuarantineTests: XCTestCase {
 
         XCTAssertEqual(again, link, "a second attempt reuses the existing link")
         XCTAssertEqual(try inode(of: link), try inode(of: indexURL))
-        try Data("rebuilt index".utf8).write(to: indexURL, options: .atomic)
+        try SavedFile.write(Data("rebuilt index".utf8), to: indexURL)
         XCTAssertEqual(chmod(link.path, 0o644), 0)
         XCTAssertEqual(try Data(contentsOf: link), bytes)
     }
@@ -171,6 +172,97 @@ final class LibraryIndexQuarantineTests: XCTestCase {
             LibraryIndexQuarantine.existingCopies(of: indexURL).map(\.lastPathComponent),
             ["library.json.unreadable-20250101T000000Z", "library.json.unreadable-20260101T000000Z"]
         )
+    }
+
+    // MARK: - What Is Written in Its Place (B333)
+
+    /// Whoever owns a file that TextMouth writes over an unreadable one can read and write it, and nobody else can do more with it
+    /// than before. The kept copy stays the old file, bytes and permissions. The exact permissions are asked for, so that no
+    /// system's `.atomic` passes by itself: 27.2.1 hands the old ones on, and one that doesn't gives those of any new file, which
+    /// others may read.
+    func testWhatReplacesAnUnreadableFileCanBeReadAndWrittenByItsOwnerAlone() throws {
+        for (old, new) in [(0o000, 0o600), (0o200, 0o600), (0o040, 0o640)] as [(mode_t, mode_t)] {
+            let file = directory.appendingPathComponent("store \(old).json")
+            try Data("old".utf8).write(to: file)
+            XCTAssertEqual(chmod(file.path, old), 0)
+            let copy = try XCTUnwrap(SavedFile.preserveUnusable(file, bytes: nil))
+
+            try SavedFile.write(Data("new".utf8), to: file)
+
+            XCTAssertEqual(try permissions(of: file), new)
+            XCTAssertEqual(try Data(contentsOf: file), Data("new".utf8))
+            XCTAssertEqual(try permissions(of: copy), old)
+            XCTAssertEqual(chmod(copy.path, 0o600), 0)
+            XCTAssertEqual(try Data(contentsOf: copy), Data("old".utf8))
+        }
+    }
+
+    /// Where the new file can't be made, or can't take its place, the old one stays with its copy, and nothing half-made with them.
+    /// What a stop leaves half-made has a name that a move of the library and the sync leave out.
+    func testAnUnreadableFileStaysWhereNothingCanReplaceIt() throws {
+        try Data("old".utf8).write(to: indexURL)
+        XCTAssertEqual(chmod(indexURL.path, 0o000), 0)
+        XCTAssertNotNil(SavedFile.preserveUnusable(indexURL, bytes: nil))
+        let (before, folder, file) = (try inode(of: indexURL), directory.path, indexURL.path)
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath: folder))
+
+        // A folder nothing can be written in, and a locked file, which only refuses the last step.
+        let obstacles: [(put: () -> Int32, remove: () -> Int32)] = [
+            ({ chmod(folder, 0o555) }, { chmod(folder, 0o755) }),
+            ({ chflags(file, UInt32(UF_IMMUTABLE)) }, { chflags(file, 0) }),
+        ]
+        for obstacle in obstacles {
+            XCTAssertEqual(obstacle.put(), 0)
+            XCTAssertThrowsError(try SavedFile.write(Data("new".utf8), to: indexURL))
+            XCTAssertEqual(obstacle.remove(), 0)
+            XCTAssertEqual(try inode(of: indexURL), before)
+            XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder)), names)
+        }
+        XCTAssertTrue(SaveTemporaryNames.isTemporary(SavedFile.temporaryName()))
+    }
+
+    /// The whole story of a library.json that its owner may not read: the launch says so and keeps the file, Rebuild Library Index
+    /// writes a new one, and what the listener does from then on is there at the next launch.
+    @MainActor
+    func testWhatIsSavedOverAnUnreadableLibraryIsThereAtTheNextLaunch() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let bytes = try sandbox.stage(.unreadable, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.showIndexRecoveryOptions, "the launch said nothing")
+        let copy = try XCTUnwrap(model.indexRecovery?.failure.quarantineURL)
+
+        let outcome = model.rebuildLibraryIndex()
+        guard case .rebuilt = outcome else { return XCTFail(outcome.message) }
+        let folders = LibraryLocation(category: .folders, folderPath: "")
+        XCTAssertEqual(model.userChangedSort(.choose(.author), at: folders).field, .author)
+        LibraryPersistenceService.flushPendingSave()
+
+        let next = LibraryViewModel(initializeServices: false)
+        next.loadLibraryIndex()
+        XCTAssertNil(next.indexRecovery, "the next launch can't read the new library either")
+        XCTAssertEqual(next.sortState(at: folders), model.sortState(at: folders))
+        XCTAssertEqual(try permissions(of: sandbox.indexURL), 0o600)
+        XCTAssertEqual(chmod(copy.path, 0o600), 0)
+        XCTAssertEqual(try Data(contentsOf: copy), bytes)
+    }
+
+    /// No file of TextMouth's own is written with `.atomic` itself, so what the tests above ask of `SavedFile.write` holds for each.
+    /// Only an export to a place the listener chose uses it: what it replaces there is theirs.
+    func testEveryFileOfTextMouthsOwnIsWrittenByTheOneFunction() throws {
+        let known = [
+            "Base/SavedFile.swift", "Platform/macOS/Services/InterfaceTextEditing.swift",
+            "Services/TextSubstitutionService+Lexicon.swift", "Views/Feeds/OPMLImportSheet.swift",
+        ]
+        let direct = try AppSourceFile.all().filter { file in ["options: .atomic", "[.atomic"].contains { file.text.holds($0) } }.map(\.path)
+        XCTAssertEqual(direct.filter { !known.contains($0) }, [], "write these with SavedFile.write(_:to:)")
+    }
+
+    /// The permissions of the item at `url`, read without opening it.
+    private func permissions(of url: URL) throws -> mode_t {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        return try XCTUnwrap(attributes[.posixPermissions] as? NSNumber).uint16Value
     }
 
     /// The inode number of the item at `url`, read without opening it.

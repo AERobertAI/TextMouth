@@ -407,7 +407,7 @@ final class LibrarySessionLease {
             } catch CocoaError.fileWriteFileExists {
                 // The folder is there already.
             }
-            try encoder.encode(record).write(to: file(of: macID, in: root), options: .atomic)
+            try SavedFile.write(encoder.encode(record), to: file(of: macID, in: root))
             return true
         } catch {
             DiagnosticLog.event(.storage, "LIBRARY_SESSION: could not write this Mac's lease: \(error.localizedDescription)")

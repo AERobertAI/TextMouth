@@ -36,7 +36,8 @@ Every ZIP import of several books ends with a ZIP_IMPORT_FINISHED line naming th
 An IMPORT_NOTICE line names each book whose import had something to tell, by its file's name, or a book package by its title, since an alert about many books names only some of them.
 Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet appearing, with how many places it lists and how many items it moves, as in "MOVE_SHEET_SHOWN: Move to Folder lists 5 place(s) for 2 item(s)", never a title or a path.
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
-On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, naming the draft's file by its kind and the book's identifier, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+It names the draft's file by its kind and, for a book's text or manifest, the book's identifier.
 
 ### Recovery and sync in the debug log
 <!-- id: user-log-recovery-sync; keys: interrupted move, index rebuild, later version, recording, typed text; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
@@ -59,7 +60,7 @@ The debug log names these playback events:
 - AUDIO_MEMORY_RUNAWAY, the memory guard stopping playback or quitting;
 - SOUND_EFFECT_STUCK, sounds dropped behind one that didn't start;
 - SOUND_EFFECT_UNAVAILABLE, a chosen sound this device doesn't have, with the one it plays instead;
-- AUDIO_PITCH_BYPASSED, an audiobook set to a pitch other than 1 that plays at its own pitch, because the Mac has no unit to shift pitch with or the unit could not be set up for the recording;
+- AUDIO_PITCH_BYPASSED, an audiobook set to a pitch other than 1 that plays at its own pitch, because the device has no unit to shift pitch with or the unit could not be set up for the recording;
 - AUDIO_PITCH_FAULTS, written once when the shifting of an audiobook's pitch ends having met failures: a slice it could not shift (heard at its own pitch), or one it could not fetch (heard as silence), with the counts.
 
 ## textmouth_timer.log, the sleep timer's log
@@ -77,10 +78,10 @@ textmouth_transition.log, the speech engine's log.
 - its AUDIO_ENGINE_START_FAILED lines of a play or a resume that could not start the audio engine, with the system's words for why;
 - its AUDIO_ENGINE_STUCK line of an audio output that did not answer for 5 seconds, with SPEECH_PAUSED_AUDIO_OUTPUT_STUCK after it when speech paused where it was, or ENGINE_LET_GO when speech was not using prepared audio and went on as it was;
 - its AUDIO_ENGINE_START_BEGAN and AUDIO_ENGINE_START_ENDED lines of each start of the audio engine, the second with how many milliseconds the start took;
-- its AUDIO_ENGINE_CONFIGURATION_CHANGED line of the audio engine stopping itself because the Mac's sound output changed;
+- its AUDIO_ENGINE_CONFIGURATION_CHANGED line of the audio engine stopping itself because the device's sound output changed;
 - its REMOTE_COMMAND_RECEIVED and REMOTE_COMMAND_PERFORMED lines of each press of the AirPods, a media key, or a Control Center button, the first as TextMouth accepted it, the second with how long it waited and took, so a press that was never carried out shows as a received line alone;
 - its DIRECT_SYNTH_REPLACED lines of each fresh start of the voice and why;
-- and its DIRECT_STALE_STOPPED and DIRECT_PAUSED_START_STOPPED lines of a voice that began a passage TextMouth had already stopped or paused, which TextMouth then stopped, each ending "synthesizer stopped" or "synthesizer said it stopped nothing";
+- and its DIRECT_STALE_STOPPED and DIRECT_PAUSED_START_STOPPED lines of a voice that began a passage TextMouth had already stopped or paused, which TextMouth then stopped, each saying "synthesizer stopped" or "synthesizer said it stopped nothing";
 - all by offsets and lengths, never the passage's words.
 
 Its SPEECH_REFUSAL_REPORTED line tells of the report shown when speech stopped, with how many times that place was refused and whether VoiceOver was told.
@@ -111,6 +112,6 @@ The line under the picker names the folder in use, and why while the logs can't 
 ## Logs while the library is missing
 <!-- id: logs-while-library-missing; keys: fallback location, LOG_LOCATION, missing Logs folder; src: TextMouth/Services/LogWriter.swift, TextMouth/Services/TextMouthPaths.swift -->
 
-While the library isn't available, or the data directory or its Logs folder is missing, the logs go to ~/Library/Logs/TextMouth, and back to the data directory once it can take them.
+While the library isn't available, or the data directory or its Logs folder is missing or can't be written to, the logs go to ~/Library/Logs/TextMouth, and back to the data directory once it can take them.
 Each time they change place, the debug log they arrive in says why in a LOG_LOCATION line.
 TextMouth never creates a folder in the data directory to write a log: the Logs folder is made with the data directory's other folders.

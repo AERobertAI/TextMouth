@@ -61,12 +61,29 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Reread Journals", isDirectory: true)
     }
 
+    /// New readings of scans some of whose pages came back with less text,
+    /// each kept until the listener says which text the book is to have
+    /// (`HeldTextReading`, B225): this device's own, never in the data
+    /// directory, and not a cache, since reading the pages again takes minutes.
+    package static var heldTextReadings: URL {
+        root.appendingPathComponent("Held Text Readings", isDirectory: true)
+    }
+
     /// What is noted of the conversion of a library book while its converted
     /// files lie beside the files they were made from
     /// (`AudioConversionJournal`, FU107): this device's own, never in the data
     /// directory. A launch that finds a note removes what a stop left there.
     package static var conversionJournals: URL {
         root.appendingPathComponent("Conversion Journals", isDirectory: true)
+    }
+
+    /// A note of each book whose file TextMouth reads by itself at this
+    /// moment (`ReadingNotes`, B298): this device's own, never in the data
+    /// directory. A launch that finds one was ended by that reading, and
+    /// leaves the book as it is. Not in the Caches folder, which the system
+    /// may empty between the two.
+    package static var readingNotes: URL {
+        root.appendingPathComponent("Reading Notes", isDirectory: true)
     }
 
     /// Archives being extracted for import, while the data directory is on

@@ -222,7 +222,7 @@ enum MigrationStagingLeftovers {
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 
     // MARK: - The Log

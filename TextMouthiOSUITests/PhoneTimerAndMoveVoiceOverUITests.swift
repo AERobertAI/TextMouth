@@ -1,15 +1,16 @@
 import XCTest
 
-/// VoiceOver where FR98 and FR101 change the iPhone's screen under it, driven through Xcode 27's
+/// VoiceOver where FR98, FR101, and FR118 change the iPhone's screen under it, driven through Xcode 27's
 /// `XCUIDevice.shared.voiceOverService` as TL50's probe is: after a step of the restart gesture is added or removed in
-/// Settings, and after Move to Library… in the reader's Book Actions is cancelled, then done, and then Back.
+/// Settings, after Move to Library… in the reader's Book Actions is cancelled, then done, and then Back, and after the
+/// Cancel of a conversion that Play started.
 ///
 /// **It turns VoiceOver on**, so it follows the probe's rule to the letter (`VoiceOverProbeUITests`): it skips unless the
 /// probe's variable is 1, which only a run sent by hand with the probe's request key sets, on a GitHub runner; it leaves
 /// VoiceOver alone when it is on already; and it turns it off in a teardown added before it is turned on. It plays
 /// nothing, and types the stand-in feed's address before VoiceOver is on.
 ///
-/// Every call is written as it returns, on a line that begins `VOPROBE restart-gesture` or `VOPROBE reader-move`
+/// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place, such as `reader-move`
 /// (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said.
 final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
     /// How long VoiceOver is listened to after each press: focus is sent about a third of a second after the change, and
@@ -146,12 +147,26 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         try turnOnTheRestartGesture(in: app)
         let name = "Gesture time window"
         let slider = app.otherElements[name]
-        try scrollToTheRun(from: slider, through: slider, in: app)
+        // The adjustable element and the native slider have the same
+        // frame. Waiting for XCTest to find a hit point on the former
+        // scrolled past both. Bring the controls on either side on screen
+        // so VoiceOver can approach the slider from both directions.
+        let add = app.buttons["Add gesture step"]
+        let next = app.switches["Move VoiceOver to the spoken paragraph"]
+        try scrollToTheRun(from: app.buttons["Step 1"], through: add, in: app)
+        try scrollToTheRun(from: add, through: next, in: app)
+        XCTAssertTrue(slider.exists, "No adjustable row between Add and Reading:\n\(app.debugDescription)")
+        let frame = slider.frame
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertGreaterThanOrEqual(frame.minY, add.frame.maxY)
+        XCTAssertLessThanOrEqual(frame.maxY, next.frame.minY)
+        XCTAssertEqual(slider.value as? String, "2 seconds")
 
         let record = try turnOnVoiceOver(at: "settings-slider")
         let service = XCUIDevice.shared.voiceOverService
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1)
-        record.action("tap \(name)") { slider.tap() }
+        // Touch the shared frame and check the words VoiceOver actually reads.
+        record.action("tap \(name)") { slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         var heard = [("a touch", listen(service, record: record, after: "a touch", for: 6))]
         for time in 1...2 {
             for (back, way) in [(true, "a flick back and one forward"), (false, "a flick forward and one back")] {
@@ -172,6 +187,26 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
                 XCTAssertTrue(counts.contains(1), "After \(way) VoiceOver was not on the slider: \(words)")
             }
         }
+        XCTAssertEqual(slider.value as? String, "2.5 seconds", "The swipe did not adjust the time window by one step")
+    }
+
+    /// Cancel in the reader, while the audio is converted that Play asked for, takes VoiceOver to Play as the strip goes,
+    /// and what it came to is heard whole after (FR118).
+    func testCancellingTheConversionThatPlayStartedGoesToPlay() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let app = try launchIntoABookThatMustBeConverted()
+        try pressPlay(in: app)
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.appears(within: Self.patience), "No Cancel after Play:\n\(app.debugDescription)")
+
+        let record = try turnOnVoiceOver(at: "reader-conversion")
+        let heard = try press(
+            cancel, called: "Cancel", until: { !cancel.exists }, leavesVoiceOverOn: "Play", record: record,
+            listeningFor: Self.twoSentencesSeconds
+        )
+        XCTAssertGreaterThan(answers(saying: "Conversion cancelled.", in: heard), 0, "Nothing told of the cancel: \(heard)")
+        assertHeardWhole("“\(Self.audiobookTitle)” is unchanged.", in: heard, after: "Cancel")
     }
 
     /// Move to Library… from Book Actions, with an episode open: cancelled, VoiceOver is back on Book Actions, and

@@ -1394,9 +1394,9 @@ final class IntegrationSleepTimerTests: XCTestCase {
     /// records the requests, read at once after the book's end has been
     /// handled, as `EndBehaviorMatrixTests` reads it for a cell that is not
     /// to hand over (`nextBookAsked(for:title:next:_:)`). That is as strong
-    /// as waiting twice `ReaderViewModel.continueToNextBookDelay` for an ask
-    /// (`nextBookIsAskedFor`), and takes no second: the next book is asked
-    /// for only by a hand-over (`ReaderViewModel.handOverToNextBook`), which
+    /// as waiting for an ask (`waitOutAnotherAsk()`), and takes no time: the
+    /// next book is asked for only by a hand-over
+    /// (`ReaderViewModel.handOverToNextBook`), which
     /// says "Starting: <title>" the moment it begins, as the end is handled.
     /// Every caller records the announcements from before the end until
     /// after this read and asserts them exactly, so a hand-over that began

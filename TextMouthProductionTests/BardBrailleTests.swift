@@ -711,6 +711,11 @@ final class BardBrailleTests: XCTestCase {
             let book = imported.book
             let name = source.lastPathComponent
             XCTAssertEqual(book.format, .braille, name)
+            if source.pathExtension.lowercased() == "zip" {
+                XCTAssertTrue(imported.mayDeleteOriginal, name)
+                XCTAssertTrue(imported.holdsAllOfOriginal, name)
+                XCTAssertNil(imported.originalKeptNotice, name)
+            }
             XCTAssertEqual(book.title, "The Salt Ledger", name)
             XCTAssertEqual(book.author, "Brandvold, Henrik", name)
             XCTAssertEqual(book.brailleTable, "en_US.tbl", name)
@@ -732,6 +737,47 @@ final class BardBrailleTests: XCTestCase {
                 ["1: Volume 1", "2: The Salt Ledger", "1: Volume 2", "2: The Harbour Office", "1: Volume 3", "2: The Answer"], name
             )
         }
+    }
+
+    /// BARD uses only the volumes in the book's spine. Another volume or
+    /// book in the ZIP needs to stay within reach on both devices (B261).
+    func testOtherBooksBesideTheBardVolumesKeepTheirArchive() throws {
+        var files = try volumeFiles()
+        let first = try XCTUnwrap(volumeNames.first)
+        files["appendix.brf"] = try XCTUnwrap(files[first])
+        files["reading.txt"] = Data("Instructions for the reader.".utf8)
+        files["preface.xml"] = Data("<dtbook/>".utf8)
+        files["settings.xml"] = Data("<settings/>".utf8)
+        let source = try packageZip(inFolder: "Volumes", volumes: files)
+        let imported = try FileImportService.importFileWithReport(from: source, toFolder: folderPath)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["appendix.brf", "preface.xml", "reading.txt"])
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        let notice = try XCTUnwrap(imported.originalKeptNotice)
+        XCTAssertTrue(notice.contains("appendix.brf"))
+        XCTAssertTrue(notice.contains("reading.txt"))
+        XCTAssertFalse(notice.contains("DAISY"))
+    }
+
+    /// A batch skips a second copy by the package's checksum, which says
+    /// nothing about a book beside the volumes in that second ZIP (B261).
+    func testSkippingABardPackageCannotLoseAnotherBookBesideIt() throws {
+        let files = try volumeFiles()
+        let first = try packageZip(volumes: files)
+        var extra = files
+        extra["instructions.txt"] = Data("Check the inside cover.".utf8)
+        let second = try packageZip(volumes: extra)
+        XCTAssertEqual(try FileImportService.importHash(of: first), try FileImportService.importHash(of: second))
+
+        let result = FileImportService.importSupportedFiles([first, second], toFolder: folderPath)
+        for book in result.books { addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) } }
+
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertTrue(try XCTUnwrap(result.failureSummary).contains("instructions.txt"))
     }
 
     /// A package file imported with its volumes beside it keeps them in its

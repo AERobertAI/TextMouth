@@ -109,7 +109,7 @@ A reader's copy of its book.
   A load whose read met a move (loadMetPackageMove), or whose files the library gave another path meanwhile, starts again from where the book is now rather than show why it could not read them (loadAgainAfterMove(ofFilesReadAt:), logged as READER_LOAD_AFTER_MOVE), even when the move was put back.
   The cloud download's state check asks the same question (ReaderViewModel+CloudDownload).
   And a book that really is damaged still says so, in the same words.
-  LibraryBookUpdates.textReplaced carries a text edit the library took, which the reader shows in place of its text ([Edited text](text-caches-rereads-edits.md)).
+  LibraryBookUpdates.textReplaced carries a text edit the library took, which the reader shows in place of its text ([Edited text](edited-text.md)).
   Since ST01 it also carries the book's text read again by the launch's text cache batch while a reader has the book open ([content.md, the text cache](text-caches.md)).
   LibraryBookUpdates.transcriptReplaced carries an audiobook's transcript text, saved, edited, or deleted, which the reader shows in place of the text it had as the book plays on (ReaderViewModel+Transcript; [Transcripts](package-records-places-and-files.md)).
 

@@ -191,6 +191,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     var beginRecordingHold: @MainActor () -> Void = {}
     /// Ends the hold for recording, so the editor plays as before.
     var endRecordingHold: @MainActor () -> Void = {}
+    /// Sets the system's media commands again once an editor has opened or
+    /// closed (`mediaCommands`): the Now Playing coordinator's.
+    var mediaCommandsChanged: @MainActor () -> Void = {}
 
     // MARK: State
 
@@ -344,6 +347,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         }
         pausePlayingBook()
         screen = PhoneAudioEditorScreen(model: model)
+        mediaCommandsChanged()
         working = model.$isWorking
             .removeDuplicates()
             .sink { [weak self] isWorking in
@@ -541,44 +545,63 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     ///   editor, or open the very book being edited in a reader, whose file
     ///   a save replaces.
     func performMagicTap() -> Bool {
-        guard let model = screen?.model else { return false }
-        if model.sheet == nil, !model.confirmingRevert, !isAskingAboutUnsavedEdits {
-            perform(.editorPlayPause)
-        }
+        guard screen != nil else { return false }
+        performUncovered(.editorPlayPause)
         return true
+    }
+
+    /// Performs `action` from outside the editor's screen, unless one of the
+    /// editor's sheets or questions covers it: a play would sound under it,
+    /// and a move would change the place it is about, such as where Insert
+    /// Silence puts its silence.
+    private func performUncovered(_ action: ShortcutAction) {
+        guard let model = screen?.model, model.sheet == nil, !model.confirmingRevert, !isAskingAboutUnsavedEdits else { return }
+        perform(action)
     }
 
     // MARK: - The Lock Screen and Headphones
 
-    /// What carries out the system's media command `request`, from the lock
-    /// screen, Control Center, headphones, or AirPods, in the open editor:
-    /// Play, Pause, and Play/Pause are then its sound's and no book's
-    /// (question 37, the user's answer of November 29, 2026). Nil leaves the
-    /// command to the reader: the skip and track commands always, as the
-    /// question named Play alone, and everything with no editor open.
-    func action(for request: RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)? {
-        switch request {
-        case .play, .pause, .togglePlayPause:
-            guard screen != nil else { return nil }
-            return { [weak self] in self?.carryOut(request) }
-        case .skipForward, .skipBackward, .nextTrack, .previousTrack:
-            return nil
-        }
+    /// The media commands the system offers while an editor is open, or nil
+    /// with none open.
+    var mediaCommands: PhoneRemoteCommandPolicy? {
+        screen == nil ? nil : .audioEditor
     }
 
-    /// Carries out `request`, which the editor took (`action(for:)`). What the
-    /// editor plays or records is ended by Pause and by Play/Pause, as its
-    /// own Play/Pause ends it, under a sheet too, where Apply Filter's
-    /// preview plays; Play leaves it as it is. In silence Play and
-    /// Play/Pause act as the magic tap does, and Pause does nothing. An
-    /// editor closed since the command came does nothing with it.
+    /// What carries out the system's media command `request`, from the lock
+    /// screen, Control Center, headphones, or AirPods, in the open editor.
+    /// Every command is then its sound's and no book's (question 37, and the
+    /// user's answer of December 25, 2026, for the skips and the tracks). Nil,
+    /// with no editor open, leaves the command to the reader.
+    func action(for request: RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)? {
+        guard screen != nil else { return nil }
+        return { [weak self] in self?.carryOut(request) }
+    }
+
+    /// Carries out `request`, which the editor took (`action(for:)`). An editor
+    /// closed since the command came does nothing with it.
+    ///
+    /// - What the editor plays or records is ended by Pause and by Play/Pause,
+    ///   as its own Play/Pause ends it, under a sheet too, where Apply
+    ///   Filter's preview plays; Play leaves it as it is. In silence Play and
+    ///   Play/Pause act as the magic tap does, and Pause does nothing.
+    /// - The skips move ten seconds, and so do Next and Previous, which skip
+    ///   in a book as well. They do nothing during a punch-in, or under a
+    ///   sheet or a question.
     private func carryOut(_ request: RemoteMediaCommandRequest) {
         guard let model = screen?.model else { return }
         // Stop is offered just while something plays or a punch-in is under way.
-        if model.canPerform(.editorStop) {
-            if request != .play { perform(.editorPlayPause) }
-        } else if request != .pause {
-            _ = performMagicTap()
+        let isSounding = model.canPerform(.editorStop)
+        switch request {
+        case .play:
+            if !isSounding { performUncovered(.editorPlayPause) }
+        case .pause:
+            if isSounding { perform(.editorPlayPause) }
+        case .togglePlayPause:
+            if isSounding { perform(.editorPlayPause) } else { performUncovered(.editorPlayPause) }
+        case .skipForward, .nextTrack:
+            if model.canPerform(.editorSkipForwardLong) { performUncovered(.editorSkipForwardLong) }
+        case .skipBackward, .previousTrack:
+            if model.canPerform(.editorSkipBackLong) { performUncovered(.editorSkipBackLong) }
         }
     }
 
@@ -644,6 +667,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         releaseRecordingHold()
         bookJustClosed = model.bookID
         screen = nil
+        mediaCommandsChanged()
         audioEnded()
     }
 

@@ -42,6 +42,30 @@ final class TextPipelineGoldenTests: XCTestCase {
         return books
     }
 
+    /// What an import made of every golden book, in the books' order: its
+    /// content.md and the texts of its chapters. The two comparisons with
+    /// replaced code read the same ones, imported once for the class.
+    private nonisolated(unsafe) static var importedBooks: [(markdown: String, chapters: [String])] = []
+
+    override class func tearDown() {
+        importedBooks = []
+        super.tearDown()
+    }
+
+    /// `importedBooks`, imported by the first test that asks.
+    private func importedGoldenBooks() throws -> [(markdown: String, chapters: [String])] {
+        if Self.importedBooks.isEmpty {
+            Self.importedBooks = try goldenBooks().map { _, url in
+                let book = try TextPipelineFixtures.imported(url, for: self)
+                return (
+                    try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8),
+                    try BookContentAnalysisService.load(book: book).content.chapters.map(\.text)
+                )
+            }
+        }
+        return Self.importedBooks
+    }
+
     /// content.md as the import writes it for each golden book, recorded on
     /// main before PERF18: at a4d6e10, and for the two DAISY audio books
     /// that only some checkouts hold, at 6cef1d0 with them present. The
@@ -368,12 +392,8 @@ final class TextPipelineGoldenTests: XCTestCase {
         typealias Fixtures = TextPipelineFixtures
         var texts = Fixtures.edgeTexts + Fixtures.randomTrickyTexts(count: 5_000, seed: 21)
         texts.append(Fixtures.plainText(bytes: 131_072))
-        let books = try goldenBooks()
-        var chapters: [String] = []
-        for (_, url) in books {
-            let book = try Fixtures.imported(url, for: self)
-            chapters += try BookContentAnalysisService.load(book: book).content.chapters.map(\.text)
-        }
+        let books = try importedGoldenBooks()
+        let chapters = books.flatMap(\.chapters)
         // Every book gave at least one chapter, so none was compared vacuously.
         XCTAssertGreaterThanOrEqual(chapters.count, books.count)
         var unspaced = 0
@@ -491,10 +511,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     func testChapterSplitMatchesTheSplitItReplaces() throws {
         typealias Fixtures = TextPipelineFixtures
         var documents = Self.splitEdgeCases
-        for (_, url) in try goldenBooks() {
-            let book = try Fixtures.imported(url, for: self)
-            documents.append(try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8))
-        }
+        documents += try importedGoldenBooks().map(\.markdown)
         var random = SeededGenerator(state: 22)
         let markers = ["<!-- chapter: A -->", "<!-- chapter: B c -->", "<!-- chapter:  -->", "<!-- chapter: \u{E9} -->"]
         let lines = markers + Fixtures.randomTrickyTexts(count: 60, maximumPieces: 8, seed: 2_222)

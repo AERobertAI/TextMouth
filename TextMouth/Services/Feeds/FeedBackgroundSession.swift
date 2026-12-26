@@ -131,8 +131,8 @@ enum FeedTransferArrivals {
             try fileManager.moveItem(at: location, to: file)
             // The note comes second: a file with no note is swept at the
             // next launch, while a note with no file would name nothing.
-            try JSONEncoder().encode(Note(name: name, mimeType: answer.mimeType, finalURL: answer.finalURL))
-                .write(to: note, options: .atomic)
+            let said = Note(name: name, mimeType: answer.mimeType, finalURL: answer.finalURL)
+            try SavedFile.write(JSONEncoder().encode(said), to: note)
         } catch {
             try? fileManager.removeItem(at: file)
             let host = (answer.finalURL ?? answer.originalURL).map(FeedHost.of) ?? FeedHost.serverName

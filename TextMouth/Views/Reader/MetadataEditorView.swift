@@ -216,9 +216,11 @@ struct MetadataEditorView: View {
         // dismissing.
         let audioMeta = editedAudioMetadata
         let opened = openedAudioMetadata
+        let choice = transcript
         let saveAudio = onSaveAudio
         dismiss()
         DispatchQueue.main.async {
+            choice.saveNarration()
             saveAudio?(audioMeta, opened)
         }
     }
@@ -259,6 +261,8 @@ struct MetadataEditorView: View {
 
             TextField(MetadataEditorWording.yearField, text: $editedAudioMetadata.year)
                 .accessibilityLabel(fieldLabel(MetadataEditorWording.yearField, for: .audioYear))
+
+            NarrationPicker(model: transcript)
         } header: {
             Text(MetadataEditorWording.editableHeading)
                 .accessibilityAddTraits(.isHeader)

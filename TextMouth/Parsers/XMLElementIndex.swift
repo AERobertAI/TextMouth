@@ -15,7 +15,7 @@ import Foundation
 ///
 /// The walk keeps its own stack rather than calling itself for every level:
 /// XMLDocument reads a file nested thousands deep, and imports run on a
-/// worker thread's 512 KiB stack (see `EPUBParser.takeApart(_:)`).
+/// worker thread's 512 KiB stack (see `XMLDocument.takeApart()`).
 ///
 /// An index is a picture of the tree as it was when it was made: it is made
 /// again after any change to the document.
@@ -47,6 +47,11 @@ package struct XMLElementIndex {
             }
         }
         entriesByLocalName = entries
+    }
+
+    /// Every `id` an element of the document has.
+    var ids: Set<String> {
+        Set(entriesByLocalName.values.joined().compactMap { $0.element.attribute(forName: "id")?.stringValue })
     }
 
     /// The elements whose local name is `name`, in document order: what

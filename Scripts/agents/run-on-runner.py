@@ -24,8 +24,9 @@ full suite (run_suite.py --remote) asks for "no_warnings" on a build from the ca
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
-otherwise, since it costs about 72 seconds and its findings are settled), or "large_benchmarks": true, which lets the
-benchmarks run that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+otherwise, since it costs about 72 seconds and its findings are settled), "speech_stop_probes": true, which does the same
+for the probes of SpeechStopSameTurnProbeTests (48 seconds), or "large_benchmarks": true, which lets the benchmarks run
+that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
 VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
 whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
 verdict on the tests.
@@ -40,6 +41,8 @@ any test started, empties them and runs once more in what is left of the time li
 It exits 0 when the tests passed and 1 when they did not. Every wait has a
 limit: the whole run (--limit-minutes), and a test host that writes nothing
 to the log for too long is killed, as the Mac's train kills one.
+
+The host-free test bundle runs beside the hosted one, not after it (bundles_beside.py, TL93), as in make check.
 
 With --shard I --of N (N above 1) the job runs only its share of the request's classes, the I-th of N
 slices shard.py makes of them, so that N jobs run the request side by side; merge_shards.py joins
@@ -131,7 +134,8 @@ def runner_environment(request):
     """The environment the test command runs in: this process's own, plus TEST_RUNNER_TEXTMOUTH_TEST_TIME_SCALE (the
     runner's time scale), and, for a request that asks for strict performance baselines,
     TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, for one that asks for the type-select probe,
-    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, or, for one that asks for the large benchmarks,
+    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, for one that asks for the probes of how speech stops,
+    TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES=1, or, for one that asks for the large benchmarks,
     TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
     (as `make test PERFORMANCE_STRICT=1` does for the gate on the Mac)."""
     environment = dict(os.environ)
@@ -142,6 +146,8 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"] = "1"
     if request.get("type_select_probe"):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
+    if request.get("speech_stop_probes"):
+        environment["TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES"] = "1"
     if request.get("large_benchmarks"):
         environment["TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"] = "1"
     if request.get("update_goldens") is True:
@@ -237,12 +243,24 @@ def classes_of(request):
     return list(dict.fromkeys(listed + list(request["classes"])))
 
 
+def dealt(names, count):
+    """The test classes `names` in `count` slices of about equal time, each class in one of them. The hosted classes and the
+    host-free ones are dealt apart: a job runs the two beside each other (bundles_beside.py) and lasts as long as the longer,
+    the hosted, so one deal by their sum gave a job with few host-free classes more to wait for. The host-free slices go to
+    the jobs from the last to the first, so that a request of one class of each kind fills two jobs."""
+    known = testkit.mac_test_classes(ROOT)
+    free = {name for name in names if testkit.bundle_of(name, known) == testkit.MODULE_TESTS_FOLDER}
+    times = shard.load_times()
+    hosted_slices = shard.split([name for name in names if name not in free], times, count)
+    return [sorted(hosted + beside) for hosted, beside in zip(hosted_slices, reversed(shard.split(free, times, count)))]
+
+
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
     the full-suite flag. With a count of 1 the request is returned as it is."""
     if count <= 1:
         return request
-    mine = shard.split(classes_of(request), shard.load_times(), count)[number - 1]
+    mine = dealt(classes_of(request), count)[number - 1]
     return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
 
 
@@ -349,7 +367,7 @@ def run_tests(train, request, out, limit_minutes):
                                                   extra=runner_arguments(request, read_skips()))
     else:
         command = test_command.area_command(request["areas"], request["classes"], derived, log,
-                                            jobs=RUNNER_JOBS,
+                                            jobs=RUNNER_JOBS, beside=True,
                                             extra=runner_arguments(request, read_skips())
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):
@@ -397,7 +415,8 @@ def judge(train, output, log, timed_out, limit_minutes):
 
 def unexplained_failure(train, output, log):
     """Why a run that did not pass says so, when no time limit or restart explains it: the first compile or log
-    ERROR line, else the first CRASH line, else (with a log that lacks it) that xcodebuild never printed TEST SUCCEEDED.
+    ERROR line, else the first CRASH line, else (with a log that lacks it) that xcodebuild never printed TEST SUCCEEDED,
+    or, in a run of two bundles side by side, that it printed TEST EXECUTE FAILED for one of them.
     A failed test needs no reason, for it is named in the summary. Run 42911613586 had 11,849 tests and no failure and
     was judged FAILED for an ERROR line of the log, and its page said only "the tests did not pass"."""
     _, _, failures, errors, crashed = train.summarize(output)
@@ -408,7 +427,10 @@ def unexplained_failure(train, output, log):
     if crashed:
         line = next((l.strip() for l in output.splitlines() if l.strip().startswith("CRASH")), "CRASH")
         return f"no test failed, but {line[:240]}"
-    if log.exists() and "** TEST SUCCEEDED **" not in log.read_text(encoding="utf-8", errors="replace"):
+    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    if "** TEST EXECUTE FAILED **" in text:
+        return "no test failed, but xcodebuild printed ** TEST EXECUTE FAILED ** in the log"
+    if text and "** TEST SUCCEEDED **" not in text and "** TEST EXECUTE SUCCEEDED **" not in text:
         return "no test failed, but xcodebuild never printed ** TEST SUCCEEDED ** in the log"
     return "the tests did not pass"
 

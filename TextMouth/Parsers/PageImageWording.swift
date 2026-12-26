@@ -158,6 +158,14 @@ package enum PageImageWording {
         InterfaceText.line("pageImage.notAnArchive", "This file could not be read as a comic book archive. It may be damaged, or another kind of file.")
     }
 
+    /// A comic kept in several RAR volumes, of which each is a book of its own
+    /// to an import. The archive's own words would ask for the other volumes,
+    /// which never helps a comic (B281).
+    package static var splitArchive: String {
+        // Translators: Why a comic book archive (a .cbr file) was refused at import: it is one of several files that a RAR program split the comic into. Two sentences.
+        InterfaceText.line("pageImage.splitArchive", "This comic book archive is split into several files. TextMouth can only read a comic kept in one file.")
+    }
+
     /// A comic book archive that holds no picture TextMouth reads: "This
     /// comic book archive holds no pictures TextMouth can read."
     package static var noPictures: String {

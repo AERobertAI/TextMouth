@@ -12,12 +12,10 @@ private import TextMouthBrailleProtocol
 /// The user, asked whether exported braille should mark italics and bold
 /// (October 21, 2026): "it should try keeping all text formatting
 /// extractable from the braille converted to the intermediate format". So
-/// reading braille keeps the emphasis its indicators mark, and writing
-/// braille passes the book's emphasis to liblouis, which writes the table's
-/// indicators: both for the tables whose indicators liblouis reads back
-/// exactly (UEB's), checked by the helper on each run. EBAE's signs, which
-/// liblouis misreads, are read where the helper can tell them from print,
-/// and never written (October 24, 2026).
+/// reading braille keeps the emphasis its indicators mark. Writing uses
+/// the indicators liblouis reads back exactly with that table, including
+/// UEB's. For American braille the helper also writes its own signs and
+/// checks that the words read back unchanged (DR11).
 package struct BrailleEmphasis: OptionSet, Hashable, Sendable {
     package let rawValue: UInt8
 

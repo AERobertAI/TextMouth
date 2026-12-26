@@ -227,7 +227,7 @@ extension LibraryViewModel {
     private func closeCollectionQuestion(unlocked: Bool = false) {
         let wasShown = importPasswordRequest == nil
         collectionQuestion = nil
-        if wasShown { tellQuestionEnded(unlocked: unlocked) }
+        if wasShown { tellQuestionEnded(saying: unlocked ? ProtectionWording.unlocked : nil) }
     }
 }
 

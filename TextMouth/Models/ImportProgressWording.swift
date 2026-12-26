@@ -441,16 +441,19 @@ enum ImportProgressWording {
     /// book, and in which nothing failed, ends (`ZipImportResult
     /// .foundNoNewBook`): that its books were already in the library, or,
     /// when it found none, what the archive held instead
-    /// (`noBooksFound(in:holding:)`). `subject` is the archive's name.
+    /// (`noBooksFound(in:holding:)`). `subject` is the archive's name. Where
+    /// one of its books may not be in the library after all, it says too why
+    /// the archive stays (B254, B284).
     ///
     /// Until October 13, 2026 VoiceOver alone was told, and an
     /// announcement made while TextMouth had no window in front is never
     /// spoken, so an archive that took minutes to search could end with
     /// nothing said or shown at all.
     static func nothingImported(from subject: String, result: ZipImportResult) -> String {
-        result.skippedDuplicates > 0
-            ? noNewBooks(in: subject, alreadyInLibrary: result.skippedDuplicates)
-            : noBooksFound(in: subject, holding: result.nonBookFiles)
+        guard result.skippedDuplicates > 0 else { return noBooksFound(in: subject, holding: result.nonBookFiles) }
+        let alreadyThere = noNewBooks(in: subject, alreadyInLibrary: result.skippedDuplicates)
+        return result.skippedUnproven
+            ? SentenceWording.joined([alreadyThere, ZipImportResult.originalKeptUnprovenSentence]) : alreadyThere
     }
 
     /// That the archive `subject` holds no book TextMouth reads, and what
@@ -549,6 +552,21 @@ enum ImportProgressWording {
             // Translators: VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; "chapters" agrees with the second number.
             return InterfaceText.line("importProgress.chaptersNamed", "Named \(report.named.interfaceFormatted()) of \(number: report.heard) chapters from the audio.")
         }
+    }
+
+    /// Use the book's name in a refusal or progress message. A name
+    /// consisting only of an extension is kept whole.
+    static func displayName(ofFileNamed fileName: String) -> String {
+        let stem = (fileName as NSString).deletingPathExtension
+        return stem.isEmpty ? fileName : stem
+    }
+
+    /// A correction file sent or picked without its audio. Keep the
+    /// original translation key and quoted subject on both platforms.
+    static func correctionFile(_ fileName: String) -> String {
+        let name = "“\(displayName(ofFileNamed: fileName))”"
+        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
+        return InterfaceText.line("phoneImport.correctionFile", "\(name) is a correction file. Choose it together with the .wv file of the same name.")
     }
 
     /// Announced as an import that ran long fails; the library's alert says

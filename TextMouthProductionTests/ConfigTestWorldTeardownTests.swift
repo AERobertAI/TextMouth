@@ -194,7 +194,7 @@ final class ConfigTestWorldTeardownTests: XCTestCase {
     /// bracket belongs to that value, not to a new service. One after `//` on
     /// its line is in a comment and is passed over.
     private static func serviceMakings(in text: String) throws -> [Int] {
-        guard text.contains("fileURL") else { return [] }
+        guard text.holds("fileURL") else { return [] }
         // The name must start the word: `makeConfigService(fileURL:` and
         // `MirrorConfigService(fileURL:` are not it. The second way is a
         // bare `.init(fileURL:`, after no name or bracket.

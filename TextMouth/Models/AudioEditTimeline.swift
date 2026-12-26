@@ -109,6 +109,16 @@ struct AudioEditTimeline: Equatable, Sendable {
         normalizeChapters()
     }
 
+    /// An audiobook's tracks played whole, one after another (FMT30):
+    /// `takes`, files by their paths inside the package the renderer is given,
+    /// each `frames` long at `sampleRate`, with the markers `chapters`.
+    init(sampleRate: Double, takes: [(path: String, frames: Int64)], chapters: [Chapter]) {
+        self.sampleRate = sampleRate
+        segments = takes.filter { $0.frames > 0 }.map { Segment(source: .take($0.path), sourceStart: 0, length: $0.frames) }
+        self.chapters = chapters
+        normalizeChapters()
+    }
+
     /// A timeline of exactly `segments`, without markers: a stretch handed
     /// to a processor (`excerpt(_:)`).
     private init(sampleRate: Double, segments: [Segment]) {

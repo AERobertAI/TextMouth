@@ -28,7 +28,8 @@ struct PhoneAddToLibrarySheet: View {
     private enum PickerMode {
         /// Open Book…: books in any format TextMouth reads, several at once.
         case books
-        /// Import Folder…: one folder holding a DAISY book or audio tracks.
+        /// Import Folder…: one folder holding an unpacked book, such as an
+        /// EPUB or a DAISY book (FR79), or audio tracks.
         case folder
 
         /// The types the picker offers. `FileImportService.supportedTypes`
@@ -36,7 +37,7 @@ struct PhoneAddToLibrarySheet: View {
         /// declare drops out of it, which `IOSInfoPlistTests` guards.
         var types: [UTType] {
             switch self {
-            case .books: return FileImportService.supportedTypes
+            case .books: return FileImportService.supportedTypes + PhoneImportCopyPlan.olderVolumeTypes
             case .folder: return [.folder]
             }
         }

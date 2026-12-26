@@ -54,6 +54,22 @@ enum ToneWriting {
                 appendLittleEndian(sample.bitPattern, to: &samples)
             }
         }
+        return floatWave(samples, channels: channels, sampleRate: sampleRate)
+    }
+
+    /// Two simultaneous tones, one in each ear. A channel lost, swapped
+    /// or copied into the other can then be heard in a sample measurement.
+    static func wave(left: Tone, right: Tone, sampleRate: Double) -> Data {
+        var samples = Data()
+        for (first, second) in zip(left.samples(at: sampleRate), right.samples(at: sampleRate)) {
+            appendLittleEndian(first.bitPattern, to: &samples)
+            appendLittleEndian(second.bitPattern, to: &samples)
+        }
+        return floatWave(samples, channels: 2, sampleRate: sampleRate)
+    }
+
+    /// Wrap interleaved, little-endian floats in their WAVE header.
+    private static func floatWave(_ samples: Data, channels: Int, sampleRate: Double) -> Data {
         return waveFile(
             format: floatFormatChunk(channels: channels, sampleRate: sampleRate),
             declaredSampleBytes: samples.count,

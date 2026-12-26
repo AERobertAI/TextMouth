@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-// The report TextMouth shows when the Mac's speech engine refused a passage
+// The report TextMouth shows when the speech engine refused a passage
 // twice and speech stopped there (B05). The user asked, on October 7, for
 // "a dialog with the error and any log to help find it", so that each
 // refusal can be fixed rather than skipped: what happened, where, and the
@@ -11,7 +11,7 @@ import TextMouthParsers
 
 // MARK: - What Speech Hands Its Reader
 
-/// What a speech service hands its reader when the Mac's speech engine
+/// What a speech service hands its reader when the speech engine
 /// refused a passage on a fresh synthesizer too and speech stopped there
 /// (`SpeechService.onSpeechRefused`): where, what was refused, exactly as it
 /// was handed to the engine, and how it was to be spoken.
@@ -250,7 +250,7 @@ struct SpeechRefusalReport: Equatable, Sendable {
     }
 
     /// The report, line by line: what happened, where, the two passages,
-    /// the voice and speed, this Mac, and the speech log's lines.
+    /// the voice and speed, the device, and the speech log's lines.
     var lines: [String] {
         typealias Words = SpeechRefusalWording
         var lines = [Words.heading, Words.summary, ""]
@@ -326,13 +326,7 @@ enum SpeechRefusalWording {
     /// Whether this build is the iPhone app, which words the report's device
     /// lines for the iPhone (the spec, "Words that say Mac"). A parameter of
     /// the functions below, so that a test on the Mac reaches both.
-    static var runsOnPhone: Bool {
-        #if os(iOS)
-        true
-        #else
-        false
-        #endif
-    }
+    static var runsOnPhone: Bool { ThisDevice.isPhone }
 
     /// The heading of the report's lines about the device it ran on.
     static func deviceHeading(onPhone: Bool) -> String {
@@ -351,13 +345,19 @@ enum SpeechRefusalWording {
         return SentenceWording.labelled(system, version)
     }
 
-    /// What VoiceOver hears at the stop when the book's window is not in
-    /// front, where the sheet cannot speak for itself: another window or
-    /// app is, or another sheet is over the book, or the report is already
-    /// open there.
+    /// The phone also uses this when no report could be made. Its sheet
+    /// may be waiting behind another panel or alert.
+    static var phoneAnnouncement: String {
+        // Translators: VoiceOver announcement when speech stops on the iPhone. A separate sheet gives the details when available.
+        InterfaceText.line("speechRefusal.announcement.iphone", "Speech stopped because the speech engine refused this passage.")
+    }
+
+    /// What VoiceOver hears at the stop on the iPhone or when the Mac's
+    /// report is already open or behind another window or sheet.
     static var announcement: String {
+        if runsOnPhone { return phoneAnnouncement }
         // Translators: Announcement when speech stopped because the speech engine refused a passage and the book's window is not in front, so its report sheet cannot speak.
-        InterfaceText.line("speechRefusal.announcement", "Speech stopped: the speech engine refused this passage. Details are in the book's window.")
+        return InterfaceText.line("speechRefusal.announcement", "Speech stopped: the speech engine refused this passage. Details are in the book's window.")
     }
 
     /// The spoken label of the text area holding the whole report.
@@ -445,10 +445,15 @@ enum SpeechRefusalWording {
         InterfaceText.line("speechRefusal.stoppedInSpokenText", "In the spoken text, whose offsets the speech log gives: speech stopped at character \(String(offset)); the refused text runs from character \(String(refused.lowerBound)) to \(String(refused.upperBound)).")
     }
 
-    /// How many times the engine refused text since the window opened.
-    static func refusedHere(times: Int) -> String {
+    /// How many times the engine refused this passage since the reader opened.
+    static func refusedHere(times: Int, onPhone: Bool = runsOnPhone) -> String {
+        if onPhone {
+            // Translators: Label before the count of speech refusals at this place in the book on the iPhone.
+            let label = InterfaceText.line("speechRefusal.refusedHere.iphone", "Refusals here since you opened the book")
+            return SentenceWording.labelled(label, times.interfaceFormatted())
+        }
         // Translators: A line of the speech refusal report. %lld is how many times the speech engine refused text while the book's window has been open.
-        InterfaceText.line("speechRefusal.refusedHere", "Refused here: \(number: times) times while this window has been open.")
+        return InterfaceText.line("speechRefusal.refusedHere", "Refused here: \(number: times) times while this window has been open.")
     }
 
     /// A time, as the log files write theirs, so that the report's time and

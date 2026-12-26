@@ -14,6 +14,12 @@ package struct PDFRecognizedLine: Equatable, Sendable {
     /// coordinates of its media box, before the page's rotation, which are
     /// the coordinates PDFKit gives embedded characters.
     package var bounds: CGRect
+
+    /// The line `text`, found at `bounds`.
+    package init(text: String, bounds: CGRect) {
+        self.text = text
+        self.bounds = bounds
+    }
 }
 
 /// Why OCR could not read part of a page.

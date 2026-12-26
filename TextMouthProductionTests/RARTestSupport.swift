@@ -303,6 +303,27 @@ enum RAR5Builder {
         return file(name, data: encrypted, declaredSize: UInt64(data.count), extra: extra, plainData: data)
     }
 
+    /// The volumes of an archive of one stored file, whose `data` is cut into
+    /// `count` pieces, one for each volume, as RAR writes them.
+    static func volumes(_ name: String, data: [UInt8], count: Int) -> [[UInt8]] {
+        let size = (data.count + count - 1) / count
+        return (0..<count).map { number in
+            let piece = Array(data[min(number * size, data.count)..<min((number + 1) * size, data.count)])
+            let isLast = number == count - 1
+            // Every volume but the first numbers itself. A block's flags say
+            // whether its file began before it and goes on after it, and its
+            // checksum is the piece's own, or the whole file's in the last.
+            var bytes = signature
+            bytes += header(type: 1, fields: number == 0 ? vint(0x0001) : vint(0x0003) + vint(UInt64(number)))
+            bytes += file(
+                name, data: piece, declaredSize: UInt64(data.count), flags: (number == 0 ? 0 : 0x0008) | (isLast ? 0 : 0x0010),
+                plainData: isLast ? data : piece
+            )
+            bytes += header(type: 5, fields: vint(isLast ? 0 : 1))
+            return bytes
+        }
+    }
+
     /// A whole archive: the signature, the archive header, `blocks`, and
     /// the end block.
     static func archive(_ blocks: [[UInt8]], archiveFlags: UInt64 = 0) -> [UInt8] {

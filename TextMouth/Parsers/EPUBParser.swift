@@ -761,6 +761,10 @@ package enum EPUBParser {
                 metadataNode.addChild(newDublinCoreElement("date", holding: metadata.publicationDate, for: metadataNode))
             }
 
+            if let series = metadata.seriesToWrite {
+                apply(seriesEdits(for: series, in: XMLElementIndex(doc)), to: doc, metadata: metadataElement(in: doc))
+            }
+
             return doc.xmlString(options: [.nodePrettyPrint])
         }
     }
@@ -880,12 +884,17 @@ package enum EPUBParser {
         var values: [String: [String]] = [:]
         // `//*[local-name()='meta'][@refines][@property='…']`
         for meta in index.elements(named: "meta") where meta.attribute(forName: "property")?.stringValue == property {
-            guard let refines = meta.attribute(forName: "refines")?.stringValue, let value = meta.stringValue else {
-                continue
-            }
-            values[refines.hasPrefix("#") ? String(refines.dropFirst()) : refines, default: []].append(value)
+            guard let refined = refinedID(of: meta), let value = meta.stringValue else { continue }
+            values[refined, default: []].append(value)
         }
         return values
+    }
+
+    /// The ID of the element that `element`, a `meta` or a `link`, refines;
+    /// nil when it speaks of the book itself.
+    static func refinedID(of element: XMLElement) -> String? {
+        guard let refines = element.attribute(forName: "refines")?.stringValue else { return nil }
+        return refines.hasPrefix("#") ? String(refines.dropFirst()) : refines
     }
 
     /// The package's metadata element, which holds every Dublin Core
@@ -914,15 +923,22 @@ package enum EPUBParser {
     /// in the app's other XML readers (the feed and OPML readers).
     ///
     /// The document lasts only while `body` runs: then its tree is taken
-    /// apart (`takeApart(_:)`), so `body` finishes all its work with the
+    /// apart (`XMLDocument.takeApart()`), so `body` finishes all its work with the
     /// document, a write of it back into the book included, and returns
     /// none of its nodes.
+    ///
+    /// A file nested more than `PortableXMLDocument.maximumDepth` deep is
+    /// refused on both apps (B300). Foundation builds its tree, but gives an
+    /// element's text (`stringValue`) and writes a tree (`xmlString`, for
+    /// Edit Metadata) by one call inside another for each level, of 48 and
+    /// 144 bytes in macOS 27.2: a title that holds 11,000 elements, one in
+    /// another, takes more than a worker thread's stack.
     /// - Parameters:
     ///   - xml: The file's text.
     ///   - file: The file's path inside the book, which a refusal names.
     /// - Throws: `EPUBParserError.damagedFile` for a tag with more attributes
     ///   than `XMLInputGuard` allows, XMLDocument's error when `xml` is not
-    ///   well-formed, or what `body` throws.
+    ///   well-formed, `PortableXMLError.tooDeep`, or what `body` throws.
     package static func readingXML<Result>(
         _ xml: String, file: String, _ body: (XMLDocument) throws -> Result
     ) throws -> Result {
@@ -937,32 +953,25 @@ package enum EPUBParser {
             }
             throw EPUBParserError.unsafeFile(file: file, problem: problem)
         }
-        let document = try XMLDocument(xmlString: xml, options: [.nodeLoadExternalEntitiesNever])
-        defer { takeApart(document) }
+        let document = try XMLDocument(xmlString: withoutDeclaredEncoding(xml), options: [.nodeLoadExternalEntitiesNever])
+        defer { document.takeApart() }
+#if os(macOS)
+        // The iPhone's tree refuses it while it is built.
+        guard !document.nestsDeeper(than: PortableXMLDocument.maximumDepth) else { throw PortableXMLError.tooDeep }
+#endif
         return try body(document)
     }
 
-    /// Take `document`'s tree apart, deepest nodes first, so that releasing
-    /// it never recurses. Foundation releases a tree one nested call per
-    /// level, about 280 bytes of stack each: an XML file nested 2,000 levels
-    /// deep, which XMLDocument reads without complaint, overflowed the
-    /// 512 KiB stack of the worker thread an import runs on when it was
-    /// released, ending TextMouth.
-    ///
-    /// Every node is gathered with an explicit stack, parents before their
-    /// children; in the reverse of that order each element comes after all
-    /// of its descendants, so emptying the elements in that order leaves
-    /// none holding another by the time the nodes are released.
-    private static func takeApart(_ document: XMLDocument) {
-        var nodes: [XMLNode] = []
-        var stack: [XMLNode] = [document]
-        while let node = stack.popLast() {
-            nodes.append(node)
-            stack += node.children ?? []
-        }
-        for node in nodes.reversed() {
-            (node as? XMLElement)?.setChildren(nil)
-        }
+    /// `xml`, a file's decoded text, without the encoding its XML
+    /// declaration names. Foundation reads the text once more in that
+    /// encoding: a package that named ISO-8859-1 read "Häfen" as "HÃ¤fen",
+    /// and the Mac's writer, which writes UTF-8 and the name it read, put
+    /// every such letter into the book's file garbled.
+    private static func withoutDeclaredEncoding(_ xml: String) -> String {
+        guard let found = xml.prefixMatch(of: /\u{FEFF}?<\?xml[^>]*?(\s+encoding\s*=\s*(?:"[^"]*"|'[^']*'))/) else { return xml }
+        var text = xml
+        text.removeSubrange(found.output.1.startIndex..<found.output.1.endIndex)
+        return text
     }
 
     // MARK: - Container Parsing (shared with MarkdownCacheService)
@@ -1136,5 +1145,46 @@ package enum EPUBParser {
             throw EPUBParserError.invalidOPF
         }
         return string
+    }
+}
+
+// MARK: - Measuring and Releasing an XML Tree
+
+extension XMLDocument {
+#if os(macOS)
+    /// Whether elements nest more than `limit` deep, the root being the
+    /// first level. It goes down level by level, without recursion.
+    fileprivate func nestsDeeper(than limit: Int) -> Bool {
+        var level = rootElement().map { [$0] } ?? []
+        for _ in 0..<limit {
+            level = level.flatMap { ($0.children ?? []).compactMap { $0 as? XMLElement } }
+            if level.isEmpty { return false }
+        }
+        return true
+    }
+#endif
+
+    /// Take the tree apart, deepest nodes first, so that releasing it never
+    /// recurses; call it when the document is done with, as every reader of
+    /// an `XMLDocument` does. Foundation releases a tree one nested call per
+    /// level, about 280 bytes of stack each: an XML file nested 2,000 levels
+    /// deep, which XMLDocument reads without complaint, overflowed the
+    /// 512 KiB stack of the worker thread an import runs on when it was
+    /// released, ending TextMouth.
+    ///
+    /// Every node is gathered with an explicit stack, parents before their
+    /// children; in the reverse of that order each element comes after all
+    /// of its descendants, so emptying the elements in that order leaves
+    /// none holding another by the time the nodes are released.
+    package func takeApart() {
+        var nodes: [XMLNode] = []
+        var stack: [XMLNode] = [self]
+        while let node = stack.popLast() {
+            nodes.append(node)
+            stack += node.children ?? []
+        }
+        for node in nodes.reversed() {
+            (node as? XMLElement)?.setChildren(nil)
+        }
     }
 }

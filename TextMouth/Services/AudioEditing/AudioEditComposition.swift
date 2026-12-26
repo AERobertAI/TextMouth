@@ -47,31 +47,50 @@ struct AudioEditBase: Sendable {
         guard !ImportAudioConverter.isNeverDecodedInApp(url) else { throw AudioEditError.unreadableAudio }
     }
 
-    /// Reads the audio at `url`.
+    /// Ask again just before each open, even for metadata. A file can
+    /// change while the renderer is measuring the rest of a book. Precise
+    /// timing measures a variable-rate MP3 from all its frames. Reading
+    /// common tags alone needs no duration.
+    static func checkedAsset(at url: URL, name: String, preciseTiming: Bool = true) throws -> AVURLAsset {
+        try requireOpenable(url, name: name)
+        let options = preciseTiming ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil
+        return AVURLAsset(url: url, options: options) // lint-ok: requireOpenable refuses Ogg by name and content above.
+    }
+
+    /// A file's length or a chapter time as a frame number. Both the
+    /// frame and the timescale used by the renderer must fit Core Media.
+    /// A finite time can still overflow after multiplication by the rate.
+    static func frame(at seconds: TimeInterval, rate: Double) throws -> Int64 {
+        guard let scale = CMTimeScale(exactly: rate.rounded()), scale > 0,
+              let frame = Int64(exactly: (seconds * rate).rounded()) else {
+            throw AudioEditError.unreadableAudio
+        }
+        return frame
+    }
+
+    /// Reads the audio at `url`. A pass only measuring lengths or
+    /// joining whole tracks under the book's own headings can leave
+    /// their embedded chapter lists on disk.
     /// - Throws: as `requireOpenable(_:name:)` does, and `.unreadableAudio`
     ///   for a file AVFoundation can't read.
-    static func load(_ url: URL, name: String) async throws -> AudioEditBase {
-        try requireOpenable(url, name: name)
-        // Precise timing measures a VBR MP3 by decoding its frames rather than
-        // estimating from its first ones, so its length is its real length.
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    static func load(_ url: URL, name: String, readingChapters: Bool = true) async throws -> AudioEditBase {
+        let asset = try checkedAsset(at: url, name: name)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let loaded = try? await track.load(.timeRange, .formatDescriptions, .estimatedDataRate) else {
             throw AudioEditError.unreadableAudio
         }
         let (timeRange, descriptions, dataRate) = loaded
-        guard let format = descriptions.first?.audioStreamBasicDescription,
-              format.mSampleRate > 0, format.mChannelsPerFrame > 0 else {
+        guard let format = descriptions.first?.audioStreamBasicDescription, format.mChannelsPerFrame > 0 else {
             throw AudioEditError.unreadableAudio
         }
         let rate = format.mSampleRate
         // An asset of indefinite length, or one longer than any count of
         // frames, is no audio to edit.
-        guard let frames = Int64(exactly: (timeRange.duration.seconds * rate).rounded()), frames > 0 else {
-            throw AudioEditError.unreadableAudio
-        }
-        let chapters = await AudioPlaybackService.extractChapters(from: url).map {
-            AudioEditTimeline.Chapter(frame: Int64(($0.startTime * rate).rounded()), title: $0.title)
+        let frames = try frame(at: timeRange.duration.seconds, rate: rate)
+        guard frames > 0 else { throw AudioEditError.unreadableAudio }
+        let markers = readingChapters ? await AudioPlaybackService.extractChapters(from: url) : []
+        let chapters = try markers.map {
+            AudioEditTimeline.Chapter(frame: try frame(at: $0.startTime, rate: rate), title: $0.title)
         }
         return AudioEditBase(
             url: url,
@@ -209,6 +228,7 @@ struct AudioEditStretchSound {
         var sound = AudioEditStretchSound(sampleRate: timeline.sampleRate, sources: sources)
         var pieces: [Piece] = []
         for segment in timeline.segments {
+            try Task.checkCancellation()
             pieces += try await sound.pieces(of: segment)
         }
         return pieces
@@ -221,7 +241,7 @@ struct AudioEditStretchSound {
 
     /// The sound of the stretches of a timeline at `sampleRate` whose
     /// stretches come from `sources`, no file opened yet.
-    private init(sampleRate: Double, sources: AudioEditComposition.Sources) {
+    init(sampleRate: Double, sources: AudioEditComposition.Sources) {
         self.sampleRate = sampleRate
         self.sources = sources
     }
@@ -236,7 +256,7 @@ struct AudioEditStretchSound {
     /// `AudioEditComposition.silenceSeconds` each, as long as the silence
     /// lasts.
     /// - Throws: as `pieces(of:sources:)` does.
-    private mutating func pieces(of segment: AudioEditTimeline.Segment) async throws -> [Piece] {
+    mutating func pieces(of segment: AudioEditTimeline.Segment) async throws -> [Piece] {
         guard case .silence = segment.source else {
             let (url, name) = try Self.location(of: segment.source, in: sources)
             let source = try await open(url, name: name)
@@ -272,8 +292,7 @@ struct AudioEditStretchSound {
     /// its first audio track, and where that track ends.
     private mutating func open(_ url: URL, name: String) async throws -> (asset: AVURLAsset, track: AVAssetTrack, end: CMTime) {
         if let known = opened[url] { return known }
-        try AudioEditBase.requireOpenable(url, name: name)
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let asset = try AudioEditBase.checkedAsset(at: url, name: name)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let range = try? await track.load(.timeRange) else {
             throw AudioEditError.unreadableAudio

@@ -72,7 +72,7 @@ package enum RTFSizeHeadings {
     /// `blocks` with each paragraph of body text that is a heading by size
     /// or weight made a heading.
     package static func apply(to blocks: [RTFBlock]) -> [RTFBlock] {
-        let body = Census(RTFHTMLWriter.paragraphs(of: blocks))
+        let body = Census(RTFHTMLWriter.paragraphs(of: blocks).filter { !$0.isMargin })
         guard let bodySize = body.bodySize else { return blocks }
         let boldAllowed = !body.isMostlyBold
 
@@ -81,7 +81,7 @@ package enum RTFSizeHeadings {
         var larger: [Int: Int] = [:]      // block index -> its size
         var bold: Set<Int> = []
         for (index, block) in blocks.enumerated() {
-            guard case .paragraph(let paragraph) = block, isHeadingLength(paragraph) else { continue }
+            guard case .paragraph(let paragraph) = block, !paragraph.isMargin, isHeadingLength(paragraph) else { continue }
             let own = Census([paragraph])
             guard !own.isEmpty, let ownSize = own.bodySize else { continue }
             if ownSize > bodySize {

@@ -80,6 +80,14 @@ struct SyncReader: Sendable {
         // `list` never downloads; a file in the cloud only is named but not on this device.
         let listing = try folder.access.list(directory)
         let published = await readDeviceFile(directory, deviceID: deviceID, into: &result)
+        // A promised last sequence can be ahead of every file in the listing. Read what we can, but
+        // don't let Sync Now confirm removals on the strength of an unreadable promise (FU109).
+        defer {
+            if published == nil, listing.contains(where: { $0.name == SyncNames.deviceFile }),
+               result.notArrived.last != deviceID {
+                result.notArrived.append(deviceID)
+            }
+        }
 
         var listed: [Int: Listed] = [:]
         for item in listing {
@@ -147,11 +155,22 @@ struct SyncReader: Sendable {
     /// Reads a device's `device.json` for its name and the time it last published; a
     /// file not here yet leaves them as they were. Returns the file when it was read.
     private func readDeviceFile(_ directory: URL, deviceID: String, into result: inout SyncReadResult) async -> SyncDeviceFile? {
-        guard let data = try? await folder.access.read(directory.appendingPathComponent(SyncNames.deviceFile), within: limits.perFile),
-              let device = try? SyncFormats.decodeDeviceFile(data) else { return nil }
-        result.lastHeard[deviceID] = device.updated
-        result.names[deviceID] = device.name
-        return device
+        do {
+            let data = try await folder.access.read(directory.appendingPathComponent(SyncNames.deviceFile), within: limits.perFile)
+            let device = try SyncFormats.decodeDeviceFile(data)
+            result.lastHeard[deviceID] = device.updated
+            result.names[deviceID] = device.name
+            return device
+        } catch SyncProblem.folderBusy {
+            result.sawBusy = true
+        } catch SyncProblem.offline {
+            result.sawOffline = true
+        } catch SyncProblem.laterVersion {
+            result.laterVersionFrom = result.laterVersionFrom ?? deviceID
+        } catch {
+            // A directory can arrive before its device file.
+        }
+        return nil
     }
 
     /// What reading one change file found.

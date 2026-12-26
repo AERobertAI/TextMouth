@@ -9,15 +9,23 @@ import TextMouthParsers
 /// liblouis this way (`BrailleExportBlocks.printBlocks(of:)`), and liblouis
 /// writes the table's indicators for those it reads back exactly with the
 /// table (`check_readable` in the helper): UEB's word, passage, and
-/// terminator indicators. A table whose indicators it would misread, EBAE
-/// or most of this Mac's, writes plain braille, as a table with no rules
-/// for them does.
+/// terminator indicators. EBAE's the helper writes itself, where the braille
+/// reads back unchanged with them (DR11). A table whose indicators liblouis
+/// would misread, as most of this Mac's, writes plain braille, as a table
+/// with no rules for them does.
 package struct BraillePrintBlock: Equatable, Sendable {
     /// The block: its kind, its level or depth, and its print.
     package private(set) var block: BrailleBlock
     /// The emphasis of each Unicode scalar of the block's print, in order;
     /// empty when none has any.
     package private(set) var emphasis: [BrailleEmphasis]
+    /// The labels of the pages of the book that begin right before the
+    /// block's text, in order (PG15): the last is the page the text is on,
+    /// and those before it hold no text.
+    package var pagesBefore: [String] = []
+    /// Whether the text goes on with the text of the block before it, in the
+    /// middle of which a page begins.
+    package var isContinuation = false
 
     /// `block`, its print with no emphasis.
     package init(_ block: BrailleBlock) {
@@ -55,6 +63,9 @@ package struct BraillePrintBlock: Equatable, Sendable {
     package func prefixed(with prefix: String) -> BraillePrintBlock {
         var prefixed = EmphasizedText(prefix)
         prefixed.append(print)
-        return BraillePrintBlock(block: block.withText(prefixed.text), emphasis: prefixed.emphasis)
+        var result = self
+        result.block = block.withText(prefixed.text)
+        result.emphasis = prefixed.emphasis
+        return result
     }
 }

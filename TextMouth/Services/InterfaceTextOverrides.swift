@@ -359,7 +359,7 @@ final class InterfaceTextOverrides: ObservableObject {
               let data = InterfaceTextOverridesWriter.filled(existing: existing, reference: reference)
         else { return .leftAsItIs }
         do {
-            try data.write(to: url, options: .atomic)
+            try SavedFile.write(data, to: url)
         } catch {
             return .failed(describe(error))
         }
@@ -415,7 +415,7 @@ final class InterfaceTextOverrides: ObservableObject {
         let checked = InterfaceTextOverridesFile.read(data, reference: reference)
         if let problem = checked.fileProblem { return .refused(problem) }
         do {
-            try data.write(to: url, options: .atomic)
+            try SavedFile.write(data, to: url)
         } catch {
             return .failed(describe(error))
         }

@@ -93,6 +93,8 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
             Measured(name: "markdown", kind: .markdown, conversion: .markdown, fixture: .prose, textBytes: largeText, writerID: TextExportWriters.markdownID),
             Measured(name: "html", kind: .markdown, conversion: Self.text(HTMLExportWriter()), fixture: .prose, textBytes: largeText, writerID: HTMLExportWriter().id),
             Measured(name: "rtf", kind: .markdown, conversion: Self.text(RTFExportWriter()), fixture: .prose, textBytes: largeText, writerID: RTFExportWriter().id),
+            Measured(name: "docx", kind: .markdown, conversion: Self.text(DOCXExportWriter()), fixture: .prose, textBytes: largeText, writerID: DOCXExportWriter().id),
+            Measured(name: "odt", kind: .markdown, conversion: Self.text(ODTExportWriter()), fixture: .prose, textBytes: largeText, writerID: ODTExportWriter().id),
             Measured(name: "epub", kind: .markdown, conversion: Self.text(EPUBExportWriter()), fixture: .prose, textBytes: largeText, writerID: EPUBExportWriter().id),
             Measured(name: "plain-text", kind: .plainText, conversion: nil, fixture: .prose, textBytes: mediumText, writerID: BookExportService.plainTextGuardID),
             Measured(name: "captions", kind: .transcript, conversion: .timedText(.webVTT), fixture: .transcript, textBytes: mediumText, writerID: BookExportService.captionsGuardID),

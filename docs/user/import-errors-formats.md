@@ -12,7 +12,7 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   Its chapters are read as web pages.
 - A FictionBook is one XML file.
   Damaged, it is refused with "This FictionBook is damaged or incomplete: ...", what is wrong, and "Get a fresh copy, then import it again."
-  A wrong closing tag alone is put right where it is clear what it was meant to end, but a stray "&" or "<" in the text is not.
+  A wrong closing tag alone is put right where it is clear what it was meant to end, and a "&" or "<" that stands for itself, as in "AT&T", is read as itself.
 - The three sentences are:
   - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
     Get a fresh copy of the document, then import it again."
@@ -76,10 +76,21 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## Documents past the 64 MB limit
 <!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/FictionBookParser.swift -->
 
-- A document, web archive, SSML file, DTBook, FictionBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- A document, web archive, SSML file, DTBook, FictionBook, Kindle book, or saved email past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- In a mailbox the limit is for each message with its attachments, and for the text of the whole mailbox.
 - For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
 - For a Word 97-2003 document it counts the Word file.
 - A FictionBook and a flat .fodt file hold their pictures inside them, so those count too.
+
+## Saved emails that can't be read
+<!-- id: emails-that-cant-be-read; keys: eml, mbox, mailbox, damaged, message, attachment, headers too long, line too long; src: TextMouth/Parsers/EmailWording.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/EmailMIME.swift -->
+
+- An email or a mailbox that is damaged or breaks off is refused with "This email file is damaged or incomplete.
+  Get a fresh copy and import it again."
+- One damaged message is enough to refuse its whole mailbox.
+- A mailbox with a line past 1 MB is refused with "This mailbox file has a line longer than 1 MB, the most TextMouth reads in one line."
+- An email file with more than 262 KB of headers in one message is refused with "This email file has a message whose headers, such as its subject and sender, are longer than 262 KB, the most TextMouth reads."
+- An attached file is only named, never opened, so damage inside it doesn't matter.
 
 ## Web archives that can't be read
 <!-- id: web-archives-that-cant-be; keys: .webarchive, not a web page, image/png; src: TextMouth/Parsers/WebArchiveReader.swift -->
@@ -112,7 +123,7 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   - For a book whose text is compressed in a way TextMouth does not know: "This Kindle book is compressed in a way TextMouth can't read yet."
   - For a book that stops short or contradicts itself, as one whose download broke off does.
     The sentence says what is wrong, as in "This Kindle book is damaged or incomplete: its text records hold 4096 bytes of the 68150 it says the text has.
-    Get a fresh copy of the book, then import it again."
+    Get a fresh copy, then import it again."
   - For a file named as a Kindle book that is not one: "This file is not a Kindle book that TextMouth can read."
   - For a book with no words in it: "This file has no text to read."
 - A KF8 book (an .azw3) imports like any other Kindle book.
@@ -136,6 +147,10 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 
 - A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
-  - "It lists only web addresses, and TextMouth imports only files on this Mac."
+  - On the Mac, "It lists only web addresses, and TextMouth imports only files on this Mac."
+    On the iPhone, "It lists only web addresses.
+    TextMouth needs audio files in the playlist’s folder."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
+  - "The playlist “mix.xspf” is not a complete, valid playlist file." for an XSPF playlist that breaks off or is no XML, and "The playlist “mix.xspf” uses XML entities of its own, which TextMouth does not read."
+  - "“names.pls” is a pronunciation lexicon, not a playlist.", followed by where Import Rules… is in Settings.

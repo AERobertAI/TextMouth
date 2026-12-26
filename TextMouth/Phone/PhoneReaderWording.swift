@@ -85,7 +85,7 @@ enum PhoneReaderWording {
         // Translators: Text of the iPhone reader's book content for an audiobook that has no transcript.
         let sentence = InterfaceText.line("phoneReader.audiobookHasNoText", "This audiobook has no text.")
         guard let heading = heading?.nonBlank else { return sentence }
-        return SentenceWording.joined([sentence, Self.sentence(heading)])
+        return SentenceWording.joined([sentence, SentenceWording.endingSentence(heading)])
     }
 
     /// The question before Add bookmark removes a bookmark that has a note:
@@ -295,14 +295,5 @@ enum PhoneReaderWording {
             // Translators: What the iPhone reader says when a move back by sentence has no previous sentence.
             InterfaceText.line("phoneReader.nothingPrevious.other", "No previous sentence.")
         }
-    }
-
-    // MARK: Helpers
-
-    /// `words` ended as a sentence: with a full stop unless it ends in one
-    /// of its own, so a heading "Coda?" isn't read "Coda?.".
-    private static func sentence(_ words: String) -> String {
-        guard let last = words.last, !".!?…".contains(last) else { return words }
-        return words + "."
     }
 }

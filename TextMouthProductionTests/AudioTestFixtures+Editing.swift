@@ -85,6 +85,9 @@ extension AudioTestFixtures {
     /// writes an MP3 book's file: its ID3 tag titled "Canal Survey" and its
     /// gapless records.
     static func writeToneMP3(to url: URL, frames: Int = 24_000, sampleRate: Double = 8_000, kilobitsPerSecond: Int = 32) throws {
+        // A one-file book supplies a fresh package path. Like writeTone,
+        // make the directory before the encoder creates the file in it.
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = try MP3Encoder(
             writingTo: url,
             settings: MP3EncoderSettings(sampleRate: Int(sampleRate), channels: 1, kilobitsPerSecond: kilobitsPerSecond),
@@ -380,18 +383,20 @@ extension AudioTestFixtures {
         return sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
     }
 
-    /// Every sample of the first channel of the audio file at `url`, as
+    /// Every sample of one channel of the audio file at `url`, as
     /// 32-bit floats: for the short files of these tests only. Read a piece
     /// at a time to the end, since one read of AVAudioFile can return fewer
     /// frames than asked (it returned 15,360 of 16,000 from a float WAVE file).
-    static func floatSamples(of url: URL) throws -> [Float] {
+    static func floatSamples(of url: URL, channel index: Int = 0) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        // A missing channel is a test failure before indexing its pointer.
+        let checked = try XCTUnwrap((0..<Int(file.processingFormat.channelCount)).first { $0 == index })
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384))
         var samples: [Float] = []
         while file.framePosition < file.length {
             try file.read(into: buffer)
             guard buffer.frameLength > 0 else { break }
-            let channel = try XCTUnwrap(buffer.floatChannelData)[0]
+            let channel = try XCTUnwrap(buffer.floatChannelData)[checked]
             samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         }
         return samples

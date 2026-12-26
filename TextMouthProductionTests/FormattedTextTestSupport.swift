@@ -95,7 +95,13 @@ enum FormattedTextFixtures {
     /// The reading text of `range` (UTF-16 offsets) as the page holds it: as
     /// it is, but for NUL, which the page holds as U+FFFD, one unit for one.
     static func pageText(_ text: String, _ range: Range<Int>) -> String {
-        let units = Array(text.utf16)
+        pageText(Array(text.utf16), range)
+    }
+
+    /// The same of a text given as its UTF-16 `units`, for a check that asks
+    /// for every block of one text: made of the string each time, a long
+    /// chapter's units were copied whole for each of its blocks.
+    static func pageText(_ units: [UInt16], _ range: Range<Int>) -> String {
         guard range.lowerBound >= 0, range.upperBound <= units.count else { return "" }
         return String(decoding: units[range].map { $0 == 0 ? 0xFFFD : $0 }, as: UTF16.self)
     }
@@ -158,7 +164,7 @@ enum FormattedTextFixtures {
     /// apart, each block's text in the document is the reading text at its
     /// offsets, and nothing a person would see or hear lies outside them,
     /// but for the separator between two cells of a table's row
-    /// (`isCellSeparator(_:before:in:)`).
+    /// (`isCellSeparator(_:_:before:in:)`).
     static func assertInvariant(
         _ written: FormattedChapter,
         of text: String,
@@ -177,12 +183,12 @@ enum FormattedTextFixtures {
                 return XCTFail("\(context): block \(index) at \(block.range) is out of order or out of the window", file: file, line: line)
             }
             XCTAssertTrue(
-                sameUnits(texts[index], pageText(text, block.range)),
+                sameUnits(texts[index], pageText(units, block.range)),
                 "\(context): block \(index) at \(block.range) does not hold the reading text there",
                 file: file, line: line
             )
             let gap = end..<block.range.lowerBound
-            if !isCellSeparator(pageText(text, gap), before: index, in: written) {
+            if !isCellSeparator(units, gap, before: index, in: written) {
                 assertBlank(units, gap, "\(context): before block \(index)", file: file, line: line)
             }
             end = block.range.upperBound
@@ -191,17 +197,18 @@ enum FormattedTextFixtures {
         XCTAssertEqual(written.scriptMap.count, written.blocks.count * 2, context, file: file, line: line)
     }
 
-    /// Whether `gap`, the reading text between block `index` and the block
-    /// before it, is the comma and space that part two cells of a table's
-    /// row read with commas (B26). The writer leaves it out, as it leaves
-    /// out the blank lines between paragraphs: the table's columns part
-    /// the cells on the page, and VoiceOver's table commands read them
-    /// apart. Only the separator itself may stand there, between two cells.
-    private static func isCellSeparator(_ gap: String, before index: Int, in written: FormattedChapter) -> Bool {
+    /// Whether `gap`, the range of the reading text's `units` between block
+    /// `index` and the block before it, holds the comma and space that part
+    /// two cells of a table's row read with commas (B26). The writer leaves
+    /// it out, as it leaves out the blank lines between paragraphs: the
+    /// table's columns part the cells on the page, and VoiceOver's table
+    /// commands read them apart. Only the separator itself may stand there,
+    /// between two cells.
+    private static func isCellSeparator(_ units: [UInt16], _ gap: Range<Int>, before index: Int, in written: FormattedChapter) -> Bool {
         guard index > 0, case .cell = written.blocks[index - 1].kind, case .cell = written.blocks[index].kind else {
             return false
         }
-        return gap == SheetBookWriter.cellSeparator
+        return pageText(units, gap) == SheetBookWriter.cellSeparator
     }
 
     /// Fails unless `units` in `range` hold only white space and marks that

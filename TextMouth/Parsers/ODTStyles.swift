@@ -47,9 +47,12 @@ package struct ODTStyleProperties: Equatable {
     package var parent: String?
     /// `style:list-style-name`: the list a paragraph of the style belongs to.
     package var listStyleName: String?
-    /// Whether the style names a master page (`style:master-page-name`), in
-    /// which case a paragraph or table of the style begins a page.
-    package var hasMasterPage: Bool?
+    /// The master page the style names (`style:master-page-name`), on which a
+    /// paragraph or table of the style begins a page; empty for one that says
+    /// it names none.
+    var masterPage: String?
+    /// Whether the style names a master page.
+    package var hasMasterPage: Bool? { masterPage.map { !$0.isEmpty } }
     /// `style:default-outline-level`: the heading level of a paragraph of
     /// the style; 0 when the style declares none (an empty value).
     package var outlineLevel: Int?
@@ -70,7 +73,7 @@ package struct ODTStyleProperties: Equatable {
     package func overridden(by child: ODTStyleProperties) -> ODTStyleProperties {
         var merged = self
         merged.listStyleName = child.listStyleName ?? listStyleName
-        merged.hasMasterPage = child.hasMasterPage ?? hasMasterPage
+        merged.masterPage = child.masterPage ?? masterPage
         merged.outlineLevel = child.outlineLevel ?? outlineLevel
         merged.bold = child.bold ?? bold
         merged.italic = child.italic ?? italic
@@ -127,6 +130,9 @@ package final class ODTStyleSheet {
     private var lists: [String: [Int: ODTListMarker]] = [:]
     /// The styles already resolved, by family and name.
     private var resolved: [String: ODTStyleProperties] = [:]
+    /// The master pages, whose headers and footers stand on the pages (DR16);
+    /// empty unless they are read.
+    var masterPages = ODTMasterPages()
     /// How many styles and list styles have been added.
     package private(set) var count = 0
 
@@ -198,6 +204,10 @@ package final class ODTStyleCollector {
     /// The style sheet the definitions go into.
     package let sheet: ODTStyleSheet
 
+    /// Reads the master pages, whose text is skipped unless headers and
+    /// footers are read.
+    private var masterPages = MarginReading.current.readsHeadersAndFooters ? ODTMasterPageCollector() : nil
+
     /// The style being defined: its family, its name, and what it says.
     private var style: (family: String, name: String, properties: ODTStyleProperties)?
     /// The list style being defined, and the marks of its levels so far.
@@ -213,21 +223,31 @@ package final class ODTStyleCollector {
         name.hasPrefix("style:") || name.hasPrefix("text:list-style") || name.hasPrefix("text:list-level-style")
     }
 
-    /// Whether `name` holds master pages, whose headers and footers are text
-    /// that is not read: a reader of styles skips it whole.
-    package static func isMasterPages(_ name: String) -> Bool {
-        name == "style:master-page" || name == "office:master-styles"
+    /// Whether `name` holds master pages, whose headers and footers are text:
+    /// a reader of styles skips it whole, unless they are to be read.
+    func skips(_ name: String) -> Bool {
+        masterPages == nil && (name == "style:master-page" || name == "office:master-styles")
+    }
+
+    /// Whether a master page is open, so that every element and word is this
+    /// collector's.
+    var isInMasterPage: Bool { masterPages?.isOpen == true }
+
+    /// Text inside the element open now: a header's or a footer's.
+    func characters(_ text: String) {
+        masterPages?.characters(text)
     }
 
     /// An element starts. Whether the sheet outgrew its limit is for the
     /// caller to ask (`ODTStyleSheet.count`).
     package func start(_ name: String, attributes: [String: String]) {
+        if masterPages?.start(name, attributes, styles: sheet) == true { return }
         switch name {
         case "style:style":
             style = (attributes["style:family"] ?? "", attributes["style:name"] ?? "", ODTStyleProperties(
                 parent: attributes["style:parent-style-name"],
                 listStyleName: attributes["style:list-style-name"],
-                hasMasterPage: attributes["style:master-page-name"].map { !$0.isEmpty },
+                masterPage: attributes["style:master-page-name"],
                 // An empty value, or one that is no number, declares no level (0):
                 // it is not inherited from the style this one is based on.
                 outlineLevel: attributes["style:default-outline-level"].map { Int($0) ?? 0 }
@@ -256,6 +276,10 @@ package final class ODTStyleCollector {
 
     /// An element ends.
     package func end(_ name: String) {
+        if isInMasterPage {
+            if let finished = masterPages?.end(name) { sheet.masterPages.add(finished) }
+            return
+        }
         switch name {
         case "style:style", "style:default-style":
             if let finished = style { sheet.add(finished.properties, family: finished.family, name: finished.name) }
@@ -313,10 +337,16 @@ package final class ODTStylesReader: ODTXMLReader {
         super.init(data: data, file: file)
     }
 
-    /// A style element starts; the master pages' text is skipped.
+    /// A style element starts; the master pages' text is skipped, unless it
+    /// is to be read.
     package override func startElement(_ name: String, attributes: [String: String]) {
-        if ODTStyleCollector.isMasterPages(name) { return skipSubtree() }
+        if collector.skips(name) { return skipSubtree() }
         collector.start(name, attributes: attributes)
+    }
+
+    /// Text: a header's or a footer's.
+    package override func characters(_ text: String) {
+        collector.characters(text)
     }
 
     /// A style element ends, and the style is added.

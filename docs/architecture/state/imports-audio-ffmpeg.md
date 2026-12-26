@@ -20,7 +20,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   Still open (B19): RealMedia with DRM, and a file whose Tracks follow its Clusters, end as damaged.
   An encrypted default sound track beside a plain one is decoded (FU05).
   Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
-- Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files only ffmpeg reads that can't be converted (the helper is missing from the app, or this is the iPhone) and those whose bytes are of no container the helper reads.
+- Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.
+  It names every file only FFmpeg reads when the Mac app's helper is missing; the iPhone's session, in the app, never is.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.
   The original stays then, whatever the settings say (`ImportRun.lacksSound`, B165).
 - The iPhone starts no program, so it runs the same session inside the app ([The in-app run](#the-in-app-run)), and its files are converted as the Mac's are; the build is in [Building TextMouth](../../developer/building.md).

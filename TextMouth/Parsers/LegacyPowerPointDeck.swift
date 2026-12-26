@@ -67,6 +67,8 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
         package var elements: [Element] = []
         /// The speaker notes.
         package var notes: [Paragraph] = []
+        /// Its footer, the date first; nil when it has none or none is read (DR16).
+        var footer: MarginText?
     }
 
     /// The slides, in the order of the show.
@@ -134,6 +136,13 @@ extension LegacyPowerPointDeck {
 private struct LegacyPowerPointReader {
     let stream: PPTRecordStream
     let directory: PPTPersistDirectory
+    /// Whether the slides' footers are read.
+    private let readsFooters = MarginReading.current.readsHeadersAndFooters
+
+    init(stream: PPTRecordStream, directory: PPTPersistDirectory) {
+        self.stream = stream
+        self.directory = directory
+    }
 
     /// One entry of a slide list: a slide or a notes page.
     private struct ListEntry {
@@ -178,9 +187,12 @@ private struct LegacyPowerPointReader {
         var claims = PPTObjectClaims(streamLength: stream.bytes.count)
         guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
         let firstNumber = firstSlideNumber(in: children)
+        // What a slide that says nothing of its footer shows.
+        let usualFooter = footer(in: children, instance: Self.everySlidesFooterInstance)
         for (position, entry) in slideEntries.enumerated() {
             try checkCancellation()
             var slide = LegacyPowerPointDeck.Slide(number: position + firstNumber)
+            slide.footer = usualFooter
             let listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
             if let offset = directory.offsets[entry.persistIdentifier],
                let record = stream.record(at: offset, ofType: PPTRecordType.slide), claims.claim(record) {
@@ -257,10 +269,45 @@ private struct LegacyPowerPointReader {
                 }
             case PPTRecordType.drawing:
                 slide.elements += shapes.elements(inDrawing: child)
+            case PPTRecordType.headersFooters where child.instance == Self.slidesOwnFooterInstance && readsFooters:
+                slide.footer = footer(in: child)
             default:
                 break
             }
         }
+    }
+
+    // MARK: Footers
+
+    /// The instances of the two records that say what a slide's footer is
+    /// ([MS-PPT] 2.4.15): the document's for every slide, and a slide's own.
+    private static let everySlidesFooterInstance = 3
+    private static let slidesOwnFooterInstance = 0
+    /// The flags of the atom that say what is shown: a date typed by the
+    /// author (one the program computes is nowhere in the file), and the
+    /// footer's words; and the instances of the strings that hold them.
+    private static let shownStrings = [(flags: 0x0005, instance: 0), (flags: 0x0020, instance: 2)]
+
+    /// The footer in the first record among `children` that says what every
+    /// slide's is; nil when there is none, or footers are not read.
+    private func footer(in children: PPTRecordSequence, instance: Int) -> MarginText? {
+        guard readsFooters else { return nil }
+        return children.first { $0.type == PPTRecordType.headersFooters && $0.instance == instance }.flatMap(footer(in:))
+    }
+
+    /// The footer the record `container` describes, the date first; nil for
+    /// one that shows neither.
+    private func footer(in container: PPTRecord) -> MarginText? {
+        let children = stream.records(in: container.dataRange)
+        guard let atom = children.first(where: { $0.type == PPTRecordType.headersFootersAtom && $0.length >= 4 }),
+              let flags = try? stream.bytes.u16(atom.dataOffset + 2) else { return nil }
+        let lines = Self.shownStrings.filter { flags & $0.flags == $0.flags }.compactMap { shown -> String? in
+            guard let string = children.first(where: { $0.type == PPTRecordType.string && $0.instance == shown.instance }),
+                  let units = try? stream.bytes.utf16Units(at: string.dataOffset, count: string.length / 2) else { return nil }
+            return MarginText.cleaned(String(decoding: units, as: UTF16.self))
+        }
+        let footer = MarginText(.footer, lines: lines)
+        return footer.hasWords ? footer : nil
     }
 
     /// The notes of the notes page whose identifier is `identifier`: the

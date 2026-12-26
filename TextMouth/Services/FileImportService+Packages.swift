@@ -447,7 +447,7 @@ extension FileImportService {
             if !existed {
                 try? FileManager.default.removeItem(at: url)
             } else if let bytes, (try? Data(contentsOf: url)) != bytes {
-                try? bytes.write(to: url, options: .atomic)
+                try? SavedFile.write(bytes, to: url)
             }
         }
     }
@@ -548,6 +548,8 @@ extension FileImportService {
             // deleted record held: without it, a book whose content.md is
             // read again would read them as books did before.
             tableReading: format.isAudio ? nil : marker.tableReading,
+            // And what it read of its margins (DR15, DR16), for the same reason.
+            marginReading: format.isAudio ? nil : marker.marginReading,
             webSource: marker.webSource
         )
     }

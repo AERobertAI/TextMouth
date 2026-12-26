@@ -101,10 +101,9 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return try FileManager.default.contentsOfDirectory(atPath: folder.path)
     }
 
-    /// Both hosts restore a text verbatim and can put the replaced text
-    /// straight back. Repeating either choice must not create another file.
+    /// A new book and a session store of this test's own for Edit Text.
     @MainActor
-    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+    private func bookToEdit() async throws -> (LibraryViewModel, Book) {
         let library = emptyLibrary()
         let hub = requestScreen(for: library)
         await waitForMainQueueTurnAsync()
@@ -112,13 +111,132 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }
         XCTAssertTrue(added)
         let book = try XCTUnwrap(library.library.books.first)
+        library.textEditSessions = BookTextEditSessions()
+        return (library, book)
+    }
+
+    /// Recompose one letter during Save, leave the app with that draft and
+    /// then save it on reopening. String equality would miss all three
+    /// decisions, so check the bytes on disk at each step.
+    @MainActor
+    func testRecomposedAccentSurvivesSaveAndReopening() async throws {
+        let (library, book) = try await bookToEdit()
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let folder = try makeSandboxDirectory("EditedAccent")
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        let editing = PhoneBookTextEditing(announce: { _ in })
+        let opened = await editing.open(book, in: library)
+        let document = try opened.get()
+        let submitted = "Meet in the cafe\u{301} at ten.\n"
+        let latest = "Meet in the caf\u{e9} at ten.\n"
+        XCTAssertEqual(submitted, latest)
+        XCTAssertNotEqual(Data(submitted.utf8), Data(latest.utf8))
+
+        let first = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        first.currentText = { latest }
+        await first.save(submitted)
+        XCTAssertFalse(first.isClosed)
+        XCTAssertTrue(first.hasChanges(in: latest))
+        XCTAssertEqual(try Data(contentsOf: url), Data(submitted.utf8))
+        let kept = await drafts.draft(for: document.kind)
+        XCTAssertEqual(Data(try XCTUnwrap(kept).text.utf8), Data(latest.utf8))
+
+        // The next open ends the abandoned session. Only its draft can
+        // give this new screen the composed letter.
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+        await hub.open(from: .reader) { await editing.open(book, in: library) }
+        let second = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(Data(second.openingText.utf8), Data(latest.utf8))
+        await second.save(second.openingText)
+        XCTAssertTrue(second.isClosed)
+        XCTAssertEqual(try Data(contentsOf: url), Data(latest.utf8))
+        let remaining = await drafts.draft(for: document.kind)
+        XCTAssertNil(remaining)
+    }
+
+    /// A later background write at the first suspension of Save must
+    /// survive even if validation refuses the submitted text. A new
+    /// draft timer might never run before the system ends the process.
+    @MainActor
+    func testBackgroundDraftDuringSaveKeepsTheNewerTyping() async throws {
+        let folder = try makeSandboxDirectory("LaterEditorDraft")
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let original = "At nine."
+        let submitted = "At ten."
+        let latest = "At ten, in the hall."
+        // This main-actor task cannot run until Save yields. Use the
+        // same synchronous write the background notification requests.
+        let background = Task { @MainActor in
+            drafts.keepNow(latest, openedDigest: PhoneFileEditorDrafts.digest(of: original), for: kind)
+        }
+        let document = PhoneFileEditorDocument(
+            kind: kind, title: "Meeting", text: original,
+            save: { _ in
+                await background.value
+                return .refused("Try again.")
+            },
+            close: {}
+        )
+        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        await model.save(submitted)
+        XCTAssertFalse(model.isClosed)
+        let draft = await drafts.draft(for: kind)
+        XCTAssertEqual(draft?.text, latest)
+    }
+
+    /// Stop after the atomic rename and before validation, where the parse
+    /// and diff could end the process (B75). Lose the session, including
+    /// its place snapshot, and recover through Kept Copies on disk alone.
+    @MainActor
+    func testInterruptedSaveKeepsThePreviousEditWhole() async throws {
+        let (library, book) = try await bookToEdit()
+        let sessions = library.textEditSessions
+        let editing = PhoneBookTextEditing()
+        let opened = await editing.open(book, in: library)
+        let document = try opened.get()
+        let earlier = document.text + "\nAmended to eleven. 🚢\n"
+        let saved = await document.save(earlier)
+        XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(before, Data(earlier.utf8))
+        XCTAssertFalse(try PhoneKeptCopy.list(in: book.tmbDirectory).contains { $0.kind == .text })
+
+        let unchecked = Data("   \n".utf8)
+        let written = await OffMainWork.run(on: sessions.queue) {
+            Result { try PhoneBookTextEditing.write(unchecked, asTextOf: book, sessions: sessions, restoring: nil, over: before) }
+        }
+        _ = try written.get()
+        sessions.end(book.id)
+        XCTAssertEqual(try Data(contentsOf: url), unchecked)
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory)
+        let copy = try XCTUnwrap(copies.first { $0.kind == .text })
+        XCTAssertEqual(try Data(contentsOf: copy.id), before)
+        XCTAssertEqual(try copy.text(in: book.tmbDirectory), earlier)
+
+        // A fresh editor can actually put the copy back over the invalid
+        // text, without any state from the interrupted one.
+        let reopened = PhoneBookTextEditing()
+        let restored = await reopened.putBack(copy, for: book, in: library)
+        XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: url), before)
+    }
+
+    /// Both hosts restore a text verbatim and can put the replaced text
+    /// straight back. Repeating either choice must not create another file.
+    @MainActor
+    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+        let (library, book) = try await bookToEdit()
         let package = book.tmbDirectory
         let cache = MarkdownCacheService.cacheURL(for: book)
         let before = try Data(contentsOf: cache)
         let earlier = Data("\u{feff}The meeting starts at nine.\n".utf8)
         _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: earlier))
         let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
-        library.textEditSessions = BookTextEditSessions()
         let editing = PhoneBookTextEditing()
         let restored = await editing.putBack(copy, for: book, in: library)
         XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))

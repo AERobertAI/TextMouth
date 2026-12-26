@@ -420,13 +420,23 @@ struct PersistenceBannerRow: Identifiable, Equatable {
     /// subsystem a full disk stops at once: each row's text, then where to
     /// act, said once. One announcement, because each high-priority one
     /// would cut the one before it short. Nil when there are no rows.
-    static func announcement(for rows: [PersistenceBannerRow]) -> String? {
+    static func announcement(for rows: [PersistenceBannerRow], isPhone: Bool = ThisDevice.isPhone) -> String? {
         guard !rows.isEmpty else { return nil }
-        let action = rows.contains(where: \.canRetry)
-            // Translators: Said after a failure notice: where to find the Retry button.
-            ? InterfaceText.line("persistenceBannerRow.announcement.retry", "Retry is at the top of the Library window.")
-            // Translators: Said after a failure notice: where to find its details.
-            : InterfaceText.line("persistenceBannerRow.announcement.details", "Details are at the top of the Library window.")
+        let canRetry = rows.contains(where: \.canRetry)
+        let action: String
+        if isPhone {
+            action = canRetry
+                // Translators: Where to find the Retry button after a failed save on iPhone. Library is the name of the screen.
+                ? InterfaceText.line("persistenceBannerRow.announcement.retryPhone", "Retry is at the top of the Library.")
+                // Translators: Where to find the notice of a failed save on iPhone. Library is the name of the screen.
+                : InterfaceText.line("persistenceBannerRow.announcement.detailsPhone", "Details are at the top of the Library.")
+        } else {
+            action = canRetry
+                // Translators: Said after a failure notice: where to find the Retry button.
+                ? InterfaceText.line("persistenceBannerRow.announcement.retry", "Retry is at the top of the Library window.")
+                // Translators: Said after a failure notice: where to find its details.
+                : InterfaceText.line("persistenceBannerRow.announcement.details", "Details are at the top of the Library window.")
+        }
         return SentenceWording.joined(rows.map(\.text) + [action])
     }
 
@@ -954,6 +964,14 @@ final class PersistenceFailureCenter: ObservableObject {
 
 // MARK: - Outcomes
 
+/// The same warning applies when typing continues during a book save.
+enum OperationOutcomeWording {
+    static var unsavedChanges: String {
+        // Translators: Sentence that replaces a claim of success when some changes could not be saved. The failure notices follow.
+        InterfaceText.line("operationOutcome.confirmingSaves", "Some changes are not saved.")
+    }
+}
+
 extension OperationOutcome {
     /// This outcome as it may be reported while `unsaved` failures are
     /// outstanding (TODO S09). "Done" would claim the work reached the disk,
@@ -964,8 +982,7 @@ extension OperationOutcome {
     func confirmingSaves(_ unsaved: [PersistenceFailure]) -> OperationOutcome {
         guard succeeded, !unsaved.isEmpty else { return self }
         let done = message.map(Self.withoutDoneClaim) ?? ""
-        // Translators: Sentence that replaces a claim of success when some changes could not be saved. The failure notices follow.
-        let report = [done, InterfaceText.line("operationOutcome.confirmingSaves", "Some changes are not saved.")]
+        let report = [done, OperationOutcomeWording.unsavedChanges]
             + PersistenceBannerRow.rows(for: unsaved).map(\.text)
         return .failure(SentenceWording.joined(report.filter { !$0.isEmpty }))
     }

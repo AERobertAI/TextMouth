@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -224,6 +225,32 @@ final class PhoneControlButtonTests: XCTestCase {
         )
         reader.isLoading = false
         return reader
+    }
+
+    /// The visible cloud button takes the Mac's key while the normal controls
+    /// are absent. Ask the hosting controller what it registered, without
+    /// starting a download or trying to open the fixture's file.
+    func testTheCloudReadersCancelAndRetryButtonsRegisterTheirKeys() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        let windows = PhoneTestWindows()
+        defer { windows.closeAll() }
+
+        /// Show one phase at a time so no earlier button can supply the key.
+        func check(_ phase: ReaderCloudPhase, input: String, modifiers: UIKeyModifierFlags) throws {
+            let screen = try windows.show(PhoneReaderCloudPhaseView(reader: reader, phase: phase))
+            defer { windows.closeLast() }
+            let registered = runMainLoop(for: 10) {
+                (screen.keyCommands ?? []).contains { $0.input == input && $0.modifierFlags == modifiers }
+            }
+            XCTAssertTrue(registered, "\(phase) has only \(screen.keyCommands ?? [])")
+        }
+
+        let download = ReaderDownload(provider: .iCloudDrive, chapterNumber: nil, startedAt: Date(), progress: nil)
+        try check(.downloading(download), input: ".", modifiers: .command)
+        try check(.notDownloaded, input: "\r", modifiers: [])
+        try check(.failed(.partNotOnThisMac), input: "\r", modifiers: [])
+        try check(.waitingForSync, input: "\r", modifiers: [])
     }
 
     /// Exercise the actual iOS hooks without registering a system command.

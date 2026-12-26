@@ -73,6 +73,17 @@ enum BrailleExportWording {
         InterfaceText.line("brailleExport.numbersHint", "Whether each page's last line carries its braille page number.")
     }
 
+    /// The label of the switch that shows print pages.
+    static var printPagesLabel: String {
+        // Translators: The label of the switch in the Export dialog's braille options that shows the page numbers of the printed book in the braille.
+        InterfaceText.line("brailleExport.printPagesLabel", "Print page numbers")
+    }
+    /// What the print page numbers switch does.
+    static var printPagesHint: String {
+        // Translators: The hint of the Print page numbers switch in the Export dialog's braille options.
+        InterfaceText.line("brailleExport.printPagesHint", "Whether the braille shows where each page of the printed book begins, for a book that has page numbers.")
+    }
+
     /// The label of the pop-up that chooses the line end (BRF only).
     static var lineEndsLabel: String {
         // Translators: The label of the pop-up in the Export dialog's braille options that chooses how each line of a BRF file ends.
@@ -467,6 +478,9 @@ struct BrailleExportOptionsView: View {
             Toggle(BrailleExportWording.numbersLabel, isOn: $options.page.numbersPages)
                 .checkboxToggleStyle()
                 .accessibilityHint(BrailleExportWording.numbersHint)
+            Toggle(BrailleExportWording.printPagesLabel, isOn: $options.showsPrintPages)
+                .checkboxToggleStyle()
+                .accessibilityHint(BrailleExportWording.printPagesHint)
             // A BRF's own two pop-ups come last, the braille file characters
             // after the line ends, so every other control keeps its place in
             // the reading order.

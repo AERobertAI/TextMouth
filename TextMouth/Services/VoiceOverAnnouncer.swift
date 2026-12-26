@@ -53,7 +53,13 @@ enum VoiceOverAnnouncer {
     /// The poster in use: at first the one this process's runtime calls for
     /// (see `defaultDelivery(for:)`). A test may install its own, and must
     /// put the previous poster back when it ends.
-    static var poster: Poster = makePoster(delivering: defaultDelivery(for: .current))
+    static var poster: Poster = makePoster(delivering: defaultDelivery(for: .current)) {
+        didSet { posterGeneration &+= 1 }
+    }
+
+    /// Only tests replace the poster. A delayed answer must never go to
+    /// a recorder installed after the answer was requested (B319).
+    private static var posterGeneration = 0
 
     /// The announcements the recording poster kept instead of posting, oldest
     /// first. The app never records any.
@@ -149,11 +155,23 @@ enum VoiceOverAnnouncer {
     /// beneath, so the closing never cuts the words off (REV11 F6).
     static let afterSheetDelay: TimeInterval = 0.6
 
+    /// The hosted test bundle ends the case even when the poster never
+    /// changed. Some sheet callbacks do their own posting, or schedule
+    /// another callback, so retire them at the common scheduling point.
+    private static var sheetGeneration = 0
+
+    /// Called only at the end of a hosted test, after its teardown.
+    static func cancelPendingSheetWork() {
+        sheetGeneration &+= 1
+    }
+
     /// Runs `announce` once a sheet or dialog has closed, a moment later
     /// (`afterSheetDelay`): for a caller announcing its own way, as a test
     /// listening in does.
     static func afterSheetCloses(_ announce: @escaping @MainActor () -> Void) {
+        let generation = sheetGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + afterSheetDelay) {
+            guard generation == sheetGeneration else { return }
             announce()
         }
     }
@@ -227,7 +245,9 @@ enum VoiceOverAnnouncer {
     /// window says what a subscription, Move to Folder…, Move to Library…,
     /// or Remove's Delete Download did (REV11 F6).
     static func announceAfterSheetCloses(_ message: String, from window: PlatformWindow?) {
+        let recorder = posterGeneration
         afterSheetCloses {
+            guard recorder == posterGeneration else { return }
             #if os(iOS)
             results.say(message, isCurrent: { ListenerPlace.current != .away })
             #else

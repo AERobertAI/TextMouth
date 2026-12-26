@@ -22,6 +22,8 @@ extension RARError: LocalizedError, LogDescribing {
             return RARWording.tooLarge
         case .missingVolume:
             return RARWording.missingVolume
+        case .missingVolumeNamed(let name):
+            return RARWording.missingVolume(named: name)
         }
     }
 
@@ -60,10 +62,22 @@ package enum RARWording {
         // Translators: Why a RAR archive could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("rar.tooLarge", "The RAR archive is too large for TextMouth to open.")
     }
-    /// A multi-volume RAR archive with a part missing.
+    /// A multi-volume RAR archive whose part `name` is missing.
+    package static func missingVolume(named name: String) -> String {
+        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and the one named is not among them. The argument is that file's name. What to do follows: the parts must be chosen together.
+        InterfaceText.line("rar.missingVolumeNamed", "The RAR archive has several parts, and “\(name)” is missing. Put all the parts in one folder, then choose them together.")
+    }
+    /// Why a file named as a part of the archive `name` was left out of it: the archive says that it ends before it.
+    package static func isWhole(_ name: String) -> String {
+        // Translators: Why a RAR file could not be imported. Its name says that it is a part of the archive %@ (a file's name), but that archive was imported and has all its parts without this file. It follows the sentence "Could not import “Dune.part4.rar”."
+        InterfaceText.line("rar.isWhole", "It isn't part of “\(name)”, which is complete without it.")
+    }
+    /// A multi-volume RAR archive whose parts' names don't match their order, as after one was renamed, so that none can be
+    /// named as the missing one (`RARFileVolumes.missingName`). The advice can be followed on a Mac and on an iPhone, which
+    /// sees only the files chosen or sent.
     package static var missingVolume: String {
-        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.
-        InterfaceText.line("rar.missingVolume", "The RAR archive has several parts. Keep them in one folder and import the first.")
+        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.
+        InterfaceText.line("rar.missingVolume", "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together.")
     }
 }
 
@@ -209,7 +223,10 @@ package enum ArchiveStandIn {
     private static let oldestBeingMade: time_t = 3_600
 
     /// Match only direct children with the exact spelling the writer generates.
-    static func removeLeftovers(in folder: URL) {
+    /// - Parameter locked: Whether a stand-in in use is told by its lock, as
+    ///   on a Mac, or else by this process having made it (`FileLocks`);
+    ///   tests pass the other.
+    static func removeLeftovers(in folder: URL, locked: Bool = FileLocks.areTaken) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names where name.hasPrefix(temporaryPrefix) {
             let isBeingMade = name.hasSuffix("." + FileArchiveOutput.makingExtension)
@@ -217,14 +234,15 @@ package enum ArchiveStandIn {
             guard finalName.hasSuffix(temporarySuffix),
                   let id = UUID(uuidString: String(finalName.dropFirst(temporaryPrefix.count).dropLast(temporarySuffix.count))),
                   finalName == temporaryName(id) else { continue }
+            if !locked, FileArchiveOutput.madeHere.withLock({ $0.contains(finalName) }) { continue }
             let path = folder.appendingPathComponent(name, isDirectory: false).path
-            // A writer or the minute-long cache here or in another copy
-            // holds the lock. Never wait, follow a link or remove a tree.
+            // On a Mac, a writer or the minute-long cache here or in another
+            // copy holds the lock. Never wait, follow a link or remove a tree.
             var info = stat()
             guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
             // Its writer may not hold the lock yet (B89).
             if isBeingMade, time(nil) - info.st_mtimespec.tv_sec < oldestBeingMade { continue }
-            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | FileLocks.openFlags)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }
             guard unlink(path) == 0 else { continue }
@@ -303,7 +321,7 @@ package enum ArchiveStandIn {
         /// The stand-in kept, what it was made from, and when it was last used.
         private struct Kept: Sendable {
             let file: URL
-            /// Keeps the writer's lock until replacement or expiry.
+            /// Keeps the writer's lock, on a Mac, until replacement or expiry.
             let lock: FileHandle
             let source: Source
             var lastUsed: Date

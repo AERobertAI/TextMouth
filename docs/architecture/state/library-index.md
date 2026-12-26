@@ -24,7 +24,7 @@ The editor's Sort By and Order save under the same key as the Sort menu.
 An older TextMouth keeps these keys, reading every key of folderSortSettings and writing them back.
 
 ### Who may write the library
-<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift -->
+<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/ConflictCopies.swift -->
 
 Who may write it: LibraryViewModel and its extensions, on the main actor.
 Each change is followed by save(), which hands a snapshot to LibraryPersistenceService.save(_:).
@@ -33,16 +33,20 @@ A reading checkpoint goes through saveReadingCheckpoint(_:of:writingWithin:) ins
 Any ordinary save writes it sooner, and writePendingIndexSoon() brings it forward when a reader closes (unregisterOpenBook) and when a record cannot take its checkpoint, being only in the cloud or failing to be written.
 Until an index write holds every checkpoint, ReadingCheckpointJournal names the books whose records are ahead in reading-checkpoints.json, noting each before its record is written.
 And launch's repair gives each book it names its record's newer position and last-opened date (booksWithCheckpointsAhead() and adoptNewerRecordedPositions). flushPendingSave() writes a waiting snapshot before the app quits.
-Every write first writes each feed's index whose bytes changed or whose file is gone (see [Feed items](library-index-reading-feeds.md)), then replaces library.json atomically, as compact JSON with sorted keys (encodedIndex(_:)), unless it holds those bytes already.
-They equal what this process last read or wrote of it, and the file is still there (writeLibraryFileIfChanged(_:), through libraryIndexOnDisk, a SavedFile.OnDiskMemory confined to the save queue like the feed indexes' memory).
-A save that changes nothing of the library's own books, as the reading checkpoints of a feed episode do while it plays (its row is in its feed's index), therefore writes nothing to library.json.
-The keys are sorted because Library.folderSortSettings is a dictionary, whose order can differ between two equal ones; the first save after upgrading from a release that wrote them unsorted rewrites the file once.
-A write skipped so still counts as a save.
-It settles an earlier failed write (failureCenter.recordSuccess(.libraryIndex)), such as a feed's index that could not be written and is written by the retry while library.json is unchanged, and clears the checkpoint journal, as a write does.
-A write of library.json that throws, as a write of a feed's index does, forgets what the file was remembered to hold (SavedFile.OnDiskMemory.write(_:for:using:), in [shared helpers](../shared-helpers.md)), since the file's state is then unknown.
-The retry, and any later save whatever it holds, writes again.
-Reading library.json notes its bytes (rememberLibraryIndex(_:readFrom:)), so the first save after launch writes nothing when it changes nothing.
-A library.json that cannot be read or decoded is forgotten, so the next save writes it whatever it would encode to.
+The save queue writes changed [feed indexes](library-index-reading-feeds.md) first, then the library’s own books as compact JSON with sorted keys.
+`SavedFile.OnDiskMemory` remembers the bytes read or written in this directory.
+A save can skip an index that still exists and already holds those bytes.
+Success settles earlier failures and clears the journal once no newer snapshot or skipped feed needs it.
+A failed write forgets the bytes so even an undo writes again.
+
+In a custom Mac folder, `writeLibraryFileIfChanged` looks before each write whether the file is still the one it read or wrote last.
+It goes by the file’s size, inode and times, and where these differ by its bytes, read with downloads off.
+A move supplies the bytes it staged, since the file at the new path may already have changed.
+An unexpected version is kept [beside the index](../../user/data-directory-files.md#when-another-mac-saves) after the save, even a partial one; one that can’t be read is linked to before the save.
+None of this can stop the save: where no copy can be kept, the log says so.
+A save with nothing new writes nothing, so an open TextMouth without changes of its own leaves the other Mac’s index alone.
+The look and the write are separate operations, so another writer can still slip between them.
+`saveAndWait` and the quit flush wait for this disk work.
 
 ### How others observe the library
 <!-- id: how-others-observe-library; keys: ObservableObject, Published, sort setting, sort order, FolderSortSetting, Sort menu, manual order; src: TextMouth/Models/Library.swift, TextMouth/Models/LibrarySortState.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
@@ -168,6 +172,7 @@ Titles as the lists read them (the Leading articles setting): what a leading art
 - Both apps offer Recovery Options… while `LibraryViewModel.indexRecovery` is set.
   See [The index recovery sheet](../platforms-phone-interface.md#the-index-recovery-sheet).
   `recoveredArrangement` prefers the session, then salvages the list, sort settings and folder rows separately.
+  It takes the [rows this TextMouth cannot read](#rows-this-textmouth-cannot-read) from the index first, since no session changes one, and each feed's index gives its own.
   A folder row preserves the feed's link and listening options.
   `takeArrangementFromSync` matches folder IDs by path and supplies a missing list from this device's projection, including at launch without an index.
   That list lacks feed items, reported by `restoredFromSyncSentence`.
@@ -193,10 +198,12 @@ Rows this TextMouth cannot read: the books a later TextMouth wrote, kept as they
   Every walk of the packages asks keptRowPackages and leaves an owned package alone.
   The walks are orphan adoption and the startup repair (FileImportService, libraryFolderPath(ofPackageAt:libraryDirectory:)), Rebuild Directory, and the scan of a feed's folder (FeedIndex's rowsFromPackages(of:in:excluding:keptRows:)).
   A part of the index that is not a list of books, or whose folders are in a layout this version cannot read, still makes the whole index unreadable (index-write suspension, above).
-  The gaps, open in the TODO:
-  - Delete Folder (removeFolderAndEverything) and Delete Feed (FeedCenter+DeleteFeed) still remove a kept row's package;
-  - renaming or moving a folder leaves a kept row's folderPath and filePath stale, and a data-directory move does not rebase its filePath (StorageGeneration);
-  - if library.json cannot be parsed at all, the kept rows are unknown, so orphan adoption could adopt their packages, as it could before V03.
+  Delete Folder leaves a kept row's package, and every folder that holds one, where they are (`FileImportService.removeLibraryFolder`).
+  Delete Feed, and the return of a gone feed's downloads, leave the feed's own folder while its index holds a kept row (`removeFeedFolder` in LibraryViewModel+DeleteFeed).
+  Renaming or moving a folder leaves a kept row's package in the folder of the old name, which the row still names.
+  The gaps:
+  - a kept row's book does not go along with a renamed or moved folder, and a data-directory move does not rebase its filePath, which the newer TextMouth's launch repairs from the package (`repairStaleFilePaths`);
+  - a library.json cut short, or one that is not JSON, gives no kept rows, so only its preserved copy has them, and orphan adoption could adopt their packages.
 - How others observe it: LibraryPersistenceService logs LIBRARY_ROWS_KEPT once when library.json is read with kept rows, naming none; LibraryViewModel.booksNeedingNewerTextMouth gives Storage settings its sentence (StorageLocationWording.booksNeedingNewerTextMouth(_:)).
   A kept row is never shown, counted as a book, opened, or searched.
 
@@ -232,6 +239,7 @@ Retirement markers: books removed with Remove from Library Only.
 
 - Owner: the marker file in the package, removedFromLibrary.json (RemovedFromLibraryMarker), together with LibraryPersistenceService's set of retired packages on its metadata queue.
 - Who may write it: LibraryPersistenceService.retirePackage(of:) writes the marker first.
+  [A package that another row names too](shared-packages.md#what-a-removal-takes) gets no marker, and its record becomes that book's.
   Only once it is on disk does it cancel the writes queued for the book, remember the package, and delete bookInfo.json, a courtesy to older versions of TextMouth. reinstatePackage(of:) deletes the marker when the package is deliberately taken back, by importing it again or adopting it.
   The marker also carries:
   - a braille book's table (RemovedFromLibraryMarker.brailleTable, nil for any other book and absent from a marker written before braille books),
@@ -242,6 +250,7 @@ Retirement markers: books removed with Remove from Library Only.
   That is because the removal deletes bookInfo.json, which holds it, and a book rebuilt from the marker (FileImportService.reconstructedBook(inPackage:marker:folderPath:dateAdded:)) would otherwise be read again with the default table.
   It also carries a text book's guessed or chosen encoding (RemovedFromLibraryMarker.textEncoding, FMT16) and who decided it (textEncodingSource, an @LenientOptional, encodingchoice), nil for a book with none and absent from a marker written before them.
   FileImportService.reconstructedBook gives them back to a book of a format that reads text files, since the book would otherwise be read by the Windows-1252 fallback and its text would change.
+  So that a book added back reads as it did, it also carries brailleFileCode, htmlReading, tableReading, marginReading, webSource, editedText, textCacheFingerprint, and details (its series, number, and narrator).
   The marker keeps no source path, so a book added back from it has the Text Encoding pop-up only when the marker recorded an encoding or a decision (Book.offersTextEncodingChoice; Text files in other encodings, in [Imports](imports-text-encodings.md)).
 - How others observe it:
   - every package record write checks the set and drops writes into a retired package;
@@ -258,7 +267,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   The Mac pages the groups, the phone uses one form.
 
   The criteria combine: DuplicateFinderEngine.findDuplicates puts a book in a group only when every checked criterion has a value for it, and books share a group only when every value matches.
-  So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
+  A book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
   The iPhone always asks and uses Recently Deleted.
@@ -270,6 +279,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.
   Two match by `ISBN.canonical(_:)`, the 13 digits of either form; a placeholder (`isPlaceholder(_:)`) matches nothing, and any other text only itself (B179).
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
+  Both apps' rows take the copy as the library has it now, with its reading notes (current(_:in:), readingNotes): the reading list, New or Now Reading, the cloud state and the progress.
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
   On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).
   The groups are shown a page at a time (DuplicateGroupPages, REV13): whole groups in the scan's order, listing at most rowsPerPage (40) books, or one larger group alone.

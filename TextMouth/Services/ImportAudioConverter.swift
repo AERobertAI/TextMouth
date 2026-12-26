@@ -996,11 +996,20 @@ enum ImportAudioConverter {
         let target = target(for: info, bytes: bytesBefore)
         let staged = temporaryURL(beside: source)
         let isShort: Bool
+        var lasts = info.duration
         do {
             try await write(source, to: staged, info: info, target: target, using: tool)
-            isShort = try await check(staged, against: info.duration, from: name)
+            do {
+                isShort = try await check(staged, against: lasts, from: name)
+            } catch {
+                // afinfo counts an ID3 tag before raw AC-3 as sound (FU120),
+                // so such a file is held to the length of its frames alone.
+                guard let frames = lengthPastTag(info.duration, of: source) else { throw error }
+                _ = try await check(staged, against: frames, from: name)
+                (isShort, lasts) = (false, frames)
+            }
             if keepingChapters, !info.chapters.isEmpty {
-                try await keepChapters(info.chapters, in: staged, lasting: info.duration, from: name)
+                try await keepChapters(info.chapters, in: staged, lasting: lasts, from: name)
             }
         } catch {
             try? FileManager.default.removeItem(at: staged)
@@ -1013,7 +1022,7 @@ enum ImportAudioConverter {
         var conversion = Conversion(
             source: source,
             converted: staged,
-            duration: info.duration,
+            duration: lasts,
             secondsTaken: Date().timeIntervalSince(started),
             bytesBefore: bytesBefore,
             bytesAfter: fileSize(of: staged),
@@ -1206,6 +1215,19 @@ enum ImportAudioConverter {
             let failure = error as NSError
             DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(failure.domain) \(failure.code)")
         }
+    }
+
+    /// What `stated`, a length worked out from the whole size of the file at
+    /// `source`, comes to without the ID3v2 tag before its raw AC-3 or
+    /// Enhanced AC-3 frames; nil for every other file.
+    static func lengthPastTag(_ stated: TimeInterval, of source: URL) -> TimeInterval? {
+        let tag = OwnAudioLeadingTag.id3v2Length(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
+        let size = fileSize(of: source)
+        // Both formats' frames begin with the sync word 0x0B77.
+        guard tag > 0, size > tag, AudioContentSniffer.firstBytes(of: source, upTo: 2, from: tag) == [0x0B, 0x77] else {
+            return nil
+        }
+        return stated * Double(size - Int64(tag)) / Double(size)
     }
 
     /// Checks the converted file at `url`, made from the file named

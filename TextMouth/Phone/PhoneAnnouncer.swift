@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What the iPhone's own code says to VoiceOver, at the two strengths the
 /// spec uses. Each waits a moment first (`delay`), so that the words follow
@@ -105,13 +106,8 @@ enum PhoneAnnouncer {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         // One message is said as it is, with no stop added.
-        if kept.count == 1 { return kept[0] }
-        let sentences = kept
-            .map { sentence -> String in
-                guard let last = sentence.last, !".!?…".contains(last) else { return sentence }
-                return sentence + "."
-            }
-        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+        guard kept.count > 1 else { return kept.first }
+        return SentenceWording.joined(kept.map(SentenceWording.endingSentence))
     }
 
     /// `announcements` as one, for words posted together: their messages

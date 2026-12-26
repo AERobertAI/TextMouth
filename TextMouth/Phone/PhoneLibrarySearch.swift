@@ -178,6 +178,8 @@ enum PhoneLibrarySearch {
     ///     test gives its own.
     ///   - sweep: Sweeps the search texts after a search that finished; the
     ///     app's store's unless a test gives its own.
+    ///   - typingPause: How long typing must pause before a search, when a
+    ///     test gives a shorter one than the phone's second.
     ///   - announce: Says a finished search's status; after VoiceOver's
     ///     current speech unless a test listens instead.
     static func makeModel(
@@ -185,6 +187,7 @@ enum PhoneLibrarySearch {
         opener: PhoneLibrarySearchOpener,
         runner: @escaping LibrarySearchModel.Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping LibrarySearchModel.Sweep = LibrarySearchModel.storeSweep(store: .shared),
+        typingPause: Duration? = nil,
         announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     ) -> LibrarySearchModel {
         LibrarySearchModel(
@@ -192,7 +195,7 @@ enum PhoneLibrarySearch {
             runner: runner,
             sweep: sweep,
             opener: { row, query, options in opener.open(row, query: query, options: options) },
-            debounceInterval: PhoneLibrarySearchVocabulary.typingPause,
+            debounceInterval: typingPause ?? PhoneLibrarySearchVocabulary.typingPause,
             announce: announce
         )
     }
@@ -205,7 +208,24 @@ enum PhoneLibrarySearch {
     static func makeModel(for app: PhoneAppModel) -> LibrarySearchModel {
         makeModel(
             source: app.library.librarySearchSource,
-            opener: PhoneLibrarySearchOpener(app: app)
+            opener: PhoneLibrarySearchOpener(app: app),
+            runner: appRunner
         )
+    }
+
+    /// The engine, over the app's store. For a UI test that asks, each search
+    /// goes on once it has searched its books, until it is stopped.
+    private static var appRunner: LibrarySearchModel.Runner {
+        let engine = LibrarySearchModel.engineRunner(store: .shared)
+        #if os(iOS) && DEBUG
+        if PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment) {
+            return { query, options, books, limits, isCancelled, report in
+                let outcome = engine(query, options, books, limits, isCancelled, report)
+                while !isCancelled() { Thread.sleep(forTimeInterval: 0.05) }
+                return outcome
+            }
+        }
+        #endif
+        return engine
     }
 }

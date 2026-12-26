@@ -59,6 +59,24 @@ extension ReaderViewModel {
         }
     }
 
+    /// Says `words` as Where Am I? says a summary, in the book's voice and
+    /// between the same two sounds, then plays the book, whether or not it
+    /// played before (B131). They take the place of a summary being spoken.
+    /// Whatever ends a summary ends them: Pause leaves the book paused, and a
+    /// skip or a press of Where Am I? plays it at once.
+    func sayInTheBooksVoiceThenPlay(_ words: String) {
+        if isWhereAmISpeaking {
+            replaceWhereAmISynthesizer()
+        } else {
+            #if os(iOS)
+            guard phoneHooks.audioMayStart() else { return }
+            #endif
+            pauseBookForWhereAmI()
+        }
+        speakWhereAmI(words)
+        holdPlayForWhereAmI()
+    }
+
     /// Begins an announcement: records whether the book plays, plays the
     /// start sound, and pauses the book if it plays.
     ///
@@ -70,7 +88,7 @@ extension ReaderViewModel {
     /// one (REV11).
     private func pauseBookForWhereAmI() {
         let isPlaying: Bool
-        if isAudioBook {
+        if usesAudioPlayer {
             isPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
         } else {
             isPlaying = speechService.isSpeaking && !speechService.isPaused
@@ -88,7 +106,7 @@ extension ReaderViewModel {
         // an announcement that ends with the book left paused settles the pause
         // then (`settlePauseLeftByWhereAmI()`).
         if isPlaying {
-            if isAudioBook {
+            if usesAudioPlayer {
                 audioPlaybackService.pause()
             } else {
                 speechService.pause()
@@ -392,6 +410,9 @@ extension ReaderViewModel {
         (isWhereAmISpeaking && wasPlayingBeforeWhereAmI) || isWhereAmIResumePending || isPlayHeldByWhereAmI
             || isChapterHeldByWhereAmI
     }
+
+    /// Whether the book plays, or will as Where Am I? ends.
+    var isHeard: Bool { isPlaybackActivelyAdvancing || whereAmIWillPlayBook }
 
     /// Holds a Play pressed while Where Am I? has the book in hand
     /// (`isWhereAmIUnderWay`), so that the book starts once the announcement
@@ -738,7 +759,7 @@ extension ReaderViewModel {
             restartPlaybackAtCursor()
             return
         }
-        let resumed = isAudioBook ? audioPlaybackService.resume() : speechService.resume()
+        let resumed = usesAudioPlayer ? audioPlaybackService.resume() : speechService.resume()
         guard resumed else {
             DiagnosticLog.event(
                 .playback,

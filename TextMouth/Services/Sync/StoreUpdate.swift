@@ -22,15 +22,22 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     var keptBothFiles = false
     /// Of those two, whether the file in use is this device's own (FU104).
     var usesOwnFile = false
+    /// A stop left the package on this version before the library could retire the old text (FU109).
+    var earlierReadingChange = false
+
+    /// The files beside the book that contribute to the words the listener reads.
+    var changedReadingFiles: Bool {
+        changedPaths.contains { path in
+            path == TextMouthPaths.pictureDescriptionsFileName || PackageFileNames.isKindlePageFile(path)
+        }
+    }
 
     /// Whether a text book's text must be read again after this update: its own file changed, or the picture
     /// descriptions or Kindle page file used to write its text changed (`MarkdownCacheService`), as Describe
     /// Pictures writes the text again where it ran. An audiobook's transcript text is written again from its
     /// transcript by `TranscriptTextLoader` once the transcript's file is not the one it was made from.
     func readsTextAgain(ofAudiobook isAudio: Bool) -> Bool {
-        !isAudio && (changedContent || changedPaths.contains { path in
-            path == TextMouthPaths.pictureDescriptionsFileName || PackageFileNames.isKindlePageFile(path)
-        })
+        !isAudio && (changedContent || earlierReadingChange || changedReadingFiles)
     }
 }
 
@@ -439,6 +446,8 @@ extension StoreFetch {
         guard var carried = pointer else { return }
         carried.recording?.isReplaced = true
         carried.arriving = nil
+        carried.keptBothUsingOwnFile = nil
+        carried.readingFilesChanged = nil
         // Those that waited already, as the book is replaced once more before a sync, go on waiting.
         let waiting = (carried.formatVersion == StorePointer.replacementVersion ? carried.unheld ?? [] : [])
             + carried.files.filter { !isReplaced($0) && $0.travels && isSafePackagePath($0.path) }.map(\.manifestEntry)
@@ -707,7 +716,12 @@ extension StoreFetch {
         if pointer.manifest == manifestName, !pointer.needsSourceCheck(in: package, source: source) {
             let name = pointer.nameMissed(by: source, in: package)
             let isTurned = changesKind && StoreBackup.isTurned(package, holding: pointer, isAudio: takesDerivedText, source: source)
-            return StoreUpdateOutcome(contentPath: name, changedContent: name != nil || isTurned)
+            // The final pointer can be on disk before the host has announced the kept copy (FU109).
+            return StoreUpdateOutcome(
+                contentPath: name, changedContent: name != nil || isTurned,
+                keptBothFiles: pointer.keptBothUsingOwnFile != nil, usesOwnFile: pointer.keptBothUsingOwnFile == true,
+                earlierReadingChange: pointer.readingFilesChanged == true
+            )
         }
         let original = source ?? StoredBookRecord.sourceName(in: package)
         let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: original)
@@ -729,6 +743,8 @@ extension StoreFetch {
             try Self.requirePackage(package, holding: pointer)
             pointer.manifest = manifestName
             pointer.uploaded = nil
+            pointer.keptBothUsingOwnFile = nil
+            pointer.readingFilesChanged = nil
             pointer.files = own.map { $0.pointerEntry(here: false) }
             pointer.madeFrom = manifest.madeFrom
             pointer.madeWithout = manifest.madeWithout
@@ -802,6 +818,11 @@ extension StoreFetch {
             }
             return plan
         }
+        /// Puts the update off when the file at `path` was saved again since its bytes were read for the plan (B263): by an
+        /// editor that opened after `mayReplace` was asked, or on the Mac by any program. The next update finds the save.
+        func requireUnchanged(_ path: String) throws {
+            if let date = seen[path], date != Self.modified(package.appendingPathComponent(path)) { throw UpdateDeferred() }
+        }
         let plan = try currentPlan()
         if !plan.fetch.isEmpty || !plan.keepIncoming.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 
@@ -812,10 +833,20 @@ extension StoreFetch {
         defer {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
         }
-        for file in plan.fetch + plan.keepIncoming {
+        // A damaged text or index is left out, as `fetch` leaves it (B275).
+        var damaged: [StoreManifest.File] = []
+        for file in plan.fetch {
             try Task.checkCancellation()
-            let url = try await stage(file, from: bookFolder)
-            staged.append((file, url))
+            if let url = try await stageUnlessDamagedReading(file, from: bookFolder) {
+                staged.append((file, url))
+            } else {
+                damaged.append(file)
+            }
+        }
+        let arriving = staged
+        for file in plan.keepIncoming {
+            try Task.checkCancellation()
+            staged.append((file, try await stage(file, from: bookFolder)))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
         try Self.requirePackage(package, holding: pointer)
@@ -823,7 +854,7 @@ extension StoreFetch {
 
         // Preserve every disputed revision before the first install or
         // pointer write. A failed copy is safe to retry by its digest.
-        for item in staged.dropFirst(plan.fetch.count) {
+        for item in staged.dropFirst(arriving.count) {
             // One that this device made and freed comes back from the version it holds.
             let isOwn = pointer.files.contains { $0.path == item.file.path && $0.sha256 == item.file.sha256 }
             let version = isOwn ? pointer.manifest : manifestName
@@ -834,6 +865,8 @@ extension StoreFetch {
         }
 
         for (old, new) in plan.respelled { try Self.respell(old, as: new, in: package) }
+        // All of them before the first one changes: reading the others, and keeping copies, can have taken a while.
+        for path in arriving.map(\.file.path) + plan.remove { try requireUnchanged(path) }
 
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the
@@ -843,13 +876,14 @@ extension StoreFetch {
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
         if !plan.fetch.isEmpty || keepsBothFiles {
             following.arriving = StorePointer.Arrival(
-                files: plan.fetch.map { $0.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
+                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
             )
             try Self.write(following, in: package)
         }
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
-        for item in staged.prefix(plan.fetch.count) {
+        for item in arriving {
             let destination = package.appendingPathComponent(item.file.path)
+            try requireUnchanged(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
             here.append(entry)
@@ -862,8 +896,10 @@ extension StoreFetch {
         // Keep the old manifest on failure so a leftover file cannot
         // look like a new local addition on the next backup.
         for path in plan.remove {
+            try requireUnchanged(path)
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
+        try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }
@@ -878,6 +914,12 @@ extension StoreFetch {
         pointer.madeHere = nil
         pointer.recording = nil
         pointer.arriving = nil
+        outcome.keptBothFiles = keepsBothFiles
+        outcome.usesOwnFile = setsOthersAside && !plan.setsOwnFileAside
+        pointer.keptBothUsingOwnFile = keepsBothFiles ? outcome.usesOwnFile : nil
+        // If saving the row fails, the package alone knows that the old text no longer fits this version.
+        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
+        pointer.readingFilesChanged = outcome.changedReadingFiles ? true : nil
         pointer.unheld = incoming.unheld
         pointer.formatVersion = SyncFormats.currentVersion
         try Self.write(pointer, in: package)
@@ -886,11 +928,8 @@ extension StoreFetch {
         // The row goes on naming the file that took that one's place here.
         let isReplacedHere = name.map { pointer.deleted?[$0] != nil && Self.isGone($0, in: package) } ?? false
         outcome.contentPath = plan.keepsSource || isReplacedHere ? original : name
-        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
         outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges || plan.keepsSource
-        outcome.keptBothFiles = keepsBothFiles
-        outcome.usesOwnFile = setsOthersAside && !plan.setsOwnFileAside
         return outcome
     }
 }

@@ -3,7 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The data directory holds:
+Two of its folders have pages of their own: Library, with [your books](book-packages.md), and Logs, with [the diagnostic logs](library-logs.md).
+The data directory also holds:
 
 ## library.json, the library index
 <!-- id: library-json-library-index; keys: library index, book rows, bookmarks, folders, reading list, compact JSON; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Library.swift -->
@@ -15,6 +16,25 @@ It lists:
 - every folder,
 - each location's sort (that of Feeds, and of a view of your own, under a key that begins with "/views/", as "/views/Feeds"),
 - and the reading list, with its order and options, as compact JSON, without line breaks.
+
+### When another Mac saves
+<!-- id: another-mac-saves; keys: conflict, changed index, backup, Show in Finder; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConflictCopies.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift -->
+
+Open a shared library folder on one Mac at a time.
+If another Mac replaces `library.json` while you have the library open, the two lists of books, places and bookmarks can differ.
+TextMouth saves your next change here and keeps a copy of the other index.
+Your change is saved even where no copy can be kept, as on a full disk.
+What the other Mac writes in the same instant can still be lost.
+TextMouth does not combine the two lists.
+
+- `library.json.changed-first` holds the first readable copy up to 8 MiB.
+- `library.json.changed-latest` holds one further copy, including a larger index or one TextMouth could only keep by linking to it.
+  Each new copy here replaces the previous one.
+
+At the next launch, **Conflicting Copies Found** lists new copies.
+Choose **Show in Finder** and copy any you want to keep to another folder.
+These files cover the whole library index.
+**Kept Copies** in Book Information lists files of one book.
 
 ### Feeds are not in library.json
 <!-- id: feeds-are-not-library-json; keys: feed episodes, articles, feed index; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Feeds/FeedIndex.swift -->
@@ -29,7 +49,7 @@ While a book plays, its reading position reaches the index within five minutes, 
 ### The metadata reader and the Unknown author refresh
 <!-- id: metadata-reader-unknown-author-refresh; keys: metadata refresh, author, title, edited by hand, metadata reader version; src: TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Models/Book.swift -->
 
-Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [The Library window](book-information.md), under [Finding your way around](../../README.md)).
+Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [Book Information](book-information.md)).
 The first launch after an update that reads a format's metadata better reads every older row's file again, in the background before the text caches, and takes the author the file names where the row still says Unknown; an author you typed stays, and a file that still names no one leaves Unknown.
 It never replaces a field edited by hand.
 For a book imported from its own file by Open Book, from Finder, in a ZIP of books, or with Import Folder…, whose record of hand edits begins at its import, it also brings up to date the title, author, publisher, and publication date the file names.
@@ -43,12 +63,12 @@ library.json is read one row at a time.
 <!-- id: library-json-unreadable-rows; keys: unknown format, newer TextMouth, kept rows, unknown sort; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Library.swift -->
 
 A row this TextMouth cannot read, as a book that a later TextMouth added in a format this one does not know, is kept exactly as the file held it, written back at every save, and never shown, counted, opened, or searched.
-Storage settings say how many there are (see [Settings](settings-storage.md)).
+Storage settings say how many there are (see [Settings: the Storage tab](settings-storage.md)).
 The package such a row names is left alone by the library's repairs:
 
 - no sweep for packages that no row lists adopts it as a second book, repairs it, or deletes it,
 - Delete Folder… leaves it where it is, with the folders that hold it,
-- though Delete Feed… still removes the packages of a feed's kept books.
+- and Delete Feed… leaves it in the feed's own folder, with its row in the feed's index.
 
 A sort that a later TextMouth saved by a field this one does not know reads as the default sort and is written back as it was until you choose another.
 Entries and options of the Reading List, a book's bookmarks and settings, and a feed's own choices that this TextMouth can't read are kept the same way, and the standard option applies meanwhile.
@@ -73,6 +93,7 @@ Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
 A folder recovered this way keeps its Folder Settings and its link to a feed.
+The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are kept in the same way.
 With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
 If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
 The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
@@ -81,8 +102,10 @@ If a feed says "Folder missing", choose its folder again in Feed Info so downloa
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
-A TextMouth that does not know a format finds the index unreadable whenever it holds a book in that format: 0.1.1 does for all eight (braille, rich text, rich text with attachments, Word 97-2003, OpenDocument, Word 2003 XML, Safari web archives, and SSML).
+A TextMouth older than 0.2.1 finds the index unreadable whenever it holds a book in a format it does not know: 0.1.1 does for all eight (braille, rich text, rich text with attachments, Word 97-2003, OpenDocument, Word 2003 XML, Safari web archives, and SSML).
 The index names each book's format, and 0.1.1 does not know the names rtf, rtfd, doc, odt, wordml, webarchive, ssml, and braille.
+From 0.2.1 on, TextMouth opens the library without such a book and [keeps its row](#rows-this-textmouth-cannot-read).
+What follows is what the older ones do.
 It leaves library.json as it is, saves this copy beside it, and writes no index, but it still writes each book's package record, and those records lose the fields it does not know: the record of an edit of the book's text and of the page reader that wrote it.
 A newer TextMouth then reads a book whose text you edited from its file again, keeping your edit beside it as content.md.edited- followed by a date and time (see content.md.edited- in [A book's package](book-packages.md)).
 Nothing else is lost until someone chooses Rebuild Library Index there, which makes an index without the books in the formats it does not know, though their packages stay in the Library folder, and without the folders and the manual order that only the index held, which the preserved copy keeps.
@@ -188,6 +211,18 @@ reading_stats.json: listening statistics, kept by day, and the books finished, e
 Sessions: in a library on another drive or in a cloud folder, a small file for each Mac that has the library open, holding the computer's name, when TextMouth was last active there, and its version.
 TextMouth writes this Mac's when the library opens, refreshes it every minute, and removes it at quit, and it removes any left untouched for 30 days (see [Keeping your library in the cloud](cloud-library.md)).
 
+## memory-quit.json
+<!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
+
+An older version may have left memory-quit.json here when it quit to protect a Mac.
+The file doesn't say which Mac, so TextMouth leaves it alone.
+Each Mac now keeps its [own notice](this-macs-folders.md#memory-quitjson).
+
+## RecentlyDeleted, the iPhone's removed books
+<!-- id: recentlydeleted-iphone-removed-books; keys: Recently Deleted, Recover, removed book, iPhone; src: TextMouth/Services/RecentlyDeleted.swift -->
+
+RecentlyDeleted: on the iPhone, a folder for each book in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone), with the book's package and its row in the library.
+
 ## Feeds, a feed's file and folder
 <!-- id: feeds-feed-file-folder; keys: Feeds folder, podcast, subscription, episodes, articles; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/Feeds/FeedItemPackage.swift -->
 
@@ -234,7 +269,8 @@ An index only in the cloud, as when it went back to the cloud after the launch w
 <!-- id: unsubscribing-delete-feed-move-library; keys: unsubscribe, remove feed, move episode to the library; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 Unsubscribing keeps this folder and its downloads, deleting only the packages kept for downloads you removed.
-Delete Feed… deletes the feed's packages, then this folder, then the feed's file, so no launch finds the folder without the file while a package is in it.
+Delete Feed… deletes the feed's packages, then this folder, then the feed's file, so no download it deletes comes back as a book.
+The folder stays while it holds something this TextMouth can't read or never listed, as an item that a newer TextMouth added.
 Move to Library… moves an item's package out of it in one rename, and its row from this index into the library's.
 A launch that finds this folder while the feed's record is gone returns its downloads to the library, then deletes the kept packages and, once nothing else is in it, the folder.
 

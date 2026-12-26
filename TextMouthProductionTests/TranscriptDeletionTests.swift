@@ -154,6 +154,30 @@ final class TranscriptDeletionTests: XCTestCase {
         XCTAssertTrue(ended, "the transcription never stopped")
     }
 
+    /// The feeds' automatic removal of an episode counts Delete Transcript
+    /// as work on the book while it deletes, and no longer afterwards (B293).
+    func testDeletingHoldsTheBookFromTheFeedsCleanup() async throws {
+        let world = try makeIntegrationWorld("Transcript Deletion Held")
+        let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
+        try TranscriptStore.install(
+            try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks),
+            for: book
+        )
+        let held = CallLog<Bool>()
+        let presenter = TranscriptionPresenter(services: {
+            self.makeSheetServices(pauseTextEdit: { paused in
+                held.record(world.library.feedBooksInUse.contains(paused.id))
+                return false
+            })
+        })
+        await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+
+        await presenter.deleteConfirmed(try XCTUnwrap(presenter.deletion))
+
+        XCTAssertEqual(held.calls, [true], "the cleanup would remove a book while its transcript is deleted")
+        XCTAssertFalse(world.library.feedBooksInUse.contains(book.id))
+    }
+
     /// A deletion that cannot remove the transcript says why, and the row
     /// keeps its note.
     func testAFailedDeletionSaysWhy() async throws {

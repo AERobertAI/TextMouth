@@ -60,10 +60,8 @@ enum PhoneRowWording {
         // Translators: Hint of the iPhone Library's Sort button.
         InterfaceText.line("phoneRow.sortHint", "Chooses the order of the books.")
     }
-    /// What Add to Library does on a phone, which offers only these two ways
-    /// (the spec's; the Mac's hint names ways a phone doesn't have): the
-    /// import's own words, kept in one place.
-    static var addToLibraryHint: String { PhoneImportWording.addToLibraryButtonHint }
+    /// Both sheets offer the same six choices in the same order (B308).
+    static var addToLibraryHint: String { AddToLibraryWording.buttonHint }
 
     // MARK: The Continue Row
 

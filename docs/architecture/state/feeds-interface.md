@@ -158,13 +158,14 @@ The feed reader's interface in a Library window (FR03).
   And at once when nothing was asked (LibraryFeedsPresenter's say(_:afterAlert:in:), through VoiceOverAnnouncer.afterSheetCloses(_:); REV13 item 1): Unsubscribe, Delete Episode, and Delete Feed….
   Delete Feed…, last among a feed's commands (FeedAction.actions(for:noun:isSubscribed:unsubscribeAsks:)) and in Feed Info, asks first (deleteFeedConfirmation(for:in:)).
   The question and message (FeedWording.deleteFeedQuestion(title:) and deleteFeedMessage(downloads:kept:keptParts:noun:folderPath:mode:syncIsOn:)) name what goes, to the Trash or for good, the folder that goes when nothing else is in it, and Move to Library… for a download to keep.
-  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:in:), which first closes Feed Info should it show the feed.
+  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:agreed:in:), which first closes Feed Info should it show the feed.
+  The question's `RemovalTerms` go along, and the engine asks `stillAgreed` after each of its waits.
   Its FeedDeleteOutcome is worded by FeedWording.deletedFeed(_:noun:keptParts:), with keptParts(ofFeed:in:) serving both the question and the announcement, and a FeedDeleteError by deleteFeedRefused(_:title:mode:) in an alert (the presenter's notice) alone.
   Both refuse(message:) and the OPML notices set notice only, as an alert speaks for itself.
   Resubscribe (FeedCenter.resubscribe(_:)) clears the date and checks the feed at once, as Check Feed does (FEED_RESUBSCRIBED, FeedWording.resubscribed(title:)); FeedAction.actions(for:in:) offers one or the other by the feed's state, and Check Feed only while subscribed.
   Add Feed with an unsubscribed feed's address is refused with FeedSubscribeError.unsubscribedAlready, which points to Resubscribe.
   Delete Episode's question (deleteItemMessage(isArticle:keepsListenerState:isInLibrary:)) says when the kept place goes too, or, for an item In Library, that its book stays (itemDeleted(title:isInLibrary:) says so again after).
-  FeedOPML reads OPML with XMLParser, loading no external entity, reads a damaged file again through XMLDocument's tidying, and writes OPML 2.0.
+  FeedOPML reads OPML with XMLParser, loading no external entity, repairs a damaged file as FeedParser does (B300), and writes OPML 2.0.
   OPMLImportModel subscribes to each feed it lists in turn, as Add Feed does, and names apart those in the library already that the listener unsubscribed from, leaving them unsubscribed (FeedWording.importFoundUnsubscribed(_:)).
   Export OPML writes only the feeds subscribed to, saying how many it left out (FeedWording.exported(count:fileName:unsubscribedCount:), or nothingSubscribedToExport when none is left).
 
@@ -173,9 +174,9 @@ The feed reader's interface in a Library window (FR03).
 
 - How others observe it: FeedWording words every row, sheet, command, and announcement, each label made by a function the hosted tests pin, since SwiftUI builds the spoken labels of its own text and buttons only for a connected assistive app.
   FeedWording.countsPhrase is the one count of a feed's items:
-  - its size first (sizePhrase(listed:total:noun:), the items listed, FeedItemCounts.listed, of FeedItemCounts.total, with the word FeedWording.listedNote: "10 of 381 episodes listed", "10 of more than 2000 episodes listed", or, while every entry is listed or the size is unknown, "12 episodes"),
+  - its size first (sizePhrase(listed:total:noun:), the items listed, FeedItemCounts.listed, of FeedItemCounts.total: "10 of 381 episodes listed", "10 of more than 2000 episodes listed", or, while every entry is listed or the size is unknown, "12 episodes"),
   - then the items downloaded, downloading, and new,
-  - and last those not played (unplayedNote: "unread" for articles),
+  - and last those not played ("5 unplayed", or "5 unread" for articles),
   - each count of 0 left out but the size.
   The Feeds rows, FeedCenter.folderSummary for the summary bar, entering the folder, Feed Info's items line, Speak Info (LibraryInfoWording adds nothing of its own), FolderRow(feedCounts:), and the Folders rotor all say it, and FeedWording.subscribed(title:counts:) says the size alone.
   A feed the listener unsubscribed from says so (FeedItemCounts.isSubscribed):

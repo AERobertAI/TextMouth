@@ -185,46 +185,6 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: shared, encoding: .utf8), "a file outside the book")
     }
 
-    /// A folder that holds no DAISY book fails while its format is checked,
-    /// saying in words what is wrong, and leaves nothing behind.
-    func testFolderWithoutABookFailsSayingSo() throws {
-        let folder = try Fixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Harbor Notes", in: sources)
-
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .checkingFormat)
-            XCTAssertEqual(
-                error.localizedDescription,
-                "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
-                    + "and no audio tracks to import as one book. It holds 1 .txt file."
-            )
-        }
-        XCTAssertEqual(try folderEntries(), [])
-    }
-
-    /// A folder in another book format is never taken for a DAISY package,
-    /// even with a package file at its top: an unpacked EPUB named like one
-    /// is an EPUB (FR79), packed and read by the EPUB reader, which refuses
-    /// this one, whose package file is a DAISY book's and which has no
-    /// container; nothing of it is copied.
-    func testFolderInAnotherFormatIsNeverTakenForADAISYPackage() throws {
-        let folder = try Fixtures.writeFolder(
-            ["content.opf": Fixtures.packageBook["book.opf", default: ""], "mimetype": "application/epub+zip"],
-            named: "Harbor Guide.epub",
-            in: sources
-        )
-
-        XCTAssertEqual(BookFormat.detect(from: folder), .epub)
-        XCTAssertNoThrow(try FileImportService.importHash(of: folder))
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
-            XCTAssertEqual(
-                error.localizedDescription,
-                "Could not import “Harbor Guide.epub”. Reading its text failed: The EPUB is missing META-INF/container.xml."
-            )
-        }
-        XCTAssertEqual(try folderEntries(), [])
-    }
-
     // MARK: - Duplicates
 
     /// The same book imported again, here from a copy of its folder
@@ -308,8 +268,72 @@ final class DAISYPackageImportTests: XCTestCase {
             + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text."
     }
 
-    /// An archive holding a DAISY book with audio imports as its audio
-    /// alone: its text, the DTBook a braille reader reads, stays in the
+    /// A DTBook with real SMIL targets supplies a timed transcript while the
+    /// original archive (including untimed text) stays protected (FR113).
+    func testTalkingBookKeepsTimedTextWithTheRecording() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["content/timetables.xml"] = Data("""
+        <dtbook><book><bodymatter><level1>
+        <p id="c1">The first crossing.</p><p>Unrecorded.</p>
+        <p id="c2">The return.</p>
+        </level1></bodymatter></book></dtbook>
+        """.utf8)
+        let archive = try makeArchive(entries)
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(
+            imported.originalKeptNotice,
+            "TextMouth imported the audio of “Ferry Timetables of the Outer Sound” with its timed text "
+                + "and kept the archive “\(archive.lastPathComponent)” in case it holds more text."
+        )
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY transcript")
+        }
+        XCTAssertEqual(transcript.source, .daisyNarration)
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["The first crossing.", "The return."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
+    }
+
+    /// A DAISY 2.02 navigation heading also has a timed text target, but
+    /// only a target in the book's actual text belongs in the transcript.
+    /// Its filename can differ in case from the archive's spelling.
+    func testNavigationLabelsDoNotBecomeTheTalkingBooksText() throws {
+        let wave = try XCTUnwrap(Self.talkingBookEntries()["content/timetables.wav"])
+        let navigation = """
+        <html><head><meta name="dc:title" content="Departures"/></head><body>
+        <h1 id="label"><a href="part.smil#start">Departures</a></h1>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="start"><text src="ncc.html#label"/>
+        <audio src="part.wav" clip-begin="npt=0s" clip-end="npt=1s"/></par>
+        <par id="reading"><text src="CHAPTER.HTML#times"/>
+        <audio src="part.wav" clip-begin="npt=1s" clip-end="npt=2s"/></par>
+        </seq></body></smil>
+        """
+        let archive = try makeArchive([
+            "ncc.html": Data(navigation.utf8), "part.smil": Data(smil.utf8), "part.wav": wave,
+            "chapter.html": Data(#"<html><body><p id="times">Board at six.</p></body></html>"#.utf8)
+        ])
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY 2.02 transcript")
+        }
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["Board at six."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [1000])
+        XCTAssertTrue(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: .found(transcript)))
+        XCTAssertEqual(
+            imported.originalKeptNotice,
+            "TextMouth imported the audio of “\(imported.book.title)” with its timed text "
+                + "and kept the archive “\(archive.lastPathComponent)” in case it holds more text."
+        )
+    }
+
+    /// An archive holding a DAISY book with audio imports as an audiobook.
+    /// Its full text, the DTBook a braille reader reads, stays in the
     /// archive, which is then its only copy. So the archive is never
     /// deleted after the import, nor offered for deletion, whatever the
     /// "After Importing a Book" preference says; when the preference would
@@ -332,6 +356,8 @@ final class DAISYPackageImportTests: XCTestCase {
             model.offersTranscription = { _ in false }
 
             let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+            // The DTBook has text but no elements with the IDs the recording names.
+            XCTAssertEqual(TranscriptStore.read(from: imported.book.tmbDirectory), .missing, label)
             XCTAssertTrue(imported.tookOnlyPartOfOriginal, label)
             XCTAssertFalse(imported.mayDeleteOriginal, label)
             XCTAssertEqual(imported.originalKeptNotice, Self.talkingBookKeptNotice(archive: archive), label)
@@ -398,7 +424,7 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported the audio of “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text. "
-                + "Not imported from the archive: “handout.pdf” and “reader.epub”. To import the rest, unzip the archive."
+                + "Not imported from the archive: “handout.pdf” and “reader.epub”. To import the rest, unpack the archive."
         )
     }
 
@@ -421,7 +447,7 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported only the DAISY book “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”. "
-                + "Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."
+                + "Not imported from the archive: “reader.epub”. To import the rest, unpack the archive."
         )
     }
 
@@ -458,7 +484,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
             XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "\(other) went with the archive")
             XCTAssertEqual(
-                model.errorMessage?.hasSuffix("Not imported from the archive: “\(name)”. To import the rest, unzip the archive."), true,
+                model.errorMessage?.hasSuffix("Not imported from the archive: “\(name)”. To import the rest, unpack the archive."), true,
                 "\(other): \(model.errorMessage ?? "nothing said")"
             )
         }
@@ -518,8 +544,23 @@ final class DAISYPackageImportTests: XCTestCase {
 
         XCTAssertFalse(imported.mayDeleteOriginal)
         XCTAssertEqual(
-            imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."), true
+            imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unpack the archive."), true
         )
+    }
+
+    /// A loose XML book inside a ZIP has no path on disk. The DAISY import
+    /// must still detect it and keep both a chosen original and a sent copy.
+    func testLooseSpeechDocumentBesideDAISYTextKeepsTheArchive() throws {
+        var entries = Fixtures.packageBook.mapValues { Data($0.utf8) }
+        entries["extras/announcement.xml"] = Data("<speak>Leave by the side door.</speak>".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importFileWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["announcement.xml"])
+        XCTAssertTrue(imported.originalKeptNotice?.contains("announcement.xml") == true)
     }
 
     // MARK: - Folders of Tracks
@@ -798,7 +839,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
         let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
 
-        let passedOver = "Not imported from the archive: “notes.txt” and “unused.mp3”. To import the rest, unzip the archive."
+        let passedOver = "Not imported from the archive: “notes.txt” and “unused.mp3”. To import the rest, unpack the archive."
         XCTAssertEqual(
             result.failures, ["Ferry Timetables", "Rope Splicing"].map { ZipImportFailure(fileName: $0, message: passedOver) }
         )
@@ -893,6 +934,29 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), Set(result.books.map(\.tmbDirectoryName)))
     }
 
+    /// The package's checksum counts a chapter's bytes but does not read
+    /// them. Two editions of the same length must keep their archive even
+    /// when they count as a single book to duplicate detection (B261).
+    func testSkippingADifferentEditionOfTheSameLengthKeepsTheArchive() throws {
+        var changed = Fixtures.packageBook
+        let path = "content/timetables.xml"
+        let earlier = try XCTUnwrap(changed[path])
+        let later = earlier.replacingOccurrences(of: "north pier", with: "south pier")
+        XCTAssertNotEqual(earlier, later)
+        XCTAssertEqual(earlier.utf8.count, later.utf8.count)
+        changed[path] = later
+        var entries = Self.archiveEntries(Fixtures.packageBook, inFolder: "First")
+        entries.merge(Self.archiveEntries(changed, inFolder: "Second")) { first, _ in first }
+        let archive = try makeArchive(entries)
+
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertTrue(result.skippedUnproven)
+    }
+
     /// A DAISY book in an archive that cannot be imported is named once in
     /// the batch's summary, by its folder, with the reason; the archive's
     /// other books still import.
@@ -960,6 +1024,9 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     // MARK: - Choosing a Book in the Open Panel
+
+    // On the Mac alone (FU39): the panel is the Mac's, and only the Mac's window calls importDAISYFolders.
+    // PhoneImportCopyTests has the iPhone's way in.
 
     /// The standard Open Book... panel offers files only, as it always did,
     /// so Return on a folder there keeps opening the folder, as keyboard
@@ -1060,6 +1127,8 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     // MARK: - Import DAISY Folder…
+
+    // On the Mac alone (FU39): a menu bar item and an open panel, neither of which the iPhone has.
 
     /// The running app's Library menu offers Import DAISY Folder… as an
     /// ordinary menu item, enabled, with Command-Shift-O, its action's

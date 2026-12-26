@@ -39,7 +39,7 @@ PhoneTranscriptCleanupSheet shows the Mac's model in the Mac's words (FR96).
 - PhoneTranscriptionHub opens it for a Library row's command or Book Actions, and PhoneTranscriptionPresentations presents it.
 - Nothing is said as it opens, since VoiceOver reads the sheet.
   When a cleanup or its undo fails, VoiceOver goes to the reason (PhoneListFocus), which the app says itself only when VoiceOver never lands there.
-- Edit Rules… opens the rules in [the iPhone's editor](text-caches-rereads-edits.md#the-iphones-editor) over the sheet, which presents it, since the root can present nothing while it presents the sheet (PhoneFileEditorHub.screen(overCleanUpSheet:)).
+- Edit Rules… opens the rules in [the iPhone's editor](edited-text.md#the-iphones-editor) over the sheet, which presents it, since the root can present nothing while it presents the sheet (PhoneFileEditorHub.screen(overCleanUpSheet:)).
   As the sheet closes, that editor goes too (isCleanUpSheetOpen), its unsaved text kept as a draft: an editor that no screen shows would keep every other from opening.
 - PhoneCleanupRulesEditing alone writes the person's copy there.
   The editor opens on TextMouth's own file while there is no copy.

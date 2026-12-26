@@ -8,6 +8,9 @@ enum TranscriptEditError: Error, Equatable {
     /// transcript.json cannot be read now: it is gone, only in the cloud,
     /// unusable, or of a layout this TextMouth does not read.
     case transcriptUnavailable
+    /// Another device or editor saved transcript.json while the edit
+    /// was being parsed or aligned to the recording.
+    case transcriptChanged
     /// The edited text holds `found` chapters, where the audiobook has
     /// `expected`: a transcript's text keeps one chapter for each of the
     /// audio's.
@@ -184,6 +187,11 @@ extension TranscriptStore {
         /// transcript.json as written with the edit: the source the next
         /// check of the text compares with.
         let source: FileFingerprint
+        /// The new cache bytes if the save needed its time comments refreshed.
+        let markedBytes: Data?
+        /// The text cache as the listener's edit left it, before its time
+        /// comments were refreshed: what a save compares its own bytes with.
+        let edited: FileFingerprint
     }
 
     /// Takes the edit `chapters`, content.md as the user saved it, holding
@@ -193,11 +201,12 @@ extension TranscriptStore {
     /// audio index takes the text's layer, fingerprinted with the new
     /// transcript.json as its source and the user's content.md as its cache,
     /// so no load writes the text again over the edit; and the record is
-    /// saved. content.md itself stays exactly as the user saved it. When the
-    /// record cannot take the index, only our own transcript write is undone.
+    /// saved. Only the generated time lines may change in content.md. When
+    /// the record cannot take the index, undo only our own writes.
     ///
     /// Runs inside the storage work of the edit's check, and blocks while it
-    /// reads and writes.
+    /// reads and writes. `expectedSource` identifies the transcript the
+    /// editor started from, when its fingerprint was available.
     /// - Returns: What was taken; nil when the book's record could not take
     ///   the index now (it is only in the cloud, or the book moved).
     /// - Throws: `TranscriptEditError`, or why a file or the record could
@@ -207,11 +216,25 @@ extension TranscriptStore {
         markdown: String,
         cache: FileFingerprint,
         of book: Book,
+        expectedSource: FileFingerprint? = nil,
         now: Date = Date(),
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         hasher: FingerprintHasher = .md5
     ) throws -> TakenEdit? {
-        guard case .found(let transcript) = read(from: book.tmbDirectory) else {
+        // Refuse before alignment or any file write. The editing session
+        // keeps the person's full Markdown beside the book for correction.
+        guard !MarkdownTranscriptTime.hasUnclosedMarker(in: markdown) else {
+            throw TranscriptEditError.unindexable("unclosed time comment")  // l10n: no (debug log)
+        }
+        // Use one snapshot for decoding, the exchange and any rollback.
+        // A save can keep the original stamp or arrive during parsing.
+        let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = PackageFileBeforeInstall(transcriptURL)
+        guard let earlier = before.keptFile else { throw TranscriptEditError.transcriptUnavailable }
+        if let expectedSource, hasher.digestOfData(earlier.bytes) != expectedSource.digest {
+            throw TranscriptEditError.transcriptChanged
+        }
+        guard case .found(let transcript) = read(from: book.tmbDirectory, using: { _ in earlier.bytes }) else {
             throw TranscriptEditError.transcriptUnavailable
         }
         var audioIndex = try BookContentAnalysisService.load(book: book).index
@@ -235,22 +258,39 @@ extension TranscriptStore {
             editedAt: editedAt
         )
 
-        let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
-        let before = PackageFileBeforeInstall(transcriptURL)
-        guard before.keptBytes != nil else { throw TranscriptEditError.transcriptUnavailable }
-        let written = try write(edit.transcript, into: book.tmbDirectory)
+        // An edit arriving while the audio was checked or the sentences
+        // were aligned must not be overwritten by this older transcript.
+        let written = try encoded(edit.transcript)
+        guard let stamp = try installText(written, replacing: earlier, for: book, at: transcriptURL) else {
+            throw TranscriptEditError.transcriptChanged
+        }
         // The record can refuse this edit even after validation. Another
         // writer's transcript must survive either failure.
         var saved = false
+        var replacement: (before: PackageFileBeforeInstall, bytes: Data)?
         defer {
             if !saved {
+                if let replacement {
+                    replacement.before.putBack(overDigest: FingerprintHasher.md5.digestOfData(replacement.bytes), of: book, logTag: logTag)
+                }
                 before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: logTag)
             }
         }
-        guard let stamp = FileStamp(of: transcriptURL) else {
-            throw TranscriptTextError.notFingerprinted
-        }
         let source = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(written))
+        var fingerprint = cache
+        let marked = TranscriptTextBuilder.refreshingTimes(in: markdown, chapters: chapters, sentences: edit.sentences, audio: audioIndex)
+        if !marked.utf8.elementsEqual(markdown.utf8) {
+            // A second save made during alignment belongs to the next
+            // check. Don't overwrite it, or replace a BOM the decoder hid.
+            let url = MarkdownCacheService.cacheURL(for: book)
+            let original = PackageFileBeforeInstall(url)
+            let bytes = Data(marked.utf8)
+            if let edited = original.keptBytes, edited.elementsEqual(markdown.utf8),
+               let stamp = try installText(bytes, replacing: (edited, cache.stamp), for: book) {
+                replacement = (original, bytes)
+                fingerprint = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(bytes))
+            }
+        }
         let text = TranscriptTextBuilder.Text(
             markdown: markdown,
             chapters: chapters,
@@ -260,7 +300,7 @@ extension TranscriptStore {
         let layer = TranscriptTextBuilder.index(
             of: text,
             from: edit.transcript,
-            fingerprint: TextCacheFingerprint(source: source, cache: cache)
+            fingerprint: TextCacheFingerprint(source: source, cache: fingerprint)
         )
         var index = audioIndex
         index.transcript = layer
@@ -271,6 +311,92 @@ extension TranscriptStore {
             for: book, index: index, cacheFormatVersion: nil
         ) else { return nil }
         saved = true
-        return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer), source: source)
+        return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer),
+                         source: source, markedBytes: replacement?.bytes, edited: cache)
+    }
+
+    /// Install the transcript's text (content.md by default, or the timed
+    /// transcript itself at `destination`). Write to a free name or exchange
+    /// the complete file for the earlier text and check what we displaced.
+    /// A save during the exchange goes right back for the next check.
+    /// Stamp the staged bytes so a later save can never acquire their digest.
+    /// Returns nil when the earlier text changed. A failure to write or
+    /// exchange the files throws the underlying error.
+    static func installText(
+        _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
+        at destination: URL? = nil,
+        flush: (URL) throws -> Void = SavedFile.flushToDisk,
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
+    ) throws -> FileStamp? {
+        let url = destination ?? MarkdownCacheService.cacheURL(for: book)
+        // The swap would move a link itself. Check before and after the
+        // swap in case an editor changed the item while we wrote.
+        let regularStamp = PackageFileBeforeInstall.regularFileStamp
+        guard previous == nil || regularStamp(url) == previous?.stamp else { return nil }
+        /// A save can keep a file's size and date. Check its bytes too
+        /// before undoing the exchange or removing a staged copy.
+        func confirmedStamp(of bytes: Data, at file: URL) -> FileStamp? {
+            PackageFileBeforeInstall.checkWrite(at: file, matching: { $0 == bytes }).confirmedStamp
+        }
+        // A stop just after the exchange leaves a normal local kept copy,
+        // never a loose file that sync might publish as part of the book.
+        let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
+        let staged = url.deletingLastPathComponent().appendingPathComponent(name)
+        try marked.write(to: staged, options: .withoutOverwriting)
+        var moved = false
+        var disposable: Data? = marked
+        defer {
+            // After an exchange back, even a return to the original
+            // wording can be a new save. Only our marked text may go.
+            if !moved, let disposable, confirmedStamp(of: disposable, at: staged) != nil {
+                try? FileManager.default.removeItem(at: staged)
+            } else if !moved {
+                Task { @MainActor [title = book.title] in
+                    VoiceOverAnnouncer.announce(SentenceWording.labelled(title, KeptCopyWording.kept))
+                }
+            }
+        }
+        // Surface delayed write errors before replacing the editor's only
+        // copy. A stop after the swap must leave the whole file on disk.
+        try flush(staged)
+        guard let written = regularStamp(staged) else { return nil }
+        guard let previous else {
+            // The file was missing at the read. Never replace an edit
+            // that arrived while the transcript was being written.
+            do {
+                try BookExportService.moveExclusively(staged, to: url)
+            } catch {
+                // The exclusive move can throw an NSError that does not
+                // cast to CocoaError. Only a name collision means a new
+                // file arrived during this write.
+                let failure = error as NSError
+                guard failure.domain == NSCocoaErrorDomain, failure.code == NSFileWriteFileExistsError else {
+                    throw error
+                }
+                return nil
+            }
+            moved = true
+            return written
+        }
+        guard regularStamp(url) == previous.stamp else { return nil }
+        if let code = swap(staged, url) {
+            // The old file can disappear just before the exchange. A
+            // full disk or locked file needs its own explanation.
+            if code == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        if confirmedStamp(of: previous.bytes, at: staged) != nil {
+            disposable = previous.bytes
+            return written
+        }
+        // We displaced a competing edit. Keep it beside any newer save.
+        // Exchange back only while our own version still occupies the name.
+        disposable = nil
+        guard confirmedStamp(of: marked, at: url) == written else { return nil }
+        // If the exchange back fails, our write stands and the displaced
+        // version stays as a kept copy, announced above.
+        guard swap(staged, url) == nil else { return written }
+        disposable = marked
+        return nil
     }
 }

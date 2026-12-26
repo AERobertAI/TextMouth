@@ -21,12 +21,14 @@ enum LibraryViewPickerWording {
         InterfaceText.line("libraryViewPicker.emptyView", "Nothing matches this view now.")
     }
 
-    /// What a window announces when the view it showed was deleted, from
-    /// Settings or by a change of config.json, and it shows `name`, the
-    /// first view its pop-up offers, instead.
-    static func deletedView(nowShowing name: String) -> String {
+    /// Announce a deleted view and the name of the one that replaced it.
+    static func deletedView(nowShowing name: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if isPhone {
+            // Translators: VoiceOver announcement in the iPhone Library. %@ is the name of the replacement view.
+            return InterfaceText.line("libraryViewPicker.deletedViewPhone", "This view was deleted. Now showing \(name).")
+        }
         // Translators: Text of the Library window's View pop-up and Go to View. What a window announces when the view it showed was deleted, from Settings or by a change of config.json, and it shows name, the first view its pop-up offers, instead. Placeholders in order: name.
-        InterfaceText.line("libraryViewPicker.deletedView", "The view this window showed was deleted. It now shows \(name).")
+        return InterfaceText.line("libraryViewPicker.deletedView", "The view this window showed was deleted. It now shows \(name).")
     }
 
     /// The one item of the Sort menu of a view listing only feeds, which are

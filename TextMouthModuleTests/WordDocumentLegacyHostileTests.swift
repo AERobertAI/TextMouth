@@ -40,6 +40,38 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
         return builder.build().data
     }
 
+    /// A document's compound file, built once: the builder lays the stream out in one run, so a damaged copy
+    /// of the same length is written over it, and a test of thousands of copies builds no file for each.
+    private struct Container {
+        private let file: Data
+        private let streamRange: Range<Int>
+
+        /// Reject an empty read or a changed layout before either mutation loop
+        /// can replace bytes outside the file or choose a byte modulo zero.
+        init?(of stream: [UInt8]) {
+            guard !stream.isEmpty else { return nil }
+            var builder = CompoundFileBuilder()
+            builder.streams = [("WordDocument", stream)]
+            let (data, layout) = builder.build()
+            guard let first = layout.startSectors["WordDocument"] else { return nil }
+            // A stream under 4,096 bytes lies in the mini stream, whose sectors of 64 bytes begin the file.
+            let start = stream.count < 4096 ? layout.offset(ofSector: 0) + first * 64 : layout.offset(ofSector: first)
+            let range = start..<start + stream.count
+            guard range.lowerBound >= data.startIndex, range.upperBound <= data.endIndex,
+                  data[range].elementsEqual(stream) else { return nil }
+            file = data
+            streamRange = range
+        }
+
+        /// The file with `damaged`, as long as the document's own stream, in its place.
+        func holding(_ damaged: [UInt8]) -> Data {
+            XCTAssertEqual(damaged.count, streamRange.count)
+            var copy = file
+            copy.replaceSubrange(streamRange, with: damaged)
+            return copy
+        }
+    }
+
     /// Reads `data` and returns how long it took; a thrown error is an acceptable outcome, a trap or a hang is not.
     @discardableResult
     private func read(_ data: Data, includesPages: Bool = true) -> TimeInterval {
@@ -122,11 +154,17 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
 
     func testEveryFieldOfTheFibPointedPastTheEndOrSetToTheLargestReadsOrThrowsAtOnce() throws {
         for (name, stream) in try realStreams() + builtStreams() {
+            let container = try XCTUnwrap(Container(of: stream), "No contiguous WordDocument bytes in \(name)")
+            XCTAssertEqual(container.holding(stream), file(holding: stream), name)
+            XCTAssertLessThan(read(file(holding: stream)), limit, "\(name) as it is")
             for offset in stride(from: 0x18, to: min(0x170, stream.count - 4), by: 4) {
                 for value in [0xFFFF_FFFF, 0x7FFF_FFFF, 0x8000_0000, stream.count, stream.count - 1, 0] as [Int] {
+                    let field = (0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+                    // Many a field is 0 already: that is the document as it is, read above.
+                    if stream[offset..<offset + 4].elementsEqual(field) { continue }
                     var damaged = stream
-                    damaged.replaceSubrange(offset..<offset + 4, with: (0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) })
-                    XCTAssertLessThan(read(file(holding: damaged)), limit, "\(name): field at \(String(offset, radix: 16)) = \(value)")
+                    damaged.replaceSubrange(offset..<offset + 4, with: field)
+                    XCTAssertLessThan(read(container.holding(damaged)), limit, "\(name): field at \(String(offset, radix: 16)) = \(value)")
                 }
             }
         }
@@ -148,12 +186,13 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
     func testRandomByteFlipsOfRealAndBuiltDocumentsReadOrThrowAtOnce() throws {
         var generator = SeededGenerator(state: 0x6F66_6669_6365)
         for (name, stream) in try realStreams() + builtStreams() {
+            let container = try XCTUnwrap(Container(of: stream), "No contiguous WordDocument bytes in \(name)")
             for round in 0..<120 {
                 var damaged = stream
                 for _ in 0..<(1 + round % 4) {
                     damaged[Int(generator.next() % UInt64(damaged.count))] = UInt8(truncatingIfNeeded: generator.next())
                 }
-                XCTAssertLessThan(read(file(holding: damaged)), limit, "\(name), round \(round)")
+                XCTAssertLessThan(read(container.holding(damaged)), limit, "\(name), round \(round)")
             }
         }
     }
@@ -186,19 +225,20 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
 
     // MARK: - Growth
 
-    /// The fastest of three reads of `data`.
-    private func fastest(_ data: Data) -> TimeInterval {
-        (0..<3).map { _ in read(data, includesPages: false) }.min() ?? 0
-    }
-
     /// Asserts that reading the document `make(4n)` takes less than ten times as long as `make(n)`: a linear
-    /// reader takes four times as long, a quadratic one sixteen.
+    /// reader takes four times as long, a quadratic one sixteen. The fastest read of each counts, of three or, when that
+    /// is too slow, of ten. The two are read by turns, or a machine that is slow for a moment could slow the longer alone.
     private func assertLinear(_ small: Int, _ what: String, _ make: (Int) -> Data, file: StaticString = #filePath, line: UInt = #line) {
         let little = make(small)
         let large = make(small * 4)
-        let shortTime = max(fastest(little), 0.005)
-        let longTime = fastest(large)
-        XCTAssertLessThan(longTime, 10 * shortTime + 0.05, "\(what): \(small) took \(shortTime) s, \(small * 4) took \(longTime) s", file: file, line: line)
+        var shortTime = TimeInterval.infinity
+        var longTime = TimeInterval.infinity
+        var most: TimeInterval { 10 * max(shortTime, 0.005) + 0.05 }
+        for turn in 1...10 where turn <= 3 || longTime >= most {
+            shortTime = min(shortTime, read(little, includesPages: false))
+            longTime = min(longTime, read(large, includesPages: false))
+        }
+        XCTAssertLessThan(longTime, most, "\(what): \(small) took \(shortTime) s, \(small * 4) took \(longTime) s", file: file, line: line)
         XCTAssertLessThan(longTime, 5.0, what, file: file, line: line)
     }
 

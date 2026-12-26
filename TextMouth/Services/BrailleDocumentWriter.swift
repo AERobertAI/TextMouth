@@ -11,6 +11,9 @@ import TextMouthParsers
 struct BrailleExportOptions: TextExportOptions {
     /// Cells per line, lines per page, and whether pages carry numbers.
     var page = BraillePageFormat()
+    /// Whether the braille shows where each page of the printed book begins,
+    /// by its number (PG15), for a book that has pages.
+    var showsPrintPages = true
     /// The table, by its stored value (a bundled table's file name, or "mac:"
     /// and one of this Mac's): the code and its contraction. Choosing
     /// another forgets `replacedTable`.
@@ -87,9 +90,8 @@ enum BrailleDocumentWriter {
     }
 
     /// The pages `blocks` make as braille: each block's print translated
-    /// with `options.table`, with its emphasis, which liblouis writes as the
-    /// table's indicators where it reads them back exactly
-    /// (`BraillePrintBlock`), keeping its kind and its level or depth, then
+    /// with `options.table` and the emphasis the helper can read back,
+    /// keeping its kind and its level or depth, then
     /// laid out at `options.page`. No blocks give no pages (the translator
     /// runs no helper for them, but still refuses an unknown table).
     /// - Parameter folder: Where the translator makes its hidden files; it is
@@ -103,7 +105,10 @@ enum BrailleDocumentWriter {
         options: BrailleExportOptions,
         workingIn folder: URL
     ) throws -> [[String]] {
-        let texts = blocks.map { printForBraille($0.print) }
+        var texts = blocks.map { printForBraille($0.print) }
+        if texts.contains(where: \.hasEmphasis), BrailleTableCatalog.table(withID: options.table)?.englishCode == .american {
+            omitAmericanLayoutEmphasis(blocks, texts: &texts)
+        }
         let braille = try BrailleTranslator.translate(
             texts, table: options.table, direction: .printToBraille, workingIn: folder
         )
@@ -115,17 +120,75 @@ enum BrailleDocumentWriter {
         // An eight-dot cell a table makes from an ordinary character is never
         // written as its six-dot part: the book fails, naming the character
         // (review R1). Some tables write one for a character they define so,
-        // such as the Mac's Swedish tables for «. No table, bundled or on
-        // this Mac, writes an emphasis indicator in eight dots (all 328 of
-        // macOS 26's were measured on October 21, 2026), so emphasis adds no
-        // such failure.
+        // such as "@". No table, bundled or on this Mac, writes an emphasis
+        // indicator in eight dots (all 328 of macOS 26's were measured on
+        // October 21, 2026), so emphasis adds no such failure.
         for (text, cells) in zip(texts, braille) {
             guard let cell = BrailleCells.firstEightDotCell(in: cells.text) else { continue }
             let character = try character(writtenWithEightDotsIn: text.text, table: options.table, workingIn: folder)
             throw BrailleFileWriter.EightDotCell(cell: cell, character: character)
         }
-        let translated = zip(blocks, braille).map { block, cells in block.block.withText(cells.text) }
+        // The print pages are numbered together, as a label's neighbours say
+        // how to read it, and each block then takes those that begin with it.
+        var numbers = BraillePrintPageNumber.numbers(
+            for: blocks.flatMap(\.pagesBefore), code: BrailleTableCatalog.table(withID: options.table)?.englishCode
+        )[...]
+        let translated = zip(blocks, braille).map { block, cells in
+            let pages = Array(numbers.prefix(block.pagesBefore.count))
+            numbers = numbers.dropFirst(pages.count)
+            return BrailleLayoutBlock(
+                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation
+            )
+        }
         return BrailleLayout.pages(of: translated, format: options.page)
+    }
+
+    /// BANA EBAE II §10a(2) omits type used for a centered heading or
+    /// a list of words. Do this before translation loses the block kinds.
+    /// Preserve emphasis that distinguishes part of a heading or one
+    /// item from its neighbours. As in BrailleLayout, a list is one
+    /// uninterrupted run of items, even when their depths differ. A
+    /// heading or an item in whose middle a print page begins is one
+    /// still, though it is several blocks (PG15).
+    private static func omitAmericanLayoutEmphasis(_ blocks: [BraillePrintBlock], texts: inout [EmphasizedText]) {
+        var index = 0
+        while index < blocks.count {
+            let first = index
+            let text = texts[first]
+            index += 1
+            switch blocks[first].block {
+            case let .heading(level, _) where level <= 2:
+                while index < blocks.count, blocks[index].isContinuation { index += 1 }
+                guard texts[first..<index].allSatisfy({ part in
+                    part.hasEmphasis && part.emphasis.allSatisfy { $0 == text.firstEmphasis }
+                }) else { continue }
+                for part in first..<index { texts[part] = EmphasizedText(texts[part].text) }
+            case .listItem:
+                while index < blocks.count, case .listItem = blocks[index].block { index += 1 }
+                // An item cut in two holds more than a word.
+                guard index - first > 1, !blocks[first..<index].contains(where: \.isContinuation),
+                      let style = listWordStyle(text),
+                      texts[(first + 1)..<index].allSatisfy({ listWordStyle($0) == style }) else { continue }
+                for item in first..<index { texts[item] = EmphasizedText(texts[item].text) }
+            default: continue
+            }
+        }
+    }
+
+    /// The uniform emphasis on one word, ignoring only the plain number
+    /// and period that BrailleExportBlocks adds to an ordered list item.
+    private static func listWordStyle(_ text: EmphasizedText) -> BrailleEmphasis? {
+        let style = text.lastEmphasis
+        guard !style.isEmpty else { return nil }
+        let prefix = text.emphasis.prefix(while: { $0.isEmpty }).count
+        let scalars = text.text.unicodeScalars
+        if prefix > 0 {
+            let number = String(String.UnicodeScalarView(scalars.prefix(prefix)))
+            guard prefix > 2, number.hasSuffix(". "), number.dropLast(2).allSatisfy(\.isWholeNumber) else { return nil }
+        }
+        guard text.emphasis.dropFirst(prefix).allSatisfy({ $0 == style }),
+              !scalars.dropFirst(prefix).contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) else { return nil }
+        return style
     }
 
     /// `text` as an export gives it to the translator (review F1). Every

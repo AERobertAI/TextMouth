@@ -336,6 +336,26 @@ final class ImportAudioFormatsTests: XCTestCase {
         }
     }
 
+    /// afinfo counts a large ID3 tag before raw AC-3 as sound (FU120), so
+    /// the converted file, which lasts as long as the frames, is held to the
+    /// frames' share of that length. A stand-in says it, as above.
+    func testATagBeforeARawStreamIsNotCountedAsSound() async throws {
+        let audio = try Data(contentsOf: try copySample("ac3/tones.ac3"))
+        // A tag as long as the sound: ten bytes of header, the rest zeros, its
+        // length less the header in four bytes of seven bits each.
+        let size = audio.count - 10
+        let sizeBytes = stride(from: 21, through: 0, by: -7).map { UInt8((size >> $0) & 0x7F) }
+        let tagged = folder.appendingPathComponent("tagged.ac3")
+        try (Data("ID3".utf8) + Data([4, 0, 0] + sizeBytes) + Data(count: size) + audio).write(to: tagged)
+        var tool = ImportAudioConverter.Tool.afconvert
+        tool.info = try .standIn(codec: "ac-3", channels: 1, sampleRate: 32_000, duration: 6, in: folder)
+
+        let conversion = try await ImportAudioConverter.convert(tagged, using: tool)
+
+        XCTAssertEqual(conversion.duration, 3, accuracy: 0.001)
+        XCTAssertFalse(conversion.partlyDecoded)
+    }
+
     // MARK: - Importing
 
     /// A single AC-3 file imports as an .m4a file, which is the book's

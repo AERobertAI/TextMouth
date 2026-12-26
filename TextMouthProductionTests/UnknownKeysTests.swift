@@ -1006,14 +1006,14 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(Set(salvaged.unknownSections.members.keys), [Self.addedKey])
 
         // At launch the session holds nothing, so both come from the bytes.
-        let atLaunch = LibraryViewModel.recoveredArrangement(session: Library()) { data }
+        let atLaunch = LibraryViewModel.recoveredArrangement(session: Library(), unreadableIndex: data)
         XCTAssertEqual(atLaunch.readingList.unknownKeys, UnknownKeys(["shuffles": .bool(true)]))
         XCTAssertEqual(atLaunch.unknownSections, salvaged.unknownSections)
 
         // A session that read its index whole keeps its own.
         var session = Self.library(of: [book])
         session.unknownKeys = UnknownKeys(["sessionRead": .integer(1)])
-        let later = LibraryViewModel.recoveredArrangement(session: session) { data }
+        let later = LibraryViewModel.recoveredArrangement(session: session, unreadableIndex: data)
         XCTAssertEqual(later.unknownSections, session.unknownKeys)
     }
 
@@ -1336,10 +1336,10 @@ final class UnknownKeysTests: XCTestCase {
     // MARK: - What Keeping Them Costs
 
     /// Measures loading and saving a library index of 1,500 rows, without
-    /// unknown keys and with one in every row, and prints the medians. It
+    /// unknown keys and with one in every row, and prints the times. It
     /// asserts only that the work ran, since timings on a busy Mac prove
-    /// nothing; the numbers are compared between a build with V04 and one
-    /// without.
+    /// nothing, so each is run once; `TEST_RUNNER_TEXTMOUTH_BENCHMARKS=1`
+    /// prints the median of nine, to compare a build with another.
     func testTimingsOfLoadingAndSaving1500Rows() throws {
         let plain = (0..<1500).map { index -> Book in
             var book = Self.plainBook(seed: 1 + index % 7)
@@ -1354,10 +1354,11 @@ final class UnknownKeysTests: XCTestCase {
         }
         let dataWithKeys = try LibraryPersistenceService.encodedIndex(Library(books: withKeys))
 
-        /// The median of nine runs of `work`, in milliseconds.
+        let runs = ProcessInfo.processInfo.environment["TEXTMOUTH_BENCHMARKS"] == "1" ? 9 : 1
+        /// The median time of `runs` runs of `work`, in milliseconds.
         func median(_ work: () throws -> Void) rethrows -> Double {
             var times: [Double] = []
-            for _ in 0..<9 {
+            for _ in 0..<runs {
                 let start = DispatchTime.now().uptimeNanoseconds
                 try work()
                 times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)

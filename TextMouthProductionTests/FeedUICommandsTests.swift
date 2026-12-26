@@ -10,9 +10,9 @@ import XCTest
 /// against a stub server: Check Feed, Feed Info… with the feed's own
 /// settings and folder, Mark All Played, Unsubscribe, which deletes nothing
 /// here and so acts at once, saying the feed and its downloads stay (FR14),
-/// Open, Download, Cancel Download, Delete Download (refused while the book
-/// is open, in the engine's words), Mark Played and Unplayed, Show
-/// Description…, Show in Finder, and Delete Episode… after a confirmation.
+/// Open, Download, Cancel Download, Delete Download (after a confirmation
+/// while the book is open), Mark Played and Unplayed, Show Description…,
+/// Show in Finder, and Delete Episode… after a confirmation.
 /// No episode is played aloud: a download only becomes a book.
 @MainActor
 final class FeedUICommandsTests: XCTestCase {
@@ -101,17 +101,19 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(harness.heard.last, "Deleted the download of “A map you can touch”. It can be downloaded again.")
     }
 
-    /// Delete Download is refused while the book is open in a reader, in
-    /// the engine's words, naming the episode, shown in an alert, which
-    /// VoiceOver reads as it appears, and never announced besides, which
-    /// VoiceOver could read twice (REV14 feeds 6); the book stays.
-    func testDeleteDownloadIsRefusedWhileTheBookIsOpen() async throws {
+    /// Delete Download of a book open in a reader that doesn't close is
+    /// refused once its question is confirmed, in the engine's words, naming
+    /// the episode, shown in an alert, which VoiceOver reads as it appears,
+    /// and never announced besides, which VoiceOver could read twice (REV14
+    /// feeds 6); the book stays.
+    func testDeleteDownloadIsRefusedWhileTheReaderStaysOpen() async throws {
         let harness = try await Harness(self, label: "FeedUICommandsOpenBook")
         harness.presenter.perform(harness.action(.download), in: harness.context)
         let book = try await downloadedBook(harness.world, feed: harness.feed, item: Harness.episodeID)
         harness.world.library.openBookIDs.insert(book.id)
 
         harness.presenter.perform(harness.action(.deleteDownload), in: harness.context)
+        harness.presenter.confirm(try XCTUnwrap(harness.presenter.confirmation), in: harness.context)
 
         let refusal = "“A map you can touch” is open in a reader. Close it, then try again."
         XCTAssertEqual(harness.presenter.notice?.title, FeedWording.deleteRefusedTitle)

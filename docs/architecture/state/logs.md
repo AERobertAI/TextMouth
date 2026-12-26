@@ -130,7 +130,7 @@ The diagnostic logs.
   - FEED_INDEX, FEED_INDEX_IN_CLOUD, FEED_INDEX_NEWER, and FEED_INDEX_UNREADABLE, for the feeds' own indexes;
   - FEED_DOWNLOADS_MOVE, FEED_DOWNLOADS_MOVED, FEED_DOWNLOAD_MOVE_FAILED, FEED_DOWNLOAD_MOVE_REFUSED, FEED_ITEMS_KEPT, FEED_ITEMS_DOWNLOADED_AGAIN,
   -  FEED_ITEM_MOVED_TO_LIBRARY, FEED_MOVE_TO_LIBRARY_FAILED, FEED_MOVE_TO_LIBRARY_PUT_OFF, FEED_DOWNLOADS_RETURN, FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED, FEED_RECORD_ABSENT, and FEED_RECORD_BACK, for moves of downloads into their feeds, into the library, and back from a gone feed;
-  - and FEED_DELETED, FEED_DELETE_PUT_OFF, FEED_DELETE_STOPPED, FEED_DELETE_REFUSED, FEED_DELETE_FOLDER_LEFT, and FEED_DELETE_FOLDER_KEPT, for Delete Feed… (FR14).
+  - and FEED_DELETED, FEED_DELETE_PUT_OFF, FEED_DELETE_STOPPED, FEED_DELETE_REFUSED, FEED_DELETE_FOLDER_LEFT, and FEED_DELETE_FOLDER_KEPT, for Delete Feed… (FR14), the folder left also when a gone feed's downloads return.
 
 ### Log tags: the formatted Book content
 <!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_WALK_MISMATCH, FORMATTED_LINK_NOT_OPENED, FORMATTED_FOCUS, FORMATTED_ALIGNMENT; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
@@ -195,6 +195,8 @@ The diagnostic logs.
   The same tag names a content.md that could not be put back after a failed re-read.
   A braille book read again with other braille file characters writes BRAILLE_FILE_CODE_CHANGED and with another braille code BRAILLE_TABLE_CHANGED (the table's stored value, as "BRAILLE_TABLE_CHANGED: Ledger: read again with en-ueb-g1.ctb", and the kept copy, if any).
   The two in that order for a re-read of both.
+  A web page read again in another reading writes HTML_READING_CHANGED, a book whose tables are read another way TABLE_READING_CHANGED, and a document that follows a Documents switch MARGIN_READING_CHANGED.
+  The last two also say why a book was not read again.
   It quotes none of the book's text (Reading a book again in another encoding, in [Text caches](text-caches-rereads-edits.md)).
 
 ### Log tags: the speech engine's queue and remote commands

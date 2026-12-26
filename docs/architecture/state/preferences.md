@@ -169,10 +169,11 @@ Its `@AppStorage` properties use other keys.
   Even the one-time move to `feedItems` and `feedNewestCount` writes through their definitions.
 - Recording uses `recordingInputDeviceID`, `recordingAnnouncesLevel` and `recordingLevelAnnouncementSeconds`.
 - Audio editing uses `recordingOriginalPolicy`, `recordingOriginalDays`, `useInstalledFFmpeg`, `audioEditorPreviewsFilters` and `audioEditorPlaysAfterMoves`.
-- The Library uses `libraryViews` and `leadingArticles`.
-  `PhoneLibraryRows` follows the latter to update the index, spoken titles and search results together.
+- The Library uses `libraryViews`, `leadingArticles` and `showsNarratorInLibraryRows`.
+  `PhoneLibraryRows` follows the last two to update the index, spoken titles and search results together.
 - Transcription uses `transcriptionLocale` and `offerTranscriptionAfterImport`.
 - Reading and export use `brailleTable`, `brailleFileCode`, `pictureReading`, `pictureDescriptionInstructions` and `showExportInReaderToolbar`.
+- Spreadsheets use `namesSpreadsheetColumns`, and documents `readsHeadersAndFooters`, `readsDocumentComments` and `readsSlideNumbers`.
 - Logs use `logLocation`.
 
 Outside that list, the iPhone watches `phoneDownloadsFeedsOnCellular` and the [six primary skip and fallback keys](../platforms.md#readerphonehooksunitinforce).

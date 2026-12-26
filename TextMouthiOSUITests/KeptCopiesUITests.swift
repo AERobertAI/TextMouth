@@ -19,7 +19,7 @@ final class KeptCopiesUITests: TextMouthUITestCase {
         XCTAssertTrue(list.exists, "The list closed with its last copy:\n\(app.debugDescription)")
         list.buttons["Done"].tap()
         let information = app.navigationBars["Book Information"]
-        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Done left the list open:\n\(app.debugDescription)")
+        XCTAssertTrue(list.disappears(within: Self.patience), "Done left the list open:\n\(app.debugDescription)")
         XCTAssertTrue(information.appears(within: Self.patience), "Book Information closed with the list:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Kept Copies"].waitForNonExistence(timeout: Self.patience), "The row stayed without a copy:\n\(app.debugDescription)")
         information.buttons["Cancel"].tap()
@@ -39,7 +39,7 @@ final class KeptCopiesUITests: TextMouthUITestCase {
         tap(copy, until: app.buttons[command], in: app, what: "the copy")
         tap(app.buttons[command], until: question, in: app, what: command)
         question.buttons[answer].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(answer) left the question open:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "\(answer) left the question open:\n\(app.debugDescription)")
         let done = app.navigationBars["Kept Copies"].buttons["Done"]
         let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == 1 AND enabled == 1"), object: done)
         XCTAssertEqual(

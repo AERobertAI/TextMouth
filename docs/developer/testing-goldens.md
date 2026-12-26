@@ -110,7 +110,7 @@ The figures of a real-file comparison against textutil, of 312 old-layout and 34
 ## Reader tests for rich text and Word
 <!-- id: reader-tests-rich-text-word; keys: OLE, CFB, fuzz, performance, numbering; src: TextMouthProductionTests/RTFReaderTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthModuleTests/WordDocumentListTests.swift, TextMouthProductionTests/WordDocumentTestSupport.swift, TextMouthProductionTests/CompoundFileTestSupport.swift, TextMouthModuleTests/CompoundFileTests.swift, TextMouthProductionTests/RTFHostileReaderTests.swift, TextMouthProductionTests/WordDocumentHostileTests.swift -->
 
-`RTFReaderTests` (55 tests) and `WordDocumentReaderTests` (129) test the readers on the samples and on documents built in code, for the structures the samples lack.
+`RTFReaderTests` and `WordDocumentReaderTests` test the readers on the samples and on documents built in code, for the structures the samples lack.
 `WordDocumentTestSupport` writes a Word 97-2003 document from a description of its paragraphs, styles, and sections, on `CompoundFileBuilder`'s compound file.
 `RTFHostileReaderTests`, `WordDocumentHostileTests`, and `CompoundFileTests` give them hostile files, which must end with a document or a typed failure, never a crash, in well under a second.
 `WordDocumentListTests` (43) reads Word's list tables in both forms, the numbers silent and spoken, with hostile list inputs, and times the two hangs the review found (a style chain walked for every character, and every piece walked for every note).

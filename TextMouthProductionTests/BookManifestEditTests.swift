@@ -468,6 +468,119 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(written.tracks?.count, 2)
     }
 
+    // MARK: - Series, Number and Narrator (FU100)
+
+    /// An edited manifest's series, number and narrator become the book's; a
+    /// key it leaves out leaves the row's, an empty one empties it, and
+    /// another series given without a number takes the old number with it.
+    func testAnEditedManifestsDetailsBecomeTheBooks() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Details")
+        let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+        let detailsOfRow: () -> [String?] = {
+            let row = world.library.bookByID(book.id)
+            return [row?.details[.series], row?.details[.seriesNumber], row?.details[.narrator]]
+        }
+
+        try save(
+            #"{"series": " Tide  Watch ", "seriesNumber": "2.0", "narrator": "Ines Okafor", "tracks": ["02.wav", "01.wav"]}"#,
+            to: manifest
+        )
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["Tide Watch", "2", "Ines Okafor"])
+
+        try save(#"{"series": "Night Watch", "tracks": ["01.wav", "02.wav"]}"#, to: manifest)
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["Night Watch", "", "Ines Okafor"], "The old series' number stayed, or the narrator went")
+
+        try save(#"{"series": "", "narrator": "", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["", "", ""])
+    }
+
+    /// Details typed in a metadata editor are written into the manifest, an
+    /// emptied one as an empty string only where the manifest had the key,
+    /// and the look after it takes nothing.
+    func testAMetadataEditOfTheDetailsIsWrittenIntoTheManifest() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Details Write")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots",
+            trackDurations: [0.2, 0.2],
+            manifest: #"{"narrator": "Old Voice", "tracks": ["02.wav", "01.wav"]}"#
+        )
+        world.library.updateBook(id: book.id) { $0.details[.narrator] = "Old Voice" }
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+
+        world.library.updateBookMetadata(
+            Book.MetadataEdit(opened: [.series: "", .narrator: "Old Voice"], saved: [.series: "Tide Watch", .narrator: ""]),
+            of: book.id
+        )
+        await waitForManifestWrites(of: .shared)
+
+        let written = try AudioManifest.decoded(from: Data(contentsOf: manifest))
+        XCTAssertEqual(written.series, "Tide Watch")
+        XCTAssertNil(written.seriesNumber, "A key was added for a number nobody typed")
+        XCTAssertEqual(written.narrator, "")
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        guard case .unchanged = BookManifestEditSessions().look(at: row) else { return XCTFail("TextMouth's own write was taken") }
+    }
+
+    /// A manifest written for editing holds the details the book has, and no
+    /// key for one it has not.
+    func testAGeneratedManifestHoldsTheBooksDetails() {
+        var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+        book.details[.series] = "Tide Watch"
+        book.details[.narrator] = ""
+
+        let manifest = BookManifestFile.generated(for: book, names: ["01.wav"])
+
+        XCTAssertEqual(manifest.series, "Tide Watch")
+        XCTAssertNil(manifest.seriesNumber)
+        XCTAssertNil(manifest.narrator)
+    }
+
+    /// An import takes the manifest's details over the tracks' tags, the
+    /// series and its number together, and keeps what the tags name where
+    /// the manifest has no key; and a look at the manifest of the book it
+    /// makes finds nothing to take.
+    func testAnImportTakesTheManifestsDetailsOverTheTagsAndTheNextLookNothing() {
+        let tags = NamedDetails(series: "Tagged", number: "4", narrators: ["Tag Voice"])
+        let cases: [(AudioManifest, NamedDetails)] = [
+            (AudioManifest(), tags),
+            (AudioManifest(series: "Tide Watch"), NamedDetails(series: "Tide Watch", narrators: ["Tag Voice"])),
+            (AudioManifest(series: " Tagged "), tags),
+            (AudioManifest(narrator: "Ines Okafor"), NamedDetails(series: "Tagged", number: "4", narrators: ["Ines Okafor"])),
+            (AudioManifest(narrator: ""), NamedDetails(series: "Tagged", number: "4")),
+            (AudioManifest(series: ""), NamedDetails(narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: "5"), NamedDetails(series: "Tagged", number: "5", narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: ""), NamedDetails(series: "Tagged", narrators: ["Tag Voice"])),
+            (AudioManifest(series: "", seriesNumber: "5"), NamedDetails(narrators: ["Tag Voice"]))
+        ]
+        for (number, (manifest, expected)) in cases.enumerated() {
+            let taken = manifest.details(over: tags)
+            XCTAssertEqual(taken, expected, "case \(number)")
+            var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+            book.details = BookDetails(taken)
+            XCTAssertEqual(manifest.changes(to: book), [:], "case \(number)")
+        }
+    }
+
+    /// Details typed with more than a file's reading keeps, such as "2.0" or
+    /// two spaces, are not taken back from the manifest they were written to.
+    func testDetailsTypedInAnotherSpellingAreNoChange() {
+        var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+        book.details[.series] = "Tide  Watch"
+        book.details[.seriesNumber] = "2.0"
+
+        XCTAssertEqual(AudioManifest(series: "Tide  Watch", seriesNumber: "2.0").changes(to: book), [:])
+        XCTAssertEqual(AudioManifest(seriesNumber: "3").changes(to: book), [.seriesNumber: "3"])
+    }
+
     /// TextMouth's own write of the title, while the manifest is being
     /// edited, is not taken for the user's edit: no "Manifest updated".
     func testTextMouthsOwnWriteIsNotTakenForAnEdit() async throws {
@@ -956,18 +1069,17 @@ final class BookManifestEditTests: XCTestCase {
         }
     }
 
-    /// A manifest that a device with a newer TextMouth arranged anew, and
-    /// gave a series and a narrator (FU100), rearranges the book here too:
-    /// it is not refused for keys this TextMouth doesn't read, and a title
-    /// changed here leaves them in the file.
-    func testAManifestOfANewerTextMouthIsTakenAndKeepsItsKeys() throws {
-        let world = try makeIntegrationWorld("Newer Manifest Taken")
+    /// A manifest that another device arranged anew, and gave a series and
+    /// a narrator (FU100), rearranges the book here too, and a title changed
+    /// here leaves them in the file.
+    func testAManifestOfAnotherDeviceIsTakenAndKeepsItsDetails() throws {
+        let world = try makeIntegrationWorld("Other Device Manifest Taken")
         let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
         let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
         try save(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "Ines Okafor", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
 
         guard case .adopted = BookManifestEditSessions().look(at: book) else {
-            return XCTFail("The newer manifest was not taken")
+            return XCTFail("The other device's manifest was not taken")
         }
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
 
@@ -1318,6 +1430,103 @@ final class BookManifestEditTests: XCTestCase {
         )
     }
 
+    /// A series typed before manifests gave one (0.6.13) outlives the launch
+    /// that first reads the manifest's, and the number beside it goes with
+    /// it. What nobody typed is the manifest's, and so is the title: the pass
+    /// of titles was made before, so another in the manifest is a later edit.
+    /// Afterwards the manifest's series wins as well.
+    func testASeriesTypedBeforeManifestsGaveOneSurvivesTheUpdate() async throws {
+        let world = try makeIntegrationWorld("Outside Manifest Typed Series")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots",
+            trackDurations: [0.2, 0.2],
+            manifest: #"{"title": "Harbour Pilots, Annotated", "series": "Old Watch", "seriesNumber": "4", "narrator": "Ines Okafor"}"#
+        )
+        world.library.updateBook(id: book.id) { row in
+            row.title = "Harbour Pilots, Revised"
+            row.details[.series] = "Tide Watch"
+            row.markEditedByHand([.title, .series])
+        }
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+        LibraryPersistenceService.flushPendingSave()
+        let preferences = makeSandboxedPreferences("Manifest Typed Series")
+        preferences.set(1, forKey: LibraryViewModel.manifestHandEditsKeptKey(in: preferences))
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        /// The row's title, series, number and narrator.
+        func shown() -> [String] {
+            guard let row = world.library.bookByID(book.id) else { return [] }
+            return [row.title] + Book.MetadataField.details.map { row.details[$0] ?? "" }
+        }
+
+        let first = await launch(world, editor: editor, preferences: preferences)
+
+        XCTAssertEqual(first, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 0))
+        XCTAssertEqual(shown(), ["Harbour Pilots, Annotated", "Tide Watch", "", "Ines Okafor"])
+        let kept = try AudioManifest.decoded(from: Data(contentsOf: manifest))
+        XCTAssertEqual([kept.title, kept.series, kept.seriesNumber, kept.narrator], ["Harbour Pilots, Annotated", "Tide Watch", "", "Ines Okafor"])
+
+        try save(#"{"series": "Night Watch", "seriesNumber": "2"}"#, to: manifest)
+        let second = await launch(world, editor: editor, preferences: preferences)
+
+        XCTAssertNil(second, "The one-time pass was made again")
+        XCTAssertEqual(shown(), ["Harbour Pilots, Annotated", "Night Watch", "2", "Ines Okafor"])
+    }
+
+    /// A locked file is still readable. Its old series must not win after
+    /// the write fails, nor may that failure make a later launch overwrite
+    /// an outside edit to a book the first pass finished.
+    func testALockedManifestWaitsWithoutUndoingEitherBooksEdits() async throws {
+        let world = try makeIntegrationWorld("Manifest migration waits")
+        let locked = try world.makeSilentAudioBook(
+            title: "Index", trackDurations: [0.2, 0.2], manifest: #"{"series":"Old","seriesNumber":"5"}"#
+        )
+        let other = try world.makeSilentAudioBook(
+            title: "Appendix", trackDurations: [0.2, 0.2], manifest: #"{"series":"","seriesNumber":"8"}"#
+        )
+        for book in [locked, other] {
+            world.library.updateBook(id: book.id) { row in
+                row.details[.series] = "Typed"
+                row.markEditedByHand([.series])
+            }
+        }
+        LibraryPersistenceService.flushPendingSave()
+        let preferences = makeSandboxedPreferences("Manifest lock")
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: locked.bookFileURL)).url
+        let writable = try XCTUnwrap(AudioManifestLocation.find(in: other.bookFileURL)).url
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+
+        let first = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertEqual(first, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 1))
+        XCTAssertEqual(try row(locked.id, in: world).details[.series], "Typed")
+        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: writable)).seriesNumber, "")
+
+        try save(#"{"series":"Later edit"}"#, to: writable)
+        let second = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertEqual(second, LibraryViewModel.ManifestHandEditsOutcome(kept: 0, waiting: 1))
+        XCTAssertEqual(try row(other.id, in: world).details[.series], "Later edit")
+
+        // A look after unlocking catches up before the next launch. Wait
+        // for its queued record, then edit that same manifest elsewhere.
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        _ = editor.sessions.look(at: try row(locked.id, in: world))
+        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: file)).series, "Typed")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        try save(#"{"series":"After unlocking"}"#, to: file)
+        let third = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertNil(third)
+        XCTAssertEqual(try row(locked.id, in: world).details[.series], "After unlocking")
+    }
+
     /// Makes the launch's one-time pass and then its look at every book of
     /// tracks, as the launch makes them, waiting for each, and returns what
     /// the pass did: nil when it was made already.
@@ -1641,6 +1850,130 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(try manifestTitle(of: book), "Night Pilots")
         XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: manifest)).author, "Ilse Varga")
         XCTAssertEqual(editor.sessions.owed.owed(by: book.id), [])
+    }
+
+    // MARK: - Titles From Another Device (B280)
+
+    /// The world of the tests of titles from another device: a book of two tracks titled "Harbour Pilots", whose manifest
+    /// also gives a series, and sessions of its own.
+    private func makeSyncedBook(_ name: String) throws -> (world: IntegrationWorld, book: Book, sessions: BookManifestEditSessions, manifest: URL) {
+        let world = try makeIntegrationWorld(name)
+        var book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots", trackDurations: [0.2, 0.2], manifest: #"{"title": "Harbour Pilots", "series": "Tide Watch"}"#
+        )
+        world.library.updateBook(id: book.id) { $0.details[.series] = "Tide Watch" }
+        book = try row(book.id, in: world)
+        let sessions = BookManifestEditSessions(owed: ManifestOwedFields(preferences: makeSandboxedPreferences(name)))
+        return (world, book, sessions, try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url)
+    }
+
+    /// `book` with the title `title`, and the series `series`, as another device's change makes its row.
+    private func changed(_ book: Book, title: String? = nil, series: String? = nil) -> Book {
+        var row = book
+        row.title = title ?? row.title
+        if let series { row.details[.series] = series }
+        return row
+    }
+
+    /// The title and the details that a look at `book` takes from its manifest; nil when it takes nothing.
+    private func taken(by sessions: BookManifestEditSessions, from book: Book) -> [Book.MetadataField: String]? {
+        guard case .adopted(let edit) = sessions.look(at: book) else { return nil }
+        var values = edit.details
+        values[.title] = edit.title
+        values[.author] = edit.author
+        return values
+    }
+
+    /// The manifest holds the old title and series until the other device's new one comes. That is no edit, at any look, and
+    /// after a relaunch too. The other device's next title comes as well while the first one's manifest is still away.
+    func testATitleFromAnotherDeviceIsNotTakenBackByTheOlderManifest() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title")
+        let renamed = changed(book, title: "Night Pilots", series: "Night Watch")
+        sessions.noteSynced(book, renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed), "the old title was taken back")
+        let again = changed(renamed, title: "Dawn Pilots")
+        sessions.noteSynced(renamed, again)
+        let relaunched = BookManifestEditSessions(owed: ManifestOwedFields(preferences: sessions.owed.preferences))
+        XCTAssertNil(taken(by: relaunched, from: again), "the old title was taken back after a relaunch")
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots", "a look wrote the manifest, which every device would then send")
+
+        // The new file comes: nothing is passed over any more, so the old title typed there is an edit.
+        try save(#"{"title": "Dawn Pilots", "series": "Night Watch"}"#, to: manifest)
+        XCTAssertNil(taken(by: relaunched, from: again))
+        XCTAssertEqual(relaunched.owed.passed(in: book.id), [:])
+        try save(#"{"title": "Harbour Pilots", "series": "Night Watch"}"#, to: manifest)
+        XCTAssertEqual(taken(by: relaunched, from: again), [.title: "Harbour Pilots"])
+    }
+
+    /// An edit that somebody made in the manifest is still taken, though another device changed the same field or another:
+    /// one made before the change came, which no look had seen, and one made after.
+    func testAnEditOfTheManifestIsTakenBesideAnotherDevicesChange() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title Beside Edit")
+        try save(#"{"title": "Dusk Pilots", "series": "Tide Watch"}"#, to: manifest)
+        let renamed = changed(book, title: "Night Pilots", series: "Night Watch")
+        sessions.noteSynced(book, renamed)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [.title: "Dusk Pilots"], "an edit made before the change was passed over")
+
+        // As the library's row is once it took the edit.
+        let row = changed(renamed, title: "Dusk Pilots")
+        try save(#"{"title": "Dusk Pilots", "author": "Ilse Varga", "series": "Tide Watch"}"#, to: manifest)
+        XCTAssertEqual(taken(by: sessions, from: row), [.author: "Ilse Varga"], "an edit of another field was passed over")
+    }
+
+    /// An edit of the arrangement alone takes the new order, and leaves the title that another device gave the book.
+    func testAnotherOrderOfTheTracksDoesNotBringTheOldTitleBack() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title New Order")
+        let renamed = changed(book, title: "Night Pilots")
+        sessions.noteSynced(book, renamed)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [:])
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+    }
+
+    /// Files that come from another device can hold a manifest older than the row, as a book downloaded before the new title's
+    /// own file is there. The row's title stands. A series that no device ever gave the book is taken from the manifest. So is
+    /// an edit made here that no look has seen, while only other files of the book come.
+    func testAnArrivingManifestOlderThanTheRowIsPassedOver() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Arriving Manifest")
+        let folder = book.bookFileURL.lastPathComponent
+        var renamed = changed(book, title: "Night Pilots")
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch", "narrator": "Ines Okafor"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [.narrator: "Ines Okafor"])
+        renamed.details[.narrator] = "Ines Okafor"
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots")
+
+        for (paths, expected) in [([folder + "/01.wav"], [.title: "Dusk Pilots"]), ([folder + "/manifest.json"], nil)] as [([String], [Book.MetadataField: String]?)] {
+            try save(#"{"title": "Dusk Pilots", "series": "Tide Watch", "narrator": "Ines Okafor"}"#, to: manifest)
+            sessions.noteArrived(renamed, at: paths)
+            XCTAssertEqual(taken(by: sessions, from: renamed), expected, "\(paths) came")
+        }
+    }
+
+    /// The title typed here is written into the manifest again when another device's file brings back the one it replaced, so
+    /// that every device gets it. One this device never had is left as it came: it may be an edit made there.
+    func testATitleTypedHereIsWrittenOverTheOldOneThatComesBack() async throws {
+        let (world, book, sessions, manifest) = try makeSyncedBook("Typed Title Comes Back")
+        _ = await retitle(book.id, to: "Night Pilots", in: world, with: sessions)
+        let renamed = try row(book.id, in: world)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Night Pilots", "the title typed here wasn't written again")
+
+        try save(#"{"title": "Dusk Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Dusk Pilots", "a title this device never had was written over")
+
+        // Another device's newer title: the one typed here no longer counts.
+        let again = changed(renamed, title: "Dawn Pilots")
+        sessions.noteSynced(renamed, again)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(again)
+        XCTAssertNil(taken(by: sessions, from: again))
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots")
     }
 
     /// A field the manifest is owed is left out of the comparison of a

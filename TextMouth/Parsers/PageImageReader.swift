@@ -109,6 +109,10 @@ package enum PageImageReader {
     package struct Extraction {
         /// The book's content.md.
         package var markdown: String
+        /// The content.md with this reading's own text on every page, when
+        /// `markdown` keeps the text the book had on some (B225); nil when the
+        /// two are the same.
+        package var wholeMarkdown: String?
         /// How each page was read, and those that could not be
         /// (`PDFExtractionDiagnostics`, which a PDF's pages share).
         package var report: ExtractionReport
@@ -219,6 +223,7 @@ package enum PageImageReader {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)
         }
+        let ownPages = pages
         let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
         for index in earlierTexts.indices where earlierTexts.count == total {
             let isUnread = diagnostics.wasLeftByStop(pageAt: index)
@@ -227,6 +232,7 @@ package enum PageImageReader {
         }
         return Extraction(
             markdown: PageImageText.markdown(of: pages, includesPages: includesPages),
+            wholeMarkdown: pages == ownPages ? nil : PageImageText.markdown(of: ownPages, includesPages: includesPages),
             report: ExtractionReport(container: book.subject.container, pdf: diagnostics)
         )
     }

@@ -51,9 +51,16 @@ final class PhoneFileEditorDrafts: Sendable {
     // MARK: Keeping
 
     /// Keeps `text` as the draft of `kind`, opened with a text whose digest
-    /// is `openedDigest`, soon: after whatever was asked before it.
-    func keep(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
-        queue.async { [self] in write(text, openedDigest: openedDigest, for: kind) }
+    /// is `openedDigest`, after whatever was asked before it. A Save can
+    /// wait for this write to finish without blocking the main actor.
+    func keep(
+        _ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind,
+        completion: @escaping @Sendable () -> Void = {}
+    ) {
+        queue.async { [self] in
+            write(text, openedDigest: openedDigest, for: kind)
+            completion()
+        }
     }
 
     /// Keeps `text` as the draft of `kind` before returning, after whatever
@@ -113,8 +120,8 @@ final class PhoneFileEditorDrafts: Sendable {
     private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            try Data(openedDigest.utf8).write(to: openedDigestURL(for: kind), options: .atomic)
-            try Data(text.utf8).write(to: textURL(for: kind), options: .atomic)
+            try SavedFile.write(Data(openedDigest.utf8), to: openedDigestURL(for: kind))
+            try SavedFile.write(Data(text.utf8), to: textURL(for: kind))
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
         }

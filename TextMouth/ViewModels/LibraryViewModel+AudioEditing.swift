@@ -228,6 +228,7 @@ extension LibraryViewModel {
                 chapterMarkersLeftOut: saved.render.chapterMarkersLeftOut
             )
         }
+        haveSharingBooksFollow(library.books[row], toFile: saved.bookFilePath, index: analysis, editedHash: saved.hash)
         library.books[row].filePath = saved.bookFilePath
         if let hash = saved.hash {
             library.books[row].md5Hash = hash

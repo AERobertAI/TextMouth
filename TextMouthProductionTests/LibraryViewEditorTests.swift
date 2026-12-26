@@ -51,14 +51,14 @@ final class LibraryViewEditorTests: XCTestCase {
         XCTAssertEqual(W.noConditions, "No conditions: the view lists every item of the kinds chosen.")
         XCTAssertEqual(
             LibraryViewCondition.Kind.allCases.map(W.testName),
-            ["Format", "Folder", "Reading State", "Reading List", "Date Added", "Date Opened", "Title or Author", "New Items", "Subscription"]
+            ["Format", "Folder", "Reading State", "Reading List", "Date Added", "Date Opened", "Title or Author", "Series", "Narrator", "New Items", "Subscription"]
         )
         XCTAssertEqual(
             LibraryViewCondition.Kind.allCases.map { "\(W.relationName($0, isNegated: false))/\(W.relationName($0, isNegated: true))" },
             [
                 "Is/Is Not", "Is/Is Not", "Is/Is Not", "In the Reading List/Not in the Reading List",
                 "Within the Last/Not Within the Last", "Within the Last/Not Within the Last",
-                "Contains/Does Not Contain", "Has New Episodes or Articles/Has None New", "Subscribed/Unsubscribed",
+                "Contains/Does Not Contain", "Contains/Does Not Contain", "Contains/Does Not Contain", "Has New Episodes or Articles/Has None New", "Subscribed/Unsubscribed",
             ]
         )
         XCTAssertEqual(LibraryReadingState.allCases.map(W.stateName), ["Unopened", "In Progress", "Finished"])

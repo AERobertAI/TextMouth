@@ -228,11 +228,18 @@ enum DuplicateRemoval {
         for wording: RemovalWording,
         emptying emptied: [DuplicateGroup],
         syncIsOn: Bool,
-        isPhone: Bool = ThisDevice.isPhone
+        isPhone: Bool = ThisDevice.isPhone, shared: Bool = false
     ) -> String {
-        let message = isPhone
-            ? phoneWarning(wording, syncIsOn: syncIsOn)
-            : SentenceWording.joined([wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+        let message: String
+        if wording.mode == .keepFiles {
+            message = wording.removalSentence
+        } else if isPhone {
+            message = shared && syncIsOn
+                ? SentenceWording.joined([wording.removalSentence, RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)])
+                : phoneWarning(wording, syncIsOn: syncIsOn)
+        } else {
+            message = SentenceWording.joined([wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn && !shared))
+        }
         return ([DuplicateFinderWording.emptiedGroups(emptied)].compactMap { $0 } + [message]).joined(separator: "\n")
     }
 
@@ -466,17 +473,35 @@ enum DuplicateFinderWording {
             + (isTranscribed ? [TranscriptionWording.transcribedNote] : [])
     }
 
-    /// A duplicate's row on the iPhone: the Mac's row, then what tells the
-    /// copy the listener reads from the others, in the words and the order of
-    /// the Library's rows (`BookRow.rowAccessibilityLabel`): "In reading list,
-    /// Now Reading, In Cloud, 42 percent".
-    static func phoneBookLabel(
-        _ book: Book, isTranscribed: Bool, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?
-    ) -> String {
+    /// What tells the copy the listener reads from the others, in the words
+    /// and the order of the Library's rows (`BookRow.rowAccessibilityLabel`):
+    /// "In reading list, Now Reading, In Cloud, 42 percent".
+    static func readingNotes(_ book: Book, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?) -> [String] {
         let readingState: String? = book.isUnopened ? LibrarySubviewWording.new : isOpen ? LibrarySubviewWording.nowReading : nil
         let progress = BookRow.spokenProgress(for: book, besideDownloadPercentage: cloudState?.speaksPercentage ?? false)
         let notes = [isInReadingList ? ReadingListWording.inReadingListNote : nil, readingState, cloudState?.spokenNote, progress]
-        return SentenceWording.commaJoined([bookLabel(book, isTranscribed: isTranscribed)] + notes.compactMap { $0 })
+        return notes.compactMap { $0 }
+    }
+
+    /// The copy `found` as `library` holds it now, not as the scan found it,
+    /// since one that plays on moves on, with its reading notes
+    /// (`readingNotes`), for a row of either platform.
+    @MainActor
+    static func current(_ found: Book, in library: LibraryViewModel) -> (book: Book, notes: [String]) {
+        let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
+        let notes = readingNotes(
+            book,
+            isInReadingList: library.isInReadingList(book.id),
+            isOpen: library.openBookIDs.contains(book.id),
+            cloudState: BookCloudStates.shared.listedState(of: book.id)
+        )
+        return (book, notes)
+    }
+
+    /// A duplicate's row, as VoiceOver hears it on both platforms:
+    /// `bookLabel`, then the reading notes.
+    static func rowLabel(_ book: Book, isTranscribed: Bool, notes: [String]) -> String {
+        SentenceWording.commaJoined([bookLabel(book, isTranscribed: isTranscribed)] + notes)
     }
 
     /// What a book's switch does on the iPhone, where a switch among books
@@ -769,7 +794,7 @@ struct DuplicateFinderView: View {
                     .padding(.vertical, 8)
                     Divider()
                 }
-                DuplicateGroupList(groups: finder.shownGroups, selection: $finder.selectedForRemoval)
+                DuplicateGroupList(library: libraryViewModel, groups: finder.shownGroups, selection: $finder.selectedForRemoval)
                     // Made anew for each page, so a page opens at its top.
                     .id(finder.shownRange.lowerBound)
                     .accessibilityLabel(DuplicateFinderWording.scanResult(groupCount: finder.scanResults.count))
@@ -833,6 +858,9 @@ struct DuplicateFinderView: View {
 /// then a native checkbox for each of its books, which checks it for
 /// removal. The sheet labels the list with what the scan found.
 struct DuplicateGroupList: View {
+    /// The library that holds the books, watched so that a row says where
+    /// its copy is now.
+    @ObservedObject var library: LibraryViewModel
     /// The groups on the page shown, in the order the engine sorted them.
     let groups: [DuplicateGroup]
     /// The books checked for removal.
@@ -873,16 +901,18 @@ struct DuplicateGroupList: View {
 
                     // Books in this group — each is a native checkbox Toggle
                     ForEach(group.books) { book in
+                        let current = DuplicateFinderWording.current(book, in: library)
+                        let isTranscribed = TranscribedBooks.shared.contains(book.id)
                         Toggle(isOn: Self.selectionBinding(for: book.id, in: $selection)) {
-                            DuplicateBookLabel(book: book, isTranscribed: TranscribedBooks.shared.contains(book.id))
+                            DuplicateBookLabel(book: current.book, isTranscribed: isTranscribed, notes: current.notes)
                         }
                         .checkboxToggleStyle()
                         .padding(.horizontal)
                         .padding(.vertical, 6)
                         .background(selection.contains(book.id)
                             ? Color.red.opacity(0.08) : Color.clear)
-                        .accessibilityLabel(DuplicateFinderWording.bookLabel(
-                            book, isTranscribed: TranscribedBooks.shared.contains(book.id)
+                        .accessibilityLabel(DuplicateFinderWording.rowLabel(
+                            current.book, isTranscribed: isTranscribed, notes: current.notes
                         ))
                         Divider().padding(.leading)
                     }
@@ -911,6 +941,8 @@ struct DuplicateBookLabel: View {
     let book: Book
     /// Whether this copy has a transcript.
     let isTranscribed: Bool
+    /// What tells this copy from one the listener reads (`readingNotes`).
+    let notes: [String]
 
     var body: some View {
         HStack(spacing: 8) {
@@ -936,7 +968,8 @@ struct DuplicateBookLabel: View {
                         .foregroundColor(.secondary)
 
                     let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
-                    if !ownWork.isEmpty { Text(SentenceWording.commaJoined(ownWork)).font(.caption) }
+                    let extras = ownWork + notes
+                    if !extras.isEmpty { Text(SentenceWording.commaJoined(extras)).font(.caption) }
                 }
             }
 

@@ -38,6 +38,7 @@ struct ReaderView: View {
                 transcription: transcription
             ))
             .modifier(ReaderErrorAlert(viewModel: viewModel))
+            .modifier(ReaderScanQuestionAlert(viewModel: viewModel))
             .modifier(ReaderPanelSheets(viewModel: viewModel, panels: $panels))
             .modifier(ReaderPanelCommands(viewModel: viewModel, panels: $panels))
             // The report of a speech refusal, once nothing else shows over
@@ -418,6 +419,10 @@ struct ReaderBookContent: View {
     /// Whether the text a switch is about to show takes focus, because the
     /// text it replaces had it.
     @State private var newTextTakesFocus = false
+    /// Whether the plain text is hidden from VoiceOver, for the moment in
+    /// which Control-Tab takes it from there to Play (B249). It is this
+    /// reader's own: another window's text stays where it is.
+    @State private var plainTextIsHidden = false
 
     /// The book content of `viewModel`'s reader.
     init(viewModel: ReaderViewModel) {
@@ -480,7 +485,10 @@ struct ReaderBookContent: View {
     /// formatted text owes it.
     private var plainText: some View {
         ReaderTextArea(viewModel: viewModel)
+            .accessibilityHidden(plainTextIsHidden)
             .onAppear {
+                // A text that comes back from a switch is there for VoiceOver.
+                plainTextIsHidden = false
                 guard newTextTakesFocus else { return }
                 newTextTakesFocus = false
                 // On the next turn, when the area is in the window's tree.
@@ -581,7 +589,9 @@ struct ReaderBookContent: View {
         viewModel.formattedText?.focusWentElsewhere()
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        ReaderControlsFocus.place(in: window)
+        var hidesText: VoiceOverLanding.TextHider?
+        if shownMode == .plain { hidesText = { plainTextIsHidden = $0 } }
+        ReaderControlsFocus.place(in: window, hidesText: hidesText)
         #endif
     }
 }
@@ -717,6 +727,25 @@ struct ReaderErrorAlert: ViewModifier {
                 }
             }
         )
+    }
+}
+
+/// The question about a scan's pages as its book opens (B225, FU98). Return
+/// presses the first button, and Escape the one that changes nothing.
+struct ReaderScanQuestionAlert: ViewModifier {
+    /// The reader that asks, observed so the alert comes and goes with its question.
+    @ObservedObject var viewModel: ReaderViewModel
+
+    func body(content: Content) -> some View {
+        content.alert(
+            viewModel.scanQuestion.map(ScanReadingWording.title(of:)) ?? "",
+            isPresented: Binding(get: { viewModel.scanQuestion != nil }, set: { if !$0 { viewModel.scanQuestion = nil } }),
+            presenting: viewModel.scanQuestion
+        ) { question in
+            ScanQuestionButtons(question: question, reader: viewModel)
+        } message: { question in
+            Text(ScanReadingWording.message(of: question, bookTitle: viewModel.book.title))
+        }
     }
 }
 

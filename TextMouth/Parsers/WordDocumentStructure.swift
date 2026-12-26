@@ -36,8 +36,15 @@ package struct WordFileInformationBlock {
     package enum Structure: Int {
         /// The style sheet (STSH).
         case styleSheet = 1
+        /// Where the comments' reference marks lie in the main text, and who
+        /// wrote each (PlcfandRef).
+        case commentReferences = 4
+        /// Where each comment's text lies in the comment story (PlcfandTxt).
+        case commentText = 5
         /// The section table (PlcfSed).
         case sectionTable = 6
+        /// Where each header and footer lies in the header story (PlcfHdd).
+        case headerText = 11
         /// The character property bin table (PlcfBteChpx).
         case characterBinTable = 12
         /// The paragraph property bin table (PlcfBtePapx).
@@ -45,8 +52,12 @@ package struct WordFileInformationBlock {
         /// The font table (SttbfFfn), which names each font's character set;
         /// a Word 6 or Word 95 document's code page comes from it.
         case fontTable = 15
+        /// The document's own properties (Dop).
+        case documentProperties = 31
         /// The complex file information (CLX), which holds the piece table.
         case complexInformation = 33
+        /// The names of those who wrote the comments (GrpXstAtnOwners).
+        case commentAuthors = 36
         /// Where the footnotes' reference marks lie in the main text (PlcffndRef).
         case footnoteReferences = 2
         /// Where each footnote's text lies in the footnote story (PlcffndTxt).
@@ -69,7 +80,8 @@ package struct WordFileInformationBlock {
         /// Where the offset and size of this structure lie in the FIB of a
         /// Word 6 or Word 95 document, or nil for one those do not have
         /// (endnotes, text boxes, and the list tables of Word 97: the stories
-        /// of the first two are read whole, in one range each). The
+        /// of the first two are read whole, in one range each) or that no real
+        /// file confirmed (headers and comments, which are not read). The
         /// structures are in the `WordDocument` stream itself. Every offset here
         /// was found by reading real files; the footnote tables fit in all 26
         /// real documents that have footnotes (the sizes of the tables, the marks
@@ -246,7 +258,8 @@ package struct WordFileInformationBlock {
     /// `limit`. A person reading the document sees the footnotes, the
     /// endnotes, and the main document's text boxes; the headers, the
     /// comments, and the header text boxes are page furniture or notes to the
-    /// author and are read only when nothing else holds words.
+    /// author and are read only when nothing else holds words, or, the first
+    /// two, when the listener asks for them (`MarginReading`).
     package func stories(limit: Int) throws -> Stories {
         var result = Stories()
         guard longValueCount >= 9 else { return result }
@@ -367,6 +380,9 @@ package enum WordSprm {
     package static let special = 0x0855
     /// How a section begins (`sprmSBkc`).
     package static let sectionBreakKind = 0x3009
+    /// Whether a section's first page has a header and footer of its own
+    /// (`sprmSFTitlePage`).
+    static let titlePage = 0x300A
     /// The symbol a run holds (`sprmCSymbol`): a 16-bit font (an index into the font
     /// table) and a 16-bit character ([MS-DOC] 2.6.1; a character in 0xF000 to 0xF0FF is its low byte).
     package static let symbol = 0x6A09

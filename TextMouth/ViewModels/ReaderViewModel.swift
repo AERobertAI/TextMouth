@@ -216,6 +216,8 @@ final class ReaderViewModel: ObservableObject {
     /// of its files, until they are here (FR115, `noteMissingFiles(_:)`).
     @Published var missingFiles: MissingBookFiles?
     @Published var errorMessage: String?
+    /// What the reader asks about its scan's pages, as an alert over it (`lookForScanQuestion()`).
+    @Published var scanQuestion: ScanQuestion?
     /// The panel that asks for the password of a protected book, shown in
     /// place of the book while it is locked (FR41); nil when the book needs
     /// none, or has been unlocked.
@@ -402,6 +404,10 @@ final class ReaderViewModel: ObservableObject {
     /// until the moment they choose, such as the middle of a move of the
     /// book's package.
     let loadQueue: DispatchQueue
+    /// How long this reader waits, after announcing the next book, before it
+    /// asks for it: `continueToNextBookDelay`, unless the reader was created
+    /// with a delay of its own, as tests do that wait for the ask.
+    let nextBookDelay: TimeInterval
     /// The reader's cloud work: its download, its working copy, and where
     /// the library was found to be (FR02).
     var cloudSession = ReaderCloudSession()
@@ -410,6 +416,14 @@ final class ReaderViewModel: ObservableObject {
 
     /// Whether this book is an audio book (uses audio playback instead of TTS)
     var isAudioBook: Bool { book.format.isAudio }
+
+    /// The listener's choice and the chapter actually being spoken (FR113).
+    /// A chapter without timed words always uses the recording.
+    var prefersNarrationText = false
+    var transcriptPlay: ChapterPlay?
+
+    /// The service with the current play. The book itself always counts time.
+    var usesAudioPlayer: Bool { isAudioBook && transcriptPlay == nil }
 
     /// For multi-file audio books (ZIP import): file paths for each chapter
     var audioChapterFiles: [String] = []
@@ -440,12 +454,16 @@ final class ReaderViewModel: ObservableObject {
 
     /// Audio playback multiplier, separate from WPM. Always a value returned
     /// by `AudioSpeed.normalized(_:)`; change it through `setAudioSpeed(_:)`.
-    @Published var audioSpeed: Double = AudioSpeed.normal
+    @Published var audioSpeed: Double = AudioSpeed.normal {
+        didSet { if transcriptPlay != nil { applyNarrationVoiceSettings() } }
+    }
 
     /// An audiobook's pitch, a multiple of its recording's (FR81), separate
     /// from the voice's pitch. Always a value returned by
     /// `AudioPitch.normalized(_:)`; change it through `setAudioPitch(_:)`.
-    @Published var audioPitch: Double = AudioPitch.normal
+    @Published var audioPitch: Double = AudioPitch.normal {
+        didSet { if transcriptPlay != nil { applyNarrationVoiceSettings() } }
+    }
 
     /// Current text transformation for mapping modified<->original offsets.
     /// Accessed from Playback extension when speaking chapters.
@@ -940,6 +958,9 @@ final class ReaderViewModel: ObservableObject {
     ///     window going on to another book in place keeps its timer. Nil
     ///     gives the reader a timer of its own on the Mac, as a window of its
     ///     own would have, and the iPhone's one timer on the iPhone.
+    ///   - nextBookDelay: Seconds from announcing the next book to asking for
+    ///     it. The app gives none; tests that wait for the ask give a shorter
+    ///     one.
     init(
         book: Book,
         libraryViewModel: LibraryViewModel,
@@ -954,7 +975,8 @@ final class ReaderViewModel: ObservableObject {
         cloud: ReaderCloudServices? = nil,
         nowPlaying: NowPlayingService? = nil,
         loadQueue: DispatchQueue? = nil,
-        sleepTimer: SleepTimerService? = nil
+        sleepTimer: SleepTimerService? = nil,
+        nextBookDelay: TimeInterval = ReaderViewModel.continueToNextBookDelay
     ) {
         self.book = book
         self.libraryViewModel = libraryViewModel
@@ -975,6 +997,7 @@ final class ReaderViewModel: ObservableObject {
         self.cloudServices = cloud ?? .app
         self.nowPlayingCoordinator = nowPlaying ?? .shared
         self.loadQueue = loadQueue ?? .global(qos: .userInitiated)
+        self.nextBookDelay = nextBookDelay
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
         self.bookmarks = book.bookmarks
 
@@ -1009,6 +1032,14 @@ final class ReaderViewModel: ObservableObject {
 
         if isAudioBook {
             setupAudioCallbacks()
+            // The library and reader sheets both send this choice on Save.
+            prefersNarrationText = NarrationChoice.prefersText(for: book.id)
+            NotificationCenter.default.publisher(for: NarrationChoice.changed)
+                .sink { [weak self] change in
+                    guard let self, change.object as? UUID == self.book.id else { return }
+                    self.chooseNarrationText(NarrationChoice.prefersText(for: self.book.id))
+                }
+                .store(in: &cancellables)
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
             // a book with none follows its feed's, its folder's, or the
@@ -1136,10 +1167,13 @@ final class ReaderViewModel: ObservableObject {
         // (`isWaitingForChapterSpeech`).
         speechService.$isSpeaking
             .receive(on: DispatchQueue.main)
+            // A late Stop from speech cannot silence the next recording's UI.
+            .filter { [weak self] _ in self?.usesAudioPlayer == false }
             .map { [weak self] isSpeaking in isSpeaking || self?.isWaitingForChapterSpeech == true }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)
+            .filter { [weak self] _ in self?.usesAudioPlayer == false }
             .assign(to: &$isCurrentlyPaused)
         speechService.$wordsPerMinute
             .receive(on: DispatchQueue.main)
@@ -1227,18 +1261,15 @@ final class ReaderViewModel: ObservableObject {
         return wordEstimate / speechService.wordsPerMinute * 60.0
     }
 
-    /// Percentage through book where a heading starts
-    func percentAtHeading(_ heading: Heading) -> Double {
-        guard let content = content else { return 0 }
-        let globalOffset = content.globalOffset(chapterIndex: heading.chapterIndex, localOffset: heading.characterOffset)
-        return content.percentComplete(globalOffset: globalOffset)
-    }
-
     // MARK: - Setup
 
     private func setupCallbacks() {
         speechService.onWordSpoken = { [weak self] range, _ in
             guard let self = self else { return }
+            if self.isAudioBook {
+                self.followNarrationWord(at: range.location)
+                return
+            }
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
@@ -1930,7 +1961,8 @@ final class ReaderViewModel: ObservableObject {
         // The place the book opened at keeps its date until the cursor
         // moves, the load's own save below included (risk 2). A later load
         // keeps the place and date of this reader's last save.
-        if !hasOpened {
+        let opening = !hasOpened
+        if opening {
             noteOpenedPlace()
             hasOpened = true
         }
@@ -1987,6 +2019,9 @@ final class ReaderViewModel: ObservableObject {
         // Otherwise get the speech of the chapter the cursor is in ready
         // off the main thread, so Play finds it prepared.
         prepareOpenedChapterSpeech()
+        if opening {
+            lookForScanQuestion()
+        }
         // An edit of the book's text taken while it loaded replaces the
         // text it loaded (FR05), as does an audiobook's transcript text
         // saved or deleted meanwhile, and an audiobook's arrangement an
@@ -2614,7 +2649,7 @@ final class ReaderViewModel: ObservableObject {
     /// thirty seconds during active playback to bound crash-related data loss.
     private func publishLivePosition(now: Date) {
         let isActivelyPlaying: Bool
-        if isAudioBook {
+        if usesAudioPlayer {
             isActivelyPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
         } else {
             isActivelyPlaying = speechService.isSpeaking && !speechService.isPaused
@@ -2711,6 +2746,8 @@ final class ReaderViewModel: ObservableObject {
         // the timer (W6).
         if !bookIsOpenCheck(book.id) {
             sleepTimers.cancelHeld(forBook: book.id)
+            // Nor are its pages read again for no one (FU98).
+            libraryViewModel.stopReadingScan(book.id)
         }
         // Last, once nothing above needs the book's text.
         releaseWhatGrowsWithTheBook()

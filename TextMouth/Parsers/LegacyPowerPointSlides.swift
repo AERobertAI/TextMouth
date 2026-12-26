@@ -13,7 +13,8 @@ import Foundation
 ///   or else as the master its slide follows says of its kind of text and
 ///   level;
 /// - a table is its rows, and a shape without words its description;
-/// - the notes are plain paragraphs.
+/// - the notes are plain paragraphs;
+/// - the footer is read when the listener asks for it (`MarginReading`).
 ///
 /// The deck's title and author are `LegacyOfficeNames`'.
 package enum LegacyPowerPointSlides {
@@ -61,7 +62,8 @@ package enum LegacyPowerPointSlides {
             deck.slides.append(Slide(
                 number: slide.number, isHidden: slide.isHidden, title: title,
                 blocks: try slide.elements.flatMap { try blocks(of: $0, budget: budget) },
-                notes: try slide.notes.map { try paragraph($0, budget: budget) }
+                notes: try slide.notes.map { try paragraph($0, budget: budget) },
+                margins: slide.footer.map { [$0] } ?? []
             ))
         }
         return deck

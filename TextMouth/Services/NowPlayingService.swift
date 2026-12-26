@@ -423,6 +423,10 @@ final class NowPlayingService {
     /// The media commands last set on the system's command center, so that
     /// the same set is not written again.
     private var appliedPhoneRemoteCommands: PhoneRemoteCommandPolicy?
+    /// The media commands of what takes them before every reader
+    /// (`actionBeforeReaders`), so that the lock screen shows no other move
+    /// than a press makes; nil from it while it takes none.
+    var commandsBeforeReaders: (@MainActor () -> PhoneRemoteCommandPolicy?)?
     /// What a Play does with no reader open: opens the book last open and plays
     /// it (`PhoneSession.togglePlayPauseFromAnywhere()`), set at launch by
     /// `PhoneAudioSession.install(session:)`. Nil answers
@@ -698,10 +702,7 @@ final class NowPlayingService {
         }
         #if os(iOS)
         phoneHandlersByOwner.removeValue(forKey: ownerID)
-        if handlersByOwner.isEmpty {
-            // No book is open: no unit promises anything.
-            applyPhoneRemoteCommands(.noBook)
-        }
+        applyPhoneRemoteCommands()
         #endif
         diagnostic(
             "owner unregistered owner=\(shortOwnerID(ownerID)) wasActive=\(wasActive) "
@@ -887,7 +888,7 @@ final class NowPlayingService {
         // the app doesn't answer is disabled (`PhoneRemoteCommandPolicy`).
         // Targets are installed at launch, so this runs before any reader.
         appliedPhoneRemoteCommands = nil
-        applyPhoneRemoteCommands(activeOwnerID.flatMap { phoneHandlersByOwner[$0]?.remoteCommandPolicy() } ?? .noBook)
+        applyPhoneRemoteCommands()
         #endif
     }
 
@@ -975,8 +976,8 @@ final class NowPlayingService {
     /// The iPhone's open audio editor comes before every reader
     /// (`actionBeforeReaders`), and before the book a Play opens with no
     /// reader: that Play started a book over the editor (FU18). A book that
-    /// plays behind the editor, as after a skip from its end, keeps its
-    /// commands: Pause must stop what is heard.
+    /// plays behind the editor, however it began, keeps its commands: Pause
+    /// must stop what is heard.
     private func admitRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
         if playingOwnerID == nil, let action = actionBeforeReaders?(request) {
             diagnostic("command taken before the readers request=\(request.rawValue)")
@@ -1376,7 +1377,7 @@ final class NowPlayingService {
         var item = item
         if let phone = phoneHandlersByOwner[ownerID] {
             item.phoneDetails = phone.nowPlayingDetails()
-            applyPhoneRemoteCommands(phone.remoteCommandPolicy())
+            applyPhoneRemoteCommands()
         }
         #endif
         writeSystemNowPlaying(item)
@@ -2035,8 +2036,8 @@ extension NowPlayingService {
     /// Sets the media commands again from the unit of the reader `ownerID`,
     /// when it is the active reader, whose book the commands reach.
     func phoneRemoteCommandsMayHaveChanged(ownerID: UUID) {
-        guard activeOwnerID == ownerID, let handlers = phoneHandlersByOwner[ownerID] else { return }
-        applyPhoneRemoteCommands(handlers.remoteCommandPolicy())
+        guard activeOwnerID == ownerID, phoneHandlersByOwner[ownerID] != nil else { return }
+        applyPhoneRemoteCommands()
     }
 
     /// Whether any reader's book counts as playing, as each reader counts it
@@ -2151,10 +2152,21 @@ extension NowPlayingService {
         return .success
     }
 
-    /// Sets each of the system's media commands as `policy` says: enabled or
-    /// not, and a skip command's interval. A set already written is not
-    /// written again. A process hosting the tests touches no system command.
-    func applyPhoneRemoteCommands(_ policy: PhoneRemoteCommandPolicy) {
+    /// The media commands as they should be now, by the order in which a
+    /// command is taken (`admitRemoteCommand(_:)`): the open audio editor's
+    /// while no book plays, else those of the active reader's unit, else those
+    /// before any book.
+    var phoneRemoteCommands: PhoneRemoteCommandPolicy {
+        if playingOwnerID == nil, let commands = commandsBeforeReaders?() { return commands }
+        return activeOwnerID.flatMap { phoneHandlersByOwner[$0]?.remoteCommandPolicy() } ?? .noBook
+    }
+
+    /// Sets each of the system's media commands as `phoneRemoteCommands` says:
+    /// enabled or not, and a skip command's interval. A set already written is
+    /// not written again. A process hosting the tests touches no system
+    /// command.
+    func applyPhoneRemoteCommands() {
+        let policy = phoneRemoteCommands
         guard installsSystemIntegrations, appliedPhoneRemoteCommands != policy else { return }
         appliedPhoneRemoteCommands = policy
         let center = MPRemoteCommandCenter.shared()

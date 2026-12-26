@@ -172,7 +172,7 @@ It is Sendable, as the SDK makes every synthesizer delegate (AVSpeechSynthesizer
 Speak Info's LibraryInfoSpeechDelegate ends an announcement at once when called on the main thread, and otherwise on the next turn of the main queue, and the reader's WhereAmIDelegateHelper hands each finish and cancel of an announcement to the main queue.
 UncheckedConcurrencyPolicyTests requires a comment naming a lock, queue, actor, or thread on the three lines above each `@unchecked Sendable` or `nonisolated(unsafe)` declaration and pins their counts (35 and 19).
 One `@unchecked Sendable` is LinkedFFmpegSession, the iPhone's open FFmpeg session, whose pointer and descriptor only the FFmpeg engine's one thread uses, one call at a time.
-One `@unchecked Sendable` is ManifestOwedFields, the record of the title and author a manifest is owed, whose one stored property is a constant and UserDefaults is documented thread-safe.
+One `@unchecked Sendable` is ManifestOwedFields, the record of the fields a manifest is owed, whose one stored property is a constant and UserDefaults is documented thread-safe.
 One `@unchecked Sendable` is AVSpeechEngineHardware, the speech engine's `AVAudioEngine`, whose engine is set, read, and changed only on the engine's queue.
 One `nonisolated(unsafe)` is the record of each feed's index on disk, LibraryPersistenceService.feedIndexesOnDisk, confined to the save queue, and another the record of library.json on disk beside it, libraryIndexOnDisk, confined the same way.
 Work that can block for good, such as listing voices or decoding audio with `AVAssetReader`, runs on a dispatch queue with a deadline and never in Swift's concurrency pool, which has one thread for each core: a blocked task there starves every other task of the process.

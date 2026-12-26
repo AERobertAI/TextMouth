@@ -218,16 +218,6 @@ final class AudioEditSession: ObservableObject {
         list.canRedo
     }
 
-    /// The Edit menu's name for what Undo would undo: "Cut 2.5 Seconds".
-    var undoActionName: String? {
-        list.nextUndo.map { AudioEditWording.actionName($0.edit) }
-    }
-
-    /// The Edit menu's name for what Redo would redo.
-    var redoActionName: String? {
-        list.nextRedo.map { AudioEditWording.actionName($0.edit) }
-    }
-
     /// Why undo can go no further, as a sentence, or nil when it can.
     var undoLimitExplanation: String? {
         AudioEditWording.undoLimit(list.undoLimit)

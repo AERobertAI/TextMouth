@@ -66,6 +66,10 @@ class KindTests(MacCase):
                                             "ROOT/build/list/machine-speed 4"])
         self.assertTrue((runner_list.ROOT / "Scripts/agents/probes/machine-speed.swift").is_file())
 
+    def test_sound_restarts_runs_its_measurement_script(self):
+        self.assertEqual(self.of("sound-restarts"), ["python3 -I -B ROOT/Scripts/agents/runner_sound_restarts.py"])
+        self.assertTrue((runner_list.ROOT / "Scripts/agents/runner_sound_restarts.py").is_file())
+
     def test_a_voiceover_part_is_the_bench_with_the_parts_request_and_share(self):
         self.assertEqual(self.of("voiceover", request={"a_place": {}}, slice=[2, 4], minutes=90),
                          ["python3 -I -B ROOT/Scripts/agents/run-on-runner.py --request REQUEST --out OUT --shard 2 --of 4 --limit-minutes 85"])
@@ -193,6 +197,36 @@ class ReadyTests(MacCase):
         self.assertEqual(world.results()["speed"]["verdict"], "PASSED")
         self.assertGreater(len(self.commands(world, "sleep")), 1)
 
+    def test_later_parts_skip_coreaudiod_restart_when_output_device_is_present(self):
+        # TL103: coreaudiod restarts before a job's first part, and not before later parts when audio already answers.
+        world = self.work(self.SPEED, self.OTHER)
+        lines = self.commands(world)
+        self.assertEqual(lines.count("sudo killall coreaudiod"), 1)
+        self.assertEqual(lines.count(" ".join(runner_list.AUDIO_OUTPUT_CHECK)), 2)
+        self.assertEqual(self.commands(world, "sleep"), [])
+        self.assertEqual({name: res["ready"] for name, res in world.results().items()}, {"speed": [], "other": []})
+
+    def test_later_part_restarts_coreaudiod_when_sound_service_gives_no_output_device(self):
+        # TL103: if the sound service gives no output device before a later part, make_ready restarts coreaudiod and waits.
+        check = list(runner_list.AUDIO_OUTPUT_CHECK)
+        checks = 0
+
+        def outcome(command):
+            nonlocal checks
+            if command == check:
+                checks += 1
+                # 1st check: after first-part restart (ok); 2nd: before second part (missing); 3rd: after restart (ok).
+                return 1, 1 if checks == 2 else 0
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(self.SPEED, self.OTHER, outcome=outcome)
+        lines = self.commands(world)
+        self.assertEqual(lines.count("sudo killall coreaudiod"), 2)
+        self.assertEqual(checks, 3)
+        self.assertEqual(world.results()["other"]["ready"], [])
+
     def test_simulators_are_shut_down_only_after_a_part_that_had_one(self):
         phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
         world = self.work(self.SPEED, self.OTHER, phone)
@@ -207,8 +241,13 @@ class ReadyTests(MacCase):
         self.assertEqual(lines.count(kill_service), 1)
         erase = lines.index("xcrun simctl erase all")
         killed = lines.index(kill_service)
-        coreaudio = lines.index("sudo killall coreaudiod", erase)
-        self.assertTrue(erase < killed < coreaudio, "end CoreSimulatorService after erase and before restarting coreaudiod")
+        self.assertLess(erase, killed, "end CoreSimulatorService after erase")
+        self.assertEqual(lines.count("sudo killall coreaudiod"), 1, "only before the first part when audio stays ready")
+        # sound-restarts also boots a simulator, so make_ready cleans simulators after it too.
+        self.folder = self.folder / "third"
+        self.folder.mkdir()
+        world = self.work({"name": "sound", "kind": "sound-restarts"}, self.SPEED)
+        self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
 
     SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
 

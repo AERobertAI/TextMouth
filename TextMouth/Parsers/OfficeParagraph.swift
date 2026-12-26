@@ -296,6 +296,11 @@ package final class OfficeFlow {
     /// The notes of the paragraphs written in this flow, in file order: the
     /// notes of a note follow it.
     package var committedNotes: [OfficeFlow] = []
+    /// Whether it is a comment on the words around it (DR15), which follows
+    /// the notes, and what its first words follow then: who wrote it. Nil once
+    /// that is written.
+    let isComment: Bool
+    var commentLead: String?
     /// The lists open, outermost first, and the lists open outside each
     /// text box that is open (a text box starts lists of its own).
     package var lists: [OfficeOpenList] = []
@@ -304,7 +309,9 @@ package final class OfficeFlow {
     /// holds paragraphs of its own.
     package var paragraphs: [OfficeOpenParagraph] = []
 
-    package init(includesPages: Bool, limit: Int64) {
+    package init(includesPages: Bool, limit: Int64, commentLead: String? = nil) {
         builder = RTFBlockBuilder(includesPages: includesPages, limit: limit)
+        isComment = commentLead != nil
+        self.commentLead = commentLead
     }
 }

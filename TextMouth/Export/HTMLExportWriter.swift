@@ -15,6 +15,11 @@ import TextMouthBase
 /// `<nav>`, and the blocks, one block (or one line of a list) to a line, so
 /// a braille display or a text editor reads it line by line. It holds no
 /// image: the model already holds an image as its alternative text.
+///
+/// Where a page of the book begins it has an empty element with the role
+/// `doc-pagebreak`, named by the page's label (PG15): nothing to see, but a
+/// place a link can point at, and the page's number for a program that reads
+/// the role, TextMouth's own import among them.
 package struct HTMLExportWriter: TextExportFileWriter {
     package let id = "html"
     package let name = "HTML"
@@ -23,6 +28,10 @@ package struct HTMLExportWriter: TextExportFileWriter {
     /// Makes one, as the initializer Swift writes does; written out so that code outside
     /// this module can call it (FR76).
     package init() {}
+
+    /// The words and the pages.
+    package var walkOptions: ExportWalkOptions { .pages }
+
     package var hint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while HTML is chosen.
         InterfaceText.line("htmlExportWriter.hint", "A web page of the book's text, with a contents list linking each heading.")

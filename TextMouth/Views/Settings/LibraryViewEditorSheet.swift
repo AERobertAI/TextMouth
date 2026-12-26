@@ -130,7 +130,7 @@ struct LibraryViewEditorSheet: View {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
                 Button(Wording.cancel, role: .cancel) {}
             }
-            .alert(model.problem ?? "", isPresented: Binding(
+            .alert(model.problem ?? "", isPresented: .droppingRepeats(
                 get: { model.problem != nil },
                 set: { if !$0 { model.problem = nil } }
             )) {}
@@ -403,7 +403,7 @@ struct LibraryViewEditorSheet: View {
                     .accessibilityHidden(true)
                 #endif
             }
-        case .titleOrAuthorContains:
+        case .titleOrAuthorContains, .seriesContains, .narratorContains:
             TextField(Wording.textLabel(number), text: draft.text)
                 .editorWidth(Self.popUpWidth + 160)
                 .accessibilityLabel(Wording.textLabel(number))

@@ -20,6 +20,8 @@ import XCTest
 /// Dynamic Type findings, which the sheet's own audit (`SearchUITests`) reports
 /// without failing.
 final class LargeTextUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
+    override class var showsAnimations: Bool { false }
 
     /// The kinds of finding that text size can cause.
     private static let sizeFindings: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
@@ -126,7 +128,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false, textSize: Self.largestText)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let label = app.staticTexts["Close sleep timer sheet after setting a timer"]
-        // The row waits among the later ones: swipe until it is made or the list ends, the screen still after each (Q62).
+        // The row waits among the later ones: swipe until it is made or the list ends (Q62).
         let swipes = try swipeThroughTheList(of: app, towardTheEnd: true) { label.exists }
         print("SLEEP-LABEL after \(swipes) swipes, made: \(label.exists)")
         XCTAssertTrue(label.exists, "No sleep timer switch label in Settings after \(swipes) swipes:\n\(app.debugDescription)")
@@ -179,7 +181,7 @@ final class LargeTextUITests: TextMouthUITestCase {
             accepting: [.scrolledPastTheEdge], acceptingTextCutByTheScroll: true
         )
         last.tap()
-        XCTAssertTrue(last.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(last.disappears(within: Self.patience))
         XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience))
     }
 

@@ -28,7 +28,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
     /// its screen.
     private func openSearchLibrary(in app: XCUIApplication) {
         let button = app.buttons[Self.title]
-        XCTAssertTrue(button.waitForExistence(timeout: Self.patience), "No Search Library button:\n\(app.debugDescription)")
+        XCTAssertTrue(button.appears(within: Self.patience), "No Search Library button:\n\(app.debugDescription)")
         tap(button, until: app.navigationBars[Self.title], in: app, what: "the Search Library button")
     }
 
@@ -38,7 +38,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
         try requireSound("Typing a search")
         let app = try launchIntoTheReader()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
         openSearchLibrary(in: app)
         try type(text, intoFieldLabeled: Self.fieldLabel, in: app)
         return app
@@ -82,7 +82,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
 
         // Back returns to the Library.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Back didn't reach the Library")
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Back didn't reach the Library")
     }
 
     // MARK: - A search, and what a result does
@@ -111,7 +111,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Search Library with results")
 
         let row = app.buttons.matching(NSPredicate(format: "label == %@", first.label)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The first result isn't there to tap")
+        XCTAssertTrue(row.appears(within: Self.patience), "The first result isn't there to tap")
         tap(row, until: app.buttons["Play"], in: app, what: "the first result")
         XCTAssertEqual(app.buttons["Play"].label, "Play", "The book started to play after a jump")
 
@@ -128,8 +128,8 @@ final class LibrarySearchUITests: TextMouthUITestCase {
 
         // Back from the book: Search Library again, the result still listed.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars[Self.title].waitForExistence(timeout: Self.patience), "Back didn't return to Search Library:\n\(app.debugDescription)")
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The results were gone after the book")
+        XCTAssertTrue(app.navigationBars[Self.title].appears(within: Self.patience), "Back didn't return to Search Library:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "The results were gone after the book")
     }
 
     /// Match Case: the word typed in small letters finds the book's
@@ -140,7 +140,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
         _ = try waitForStatus(holding: " in 1 book", in: app)
 
         let matchCase = app.switches["Match Case"].firstMatch
-        XCTAssertTrue(matchCase.waitForExistence(timeout: Self.patience), "No Match Case switch:\n\(app.debugDescription)")
+        XCTAssertTrue(matchCase.appears(within: Self.patience), "No Match Case switch:\n\(app.debugDescription)")
         press(switch: matchCase, expecting: true, in: app)
         let none = try waitForStatus(holding: "No matches", in: app)
         XCTAssertFalse(none.contains { $0.label.hasPrefix(Self.bookTitle + ", by") }, "A book's heading stayed with no matches: \(Self.describe(none))")

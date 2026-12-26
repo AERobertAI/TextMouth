@@ -88,7 +88,9 @@ package struct IWorkTexts {
     ///   names at that index.
     /// - What a tracked change deleted (field 22) is left out, as the other
     ///   document readers leave it out.
-    package func paragraphs(of storage: IWorkMessage) -> [Paragraph] {
+    /// - Parameter words: for a header or footer, what an attachment reads as
+    ///   where it stands (`IWorkMargins`); nil for one that is not read.
+    package func paragraphs(of storage: IWorkMessage, showing words: ((UInt64) -> String?)? = nil) -> [Paragraph] {
         let units = Array(storage.strings(3).joined().utf16.prefix(limits.textUnits))
         guard !units.isEmpty else { return [] }
 
@@ -96,13 +98,7 @@ package struct IWorkTexts {
         for entry in attributeEntries(9, of: storage) {
             if let object = entry.object { attachments[entry.index] = object }
         }
-        // A deletion runs from an entry that names its change to the next entry.
-        let deletions = attributeEntries(22, of: storage)
-        var deletedRanges: [Range<Int>] = []
-        for (position, entry) in deletions.enumerated() where entry.object != nil {
-            let end = position + 1 < deletions.count ? deletions[position + 1].index : units.count
-            if entry.index < end { deletedRanges.append(entry.index..<end) }
-        }
+        let deletedRanges = self.deletedRanges(of: storage, length: units.count)
         var nextDeletion = 0
 
         var paragraphs: [Paragraph] = []
@@ -137,7 +133,13 @@ package struct IWorkTexts {
             case 0x2028, 0x0B:
                 current.append(0x0A)
             case 0xFFFC:
-                if let object = attachments[index] { currentAttachments.append(object) }
+                if let object = attachments[index] {
+                    if let words { current += (words(object) ?? "").utf16 } else { currentAttachments.append(object) }
+                }
+            case 0xFDD2 where words != nil, 0xFDD3 where words != nil:
+                // The marks a header's page number stands between
+                // (`MarginText`); anywhere else they stay as they are.
+                break
             case 0x09:
                 current.append(unit)
             case 0x00..<0x20, 0xFEFF:
@@ -149,6 +151,17 @@ package struct IWorkTexts {
         }
         endParagraph(next: units.count)
         return paragraphs
+    }
+
+    /// The ranges of the text `storage`, `length` units long, that a tracked
+    /// change deleted (field 22), in order. A deletion runs from an entry that
+    /// names its change to the next entry.
+    func deletedRanges(of storage: IWorkMessage, length: Int) -> [Range<Int>] {
+        let deletions = attributeEntries(22, of: storage)
+        return deletions.enumerated().compactMap { position, entry in
+            let end = position + 1 < deletions.count ? deletions[position + 1].index : length
+            return entry.object != nil && entry.index < end ? entry.index..<end : nil
+        }
     }
 
     /// The words of the text `identifier` names, its paragraphs joined by
@@ -195,6 +208,8 @@ package struct IWorkContentReader {
     private var readDrawables: Set<UInt64> = []
     /// The footnotes met in the text being read, read after it.
     private var pendingNotes: [UInt64] = []
+    /// The headers, footers, and comments read beside a Pages document's text.
+    private var margins: IWorkMargins
     /// Each paragraph style's heading level, once worked out; 0 for a
     /// style that is no heading's.
     private var headingLevels: [UInt64: Int] = [:]
@@ -212,6 +227,7 @@ package struct IWorkContentReader {
         self.checkCancellation = checkCancellation
         limits = IWorkLimits.current
         texts = IWorkTexts(store: store, limits: limits)
+        margins = IWorkMargins(texts: texts)
         cellFormatter = IWorkCellFormatter(locale: labels.locale)
     }
 
@@ -264,11 +280,16 @@ package struct IWorkContentReader {
         let styles = headings ? texts.attributeEntries(5, of: storage) : []
         var nextStyle = 0
         var styleInForce: UInt64?
+        if headings { margins.begin(body: storage) }
+        if documentKind == .pages { margins.noteComments(on: storage) }
 
         for paragraph in texts.paragraphs(of: storage) {
             while nextStyle < styles.count, styles[nextStyle].index <= paragraph.start {
                 styleInForce = styles[nextStyle].object ?? styleInForce
                 nextStyle += 1
+            }
+            if headings {
+                for line in margins.lines(before: paragraph) { try append(.paragraph(line)) }
             }
             if !paragraph.text.isEmpty {
                 var level: Int?
@@ -284,6 +305,12 @@ package struct IWorkContentReader {
             }
         }
         if depth == 0 { try appendPendingNotes() }
+    }
+
+    /// Adds the comments met in the texts read so far.
+    mutating func appendComments() throws {
+        let collected = margins
+        try collected.readComments { try append(.paragraph($0)) }
     }
 
     /// Adds the footnotes gathered while a text was read, in the order

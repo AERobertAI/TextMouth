@@ -54,7 +54,7 @@ final class PhoneLifeCycleSavingTests: XCTestCase {
     func testNothingWaitsForSwiftUIsScenePhase() throws {
         // Telling code from comments takes long, so only the files that name it at all are read that way.
         let readers = try AppSourceFile.all()
-            .filter { $0.text.contains("scenePhase") }
+            .filter { $0.text.holds("scenePhase") }
             .filter { PhoneFontPolicyTests.codeOnly($0.text).contains("scenePhase") }
         XCTAssertEqual(readers.map(\.path), [])
     }

@@ -229,13 +229,14 @@ final class AudioEditorModel: ObservableObject {
             self?.objectWillChange.send()
         }
         followRecorder()
-        // The markers the edit list kept, inside the audio. Set here, in
-        // the initializer, so they aren't written straight back.
-        markers = session.list.markers.map { marker in
+        // The markers the edit list kept, inside the audio. Set through the
+        // property's storage, so they aren't written straight back: `markers =`
+        // calls the didSet of a published property even in an initializer.
+        _markers = Published(initialValue: session.list.markers.map { marker in
             var restored = marker
             restored.time = clamped(marker.time)
             return restored
-        }
+        })
     }
 
     // MARK: State

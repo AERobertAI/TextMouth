@@ -68,6 +68,8 @@ package struct RARHeaders4: RARHeaderReader {
     package private(set) var headersAreEncrypted = false
     /// Whether the archive has more than one volume.
     private var isMultiVolume = false
+    /// Whether a volume has been opened.
+    private var hasOpenedVolume = false
     /// Whether a member's first block has been read, in any volume.
     private var hasReadFile = false
     /// Whether a header has decrypted to a sound one yet.
@@ -89,6 +91,12 @@ package struct RARHeaders4: RARHeaderReader {
         isMultiVolume = header.flags & 0x0001 != 0
         usesOldVolumeNames = header.flags & 0x0010 == 0
         isSolid = header.flags & 0x0008 != 0
+        // RAR 3, which brought the newer volume names, marks a first volume.
+        // Without its first, a later one that begins with a whole member
+        // would pass for an archive, with all before that left out (B281).
+        let isMarkedFirst = header.flags & 0x0100 != 0
+        guard hasOpenedVolume || !isMultiVolume || usesOldVolumeNames || isMarkedFirst else { throw RARError.missingVolume }
+        hasOpenedVolume = true
         if headersAreEncrypted, !keys.hasPassword { throw RARError.passwordRequired }
         return nil
     }

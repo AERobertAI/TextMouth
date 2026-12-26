@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -21,13 +22,7 @@ enum PhoneImportWording {
     /// A name that is only an extension, such as ".epub", is kept whole, so
     /// a sentence never names nothing.
     static func displayName(of url: URL) -> String {
-        displayName(ofFileNamed: url.lastPathComponent)
-    }
-
-    /// What a sentence calls the file named `fileName`; see `displayName(of:)`.
-    static func displayName(ofFileNamed fileName: String) -> String {
-        let stem = (fileName as NSString).deletingPathExtension
-        return stem.isEmpty ? fileName : stem
+        ImportProgressWording.displayName(ofFileNamed: url.lastPathComponent)
     }
 
     // MARK: - Starting
@@ -38,6 +33,7 @@ enum PhoneImportWording {
         if urls.count > 1, urls.contains(where: {
             M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
                 || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
+                || RARVolumeNames.isLaterVolume($0.lastPathComponent)
         }) {
             // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
             return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
@@ -87,8 +83,9 @@ enum PhoneImportWording {
     /// imports ran: "Importing “Dune” was stopped when TextMouth closed. Add
     /// it again." Two or three are named ("Importing “Dune” and “Emma” was
     /// stopped..."), and more are counted ("Importing 5 books was
-    /// stopped..."), each ending "Add them again." Nil for none.
-    static func stoppedWhenClosed(_ names: [String]) -> String? {
+    /// stopped..."), each ending "Add them again." unless `asksToAddAgain` is
+    /// false, as over files still on the iPhone (B274). Nil for none.
+    static func stoppedWhenClosed(_ names: [String], asksToAddAgain: Bool = true) -> String? {
         guard !names.isEmpty else { return nil }
         // Each case is a whole sentence, so a language may order it as it likes.
         let stopped: String
@@ -100,12 +97,55 @@ enum PhoneImportWording {
             // Translators: First sentence of what VoiceOver says at launch when TextMouth had closed during the import of four or more files. %lld is how many.
             stopped = InterfaceText.line("phoneImport.stoppedWhenClosed.books", "Importing \(number: names.count) books was stopped when TextMouth closed.")
         }
+        guard asksToAddAgain else { return stopped }
         let again = names.count == 1
             // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of one file.
             ? InterfaceText.line("phoneImport.stoppedWhenClosed.again", "Add it again.")
             // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of several files.
             : InterfaceText.line("phoneImport.stoppedWhenClosed.them", "Add them again.")
         return SentenceWording.joined([stopped, again])
+    }
+
+    // MARK: - A Sent File That Stays (B274)
+
+    /// What the library's alert says of `files`, by name, that another app
+    /// sent and that the library doesn't have: `reason`, unless it is empty, and
+    /// then where they are. Only `reason` for no files, as in every other alert.
+    static func alertMessage(_ reason: String, keeping files: [String]) -> String {
+        let stays = switch files.count {
+        case 0: ""
+        // Translators: In the alert about a file another app sent to the iPhone, which was not imported. The alert's buttons are Try Again, Remove and Keep. %@ is the file's name with its extension. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        case 1: InterfaceText.line("phoneImport.fileStays", "“\(files[0])” stays on this iPhone until it is imported or you remove it. Settings lists it under Storage.")
+        // Translators: In the alert about several files other apps sent to the iPhone, which were not imported. The alert's buttons are Try Again, Remove and Keep. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        default: InterfaceText.line("phoneImport.filesStay", "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage.")
+        }
+        return [reason, stays].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// What VoiceOver says once Remove has deleted the files named `names` (B325): "Deleted “Dune.epub” permanently.", or
+    /// of several "Deleted 3 files permanently.", in the words of a book's removal. Nil for none.
+    static func deleted(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        let isOne = names.count == 1
+        return RemovalMode.deletePermanently.completionSentence(isOne ? RemovalText.quoted(first) : files(names.count), plural: !isOne)
+    }
+
+    /// The button that leaves such a file where it is.
+    static var keep: String {
+        // Translators: Button of the alert about a file that was not imported: leaves the file on the iPhone.
+        InterfaceText.line("common.keep", "Keep")
+    }
+
+    /// The heading of such files in Settings, under Storage.
+    static var notImportedHeading: String {
+        // Translators: Heading in the iPhone's Settings, under Storage, over the files other apps sent that were not imported. Title case.
+        InterfaceText.line("phoneImport.notImportedHeading", "Files Not Imported")
+    }
+
+    /// The hint of each of them there.
+    static var notImportedHint: String {
+        // Translators: Hint of a row in the iPhone's Settings that names a file that was not imported. Its press opens an alert.
+        InterfaceText.line("phoneImport.notImportedHint", "Asks whether to import the file again or remove it.")
     }
 
     // MARK: - What the Phone Can't Import Yet
@@ -164,16 +204,14 @@ enum PhoneImportWording {
     /// Count missing entries and name one, even for a very long list.
     static func missingTracks(_ name: String?, count: Int, first: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
-        // Translators: A count of files missing from a playlist or a CUE sheet.
-        let files = InterfaceText.line("common.countFiles", "\(number: count) files")
         // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
-        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
+        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files(count)), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
     }
 
-    /// A correction file sent or picked without its audio.
-    static func correctionFile(_ name: String?) -> String {
-        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
-        InterfaceText.line("phoneImport.correctionFile", "\(subject(name)) is a correction file. Choose it together with the .wv file of the same name.")
+    /// "3 files".
+    private static func files(_ count: Int) -> String {
+        // Translators: A count of files: those missing from a playlist or a CUE sheet, or those deleted from the iPhone.
+        InterfaceText.line("common.countFiles", "\(number: count) files")
     }
 
     /// Only a lossy WavPack decode needs this advice.
@@ -212,17 +250,6 @@ enum PhoneImportWording {
     /// then each line as a sentence, as the Mac's overlay is read.
     static func cardSummary(copying copy: PhoneImportCopyRun.Status?, state: ImportProgressState, at now: Date) -> String {
         ImportProgressWording.spokenStatus(title: ImportProgressWording.title, lines: cardLines(copying: copy, state: state, at: now))
-    }
-
-    // MARK: - The Library's Button
-
-    /// The hint of the Library's Add to Library button on the phone, which
-    /// offers only what the phone's sheet does (the spec's "The Library's
-    /// top", item 11). Its label and title are the Mac's
-    /// (`AddToLibraryWording.buttonLabel`).
-    static var addToLibraryButtonHint: String {
-        // Translators: Hint of the iPhone Library's Add to Library button.
-        InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
     }
 }
 

@@ -79,15 +79,19 @@ extension FeedCenter {
     ///    gone, which the next launch reads back as its downloads.
     /// 3. The feed's own folder in the data directory goes, with its index
     ///    and whatever interrupted work left hidden there, once no save can
-    ///    write that index again (`FeedLibraryHost.forgetFeedIndex(of:)`).
+    ///    write that index again
+    ///    (`FeedLibraryHost.removeFeedFolder(of:root:besides:remove:)`). It
+    ///    stays with what this TextMouth can't read, as the items a newer one
+    ///    added (V03), which the question said it keeps.
     ///    A stop here leaves the feed with its record and no download.
     /// 4. Its record and this Mac's fetch details go last
     ///    (`FeedStore.remove(_:)`, `FeedFetchStates.remove(_:)`): a launch
     ///    that found the feed's folder with the record gone would return its
     ///    downloads to the library as books, so the record goes only once no
-    ///    download is left to return. A folder that could not be removed in
-    ///    step 3 holds none, and the launch that finds it deletes it,
-    ///    returning nothing (`LibraryViewModel.returnDownloadsOfFeedsWithoutRecords`).
+    ///    download this TextMouth can read is left to return. A folder that
+    ///    could not be removed in step 3 holds none, and the launch that
+    ///    finds it deletes it, returning nothing
+    ///    (`LibraryViewModel.returnDownloadsOfFeedsWithoutRecords`).
     /// 5. Its library folder goes when nothing else is in it
     ///    (`FeedLibraryHost.removeFolderOfDeletedFeed(_:)`); one holding a
     ///    book of the library's own, a folder, or another feed's items stays.
@@ -102,30 +106,36 @@ extension FeedCenter {
     ///   there, and the folder's own sync keys carry the choice, so this
     ///   device's reading, which may lack a book not arrived yet, never
     ///   removes a folder that device kept. The outcome then says `.none`.
+    /// - Parameter stillAgreed: Whether what the question said still holds,
+    ///   such as that the files go to the Trash. Asked after each wait here,
+    ///   and tells the listener itself when it doesn't.
     /// - Returns: What deleting did, for the words the listener hears; nil
-    ///   for a feed TextMouth has no record of, or one being deleted already.
+    ///   for a missing feed, a deletion under way, a sync waiting for work on
+    ///   a download, or a listener who agreed to something else.
     /// - Throws: `FeedDeleteError`, the feed then staying with what was not
     ///   deleted.
     @discardableResult
-    func deleteFeed(_ feedID: UUID, fromSync: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
+    func deleteFeed(
+        _ feedID: UUID, fromSync: Bool = false, stillAgreed: @MainActor () -> Bool = { true }
+    ) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
         guard store.record(of: feedID) != nil, let library, !downloads.isClosed(feedID) else { return nil }
-        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
-            throw inUse
-        }
+        guard try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
 
         // 1. The feed downloads nothing more, and nothing already in flight
         // is left to land.
         downloads.closeFeed(feedID)
+        defer { downloads.reopenFeed(feedID) }
         await downloads.runBesideImports {}
-        // The feed, the library, or the readers may have changed meanwhile:
-        // an episode opened during the wait is readied again.
-        guard let feed = store.record(of: feedID)?.feed, let library = self.library else {
-            downloads.reopenFeed(feedID)
-            return nil
-        }
-        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
-            downloads.reopenFeed(feedID)
-            throw inUse
+        // A reader or conversion can start during the wait (B292).
+        guard var feed = store.record(of: feedID)?.feed, let library = self.library,
+              try mayDelete(feedID, in: library, fromSync: fromSync), stillAgreed() else { return nil }
+        // The listener agreed that conversions stop, so one begun during the
+        // wait stops too (B294); stopping takes time, so everything is looked
+        // at again. A synced deletion stops nothing (`mayDelete`).
+        if !fromSync, await library.stopConversions(of: Set(library.everyRow(ofFeed: feedID).map(\.id))) {
+            guard let current = store.record(of: feedID)?.feed,
+                  try mayDelete(feedID, in: library, fromSync: fromSync), stillAgreed() else { return nil }
+            feed = current
         }
 
         // 2. Its downloads and kept packages, the index written first.
@@ -140,16 +150,14 @@ extension FeedCenter {
                 } catch FeedItemPackageError.notAFeedPackage {
                     // A row naming no package of the feed's folder leaves
                     // nothing to remove here: whatever is left of it goes
-                    // with that folder in step 3.
+                    // with that folder in step 3 (`besides:`).
                 }
             }
         } catch {
-            downloads.reopenFeed(feedID)
             DiagnosticLog.event(.feeds, "FEED_DELETE_PUT_OFF: \(feed.title): \(error.localizedDescription); nothing was deleted")
             throw .indexNotWritten
         }
         guard removal.failures.isEmpty else {
-            downloads.reopenFeed(feedID)
             let stayed = removal.failures.map { "\($0.row.title): \($0.error.localizedDescription)" }
             DiagnosticLog.event(
                 .feeds,
@@ -159,19 +167,21 @@ extension FeedCenter {
             throw .filesStayed(stayed)
         }
 
-        // 3. Its own folder, once no save can make it anew.
-        library.forgetFeedIndex(of: feedID)
-        removeItemsFolder(of: feedID, root: root)
+        // 3. Its own folder, unless it holds what this TextMouth can't read.
+        library.removeFeedFolder(
+            of: feedID,
+            root: root,
+            besides: Set(removal.removed.map(\.row.tmbDirectoryName)),
+            remove: environment.removeItem
+        )
 
         // 4. Its record and fetch details, last.
         store.remove(feedID)
         await store.flush()
         if let problem = store.removalProblem(feedID) {
-            downloads.reopenFeed(feedID)
             throw .recordStayed(problem)
         }
         fetchStates.remove(feedID)
-        downloads.reopenFeed(feedID)
         rulePauses[feedID] = nil
 
         // 5. Its library folder, when nothing else is in it, unless the folder's fate is another device's.
@@ -186,34 +196,17 @@ extension FeedCenter {
         return outcome
     }
 
-    /// Readies the downloads of the feed `feedID` in `library` for the
-    /// deletion, as Delete Download and Delete Episode ready one, and returns
-    /// the refusal for the first still in use, or nil. The debug log says
-    /// which, and why.
-    private func downloadInUse(of feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) -> FeedDeleteError? {
-        guard let inUse = library.readyFeedBooksForDeletion(library.everyRow(ofFeed: feedID), fromSync: fromSync) else { return nil }
-        DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
-        return .downloadInUse(title: inUse.title, use: inUse.use)
-    }
-
-    /// Removes the feed `feedID`'s own folder in the data directory at
-    /// `root`, its index and whatever interrupted work left hidden there,
-    /// through the listener's own removal, as its packages went. A folder
-    /// that cannot be removed stays, logged, for the next launch, which
-    /// finds it without the feed's record and deletes it; it holds no
-    /// package by then, so nothing returns to the library.
-    private func removeItemsFolder(of feedID: UUID, root: URL) {
-        let folder = FeedPaths.itemsFolder(of: feedID, in: root)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return }
-        do {
-            try environment.removeItem(folder)
-        } catch {
-            DiagnosticLog.event(
-                .feeds,
-                "FEED_DELETE_FOLDER_LEFT: \(feedID.uuidString.prefix(8)): \(error.localizedDescription); "
-                    + "the next launch deletes it, as a folder without its feed's record"
-            )
+    /// Keeps the usual refusal for a reader, transcription or export. Sync
+    /// also waits for any work the automatic rules spare, without closing
+    /// readers or stopping conversions. A nil deletion with a record still
+    /// present leaves the feed pending in `applySync` (B292).
+    private func mayDelete(_ feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) throws(FeedDeleteError) -> Bool {
+        let books = library.everyRow(ofFeed: feedID)
+        if let inUse = library.readyFeedBooksForDeletion(books, fromSync: fromSync) {
+            DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
+            throw .downloadInUse(title: inUse.title, use: inUse.use)
         }
+        return !fromSync || library.feedBooksInUse.isDisjoint(with: books.lazy.map(\.id))
     }
 
     /// What deleting a feed did, as its debug log line says it.

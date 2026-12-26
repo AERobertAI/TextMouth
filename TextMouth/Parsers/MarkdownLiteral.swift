@@ -57,15 +57,33 @@ package enum MarkdownLiteral {
 
     // MARK: Addresses
 
-    /// A link or image destination in angle brackets, which may hold spaces
-    /// and parentheses. Its whitespace is collapsed, because a destination
-    /// cannot span lines, and each `<`, `>`, and backslash is escaped, so
-    /// nothing in the URL can end it early. Nothing reads a destination
-    /// aloud; it is kept only so the link or image stays one.
+    /// A link or image destination for the text cache. Import collapses
+    /// whitespace in the source address as it does in the surrounding text.
     package static func destination(_ url: String) -> String {
+        exactDestination(HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// The address of a link in angle brackets, including its spaces and
+    /// parentheses. Export already has the address as the parser read it.
+    /// Escape a delimiter even when a combining mark belongs to it, and
+    /// protect a literal character reference from being decoded again.
+    package static func exactDestination(_ address: String) -> String {
+        let scalars = Array(address.unicodeScalars)
         var escaped = String.UnicodeScalarView()
-        let collapsed = HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces)
-        for scalar in collapsed.unicodeScalars {
+        for index in scalars.indices {
+            let scalar = scalars[index]
+            // A reference can have put a line break in an address, but
+            // the Markdown destination itself must fit on one line.
+            if scalar == "\r" || scalar == "\n" {
+                escaped.append(contentsOf: "&#\(scalar.value);".unicodeScalars)
+                continue
+            }
+            // cmark decodes character references before removing backslashes
+            // from addresses. A backslash here would still let it read ©.
+            if scalar == "&", startsCharacterReferenceBody(scalars, after: index, inAddress: true) {
+                escaped.append(contentsOf: "&amp;".unicodeScalars)
+                continue
+            }
             if scalar == "<" || scalar == ">" || scalar == "\\" {
                 escaped.append("\\")
             }
@@ -171,8 +189,11 @@ package enum MarkdownLiteral {
     /// Whether the scalars after the `&` at `index` are the body of a
     /// character reference: `#` and one to seven digits and `;`, `#x` or
     /// `#X` and one to six hex digits and `;`, or an ASCII letter, then
-    /// ASCII letters or digits, and `;`.
-    private static func startsCharacterReferenceBody(_ scalars: [Unicode.Scalar], after index: Int) -> Bool {
+    /// ASCII letters or digits, and `;`. In an address cmark's URL decoder
+    /// accepts up to eight digits in either base.
+    private static func startsCharacterReferenceBody(
+        _ scalars: [Unicode.Scalar], after index: Int, inAddress: Bool = false
+    ) -> Bool {
         var position = index + 1
         guard position < scalars.count else { return false }
         /// The number of scalars from `position` on that satisfy `matches`.
@@ -187,10 +208,10 @@ package enum MarkdownLiteral {
             position += 1
             if position < scalars.count, scalars[position] == "x" || scalars[position] == "X" {
                 position += 1
-                allowed = 1...6
+                allowed = 1...(inAddress ? 8 : 6)
                 length = run { $0.properties.isASCIIHexDigit }
             } else {
-                allowed = 1...7
+                allowed = 1...(inAddress ? 8 : 7)
                 length = run { ("0"..."9").contains($0) }
             }
         } else if isASCIILetter(scalars[position]) {

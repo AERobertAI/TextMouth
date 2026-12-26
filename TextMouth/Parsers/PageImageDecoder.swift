@@ -34,6 +34,9 @@ package enum PageImageError: LocalizedError, LogDescribing, Equatable, Sendable 
     case tooManyPictures
     /// A comic book archive that is no ZIP archive.
     case notAnArchive
+    /// A comic book archive in several RAR volumes. Each file is a book by
+    /// itself, so no reader ever has them all.
+    case splitArchive
     /// A comic book archive that holds no picture TextMouth reads.
     case noPictures
     /// Text recognition found no text on any of `pageCount` pages.
@@ -55,6 +58,7 @@ package enum PageImageError: LocalizedError, LogDescribing, Equatable, Sendable 
         case .tooManyPages(let count): return PageImageWording.tooManyPages(count)
         case .tooManyPictures: return PageImageWording.tooManyPictures
         case .notAnArchive: return PageImageWording.notAnArchive
+        case .splitArchive: return PageImageWording.splitArchive
         case .noPictures: return PageImageWording.noPictures
         case let .noText(subject, pageCount): return PageImageWording.noText(in: subject, pageCount: pageCount)
         case let .recognitionUnavailable(subject, reason):
@@ -76,6 +80,7 @@ package enum PageImageError: LocalizedError, LogDescribing, Equatable, Sendable 
         case .tooManyPages(let count): return "This picture holds \(count) pages, more than TextMouth reads." // l10n: no (debug log)
         case .tooManyPictures: return "This comic book archive holds more pictures than TextMouth reads." // l10n: no (debug log)
         case .notAnArchive: return "This file could not be read as a comic book archive." // l10n: no (debug log)
+        case .splitArchive: return "This comic book archive is split into several files." // l10n: no (debug log)
         case .noPictures: return "This comic book archive holds no pictures TextMouth can read." // l10n: no (debug log)
         case .noText(let subject, _): return "No text was found in \(subject.phrase)." // l10n: no (debug log)
         case let .recognitionUnavailable(subject, reason):
@@ -95,7 +100,7 @@ package enum PageImageError: LocalizedError, LogDescribing, Equatable, Sendable 
         case let .tooLarge(width, height): return PageImageWording.pageTooLarge(width: width, height: height)
         case .cannotDecode: return PageImageWording.pageCannotDecode
         case .damagedPage(_, let reason): return PageImageWording.pageFileDamaged(reason)
-        case .tooManyPages, .tooManyPictures, .notAnArchive, .noPictures, .noText, .recognitionUnavailable, .noPageReadable:
+        case .tooManyPages, .tooManyPictures, .notAnArchive, .splitArchive, .noPictures, .noText, .recognitionUnavailable, .noPageReadable:
             return errorDescription ?? ""
         }
     }

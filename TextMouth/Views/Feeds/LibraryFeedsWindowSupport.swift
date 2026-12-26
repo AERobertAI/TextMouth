@@ -253,7 +253,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(model.feedID, in: context) },
                     deleteFeedConfirmation: { presenter.deleteFeedConfirmation(for: model.feedID, in: context) },
-                    onDeleteFeed: { presenter.deleteFeed(model.feedID, in: context) },
+                    onDeleteFeed: { confirmation in presenter.confirm(confirmation, in: context) },
                     onDone: { presenter.feedInfo = nil }
                 )
             }
@@ -279,8 +279,8 @@ struct LibraryFeedsWindowSupport: ViewModifier {
             } message: { notice in
                 Text(notice.message)
             }
-            // The question before Delete Episode, Unsubscribe, and Delete
-            // Feed… (FR14).
+            // The question before Delete Episode, Unsubscribe, Delete Feed…
+            // (FR14), and Delete Download of an open item (B273).
             .alert(presenter.confirmation?.title ?? "", isPresented: isConfirming, presenting: presenter.confirmation) { confirmation in
                 Button(confirmation.confirmTitle, role: .destructive) {
                     presenter.confirm(confirmation, in: context)

@@ -36,6 +36,10 @@ final class BrailleLibraryTests: XCTestCase {
         work = try makeSandboxDirectory("BrailleLibrary")
     }
 
+    /// The folder holding each table this test's direct calls have asked for, unpacked the first time: the library
+    /// only reads it.
+    private var unpackedTables: [String: URL] = [:]
+
     // MARK: - Helpers
 
     /// The protocol's header line.
@@ -66,8 +70,10 @@ final class BrailleLibraryTests: XCTestCase {
         maxOutput: Int = 0,
         stops: Bool = false
     ) throws -> Outcome {
-        // The folder given, else a new one the test makes with the table in it (any name that is no offered table gets the default's).
-        let folder = try tables ?? unpackedAppTables(for: BrailleTableCatalog.bundled.contains(where: { $0.id == table }) ? table : grade1).path
+        // The folder given, else the test's own with the table in it (any name that is no offered table gets the default's).
+        let unpacked = BrailleTableCatalog.bundled.contains(where: { $0.id == table }) ? table : grade1
+        if tables == nil, unpackedTables[unpacked] == nil { unpackedTables[unpacked] = try unpackedAppTables(for: unpacked) }
+        let folder = try XCTUnwrap(tables ?? unpackedTables[unpacked]?.path)
         let rawMode = mode.rawValue
         return try engine.run(limit: 60) { _ in
             folder.withCString { folder in
@@ -370,7 +376,7 @@ final class BrailleLibraryTests: XCTestCase {
             }
         }
         let refusal = PhoneImportWording.macBrailleTableRefusal(
-            PhoneImportWording.displayName(ofFileNamed: "grade2-short.brf"), table: "no-such-table.ctb"
+            ImportProgressWording.displayName(ofFileNamed: "grade2-short.brf"), table: "no-such-table.ctb"
         )
         XCTAssertThrowsError(
             try BraillePreferences.$tableForImports.withValue("mac:no-such-table.ctb") { try importedForTest(sample) }
@@ -445,8 +451,9 @@ final class BrailleLibraryTests: XCTestCase {
     /// 300 inputs of random bytes, each after the protocol's header, in every
     /// mode and table, each get a status the library names and no output
     /// unless done; and 200 random paragraphs of braille cells, of every
-    /// pattern, read back with each table, each in one record. Seeded, so a
-    /// failure can be run again.
+    /// pattern, are read back, a record each, a quarter of them with each
+    /// table in one call, since the library loads its table anew for every
+    /// call. Seeded, so a failure can be run again.
     func testRandomDamagedInputNeverEndsTheApp() throws {
         var random = SplitMix64(seed: 20_261_116)
         let modes = [TMB_MODE_FORWARD, TMB_MODE_BACK, TMB_MODE_BACK_LIBLOUIS]
@@ -460,14 +467,28 @@ final class BrailleLibraryTests: XCTestCase {
             XCTAssertTrue((0...9).contains(Int(outcome.status)), "round \(round): status \(outcome.status)")
             if Int(outcome.status) != Int(TMB_EXIT_DONE) { XCTAssertTrue(outcome.output.isEmpty, "round \(round)") }
         }
-        for round in 0..<200 {
-            let count = Int.random(in: 1...BrailleTranslator.maximumPieceScalars, using: &random)
-            let cells = String(String.UnicodeScalarView((0..<count).compactMap { _ in
+        let paragraphs = (0..<200).map { _ in
+            String(String.UnicodeScalarView((0..<Int.random(in: 1...BrailleTranslator.maximumPieceScalars, using: &random)).compactMap { _ in
                 Unicode.Scalar(0x2800 + UInt32.random(in: 0...255, using: &random))
             }))
-            let table = offered[round % offered.count]
-            let outcome = try call(Data((header + record(cells)).utf8), mode: TMB_MODE_BACK, table: table)
-            XCTAssertEqual(Int(outcome.status), Int(TMB_EXIT_DONE), "round \(round), \(table): \(count) cells")
+        }
+        /// A successful call must have consumed the whole batch. As in
+        /// BrailleTranslator, count a header and a text and code line per record.
+        func complete(_ outcome: Outcome, records: Int) -> Bool {
+            guard Int(outcome.status) == Int(TMB_EXIT_DONE), outcome.output.starts(with: header.utf8) else { return false }
+            return outcome.output.split(separator: 0x0A, omittingEmptySubsequences: false).count == 2 + 2 * records
+        }
+
+        for (first, table) in offered.enumerated() {
+            let rounds = paragraphs.enumerated().filter { $0.offset % offered.count == first }
+            let together = try call(Data((header + rounds.map { record($0.element) }.joined()).utf8), mode: TMB_MODE_BACK, table: table)
+            guard !complete(together, records: rounds.count) else { continue }
+            XCTFail("\(table): expected \(rounds.count) records, status \(together.status), \(together.output.count) bytes")
+            // Each alone, to name those it does not read.
+            for (round, cells) in rounds {
+                let outcome = try call(Data((header + record(cells)).utf8), mode: TMB_MODE_BACK, table: table)
+                XCTAssertTrue(complete(outcome, records: 1), "round \(round), \(table): \(cells.unicodeScalars.count) cells, status \(outcome.status)")
+            }
         }
     }
 }

@@ -14,7 +14,8 @@ import XCTest
 /// types the two books before VoiceOver is on.
 ///
 /// Every call is written as it returns, on a line that begins
-/// `VOPROBE duplicates`, `VOPROBE presets`, or `VOPROBE redo`
+/// `VOPROBE duplicates`, `VOPROBE not-imported`, `VOPROBE presets`,
+/// `VOPROBE redo`, `VOPROBE scan`, or `VOPROBE scan-redo`
 /// (`VoiceOverProbeRecord`). The service has no rotor, so the actions of a
 /// duplicate's row and of a preset's row stay hand checks.
 final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
@@ -130,6 +131,33 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
         )
     }
 
+    /// Files Not Imported, with two files (B325): Remove takes VoiceOver to
+    /// the other file's row, since the file's own goes with it, and after the
+    /// last file to the heading that takes the rows' place. Each time it is
+    /// heard that the file is gone.
+    func testRemovingAFileNotImportedIsHeardAndKeepsVoiceOversPlace() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let words = Data("This is no EPUB.".utf8)
+        let broken = URL(fileURLWithPath: try writeFileToSend(named: "Broken Log.epub", data: words))
+        let torn = broken.deletingLastPathComponent().appendingPathComponent("Torn Chart.epub")
+        try words.write(to: torn)
+        let app = try launch(sendingBookAt: nil, environment: Self.inbox(of: broken))
+        openSettings(in: app)
+        try swipeSettings(to: app.buttons[broken.lastPathComponent], in: app)
+
+        let record = try turnOnVoiceOver(at: "not-imported")
+        let question = app.alerts["Files Not Imported"]
+        for (file, place) in [(broken, torn.lastPathComponent), (torn, StorageScreen.maintenance)] {
+            let name = file.lastPathComponent
+            try press(app.buttons[name], called: name, until: { question.exists }, record: record)
+            let heard = try press(
+                question.buttons["Remove"], called: "Remove", until: { !question.exists }, leavesVoiceOverOn: place, record: record
+            )
+            XCTAssertTrue(heard.contains { $0.contains("Deleted “\(name)” permanently") }, "After Remove, VoiceOver said: \(heard)")
+        }
+    }
+
     /// Filter Presets: Cancel in a new preset's editor returns VoiceOver to
     /// Add Preset, and in a listed preset's to its row. Reset All to
     /// Defaults' question returns it to that button, and only the answer that
@@ -199,5 +227,50 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
             )
             XCTAssertEqual(heard.contains { $0.contains("Done.") }, starts, "After \(answer), VoiceOver said: \(heard)")
         }
+    }
+
+    /// The questions about a scan's pages over the reader (FU98, B225): the
+    /// first is up as VoiceOver starts, the second comes once the pages are
+    /// read again, and its answer leaves VoiceOver on Play. Change Nothing
+    /// says nothing.
+    func testTheReadersQuestionsAboutAScanLeaveVoiceOverOnPlay() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let (app, readAgain) = try openScan()
+        let lessText = app.alerts[ScanQuestionScreen.lessText]
+
+        let record = try turnOnVoiceOver(at: "scan")
+        try press(readAgain.buttons[ScanQuestionScreen.read], called: ScanQuestionScreen.read, until: { lessText.exists }, record: record)
+        let kept = try press(
+            lessText.buttons[ScanQuestionScreen.nothing], called: ScanQuestionScreen.nothing, until: { !lessText.exists },
+            leavesVoiceOverOn: "Play", record: record
+        )
+        XCTAssertFalse(kept.contains { $0.contains("new text") }, "After Change Nothing, VoiceOver said: \(kept)")
+    }
+
+    /// Redo Text Extraction's question about pages with less text (B225)
+    /// comes as the work ends, returns VoiceOver to the button, and what the
+    /// listener chose is heard.
+    func testTheQuestionAfterRedoTextExtractionKeepsVoiceOversPlace() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let (app, readAgain) = try openScan()
+        readAgain.buttons[ScanQuestionScreen.leave].tap()
+        XCTAssertTrue(readAgain.waitForNonExistence(timeout: Self.patience), "The reader's question stayed:\n\(app.debugDescription)")
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        openSettings(in: app)
+        let redo = app.buttons[StorageScreen.redoExtraction]
+        try swipe(to: redo, towardTheEnd: true, in: app)
+        let lessText = app.alerts[ScanQuestionScreen.lessText]
+
+        let record = try turnOnVoiceOver(at: "scan-redo")
+        let question = app.alerts[StorageScreen.redoQuestion]
+        try press(redo, called: StorageScreen.redoExtraction, until: { question.exists }, record: record)
+        try press(question.buttons[StorageScreen.redoAnswer], called: StorageScreen.redoAnswer, until: { lessText.exists }, record: record)
+        let chosen = try press(
+            lessText.buttons[ScanQuestionScreen.betterPages], called: ScanQuestionScreen.betterPages, until: { !lessText.exists },
+            leavesVoiceOverOn: StorageScreen.redoExtraction, record: record
+        )
+        XCTAssertTrue(chosen.contains { $0.contains("1 book now has the new text.") }, "VoiceOver said: \(chosen)")
     }
 }

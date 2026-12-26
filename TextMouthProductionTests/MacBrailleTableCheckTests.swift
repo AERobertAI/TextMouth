@@ -634,15 +634,15 @@ final class MacBrailleTableCheckTests: XCTestCase {
         try XCTSkipIf(checked == 0, "This Mac offers none of its French, German, or Spanish tables")
     }
 
-    /// This Mac's Hungarian tables, which give no dots line, write ’ and ‘
-    /// with eight dots, so the typographic sample refuses them (review R1);
-    /// its Swedish table says six dots, so it is offered though it writes «
-    /// with eight dots, and an export that meets « fails, naming it.
-    func testHungarianIsRefusedForEightDotsAndSwedishIsOffered() throws {
+    /// This Mac's Cantonese tables, which give no dots line, write capitals
+    /// with eight dots, so the sample refuses them (review R1). Its
+    /// Hungarian ones wrote ’ and ‘ so, and were refused too until the
+    /// helper gave them six-dot cells for these.
+    func testCantoneseIsRefusedForEightDotsAndHungarianIsOffered() throws {
         var checked = 0
         // Nil stands for a usable table.
-        for (id, expected) in [("mac:hu.tbl", MacBrailleTableCheck.Refusal?.some(.writesEightDots)),
-                               ("mac:hu-hu-g2.ctb", .writesEightDots), ("mac:sv-g1.ctb", nil)]
+        for (id, expected) in [("mac:zh_HK.tbl", MacBrailleTableCheck.Refusal?.some(.writesEightDots)),
+                               ("mac:zh-hk.ctb", .writesEightDots), ("mac:hu.tbl", nil), ("mac:hu-hu-g2.ctb", nil), ("mac:sv-g1.ctb", nil)]
         where BrailleTableCatalog.table(withID: id) != nil {
             checked += 1
             try isolated {
@@ -655,7 +655,7 @@ final class MacBrailleTableCheckTests: XCTestCase {
             }
         }
         assertWorkFolderEmpty()
-        try XCTSkipIf(checked == 0, "This Mac offers none of its Hungarian or Swedish tables")
+        try XCTSkipIf(checked == 0, "This Mac offers none of its Cantonese, Hungarian, or Swedish tables")
     }
 
     /// This Mac's Greek table does not load in TextMouth's liblouis, so the

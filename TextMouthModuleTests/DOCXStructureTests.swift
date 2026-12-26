@@ -1063,6 +1063,49 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(diagnostics.count, 1, "\(diagnostics)")
     }
 
+    /// Tables nest as far as `maximumNestedTables` (B300): one past it is not
+    /// opened, and its paragraphs are read in order in the cell that holds it,
+    /// with the words after it. The cell and the row after that cell, a
+    /// heading, and the next table are read as usual. The limit is tried from
+    /// one below to two above, never at a depth that would overflow the stack
+    /// without it.
+    func testTablesPastTheNestingLimitAreReadInTheCellHoldingThem() throws {
+        let limit = DOCXToMarkdownConverter.maximumNestedTables
+        for depth in [limit - 1, limit, limit + 1, limit + 2] {
+            var table = Self.table(Self.row(Self.textCell("Innermost"), Self.textCell("Beside")))
+            for level in stride(from: depth - 1, through: 1, by: -1) {
+                table = Self.table(
+                    Self.row(
+                        Self.cell(Self.paragraph("Level \(level)"), table, Self.paragraph("End \(level)")),
+                        Self.textCell("Right \(level)")
+                    ),
+                    Self.row(Self.textCell("Below \(level)"))
+                )
+            }
+
+            let reading = try read(body: [
+                table, Self.outlinedParagraph("After", outline: "0"),
+                Self.table(Self.row(Self.textCell("Next"), Self.textCell("table")))
+            ])
+
+            let words = reading.spoken.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            var expected = (1..<depth).flatMap { ["Level", "\($0)"] } + ["Innermost", "Beside"]
+            for level in (1..<depth).reversed() {
+                expected += ["End", "\(level)", "Right", "\(level)", "Below", "\(level)"]
+            }
+            expected += ["After", "Next", "table"]
+            XCTAssertEqual(words, expected, "depth \(depth)")
+            XCTAssertEqual(reading.headings, ["1 After"], "depth \(depth)")
+            XCTAssertTrue(reading.markdown.contains("| Next | table |"), "depth \(depth)")
+            // Up to the limit the innermost row is a paragraph of its own,
+            // and so is each row, or the rest of one, after a table in it.
+            let paragraphs = Set(reading.markdown.components(separatedBy: "\n"))
+            XCTAssertEqual(paragraphs.contains("Innermost Beside"), depth <= limit, "depth \(depth)")
+            let rowsAfter = (1..<min(depth, limit)).flatMap { ["End \($0) Right \($0)", "Below \($0)"] }
+            XCTAssertEqual(rowsAfter.filter { !paragraphs.contains($0) }, [], "depth \(depth)")
+        }
+    }
+
     // MARK: - Literal Text
 
     /// Every character of a document's text is read exactly as written.

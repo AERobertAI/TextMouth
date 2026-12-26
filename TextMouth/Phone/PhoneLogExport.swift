@@ -95,7 +95,7 @@ enum PhoneLogExport {
             let folder = environment.scratchFolder()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(fileName, isDirectory: false)
-            try Data(text.utf8).write(to: file, options: .atomic)
+            try SavedFile.write(Data(text.utf8), to: file)
             return file
         }.value
     }

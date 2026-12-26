@@ -85,6 +85,47 @@ extension View {
     }
 }
 
+/// Holds the view that tells which screen a key's button is on.
+@MainActor
+final class PhoneButtonPlace {
+    weak var view: UIView?
+}
+
+/// A reader button whose key belongs to the sheet above it while covered
+/// (FU89). SwiftUI can still call the button underneath, as for Save in
+/// Book Information. Put the key on the visible button alone (FR123).
+struct PhoneReaderKeyButton: View {
+    let title: String
+    let shortcut: KeyboardShortcut
+    let action: @MainActor () -> Void
+    @State private var place = PhoneButtonPlace()
+
+    var body: some View {
+        Button(title) {
+            guard place.view?.belongsToFrontScreen == true else { return }
+            action()
+        }
+        .keyboardShortcut(shortcut)
+        .background(PhoneButtonPlaceReader(place: place))
+    }
+}
+
+/// Puts an empty view where the button is, for `PhoneButtonPlace`.
+struct PhoneButtonPlaceReader: UIViewRepresentable {
+    let place: PhoneButtonPlace
+
+    /// The view takes no touch and is no element.
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        place.view = view
+        return view
+    }
+
+    /// The view shows nothing that could change.
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
 /// Tell the window which screen can still answer. An obscured screen
 /// may remain mounted until the sheet above it has disappeared.
 private struct PhoneSheetEscape: UIViewRepresentable {

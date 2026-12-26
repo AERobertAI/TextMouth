@@ -134,21 +134,45 @@ final class WordDocumentComparisonTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// What each sample was read as, by textutil and by the reader, once for
+    /// the class: its tests compare the words, the headings and the pages of
+    /// the same two readings. Only the two functions below write here.
+    private nonisolated(unsafe) static var textutilChapters: [String: Chapter] = [:]
+    private nonisolated(unsafe) static var readerChapters: [String: Chapter?] = [:]
+
+    override class func tearDown() {
+        textutilChapters = [:]
+        readerChapters = [:]
+        super.tearDown()
+    }
+
     /// What an import of the sample makes of it, read by textutil, as the
     /// chapter the Markdown parses to.
     private func textutilChapter(_ sample: String) throws -> Chapter {
+        if let read = Self.textutilChapters[sample] { return read }
         let copy = try copyOfFormatSample(sample)
         // The router sends the sample to textutil even when the Mac reads
         // .doc with the reader.
         let markdown = try OwnDocumentReaders.$forcesTextutil.withValue(true) {
             try TextutilDocumentReader.extract(from: copy, bookFormat: .doc, includesPages: true).markdown
         }
-        return try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+        Self.textutilChapters[sample] = chapter
+        return chapter
     }
 
     /// The same, read by the Word reader and converted as an import converts
     /// a reader's HTML; nil when the reader leaves the sample to textutil.
     private func readerChapter(_ sample: String, numbersAreWords: Bool = WordDocumentReader.speaksListNumbers) throws -> Chapter? {
+        let reading = "\(sample), numbers as words: \(numbersAreWords)"
+        if let read = Self.readerChapters[reading] { return read }
+        let chapter = try readByReader(sample, numbersAreWords: numbersAreWords)
+        Self.readerChapters[reading] = .some(chapter)
+        return chapter
+    }
+
+    /// Reads it.
+    private func readByReader(_ sample: String, numbersAreWords: Bool) throws -> Chapter? {
         let copy = try copyOfFormatSample(sample)
         guard let html = try WordDocumentReader.html(
             from: Data(contentsOf: copy), includesPages: true, speaksListNumbers: numbersAreWords, readsOldLayout: false

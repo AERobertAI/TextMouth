@@ -46,7 +46,9 @@ struct KeptCopiesSheet: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.copies) { copy in row(copy) }
+                    ForEach(model.copies) { copy in
+                        Self.row(copy.label, commands: commands(for: copy), isWorking: model.isWorking)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -68,7 +70,8 @@ struct KeptCopiesSheet: View {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
             if model.copies.isEmpty, !Task.isCancelled {
-                VoiceOverAnnouncer.announce(Words.unavailable)
+                // Said once the list has closed: VoiceOver's return to Book Information would cut it off.
+                VoiceOverAnnouncer.announceAfterSheetCloses(Words.unavailable, from: nil)
                 dismiss()
             }
         }
@@ -77,18 +80,19 @@ struct KeptCopiesSheet: View {
             isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
             cancel: LibraryWindowWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
         ) { [model, request = model.question] in
-            if let request { say { await model.carryOut(request) } }
+            if let request { Self.say(in: model) { await model.carryOut(request) } }
         }
     }
 
-    /// The row of `copy`: its words, and the menu of what can be done with it.
-    private func row(_ copy: KeptCopiesModel.Copy) -> some View {
-        let commands = commands(for: copy)
-        return Menu(copy.label) {
+    /// The row of a kept copy. While a command runs, keep the name in place but offer no second command, either in
+    /// the menu or as a VoiceOver action. The model can only carry out one answer at a time.
+    static func row(_ label: String, commands: [VoiceOverAction], isWorking: Bool) -> some View {
+        Menu(label) {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in Button(command.name, action: command.perform) }
         }
-        .voiceOverActions(commands)
-        .help(copy.label)
+        .voiceOverActions(isWorking ? [] : commands)
+        .disabled(isWorking)
+        .help(label)
     }
 
     /// What can be done with `copy`, in the iPhone's order.
@@ -106,7 +110,7 @@ struct KeptCopiesSheet: View {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
         let take: (NSApplication.ModalResponse) -> Void = { [model] response in
             guard response == .OK, let folder = panel.url else { return }
-            say { await model.export(copy, to: folder) }
+            Self.say(in: model) { await model.export(copy, to: folder) }
         }
         if let window = NSApp.keyWindow {
             panel.beginSheetModal(for: window, completionHandler: take)
@@ -115,14 +119,19 @@ struct KeptCopiesSheet: View {
         }
     }
 
-    /// Runs `command`, and has VoiceOver say what it came to. A failure is said as the sheet shows it, and the list is
-    /// looked at again, since a copy may have changed or gone.
-    private func say(_ command: @escaping @MainActor () async -> String?) {
-        Task { [model] in
+    /// Runs `command` on `model`'s copies, and has VoiceOver say what it came to. A failure is said as the sheet shows it,
+    /// and the list is looked at again, since a copy may have changed or gone.
+    ///
+    /// Every command here follows a question or a folder panel, and a deletion is over before that has closed. VoiceOver's
+    /// landing back in the list would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's do.
+    /// - Returns: The work, for a test to wait for.
+    @discardableResult
+    static func say(in model: KeptCopiesModel, _ command: @escaping @MainActor () async -> String?) -> Task<Void, Never> {
+        Task {
             if let said = await command() {
-                VoiceOverAnnouncer.announce(said)
+                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: nil)
             } else if let problem = model.problem {
-                VoiceOverAnnouncer.announce(problem)
+                VoiceOverAnnouncer.announceAfterSheetCloses(problem, from: nil)
                 await model.reload()
             }
         }

@@ -18,7 +18,8 @@ final class LibraryTitleTypingTests: XCTestCase {
 
     /// Letters, numbers, punctuation, and a space are typing, with Shift or
     /// Option too; nothing with Command or Control is, and neither is a
-    /// control character or a function key.
+    /// control character or a function key, as AppKit writes it or as UIKit
+    /// names it.
     func testWhichKeysAreTyping() {
         let typing: [(String, EventModifiers)] = [
             ("h", []), ("H", .shift), ("é", .option), ("3", []), ("'", []), ("’", .option), (" ", []), ("&", .shift),
@@ -31,6 +32,7 @@ final class LibraryTitleTypingTests: XCTestCase {
         let notTyping: [(String, EventModifiers)] = [
             ("h", .command), ("h", .control), ("h", [.command, .shift]), ("", []),
             ("\r", []), ("\t", []), ("\u{1B}", []), ("\u{7F}", []), ("\u{F700}", []), ("\u{F728}", []),
+            ("UIKeyInputEscape", []), ("UIKeyInputPageDown", []), ("UIKeyInputF5", .shift),
         ]
         for (characters, modifiers) in notTyping {
             XCTAssertFalse(LibraryTitleTyping.isTyping(characters, modifiers: modifiers), "\(characters.debugDescription) is not typing")

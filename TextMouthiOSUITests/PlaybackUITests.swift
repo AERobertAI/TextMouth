@@ -139,7 +139,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         let skips = 6
         let skipForward = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skip forward")).firstMatch
         let skipBackward = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skip backward")).firstMatch
-        XCTAssertTrue(skipForward.waitForExistence(timeout: Self.patience), "No Skip forward:\n\(app.debugDescription)")
+        XCTAssertTrue(skipForward.appears(within: Self.patience), "No Skip forward:\n\(app.debugDescription)")
 
         // The first words of each sentence the six presses reach, as Play says them while paused. Eighty characters: some
         // sentences begin alike for 25 (run 42995929013). The first press reaches the sentence Book content shows as the
@@ -205,7 +205,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader()
         let opening = try bookContent(in: app)
         let skip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skip backward")).firstMatch
-        XCTAssertTrue(skip.waitForExistence(timeout: Self.patience), "No Skip backward:\n\(app.debugDescription)")
+        XCTAssertTrue(skip.appears(within: Self.patience), "No Skip backward:\n\(app.debugDescription)")
         skip.tap()
         let answered = NSPredicate(format: "value != nil AND value != %@", "")
         XCTAssertEqual(
@@ -275,7 +275,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Sleep Timer"].exists, "A Sleep Timer shows before a timer is set")
         try startSleepTimer("Stop at the end of this heading", in: app)
         XCTAssertTrue(
-            app.buttons["Pause"].waitForExistence(timeout: Self.patience),
+            app.buttons["Pause"].appears(within: Self.patience),
             "The book did not start playing after the End of heading timer was set at the cover. The control reads "
                 + "\"\(app.buttons["Play"].label)\", and the Sleep Timer reads \"\(value(of: app.buttons["Sleep Timer"]))\":\n\(app.debugDescription)"
         )
@@ -315,7 +315,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Cancel Timer"].exists, "The sheet has no Cancel Timer:\n\(app.debugDescription)")
         app.buttons["Close"].tap()
         XCTAssertTrue(
-            app.buttons["Sleep Timer"].waitForExistence(timeout: Self.patience),
+            app.buttons["Sleep Timer"].appears(within: Self.patience),
             "The Sleep Timer left the reader though its timer runs:\n\(app.debugDescription)"
         )
         try pressPauseIfPlaying(app)
@@ -349,11 +349,13 @@ final class PlaybackUITests: TextMouthUITestCase {
         assertOrder(["Sleep Timer", "Reset Timer", "Cancel Timer", "New Timer"], in: elements)
         app.buttons["Cancel Timer"].tap()
         XCTAssertTrue(
-            app.buttons["Cancel Timer"].waitForNonExistence(timeout: Self.patience),
+            app.buttons["Cancel Timer"].disappears(within: Self.patience),
             "Cancel Timer stayed after it was pressed:\n\(app.debugDescription)"
         )
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "No Book Actions back on the reader")
+        // The reader can already be in the tree behind the sheet. Judge
+        // its timer only after the sheet has actually closed.
+        closeSheet(titled: "Sleep Timer", with: "Close", in: app)
+        XCTAssertTrue(app.buttons["Book Actions"].becomesHittable(within: Self.patience), "No Book Actions back on the reader")
         XCTAssertTrue(
             app.buttons["Sleep Timer"].waitForNonExistence(timeout: Self.patience),
             "The Sleep Timer stayed on the reader after Cancel Timer, reading \"\(value(of: app.buttons["Sleep Timer"]))\""
@@ -388,7 +390,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         let question = app.navigationBars["Create Folder for Imported Books?"]
         XCTAssertTrue(question.appears(within: Self.patience), "The two books never came in:\n\(app.debugDescription)")
         app.buttons["No Thanks"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
 
         tap(button(beginning: first, in: app), until: app.buttons["Play"], in: app, what: first)
         try startSleepTimer("Set timer for 10 minutes", in: app)
@@ -407,6 +409,84 @@ final class PlaybackUITests: TextMouthUITestCase {
         XCTAssertLessThanOrEqual(leftInTheOther, leftInTheFirst, "The other book has a new timer, not the one that ran")
         try assertCountsDown(from: leftInTheOther, in: app)
         try pressPause(in: app)
+    }
+
+    // MARK: - Removing the Book That Plays
+
+    /// The question before the removal of the book that plays behind the Library says last that it stops and closes
+    /// (B273). Cancel keeps it; Remove takes away its row, and the row that goes back to it.
+    func testRemovingTheBookThatPlaysSaysThatItStops() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoTheReader()
+        try pressPlay(in: app)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        let row = button(beginning: "\(Self.bookTitle), by \(Self.bookAuthor)", in: app)
+        let question = app.alerts["Remove Book?"]
+        for answer in ["Cancel", "Remove"] {
+            XCTAssertTrue(row.appears(within: Self.patience), "No row for the book before \(answer):\n\(app.debugDescription)")
+            row.press(forDuration: 1.5)
+            let command = "Remove from Library..."
+            tap(app.buttons[command], until: question, in: app, what: command)
+            let words = question.staticTexts.allElementsBoundByIndex.map(\.label)
+            XCTAssertTrue(words.contains { $0.hasSuffix(" “\(Self.bookTitle)” stops playing and closes.") }, "\(words)")
+            keepScreenshot(of: app, named: "Library, removing the book that plays, before \(answer)")
+            question.buttons[answer].tap()
+            XCTAssertTrue(question.disappears(within: Self.patience), "\(answer) left the question open")
+        }
+        let whatNamesIt = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.bookTitle)).firstMatch
+        XCTAssertTrue(whatNamesIt.waitForNonExistence(timeout: Self.patience), "The book is still there:\n\(app.debugDescription)")
+    }
+
+    // MARK: - The Conversion Play Waits For (FR118)
+
+    /// Play of a book whose audio must be converted first shows how far that is, above the book, with Cancel. Cancel takes
+    /// both away and stops the book, and the next Play starts over.
+    func testCancelInTheReaderEndsTheConversionThatPlayStarted() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoABookThatMustBeConverted()
+        let cancel = app.buttons["Cancel"]
+        for time in ["first", "second"] {
+            try pressPlay(in: app)
+            XCTAssertTrue(cancel.appears(within: Self.patience), "No Cancel after the \(time) Play:\n\(app.debugDescription)")
+            assertOrder(["Converting Audio", "Cancel", "Pause"], in: try elementsInOrder(of: app))
+            keepScreenshot(of: app, named: "Reader, its audio being converted, \(time)")
+
+            cancel.tap()
+            XCTAssertTrue(cancel.disappears(within: Self.patience), "The strip stayed after Cancel:\n\(app.debugDescription)")
+            XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book still waits after Cancel:\n\(app.debugDescription)")
+        }
+    }
+
+    /// Command-Period belongs to the sheet in front, even when the reader's
+    /// Cancel is still mounted underneath it. In the reader it stops only
+    /// this book. Back at the Library it stops the book that was ahead.
+    func testCommandPeriodCancelsConversionOnlyInTheUncoveredReader() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoABookThatMustBeConverted()
+        try pressPlay(in: app)
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.appears(within: Self.patience), "Play showed no conversion")
+
+        _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        try waitUntilStill(app)
+        let bookmarks = app.navigationBars["Bookmarks"]
+        if bookmarks.exists { bookmarks.buttons["Done"].tap() }
+        XCTAssertTrue(bookmarks.waitForNonExistence(timeout: Self.patience), "Bookmarks stayed open")
+        XCTAssertTrue(cancel.appears(within: Self.patience), "Command-Period cancelled the conversion behind Bookmarks")
+
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        guard cancel.waitForNonExistence(timeout: Self.patience), app.buttons["Play"].appears(within: Self.patience) else {
+            return XCTFail("The reader missed Command-Period")
+        }
+
+        let conversion = app.buttons["Cancel Audio Conversion"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: conversion, in: app, what: "Back")
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        XCTAssertTrue(conversion.waitForNonExistence(timeout: Self.patience), "The Library missed Command-Period")
     }
 
     // MARK: - Helpers

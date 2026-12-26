@@ -66,6 +66,28 @@ struct PPTDeckBuilder {
         var hasRecord = true
         /// Which of `masters` the slide takes its styles from.
         var master = 0
+        /// What the slide shows as its footer, or nil when it does not say.
+        var footer: Footer?
+    }
+
+    /// What a slide's footer is: the strings the file keeps, and whether each
+    /// is shown. A date the program computes is kept nowhere.
+    struct Footer {
+        var date: String?
+        var words: String?
+        var showsDate = true
+        var showsWords = true
+        var datesItself = false
+
+        /// The container of a slide's own footer (`instance` 0), or of every slide's (3).
+        func records(instance: Int) -> [UInt8] {
+            let flags = (showsDate ? (datesItself ? 0x0003 : 0x0005) : 0) | (showsWords ? 0x0020 : 0)
+            let strings = [(date, 0), (words, 2)].flatMap { text, instance in
+                text.map { PPTDeckBuilder.record(PPTRecordType.string, instance: instance, LegacyOfficeBytes.utf16($0)) } ?? []
+            }
+            let atom = PPTDeckBuilder.record(PPTRecordType.headersFootersAtom, LegacyOfficeBytes.u16(0) + LegacyOfficeBytes.u16(flags))
+            return PPTDeckBuilder.container(PPTRecordType.headersFooters, instance: instance, atom + strings)
+        }
     }
 
     /// What a master says of one kind of text: for each level from the
@@ -89,6 +111,8 @@ struct PPTDeckBuilder {
     var documentStyles: [MasterStyle] = []
     /// The number of the first slide, in the DocumentAtom.
     var firstSlideNumber = 1
+    /// The footer of every slide that does not say its own.
+    var usualFooter: Footer?
     /// Whether the Current User stream is written.
     var hasCurrentUser = true
     /// Whether the Current User stream says the presentation is encrypted.
@@ -274,7 +298,7 @@ struct PPTDeckBuilder {
             // The timing, the sound, the effect, then the flags with bit 2 (hidden).
             children += record(PPTRecordType.slideShowSlideInfoAtom, [UInt8](repeating: 0, count: 10) + LegacyOfficeBytes.u16(0x0004) + [0, 0, 0, 0])
         }
-        return container(PPTRecordType.slide, children + drawing(slide.shapes))
+        return container(PPTRecordType.slide, children + drawing(slide.shapes) + (slide.footer?.records(instance: 0) ?? []))
     }
 
     // MARK: The Stream
@@ -398,6 +422,7 @@ struct PPTDeckBuilder {
         if !documentStyles.isEmpty { documentChildren += Self.container(0x03F2, documentStyles.flatMap { Self.masterStyle($0) }) }
         if !masterList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 1, masterList) }
         if !notesList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 2, notesList) }
+        if let usualFooter { documentChildren += usualFooter.records(instance: 3) }
         bytes += Self.container(PPTRecordType.document, documentChildren)
 
         layout.directoryOffset = bytes.count

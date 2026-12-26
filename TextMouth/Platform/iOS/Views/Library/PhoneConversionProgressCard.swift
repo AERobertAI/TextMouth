@@ -3,7 +3,7 @@ import SwiftUI
 /// The card at the top of the Library while the audio of a book TextMouth
 /// already has is converted to a format it plays (B146), as the Mac's Library
 /// window shows it in its overlay: the title, how far the book has got, as
-/// one element, and Cancel, which leaves the book as it was (FR118). It shows
+/// one element, and Cancel, which stops the conversion (FR118). It shows
 /// nothing while nothing converts.
 ///
 /// The progress changes as each track is converted, which VoiceOver reads
@@ -31,8 +31,9 @@ struct PhoneConversionProgressCard: View {
                 .accessibilityLabel(AudioEditorWording.progressLabel)
                 .accessibilityValue(progress.spokenProgress)
                 // Borderless, so that it keeps its own touch area in the row.
-                Button(ReaderViewWording.cancelTitle, action: onCancel)
+                Button(ReaderViewWording.cancelTitle, action: progress.cancelAction(perform: onCancel))
                     .buttonStyle(.borderless)
+                    .accessibilityLabel(OggConversionWording.cancelButtonLabel)
                     .accessibilityHint(OggConversionWording.cancelHint)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

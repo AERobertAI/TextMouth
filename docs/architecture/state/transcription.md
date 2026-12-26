@@ -173,6 +173,7 @@ Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which ca
 The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files at import, on …".
 For imported files of several formats it says "Attached from WebVTT and SubRip files at import, on …".
 The text of a narrated EPUB (`TranscriptSource.narration`, FMT46) has the format `epub-media-overlays`, which is no `TimedTextFormat`, and no file name (see [An EPUB's narration](imports-daisy.md#an-epubs-narration)).
+A DAISY audio book's (`daisyNarration`) has `daisy-smil`.
 An origin or a format a later TextMouth wrote, which this one can't name, is read as unknown and worded "Attached on …".
 The files are read by TimedTextReader (one reader for each kind) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
 TimedTextLimits: 20 MB for a file from this Mac, 5 MB for a podcast transcript, 1 MB for chapters, 250,000 cues, and 5 seconds past the audio's end for a last cue.
@@ -183,7 +184,7 @@ Since 0.4.3 it also holds the limits on a cue:
 - maximumCueCharacters, 10,000: the most a cue's text keeps, and maximumVoiceNameCharacters, 100, for a speaker's name.
   Reading stops at the cap, so a 5 MB cue costs the cap and not the file, and a Podcasting 2.0 reader gathers no words past it.
   TimedText.finishedText(of:characterLimit:) cuts the text back to where a sentence ends in its second half, failing that to the last space, failing that at the limit; a cut that falls between two words on a sentence's end goes back nothing.
-  TimedTextCue.isCutShort marks the cue, and TimedTextDocument counts them (cutCueCount) for the Attach announcement (TranscriptionWording.attached(…cut:)), "1 timed passage was too long and was cut short."
+  TimedTextCue.isCutShort marks the cue, and TimedTextDocument counts them (cutCueCount) for the Attach announcement (TranscriptionWording.attached(…cut:)), "1 timed passage was too long and cut short."
 - OutsideTranscript.withinTheLimitOfAFile(_:) holds a sentence to one audio file's 100 hours: nil for a sentence that starts past Transcript.maximumMilliseconds, and one that runs past it ends there, its words kept only when each still ends inside it.
   Span.place calls it for Attach (transcript(bookTimeline:)), and transcript(sentencesByFile:), a track's own file at import, filters through it, so a file longer than 100 hours is left out past its hundredth hour and not refused whole as unusable.
   The Attach announcement adds the sentences left out to the passages it could not read.
@@ -247,7 +248,7 @@ A request for several books gets the sheet that says transcription works on one 
 <!-- id: installing-replacing-transcript; keys: Replace Existing, duplicate, provenance, untouched, import question; src: TextMouth/Services/TranscriptInstallation.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift -->
 
 Installing: TranscriptInstallation takes the transcript into the book's storage work.
-Its parameter givingWayToAnUntouchedPodcastTranscript is judged inside that work, by holdsUntouchedPodcastTranscript(in:), so an edit made between the check and the install is kept.
+Its parameter givingWayToAnUntouchedPodcastTranscript is judged inside that work, by holdsUntouchedPodcastTranscript(in:), and once more on the very bytes about to be replaced, so an edit made between the check and the install is kept.
 
 Replace Existing: DuplicateReplacement.transcriptOutcome(replacing:with:) returns asBefore, keepsExisting, or broughtReplacesExisting.
 It reads the old transcript's provenance without its sentences (TranscriptStore.provenance), downloading nothing.

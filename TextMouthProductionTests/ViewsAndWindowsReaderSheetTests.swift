@@ -156,6 +156,14 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 5) { reader.displayCharacterOffset == offset }, "The cursor never moved")
             settle(hosted.hostingView, seconds: 0.2)
         }
+        // SwiftUI learns to compare two rows from the first ones it has to compare in the process, and draws them all until then
+        // (`publishUntilNoneDraws`). The reader's publishes below have no rows compared, and where no other class had done it, the
+        // counted crossing drew 7. So the cursor first crosses to and fro, uncounted, until a crossing draws two.
+        var place = 0
+        publishUntilSteady(of: ["HeadingRow"], in: hosted.hostingView, isSteady: { $0["HeadingRow"] == 2 }) {
+            place = 1 - place
+            moveCursor(to: sections[place].characterOffset)
+        }
         moveCursor(to: sections[0].characterOffset)
         let watched = ["HeadingNavigatorView", "HeadingRow"]
         readyForCounting(hosted.hostingView, watching: watched, ownDelay: Self.headingsSheetOwnDelay, reader: reader)

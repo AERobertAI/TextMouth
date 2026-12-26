@@ -296,6 +296,8 @@ struct AudioFilterPresetsView: View {
     @State private var draft: AudioFilterPresetDraft?
     /// Why the last change couldn't be made, shown under the list.
     @State private var problem = ""
+    /// Whether Reset All to Defaults is asking.
+    @State private var isAskingToReset = false
 
     /// The sheet over `library`'s presets: the data directory's, unless a
     /// test hands in its own.
@@ -319,12 +321,7 @@ struct AudioFilterPresetsView: View {
                 }
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
                 Spacer()
-                Button(AudioFilterPresetsWording.resetAllButton) {
-                    change {
-                        try library.resetToDefaults()
-                        return AudioFilterPresetsWording.resetAll
-                    }
-                }
+                Button(AudioFilterPresetsWording.resetAllButton) { isAskingToReset = true }
                 .accessibilityHint(AudioFilterPresetsWording.resetAllHint)
                 .help(AudioFilterPresetsWording.resetAllHint)
             }
@@ -368,6 +365,24 @@ struct AudioFilterPresetsView: View {
         .sheet(item: $draft) { draft in
             AudioFilterPresetEditor(draft: draft, save: save, cancel: { self.draft = nil })
         }
+        // A preset the listener made is gone for good after this, so it asks first, as on the iPhone (B132), whose own
+        // view asks its own way.
+        #if os(macOS)
+        .alertWithSafeKeys(
+            AudioFilterPresetsWording.resetAllButton,
+            message: AudioFilterPresetsWording.resetAllHint,
+            isPresented: $isAskingToReset,
+            cancel: AudioFilterPresetsWording.cancelButton,
+            answer: AudioFilterPresetsWording.resetAllButton
+        ) {
+            change {
+                try library.resetToDefaults()
+                // Said once the question has closed, which would cut it off.
+                VoiceOverAnnouncer.announceAfterSheetCloses(AudioFilterPresetsWording.resetAll, from: nil)
+                return nil
+            }
+        }
+        #endif
     }
 
     // MARK: - Commands

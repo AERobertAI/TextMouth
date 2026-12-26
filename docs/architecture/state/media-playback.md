@@ -259,6 +259,7 @@ Each reader then answers without AVFoundation.
 For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), and extractChapters gives none.
 For an MPEG-4 file that holds Opus or Vorbis, MPEG4Tags reads them from the movie header.
 In every other MPEG-4 file it fills in what AVFoundation leaves empty: iTunes' genre and year, and a QuickTime text in a file of MPEG-4's own brand.
+AVFoundation leaves FLAC comments out of its common metadata, so `AudiobookTags.filling(_:from:)` reads them alongside the narrator and series tags, using the same field names as `OggHeaderReader` (B302).
 For a CAF file, extractChapters lists the markers it reads from the file's own bytes (CAFMarkerReader; see [Imports: chapters in audio files](imports-audio-chapters.md)).
 Also, extractChapters reads an M4A, M4B, MP4, M4V, or MOV file's Nero chapter list by hand when AVFoundation finds none (NeroChapterReader).
 Both paths of extractFullMetadata write the length with one helper, durationString(_:): h:mm:ss from an hour on, else m:ss, in the region's digits.

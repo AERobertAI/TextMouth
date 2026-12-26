@@ -87,7 +87,8 @@ extension LibraryViewFilterContext {
                 if let folderID {
                     namedFolderIDs.insert(folderID)
                 }
-            case .format, .readingState(.unopened), .titleOrAuthorContains, .hasNewItems, .subscribed:
+            case .format, .readingState(.unopened), .titleOrAuthorContains, .seriesContains, .narratorContains,
+                 .hasNewItems, .subscribed:
                 // Read from the row alone, or, for a feed, through the
                 // closures `LibraryViewFilterEvaluator.feeds` is given.
                 break
@@ -242,13 +243,12 @@ enum LibraryViewFilterEvaluator {
     // MARK: Matching
 
     /// The conditions of `filter` that test rows of `kind`, in its order,
-    /// with the text of each title or author condition lowercased here once,
+    /// with the text of each condition that looks for one lowercased here once,
     /// rather than at every row it is looked for in.
     private static func conditions(of filter: LibraryViewFilter, testing kind: LibraryViewItemKind) -> [LibraryViewCondition] {
         filter.conditions.compactMap { condition -> LibraryViewCondition? in
             guard condition.tests(kind) else { return nil }
-            guard case .titleOrAuthorContains(let text) = condition.test else { return condition }
-            return LibraryViewCondition(test: .titleOrAuthorContains(text.lowercased()), isNegated: condition.isNegated)
+            return LibraryViewCondition(test: condition.test.lowercased, isNegated: condition.isNegated)
         }
     }
 
@@ -271,7 +271,7 @@ enum LibraryViewFilterEvaluator {
     }
 
     /// Whether `test` passes for `row`, a book, an episode, or an article,
-    /// whose title or author text `conditions(of:testing:)` lowercased.
+    /// whose text to look for `conditions(of:testing:)` lowercased.
     private static func passes(_ test: LibraryViewCondition.Test, item row: Book, context: LibraryViewFilterContext) -> Bool {
         switch test {
         case .format(let format):
@@ -294,6 +294,10 @@ enum LibraryViewFilterEvaluator {
             return opened >= threshold
         case .titleOrAuthorContains(let query):
             return contains(query, title: row.title, author: row.author)
+        case .seriesContains(let query):
+            return contains(query, in: row.details[.series] ?? "")
+        case .narratorContains(let query):
+            return contains(query, in: row.details[.narrator] ?? "")
         case .hasNewItems, .subscribed:
             // Tests of feeds, which `LibraryViewCondition.tests(_:)` never
             // gives a book, an episode, or an article.
@@ -301,7 +305,7 @@ enum LibraryViewFilterEvaluator {
         }
     }
 
-    /// Whether `test` passes for `feed`, whose title or author text
+    /// Whether `test` passes for `feed`, whose text to look for
     /// `conditions(of:testing:)` lowercased.
     private static func passes(
         _ test: LibraryViewCondition.Test,
@@ -319,7 +323,7 @@ enum LibraryViewFilterEvaluator {
             return newItemCount(feed.id) > 0
         case .subscribed:
             return feed.isSubscribed
-        case .format, .readingState, .inReadingList, .addedWithin, .openedWithin:
+        case .format, .readingState, .inReadingList, .addedWithin, .openedWithin, .seriesContains, .narratorContains:
             // Tests of books, episodes, and articles, which
             // `LibraryViewCondition.tests(_:)` never gives a feed.
             return false
@@ -369,10 +373,15 @@ enum LibraryViewFilterEvaluator {
     /// Whether `query`, lowercased already, is in `title` or `author`,
     /// ignoring case as the Library window's search matches
     /// (`LibraryViewModel.displayedBooks(at:matching:)`), which looks in the
-    /// series and the narrator too. An empty text is in every one, as an
-    /// empty search narrows nothing.
+    /// series and the narrator too.
     private static func contains(_ query: String, title: String, author: String) -> Bool {
-        query.isEmpty || title.lowercased().contains(query) || author.lowercased().contains(query)
+        contains(query, in: title) || contains(query, in: author)
+    }
+
+    /// Whether `query`, lowercased already, is in `text`, ignoring case. An
+    /// empty query is in every one, as an empty search narrows nothing.
+    private static func contains(_ query: String, in text: String) -> Bool {
+        query.isEmpty || text.lowercased().contains(query)
     }
 
     // MARK: After the Conditions

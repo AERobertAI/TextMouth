@@ -67,6 +67,190 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         return try String(contentsOf: location.url, encoding: .utf8)
     }
 
+    // MARK: - Sync During an Edit
+
+    /// The sheet alone holds the package, even with no reader. Once it
+    /// closes the next sync can deliver the waiting track order (B263).
+    func testSyncWaitsOnlyUntilTheManifestCloses() async throws {
+        try await checkWaitingManifest(saving: nil)
+    }
+
+    /// The other device's order and the order saved in the editor must
+    /// both survive, with the conflict reported to the listener.
+    func testWaitingManifestIsKeptSeparatelyWhenTheListenerAlsoEdits() async throws {
+        try await checkWaitingManifest(saving: #"{"tracks":["02.wav","03.wav","01.wav"]}"#)
+    }
+
+    /// Deliver once with the sheet open and again on its next sync,
+    /// after either Cancel or a real local change followed by Save.
+    private func checkWaitingManifest(saving local: String?) async throws {
+        let fixture = try makeFixture("Phone Manifest Sync")
+        let book = fixture.book
+        let library = fixture.world.library
+        let document = try await open(fixture)
+        XCTAssertTrue(library.isBookBusyForSync(book.id))
+        XCTAssertFalse(library.isBookBusyForSync(UUID()))
+
+        // Give both copies the same starting pointer. Change just the
+        // other device's manifest, then offer that version twice.
+        let sandbox = try makeSandboxDirectory("Manifest Sync Drive")
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("Upload"))
+        let package = book.tmbDirectory
+        let first = try backup.back(up: package, bookID: book.id)
+        try backup.markUploaded(package: package, bookID: book.id, result: first)
+        let other = sandbox.appendingPathComponent("Other.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: package, to: other)
+        let tracks = other.appendingPathComponent(book.bookFileURL.lastPathComponent)
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: tracks))
+        let incoming = #"{"tracks":["03.wav","02.wav","01.wav"]}"#
+        try Data(incoming.utf8).write(to: location.url, options: .atomic)
+        let next = try backup.back(up: other, bookID: book.id)
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("Download"))
+
+        /// Ask the library again after staging, just as SyncCenter does.
+        func deliver() async throws -> StoreUpdateOutcome {
+            try await fetch.update(package: package, to: next.manifestName, takesDerivedText: true, mayReplace: {
+                await MainActor.run { !library.isBookBusyForSync(book.id) }
+            })
+        }
+        do {
+            _ = try await deliver()
+            XCTFail("Sync replaced the manifest under the editor")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(try manifestText(of: book), document.text)
+        let model = PhoneFileEditorModel(document: document, announce: { _ in }, finished: { _, _ in })
+        if let local {
+            await model.save(local)
+        } else {
+            await model.cancel(text: document.text)
+        }
+        XCTAssertTrue(model.isClosed)
+        XCTAssertFalse(library.isBookBusyForSync(book.id))
+        let outcome = try await deliver()
+        if let local {
+            XCTAssertTrue(outcome.keptBothFiles)
+            XCTAssertTrue(outcome.usesOwnFile)
+            XCTAssertEqual(try manifestText(of: book), local)
+            XCTAssertEqual(try keptFiles(in: package), [incoming])
+        } else {
+            XCTAssertEqual(try manifestText(of: book), incoming)
+        }
+    }
+
+    /// A download already past its last busy check can still land. Neither
+    /// a stale Save nor closing after the refusal may undo it.
+    func testSaveLeavesAManifestThatArrivedAfterTheEditorReadIt() async throws {
+        let fixture = try makeFixture("Phone Manifest Already Arriving")
+        let document = try await open(fixture)
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: fixture.book.bookFileURL))
+        let incoming = #"{"tracks":["03.wav","02.wav","01.wav"]}"#
+        try Data(incoming.utf8).write(to: location.url, options: .atomic)
+
+        let result = await document.save(#"{"tracks":["02.wav","01.wav","03.wav"]}"#)
+        guard case .refused = result else {
+            await document.close()
+            return XCTFail("Save replaced the incoming manifest")
+        }
+        XCTAssertEqual(try manifestText(of: fixture.book), incoming)
+        await document.close()
+        XCTAssertEqual(try manifestText(of: fixture.book), incoming)
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(fixture.book.id))
+    }
+
+    /// A save waits while tracks of the book are still in the sync folder, and the manifest holds it meanwhile. Save again
+    /// once they are here goes over it: it is this editor's own, no other device's.
+    func testSaveAgainOnceTheTracksAreHereIsTaken() async throws {
+        let fixture = try makeFixture("Manifest Waits For Tracks")
+        let document = try await open(fixture)
+        let book = fixture.book
+        try book.writeSyncPointer(away: [book.bookFileURL.lastPathComponent + "/04.wav"])
+        let early = await document.save(#"{"tracks":["03.wav","02.wav","01.wav"]}"#)
+        XCTAssertEqual(early, .refused(BookManifestEditWording.inCloud(bookTitle: book.title)))
+
+        try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        let text = #"{"tracks":["02.wav","03.wav","01.wav"]}"#
+        let again = await document.save(text)
+        XCTAssertEqual(again, .saved(announcement: BookManifestEditWording.updated))
+        XCTAssertEqual(try manifestText(of: book), text)
+        await document.close()
+        XCTAssertEqual(try manifestText(of: book), text)
+    }
+
+    /// A callback from an old sheet belongs to that sheet alone. Cancel
+    /// keeps the lease while it asks, and Discard releases it.
+    func testLateSaveAndCloseCannotUseTheNextSheetsLease() async throws {
+        let fixture = try makeFixture("Manifest Reopened")
+        let library = fixture.world.library
+        let first = try await open(fixture)
+        let second = try await open(fixture)
+        let text = #"{"tracks":["02.wav","01.wav","03.wav"]}"#
+        if case .saved = await first.save(text) { XCTFail("An old sheet wrote into the new session") }
+        await first.close()
+        XCTAssertTrue(library.isBookBusyForSync(fixture.book.id))
+        XCTAssertEqual(try manifestText(of: fixture.book), second.text)
+        let model = PhoneFileEditorModel(document: second, announce: { _ in }, finished: { _, _ in })
+        model.keepDraftNow()
+        await model.cancel(text: text)
+        XCTAssertTrue(model.isAskingToDiscard)
+        XCTAssertTrue(library.isBookBusyForSync(fixture.book.id))
+        await model.discard()
+        XCTAssertFalse(library.isBookBusyForSync(fixture.book.id))
+    }
+
+    /// A replacement that ends the session must never become the new
+    /// baseline of a draft the person made against an older book.
+    func testSaveAfterReplacementDoesNotRestartOverUnseenBytes() async throws {
+        let fixture = try makeFixture("Manifest Replaced")
+        let document = try await open(fixture)
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: fixture.book.bookFileURL)).url
+        let replacement = #"{"tracks":["03.wav","01.wav","02.wav"]}"#
+        try Data(replacement.utf8).write(to: file, options: .atomic)
+        fixture.editing.end(fixture.book.id)
+        if case .saved = await document.save(#"{"tracks":["02.wav","01.wav","03.wav"]}"#) {
+            XCTFail("The draft replaced a manifest the person never saw")
+        }
+        await document.close()
+        XCTAssertEqual(try manifestText(of: fixture.book), replacement)
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(fixture.book.id))
+    }
+
+    /// A refusal from an outside check is not a failed save to undo.
+    func testClosingDoesNotUndoSomeoneElsesInvalidManifest() async throws {
+        let fixture = try makeFixture("Outside Refusal")
+        let document = try await open(fixture)
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: fixture.book.bookFileURL)).url
+        let replacement = Data(#"{"tracks":["#.utf8)
+        try replacement.write(to: file, options: .atomic)
+        let refused = BookManifestEditCheck.refused(problem: "Incomplete", digest: FingerprintHasher.md5.digestOfData(replacement))
+        fixture.editing.handle(refused, for: fixture.book.id, in: fixture.world.library)
+        await document.close()
+        XCTAssertEqual(try Data(contentsOf: file), replacement)
+    }
+
+    /// An unreadable document never reaches the sheet and has no close
+    /// callback to release the book.
+    func testFailedManifestOpenLeavesTheBookFree() async throws {
+        let fixture = try makeFixture("Phone Manifest Not Text")
+        let book = fixture.book
+        let file = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        try Data([0xFF]).write(to: file, options: .atomic)
+        guard case .failure = await fixture.editing.open(book, in: fixture.world.library) else {
+            return XCTFail("An invalid UTF-8 manifest opened")
+        }
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(book.id))
+        XCTAssertFalse(fixture.editing.sessions.isEditing(book.id))
+
+        // A corrected file must open normally and own exactly one use.
+        try Data(#"{"tracks":["01.wav","02.wav","03.wav"]}"#.utf8).write(to: file, options: .atomic)
+        let reopened = try await open(fixture)
+        XCTAssertTrue(fixture.world.library.isBookBusyForSync(book.id))
+        await reopened.close()
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(book.id))
+    }
+
     // MARK: - A Save Taken
 
     /// A book without a manifest is given one as the editor opens, under a
@@ -102,10 +286,12 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         let row = try XCTUnwrap(fixture.world.library.bookByID(book.id))
         XCTAssertEqual(row.readingPosition?.chapterIndex, 0, "The position left its track")
         XCTAssertEqual(row.readingPosition?.characterOffset, offset, "The position left its time")
+        XCTAssertTrue(fixture.world.library.isBookBusyForSync(book.id))
 
         await document.close()
 
         XCTAssertFalse(fixture.editing.sessions.isEditing(book.id), "the session outlived the editor")
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(book.id))
         XCTAssertEqual(fixture.said.words, [], "the editor's own screen says what a save came to")
     }
 
@@ -129,6 +315,7 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.allHeadings.map(\.text), headingsBefore)
         XCTAssertEqual(try manifestText(of: book), written, "a refused manifest was left in the book's folder while the editor is open")
         XCTAssertTrue(fixture.editing.sessions.isEditing(book.id), "the session ended with a refusal")
+        XCTAssertTrue(fixture.world.library.isBookBusyForSync(book.id))
 
         await document.close()
 

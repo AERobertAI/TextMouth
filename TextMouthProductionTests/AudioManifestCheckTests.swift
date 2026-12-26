@@ -1,4 +1,5 @@
 import XCTest
+import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
@@ -12,6 +13,12 @@ import XCTest
 /// tracks empty files with audio names: the check lists the tracks by their
 /// names and never opens them.
 final class AudioManifestCheckTests: XCTestCase {
+    /// Check the error against every key the decoder accepts, including
+    /// the details added in FU100. Manifest errors are always in English.
+    private var knownKeys: String {
+        CountWording.list(AudioManifest.CodingKeys.allCases.map(\.rawValue), locale: Locale(identifier: "en_US"))
+    }
+
     /// The audiobook folder this test checks, removed when it ends.
     private var folder: URL!
 
@@ -128,24 +135,31 @@ final class AudioManifestCheckTests: XCTestCase {
         XCTAssertEqual(
             try problemMessage(),
             "manifest.json has a key TextMouth doesn't know: “titel”. "
-                + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+                + "The keys it knows are \(knownKeys)."
         )
 
         try writeManifest(#"{"titel": "Radio Dramas", "auther": "Various"}"#)
         XCTAssertEqual(
             try problemMessage(),
             "manifest.json has keys TextMouth doesn't know: “auther” and “titel”. "
-                + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+                + "The keys it knows are \(knownKeys)."
         )
     }
 
-    /// The keys a newer TextMouth writes for the series and the narrator
-    /// (FU100) are no mistake here: the manifest is read without them. One
-    /// misspelled is named alone, as any other key.
-    func testTheKeysOfANewerTextMouthAreNoMistake() throws {
+    /// The keys of the series, its number and the narrator (FU100) are no
+    /// mistake. One misspelled is named alone, as any other key.
+    func testTheKeysOfTheSeriesAndTheNarratorAreNoMistake() throws {
         try writeTracks(["a.ogg", "b.ogg"])
         try writeManifest(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "", "tracks": ["b.ogg", "a.ogg"]}"#)
         XCTAssertEqual(try check().tracks?.count, 2)
+
+        // The number may be written as one; nothing else may.
+        for (written, read) in [("2", "2"), ("2.5", "2.5"), (#""1-3""#, "1-3")] {
+            try writeManifest(#"{"series": "Tide Watch", "seriesNumber": \#(written), "tracks": ["b.ogg", "a.ogg"]}"#)
+            XCTAssertEqual(try check().seriesNumber, read)
+        }
+        try writeManifest(#"{"series": "Tide Watch", "seriesNumber": true, "tracks": ["b.ogg", "a.ogg"]}"#)
+        XCTAssertEqual(try problemMessage(), "manifest.json: seriesNumber must be a number, or text in quotation marks, not true.")
 
         try writeManifest(#"{"series": "Tide Watch", "narater": "Ines Okafor", "tracks": ["b.ogg", "a.ogg"]}"#)
         XCTAssertTrue(try problemMessage().hasPrefix("manifest.json has a key TextMouth doesn't know: “narater”. "))
@@ -414,7 +428,7 @@ final class AudioManifestCheckTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         let bytes = try Data(contentsOf: archive)
         let problem = "manifest.json has a key TextMouth doesn't know: “titel”. "
-            + "The keys it knows are title, author, tracks, pauseBetweenTracksMs, order, chapters, and segments."
+            + "The keys it knows are \(knownKeys)."
 
         var failure: ImportFailure?
         XCTAssertThrowsError(try FileImportService.importAudioZipWithReport(from: archive, toFolder: library.path)) { error in

@@ -118,7 +118,7 @@ struct LibraryBookInfoReader: Sendable {
             return .audio(book.mergingEditableAudioMetadata(tags), isCloudOnly: false)
         case .txt, .webVTT, .subRip, .lrc, .ttml, .markdown, .html, .webarchive, .ssml, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille,
              .daisy, .pdf, .mobi, .kfx, .picture, .comic, .slides, .spreadsheet, .csv, .iworkPages, .iworkKeynote, .iworkNumbers,
-             .fictionBook:
+             .fictionBook, .email:
             return .simple
         }
     }

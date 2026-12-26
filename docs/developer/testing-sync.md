@@ -110,7 +110,7 @@ Its cases, each in a run folder of its own with files of random bytes, removed w
 3. a read back after eviction;
 4. a listing with evicted files;
 5. the identity token without the entitlement;
-6. fetching the text one at a time or all at once;
+6. fetching the text one at a time, three at a time as Search Library does, or all at once;
 7. a download's progress as the file system shows it.
 
 Each prints its answers as `SYNC SPIKE <case> (<drive>): …` lines and keeps them with the results.

@@ -60,6 +60,9 @@ The feed's downloads stop first, and what they had downloaded goes.
 - then its record, with its list and what you played, so subscribing to it again starts afresh;
 - and last its library folder, when nothing else is in it, another feed's episodes included.
 
+An episode or article that a newer TextMouth added, and this one can't read, stays, and the question counts it.
+The newer TextMouth then lists it as a book of your library.
+
 The feed leaves the list before TextMouth finishes deleting its record.
 TextMouth waits for that record to be gone before it reports success or tells your other devices to delete the feed.
 If the record can't be deleted, an alert says the changes to the feed could not be saved and gives the reason.
@@ -68,10 +71,10 @@ In the Library, find Storage problems and choose Retry to try deleting the recor
 VoiceOver calls the button "Retry saving feed subscriptions".
 
 Stats keep their history, and an episode or article you moved into the library stays a book of yours.
-While one of the feed's downloads is being transcribed or exported, or on the Mac is open in a reader, Delete Feed… deletes nothing and says why in an alert, which VoiceOver reads; it is not announced besides, as in "“Ep.
-368” is open in a reader.
-Close it, then choose Delete Feed… again."; a download that can't be deleted keeps the feed, with whatever wasn't deleted, the alert naming each and why.
-On the iPhone an open download closes first (see [An episode's or article's commands](#an-episodes-or-articles-commands)).
+While one of the feed's downloads is being transcribed or exported, Delete Feed… deletes nothing and says why in an alert, which VoiceOver reads; it is not announced besides, as in "“Ep.
+368” is being exported, and deleting its download now would stop the export.
+Wait until the export ends, then choose Delete Feed… again."; a download that can't be deleted keeps the feed, with whatever wasn't deleted, the alert naming each and why.
+Open downloads close first, and the question says so (see [An episode's or article's commands](#an-episodes-or-articles-commands)).
 
 ### An episode's or article's commands
 <!-- id: feeds-episode-commands; keys: Open, Download, Mark Played, Show Description, Show in Finder, Delete Article, Edit Audio, Edit Text; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
@@ -79,7 +82,7 @@ On the iPhone an open download closes first (see [An episode's or article's comm
 For an episode or article:
 - Open, which downloads it first;
   Return on the selected row does the same as VoiceOver-Space: an episode not downloaded downloads and then opens, a feed's or folder's row opens, and with nothing selected it says so;
-  Command-Delete on an episode not downloaded no longer reaches the nearest book;
+  Command-Delete on an episode not downloaded does nothing;
 - Download, or Cancel Download while it downloads, and both for one waiting to download by itself,
   where Download downloads it at once, on any network, and Cancel Download leaves it to you, saying, as in "“Ep.
   368” no longer waits to download; it downloads when you choose Download.";
@@ -93,11 +96,11 @@ For an episode or article:
 
 Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is being transcribed or exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
 368” is being transcribed, and deleting its download now would lose the transcript.
-Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules wait for such a download instead, and for an episode whose text is open in an editor with Edit Text, which your own deletions don't wait for.
-On the Mac they also refuse a download that is open in a reader, until you close its window.
-The iPhone has no command that closes a book, so there they close the reader and go on; Delete Download and Remove keep your place.
-While that episode plays, a question that comes first ends with "“Ep.
-368” stops playing."; the row's own Delete Download asks nothing.
+Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules, and a Delete Feed… made on another device, wait for such a download instead.
+They wait too while it is open in a reader, while its text is open in an editor with Edit Text, while its audio is being converted, and while its transcript is being attached, cleaned up or deleted.
+Your own deletions don't wait for these.
+Your deletions close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
+A question that comes first [says so](removing-books.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).
 
@@ -160,16 +163,25 @@ It can be downloaded again."
 The rule that deletes played downloads, and the one that removes TextMouth's own downloads beyond a feed's newest (see [Listing and downloading](feed-downloads.md)), keep them the same way, though they delete the file for good.
 And they keep an article's text as well, since it may hold an edit you made before feed items lost Edit Text, while an article holding nothing of yours goes entirely, its text included.
 The item then shows as not downloaded, and leaves Recently Opened and the Reading List; after Delete Download, TextMouth never downloads it again by itself.
-Downloading it again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
+TextMouth saves the feed's list of its downloads before any file goes, and when it can't, keeps the download, saying in an alert, which VoiceOver reads; it is not announced besides, "TextMouth couldn't save its list of this feed's downloads, so the download was kept.
+Try again once the library can be saved."
+A download that hasn't yet moved into its feed's own folder (see [Downloads kept from an earlier version](feeds.md)) isn't deleted this way, and says so.
+
+#### Downloading a deleted item again
+<!-- id: feeds-download-again; keys: Download Failed, Creating its package failed, stale transcript, content.md.edited, article text, kept folder; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
+
+Downloading the item again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
 A save of the episode's text that no Edit Text session took, as one made in your editor after its download was deleted, is kept in the new download's package as content.md.edited- followed by the date and time.
 Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ; [Kept Copies](kept-copies.md) in Book Information lists it.
+The earlier text is kept that way too when the feed has since added a recording to the article, which then comes back as an episode.
 If TextMouth can't look inside the folder it kept for an episode or article, as when that folder is only in the cloud, as iCloud Drive leaves a package whose download was removed, or can't be read, downloading the item again fails.
 Downloading it again keeps failing until the folder is on this Mac, which TextMouth doesn't download first.
 Its row says Download Failed, then "Creating its package failed" and why, nothing is announced, and your place, bookmarks, and transcript stay as they were.
 An episode's file is downloaded in full before this happens, and is then discarded.
-TextMouth saves the feed's list of its downloads before any file goes, and when it can't, keeps the download, saying in an alert, which VoiceOver reads; it is not announced besides, "TextMouth couldn't save its list of this feed's downloads, so the download was kept.
-Try again once the library can be saved."
-A download that hasn't yet moved into its feed's own folder (see [Downloads kept from an earlier version](feeds.md)) isn't deleted this way, and says so.
+
+#### Where Delete Download is offered
+<!-- id: feeds-delete-download-offered; keys: Delete Downloads, Remove, Command-Delete, Confirm before removing a book, several selected, edit bar; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
+
 An episode's or article's book row offers Delete Download among its own commands, and no Remove from Library….
 For episodes and articles alone, the library's Remove is their Delete Download.
 With several selected, the context menu offers Delete 3 Downloads…, and the edit bar's button reads Delete Downloads…, or Delete Download… for one, each without its ellipsis while Confirm before removing a book is off.
@@ -181,7 +193,7 @@ Its place, bookmarks, and transcript, if it has any, are kept, and it can be dow
 And VoiceOver hears what it did a moment after the question has closed, naming only what each kept download holds, as in "Moved the download of “Ep.
 368” to the Trash.
 Its place and bookmarks are kept.", or "Deleted 3 downloads permanently.
-The places and transcripts of 2 of them are kept."; with that setting off it deletes at once, and VoiceOver hears the same at once.
+The places and transcripts of 2 of them are kept."; with that setting off it asks only when one of them is open or playing, and otherwise deletes at once, and VoiceOver hears the same at once.
 A selection holding books too asks as for any books, and its Remove from Library Only leaves the episodes and articles, saying "It belongs to its feed while it is downloaded.
 Delete Download removes its file and keeps its place and bookmarks."
 A feed's record keeps every item you played, and every item whose place it keeps, whatever its List and download choice lists.

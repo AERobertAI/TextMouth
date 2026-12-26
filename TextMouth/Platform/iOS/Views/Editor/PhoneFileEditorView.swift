@@ -32,23 +32,17 @@ struct PhoneFileEditorView: View {
                 if let notice = model.notice {
                     noticeArea(notice)
                 }
-                PhoneEditableTextArea(
-                    text: model.openingText,
-                    label: PhoneFileEditorWording.textLabel,
-                    box: textBox,
-                    changed: { model.textChanged() }
-                )
-                .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
+                PhoneEditableTextArea(model: model, label: PhoneFileEditorWording.textLabel, box: textBox)
+                    .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
             }
-            // The model asks for the text whenever it keeps the unsaved changes (`PhoneFileEditorDrafts`).
-            .onAppear { model.currentText = { [textBox] in textBox.text } }
+            .onAppear { textBox.connect(to: model) }
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !model.isSaving) { cancel() }
                 PhoneSheetButton(title: PhoneAppWording.save, isEnabled: !model.isSaving) { save() }
             }
-            .alert(PhoneFileEditorWording.discardTitle, isPresented: $model.isAskingToDiscard) {
+            .alert(PhoneFileEditorWording.discardTitle, isPresented: .droppingRepeats(model, \.isAskingToDiscard)) {
                 Button(AudioEditorWording.discardButton, role: .destructive) {
                     Task { await model.discard() }
                 }
@@ -56,6 +50,9 @@ struct PhoneFileEditorView: View {
             }
         }
         .phoneSheetEscape(perform: cancel)
+        // Every exit must run the document's close callback. Escape and
+        // the two-finger scrub still use Cancel, including its question.
+        .interactiveDismissDisabled(true)
     }
 
     /// The identifier the interface tests find the text view by.
@@ -81,19 +78,20 @@ struct PhoneFileEditorView: View {
         .frame(maxHeight: noticeHeight)
     }
 
-    /// Save: hands the text view's text to the model. Nothing happens
-    /// before the text view exists, when there is no text to save.
+    /// Take the snapshot inside the task so a key delivered before it
+    /// starts is included even when Save would just close the editor.
     private func save() {
-        guard let text = textBox.text else { return }
-        Task { await model.save(text) }
+        Task {
+            guard let text = textBox.view?.text else { return }
+            await model.save(text)
+        }
     }
 
     /// Cancel: the model closes the editor, or asks first when the text
     /// holds changes. With no text view yet, the text is the one the editor
     /// opened on, which holds changes when it is a draft's.
     private func cancel() {
-        let text = textBox.text ?? model.openingText
-        Task { await model.cancel(text: text) }
+        Task { await model.cancel(text: textBox.view?.text ?? model.openingText) }
     }
 }
 
@@ -105,11 +103,11 @@ struct PhoneFileEditorView: View {
 @MainActor
 final class PhoneEditableTextBox {
     /// The text view, once it is made.
-    fileprivate weak var view: UITextView?
+    weak var view: UITextView?
 
-    /// The text view's text now; nil before the view is made.
-    var text: String? {
-        view?.text
+    /// Let the model read the current view even if SwiftUI remakes it.
+    func connect(to model: PhoneFileEditorModel) {
+        model.currentText = { [self] in view?.text }
     }
 }
 
@@ -121,18 +119,16 @@ final class PhoneEditableTextBox {
 /// text, the insertion point, and the scroll position as the person has
 /// them.
 struct PhoneEditableTextArea: UIViewRepresentable {
-    /// The text as the editor opens.
-    let text: String
+    /// The editor the text belongs to: it gives the text to open with, and
+    /// hears of each change, so that it keeps the unsaved ones.
+    let model: PhoneFileEditorModel
     /// What VoiceOver calls the text view.
     let label: String
     /// Where the screen reads the text from.
     let box: PhoneEditableTextBox
-    /// Told of each change of the text, by typing, braille, dictation, or
-    /// paste, so the screen's model keeps the unsaved changes.
-    let changed: @MainActor () -> Void
 
     func makeUIView(context: Context) -> UITextView {
-        let view = PhoneEditorTextView.make(text: text, usingTextKit2: PhoneFileEditorLimits.usesTextKit2)
+        let view = PhoneEditorTextView.make(text: model.openingText, usingTextKit2: PhoneFileEditorLimits.usesTextKit2)
         view.accessibilityLabel = label
         view.delegate = context.coordinator
         box.view = view
@@ -143,27 +139,39 @@ struct PhoneEditableTextArea: UIViewRepresentable {
     /// is the person's from the moment the view is made.
     func updateUIView(_ view: UITextView, context: Context) {
         view.accessibilityLabel = label
-        context.coordinator.changed = changed
+        context.coordinator.model = model
     }
 
     func makeCoordinator() -> ChangeListener {
-        ChangeListener(changed: changed)
+        ChangeListener(model: model)
     }
 
-    /// The text view's delegate, which passes each change on.
+    /// The text view's delegate, between the person's hands and the model.
     @MainActor
     final class ChangeListener: NSObject, UITextViewDelegate {
-        /// Told of each change.
-        var changed: @MainActor () -> Void
+        /// The editor the text belongs to.
+        var model: PhoneFileEditorModel
 
-        /// A listener that tells `changed`.
-        init(changed: @escaping @MainActor () -> Void) {
-            self.changed = changed
+        /// A listener that tells `model`.
+        init(model: PhoneFileEditorModel) {
+            self.model = model
         }
 
-        /// The text changed under the person's hands.
+        /// Takes keys throughout a save, and none once the editor closes:
+        /// what came then would look typed and be lost.
+        ///
+        /// The text view itself stays editable. Made read-only as the
+        /// editor closed, a long text kept the app busy for more than 90
+        /// seconds once something asked for the elements on the screen
+        /// (measured with XCTest; VoiceOver asks for them too) (B75).
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            !model.isClosed
+        }
+
+        /// The text changed under the person's hands, by typing, braille,
+        /// dictation, or paste.
         func textViewDidChange(_ textView: UITextView) {
-            changed()
+            model.textChanged()
         }
     }
 }

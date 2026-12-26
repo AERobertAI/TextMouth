@@ -145,9 +145,10 @@ protocol FeedLibraryHost: AnyObject {
     /// each for the rule's next pass (REV11 F1): those open in readers,
     /// which covers one playing; the book being transcribed, whose
     /// transcript is saved into its package only once its audio has been
-    /// heard; those an export is reading; and those whose text is being
-    /// edited with Edit Text, whose edit would otherwise be left behind by
-    /// the download going (the listener's own deletions do not wait for
+    /// heard; those an export reads or a conversion holds; those whose
+    /// transcript a command rewrites, attaches or deletes (B293); and those
+    /// being edited with Edit Text, whose edit would otherwise be left behind
+    /// by the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
     /// Readies the downloads `books` for a deletion. One being transcribed
@@ -159,6 +160,12 @@ protocol FeedLibraryHost: AnyObject {
     ///   every such book is in `feedBooksInUse`, which the rules wait for,
     ///   but not the reverse (one whose text is being edited goes ahead).
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError?
+    /// Stops the conversions of the audio of the books `bookIDs` and returns
+    /// once none works on their files, for a deletion the listener has
+    /// agreed to (B294).
+    /// - Returns: Whether there was any to stop, and so time passed.
+    @discardableResult
+    func stopConversions(of bookIDs: Set<UUID>) async -> Bool
     /// Closes the reader that has the played download `bookID` open, its
     /// place saved, where TextMouth closes readers itself (the iPhone) and
     /// nothing is left to hear or to see in it (B206).
@@ -193,12 +200,19 @@ protocol FeedLibraryHost: AnyObject {
     /// its downloads among the books, then the rows kept on its shelf after
     /// their downloads went.
     func everyRow(ofFeed feedID: UUID) -> [Book]
-    /// Forgets the index of the feed `feedID` for good, once every row of
-    /// the feed has left the library, as Delete Feed… does before the feed's
-    /// folder goes (FR14): no save writes the index again, which would make
-    /// that folder anew, and no snapshot waiting to be written still holds
-    /// it.
-    func forgetFeedIndex(of feedID: UUID)
+    /// Removes, through `remove`, the own folder of the feed `feedID` in the
+    /// data directory at `root`, once every row of the feed has left the
+    /// library, as Delete Feed… does (FR14), so that no save makes it anew.
+    /// It stays while it holds what this TextMouth can't read (V03), but for
+    /// the packages `gone`, whose rows the engine has just removed.
+    /// - Returns: Whether the folder is gone.
+    @discardableResult
+    func removeFeedFolder(
+        of feedID: UUID,
+        root: URL,
+        besides gone: Set<String>,
+        remove: @MainActor (URL) throws -> Void
+    ) -> Bool
     /// Deletes the library folder `folderID`, the folder of a feed just
     /// deleted, when nothing else is in it: no book of the library's own, no
     /// folder, and no other feed's items (FR14).

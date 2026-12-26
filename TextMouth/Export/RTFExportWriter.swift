@@ -49,38 +49,8 @@ package struct RTFExportWriter: TextExportFileWriter {
         try Data(text.utf8).write(to: url, options: .withoutOverwriting)
     }
 
-    // MARK: Sizes and Indents
-
-    /// The body's size in half-points (RTF's `\fs`): 12 points.
-    private static let bodySize = 24
-    /// The sizes of headings of levels 1 to 6, in half-points: each larger
-    /// than the body and than the next level, so a reader that ignores
-    /// styles ranks them as levels 1 to 6. The style sheet and the heading
-    /// paragraphs both read this one table.
-    private static let headingSizes = [44, 38, 34, 30, 28, 26]
-    /// The space a list adds for each level of nesting, and the width of an
-    /// item's mark, in twips (a twentieth of a point).
-    private static let listStep = 360
-    /// The space a block quote adds, in twips.
-    private static let quoteStep = 720
-    /// The width of the text between the margins, in twips (6.5 inches).
-    private static let textWidth = 9360
-    /// The most columns Word accepts in a table.
-    private static let mostTableColumns = 63
-
-    /// How far in a block is set, in twips: the part from the block quotes
-    /// that hold it and the part from the list item that holds it. They are
-    /// kept apart because a list's depth already counts the lists holding
-    /// it, so a list adds its own indent to the quotes' only.
-    private struct Indent {
-        /// The indent from block quotes.
-        var quotes = 0
-        /// The indent from the item of a list, 0 outside every list.
-        var list = 0
-
-        /// All of it.
-        var total: Int { quotes + list }
-    }
+    /// The sizes, indents, and limits the word processors' writers share.
+    private typealias Look = WordProcessorLook
 
     // MARK: The Document
 
@@ -92,12 +62,12 @@ package struct RTFExportWriter: TextExportFileWriter {
 
         // The frame: the character set, the two fonts, and the style sheet.
         lines.append(#"{\rtf1\ansi\ansicpg1252\deff0\uc1"#)
-        lines.append(#"{\fonttbl{\f0\fswiss\fcharset0 Helvetica;}{\f1\fmodern\fcharset0 Courier New;}}"#) // l10n: no (RTF file syntax)
+        lines.append(#"{\fonttbl{\f0\fswiss\fcharset0 \#(Look.textFont);}{\f1\fmodern\fcharset0 \#(Look.codeFont);}}"#) // l10n: no (RTF file syntax)
         lines.append(#"{\stylesheet"#)
-        lines.append(#"{\s0\sa120\f0\fs\#(bodySize) Normal;}"#)
-        for level in 1...headingSizes.count {
+        lines.append(#"{\s0\sa120\f0\fs\#(Look.bodySize) Normal;}"#)
+        for level in 1...Look.headingSizes.count {
             lines.append(
-                #"{\s\#(level)\sb240\sa120\keepn\outlinelevel\#(level - 1)\b\f0\fs\#(headingSizes[level - 1])"#
+                #"{\s\#(level)\sb240\sa120\keepn\outlinelevel\#(level - 1)\b\f0\fs\#(Look.headingSizes[level - 1])"#
                     + #"\sbasedon0\snext0 heading \#(level);}"#
             )
         }
@@ -117,7 +87,7 @@ package struct RTFExportWriter: TextExportFileWriter {
         }
         for block in document.blocks {
             try cancellation?.checkCancelled()
-            lines.append(contentsOf: blockLines(block, indent: Indent()))
+            lines.append(contentsOf: blockLines(block, indent: Look.Indent()))
         }
 
         lines.append("}")
@@ -170,23 +140,22 @@ package struct RTFExportWriter: TextExportFileWriter {
     // MARK: Blocks
 
     /// The lines of `block` set `indent` in, each paragraph on a line of its own.
-    private static func blockLines(_ block: ExportBlock, indent: Indent) -> [String] {
+    private static func blockLines(_ block: ExportBlock, indent: Look.Indent) -> [String] {
         switch block {
         case .heading(let heading):
             return [headingLine(heading)]
         case .paragraph(let runs):
-            return [paragraphLine(#"\s0\sa120"# + leftIndent(indent.total) + #"\f0\fs\#(bodySize)"#, runsText(runs))]
+            return [paragraphLine(#"\s0\sa120"# + leftIndent(indent.total) + #"\f0\fs\#(Look.bodySize)"#, runsText(runs))]
         case .list(let list):
             return listLines(list, indent: indent)
         case .blockQuote(let blocks):
-            let quoted = Indent(quotes: indent.quotes + quoteStep, list: indent.list)
-            return blocks.flatMap { blockLines($0, indent: quoted) }
+            return blocks.flatMap { blockLines($0, indent: indent.inQuote) }
         case .codeBlock(let code):
             // `escaped` turns the code's line feeds into `\line`s.
-            return [paragraphLine(#"\s0\sa120"# + leftIndent(indent.total) + #"\f1\fs\#(bodySize)"#, escaped(code))]
+            return [paragraphLine(#"\s0\sa120"# + leftIndent(indent.total) + #"\f1\fs\#(Look.bodySize)"#, escaped(code))]
         case .thematicBreak:
             // A paragraph with a line under it.
-            return [#"\pard\plain\s0\sa120\brdrb\brdrs\brdrw10\brsp20\f0\fs\#(bodySize)\par"#]
+            return [#"\pard\plain\s0\sa120\brdrb\brdrs\brdrw10\brsp20\f0\fs\#(Look.bodySize)\par"#]
         case .table(let table):
             return tableLines(table, indent: indent)
         case .pageBreak, .navigationTarget:
@@ -207,11 +176,10 @@ package struct RTFExportWriter: TextExportFileWriter {
         twips == 0 ? "" : #"\li\#(twips)"#
     }
 
-    /// `heading` as a paragraph of its level's style, size, and outline
-    /// level (kept within 1 to 6, since the writer trusts no caller).
+    /// `heading` as a paragraph of its level's style, size, and outline level.
     private static func headingLine(_ heading: ExportHeading) -> String {
-        let level = min(max(heading.level, 1), headingSizes.count)
-        let formatting = #"\s\#(level)\sb240\sa120\keepn\outlinelevel\#(level - 1)\b\f0\fs\#(headingSizes[level - 1])"#
+        let level = Look.headingLevel(heading.level)
+        let formatting = #"\s\#(level)\sb240\sa120\keepn\outlinelevel\#(level - 1)\b\f0\fs\#(Look.headingSizes[level - 1])"#
         return paragraphLine(formatting, runsText(heading.runs))
     }
 
@@ -220,20 +188,18 @@ package struct RTFExportWriter: TextExportFileWriter {
     /// `list` as a paragraph for each item's mark and first paragraph, and
     /// paragraphs for the rest of the item. An item is set 360 twips in for
     /// each list around it, its first line hanging back by the mark's width.
-    private static func listLines(_ list: ExportList, indent: Indent) -> [String] {
-        // A list's depth already counts the lists holding it.
-        let depth = min(max(list.depth, 0), ExportDocument.maximumNesting)
-        let itemIndent = Indent(quotes: indent.quotes, list: listStep * (depth + 1))
-        let itemFormatting = #"\s0\sa60\li\#(itemIndent.total)"# + #"\f0\fs\#(bodySize)"#
+    private static func listLines(_ list: ExportList, indent: Look.Indent) -> [String] {
+        let itemIndent = indent.inItems(of: list)
+        let itemFormatting = #"\s0\sa60\li\#(itemIndent.total)"# + #"\f0\fs\#(Look.bodySize)"#
         var lines: [String] = []
 
         for (item, number) in zip(list.items, list.numbers) {
-            let mark = list.isOrdered ? "\(number)." : "\u{2022}"
+            let mark = Look.mark(of: number, in: list)
             var blocks = item.blocks[...]
 
             // The mark and a tab begin the item's first paragraph; an item
             // that does not begin with a paragraph has them alone.
-            let markFormatting = #"\s0\sa60\li\#(itemIndent.total)\fi-\#(listStep)\f0\fs\#(bodySize)"#
+            let markFormatting = #"\s0\sa60\li\#(itemIndent.total)\fi-\#(Look.listStep)\f0\fs\#(Look.bodySize)"#
             if case .paragraph(let runs)? = blocks.first {
                 lines.append(paragraphLine(markFormatting, escaped(mark) + #"\tab "# + runsText(runs)))
                 blocks = blocks.dropFirst()
@@ -258,17 +224,15 @@ package struct RTFExportWriter: TextExportFileWriter {
 
     /// `table` as Word's rows and cells, or, when it has more columns than
     /// Word accepts, a paragraph for each row with its cells apart by tabs.
-    /// Its columns are the most cells any row has; a shorter row is padded
-    /// with empty cells so every row fits the same grid.
-    private static func tableLines(_ table: ExportTable, indent: Indent) -> [String] {
-        let columns = table.rows.map(\.count).max() ?? 0
+    private static func tableLines(_ table: ExportTable, indent: Look.Indent) -> [String] {
+        let columns = table.columnCount
         guard columns > 0 else { return [] }
 
         // Too wide for Word: a paragraph a row.
-        if columns > mostTableColumns {
+        if columns > Look.mostTableColumns {
             return table.rows.map { row in
                 paragraphLine(
-                    #"\s0\sa120"# + leftIndent(indent.total) + #"\f0\fs\#(bodySize)"#,
+                    #"\s0\sa120"# + leftIndent(indent.total) + #"\f0\fs\#(Look.bodySize)"#,
                     row.map(escaped).joined(separator: #"\tab "#)
                 )
             }
@@ -276,16 +240,16 @@ package struct RTFExportWriter: TextExportFileWriter {
 
         // The columns share the width left of the indent; `\cellx` is each
         // column's right edge, counted from the margin.
-        let width = max(1, (textWidth - indent.total) / columns)
+        let width = max(1, (Look.textWidth - indent.total) / columns)
         let edges = (1...columns).map { #"\cellx\#(indent.total + $0 * width)"# }.joined()
 
         return table.rows.enumerated().map { place, row in
             let isHeader = table.hasHeaderRow && place == 0
             var line = #"\trowd\trgaph108\trleft\#(indent.total)"# + (isHeader ? #"\trhdr"# : "") + edges
-            for cell in row + [String](repeating: "", count: columns - row.count) {
+            for cell in ExportTable.cells(of: row, columns: columns) {
                 // The header row's cells are bold.
                 let text = isHeader ? #"{\b "# + escaped(cell) + "}" : escaped(cell)
-                line += #"\pard\plain\intbl\s0\f0\fs\#(bodySize) "# + text + #"\cell"#
+                line += #"\pard\plain\intbl\s0\f0\fs\#(Look.bodySize) "# + text + #"\cell"#
             }
             return line + #"\row"#
         }

@@ -24,7 +24,7 @@ Import questions.
   `cancelImports()` withdraws pending and later questions of the cancelled batch.
   A recording or a book made with New from Text keeps its own request and questions.
   For cancelled requests, `withdraw` discards the new duplicate, keeps the original file and drops any transcription offer.
-  A ZIP archive's books stay where they are and `noteReadingListAdditions` reports any that joined the list.
+  A ZIP archive's books stay where they are, and `tellOfJoiningTheReadingList(_:afterQuestion:)` reports those of them on the reading list.
 - How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
   It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
   That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
@@ -35,9 +35,10 @@ Import questions.
   - replacingWithNarrationSentence when the new copy is a recording of the words the old one is read aloud from, as a narrated EPUB is (DuplicateBook.narratesExisting, FU83); and
   - replacingAcrossKindsSentence for any other two copies of which one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
 
-  Then replacedCopySentence(movesToTrash:) follows the Trash setting (RemovalPreferences.movesToTrash):
+  Then replacedCopySentence(movesToTrash:filesStay:) follows the Trash setting (RemovalPreferences.movesToTrash):
   - with the Trash on it says that the files go to the Trash but putting them back won't return that copy to the library, since the package's record names the book the new copy now is, which no launch adopts a second time (adoptOrphanedTMBPackages);
-  - with it off it is RemovalMode.deletePermanently's files clause.
+  - with it off it is RemovalMode.deletePermanently's files clause; and
+  - whatever the setting, it says that the files stay when another book uses them (allFilesStay(removing:)), as removeReplacedPackage(of:) then leaves them.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(keeping:), which across kinds promises only the folder and the place on the reading list, and for a recording of the old copy's words the reading position and bookmarks too.
   The words say what Replace Existing does (replacing a duplicate, below).
@@ -64,7 +65,7 @@ For a recording or typed book, `commitOnceSaved` requires a durable index before
 On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
 
 ## Unanswered duplicates
-<!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
+<!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud, Recently Deleted; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift, TextMouthProductionTests/PhoneLibraryEditTests.swift -->
 
 Unanswered duplicates: a duplicate's question lives only in memory, and the new copy's package is published before it is asked.
 `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)` returns the finish and chapter naming, and `addBookCheckingDuplicate(_:originalURL:warning:request:finishedWords:)` keeps them in the pending duplicate's `finishedWords`.
@@ -78,17 +79,21 @@ Discarding the copy drops the words.
   The walk adoptOrphanedTMBPackages passes it over before reading its record and records it in an optional collector, UnansweredDuplicates.
   A package whose folder or marker is only in the cloud, where another Mac may still be asking, counts as a cloud skip instead.
   Only the launch repair gives the collector (LibraryViewModel.adoptOrphanedPackages).
-  Then discardUnanswered moves each recorded package whose question this library is not asking to the Trash, whatever the Trash setting says, logging DUPLICATE_UNANSWERED.
-  A package whose marker is less than a day old (unansweredQuestionGrace, by the marker's modification date; a date that cannot be read counts as new) stays, since another Mac may be asking.
+  Then `setAsideUnanswered` moves only copies this library is no longer asking about and logs DUPLICATE_UNANSWERED.
+  The marker must be an empty regular file more than a day old by its modification date (`unansweredQuestionGrace`), since another Mac may be asking.
+  The Mac uses the Trash whatever the Trash setting says.
+  The iPhone puts the copy in `RecentlyDeleted` without a deadline, since nobody chose to delete it.
+  Recover clears the marker before returning the package to the library.
   A rebuild, the provisional library, and a repair run again while a question waits discard nothing.
   A package imported with the marker still on it, as a copy that Cancel or the discard sent to the Trash and Open Book or Finder opens again, has it removed beside the removal marker.
-- How others observe it: one alert after the repair, DuplicateCopyWording.unansweredTrashedTitle, "Duplicate Copies Moved to the Trash", names the titles moved (up to three; more are counted), appended to an alert already showing.
+- One alert names up to three titles moved and gives the count for more.
+  The Mac uses `DuplicateCopyWording.unansweredTrashedTitle` and the iPhone gives the Recover command in `RecentlyDeletedWording.unansweredCopies`.
   Keep Both and Replace Existing say why they cannot keep a copy through DuplicateCopyWording:
   - libraryUnreachable(bookTitle:) while the data directory is unavailable, checked first, and
   - copyGone(bookTitle:) when the package is gone, so the original is never deleted by then.
 
   A marker that stays is logged as DUPLICATE_KEEP_FAILED with the system's reason.
-  Tests: ImportDecisionFlowTests.
+  `ImportDecisionFlowTests` covers the Trash and `PhoneLibraryEditTests` covers recovery on the phone.
 
 ## Replacing a duplicate
 <!-- id: replacing-duplicate; keys: duplicate dialog, swap copies, same ID, reimport, duplicate book; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ImportDecision.swift -->
@@ -139,7 +144,7 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
   While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
-Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
+Reading a book again in another encoding is in [Kept texts and re-reads](text-caches-rereads-edits.md).
 
 It flushes the analyses of the old copy that wait in the buffer (analysisSummaries.flush()); one still on its way names the old package, which the new row's is not, so it never lands on the new row (applyAnalysisSummaries).
 DuplicateReplacement.prepare(replacing:with:) then reads everything carried over before it writes anything, and writes it into the new copy's package, which it moves into the old copy's folder:
@@ -197,7 +202,7 @@ Only then does the library hold the new row, at the old row's place, and these f
 - the transcript is noted (TranscribedBooks); and
 - DUPLICATE_REPLACED is logged.
 
-Then removeReplacedPackage(of:) removes the old package (DuplicateReplacement.removeReplacedPackage(of:movesToTrash:)):
+Then removeReplacedPackage(of:) removes the old package, unless [another row names it](shared-packages.md#when-the-shared-file-changes), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
 
 - to the Trash in one move under its own name, or,
 - with the Trash off, renamed first to a staged package's hidden name in its own folder (ImportStaging.freshName()) and deleted with everything in it (ImportStaging.removeStagedPackage(at:), which gives back the write permission a read-only item took away).
@@ -226,7 +231,8 @@ Back on the main actor it re-checks, in this order, and puts the new copy back a
 - the library's copy is still the row the work was made from (DuplicateCopyWording.changedWhileReplacing(bookTitle:)); and
 - replacementRefusal(of:) is clear.
 Then finishReplacing commits.
-The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts ImportDecisionSheet.announcementDelay (1 second); the iPhone's sheet does not announce it yet (a follow-up).
+The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts OperationFailureNotice.workDelay (1 second).
+Both apps' sheets go through OperationFailureNotice.run(_:saying:); the iPhone's says it behind VoiceOver's own words (PhoneAnnouncer.say).
 
 ### Reading the new copy again
 <!-- id: reading-new-copy-again; keys: charset, code page, braille code, reread, BOM; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Parsers/TextEncodingGuesser.swift -->
@@ -265,9 +271,15 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
 - Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
   An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
-- `ImportRequest.importing(_:)` stamps the original as its import begins, and `deleteOriginalFile(at:unchangedSince:using:)` deletes nothing whose stamp differs or can't be read.
+- `ImportRequest.importing(_:)` stamps the original as its import begins: the numbers of its volume and file, its size, and its time (`OriginalFileStamp`, B265).
+  `deleteOriginalFile(at:unchangedSince:and:using:)` deletes nothing whose stamp differs or can't be read, at a retry either.
+  It looks at every volume of an archive before the first goes, and all stay when one has changed, is locked, or is missing (FU122).
+  One that the system refuses only as it goes leaves those before it gone, and the retry removes the rest.
 - `importSupportedFiles` asks it through `match:` before it skips a file; `ZipImportResult.skippedUnproven` keeps the archive.
-- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum; `mayLetOriginalGo(_:)` is the one place that asks it.
+  A verified copy goes along by its ID (`skippedBookIDs`), and must still be listed when the archive's books are inserted, or the archive stays (B312).
+- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum, and for a DAISY or BARD book, whose checksum covers its main file and only the names and sizes of the others (B261).
+- An archive stays, too, when a file beside a book in it wasn't taken in whole, such as a transcript with passages left out (`ImportedBook.leftOutCompanion`, `partialTranscriptNotice`, B268).
+- `mayLetOriginalGo(_:)` says whether After Importing a Book deletes the original or asks, so that the listener is told of one that stays.
 - An audiobook's folder is read through `FolderContents.allRegularFilePaths(in:)`, which throws where a folder inside can't be listed.
 - Find Duplicate Books (`DuplicateFinderModel.compareFiles`) reads the files of the books whose rows match, and asks for their sizes and times again before anything is removed.
 - `ImportStaging.freshName()` ends its UUID with the device's mark (`ImportScratchSpace.deviceMark`); `removeAbandoned(in:)` leaves another device's for a day.

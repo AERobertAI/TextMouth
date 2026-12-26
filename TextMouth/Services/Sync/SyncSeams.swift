@@ -62,7 +62,7 @@ extension SyncFolderAccess {
     func fetch(_ file: URL, to destination: URL, within limit: Duration) async throws {
         let data = try await read(file, within: limit)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: destination, options: .atomic)
+        try SavedFile.write(data, to: destination)
     }
 }
 
@@ -104,6 +104,8 @@ struct SyncStatus: Equatable, Sendable {
     var removalsWaiting = 0
     /// How many books "All books" would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
+    /// How many books of this device keep their old files, for want of room for the ones another device made (FU109).
+    var updatesShortOfRoom = 0
     /// What of the library doesn't sync, since this version can't read it (B134).
     var unreadable = SyncUnreadableParts()
     /// The titles of the books whose newest files the backup could not copy: refused for this launch, replaced here by a
@@ -197,6 +199,8 @@ enum SyncActivity {
     var library: Library { get }
     /// False while storage work is held, or the library is unavailable or recovering.
     var maySyncNow: Bool { get }
+    /// Whether the library is being moved to another place. Its end installs the sync again (`SyncCenter.install`).
+    var isLibraryMoving: Bool { get }
     /// Applies a merge, which was computed from `start`: the library as the center read it, recorded exactly as it
     /// was. The host applies field by field onto its library as it is now, keeping any field changed since `start`;
     /// returns the keys that landed. A key it left alone (a row it didn't touch, an open book's removal) is
@@ -239,6 +243,9 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Writes the library to the disk now, before the sync notes that its rows hold what another device wrote.
+    /// - Returns: Whether the rows are on the disk.
+    func syncSaveRows() async -> Bool
     /// Finds `places` in the recording that the book `id` is here (B250). A listener saved them in the book's text, before
     /// that file came, and they are a reading position, bookmarks, and skipped headings, as the sync has them.
     /// - Returns: Those it found, as places in the recording; none while the recording's own files are away.
@@ -261,6 +268,9 @@ enum SyncActivity {
 extension SyncLibraryHost {
     /// A stand-in host need not maintain a list index.
     func bookByID(_ id: UUID) -> Book? { library.books.first { $0.id == id } }
+
+    /// A host that can't move its library never does.
+    var isLibraryMoving: Bool { false }
 
     /// A host that doesn't say has every voice.
     var availableVoiceIDs: Set<String>? { nil }
@@ -288,6 +298,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host that keeps its rows in memory has nothing to write.
+    func syncSaveRows() async -> Bool { true }
 
     /// A host that reads no recording finds no place in one.
     func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] { [:] }

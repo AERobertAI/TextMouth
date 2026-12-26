@@ -489,6 +489,32 @@ final class FeedNewestRuleTests: XCTestCase {
         XCTAssertEqual(next.removedBookIDs, [books[2].id, books[1].id])
     }
 
+    /// Lowering the limit leaves the older episode alone while its requested
+    /// conversion waits for the newer episode's turn to end (B292).
+    func testTheLimitLeavesAnEpisodeQueuedForConversion() async throws {
+        let world = try FeedTestWorld(self, label: "FeedRuleConverting")
+        FeedSettings.newestCountPreference.write(2, to: world.preferences)
+        let feed = try await subscribeServed(world, episodes: 2)
+        _ = await world.center.applyItemPolicy(to: [feed.id])
+        let books = try await downloadedBooks(world, feed: feed, items: ["guid:ep-1", "guid:ep-2"])
+        let newer = try XCTUnwrap(books.first), older = try XCTUnwrap(books.last)
+        await startConversionUntilCancelled(of: newer, in: world.library) {}
+        let conversions = world.library.oggConversion
+        let queued = conversions.enqueue(bookID: older.id) { .cancelled }
+        FeedSettings.newestCountPreference.write(1, to: world.preferences)
+
+        let waiting = await world.center.applyItemPolicy(to: [feed.id])
+
+        XCTAssertEqual(waiting.inUseBookIDs, [older.id])
+        XCTAssertTrue(waiting.removedBookIDs.isEmpty)
+        XCTAssertTrue(conversions.isAskedFor(older.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: older.bookFileURL.path))
+        await conversions.stop(newer.id)
+        await queued.value
+        let next = await world.center.applyItemPolicy(to: [feed.id])
+        XCTAssertEqual(next.removedBookIDs, [older.id])
+    }
+
     /// Under the choices that download by hand, a pass takes back the rule's
     /// downloads not yet under way and removes nothing; the one under way
     /// finishes, and stays.

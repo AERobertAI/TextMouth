@@ -444,7 +444,7 @@ struct WebReloadQuestionAlert: ViewModifier {
 
     /// Whether the alert is up; false once it closes, which ends the question.
     private var isAsking: Binding<Bool> {
-        Binding(get: { reload.question != nil }, set: { if !$0 { reload.question = nil } })
+        .droppingRepeats(get: { reload.question != nil }, set: { if !$0 { reload.question = nil } })
     }
 
     /// Has the reload do what the listener answered to `asked`.

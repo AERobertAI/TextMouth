@@ -234,10 +234,11 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         }
     }
 
-    /// Turn the main run loop for at least `seconds`, asking `synthesizer`
-    /// every 50 ms whether it speaks, and for 2 seconds more after it is
-    /// first found speaking, at most 12 seconds in all; then print what was
-    /// watched.
+    /// Watch the synthesizer for at least `seconds`, and for two seconds
+    /// after speech is first heard, up to 12 seconds in all. The keeper
+    /// forgetting a pending start too early is itself a possible fault.
+    /// Its absence cannot end the watch, and reading a freed delegate
+    /// from the synthesizer can crash the test host.
     @MainActor
     private func watch(_ synthesizer: AVSpeechSynthesizer, name: String, atLeast seconds: TimeInterval = 4) -> Watched {
         var watched = Watched(name: name)

@@ -1069,8 +1069,8 @@ private enum TestVoices {
 }
 
 /// A fake power assertion that records each hold and release, and holds
-/// nothing.
-private final class RecordedPower: Sendable {
+/// nothing; the tests of an audiobook's converted audio use it too.
+final class RecordedPower: Sendable {
     /// Every hold and release asked for, in order.
     private let log = OSAllocatedUnfairLock<[String]>(initialState: [])
 

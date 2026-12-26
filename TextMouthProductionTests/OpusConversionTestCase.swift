@@ -3,6 +3,24 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// Waits until the stand-in conversion has begun. Cancelling a job still
+    /// in line skips its body entirely, including the check at cleanup.
+    @MainActor
+    func startConversionUntilCancelled(of book: Book, in library: LibraryViewModel, _ cleared: @escaping @MainActor () -> Void) async {
+        let started = expectation(description: "The conversion began")
+        started.assertForOverFulfill = false
+        library.oggConversion.enqueue(bookID: book.id) {
+            started.fulfill()
+            try? await Task.sleep(for: .seconds(60))
+            await Task.detached { try? await Task.sleep(for: .milliseconds(100)) }.value
+            cleared()
+            return .cancelled
+        }
+        await fulfillment(of: [started], timeout: 10)
+    }
+}
+
 /// What the tests of a library's conversions share: books whose files say
 /// they hold Opus, and a converter that copies silent AAC in their place.
 ///
@@ -75,6 +93,26 @@ class OpusConversionTestCase: XCTestCase {
             let arguments = copy(source, output, info, target).arguments
             return (URL(fileURLWithPath: "/bin/sh"), ["-c", #"cp "$1" "$2" && "# + command, "sh"] + arguments + [source.path])
         }
+    }
+
+    /// Has each conversion in `world` wait, once it has written its file, for
+    /// the file this returns, about thirty seconds at most.
+    func holdConversions(in world: IntegrationWorld) throws -> URL {
+        let gate = try makeSandboxDirectory("Conversion Gate").appendingPathComponent("Finish")
+        afterEachCopy(in: world, run: #"i=0; while [ ! -e '\#(gate.path)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done"#)
+        return gate
+    }
+
+    /// Waits until VoiceOver has heard `words`, said after the first `mark`
+    /// announcements; `name` tells one case of a loop from the others. Every
+    /// test that has a conversion cancelled ends with this: what came of the
+    /// Cancel is said a moment after the conversion has gone, and would
+    /// otherwise be heard in the next test.
+    func waitUntilHeard(_ words: String, after mark: Int, _ name: String = "", line: UInt = #line) async {
+        let isHeard = await eventually(timeout: 10) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message == words }
+        }
+        XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
     }
 
     /// Waits for the conversion of `book` that something asked for.

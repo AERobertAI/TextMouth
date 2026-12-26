@@ -20,7 +20,7 @@ Starting to listen:
   When the chapter is ready while Where Am I? is speaking, speech begins once the announcement ends, and Play/Pause pressed during the announcement leaves the book paused.
   A shorter chapter is prepared at once, as before.
 - Opening a large book again, one whose text is a megabyte or more, reads the text TextMouth kept from the last open instead of reading the book's Markdown again.
-  So the largest books open in about a tenth of the time with far less memory (see [Where TextMouth keeps your library](book-packages.md)).
+  So the largest books open in about a tenth of the time with far less memory (see [A book's package](book-packages.md)).
 - Speech starts with a short passage, so the first word follows Play, a seek, or a skip sooner, and each next passage is handed to the voice while the one before it speaks, so speech runs on without waiting for TextMouth between passages.
 - A reader makes its speech engine only when speech first needs one, so it opens sooner, and an audiobook's reader never makes one.
 - The installed voices are listed once, in the background, after the first window opens, and again only when the system's voices change, as when a voice finishes downloading; only the very first launch, which must choose a default voice, lists them before that.
@@ -81,7 +81,7 @@ The library list:
 
 Searching the library's text:
 
-- Search Library finds a word in every book of a 750-book library in about a second, because TextMouth keeps each book's text, ready to search, in its own folder on this Mac (see [Search Library](search-library.md) and [Where TextMouth keeps your library](this-macs-folders.md)).
+- Search Library finds a word in every book of a 750-book library in about a second, because TextMouth keeps each book's text, ready to search, in its own folder on this Mac (see [Search Library](search-library.md) and [Folders of this Mac's own](this-macs-folders.md)).
   A search holds about 100 MB of memory while it runs.
 - The first time, after each new installation, TextMouth makes those texts in the background after launch.
   That takes about 51 seconds of processor time and writes about 650 MB for the library it was measured on, spread over low-priority work on two books at a time.
@@ -97,14 +97,14 @@ Saving your place:
 
 - While a book plays, its position is saved every 30 seconds into the book's own small record in its package, as before, but library.json, the index of the whole library, takes it within five minutes, or as the reader closes or TextMouth quits, rather than every 30 seconds.
   A feed's episode or article goes to its feed's own index the same way.
-  A crash loses no more than before: the next launch takes the newer positions from the records (see [Where TextMouth keeps your library](data-directory-files.md)).
+  A crash loses no more than before: the next launch takes the newer positions from the records (see [What the data directory holds](data-directory-files.md)).
 - Saving a book's place no longer rewrites its index of chapters and headings, which has a file of its own, and library.json is written without line breaks, so listening writes a small fraction of what it did, which matters most in a library in the cloud, where every write is uploaded.
   Both library.json and each feed's index are also written only when what they hold differs from what TextMouth last read or wrote of them, so a save that changes nothing in one writes nothing to it.
   Listening to a feed's episode, whose place is in its feed's index, usually leaves library.json alone.
 - A change in Settings is saved to config.json a moment after the last one, so dragging a slider writes the file once.
 
 ## Quitting while work is under way
-<!-- id: speed-quitting; keys: Command-Q, Quit, Quitting TextMouth window, 18 seconds, feed downloads, text re-read, speech export, log out; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/App/QuitReason.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
+<!-- id: speed-quitting; keys: Command-Q, Quit, Quitting TextMouth window, 28 seconds, feed downloads, text re-read, speech export, log out; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/App/QuitReason.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
 
 Quitting while work is under way (0.4.4):
 
@@ -112,24 +112,25 @@ Quitting while work is under way (0.4.4):
   - feed episodes downloading or waiting to download keep their place, for up to 3 seconds;
   - a book's text being read again, as in another encoding or with a spreadsheet's column names, finishes, for up to 10 seconds;
   - a speech export stops with the chapters it finished kept, for up to 5 seconds;
-  - changes to your feed subscriptions still waiting to be written finish, for up to 10 seconds, saying "saving the changes to your feed subscriptions", and one it gives up on is named in the unsaved-changes question.
+  - changes to your feed subscriptions still waiting to be written finish, for up to 10 seconds, and one it gives up on is named in the unsaved-changes question.
 - When you press Command-Q, choose Quit from the TextMouth menu, or choose Quit in the Dock while any of that runs, a small window titled "Quitting TextMouth" appears.
   And VoiceOver says the same words: "TextMouth is finishing up before it quits: " and what it is doing, then "It quits when that is done."
   TextMouth quits by itself when the work has ended.
 - What it says for each kind of work:
   - Downloads: "keeping the place of your feed downloads for next time".
-  - A re-read: "reading a book's text again", or "reading the text of 3 books again" when several run.
+  - A re-read: "reading a book's text again", or "reading the text of 3 books again" when several run; while Remove Password works, "removing a book's password".
   - A speech export: "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
+  - Feed changes: "saving the changes to your feed subscriptions".
   - Work of several kinds is said in one sentence, joined with "and".
 - The window does not take the keyboard from the window you were in.
 - Pressing Command-Q again, or choosing Quit in the Dock again, while TextMouth finishes no longer quits at once and cuts the work off.
   TextMouth says the same words again and goes on finishing.
 - Quit Anyway in the alert about changes that could not be saved still quits after the work has finished, and the alert is not shown a second time.
-- While such work is under way, choosing Quit Anyway, or answering an audio editor's or the Record window's question, carries out the quit once the work has finished.
+- While such work is under way, choosing Quit Anyway, or answering an audio editor's or the New Recording window's question, carries out the quit once the work has finished.
   TextMouth does not stay open with its windows stuck.
 - Log out, restart, and shut down wait for the same work as before, with the same words, and are not cancelled by it.
   If you log out while TextMouth is finishing for your Quit, the log out goes on when the work has ended.
-- Work that cannot end gives up after its limit, so the waits add up to about 18 seconds at most (3, 10, and 5).
+- Work that cannot end gives up after its limit, so the waits add up to about 28 seconds at most (3, 10, 10, and 5).
 - The iPhone has no Quit, since iOS gives an app no way to quit itself.
 
 ## Opening and importing books

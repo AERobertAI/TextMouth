@@ -51,7 +51,7 @@ final class BookFormatTests: XCTestCase {
         for format: BookFormat in [
             .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
             .ttml,
-            .fictionBook,
+            .fictionBook, .email,
         ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }

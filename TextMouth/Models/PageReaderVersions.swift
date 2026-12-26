@@ -93,7 +93,12 @@ enum PageReaderVersions {
         case .html:
             return "1.0.7"
         case .pdf:
-            return "1.0.0"
+            // Every PDF imported was stamped "1.0.0" until text recognition
+            // gained the lines whose letters touch, small print, and other
+            // scripts (B56, B224), which only a scan's pages gain. So
+            // no PDF is read again for "1.1.0" by itself (`offeredReaders`):
+            // the listener is asked as a scan opens (FU98).
+            return "1.1.0"
         case .daisy:
             // DAISY started at "1.0.0" with PDF. At "1.0.1" a DAISY 3 book
             // of several DTBook files numbers a page that holds no words by
@@ -138,7 +143,13 @@ enum PageReaderVersions {
             // and a table style's symbol font is read as its signs (DR20), so
             // every .docx book is read again once more.
             return "1.5.0"
-        case .rtf, .rtfd:
+        case .rtfd:
+            // A rich text package is read as rich text is (below), and from
+            // "1.4.0" its attachments too: a picture as a picture, and any
+            // other file named at its place (DR17). Only these books are read
+            // again for it.
+            return "1.4.0"
+        case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
             // pages at every \page, \pagebb, and page-starting \sect, so the
@@ -263,8 +274,25 @@ enum PageReaderVersions {
             // braille is read as contracted is, and British web addresses
             // by their own computer code. 1.3.0 shipped
             // in 0.6.11, so every braille book is read again once more; one
-            // with none of these reads byte for byte as before.
-            return "1.4.0"
+            // with none of these reads byte for byte as before. At "1.5.0"
+            // raised and lowered numbers are read in British braille, "m²"
+            // and "H₂O", and those of several signs in UEB, "s⁻¹" (B276);
+            // British braille's signs of arithmetic, which came as the
+            // names of their dots, its words beside a slash, "in/out", and
+            // in contracted American and British braille longer words with
+            // a shortform, "armchair" and "aftermath", a word between
+            // asterisks or underscores, "a and/or b", and "Ch. 5" (B277,
+            // B282); repeated paragraph openings stay, a number of two
+            // pages, "44-45", and a sequence of Roman numerals can name
+            // print pages, and a line of dots 3-6 in a paginated book can
+            // start a page without a number (PG15). American braille's
+            // closing italic sign is known before letters, and its
+            // combined bold italic (DR10); and in American and British
+            // braille the hyphen of "-John" isn't "com" (B324).
+            // 1.4.0 shipped in 0.6.13, so every braille book is read
+            // again once more; one with none of these reads byte for byte
+            // as before.
+            return "1.5.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -338,12 +366,10 @@ enum PageReaderVersions {
             // lost without a word, are read (B56, `LostRows`), and a comic's
             // page has its words in the story's order (DR14, `ComicPage`), so
             // every such book is read again once. A scanned PDF gains the lines
-            // too when its text is extracted again, but PDF keeps its version:
-            // raising it would read every PDF of a library again, most of which
-            // have no page to recognize. Print in another script than the
-            // Latin is read since B224, which raised neither version: a book in
-            // one was refused as having no text, an English one reads as it
-            // did, and Redo Text Extraction gives a foreign line it quotes.
+            // too, when its listener says so (FU98). Print in another script
+            // than the Latin is read since B224, which raised no version: a
+            // book in one was refused as having no text, an English one reads
+            // as it did, and Redo Text Extraction gives a foreign line it quotes.
             return "1.1.0"
         case .slides:
             // A slide deck (FMT33, FMT36) has its pages from its first
@@ -394,6 +420,32 @@ enum PageReaderVersions {
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
     ]
 
+    /// The page readers that read the books of the one before them better,
+    /// but only when the listener says so (FU98): reading a scan again takes
+    /// minutes, and its text stands until then. The launch takes the older
+    /// one for the newer (`reader(named:format:tables:)`).
+    private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", "1.1.0")]
+
+    /// Whether `book` was read by the older reader of `offeredReaders`, so
+    /// that its listener may be asked whether to read it again. Not one that
+    /// the next launch reads again by itself.
+    static func offersBetterReading(of book: Book) -> Bool {
+        guard let reader = offeredReaders[book.format], let stamp = book.pageReaderVersion, !isTriedAgain(stamp) else { return false }
+        #if os(iOS)
+        #if DEBUG
+        // An interface test's scan was imported just now.
+        if PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) != nil { return true }
+        #endif
+        #endif
+        return version(of: stamp) == reader.before
+    }
+
+    /// The stamp of `book` once its listener has left the text as it is, or
+    /// there is nothing to offer: the reader of now, with the note of an earlier failure.
+    static func stampLeavingText(of book: Book) -> String? {
+        notesFailure(book.pageReaderVersion) ? failedStamp(for: book.format) : current(for: book.format)
+    }
+
     /// The page readers whose changes a stored text tells of, each with the
     /// version before it. A text without their marks (`textChanges(_:)`) has
     /// the words the newer reader would give it, so its book is not read
@@ -431,11 +483,18 @@ enum PageReaderVersions {
     /// The page reader that `stamp` names, without the note of a failure, for
     /// a book of `format` that records `tables` as its table reading
     /// (`Book.tableReading`): the one of `cellPictureReaders` when the
-    /// stamp names the one before it and the book has no tables read with commas.
+    /// stamp names the one before it and the book has no tables read with
+    /// commas, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?) -> String {
-        let version = String(stamp.prefix { $0 != noteSeparator })
-        guard tables != .commas, let reader = cellPictureReaders[format], reader.before == version else { return version }
+        let version = version(of: stamp)
+        guard let reader = offeredReaders[format] ?? (tables == .commas ? nil : cellPictureReaders[format]),
+              reader.before == version else { return version }
         return reader.now
+    }
+
+    /// The version `stamp` begins with, without its note.
+    private static func version(of stamp: String) -> String {
+        String(stamp.prefix { $0 != noteSeparator })
     }
 
     /// Whether a book of `format` that recorded `stored` as its page reader

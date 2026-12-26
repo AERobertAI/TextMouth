@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Watches one file for changes made by anyone, and says when a burst of them has settled (FR39 step 1).
 ///

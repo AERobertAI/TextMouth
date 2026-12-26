@@ -132,6 +132,7 @@ main(int argc, char **argv) {
 	int is_back = strcmp(mode, "back") == 0;
 	int is_liblouis_back = strcmp(mode, "back-liblouis") == 0;
 	const char *table = argc > 3 ? argv[3] : "";
+	tmb_mode translation;
 	int table_loaded;
 	int status;
 	int paths_absolute = 1;
@@ -149,18 +150,14 @@ main(int argc, char **argv) {
 	}
 	/* The table is loaded, with every table it includes, from the tables
 	   folder; then the helper leaves the folder, whether it loaded or not. */
-	table_loaded = enter_tables_folder(argv[2], table) == 0 && tmb_load_table(table);
+	translation = is_check ? TMB_MODE_CHECK : is_forward ? TMB_MODE_FORWARD : is_back ? TMB_MODE_BACK : TMB_MODE_BACK_LIBLOUIS;
+	table_loaded = enter_tables_folder(argv[2], table) == 0 && tmb_load_table(table, translation);
 	leave_tables_folder();
 	if (!table_loaded) {
 		tmb_unload_tables();
 		return TMB_EXIT_TABLE;
 	}
-	if (is_check)
-		status = TMB_EXIT_DONE;
-	else
-		status = translate_files(table,
-				is_forward ? TMB_MODE_FORWARD : is_back ? TMB_MODE_BACK : TMB_MODE_BACK_LIBLOUIS, argv[4],
-				argv[5]);
+	status = is_check ? TMB_EXIT_DONE : translate_files(table, translation, argv[4], argv[5]);
 	tmb_unload_tables();
 	return status;
 }

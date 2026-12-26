@@ -152,7 +152,7 @@ extension EPUBMetadataSaveWording {
     /// The metadata editor's choice to write the file too, which VoiceOver
     /// also reads as the choice's label.
     nonisolated static var writeBackToggleTitle: String {
-        // Translators: Label of the metadata editor's switch that also writes the edited title, author, publisher and date into the library's own copy of the book's EPUB file.
+        // Translators: Label of the metadata editor's switch that also writes the edited title, author, publisher, date and series into the library's own copy of the book's EPUB file.
         InterfaceText.line("epubMetadataSave.writeBackToggleTitle", "Also write to the library's copy of the EPUB file")
     }
 
@@ -161,7 +161,7 @@ extension EPUBMetadataSaveWording {
     nonisolated static var writeBackToggleHint: String {
         SentenceWording.joined([
             // Translators: First sentence of the hint of the metadata editor's switch that also writes the EPUB file.
-            InterfaceText.line("epubMetadataSave.writeBackToggleHint.publisher", "Writes the title, author, publisher, and date into the library's copy of this book."),
+            InterfaceText.line("epubMetadataSave.writeBackToggleHint.publisher", "Writes the title, author, publisher, date, and series into the library's copy of this book."),
             // Translators: Last sentence of the hint of the metadata editor's switch that also writes the EPUB file: the file the user first imported stays as it was.
             InterfaceText.line("epubMetadataSave.writeBackToggleHint.original", "The original file you imported is not touched."),
         ])

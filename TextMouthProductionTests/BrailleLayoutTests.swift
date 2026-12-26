@@ -4,6 +4,13 @@ import XCTest
 
 // MARK: - Helpers
 
+extension BrailleLayout {
+    /// The pages `blocks` make, with no print page among them.
+    static func pages(of blocks: [BrailleBlock], format: BraillePageFormat) -> [[String]] {
+        pages(of: blocks.map { BrailleLayoutBlock(block: $0) }, format: format)
+    }
+}
+
 extension XCTestCase {
     /// `ascii` (North American Braille ASCII, a space for the blank cell) as
     /// Unicode cells, so that a test can write braille as readable letters.
@@ -173,6 +180,21 @@ final class BrailleLayoutTests: XCTestCase {
         XCTAssertEqual(rowAt(result, 0, 0), "  " + String(repeating: "A", count: 16))
         XCTAssertEqual(rowAt(result, 0, 1), String(repeating: "A", count: 18))
         XCTAssertEqual(rowAt(result, 0, 2), String(repeating: "A", count: 6))
+    }
+
+    /// A cut can carry the same word across many pages. The next word
+    /// still begins at its own place when the saved end is passed.
+    func testUnbrokenWordsAcrossManyPagesKeepTheirNeighbours() {
+        let first = String(repeating: "X", count: 3_003)
+        let second = String(repeating: "Y", count: 2_005)
+        let result = pages([paragraph("START \(first) END \(second) NOW")], cells: 20, lines: 4)
+        let rows = result.flatMap { $0.dropLast() }.filter { !$0.isEmpty }
+        var expected = ["  START"]
+        expected += Array(repeating: String(repeating: "X", count: 20), count: 150)
+        expected.append("XXX END")
+        expected += Array(repeating: String(repeating: "Y", count: 20), count: 100)
+        expected.append("YYYYY NOW")
+        XCTAssertEqual(rows, expected)
     }
 
     /// A word exactly as long as the line from its indent fits, uncut.
@@ -695,7 +717,7 @@ final class BrailleLayoutTests: XCTestCase {
 
     /// No blocks give no pages, and a block with no words is skipped.
     func testNoBlocksGiveNoPagesAndBlankBlocksAreSkipped() throws {
-        XCTAssertEqual(BrailleLayout.pages(of: [], format: BraillePageFormat()), [])
+        XCTAssertEqual(BrailleLayout.pages(of: [BrailleLayoutBlock](), format: BraillePageFormat()), [])
         let blankCells = String(repeating: "\u{2800}", count: 5)
         XCTAssertEqual(BrailleLayout.pages(of: [
             .paragraph(text: ""), .heading(level: 1, text: blankCells), .listItem(depth: 1, text: " \n")

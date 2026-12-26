@@ -85,7 +85,17 @@ final class SettingsTabFitTests: XCTestCase {
     /// the window, or within what a scroll view in the window scrolls to:
     /// the whole height of its document, and its own width, since none of
     /// these scroll sideways.
-    func testEveryControlOfEveryTabCanBeReached() throws {
+    ///
+    /// And every control is one VoiceOver can name: read as an accessibility
+    /// client reads it, through the accessibility server, each pop-up button,
+    /// checkbox, radio button, slider, stepper, button, and text field has a
+    /// label, and every tab has controls. From macOS 27 on, SwiftUI draws
+    /// most of them itself, with no AppKit control for the first check to
+    /// find (TL33), so this is where they are read as the person using
+    /// VoiceOver meets them; each tab's controls are printed to the log.
+    ///
+    /// Both look at the same page, which takes longer to host than to look at.
+    func testEveryControlOfEveryTabCanBeReachedAndNamed() throws {
         let environment = try makeEnvironment()
         for tab in SettingsTab.allCases {
             withSettingsPage(environment.apply(to: SettingsTabPage(tab: tab))) { page in
@@ -93,9 +103,8 @@ final class SettingsTabFitTests: XCTestCase {
                 // From macOS 27 on, SwiftUI draws pickers, checkboxes, and
                 // sliders itself (TL33), so a tab of only those draws no
                 // AppKit control: the AppKit controls a tab does draw are
-                // still checked below, and every control is read as
-                // VoiceOver reads it in
-                // `testEveryControlOfEveryTabIsOneVoiceOverCanName`.
+                // still checked here, and every control is read as
+                // VoiceOver reads it below.
                 if swiftUIDrawsAppKitControls() {
                     XCTAssertFalse(controls.isEmpty, "\(tab.title) drew no controls")
                 }
@@ -103,6 +112,18 @@ final class SettingsTabFitTests: XCTestCase {
                     controls.filter { !isReachable($0, in: page) }.map { describe($0, in: page) },
                     [],
                     "\(tab.title) has controls the window cannot show; its scroll views hold \(documentHeights(in: page))"
+                )
+
+                let named = clientControls(in: page)
+                print("HOSTED_AX_CLIENT \(tab.title): \(named.count) controls, \(named.prefix(40).map(\.summary))")
+                // Stats shows its numbers as text, with no control to land on.
+                if tab != .stats {
+                    XCTAssertFalse(named.isEmpty, "\(tab.title): an accessibility client found no control")
+                }
+                XCTAssertEqual(
+                    named.filter { $0.label.isEmpty }.map(\.summary),
+                    [],
+                    "\(tab.title) has controls VoiceOver cannot name"
                 )
             }
         }
@@ -162,35 +183,6 @@ final class SettingsTabFitTests: XCTestCase {
                 visibleControls(in: page).filter { !isReachable($0, in: page) }.map { describe($0, in: page) },
                 []
             )
-        }
-    }
-
-    // MARK: - What VoiceOver Reads
-
-    /// Every control of every tab is one VoiceOver can name: read as an
-    /// accessibility client reads it, through the accessibility server, each
-    /// pop-up button, checkbox, radio button, slider, stepper, button, and
-    /// text field has a label, and every tab has controls. From macOS 27 on,
-    /// SwiftUI draws most of them itself, with no AppKit control for
-    /// `testEveryControlOfEveryTabCanBeReached` to find (TL33), so this is
-    /// where they are read as the person using VoiceOver meets them; each
-    /// tab's controls are printed to the log.
-    func testEveryControlOfEveryTabIsOneVoiceOverCanName() throws {
-        let environment = try makeEnvironment()
-        for tab in SettingsTab.allCases {
-            withSettingsPage(environment.apply(to: SettingsTabPage(tab: tab))) { page in
-                let controls = clientControls(in: page)
-                print("HOSTED_AX_CLIENT \(tab.title): \(controls.count) controls, \(controls.prefix(40).map(\.summary))")
-                // Stats shows its numbers as text, with no control to land on.
-                if tab != .stats {
-                    XCTAssertFalse(controls.isEmpty, "\(tab.title): an accessibility client found no control")
-                }
-                XCTAssertEqual(
-                    controls.filter { $0.label.isEmpty }.map(\.summary),
-                    [],
-                    "\(tab.title) has controls VoiceOver cannot name"
-                )
-            }
         }
     }
 

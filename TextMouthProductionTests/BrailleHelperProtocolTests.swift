@@ -362,28 +362,18 @@ final class BrailleHelperProtocolTests: XCTestCase {
         assertWorkFolderEmpty()
     }
 
-    /// EBAE writes no emphasis (review E2, October 21, 2026, kept by the
-    /// review of October 24). liblouis 3.39.0 cannot read EBAE's signs back:
-    /// it reads the italic sign alone as a period ("a .cat sat"), and after a
-    /// passage it writes a stray sign before punctuation, which it reads as
-    /// ">" ("*one two three four five*, six" came back ".five> six"), as other
-    /// braille readers would. So the readability check fails EBAE's italic
-    /// and bold, forward sends liblouis none of them, and the braille of
-    /// emphasized text is the braille of the same text plain: read back, it
-    /// gives the words exactly, with no emphasis. (The reading pass reads
-    /// BANA's signs in EBAE books; this braille holds none.)
-    func testEBAEWritesNoEmphasisAndReadsTheWordsBack() throws {
-        let texts = [
-            emphasized("a cat sat", [(2..<5, .italic)]),
-            emphasized("a cat sat", [(2..<5, .bold)]),
-            emphasized("one two three four five, six", [(0..<23, .italic)]),
-            emphasized("it was not at all.", [(0..<17, [.italic, .bold])]),
-        ]
-        let plain = texts.map { EmphasizedText($0.text) }
+    /// A single ambiguous italic sign makes the entire paragraph plain,
+    /// including a safe capital. The following record still gets its bold.
+    func testEBAEWritesOnlySignsThatKeepTheWords() throws {
+        let unsafe = emphasized("March cat", [(0..<9, .italic)])
+        let safe = emphasized("a cat sat", [(2..<5, .bold)])
         for table in ebae {
-            let braille = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
-            XCTAssertEqual(braille, try BrailleTranslator.translate(plain, table: table, direction: .printToBraille, workingIn: work), table)
-            XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), plain, table)
+            let braille = try BrailleTranslator.translate([unsafe, safe], table: table, direction: .printToBraille, workingIn: work)
+            let plain = try BrailleTranslator.translate([unsafe.text], table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(braille.first?.text, plain.first, table)
+            XCTAssertTrue(braille.last?.text.contains("⠸⠨") == true, table)
+            let back = try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, [EmphasizedText(unsafe.text), safe], table)
         }
         assertWorkFolderEmpty()
     }

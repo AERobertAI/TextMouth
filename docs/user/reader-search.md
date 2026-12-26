@@ -8,11 +8,14 @@ The reader window itself and its menus are in [Reader windows](reader-windows.md
 ## Search in Book
 <!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/ReaderView.swift -->
 
-Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with a search field, "Search text", a Match Case checkbox, unchecked unless you check it, and a regular-expression switch, and lists the matches as you type.
+Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
+After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
+The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
-For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the Display picker chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
-For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no Display picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
+For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
+For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no such picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
 VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned harbour, The Battle, at 1 hour, 3 minutes, 45 seconds", the chapter named only when it has a title of its own that is not the book's title.
+Back to Book, or Escape, closes the sheet, and VoiceOver goes [where it was](reader-windows.md#the-readers-panels).
 
 ## Search Library from a reader
 <!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift -->
@@ -46,4 +49,4 @@ Search in Book on an audiobook with no text to search says why, in place of open
     Download the book, then try again.";
   - the audio changed since the book was transcribed: ", because the audiobook's audio changed since it was transcribed, so its transcript no longer fits it.
     Transcribe it again, then search the new transcript.";
-  - an edit of its text that TextMouth can't take: ", because its edited text can't be used: ", the reason, which ends "and the text shows", and where the edited text was kept (see [Editing a book's text](editing-book-text.md)).
+  - an edit of its text that TextMouth can't take: ", because its edited text can't be used: ", the reason, mostly with what to do about it, and where the edited text was kept (see [Editing a book's text](editing-book-text.md)).

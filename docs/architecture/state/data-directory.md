@@ -45,7 +45,7 @@ Its location, and moving it.
   They then move their packages and rewrite their records off the main actor (OffMainWork.runThrowing), VoiceOver hearing what they wait for.
   Each hold says what it is for (StorageHoldReason: moving the data directory, rebuilding it, or moving books between folders), and only one is in place at a time.
   While one is, holdWork(for:) refuses another with a StorageBusyError naming the operation under way, so a refused move, rebuild, or folder edit says what is actually running, as in "TextMouth is moving books between folders.
-  Try again when that finishes.
+  Try again when that finishes."
 - Saves made meanwhile: the substitution rules, the statistics, and the filter presets (audio-filters.json) are written from outside the storage work, so a save of either during the copy would land in the folder being copied, which the copy may have passed.
   From the end of the move's flushes (StorageBoundary.beginProvisionalSaves()) until the hold is released, such a save is provisional (isProvisionalSave(of:rewrite:)): it is written, but settles no earlier failure, and its rewrite is kept, one for each file's name in the data directory.
   The filter presets' file is looked up at each save, so a pane left open through the move writes the library in use, and its rewrite keeps the bytes, not the pane.
@@ -68,9 +68,9 @@ Its location, and moving it.
   The library is taken once the wait is over, and nothing should change it during the copy; a change made anyway is kept, its paths rebased.
   A save's temporary file is no item of the copy (SaveTemporaryNames, in DataDirectoryCopyPlan), since a save made during the copy can rename it away before it is reached, which would stop the move.
   Three forms are left out, each by its exact shape, and a folder is never left out, whatever its name, since a library folder may begin with a dot:
-  - Foundation's atomic write's, ".dat.nosync", the writing process's number in hexadecimal, a dot, and six letters or digits (macOS 26.3.1);
+  - Foundation's atomic write's, which SavedFile.write gives a new file it makes itself too: ".dat.nosync", the writing process's number in hexadecimal, a dot, and six letters or digits (macOS 26.3.1);
   - the other form it makes, the target's name, ".sb-", eight hexadecimal digits, a dash, and six letters or digits (the hosted runner's macOS);
-  - and TextMouth's own, ".<target>.<UUID>", in upper case, for the targets named in stagedTargets only (transcript-cleanup.json), which TranscriptCleanupRuleFile stages through stagedName(for:).
+  - and TextMouth's own, ".<target>.<UUID>", in upper case, for the targets named in stagedTargets only (transcript-cleanup.json, and the copy of another Mac's index), staged through stagedName(for:).
   A stale one a crash left stays in the old library, uncopied, and a real file that vanishes during the copy still stops the move, naming it.
   The copy order is no guarantee that a target is copied after its rename (".sb-" sorts after its target); a target copied before a save ended is stale as a save made after its copy is, and the rewrites after the move cover the writers outside the storage work.
   DataDirectoryCopyTests holds a canary that writes 16 MB atomically in its sandbox, lists the folder meanwhile, and fails on a hidden name this does not know, so a macOS whose names differ shows itself.
@@ -238,7 +238,8 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
   - ~/Library/Logs/TextMouth, where the logs go when Storage settings choose this Mac and while the data directory can't take them (see [The diagnostic logs](logs.md)),
   - and, in ~/Library/Application Support/com.textmouth.TextMouth:
     - Text Drafts (`MachineLocalPaths.textDrafts`, [unsaved text](windows-sheets.md#new-from-text-on-the-iphone)),
-    - Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
+    - Held Text Readings (`MachineLocalPaths.heldTextReadings`, [scans that wait for a choice](text-caches-rereads-edits.md#a-scan-read-beside-its-text)),
+    - Reading Notes ([books being read](../launch.md#a-book-that-ended-textmouth-as-it-was-read)), Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
     - beside two files, Kept Books.json (MachineLocalPaths.keptBooks) and Move Leftovers.json (MachineLocalPaths.moveLeftovers),
   - and, in ~/Library/Caches/com.textmouth.TextMouth:
     - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Search Library](search-library.md)),

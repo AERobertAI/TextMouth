@@ -24,7 +24,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// The sheet as a book of the library, recorded as read in `reading`,
     /// nil as every spreadsheet was before the switch.
     private func makeSheet(_ name: String, reading: TableReading? = nil) throws -> Book {
-        var book = try makeSpreadsheet(name, format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
+        var book = try makePackagedFile(name, format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
         book.tableReading = reading
         return try commitCache(of: book)
     }
@@ -195,7 +195,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     func testWhatStaysAndWhatWaitsIsSaid() async throws {
         let store = makeSandboxedPreferences("spreadsheet-left")
         let here = try makeSheet("Fabric"), edited = try makeSheet("Thread"), away = try makeSheet("Ribbon")
-        let locked = try makeLockedWorkbook()
+        let locked = try makeLockedBook(of: copyOfFormatSample("xlsx/inventory.xlsx"), format: .spreadsheet)
         let editedText = MarkdownCacheService.cacheURL(for: edited)
         let own = try addOwnLine(to: edited)
         cloud.markDataless(away.bookFileURL)
@@ -327,10 +327,10 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// another cell.
     func testASpreadsheetNeverReadHereIsReadSoWhenItIsOpened() async throws {
         let store = makeSandboxedPreferences("spreadsheet-unread")
-        var arrived = try makeSpreadsheet("Fabric", format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
+        var arrived = try makePackagedFile("Fabric", format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
         arrived.cacheFormatVersion = nil
         try arrived.saveBookInfoThrowing()
-        var begun = try makeSpreadsheet("Thread", format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
+        var begun = try makePackagedFile("Thread", format: .csv, fileExtension: "csv") { try Self.fabric.write(to: $0) }
         begun.cacheFormatVersion = nil
         begun.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 25)
         try begun.saveBookInfoThrowing()

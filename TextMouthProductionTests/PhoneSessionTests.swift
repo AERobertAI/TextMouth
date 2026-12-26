@@ -246,15 +246,19 @@ final class PhoneSessionTests: XCTestCase {
     }
 
     /// The question before a deletion names the book that plays, also behind
-    /// the screen, as one that stops, and not a book that is only open (B184).
-    func testADeletionsQuestionSaysThatThePlayingBookStops() throws {
+    /// the screen, as one that stops (B184), and says of one that is only
+    /// open that it closes (B273).
+    func testADeletionsQuestionSaysWhatStopsAndCloses() throws {
         let pair = try makePlayingPair("PhoneDeleteQuestion")
         let library = pair.world.library
 
-        XCTAssertEqual(library.deletionMessage("It goes.", deleting: [pair.secondBook]), "It goes.")
+        XCTAssertEqual(
+            library.deletionMessage("It goes.", deleting: [pair.secondBook]),
+            "It goes. “\(pair.secondBook.title)”, which is open, closes."
+        )
         XCTAssertEqual(
             library.deletionMessage("They go.", deleting: [pair.secondBook, pair.firstBook]),
-            "They go. “\(pair.firstBook.title)” stops playing."
+            "They go. “\(pair.firstBook.title)” stops playing and closes; 1 other open book closes."
         )
         pair.session.closeBook(id: pair.firstBook.id)
         XCTAssertNil(pair.session.playingBookID)
@@ -1003,7 +1007,10 @@ final class PhoneSessionTests: XCTestCase {
         for offset in stride(from: 5, through: 45, by: 5) {
             reader.currentCharacterOffset = offset
             reader.objectWillChange.send()
+            // Keep the cursor cadence and let ReaderSnapshot read this
+            // offset before the next move or the check for no publication.
             spinMainRunLoop(for: 0.02)
+            waitForMainQueueTurn()
         }
 
         XCTAssertGreaterThan(readerPublishes, 0, "The reader never published, so this checked nothing")
@@ -1799,15 +1806,16 @@ final class PhoneSessionTests: XCTestCase {
             pair.world.library.importResults = AnnouncementResults(
                 reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
             )
+            pair.world.library.closesBriefly(in: self)
 
             let recorder = recordingAnnouncements {
                 pair.world.library.tellOfImport("One is in.")
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: pair.world.library)
                 XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "\(way.name): the book stopped by itself")
                 VoiceOverAnnouncer.announce("The book stops.")
                 way.stop(pair)
                 waitForMainQueueTurn()
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: pair.world.library)
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), ["The book stops.", "One is in."], way.name)
@@ -1824,6 +1832,7 @@ final class PhoneSessionTests: XCTestCase {
         pair.world.library.importResults = AnnouncementResults(
             reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
         )
+        pair.world.library.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             pair.world.library.tellOfImport("One is in.")
@@ -1832,11 +1841,11 @@ final class PhoneSessionTests: XCTestCase {
             pair.first.isWhereAmISpeaking = true
             pair.first.isCurrentlyPaused = true
             XCTAssertTrue(eventually { session.listeningSnapshot?.isPlaying == false }, "The book shows playing")
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: pair.world.library)
             VoiceOverAnnouncer.announce("The summary stops.")
             pair.first.pause(playingPauseSound: false)
             waitForMainQueueTurn()
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: pair.world.library)
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["The summary stops.", "One is in."])

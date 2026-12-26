@@ -724,11 +724,9 @@ package enum OggHeaderReader {
             texts.append((name, value))
         }
 
-        // The artist is ARTIST, else PERFORMER.
-        let artist = values["ARTIST"].flatMap { $0.isEmpty ? nil : $0 } ?? values["PERFORMER"] ?? ""
-        return Tags(title: values["TITLE"] ?? "", artist: artist, album: values["ALBUM"] ?? "",
-                    genre: values["GENRE"] ?? "", date: values["DATE"] ?? "",
-                    details: AudiobookTags.details(of: texts, author: artist), chapters: chapters(in: values))
+        let named = OwnAudioTags(vorbisComments: values)
+        return Tags(title: named.title, artist: named.artist, album: named.album, genre: named.genre, date: named.date,
+                    details: AudiobookTags.details(of: texts, author: named.artist), chapters: chapters(in: values))
     }
 
     // MARK: - Chapters (FMT17)

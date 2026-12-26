@@ -255,6 +255,37 @@ final class ZIP64SizeTests: XCTestCase {
 
     // MARK: - The Decryptor's Map of Its Entries
 
+    /// The file limit is checked before a read. One byte past it was
+    /// reported as damage even though the reader had looked at no data.
+    func testProtectedBookLargerThanTheMemoryLimitIsNotDamage() throws {
+        XCTAssertEqual(ZipDecryptor.largestArchive, 512_000_000)
+        let file = try makeSandboxDirectory("ProtectedSize").appendingPathComponent("Large.cbz")
+        try Data().write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        // A sparse file occupies no book's worth of disk or memory.
+        try handle.truncate(atOffset: 512_000_001)
+        try handle.close()
+        XCTAssertThrowsError(try ZipDecryptor.decrypt(archiveAt: file, password: Secret("unused"))) {
+            XCTAssertEqual($0 as? ZipDecryptor.Failure, .tooLarge)
+        }
+    }
+
+    /// The other size check is on the contents. A tiny test ZIP with
+    /// an oversized declared entry reaches the same refusal in the app,
+    /// before it needs a password. The reader and import use these words.
+    func testProtectedBookWithOversizedContentsSaysWhyAndStaysLocked() throws {
+        let file = try craftedArchive(declaring: [member: 512_000_001])
+        try markEncrypted([member], in: file)
+        let before = try Data(contentsOf: file)
+        XCTAssertThrowsError(try UnlockedSources.unlock(fileAt: file, format: .epub, password: Secret("unused"))) {
+            let failure = $0 as? UnlockFailure
+            XCTAssertEqual(failure, .tooLarge)
+            XCTAssertEqual(failure?.words, "The file is too large for TextMouth to open.")
+        }
+        XCTAssertFalse(UnlockedSources.isUnlocked(file))
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
     /// A password-protected archive's entry whose ZIP64 compressed size or
     /// offset puts its end past what 64 bits hold is damage, found before
     /// anything is decrypted, never a trap: the decryptor adds each entry's

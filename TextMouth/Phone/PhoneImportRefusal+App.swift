@@ -23,8 +23,6 @@ extension PhoneImportRefusal: LocalizedError {
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
         case let .missingTracks(count, first):
             return PhoneImportWording.missingTracks(name, count: count, first: first)
-        case .correctionFile:
-            return PhoneImportWording.correctionFile(name)
         case .indexFile:
             return PhoneImportWording.indexFileRefusal(name)
         }

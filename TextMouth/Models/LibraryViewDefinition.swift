@@ -142,6 +142,12 @@ struct LibraryViewCondition: Hashable, Sendable {
         /// Whether the row's title or author contains the text, ignoring
         /// case, as the window's search matches.
         case titleOrAuthorContains(String)
+        /// Whether the row's series contains the text, ignoring case
+        /// (FU100). A TextMouth without this test or the next keeps a view
+        /// that uses it in config.json and does not offer it.
+        case seriesContains(String)
+        /// Whether the row's narrator contains the text, ignoring case.
+        case narratorContains(String)
         /// Whether a feed has a new episode or article.
         case hasNewItems
         /// Whether the listener is subscribed to a feed.
@@ -157,6 +163,8 @@ struct LibraryViewCondition: Hashable, Sendable {
             case .addedWithin: return .addedWithin
             case .openedWithin: return .openedWithin
             case .titleOrAuthorContains: return .titleOrAuthorContains
+            case .seriesContains: return .seriesContains
+            case .narratorContains: return .narratorContains
             case .hasNewItems: return .hasNewItems
             case .subscribed: return .subscribed
             }
@@ -172,6 +180,8 @@ struct LibraryViewCondition: Hashable, Sendable {
         case addedWithin
         case openedWithin
         case titleOrAuthorContains
+        case seriesContains
+        case narratorContains
         case hasNewItems
         case subscribed
 
@@ -182,9 +192,15 @@ struct LibraryViewCondition: Hashable, Sendable {
             case .format, .readingState: return ["value"]
             case .folder: return ["folderID", "includingSubfolders"]
             case .addedWithin, .openedWithin: return ["days"]
-            case .titleOrAuthorContains: return ["text"]
+            case .titleOrAuthorContains, .seriesContains, .narratorContains: return ["text"]
             case .inReadingList, .hasNewItems, .subscribed: return []
             }
+        }
+
+        /// Whether a condition of this kind looks for a text the listener
+        /// types.
+        var looksForText: Bool {
+            valueKeys == ["text"]
         }
     }
 
@@ -196,7 +212,7 @@ struct LibraryViewCondition: Hashable, Sendable {
     /// How many days back a date condition can reach: one day (today) to
     /// about ten years.
     static let dayRange = 1...3_650
-    /// The most characters a title or author condition looks for.
+    /// The most characters a condition that looks for text looks for.
     static let textLimit = 200
 
     /// Whether this condition tests rows of `kind`. Feeds are tested only
@@ -209,7 +225,7 @@ struct LibraryViewCondition: Hashable, Sendable {
             return true
         case .hasNewItems, .subscribed:
             return kind == .feeds
-        case .format, .readingState, .inReadingList, .addedWithin, .openedWithin:
+        case .format, .readingState, .inReadingList, .addedWithin, .openedWithin, .seriesContains, .narratorContains:
             return kind != .feeds
         }
     }
@@ -518,7 +534,7 @@ extension LibraryViewCondition {
             members["value"] = .string(state.rawValue)
         case .addedWithin(let days), .openedWithin(let days):
             members["days"] = .integer(Int64(days))
-        case .titleOrAuthorContains(let text):
+        case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text):
             members["text"] = .string(text)
         case .inReadingList, .hasNewItems, .subscribed:
             break
@@ -527,6 +543,29 @@ extension LibraryViewCondition {
             members["not"] = .bool(true)
         }
         return .object(members)
+    }
+}
+
+extension LibraryViewCondition.Test {
+    /// The test of `kind`, one that looks for `text`; nil for any other.
+    init?(textKind kind: LibraryViewCondition.Kind, text: String) {
+        switch kind {
+        case .titleOrAuthorContains: self = .titleOrAuthorContains(text)
+        case .seriesContains: self = .seriesContains(text)
+        case .narratorContains: self = .narratorContains(text)
+        case .format, .folder, .readingState, .inReadingList, .addedWithin, .openedWithin, .hasNewItems, .subscribed:
+            return nil
+        }
+    }
+
+    /// This test with the text it looks for, if it has one, in lowercase.
+    var lowercased: Self {
+        switch self {
+        case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text):
+            return Self(textKind: kind, text: text.lowercased()) ?? self
+        case .format, .folder, .readingState, .inReadingList, .addedWithin, .openedWithin, .hasNewItems, .subscribed:
+            return self
+        }
     }
 }
 
@@ -832,9 +871,9 @@ extension LibraryViewCondition {
             guard let days = members["days"]?.libraryViewWholeNumber else { return nil }
             let clamped = reading.clamped(days, into: dayRange, member: "days")
             return kind == .addedWithin ? .addedWithin(days: clamped) : .openedWithin(days: clamped)
-        case .titleOrAuthorContains:
+        case .titleOrAuthorContains, .seriesContains, .narratorContains:
             guard let text = members["text"]?.stringValue else { return nil }
-            return .titleOrAuthorContains(reading.cut(text, to: textLimit, member: "text"))
+            return Test(textKind: kind, text: reading.cut(text, to: textLimit, member: "text"))
         case .inReadingList:
             return .inReadingList
         case .hasNewItems:

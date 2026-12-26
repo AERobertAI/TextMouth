@@ -93,6 +93,8 @@ final class PhoneFontPolicyTests: XCTestCase {
 
     /// The numbered lines of `source`'s code that give a font a fixed size.
     static func fixedFontLines(in source: String) throws -> [Int] {
+        // Neither pattern can match without one of these.
+        guard source.holds(".system(") || source.holds("fixedSize") else { return [] }
         let code = codeOnly(source)
         let whole = NSRange(code.startIndex..., in: code)
         var lines = Set<Int>()

@@ -687,7 +687,7 @@ final class TextSubstitutionService: ObservableObject {
         try TextMouthPaths.ensureDirectoryStructure()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(rules).write(to: TextMouthPaths.substitutionsFile, options: .atomic)
+        try SavedFile.write(encoder.encode(rules), to: TextMouthPaths.substitutionsFile)
         rulesStandInForMissingFile = false
     }
 

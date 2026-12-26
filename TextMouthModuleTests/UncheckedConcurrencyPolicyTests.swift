@@ -204,6 +204,7 @@ private enum UncheckedConcurrencyScanner {
     /// The unchecked declarations in `source`, the text of the file named
     /// `file`, in the order of their lines.
     static func declarations(in source: String, file: String) -> [Declaration] {
+        guard source.holds("@unchecked") || source.holds("nonisolated(") else { return [] }
         let lines = source.components(separatedBy: "\n")
         var found: [Declaration] = []
         // Only a line holding one of the two spellings can declare anything,

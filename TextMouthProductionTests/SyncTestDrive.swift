@@ -47,6 +47,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var limits: [Duration] = []
     private var reads: [String] = []
     private var listingHooks: [String: @Sendable () -> Void] = [:]
+    private var readHooks: [String: @MainActor @Sendable () async -> Void] = [:]
     private var sweeps: [String: TimeInterval] = [:]
 
     /// A drive whose folder is `root`.
@@ -83,6 +84,10 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     /// Runs `body` once, at the next listing of the folder named `name`. A backup lists a book's folder between its
     /// look at the package and its copy of the files, so a test can change the package there.
     func atNextListing(of name: String, _ body: @escaping @Sendable () -> Void) { locked { listingHooks[name] = body } }
+    /// Keeps the next read of this file waiting while the test acts, without holding the drive's lock.
+    func atNextRead(of name: String, _ body: @escaping @MainActor @Sendable () async -> Void) {
+        locked { readHooks[name] = body }
+    }
     /// The limit of every read made, so a test shows every wait was bounded.
     var readLimits: [Duration] { locked { limits } }
     /// The name of the file of every read tried, in order.
@@ -123,6 +128,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
 
     func read(_ file: URL, within limit: Duration) async throws -> Data {
         locked { limits.append(limit); reads.append(file.lastPathComponent) }
+        if let hook = locked({ readHooks.removeValue(forKey: file.lastPathComponent) }) { await hook() }
         if locked({ busy.contains(file.lastPathComponent) }) { throw SyncProblem.folderBusy }
         locked { if arrivesWhenRead { notDownloaded.remove(file.lastPathComponent) } }
         let state = locked { (offline: offline, away: notDownloaded.contains(file.lastPathComponent)) }

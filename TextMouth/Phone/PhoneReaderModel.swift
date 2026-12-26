@@ -416,10 +416,11 @@ final class PhoneReaderModel {
         }
         // The restart gesture's words come before its book, as a shake's do.
         // VoiceOver says nothing for an app that isn't in front, so with the
-        // iPhone locked the book plays at once.
+        // iPhone locked the book's own voice says them.
         reader.phoneHooks.restartSleepTimer = { [weak self, weak reader] in
             guard let self, let reader else { return }
-            guard PlatformApplication.isActive, let words = self.restartEndedSleepTimer(in: reader) else {
+            guard PlatformApplication.isActive else { return self.restartSleepTimerAloud(in: reader) }
+            guard let words = self.restartEndedSleepTimer(in: reader) else {
                 return reader.restartOrStartLastSleepTimer()
             }
             PhoneSheetFarewell.say([words], thenRun: { [weak self, weak reader] in
@@ -619,6 +620,29 @@ final class PhoneReaderModel {
         return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
     }
 
+    /// The restart gesture in `reader`'s book while the iPhone is locked, or
+    /// another app is in front, where VoiceOver says nothing for TextMouth: the
+    /// timer, still running or not, starts again at its full length, the
+    /// book's voice says "Timer restarted: 30 minutes.", and the book plays on
+    /// or starts (B131, the user's answer of December 25, 2026). The reader's
+    /// own command answers, unheard, where there is no voice or no timer to
+    /// name: the book has still to load, or none was ever set.
+    func restartSleepTimerAloud(in reader: ReaderViewModel) {
+        let timer = reader.sleepTimerService
+        let running = timer.isActive ? timer : reader.sleepTimerComingHere
+        guard !reader.isYetToLoad, let duration = running?.duration ?? timer.lastUsedDuration else {
+            return reader.restartOrStartLastSleepTimer()
+        }
+        let said = running == nil ? startAgain(duration, in: reader).map(\.message)
+            : [ReaderViewModel.sleepTimerRestartedAnnouncement(duration)]
+                + collect { reader.restartSleepTimer(startPlaybackIfNeeded: false) }.map(\.message)
+        invalidate()
+        guard let words = PhoneAnnouncer.joined(said) else { return }
+        reader.sayInTheBooksVoiceThenPlay(words)
+        // Refused by the system, as during a call, neither is heard.
+        reader.haltSleepTimerOverSilence()
+    }
+
     /// Plays `heard`'s book, on the screen or behind it, once the words of its
     /// timer have been said, unless it plays already or waits to.
     private func playAfterItsWords(_ heard: ReaderViewModel) {
@@ -698,14 +722,26 @@ final class PhoneReaderModel {
 
     /// The bookmark at the place that has a note, which Add bookmark asks
     /// about before removing; nil when there's none, or it has no note.
-    var bookmarkToConfirmRemoving: Bookmark? {
+    var bookmarkToConfirmRemoving: PhoneBookmarkRemoval? {
         guard let reader,
               let bookmark = reader.nearbyBookmark(
                   chapterIndex: reader.currentChapterIndex,
                   characterOffset: reader.currentCharacterOffset
               ),
-              bookmark.label.nonBlank != nil else { return nil }
-        return bookmark
+              PhoneBookmarksModel.asksBeforeRemoving(bookmark) else { return nil }
+        return PhoneBookmarkRemoval(bookID: reader.book.id, bookmark: bookmark)
+    }
+
+    /// Remove answers the question heard in the reader or over a sheet.
+    /// A second toggle could add a bookmark or remove a different note.
+    func confirmBookmarkRemoval(_ question: PhoneBookmarkRemoval) {
+        // Both alerts close over a control VoiceOver may already be naming.
+        answer(after: VoiceOverAnnouncer.afterSheetDelay) { reader in
+            let message = question.remove(from: reader)
+                ? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
+                : question.refusal
+            reader.announceToVoiceOverWhenQuiet(message)
+        }
     }
 
     /// Adds a bookmark at the place, or removes the one there, saying the
@@ -876,24 +912,24 @@ final class PhoneReaderModel {
 
     /// Runs `body` on the screen's reader, and says what it said a moment
     /// later, so the activation's own sounds don't cut it off.
-    private func answer(_ body: (ReaderViewModel) -> Void) {
+    private func answer(after delay: TimeInterval = PhoneAnnouncer.delay, _ body: (ReaderViewModel) -> Void) {
         guard let reader else { return }
         let collected = collect {
             body(reader)
         }
         invalidate()
-        announceLater(collected)
+        announceLater(collected, after: delay)
     }
 
     /// Posts `announcements` as one announcement, in order, after
-    /// `PhoneAnnouncer.delay`, the spec's 0.15 seconds, so SwiftUI's own layout
+    /// `PhoneAnnouncer.delay` (longer for a closing alert), so SwiftUI's own layout
     /// notification after an activation doesn't cut it off. They're joined
     /// because posted one by one, each would interrupt (or queue behind) the
     /// one before it, and only the last would be heard.
-    private func announceLater(_ announcements: [VoiceOverAnnouncement]) {
+    private func announceLater(_ announcements: [VoiceOverAnnouncement], after delay: TimeInterval = PhoneAnnouncer.delay) {
         guard let combined = PhoneAnnouncer.combined(announcements) else { return }
         let post = post
-        schedule(PhoneAnnouncer.delay) {
+        schedule(delay) {
             post(combined)
         }
     }

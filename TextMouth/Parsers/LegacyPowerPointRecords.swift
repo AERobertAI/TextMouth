@@ -19,6 +19,12 @@ package enum PPTRecordType {
     package static let slideShowSlideInfoAtom = 0x03F9
     package static let drawing = 0x040C
     package static let placeholderAtom = 0x0BC3
+    /// What a slide shows as its footer (`HeadersFootersAtom` and the strings
+    /// after it), in the document's record for every slide, and in a slide's
+    /// own for that slide.
+    static let headersFooters = 0x0FD9
+    static let headersFootersAtom = 0x0FDA
+    static let string = 0x0FBA
     package static let slideListWithText = 0x0FF0
     package static let userEditAtom = 0x0FF5
     package static let persistDirectoryAtom = 0x1772

@@ -23,9 +23,8 @@ extension ReaderViewModel {
             keyWindowIsItsSheet: hostWindow.map { keyWindow?.sheetParent === $0 } ?? false
         )
         #else
-        // Phase 0 (iOS): sheets and key windows are AppKit's. The reader
-        // stands as one with no window does on the Mac (behind), which
-        // phase 1 replaces with a reading of the scene.
+        // The phone's report can wait behind a sheet or an alert. Announce
+        // the stop even while the reader is out of sight (B309).
         return .of(
             appIsActive: PlatformApplication.isActive,
             windowIsKey: false,
@@ -36,7 +35,7 @@ extension ReaderViewModel {
     }
 
     /// Shows the report of `refusal`, which stopped this reader's speech
-    /// where the cursor now is because the Mac's speech engine refused a
+    /// where the cursor now is because the speech engine refused a
     /// passage twice (B05), and tells the listener once. The report joins
     /// what the reader knows of the place (the book, the position as Where
     /// Am I? says it, the chapter, and the chapter's text as the book has
@@ -45,10 +44,8 @@ extension ReaderViewModel {
     /// (`SpeechRefusalAlert.show(_:)`). One line, of offsets only, records
     /// it in speech's log, after the line that ended speech.
     ///
-    /// The listener hears one message, not two that talk over each other:
-    /// the sheet's own, VoiceOver moving to it, when it opens at once in
-    /// front of the listener; anywhere else, where the sheet waits on its
-    /// window or is open already, `SpeechRefusalWording.announcement`.
+    /// The Mac lets the sheet speak for itself when it opens in front of
+    /// the listener. Elsewhere the reader announces the stop directly.
     ///
     /// A refusal comes only while a chapter of a text book speaks, so the
     /// chapter's text is always there; were it not, no report could be

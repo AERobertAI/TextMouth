@@ -18,6 +18,15 @@ enum LegacyOfficeTestLimits {
 
 /// The little-endian bytes the legacy Office test builders write.
 enum LegacyOfficeBytes {
+    /// What the tests that change every byte of a stream make of `byte`:
+    /// 0xFF, 0x00 and its complement. Lengths grow past what holds them,
+    /// counts claim what is not there, offsets point elsewhere. A value the
+    /// byte already has is left out, and one that comes twice given once:
+    /// of a 0, only 0xFF is left.
+    static func damagedValues(of byte: UInt8) -> [UInt8] {
+        byte == 0x00 || byte == 0xFF ? [~byte] : [0xFF, 0x00, ~byte]
+    }
+
     /// `value` as `width` little-endian bytes.
     static func number(_ value: Int, width: Int) -> [UInt8] {
         (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }

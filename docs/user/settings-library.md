@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone's Settings has a Library category, which holds Views, and a Titles category, which holds the leading articles choice; see [On the iPhone](#on-the-iphone), below.
+The iPhone's Settings has a Library category, which holds Views, and a Titles category, which holds the leading articles choice and the narrator switch; see [On the iPhone](#on-the-iphone), below.
 
 ## Library tab: views
 <!-- id: library-tab-views; keys: libraryViews, View pop-up, 860 points, Reading List, Feeds view, Folders view; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift, TextMouth/Models/LibraryViewDefinition.swift -->
@@ -40,7 +40,7 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
   - "Visibility" is a pop-up button with the items "Always", "When Applicable", and "Hidden"; VoiceOver calls it "Visibility of Reading List", with the hint "Sets when the View pop-up offers this view".
     For Folders it is dimmed, with the hint "Folders is always shown: every folder and feed opens there."
     Folders is always offered, so the pop-up is never empty, and a feed's row, which opens its folder, always has Folders to open it in.
-  - "Move Up" and "Move Down" move the view one place, and VoiceOver calls them "Move Reading List Up" and "Move Reading List Down", with the hints "Moves the view one place up the list" and "Moves the view one place down the list".
+  - "Move Up" and "Move Down" move the view one place, and VoiceOver calls them "Move Reading List Up" and "Move Reading List Down", with the hints "Moves it one place up" and "Moves it one place down".
     Each says the view's new place, as in "Reading List, 4 of 6".
     Move Up is dimmed for the first view, with the hint "The view is first in the list.", and Move Down for the last, with "The view is last in the list."
   - "New View…" opens the view editor (below) for a view of your own, added at the end of the list and offered Always.
@@ -80,8 +80,8 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
 ### Titles: leading articles
 <!-- id: titles-leading-articles; keys: leadingArticles, partOfTitle, ignoredWhenTyping, ignoredWhenTypingAndSorting, The Hobbit, sort title; src: TextMouth/Models/LeadingArticleWording.swift, TextMouth/Models/LeadingArticles.swift, TextMouth/Views/Settings/LeadingArticlesSettingsSection.swift -->
 
-- The Titles section, at the bottom of the tab under the controls for the selected view, decides what a title's leading article does in the Library window's lists.
-  Its heading, "Titles", is a heading to VoiceOver, and it holds one pop-up button, "Leading articles", with the hint "Chooses whether The, A, and An at the start of a title count when sorting and when typing a title's first letters."
+- The Titles section, at the bottom of the tab under the controls for the selected view, sets how Library rows show titles and narrators.
+  Its heading, "Titles", is a heading to VoiceOver, and it holds the pop-up button "Leading articles", with the hint "Chooses whether The, A, and An at the start of a title count when sorting and when typing a title's first letters."
   (the pointer shows the same words as its tooltip).
   A sentence under the pop-up says what the choice in force does, as text, so you hear it with hints turned off, and a braille display shows it.
   The pop-up has three choices, and none of them changes a title: Book Information, a reader window, Now Playing, Speak Info, and Export keep each title as written, and so do the files.
@@ -93,12 +93,12 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
   - "Ignored When Typing and Sorting" reads "The Hobbit sorts among the H's and shows as Hobbit, The.
     Typing H finds it among the H's."
     Every Library list sorts by the title from where it files, its leading article left out, and shows each row's title with the article after it, as an encyclopedia's index does.
-    A row's VoiceOver label, the Books rotor, and a search read the shown title (see [The Library window](library-typing-and-speak-info.md)).
+    A row's VoiceOver label, the Books rotor, and a search read the shown title (see [Letter keys and Speak Info](library-typing-and-speak-info.md)).
   - Under the second and third choices the sentence goes on with a note about languages.
     It reads "When articles are ignored, a book whose metadata names French, German, Spanish, Italian, Portuguese, Dutch, Catalan, Swedish, Danish, or Norwegian passes over that language's articles, such as Le and Die, and The.
     Any other book passes over The, A, and An.
     Folder names stay as you typed them."
-    So a book whose language is one of those ten, named by a code such as "fr", "fr-CA", "pt_BR", or "fre", or by a name such as "French" or "Deutsch", passes over that language's articles and English's The, but not A or An, which are not articles in those languages.
+    So a book whose language is one of those ten, named by a code such as "fr", "fr-CA", "pt_BR", or "fre", or by a name such as "French" or "Deutsch", passes over that language's articles and English's The, but not English's A or An; a Portuguese book passes over A, which is an article there too.
     "Die Verwandlung" files under V in a German book, and "The Hobbit" still files under H in a French one.
     A book with no language, an English one, or one in a language not listed passes over The, A, and An.
     A feed names no language, so a feed's title and the titles of its items not yet downloaded are read with English's articles.
@@ -109,6 +109,10 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
   - The iPhone's Library lists titles by the same choice (see On the iPhone, below).
   - Where the choice is kept: config.json holds it as leadingArticles, "partOfTitle", "ignoredWhenTyping", or "ignoredWhenTypingAndSorting" (see [Editing settings in config.json](config-json.md)).
     A change is saved at once, and every open Library window sorts, shows, and finds titles by it from then on.
+- Under that is the switch "Show the narrator of audiobooks", off by default, with the hint "An audiobook's row in the Library names its narrator, right after the author."
+  When it is on, an audiobook's row shows and VoiceOver says "Narrated by …" right after the author on both the Mac and the iPhone; books without a narrator and books that aren't audiobooks are unchanged.
+  config.json holds it as `showsNarratorInLibraryRows` (true or false).
+
 ### The view editor
 <!-- id: view-editor; keys: New View sheet, Edit sheet, Name, Lists, Match, All Conditions, Any Condition; src: TextMouth/Models/LibraryViewEditorWording.swift, TextMouth/Views/Settings/LibraryViewEditorSheet.swift, TextMouth/ViewModels/LibraryViewEditorModel.swift -->
 
@@ -143,9 +147,10 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
   "Reading List": "In the Reading List" or "Not in the Reading List".
   "Date Added" and "Date Opened": "Within the Last" or "Not Within the Last", and a number of days, 1 to 3,650, in a field, "Condition 2 days", followed by the word "days"; one day means today, and a row never opened is not within any days of being opened.
   "Title or Author": "Contains" or "Does Not Contain", and a text of up to 200 characters, "Condition 2 text", compared ignoring case, as the window's search does.
+  "Series" and "Narrator": "Contains" or "Does Not Contain", and a text of up to 200 characters, "Condition 2 text", compared ignoring case.
   "New Items", for feeds: "Has New Episodes or Articles" or "Has None New".
   "Subscription", for feeds: "Subscribed" or "Unsubscribed".
-  Format, Reading State, Reading List, Date Added, and Date Opened test books, episodes, and articles only; New Items and Subscription test feeds only; Folder, by the folder a feed lives in, and Title or Author, by a feed's title and author, test all four kinds.
+  Format, Reading State, Reading List, Date Added, Date Opened, Series, and Narrator test books, episodes, and articles only; New Items and Subscription test feeds only; Folder, by the folder a feed lives in, and Title or Author, by a feed's title and author, test all four kinds.
 
 ### The view editor: sort, limit, and saving
 <!-- id: view-editor-sort-limit-saving; keys: Sort By, Order, Show at Most, Chosen By, Only the Latest from Each Feed, Save, Cancel; src: TextMouth/Models/LibraryViewEditorWording.swift, TextMouth/ViewModels/LibraryViewEditorModel.swift, TextMouth/Views/Settings/LibraryViewEditorSheet.swift -->
@@ -153,7 +158,7 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
 - "Only the Latest from Each Feed" is a checkbox with the hint "Of each feed's episodes and articles, lists only the one you opened last."
   It is dimmed, with the hint "Applies only to a view that lists episodes or articles.", while the view lists neither.
 
-- "Sort By" is a pop-up of the Sort menu's fields, Title, Author, Date Added, Last Opened, File Size, and Manual Order, and "Order" is a pop-up of "Ascending" and "Descending", dimmed in Manual Order, with the hint "Manual order has no direction".
+- "Sort By" is a pop-up of the Sort menu's fields, Title, Author, Series, Date Added, Last Opened, File Size, and Manual Order, and "Order" is a pop-up of "Ascending" and "Descending", dimmed in Manual Order, with the hint "Manual order has no direction".
   A view that lists only feeds has the sentence "Feeds are always listed by title." in their place.
 
 - "Show at Most" is a checkbox, followed by a number field and a stepper, both spoken "Most rows shown", 1 to 9,999, and a pop-up "Chosen By" with "Opened Last", "Added Last", and "First in the Sort", which says which rows stay when the view would list more.
@@ -172,17 +177,20 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
 <!-- id: settings-library-iphone; keys: Views button, New View, view list, Titles category, leading articles, iPhone settings, device-local views; src: TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Views/Settings/LibraryViewEditorSheet.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift, TextMouth/Models/LeadingArticleWording.swift -->
 
 - In Settings, the Library category holds one button, Views, which opens a sheet called Views with Close at the top.
-  Its first row is "New View…", then one row for each view, in the order the Library's view menu offers them, and captions that say what Always, When Applicable and Hidden mean.
+  Its first row is "New View…", then one row for each view, in the order the Library's view menu offers them, and a caption that explains Show Always, Show When Applicable, and Hide.
 - A view's row is one stop, read as in the Mac's list: its name, built in or custom, when it shows, and its place, as in "Reading List, built in, always, 5 of 6"; its hint says what the view lists.
   Double tap it for a menu, or use the Actions rotor.
   Both have the commands of the Mac's list, in the same order and each only where it applies: Edit…, Move Up, Move Down, the visibility commands, Duplicate, Delete…, and Restore Default….
-  Delete… and Restore Default… ask first, in the words of the Mac's questions.
-  Moves and visibility changes say the view's new place without moving VoiceOver off the row.
+  Delete… and Restore Default… ask first.
+  Deleting a view leaves everything it lists in the library.
+  If you were using that view, the Library switches to the first view it offers.
+  A move says the view's new place, and a visibility change its new visibility, as in "Feeds, hidden", without moving VoiceOver off the row.
 - New View… and Edit… open the editor over the whole screen, so a swipe does not close it.
   It holds, in this order, Name, the conditions with Match and Add Condition, Lists, the order, and a sentence that counts what the view lists now.
+  "Add Condition" opens the list of tests first, and adds the one you choose.
   Cancel and Save are at the top; Cancel and the VoiceOver escape gesture ask before they discard changes.
-  A problem with the name stays beside the name field.
+  Save shows a problem as an alert, and VoiceOver reads a problem with the name as part of the Name field until you correct it.
   See [The view editor](#the-view-editor) for what each control does.
 - A view made on the iPhone is kept on the iPhone, and does not sync; the Mac has its own list.
-- The Titles category has the same "Leading articles" choice as the Mac, with its sentence below.
+- The Titles category has the same "Leading articles" choice as the Mac, with its sentence below, followed by the "Show the narrator of audiobooks" switch with its hint as a caption.
   Under the third choice, the Library lists titles without their articles and shows them as "Hobbit, The"; with a hardware keyboard, typing a title's letters follows the second and third choices too.

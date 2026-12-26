@@ -603,11 +603,15 @@ struct FolderRow: View {
 
 struct BookRow: View {
     let book: Book
+    /// Both apps speak the format in the row's label. Its icon is decorative.
+    var formatSymbol: String? { book.format == .email ? "envelope" : nil }
     /// The title the row shows and speaks in place of the book's own, as
     /// the Leading articles setting has the Library show titles while
     /// sorting passes over articles ("Hobbit, The"); nil, the default,
     /// shows the book's title as written. The book keeps its title.
     var shownTitle: String? = nil
+    /// Whether an audiobook's row shows and says who narrates it (FR121).
+    var showsNarrator: Bool = false
     var isOpenInWindow: Bool = false
     /// The speed a book read aloud with none of its own plays at here, which
     /// its time left is figured at: its feed's or folder's, or the global one
@@ -689,6 +693,12 @@ struct BookRow: View {
         shownTitle ?? book.title
     }
 
+    /// "Narrated by Ines Okafor", for an audiobook's row while rows show
+    /// narrators (FR121); nil otherwise.
+    private var narratorWords: String? {
+        book.rowNarrator(shown: showsNarrator).map(BookDetailsWording.narratedBy)
+    }
+
     var body: some View {
         let _ = ViewBodyCounter.record("BookRow")
         HStack(spacing: 8) {
@@ -755,6 +765,12 @@ struct BookRow: View {
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
+                    if let narratorWords {
+                        Text(narratorWords)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+
                     Spacer()
 
                     if let progress = Self.progressText(for: shownBook) {
@@ -769,6 +785,10 @@ struct BookRow: View {
                             .foregroundColor(.secondary)
                     }
 
+                    if let formatSymbol {
+                        Image(systemName: formatSymbol)
+                            .accessibilityHidden(true)
+                    }
                     Text(book.format.displayName)
                         .font(.caption)
                         .padding(.horizontal, 6)
@@ -840,6 +860,10 @@ struct BookRow: View {
         }
         parts.append(title)
         parts.append(LibrarySubviewWording.byAuthor(Book.displayAuthor(book.author)))
+        // The narrator right after the author (FR121).
+        if let narratorWords {
+            parts.append(narratorWords)
+        }
         // Right after the title and author, so a book in the reading list
         // says so in the same place on every row (FR09).
         if isInReadingList {
@@ -1064,6 +1088,8 @@ struct LibraryBookListRow: View, Equatable {
     /// the Leading articles setting has titles shown with their articles
     /// after them ("Hobbit, The"); nil shows the title as written.
     var shownTitle: String? = nil
+    /// Whether an audiobook's row shows and says who narrates it (FR121).
+    var showsNarrator = false
     /// Whether a reader window has the book open.
     let isOpenInWindow: Bool
     /// The speed the time left is figured at.
@@ -1134,6 +1160,7 @@ struct LibraryBookListRow: View, Equatable {
     nonisolated static func == (lhs: LibraryBookListRow, rhs: LibraryBookListRow) -> Bool {
         lhs.book == rhs.book
             && lhs.shownTitle == rhs.shownTitle
+            && lhs.showsNarrator == rhs.showsNarrator
             && lhs.isOpenInWindow == rhs.isOpenInWindow
             && lhs.wpm == rhs.wpm
             && lhs.defaultAudioSpeed == rhs.defaultAudioSpeed
@@ -1159,6 +1186,7 @@ struct LibraryBookListRow: View, Equatable {
         BookRow(
             book: book,
             shownTitle: shownTitle,
+            showsNarrator: showsNarrator,
             isOpenInWindow: isOpenInWindow,
             wpm: wpm,
             defaultAudioSpeed: defaultAudioSpeed,

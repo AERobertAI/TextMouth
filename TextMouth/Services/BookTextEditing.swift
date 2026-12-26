@@ -92,6 +92,12 @@ struct BookTextEdit: Sendable {
     /// take (`Session.oldText`); nil for a transcript edit, and when none
     /// could be kept.
     var textAside: PlaceSnapshot? = nil
+    /// A transcript whose generated time lines changed on save. The phone
+    /// restores these exact bytes if it must undo a later refused save.
+    var markedBytes: Data? = nil
+    /// A transcript's text cache as it was read, before its time lines were
+    /// refreshed; nil for every other text, whose baseline is that itself.
+    var edited: FileFingerprint? = nil
 }
 
 /// What checking a book's content.md for an edit found, or what a rebuild
@@ -761,6 +767,25 @@ final class BookTextEditSessions: Sendable {
         return record.info.state.textCacheFingerprint
     }
 
+    /// Whether `book`'s own file and content.md are, on the disk now, what
+    /// that record says TextMouth last read and wrote or took
+    /// (`TextCacheFingerprint.verify`). Files only in the cloud are left
+    /// there and taken for unchanged. Nil when the record keeps no fingerprints.
+    /// - Throws: why content.md could not be read, when its date has moved.
+    static func textCacheVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
+        guard let recorded = recordedTextCacheFingerprint(of: book, access: access) else { return nil }
+        let source = book.bookFileURL, cache = MarkdownCacheService.cacheURL(for: book), hasher = access.hasher
+        return try recorded.verify(
+            sourceURL: source,
+            sourceStamp: FileStamp(of: source),
+            cacheStamp: FileStamp(of: cache),
+            cacheDigest: { try hasher.digestOfFile(cache) },
+            hasher: hasher,
+            sourceIsDataless: access.isDataless(source),
+            cacheIsDataless: access.isDataless(cache)
+        )
+    }
+
     // MARK: The Record of an Edit Taken (B12)
 
     /// The record of the last edit taken (B12) that `book` holds: the newer,
@@ -1095,7 +1120,10 @@ final class BookTextEditSessions: Sendable {
             return refuse(.noChapters, tag: "TEXT_EDIT_REFUSED", "content.md holds no chapter with anything in it") // l10n: no (debug-log reason)
         }
         if book.format.isAudio {
-            return takeTranscriptEdit(of: book, parsed: parsed, markdown: text, cache: cache, readingTexts: readingTexts, access: access, refuse: refuse)
+            return takeTranscriptEdit(
+                of: book, parsed: parsed, markdown: text, cache: cache, source: source,
+                readingTexts: readingTexts, access: access, refuse: refuse
+            )
         }
 
         let index = takenIndex(of: parsed, for: book, source: source, cache: cache)
@@ -1212,6 +1240,7 @@ final class BookTextEditSessions: Sendable {
         parsed: DocumentContent,
         markdown: String,
         cache: FileFingerprint,
+        source: FileFingerprint?,
         readingTexts: ReadingTextCache,
         access: MaintenanceFileAccess,
         refuse: (BookTextEditRefusal, String, String) -> (found: BookTextEditCheck, baseline: BookTextBaseline?)
@@ -1223,6 +1252,7 @@ final class BookTextEditSessions: Sendable {
                 markdown: markdown,
                 cache: cache,
                 of: book,
+                expectedSource: source,
                 isDataless: access.isInCloud,
                 hasher: access.hasher
             )
@@ -1250,6 +1280,8 @@ final class BookTextEditSessions: Sendable {
                 "TEXT_EDIT_REFUSED",
                 "the transcript no longer describes the audio: \(reason)" // l10n: no (debug-log reason)
             )
+        } catch TranscriptEditError.transcriptChanged {
+            return refuse(.transcriptChanged, "TEXT_EDIT_SOURCE_CHANGED", "the transcript changed while taking the edit") // l10n: no (debug-log reason)
         } catch TranscriptEditError.transcriptUnavailable {
             return refuse(.failed(BookTextEditWording.transcriptUnavailable), "TEXT_EDIT_FAILED", "transcript.json could not be read") // l10n: no (debug-log reason)
         } catch TranscriptEditError.unindexable(let failure) {
@@ -1268,8 +1300,9 @@ final class BookTextEditSessions: Sendable {
         let wordCount = taken.text.index.totalWordCount
         logLine("TEXT_EDIT_ADOPTED", about: book, "the transcript took it: \(chapterCount) chapter(s), \(wordCount) word(s)")
         return (
-            .adopted(BookTextEdit(committed: taken.committed, text: .transcript(taken.text))),
-            BookTextBaseline(source: taken.source, cache: cache)
+            .adopted(BookTextEdit(committed: taken.committed, text: .transcript(taken.text), markedBytes: taken.markedBytes,
+                                  edited: taken.edited)),
+            BookTextBaseline(source: taken.source, cache: taken.text.index.textCacheFingerprint.cache)
         )
     }
 

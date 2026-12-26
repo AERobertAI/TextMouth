@@ -8,6 +8,9 @@ import TextMouthSearch
 enum LibrarySortField: String, CaseIterable, Codable {
     case title = "Title" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case author = "Author" // l10n: no (stored id: config.json keeps it; `title` is shown)
+    /// The books of one series together, in the order of their numbers
+    /// (FU100). A TextMouth without it keeps the saved name and shows Title.
+    case series = "Series" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case dateAdded = "Date Added" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case lastOpened = "Last Opened" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case fileSize = "File Size" // l10n: no (stored id: config.json keeps it; `title` is shown)
@@ -21,6 +24,8 @@ enum LibrarySortField: String, CaseIterable, Codable {
         case .title: return InterfaceText.line("common.title", "Title")
         // Translators: Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .author: return InterfaceText.line("common.author", "Author")
+        // The word Book Information labels the series with.
+        case .series: return BookDetailsWording.seriesField
         // Translators: Name of a way to sort the books: by the date the book was added. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .dateAdded: return InterfaceText.line("common.dateAdded", "Date Added")
         // Translators: Name of a way to sort the books: by the date the book was last opened. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
@@ -207,13 +212,17 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:)` sets it and
+    /// What the library alert says. Only `presentAlert(_:title:keeping:)` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
     /// messages are. An import that ends without bringing anything in, and
     /// without failing, has a title of its own (October 13, 2026).
     @Published private(set) var errorTitle: String?
+    /// The files the library alert tells of that are still on the iPhone,
+    /// though not in the library: its buttons try them again, remove them or
+    /// keep them (B274). Empty for every other alert, and on the Mac.
+    @Published private(set) var errorFiles: [URL] = []
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
     /// anywhere, is never given a title meant for another, and what waited
@@ -224,14 +233,18 @@ final class LibraryViewModel: ObservableObject {
                 isAlertUp = true
             } else {
                 errorTitle = nil
-                VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+                onceClosed { [weak self] in self?.alertHasClosed() }
             }
         }
     }
+    /// Runs work once the alert, or a question's sheet, has closed: a moment
+    /// after its binding fell. A test of the order things come in gives a
+    /// shorter wait.
+    var onceClosed: @MainActor (@escaping AnnouncementResults.Work) -> Void = VoiceOverAnnouncer.afterSheetCloses
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:)`). Only the visible alert needs publishing.
+    /// (`presentAlert(_:title:keeping:)`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -261,6 +274,9 @@ final class LibraryViewModel: ObservableObject {
     /// device now (FR46), which the editors, an export, a transcription,
     /// and a sync's removal wait for.
     let booksBeingFreed = BooksBeingFreed()
+    /// The books whose conversions a removal is stopping now
+    /// (`readyForRemoval(_:)`, FU81).
+    var booksBeingRemoved: Set<UUID> = []
     /// The books being edited with Edit Text, whose feed downloads the
     /// feeds' rules leave for their next pass (`feedBooksInUse`): the app's
     /// sessions, unless a test gives the model sessions of its own.
@@ -324,6 +340,31 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
+    /// Told as the import of the file or folder at a URL ends, with the books
+    /// that now hold all of it, or nil if anything of it is in none. After an
+    /// archive's file come its later volumes: those it was read from, or, if
+    /// it was not read, those chosen with it (B281). The iPhone keeps a file
+    /// another app sent until the library has it (B274), and answers with
+    /// those that stay.
+    var importEnded: ((_ sources: [URL], _ books: [UUID]?) -> [URL])?
+
+    /// Told that a transcript or page file beside the file at a URL is in no
+    /// book after all, though the library has that file's book: the listener
+    /// discarded the new copy it came in with (`withItsBook`), or Replace
+    /// Existing kept the older copy's transcript. The iPhone then keeps what
+    /// another app sent of them (B281).
+    var companionsLeftOut: ((_ source: URL, _ withItsBook: Bool) -> Void)?
+
+    /// Tells `importEnded` that the import of `sources` ended, all of it in
+    /// `books`, including books skipped as duplicates. Pass nil if anything
+    /// is unaccounted for.
+    /// - Returns: The files that stay on this device, for the alert that tells
+    ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
+    @discardableResult
+    func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
+        importEnded?(sources, books) ?? []
+    }
+
     /// The selections with protected books that were added while a question
     /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
     /// Each keeps its own destination and continuation.
@@ -332,6 +373,10 @@ final class LibraryViewModel: ObservableObject {
     /// The books whose readers an import opens once the Mac asks for no
     /// password, in order (`openReader(afterImportOf:)`).
     var waitingReaders: [UUID] = []
+
+    /// The books imports added locked that no question has asked about yet
+    /// (FU10, `askAboutLockedArrivals()`). Their readers wait too.
+    var lockedArrivals: [UUID] = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -352,16 +397,14 @@ final class LibraryViewModel: ObservableObject {
 
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
-    @Published var pendingRemoveBooks: [Book] = []
+    @Published var pendingRemoveBooks: [Book] = [] {
+        didSet { pendingRemovalSharing = removalSharing(pendingRemoveBooks) }
+    }
+    /// Capture once when the command asks, never on every window redraw.
+    private(set) var pendingRemovalSharing = RemovalSharing()
 
     /// Last folder path a book was moved to, used as default in move sheet
     @Published var lastMovedFolderPath: String = ""
-
-    /// Folder deletion dialogs
-    @Published var showDeleteFolderDialog = false
-    @Published var pendingDeleteFolder: BookFolder?
-    @Published var showDeleteFolderDestinationSheet = false
-    @Published var showDeleteEverythingConfirm = false
 
     /// Whether any import is queued or running, which shows the import
     /// overlay in every Library window.
@@ -386,13 +429,13 @@ final class LibraryViewModel: ObservableObject {
     var readerOpener: @MainActor (UUID) -> Void = { bookID in
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
-    /// Closes the reader that has a book open, if one has, before the book's
-    /// files are deleted, taken off this device, or replaced. The iPhone's
-    /// one session sets it (`PhoneSession.closeBook(id:)`), and its app has
-    /// the reader's screen left too (`PhoneAppModel.closeReader(ofBook:)`): a
-    /// deleted book would otherwise play on behind the Library, with no row
-    /// left to stop it from. The Mac's readers are windows, which stay until
-    /// they are closed, so there it does nothing.
+    /// Closes whatever has a book open, before the book's files are deleted,
+    /// taken off this device, or replaced: a deleted book would otherwise
+    /// play on, with no row left to stop it from. The iPhone's one session
+    /// sets it (`PhoneSession.closeBook(id:)`), and its app has the reader's
+    /// screen left too (`PhoneAppModel.closeReader(ofBook:)`). The Mac's
+    /// windows set it as well (`BookWindows.close(_:)`, B273), where only a
+    /// removal reaches it (`closesReaders`).
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
     /// Closes the reader that has a book open only if nothing is left to hear
     /// or to see in it, for the rule that deletes played episodes' downloads
@@ -401,17 +444,27 @@ final class LibraryViewModel: ObservableObject {
     /// the Mac's reader windows are the listener's to close, so there it does
     /// nothing.
     var finishedReaderCloser: @MainActor (UUID) -> Void = { _ in }
-    /// Whether `readerCloser` closes readers, as the iPhone's session has it.
-    /// A command that works for a while before it needs a book closed asks
-    /// this first: where nothing would close the reader, on the Mac, an open
-    /// book refuses the command at once (B192).
+    /// Whether the commands that keep the book, Replace Existing, Remove
+    /// Download, and Reload from Web, close its reader too, as the iPhone's
+    /// session has it, where a played book stays open behind the Library. On
+    /// the Mac, where an open book has its window, it refuses them (B192).
     var closesReaders = false
-    /// The book that plays now and that deleting it would stop, since
-    /// `readerCloser` closes its reader: the iPhone's session sets this too
-    /// (`PhoneSession.playingBookID`), for the question before a deletion and
-    /// the hints of the other commands that close it
-    /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
+    /// The book that plays now, and that `readerCloser` stops, for the
+    /// question before a deletion (`deletionMessage(_:deleting:)`) and the
+    /// hints of the other commands that close it (`hint(_:closing:)`):
+    /// `PhoneSession.playingBookID`, or a reader's window's on the Mac.
     var playingBookID: @MainActor () -> UUID? = { nil }
+    /// The question about the unsaved edits of the audio of the books named,
+    /// which the listener's removal would lose, or nil when there are none.
+    /// It is asked, and its answers carried out, as it is called; its result
+    /// is false when the listener keeps the books. The Mac's audio editor
+    /// sets it (`AudioEditorWindowController.reviewBeforeRemoval(of:)`); the
+    /// iPhone refuses to remove a book whose editor is open.
+    var unsavedEditsReview: @MainActor (Set<UUID>) -> (@MainActor () async -> Bool)? = { _ in nil }
+    /// Whether the audio editor of the book named records, or is at work, so
+    /// that the book can't be removed now (`workRefusal(of:cloud:)`). The
+    /// Mac's audio editor sets this too (`AudioEditorWindowController.isAtWork(on:)`).
+    var audioEditorIsAtWork: @MainActor (UUID) -> Bool = { _ in false }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.
@@ -481,6 +534,10 @@ final class LibraryViewModel: ObservableObject {
     /// The library's spreadsheets being read again as the switch says, while
     /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
+    /// The same for the Documents switches (DR15, DR16,
+    /// `followDocumentSwitches(in:atLaunch:access:)`).
+    var documentSwitchesObserver: PreferenceObserver?
+    var documentSwitchesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -727,8 +784,9 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
-        // The library's spreadsheets follow the Spreadsheets switch (FR58).
-        observeColumnNamesSwitch()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58),
+        // and its documents the Documents switches (DR15, DR16).
+        observeReadingSwitches()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -768,10 +826,12 @@ final class LibraryViewModel: ObservableObject {
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
     ///
-    /// The spreadsheets the switch of FR58 has still to change are read again
-    /// now too: one turned while TextMouth was closed, or what a quit left.
+    /// The books the switches of FR58, DR15, and DR16 have still to change
+    /// are read again now too: one turned while TextMouth was closed, or what
+    /// a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
         followColumnNamesSwitch(atLaunch: true)
+        followDocumentSwitches(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
@@ -797,6 +857,8 @@ final class LibraryViewModel: ObservableObject {
         /// The book whose import `message` tells of, so that several are
         /// told of together (B166).
         var notice: ImportedBookNotice?
+        /// The files `message` tells of that stay on the iPhone (B274).
+        var keeping: [URL] = []
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -822,7 +884,7 @@ final class LibraryViewModel: ObservableObject {
             presentWaiting()
         } else if phoneAlertPresenter == id {
             phoneAlertPresenter = nil
-            VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+            onceClosed { [weak self] in self?.alertHasClosed() }
         } else {
             waitingAlerts.removeAll { $0.presenter == id }
         }
@@ -840,18 +902,23 @@ final class LibraryViewModel: ObservableObject {
     /// would leave a file whose end nobody heard (B85). On the iPhone it also
     /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
     /// and while a sheet or an editor covers the screen (`isScreenCovered`).
-    func presentAlert(_ message: String, title: String? = nil) {
-        queue(WaitingAlert(message: message, title: title))
+    ///
+    /// `files` are those it tells of that another app sent and that stay on
+    /// the iPhone, whose alert then offers to try them again (B274).
+    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = []) {
+        queue(WaitingAlert(message: message, title: title, keeping: files))
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
     /// one book had to tell. Those that wait are told together, as an
     /// archive's are (`ImportedBookNotice.lines(for:)`, B166): of ten files
     /// chosen together, the first is told of at once and the other nine in
-    /// the alert after it.
-    func presentAlert(_ notice: ImportedBookNotice) {
+    /// the alert after it. `files` are those that stay, as for any alert.
+    func presentAlert(_ notice: ImportedBookNotice, keeping files: [URL] = []) {
         notice.log()
-        queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
+        queue(WaitingAlert(
+            message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice, keeping: files
+        ))
     }
 
     /// Shows `alert` when its turn comes.
@@ -902,6 +969,8 @@ final class LibraryViewModel: ObservableObject {
     /// Never ask for two sheets at once. A request lost behind an editor
     /// would block both the import queue and every subsequent library alert.
     private func importQuestionsChanged() {
+        // The duplicate and folder questions of a batch come first (FU10).
+        askAboutLockedArrivals()
         if Self.alertAndQuestionsTakeTurns {
             switch phoneImportSheet {
             case .decision where !importDecisions.isEmpty, .password where needsPasswordSheet:
@@ -925,7 +994,7 @@ final class LibraryViewModel: ObservableObject {
     /// nothing while it still closes a sheet, and VoiceOver, which moves as
     /// one closes, would cut off words said at once (B85).
     func bringWhatWaitsOnceClosed() {
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.bringWhatWaits() }
+        onceClosed { [weak self] in self?.bringWhatWaits() }
     }
 
     /// Takes the library alert as gone, a moment after it was closed, and
@@ -996,6 +1065,7 @@ final class LibraryViewModel: ObservableObject {
         let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
         errorMessage = lines.joined(separator: "\n")
+        errorFiles = together.flatMap(\.keeping)
         showError = true
     }
 
@@ -1009,7 +1079,7 @@ final class LibraryViewModel: ObservableObject {
         guard !looksForCoverToGo else { return }
         looksForCoverToGo = true
         let offered = phoneImportSheet
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+        onceClosed { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
@@ -1520,6 +1590,12 @@ enum LibraryViewModelWording {
         InterfaceText.line("libraryViewModel.available", "The library is available.")
     }
 
+    /// Why a launch left a book alone (B298), in an alert under the book's title.
+    static var closedWhileReading: String {
+        // Translators: Message of an alert at launch, whose title is a book's title. The app crashed, or was ended, while it read that book's file by itself, as it does after an update. "It" is the book.
+        InterfaceText.line("libraryViewModel.closedWhileReading", "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth. Opening it may close TextMouth again.")
+    }
+
     // MARK: Failure contexts
 
     /// What begins the error alert's message when a library operation fails:
@@ -1549,10 +1625,10 @@ enum LibraryViewModelWording {
         InterfaceText.line("libraryViewModel.couldNotReplaceDuplicate", "Could not replace duplicate")
     }
 
-    /// The context of the books of an imported ZIP archive that could not be filed in their new folder.
+    /// The context of the books of an imported archive, a ZIP or any other, that could not be filed in their new folder.
     static var couldNotOrganizeImportedZIPBooks: String {
-        // Translators: Start of the error message when the books of an imported ZIP archive could not be moved into the folder made for them. The reason follows it after a colon.
-        InterfaceText.line("libraryViewModel.organizeZipFailed", "Could not organize imported ZIP books")
+        // Translators: Start of the error message when the books of an imported archive (a ZIP, RAR, 7z or tar file) could not be moved into the folder made for them. The reason follows it after a colon.
+        InterfaceText.line("libraryViewModel.organizeZipFailed", "Could not organize imported books")
     }
 
     /// The context of a folder that could not be deleted with its contents moved out.

@@ -137,7 +137,7 @@ extension ReaderViewModel {
     /// reader's is held for the book, so a timer that runs out before the book
     /// is asked for ends listening, and closing this window meanwhile stops
     /// nothing (`noteMoveAnnounced(to:)`). The book is asked for after
-    /// `continueToNextBookDelay`, as Continue to Next Book asks for its book,
+    /// `nextBookDelay`, as Continue to Next Book asks for its book,
     /// so the announcement is not cut off by the next book's window or by the
     /// switch of this one. A later move of this reader announced before the
     /// ask cancels it: Next then Previous asks once.
@@ -158,7 +158,7 @@ extension ReaderViewModel {
         let generation = pendingMoveGeneration
         pendingMovePlays = start.plays
         let plays = start.plays
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.continueToNextBookDelay) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + nextBookDelay) {
             guard self.pendingMoveGeneration == generation else { return }
             self.pendingMovePlays = false
             self.askForBook(bookID, plays: plays, through: route)

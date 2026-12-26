@@ -26,7 +26,9 @@ final class FeedDeleteFeedTests: XCTestCase {
         let feedID = fixture.feed.id
         let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: fixture.feed.folderID))
         let itemsFolder = FeedPaths.itemsFolder(of: feedID, in: TextMouthPaths.root)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: itemsFolder.path))
+        // The copy kept of an index that could not be read is the index's
+        // own, and goes with it.
+        try Data("{".utf8).write(to: itemsFolder.appendingPathComponent("\(FeedPaths.indexFileName).unreadable-20261226T101500Z"))
         await world.center.fetchStates.flush()
         let fetchStateFile = FeedPaths.recordFile(of: feedID, in: world.fetchStateFolder)
         XCTAssertTrue(FileManager.default.fileExists(atPath: fetchStateFile.path), "the feed had no fetch details to delete")
@@ -63,6 +65,25 @@ final class FeedDeleteFeedTests: XCTestCase {
         XCTAssertNil(world.library.library.folders.first { $0.id == fixture.feed.folderID }, "the empty library folder stayed")
         XCTAssertFalse(world.center.downloads.isClosed(feedID))
         XCTAssertEqual(debugLogLines(containing: logLine).count, linesBefore + 1, "the deletion was not logged")
+    }
+
+    /// A symbolic link in place of a package is no folder of the feed's, so
+    /// it is not followed: the link goes with the feed's own folder, and what
+    /// it leads to stays.
+    func testALinkInPlaceOfAPackageGoesWithTheFeedsFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteLink")
+        let fixture = try await feedWithAKeptPlaceAndADownload(in: world)
+        let package = fixture.download.tmbDirectory
+        let elsewhere = try makeSandboxDirectory("FeedDeleteLinkTarget").appendingPathComponent("Elsewhere.tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: package, to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: package, withDestinationURL: elsewhere)
+
+        let outcome = try await world.center.deleteFeed(fixture.feed.id)
+
+        XCTAssertEqual(outcome?.deletedDownloads, 1)
+        let itemsFolder = FeedPaths.itemsFolder(of: fixture.feed.id, in: TextMouthPaths.root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: itemsFolder.path), "the feed's own folder stayed for a link")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: elsewhere.path), "the link was followed")
     }
 
     /// The next launch finds nothing of the deleted feed: no row in
@@ -535,6 +556,78 @@ final class FeedDeleteFeedTests: XCTestCase {
         )
         let next = await launchedLibrary(of: world)
         XCTAssertEqual(next.bookByID(book.id)?.folderPath, keepers, "the next launch lost the moved book")
+    }
+
+    /// An episode a newer TextMouth downloaded, whose row this one can't read
+    /// (V03), stays when its feed is deleted.
+    func testAnItemANewerTextMouthAddedStays() async throws {
+        try await assertANewerItemStays(whosePackageIsHere: true)
+    }
+
+    /// Its row alone keeps the folder too, as before the cloud has brought
+    /// its package.
+    func testANewerItemsRowStaysBeforeItsPackageIsHere() async throws {
+        try await assertANewerItemStays(whosePackageIsHere: false)
+    }
+
+    /// Deletes a feed whose index also holds a row this version can't read,
+    /// and checks that everything it can read of the feed went, while that
+    /// row, its package when it `isHere`, and the folder holding them stayed,
+    /// at the deletion and at the next launch, which finds the folder without
+    /// the feed's record.
+    private func assertANewerItemStays(whosePackageIsHere isHere: Bool) async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteNewerItem")
+        let fixture = try await feedWithAKeptPlaceAndADownload(in: world)
+        let feedID = fixture.feed.id
+        let root = TextMouthPaths.root
+        let name = "An Episode in a Later Format.tmb"
+        let audio = FeedPaths.packageDirectory(named: name, of: feedID, in: root).appendingPathComponent("Episode.later")
+        if isHere {
+            try FileManager.default.createDirectory(at: audio.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("Audio this version can't play".utf8).write(to: audio)
+        }
+        let row = UnreadableLibraryRow(json: .object(["format": .string("later"), "tmbDirectoryName": .string(name)]))
+        world.library.library.feedShelf.keepUnreadableRows([row], of: feedID)
+
+        let outcome = try await world.center.deleteFeed(feedID)
+
+        XCTAssertEqual(outcome?.deletedDownloads, 1)
+        XCTAssertEqual(outcome?.deletedKeptPlaces, 1)
+        XCTAssertNil(world.center.store.record(of: feedID), "the feed stayed")
+        XCTAssertEqual(
+            Set(world.removedItems.value.map(\.name)),
+            [fixture.download.tmbDirectoryName, fixture.kept.tmbDirectoryName],
+            "something this version can't read went"
+        )
+        XCTAssertEqual(FeedIndexFiles.read(feedID: feedID, in: root).unreadableRows, [row])
+
+        let next = await launchedLibrary(of: world)
+        let returned = await next.returnDownloadsOfFeedsWithoutRecords(
+            knownFeeds: next.library.feedShelf.indexedFeedIDs.subtracting([feedID]),
+            absence: FeedRecordAbsence(isCloud: false, macID: "", launchID: UUID()),
+            removingWith: Self.deleteForGood
+        )
+
+        XCTAssertEqual(returned, 0)
+        XCTAssertEqual(next.library.feedShelf.unreadableRows[feedID], [row], "the next launch forgot the row")
+        XCTAssertEqual(FeedIndexFiles.read(feedID: feedID, in: root).unreadableRows, [row], "the next launch deleted the row")
+        XCTAssertEqual(FileManager.default.fileExists(atPath: audio.path), isHere)
+    }
+
+    /// A package that no row names, as one the cloud brought since the
+    /// launch, stays: the question before Delete Feed… didn't count it.
+    func testAPackageNoRowNamesStays() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteUnlisted")
+        let fixture = try await feedWithAKeptPlaceAndADownload(in: world)
+        let feedID = fixture.feed.id
+        let package = FeedPaths.packageDirectory(named: "Arrived Since.tmb", of: feedID, in: TextMouthPaths.root)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+
+        try await world.center.deleteFeed(feedID)
+
+        XCTAssertNil(world.center.store.record(of: feedID), "the feed stayed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.path), "a package nothing asked about went")
+        XCTAssertEqual(debugLogLines(containing: "FEED_DELETE_FOLDER_LEFT: \(feedID.uuidString.prefix(8))").count, 1)
     }
 
     // MARK: - Partial Downloads

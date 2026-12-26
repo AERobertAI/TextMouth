@@ -3,7 +3,6 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-Part of version 0.4.2.
 A text book can be spoken by its voice into one audio file, with a chapter for each heading.
 The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (see [Exporting on the iPhone](exporting-on-iphone.md#spoken-audio)).
 

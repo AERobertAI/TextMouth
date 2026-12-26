@@ -17,7 +17,7 @@ final class ReaderRefusalTests: XCTestCase {
             DOCXParserError.invalidArchive, DOCXParserError.malformedXML(file: "word/document.xml", reason: "cut short"),
             DAISYParserError.invalidArchive, DAISYParserError.malformedXML(file: "book.opf", reason: "cut short"),
             PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected, PDFParserError.noTextContent,
-            PageImageError.notAnArchive, PageImageError.damagedPage(file: "1.png", reason: "cut short"), PageImageError.noPictures,
+            PageImageError.notAnArchive, PageImageError.splitArchive, PageImageError.damagedPage(file: "1.png", reason: "cut short"), PageImageError.noPictures,
             PageImageError.noText(.archive, pageCount: 3),
             ArchiveBudgetError.tooManyEntries(count: 9, limit: 8, withNestedArchives: false),
             RARError.notRAR, RARError.passwordRequired, SevenZipError.truncated, TarError.tooManyMembers,

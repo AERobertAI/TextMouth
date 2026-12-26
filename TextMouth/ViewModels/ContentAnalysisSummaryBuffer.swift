@@ -74,6 +74,9 @@ struct ContentAnalysisSummary: Sendable {
     /// the record's whenever it names one. Nil when the record names none,
     /// or names another book.
     let tableReading: TableReading?
+    /// What the book's package record says is read of its margins
+    /// (`Book.marginReading`, DR15, DR16), taken the same way.
+    let marginReading: MarginReading?
     /// The web address the record keeps for the book, with what a reload
     /// last learnt of it (`Book.webSource`, FR67), taken the same way.
     let webSource: WebSource?
@@ -101,6 +104,7 @@ struct ContentAnalysisSummary: Sendable {
         brailleTableOrigin = committed.brailleTableOrigin
         htmlReading = committed.htmlReading
         tableReading = committed.tableReading
+        marginReading = committed.marginReading
         webSource = committed.webSource
     }
 
@@ -142,6 +146,7 @@ struct ContentAnalysisSummary: Sendable {
         htmlReading = isOwnRecord && recovered.offersHTMLReadingChoice ? record.htmlReading : nil
         // How a book's tables are read, from its own record only (B26).
         tableReading = isOwnRecord ? record.tableReading : nil
+        marginReading = isOwnRecord ? record.marginReading : nil
         webSource = isOwnRecord ? record.webSource : nil
     }
 
@@ -239,6 +244,10 @@ struct ContentAnalysisSummary: Sendable {
         // that read them with commas writes the record first.
         if let tableReading {
             book.tableReading = tableReading
+        }
+        // What is read of its margins, the same way (DR15, DR16).
+        if let marginReading {
+            book.marginReading = marginReading
         }
         if let webSource {
             book.webSource = webSource

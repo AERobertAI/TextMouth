@@ -218,6 +218,15 @@ final class TextFileDecoderTests: XCTestCase {
         ("Russian with an emoji", "Привет 😀 мир, это строка с эмодзи и кириллицей.\n"),
         ("Latin", "Café au lait for the señor — naïve, “quoted” text.\n"),
         ("ASCII", "Hello world, plain ASCII in Unicode without a mark.\n"),
+        ("Hindi", "सभी मनुष्यों को गौरव और अधिकारों के मामले में समानता प्राप्त है।\n"),
+        ("Bengali", "সমস্ত মানুষ স্বাধীনভাবে সমান মর্যাদা নিয়ে জন্মগ্রহণ করে।\n"),
+        ("Tamil", "மனிதப் பிறவியினர் சகலரும் சுதந்திரமாகவே பிறக்கின்றனர்.\n"),
+        ("Kannada", "ಎಲ್ಲಾ ಮಾನವರೂ ಸ್ವತಂತ್ರರಾಗಿಯೇ ಜನಿಸಿದ್ದಾರೆ.\n"),
+        ("Sinhala", "සියලු මනුෂ්‍යයෝ නිදහස්ව උපත ලබා ඇත.\n"),
+        ("Thai", "เราทุกคนเกิดมาอย่างอิสระ เราทุกคนมีความคิด\n"),
+        ("Khmer", "មនុស្សទាំងអស់ កើតមកមានសេរីភាព។\n"),
+        ("Burmese", "လူတိုင်းသည် တူညီလွတ်လပ်သော အခွင့်အရေး ရှိသည်။\n"),
+        ("Tibetan", "འགྲོ་བ་མིའི་རིགས་རྒྱུད་ཡོངས་ལ། ཐོབ་ཐང་འདྲ་མཉམ་ཡོད།\n"),
     ]
 
     /// Unmarked UTF-16 in an alphabet or in Chinese, Japanese, or Korean, and

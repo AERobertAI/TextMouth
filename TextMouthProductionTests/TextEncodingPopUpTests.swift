@@ -60,11 +60,12 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     }
 
     /// A book whose record says nothing shows that its file is checked, with
-    /// the pop-up dimmed, until the file is read; a UTF-16 file, which no
+    /// the pop-up dimmed, until the file is read; a UTF-32 file, which no
     /// option names, then shows as an item of its own, listed last.
     func testAFileIsCheckedAndAnEncodingNoOptionNamesIsListedLast() async throws {
-        let utf16 = Data([0xFF, 0xFE]) + Data("Ferry at seven.\n".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
-        let book = try makeTextBook("Timetable", bytes: utf16)
+        let utf32 = Data([0xFF, 0xFE, 0x00, 0x00])
+            + Data("Ferry at seven.\n".unicodeScalars.flatMap { [UInt8($0.value & 0xFF), 0, 0, 0] })
+        let book = try makeTextBook("Timetable", bytes: utf32)
         let model = TextEncodingChoiceModel(book: book, library: makeModel(with: [book]))
         XCTAssertEqual(model.state, .checking)
         XCTAssertEqual(model.valueDescription, "Checking the file")
@@ -77,8 +78,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
         XCTAssertEqual(model.selection, .current)
         XCTAssertEqual(model.items.last, .current)
         XCTAssertEqual(model.items.first, .option(.automatic))
-        XCTAssertEqual(model.name(of: .current), "UTF-16 (little-endian), from its byte order mark")
-        XCTAssertEqual(model.valueDescription, "UTF-16 (little-endian), from its byte order mark")
+        XCTAssertEqual(model.name(of: .current), "UTF-32 (little-endian), from its byte order mark")
+        XCTAssertEqual(model.valueDescription, "UTF-32 (little-endian), from its byte order mark")
         XCTAssertTrue(model.isEnabled)
     }
 

@@ -243,6 +243,10 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// out of the file then. A value that cannot be read is
     /// nil, as the row's is, and does not fail the record.
     @LenientOptional var tableReading: TableReading? = nil
+    /// The book's reading of headers, footers, comments and slide numbers
+    /// (DR15, DR16). Keep `Book.marginReading` here for the same reason as
+    /// `tableReading`. A book with no choice on record omits the field.
+    @LenientOptional var marginReading: MarginReading? = nil
     /// The web address the book was added from, and what its server said
     /// of the copy it holds (FR67): the row's field (`Book.webSource`); nil
     /// for every other book, and left out of the file then. A value that
@@ -673,7 +677,7 @@ extension BookInfo {
     @discardableResult
     private func writeRecordFile(in tmbDir: URL) throws -> Data {
         let data = try Self.encoder.encode(self)
-        try data.write(to: TextMouthPaths.bookInfoPath(in: tmbDir), options: .atomic)
+        try SavedFile.write(data, to: TextMouthPaths.bookInfoPath(in: tmbDir))
         return data
     }
 
@@ -681,7 +685,7 @@ extension BookInfo {
     /// atomically.
     private static func writeContentIndex(_ index: BookContentIndex, in tmbDir: URL) throws {
         let data = try contentIndexEncoder.encode(index)
-        try data.write(to: TextMouthPaths.contentIndexPath(in: tmbDir), options: .atomic)
+        try SavedFile.write(data, to: TextMouthPaths.contentIndexPath(in: tmbDir))
     }
 
     /// Removes the package's contentIndex.json. A package without one is

@@ -9,8 +9,8 @@ extension LibraryViewModel {
     /// (`BookManifestEditSessions`): the book's row takes the edit's
     /// analysis (its duration, its counts, and its index version), which
     /// its list shows, and the moves of its places the record took, and is
-    /// saved; then its row takes the title and author the manifest gives,
-    /// and the manifest is written nothing (`setRowTitleAndAuthor`); then
+    /// saved; then its row takes the title, author and details the manifest
+    /// gives, and the manifest is written nothing (`setRowTitleAndAuthor`); then
     /// the book's open readers show the new arrangement as they play on
     /// (`LibraryBookEvent.tracksRearranged`). The row's changes reach the
     /// readers first, through the usual updates, so their copies of the book
@@ -26,14 +26,14 @@ extension LibraryViewModel {
     /// compares, or by the next retitle.
     func commitManifestEdit(_ edit: BookManifestEdit) {
         applyAnalysisSummaries([ContentAnalysisSummary(committed: edit.committed, movedPlaces: edit.movedPlaces)])
-        setRowTitleAndAuthor(of: edit.committed.id, title: edit.title, author: edit.author)
+        setRowTitleAndAuthor(of: edit.committed.id, title: edit.title, author: edit.author, details: edit.details)
         bookUpdates.tracksRearranged(bookID: edit.committed.id, by: edit)
     }
 
-    // MARK: Hand Edits Made Before FR17, Kept Once
+    // MARK: Hand Edits Made Before Manifests Took Them, Kept Once
 
-    /// The preference that records the one-time pass keeping hand-edited
-    /// titles and authors in manifests (`keepHandEditedTitlesInManifestsOnce`)
+    /// The preference that records the one-time pass keeping hand edits
+    /// in manifests (`keepHandEditedTitlesInManifestsOnce`)
     /// as made on this Mac for the library this Mac expects
     /// (`DataDirectoryPreferences.expectedIdentity`), so each library has it
     /// once: its version, `manifestHandEditsKeptVersion`, once made.
@@ -43,13 +43,13 @@ extension LibraryViewModel {
         return base + "." + identity.uuidString
     }
 
-    /// The version of the one-time pass this TextMouth makes.
-    nonisolated static let manifestHandEditsKeptVersion = 1
+    /// The version of the one-time pass this TextMouth makes: the first
+    /// kept titles and authors, and the second keeps the details too.
+    nonisolated static let manifestHandEditsKeptVersion = 2
 
     /// What the one-time pass did, counts alone.
     struct ManifestHandEditsOutcome: Equatable, Sendable {
-        /// The books whose manifests were given their hand-edited title or
-        /// author.
+        /// The books whose manifests were given what was typed for them.
         var kept = 0
         /// The books left for a later launch: files only in the cloud, or a
         /// manifest that could not be written.
@@ -57,17 +57,19 @@ extension LibraryViewModel {
 
         /// The debug log's line for the pass.
         var logLine: String {
-            "MANIFEST_HAND_EDITS_KEPT: wrote the hand-edited title or author of \(kept) book(s) of tracks "
-                + "into their manifests; \(waiting) wait for a later launch"
+            "MANIFEST_HAND_EDITS_KEPT: wrote the hand edits of \(kept) book(s) of tracks into their manifests; "
+                + "\(waiting) wait for a later launch"
         }
     }
 
-    /// Writes, once for each library, the title and the author each book of
-    /// tracks' row records as edited by hand into its manifest, where the
-    /// manifest gives another (`BookManifestFile.keepHandEditedTitleAndAuthor`),
+    /// Writes, once for each library, the title, the author and the details
+    /// each book of tracks' row records as edited by hand into its manifest,
+    /// where the manifest gives another (`BookManifestFile.keepHandEdits`),
     /// before any look takes an edit made outside a session (FR18): since
-    /// FR17 the two change together, so such a disagreement can only be a
-    /// hand edit made before FR17, which must never be lost. After the pass,
+    /// FR17, and for the details since FU100, the two change together, so
+    /// such a disagreement can only be a hand edit made before, which must
+    /// never be lost. Where the pass was made before it kept the details,
+    /// it is made again for them alone. After the pass,
     /// a manifest that disagrees with its book wins, as an edit made outside
     /// TextMouth. A row without a hand edit is left alone, so a title
     /// changed in the manifest is still taken.
@@ -75,7 +77,8 @@ extension LibraryViewModel {
     /// The pass runs on the manifest sessions' queue, so every look waits
     /// for it, and until it is recorded as done each look keeps its book's
     /// hand edits first. A book whose files are only in the cloud waits for
-    /// a later launch, which makes the pass again; nothing is downloaded.
+    /// a later launch, which tries only the waiting books again. Otherwise
+    /// one unavailable book would undo later edits to other manifests.
     /// One `MANIFEST_HAND_EDITS_KEPT` line in the debug log counts what was
     /// done.
     /// - Parameters:
@@ -91,40 +94,54 @@ extension LibraryViewModel {
         then completion: (@MainActor @Sendable (ManifestHandEditsOutcome?) -> Void)? = nil
     ) {
         let key = Self.manifestHandEditsKeptKey(in: preferences)
-        guard preferences.integer(forKey: key) < Self.manifestHandEditsKeptVersion else {
+        let made = preferences.integer(forKey: key)
+        guard made < Self.manifestHandEditsKeptVersion else {
             completion?(nil)
             return
         }
-        sessions.setKeepsHandEditsFirst(true)
+        // The first version kept the others, and an edit of a manifest's
+        // title made since then stands.
+        let fields = made == 0 ? ManifestOwedFields.owable : Set(Book.MetadataField.details)
+        let waitingKey = key + ".waiting.\(Self.manifestHandEditsKeptVersion)"
+        let pending = preferences.stringArray(forKey: waitingKey).map { Set($0.compactMap(UUID.init(uuidString:))) }
         let books = library.books.filter { book in
-            BookManifestEditing.mayHaveTrackFolder(book)
-                && (book.handEdits?.contains(.title) == true || book.handEdits?.contains(.author) == true)
+            pending?.contains(book.id) != false && BookManifestEditing.mayHaveTrackFolder(book)
+                && !book.fieldsEditedByHand.isDisjoint(with: fields)
         }
-        // Recorded back on the main actor: made only once nothing waits.
-        let finish: @MainActor @Sendable (ManifestHandEditsOutcome) -> Void = { done in
-            DiagnosticLog.event(.storage, done.logLine)
-            if done.waiting == 0 {
+        sessions.setHandEditsKeptFirst(fields, for: Set(books.map(\.id)))
+        // The pass and later successful retries share this record. A look
+        // can finish the migration as soon as a file becomes writable.
+        let record: @MainActor @Sendable (Set<UUID>) -> Void = { waiting in
+            if waiting.isEmpty {
                 preferences.set(Self.manifestHandEditsKeptVersion, forKey: key)
-                sessions.setKeepsHandEditsFirst(false)
+                preferences.removeObject(forKey: waitingKey)
+            } else {
+                preferences.set(waiting.map(\.uuidString), forKey: waitingKey)
             }
-            completion?(done)
         }
         let isDataless = access.isDataless
         sessions.queue.async {
             var outcome = ManifestHandEditsOutcome()
+            var waiting = Set<UUID>()
             for book in books {
-                switch BookManifestFile.keepHandEditedTitleAndAuthor(of: book, sessions: sessions, isDataless: isDataless) {
+                switch BookManifestFile.keepHandEdits(fields, of: book, sessions: sessions, isDataless: isDataless) {
                 case .kept:
                     outcome.kept += 1
                 case .waiting:
-                    outcome.waiting += 1
+                    waiting.insert(book.id)
                 case .unchanged:
                     break
                 }
             }
-            let done = outcome
+            // The next look may already be queued. Narrow its work before
+            // yielding this queue, without waiting for the main actor.
+            sessions.setHandEditsKeptFirst(fields, for: waiting, recordRemaining: record)
+            outcome.waiting = waiting.count
+            let done = outcome, remaining = waiting
             DispatchQueue.main.async {
-                finish(done)
+                DiagnosticLog.event(.storage, done.logLine)
+                record(remaining)
+                completion?(done)
             }
         }
     }
@@ -158,8 +175,11 @@ extension LibraryViewModel {
         // Weak here too: a strong capture would hold the library until the
         // looks end, though the closure below is written for its going.
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let found = books.map { book in
-                (bookID: book.id, found: sessions.look(at: book, isDataless: isDataless))
+            // A changed manifest can trigger the very same track analysis
+            // that ended the previous launch. An explicit open still tries.
+            let found = books.compactMap { book -> (bookID: UUID, found: BookManifestEditCheck)? in
+                guard !ReadingNotes.closedTextMouth(book) else { return nil }
+                return (book.id, sessions.look(at: book, isDataless: isDataless))
             }
             DispatchQueue.main.async { [weak self] in
                 if let self {
@@ -174,15 +194,16 @@ extension LibraryViewModel {
 
     // MARK: Title and Author, Kept in Step
 
-    /// The one write of the title and author of an audiobook of tracks
-    /// (FR17), so that its manifest and the book never say different things.
+    /// The one write of the title, author and details of an audiobook of
+    /// tracks (FR17, FU100), so that its manifest and the book never say different things.
     /// The user, October 13, 2026: "I kind of think hand edited meta data in
     /// TextMouth in this case should just be synced / stored in the
     /// MANIFEST since it's both user editable and them diverging might get
     /// someone confused."
     ///
-    /// The book's row, and so its record, takes `title` and `author` now,
-    /// nil leaving either (`setRowTitleAndAuthor`); then its manifest takes
+    /// The book's row, and so its record, takes `title`, `author` and
+    /// `details` now, nil or an absent detail leaving each
+    /// (`setRowTitleAndAuthor`); then its manifest takes
     /// them, as storage work on the manifest sessions' queue, in the order
     /// they were given (`BookManifestFile.keepTitleAndAuthor`). A metadata
     /// editor's save (`updateBookMetadata`) changes a manifest book's title
@@ -190,13 +211,15 @@ extension LibraryViewModel {
     /// manifest taken (`commitManifestEdit`) changes only the row
     /// (`setRowTitleAndAuthor`), since the manifest holds them already, and
     /// a write of them would land on any save the user made since (Q16).
-    /// The launch's metadata refresh reads no tags from a folder of tracks,
-    /// so it changes neither. A book that is no audiobook of tracks has only
-    /// its row changed.
+    /// The launch's metadata refresh doesn't write here: it leaves the title
+    /// and the author of a folder of tracks, and gives its row only a series
+    /// or a narrator that the row lacks, which the manifest may leave out
+    /// (`AudioManifest.details(over:)`). A book that is no audiobook of
+    /// tracks has only its row changed.
     ///
-    /// A title or author the manifest cannot take now (it is only in the
+    /// A value the manifest cannot take now (it is only in the
     /// cloud, or is midway through an edit) is kept as owed to it, on this
-    /// Mac, and written before the next look compares (`ManifestOwedFields`,
+    /// device, and written before the next look compares (`ManifestOwedFields`,
     /// `BookManifestEditSessions.settleOwedFields(of:adding:isDataless:)`),
     /// so the manifest's old value never replaces the user's edit.
     /// - Parameters:
@@ -207,18 +230,19 @@ extension LibraryViewModel {
         ofManifestBook bookID: UUID,
         title: String?,
         author: String?,
+        details: Book.MetadataValues = [:],
         sessions: BookManifestEditSessions = .shared,
         written: (@MainActor @Sendable (Bool) -> Void)? = nil,
         isDataless: @escaping @Sendable (URL) -> Bool = { DatalessFiles.isDataless($0) }
     ) {
-        guard let book = setRowTitleAndAuthor(of: bookID, title: title, author: author),
+        guard let book = setRowTitleAndAuthor(of: bookID, title: title, author: author, details: details),
               BookManifestEditing.canEditManifest(of: book, isTrackFolder: true) else {
             written?(false)
             return
         }
         // The fields this call gives: the manifest is owed them from now on,
         // until a write puts them in (`ManifestOwedFields`).
-        var given: Set<Book.MetadataField> = []
+        var given = Set(details.keys)
         if title != nil { given.insert(.title) }
         if author != nil { given.insert(.author) }
         let owedByThisCall = given
@@ -230,21 +254,24 @@ extension LibraryViewModel {
         }
     }
 
-    /// The row's half of a manifest book's title and author: the row of the
-    /// book `bookID`, and so its record (`updateBook`), takes `title` and
-    /// `author`, nil leaving either, and is saved only when one differs.
+    /// The row's half of a manifest book's title, author and details: the
+    /// row of the book `bookID`, and so its record (`updateBook`), takes
+    /// `title`, `author` and `details`, nil or an absent detail leaving
+    /// each, and is saved only when one differs.
     /// Writes nothing into the manifest.
     /// - Returns: The row as it is now; nil, with nothing changed, for a
-    ///   book not in the library, or when neither is given.
+    ///   book not in the library, or when nothing is given.
     @discardableResult
-    private func setRowTitleAndAuthor(of bookID: UUID, title: String?, author: String?) -> Book? {
-        guard let row = bookByID(bookID), title != nil || author != nil else { return nil }
+    private func setRowTitleAndAuthor(of bookID: UUID, title: String?, author: String?, details: Book.MetadataValues = [:]) -> Book? {
+        guard let row = bookByID(bookID), title != nil || author != nil || !details.isEmpty else { return nil }
         let newTitle = title ?? row.title
         let newAuthor = author ?? row.author
-        if newTitle != row.title || newAuthor != row.author {
+        let newDetails = details.filter { $0.value != row.details[$0.key] ?? "" }
+        if newTitle != row.title || newAuthor != row.author || !newDetails.isEmpty {
             updateBook(id: bookID) { book in
                 book.title = newTitle
                 book.author = newAuthor
+                for (field, value) in newDetails { book.details[field] = value }
             }
         }
         return bookByID(bookID)

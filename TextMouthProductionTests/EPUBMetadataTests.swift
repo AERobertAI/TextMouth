@@ -225,15 +225,17 @@ final class EPUBMetadataTests: XCTestCase {
     // MARK: - Deep XML
 
     /// A package document nested 5,000 elements deep, which XMLDocument
-    /// reads without complaint, is read and released on a worker thread's
-    /// 512 KiB stack, where an import reads it, and gives its title.
-    /// Foundation releases a tree one nested call per level, so such a
-    /// package once ended TextMouth as soon as it had been read.
-    func testAPackageDocumentNestedThousandsDeepIsReadOnAWorkerStack() {
+    /// reads without complaint, is refused (B300) and released on a worker
+    /// thread's 512 KiB stack, where an import reads it. Foundation releases
+    /// a tree one nested call per level, so such a package once ended
+    /// TextMouth as soon as it had been read.
+    func testAPackageDocumentNestedThousandsDeepIsRefusedOnAWorkerStack() {
         let nesting = String(repeating: "<x>", count: 5_000) + String(repeating: "</x>", count: 5_000)
         let opf = TextPipelineFixtures.packageDocument(metadata: "<dc:title>Deep Package</dc:title>\(nesting)")
-        let title = onWorkerSizedStack { (try? EPUBParser.parseOPF(opf))?.title ?? "" }
-        XCTAssertEqual(title, "Deep Package")
+        let outcome = onWorkerSizedStack { () -> String in
+            do { return try EPUBParser.parseOPF(opf).title } catch { return error.localizedDescription }
+        }
+        XCTAssertEqual(outcome, PortableXMLError.tooDeep.localizedDescription)
     }
 
     // MARK: - External Entities (U01)

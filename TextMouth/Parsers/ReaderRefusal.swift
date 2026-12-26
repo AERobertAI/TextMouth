@@ -37,7 +37,7 @@ package enum ReaderRefusal {
     package static func isLasting(_ error: any Error) -> Bool {
         switch error {
         // Types of which every case is the file's fault.
-        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EncryptedArchiveError, is FictionBookError,
+        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EmailDamage, is EncryptedArchiveError, is FictionBookError,
              is IWorkDamage, is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
              is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure,
              is SheetCellMap.Refusal, is SheetReadError, is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
@@ -79,7 +79,7 @@ package enum ReaderRefusal {
             return true
         case PageImageError.notAPicture, PageImageError.unreadableKind, PageImageError.tooLarge,
              PageImageError.damagedPage, PageImageError.tooManyPages, PageImageError.tooManyPictures, PageImageError.notAnArchive,
-             PageImageError.noPictures, PageImageError.noText:
+             PageImageError.splitArchive, PageImageError.noPictures, PageImageError.noText:
             return true
         #if os(iOS)
         // The iPhone reads no Word older than Word 6, which the Mac leaves to textutil.

@@ -29,15 +29,20 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - the termination sign ⠠⠄, and
   - liblouis's own end signs.
   Next, may_strip leaves a sign out only where liblouis drops it anyway (find_strippable_signs: liblouis reads the sign and the cell after it, standing alone, exactly as it reads that cell alone).
-  So the words stay those liblouis read before the pass and only emphasis is added.
-  A sign before a to j, k, or m is left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
-  BANA's EBAE has no sign for bold italic, and liblouis's, bold's sign before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
+  So the words stay those liblouis read before the pass and only emphasis is added, but for the signs the context makes certain (sure_signs, which the safety net leaves out too).
+  A sign before a to j, k, or m is otherwise left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
+  Two are certain (ebae_signs_at):
+  - in contracted EBAE, italic's sign before a word that begins with m (below);
+  - a single ⠨ before two or more letters, the first a to j, at the fourth or a later word of an open italic passage (DR10, BANA's Rule II.10.b).
+  counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
+  Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">"; but in contracted EBAE ⠨⠅ ends an open italic passage as its last word, "knowledge").
   It also leaves to liblouis computer braille between ⠸⠬ and ⠸⠱ (a web or mail address, whose ⠨ is a period).
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
 - The safety net (keep_liblouis_words): leaving a sign out can still change how liblouis reads the cells around it, as "(" ⠶ and "be" ⠆ read together as "}" once the sign between them was gone ("(before" came back "}from").
-  A record the pass left a cell out of is therefore also read by liblouis alone, and wherever the two readings differ in any character, liblouis's is the record's, with only its own emphasis: the words are liblouis's by construction, and a paragraph where the net fires has no emphasis from the pass.
+  A record the pass left a cell out of is therefore also read by liblouis alone, but for the certain signs.
+  Wherever the two readings differ in any character, liblouis's is the record's, with only its own emphasis: the words are liblouis's by construction, and a paragraph where the net fires has no emphasis from the pass.
   Double capitals are found anywhere in a word, and the termination sign is kept for liblouis, which reads it as nothing and keeps a word's parts apart.
 
 ## The UEB reading pass
@@ -54,7 +59,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - ⠰ before a letter after a mark, a bracket, or an apostrophe: "e.g.", "word(s)", "DON'T";
   - "was", "his", "were", "enough", and an "ing" with no letter before it, spelled out;
   - a gap before a bracket or a slash, or after a hyphen: a blank that `drop_gaps` takes out of the print again.
-  Words in grade 1 stay as they are (`touches_ueb_grade_1`), and so does a bracket alone in quotation marks, `type "(" first` (`is_quoted_ueb_bracket`).
+  Words in grade 1 stay as they are (`is_ueb_grade_1`), and so does a bracket alone in quotation marks, `type "(" first` (`is_quoted_ueb_bracket`).
   Of three novels' 223,713 words, 142 were wrong before and 60 are, and none that was right is wrong now.
 
 ## The EBAE fix pass
@@ -87,6 +92,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     `is_before_compound` keeps "beforehand" and "beforetime".
     `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
+    `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
+  - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
   - The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
@@ -105,7 +112,7 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
   Such a cell comes back from liblouis as its dots ("\278/"), and `place_own_cells` puts the mark in that notation's place.
 - After a hyphen or a slash a word is told from a number by the letter sign the rules ask for, and by its cells: "40-acre", "$20/hour".
 - In contracted EBAE ⠼ is "ble" too: `is_number_after_letters` takes it for a number sign after a letter sign, after consonants alone ("MP3"), and where nothing but a number follows, unless the word ends in "bled", "bledness", or "blebee".
-- `symbol_beside_number` reads the signs of money and of inches, which are letters in braille, and `is_lone_symbol` a £, ¢, or ¥ that stands alone, as in "the £ fell".
+- `symbol_beside_number` reads the signs of money, inches, sections (§), and paragraphs (¶), which are letters in braille, and `is_lone_symbol` a £, ¢, or ¥ that stands alone, as in "the £ fell".
   Two numbers with nothing between them are a chapter and its verse ("6:9"), and `is_capital_ordinal_ending` keeps the ending of "21ST" and "5TH".
 - `mark_inside_word` reads the brackets and marks inside a word, whose cells are digits or contractions too:
   - beside a number, "47(1)" and "-5";
@@ -128,8 +135,11 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
 - Computer code between ⠠⠬ and ⠠⠬, whose digits and marks are its own (*British Braille* 2.7 and 5.3), becomes EBAE's computer braille (`writeComputerBraille`).
   TextMouth 0.6.12 wrote braille ASCII there, which "://" ⠱⠌⠌ gives away.
 - Uncontracted British braille (`en-gb-g1.utb`) goes the same way, with EBAE's uncontracted table (`BrailleTable.ebaeTableID`), since liblouis read "it," as "it1" and "Miss" as "Miß": of 8,113 paragraphs of a novel, 229 came back right before, and 8,086 so.
+- Raised and lowered figures, ⠬ or ⠡ with lowered digits, and the signs × ÷ + = − (⠰ and a lowered sign) become cells the helper knows (`APP_CELLS`, B276).
+  "Going.)" and "Bach," are the same cells, so `isIndexSign` takes ⠬ and ⠡ for an index only after a number, a unit, a formula's capitals, or letters with a letter sign, and before + or −.
+- A gap on either side of a slash keeps word signs words: "in/out" read "in/ou".
 - It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
-- Still misread: accented letters, "hereafter", and at times "1;" as "1/2".
+- Still misread: accented letters, and at times "1;" as "1/2".
 
 ## Measurements and limits of the passes
 <!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
@@ -140,7 +150,7 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
   - read italic and bold in 79 percent (uncontracted) and 81 percent (contracted) of its seeded BANA-style sentences, where liblouis alone reads none.
   The net fired in 13 of 9,000.
 - Limits:
-  - an emphasized word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis, and one that starts with m does as well in uncontracted EBAE.
+  - an italic word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis (but a to j not as the last of four or more, DR10), and one that starts with m does as well in uncontracted EBAE.
     (in contracted EBAE it is read as emphasis, except where it follows a number or is a unit written with a sign, the micro sign above);
   - liblouis writes a period before a word as ⠨ wherever the word begins and reads it back as nothing before a capital or a letter past j, as it reads a sign there, so such a period is read as a sign (".NET" is italic "NET", the words being liblouis's, which lose the period too);
   - liblouis's other misreadings of contracted EBAE are kept (DR12); and

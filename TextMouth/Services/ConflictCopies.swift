@@ -101,17 +101,32 @@ struct ConflictCopyFinder: Sendable {
     /// keeps them apart from the file (iCloud Drive's).
     var versions: @Sendable (URL) -> [ConflictVersion] = { ConflictCopyFinder.systemVersions(of: $0) }
 
+    /// Bound both sides of an index comparison. A test can use two small indexes.
+    var indexInspectionLimit = Int64(LibraryPersistenceService.indexInspectionLimit)
+
     /// How deep a folder of the library may be searched for packages.
     private static let deepestFolder = 8
 
-    /// Every conflict copy in the library at `root`, the index first, then
-    /// the feeds' records, then the books' records. Nothing for a library
-    /// that is not in a cloud location, where no sync service makes them.
+    /// Report TextMouth's own index copies even on an unrecognized
+    /// drive. Only cloud providers have additional conflicts to look for.
     func findAll(in root: URL) -> [ConflictCopyFinding] {
-        guard let provider = itemStatus.location(of: root).provider else { return [] }
+        let index = root.appendingPathComponent("library.json")
+        var found = [ConflictCopyFinding]()
+        #if os(macOS)
+        let saved = LibraryPersistenceService.changedIndexCopies(of: index)
+        DatalessFiles.withoutDownloading {
+            for copy in [saved.first, saved.latest] {
+                guard let attributes = try? FileManager.default.attributesOfItem(atPath: copy.path),
+                      attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+                found += conflictCopyFindings(
+                    named: copy.lastPathComponent, of: index, subject: .libraryIndex, service: "TextMouth" // l10n: no (app name)
+                )
+            }
+        }
+        #endif
+        guard let provider = itemStatus.location(of: root).provider else { return found }
         let service = provider.displayName
-        var found: [ConflictCopyFinding] = []
-        found += copies(of: root.appendingPathComponent("library.json"), subject: .libraryIndex, service: service)
+        found += copies(of: index, subject: .libraryIndex, service: service)
         let feeds = FeedPaths.recordsFolder(in: root)
         for name in listing(feeds).sortedStably() {
             if let id = Self.feedID(ofCopyNamed: name) {
@@ -255,10 +270,18 @@ struct ConflictCopyFinder: Sendable {
     /// are read only when they are on this Mac already, since this runs at
     /// launch and downloads nothing.
     private func describe(copy: URL, original: URL, subject: ConflictCopyFinding.Subject) -> String {
+        /// The current library can be much larger than the copy. Avoid decoding it again for every conflict.
+        func oversizedIndex(_ url: URL) -> Bool {
+            guard subject == .libraryIndex, let stamp = FileStamp(of: url) else { return false }
+            return stamp.byteCount > indexInspectionLimit
+        }
+        if oversizedIndex(copy) {
+            return ConflictCopyWording.libraryHolds(copy: nil, original: nil)
+        }
         guard let copyBytes = bytesOnThisMac(copy) else {
             return ConflictCopyWording.notOnThisMac
         }
-        let originalBytes = bytesOnThisMac(original)
+        let originalBytes = oversizedIndex(original) ? nil : bytesOnThisMac(original)
         switch subject {
         case .libraryIndex:
             return ConflictCopyWording.libraryHolds(
@@ -346,7 +369,7 @@ struct ConflictCopyMemory: Sendable {
         let keys = known + findings.map(\.key).filter { !known.contains($0) }
         guard let data = try? JSONEncoder().encode(Array(keys.suffix(Self.limit))) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 }
 

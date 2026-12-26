@@ -308,9 +308,10 @@ final class PLSAndXSPFPlaylistTests: XCTestCase {
         }
     }
 
-    /// The headings of the book's chapters, in order, as the reader reads it.
+    /// Both list formats keep the titles and order, with no added pause.
     private func chapterTitles(of book: Book) throws -> [String] {
-        try BookContentAnalysisService.load(book: book).content.chapters.map(\.title)
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.pauseBetweenTracksMs, 0)
+        return try BookContentAnalysisService.load(book: book).content.chapters.map(\.title)
     }
 
     /// Every file under `folder` with its bytes, by its path from `folder`,

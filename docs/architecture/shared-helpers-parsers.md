@@ -92,7 +92,7 @@ All three entry points use it.
   The worst shape measured, an inline element or a list closed again, touches about 200 bytes a level in a debug build and 160 to 190 in Release; the release of a tree touches none, because SwiftSoup 2.13.9's `Node.deinit` takes a deep tree apart in a loop.
   512 is two and a half times the worst, measured on 12 shapes and not on all.
 - If the system refuses a stack, the size drops to a quarter, in whole megabytes, while it is at least 8 MiB (`smallestStack`): with today's limits 490, 122, and 30 MiB, the last holding about 59,000 levels.
-  Then the body runs on the caller's thread, with the first layer's count as the only guard.
+  Then the body runs on the caller's thread, with the first layer's count as the only guard, and XML nested deeper than the usual 128 levels is refused first (B300).
   The sizes below 30 MiB are never tried, since 7 MiB is under the floor.
 - Waiting: the caller blocks in `pthread_join` until the thread ends, as it was blocked while the parse ran on its own stack.
   The thread takes no lock and waits for nothing the caller holds.
@@ -217,6 +217,7 @@ The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that
 - the tree reader plans the changes with the Mac's rules (`plan(for:in:)`): which `creator` names the author, a new element only for a value the package lacks, and none for a value it already reads as, apart from white space around it;
 - the author is written only when the package reads as another (`EPUBParser.authorName`), so an author named in a `dcterms:creator` meta or a contributor, and a package that names no one, are left as written, where the Mac's writer fills the first `creator` or adds one;
 - `PackageMarkup` scans the markup alone for each element's place in the bytes, so a comment, a CDATA section, an entity, and the spacing are never decoded, and it reads any encoding whose markup is ASCII;
+- clearing a series' number also takes out what refines it, and the series stays;
 - each change is one splice: an element's content, an empty-element tag opened up, or new `dc:` elements on lines of their own at the end of `metadata`;
 - both writers name a new element by `newElementName(in:)`: the prefix the document binds to Dublin Core there, no prefix where Dublin Core is the default namespace, and `dc:` with its own declaration otherwise.
   The Mac's `newDublinCoreElement` calls it, since a bare `dc:` failed the save's own check in such a package;

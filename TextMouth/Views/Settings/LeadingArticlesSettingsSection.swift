@@ -3,7 +3,8 @@ import SwiftUI
 /// The Library tab's Titles section (TITLE-ARTICLES-RESEARCH-2026-11-13.md):
 /// the Leading articles pop-up, which chooses what a title's leading article
 /// does in the Library's lists (`LeadingArticles`), and, under it, what the
-/// choice in force does and which languages' articles count.
+/// choice in force does and which languages' articles count. Under that, the
+/// other choice of what a row shows: an audiobook's narrator (FR121).
 ///
 /// VoiceOver reads the heading, then the pop-up by its label, its choice,
 /// and its hint, then the description as text, so a listener who has hints
@@ -36,6 +37,15 @@ struct LeadingArticlesSettingsSection: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Toggle(
+                BookDetailsWording.showsNarratorTitle,
+                isOn: Binding(
+                    get: { settingsViewModel.showsNarratorInLibraryRows },
+                    set: { settingsViewModel.showsNarratorInLibraryRows = $0 }
+                )
+            )
+            .accessibilityHint(BookDetailsWording.showsNarratorHint)
+            .help(BookDetailsWording.showsNarratorHint)
         }
     }
 }

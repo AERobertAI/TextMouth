@@ -62,7 +62,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader(environment: Self.keyboard)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let row = button(beginning: "\(Self.bookTitle), by \(Self.bookAuthor)", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the book:\n\(app.debugDescription)")
 
         row.press(forDuration: 1.5)
 
@@ -82,7 +82,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         // Choosing a command that does no harm closes the menu.
         let adding = button(beginning: "Add 1 book to the reading list", in: app)
         adding.tap()
-        XCTAssertTrue(adding.waitForNonExistence(timeout: Self.patience), "The menu never closed:\n\(app.debugDescription)")
+        XCTAssertTrue(adding.disappears(within: Self.patience), "The menu never closed:\n\(app.debugDescription)")
         tap(app.buttons["Deselect all books"], until: app.buttons["Select all 1 book"], in: app, what: "Deselect all")
         let nothingChecked = "Remove 0 books from the library"
         let remove = button(beginning: nothingChecked, in: app)
@@ -110,7 +110,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         tapBesideMenu(in: app)
         XCTAssertTrue(
-            button(beginning: "Delete Download", in: app).waitForNonExistence(timeout: Self.patience),
+            button(beginning: "Delete Download", in: app).disappears(within: Self.patience),
             "A tap beside the row's menu left it open:\n\(app.debugDescription)"
         )
         try waitUntilStill(app)

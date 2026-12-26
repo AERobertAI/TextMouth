@@ -101,8 +101,12 @@ package enum PlaylistImportWording {
 
     /// The refusal of a playlist that lists only web addresses.
     package static var onlyWebAddresses: String {
+        if ThisDevice.isPhone {
+            // Translators: A playlist of web addresses on iPhone. TextMouth imports only local tracks in the playlist's folder.
+            return InterfaceText.line("playlistImport.onlyWebAddresses.phone", "It lists only web addresses. TextMouth needs audio files in the playlist’s folder.")
+        }
         // Translators: Refusal of a playlist that lists only web addresses. "It" is the playlist. Follows the sentence naming the file.
-        InterfaceText.line("playlistImport.onlyWebAddresses", "It lists only web addresses, and TextMouth imports only files on this Mac.")
+        return InterfaceText.line("playlistImport.onlyWebAddresses", "It lists only web addresses, and TextMouth imports only files on this Mac.")
     }
 
     /// The refusal of a playlist with no track left, followed, when entries

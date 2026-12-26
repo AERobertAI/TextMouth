@@ -88,8 +88,22 @@ Every text of the three apps is a `TSWP.StorageArchive`, type 2001 (2005 is the 
 
 - The document object (identifier 1, type 10000) is `TP.DocumentArchive`: `body_storage` = 4 (verified in the 2013 dump, observed in a 2013 file and the repository's `Pages_5.pages`).
 - A page-layout document has no body storage, or an empty one; its text is in the text boxes of `floating_drawables` = 3, whose `page_groups` = 1 hold `drawables` = 4, each with `drawable` = 1 (verified in the dump; unchecked on a real page-layout file).
-- Headers and footers are storages of kind 1 and are not read, as in the other document readers.
+- Headers and footers are storages of kind 1, read only for a listener who asks for them (next section).
 - Pages keeps no page numbers: pages are laid out when the document opens, so only a page break in the text marks a page, and the reader writes no pages.
+
+### Headers, footers, and comments (added December 25, 2026)
+
+Sources: the 2013 dump of obriensp/iWorkFileFormat, and the report and tests of isoparametric/python-pages (both MIT).
+Observed in `Pages_5.pages`, Tika's `testPages2013.pages`, and python-pages' `default.pages` (2025): the same objects and numbers in all three, but every header in them is empty.
+
+- The body storage's `table_section` = 17 names a `TP.SectionArchive` (type 10011) at the index where each section begins.
+- `TP.SectionArchive`: `inherit_previous_header_footer` = 17 (set in the only section of all three files), first page different = 18, even and odd pages different = 19, the first page hides them = 28, and the page masters of the first page = 23, the even pages = 24, and the odd pages = 25.
+- With 18 and 19 off, the odd pages' master is every page's: python-pages writes its header there, and Pages shows it (from its report, unchecked here).
+- `TP.PageMasterArchive` (type 10143): `headers` = 1 and `footers` = 2, three storages each, for the left, the middle, and the right.
+- `TSWP.NumberAttachmentArchive` (type 2043), a page number in a text: `super` = 1 with `string_equivalent` = 1 and `kind` = 2 (page number 0, page count 1, footnote mark 2), and `string_value` = 3.
+- A comment (python-pages, from a file Pages made): a text's `table_highlight` = 23, and in current files field 25, whose entries hold a range (1: start 1, length 2) and a reference (2), names a `TSWP.HighlightArchive` (type 2013), whose field 1 names a `TSD.CommentStorageArchive` (type 3056).
+- `TSD.CommentStorageArchive`: the text = 1, the date = 2, the author = 3, and the answers = 4, each another such object; `TSK.AnnotationAuthorArchive` (type 212) has the name = 1.
+- No real file with words in a header, or with a comment, was read here: both are tested on objects built in code.
 
 ## Keynote
 

@@ -63,6 +63,79 @@ final class RARImportTests: XCTestCase {
         return Array(read.data)
     }
 
+    /// What is said of an archive's books, and of what it still holds, fits a RAR archive: no word of it is "ZIP" or "unzip".
+    func testTheWordsAboutAnArchivesBooksFitEveryArchive() {
+        for words in [ArchiveLeftoversWording.notImported(["Ropework.epub"]), LibraryViewModelWording.couldNotOrganizeImportedZIPBooks] {
+            XCTAssertFalse(words.localizedCaseInsensitiveContains("zip"), words)
+        }
+    }
+
+    // MARK: - A Missing Volume (B281)
+
+    /// A set with a volume missing says which: the first, when a later one is opened; else the next after the last found.
+    func testAMissingVolumeIsNamed() throws {
+        let folder = try makeSandboxDirectory("RARMissing")
+        func copy(_ name: String) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            if !FileManager.default.fileExists(atPath: url.path) { try FileManager.default.copyItem(at: RARSamples.url(name), to: url) }
+            return url
+        }
+        func refusal(of url: URL) -> RARError? {
+            do {
+                _ = try OwnArchives.open(at: url)
+                return nil
+            } catch {
+                return error as? RARError
+            }
+        }
+        let first = try copy("solid_multivol.part01.rar")
+        XCTAssertEqual(refusal(of: first), .missingVolumeNamed("solid_multivol.part02.rar"))
+        _ = try copy("solid_multivol.part02.rar")
+        _ = try copy("solid_multivol.part04.rar")
+        XCTAssertEqual(refusal(of: first), .missingVolumeNamed("solid_multivol.part03.rar"))
+        XCTAssertEqual(refusal(of: try copy("solid_multivol.part04.rar")), .missingVolumeNamed("solid_multivol.part01.rar"))
+        let old = try copy("stored_multivol_rar300.rar")
+        XCTAssertEqual(refusal(of: old), .missingVolumeNamed("stored_multivol_rar300.r00"))
+        let later = try copy("stored_multivol_rar300.r00")
+        XCTAssertEqual(refusal(of: later), .missingVolumeNamed("stored_multivol_rar300.rar"))
+        XCTAssertTrue(LibraryViewModel.importsAsArchive(later), "an older volume alone is refused as an archive is")
+        XCTAssertTrue(RARWording.missingVolume(named: "x.r00").contains("x.r00"))
+    }
+
+    /// Volumes under names that don't match their order: none can be named as the missing one, and the words say why, and
+    /// what helps on a Mac and an iPhone alike.
+    func testRenamedVolumesAreRefusedInWordsThatHelp() throws {
+        for (first, second) in [("multivol.part2.rar", "multivol.part3.rar"), ("multivol.part1.rar", "multivol.part3.rar")] {
+            let folder = try makeSandboxDirectory("RARRenamed")
+            let chosen = folder.appendingPathComponent("Ropework.part1.rar")
+            try FileManager.default.copyItem(at: RARSamples.url(first), to: chosen)
+            try FileManager.default.copyItem(at: RARSamples.url(second), to: folder.appendingPathComponent("Ropework.part2.rar"))
+            XCTAssertThrowsError(try OwnArchives.open(at: chosen), first) {
+                XCTAssertEqual($0 as? RARError, .missingVolume, first)
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    "The RAR archive has several parts, and their names don't match their order. "
+                        + "Give the parts their original names, put them all in one folder, then choose them together."
+                )
+            }
+        }
+    }
+
+    /// A comic in several volumes is refused, each file of it, and never comes in as the part that one file holds: the
+    /// import reads each .cbr alone, though the others lie beside it. Its words don't ask for the files the listener has.
+    func testAComicInSeveralVolumesIsRefusedAsOne() throws {
+        let folder = try makeSandboxDirectory("RARComicVolumes")
+        let volumes = (1...3).map { folder.appendingPathComponent("Strip.part\($0).cbr") }
+        for (number, volume) in volumes.enumerated() {
+            try FileManager.default.copyItem(at: RARSamples.url("multivol.part\(number + 1).rar"), to: volume)
+        }
+        for volume in volumes {
+            XCTAssertThrowsError(try FileImportService.importFile(from: volume), volume.lastPathComponent) { error in
+                XCTAssertTrue(error.localizedDescription.contains(PageImageWording.splitArchive), error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - The Stand-In
 
     func testAStandInHoldsTheArchivesFilesStoredAndChecked() throws {
@@ -134,12 +207,16 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(try contents(of: "sound.txt", in: archive), Array("these will".utf8))
     }
 
+    /// The file importer refuses the whole archive and names the first
+    /// volume needed, even though log descriptions omit the name (B281).
     func testWhatNoDecoderReadsRefusesTheWholeArchive() throws {
         XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("algorithm_version_2.rar"))) {
             XCTAssertEqual($0 as? RARError, .unsupported(.compression(version: 2)))
         }
         XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("multivol.part2.rar"))) {
-            XCTAssertEqual($0 as? RARError, .missingVolume)
+            let refusal = $0 as? RARError
+            XCTAssertEqual(refusal, .missingVolumeNamed("multivol.part1.rar"))
+            XCTAssertEqual(refusal?.description, RARError.missingVolume.description)
         }
     }
 
@@ -154,7 +231,8 @@ final class RARImportTests: XCTestCase {
     func testEveryRefusalHasASentenceAndALogLineWithoutNames() {
         let refusals: [RARError] = [
             .notRAR, .damaged(.header), .truncated, .checksumMismatch, .passwordRequired, .wrongPassword,
-            .wrongPasswordOrDamaged, .unsupported(.compression(version: 29)), .tooLarge(.dictionary), .missingVolume
+            .wrongPasswordOrDamaged, .unsupported(.compression(version: 29)), .tooLarge(.dictionary), .missingVolume,
+            .missingVolumeNamed("a.part2.rar")
         ]
         for refusal in refusals {
             XCTAssertFalse((refusal.errorDescription ?? "").isEmpty, "\(refusal)")
@@ -165,7 +243,6 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(RARError.wrongPasswordOrDamaged.errorDescription, "Wrong password, or the archive is damaged.")
         XCTAssertEqual(RARError.unsupported(.oldFormat).errorDescription, "The RAR archive is packed in a way TextMouth can't read.")
         XCTAssertEqual(RARError.tooLarge(.member).errorDescription, "The RAR archive is too large for TextMouth to open.")
-        XCTAssertEqual(RARError.missingVolume.errorDescription, "The RAR archive has several parts. Keep them in one folder and import the first.")
     }
 
     // MARK: - Protected Archives

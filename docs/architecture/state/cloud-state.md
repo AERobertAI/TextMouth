@@ -103,7 +103,7 @@ Books kept on this Mac (Keep on This Mac).
   Its isKept(_:), keepsAnyBook, and count(of:) answer for either reason, and are what the rows, the summary, downloadEvictedKeptBooks(in:), its retry wait, and Remove Download read.
   Its isKeptForReadingList(_:) and isKeptOnlyForReadingList(_:) answer for the list alone (the first whether or not the listener also kept the book, the second only when they did not).
   Remove Download's refusal is BookCloudError.keptOnThisMac for the listener's own keep, .keptForReadingList for a book the list alone keeps, and .keptOnThisMacAndForReadingList for a book kept for both.
-  The last refusal's words name both reasons and give the advice in order (ReadingListWording.letGoOfBooksAdvice).
+  The last refusal's words name both reasons and give the advice in order (`BookCloudError.stopKeepingFirst`, then `LibraryCloudWording.thenLetGoOfOneBook`).
   Stop Keeping on a book the list also keeps says so (LibraryCloudWording.stoppedKeeping(titles:stillKept:)), and the Library menu's Stop Keeping on a book the list alone keeps says it is kept for the reading list and how to let it go (keepMenuRefusal(...keptOnlyForReadingList:)).
   The observation also calls downloadEvictedKeptBooks(in:) for books that arrive on the list through a sync; Add to Reading List from a window downloads the books it added at once (LibraryCloudCommands.downloadBooksAddedToReadingList).
   Every download that nobody asked for just then, and Add to Reading List's, starts only the books that fit.

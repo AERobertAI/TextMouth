@@ -237,7 +237,7 @@ struct PhoneExportSheet: View {
                         .progressViewStyle(.linear)
                 case .nothingToExport:
                     Text(BookExportWording.nothingToExport)
-                    cloudNotice
+                    notice
                 case .kinds:
                     modeSection
                     kindsSection
@@ -445,7 +445,7 @@ struct PhoneExportSheet: View {
                 }
                 optionRows(for: choice.kind)
             }
-            cloudNotice
+            notice
         } header: {
             Text(BookExportWording.choicesLabel)
                 .phoneSecondaryText()
@@ -453,11 +453,11 @@ struct PhoneExportSheet: View {
         }
     }
 
-    /// Why something can't be exported now, or why nothing can, in the words
-    /// of the Mac's dialog.
+    /// Why something can't be exported now, or why nothing can, and the tracks
+    /// an audiobook lacks, in the words of the Mac's dialog.
     @ViewBuilder
-    private var cloudNotice: some View {
-        if let notice = model.cloudNotice {
+    private var notice: some View {
+        if let notice = model.notice {
             Text(notice)
                 .phoneSecondaryText()
                 .phoneWholeWords()
@@ -492,7 +492,7 @@ struct PhoneExportSheet: View {
     }
 
     /// The options of the writer chosen beside `kind`, while it takes any:
-    /// braille's rows for a BRF or a PEF.
+    /// braille's rows for a BRF or a PEF, and the audio's one switch.
     @ViewBuilder
     private func optionRows(for kind: BookExportKind) -> some View {
         if kind == .spokenAudio {
@@ -507,6 +507,10 @@ struct PhoneExportSheet: View {
                     }
                 )
             }
+        } else if kind == .audio {
+            // Whether an audiobook's tracks are joined, a switch (FMT30).
+            model.optionsView(for: .audio)
+                .disabled(model.isExporting)
         } else if let state = model.optionsState(for: kind), state.brailleOptions != nil {
             PhoneBrailleExportRows(
                 kind: kind,
@@ -696,7 +700,7 @@ private struct PhoneExportQuestionAlert: ViewModifier {
         func body(content: Content) -> some View {
             content.alert(
                 prompt.pending?.title ?? "",
-                isPresented: Binding(
+                isPresented: .droppingRepeats(
                     get: { prompt.pending != nil },
                     set: { if !$0 { prompt.dismiss() } }
                 ),

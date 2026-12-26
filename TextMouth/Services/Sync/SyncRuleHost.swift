@@ -71,7 +71,7 @@ struct SyncRuleHost {
               let file = rules.cleanupFile(from: start.isEmpty ? TranscriptCleanupRuleFile.builtInBytes() ?? Data() : start)
         else { return false }
         do {
-            try file.write(to: copy, options: .atomic)
+            try SavedFile.write(file, to: copy)
             return true
         } catch {
             DiagnosticLog.event(.storage, "SYNC_RULES: the cleanup rules could not be written: \(error.localizedDescription)") // l10n: no (debug log text)

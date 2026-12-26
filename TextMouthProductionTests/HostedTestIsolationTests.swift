@@ -497,6 +497,32 @@ final class HostedTestIsolationTests: XCTestCase {
 
     // MARK: - VoiceOver Announcements
 
+    /// A sheet's answer must not reach a later test, even when the recorder
+    /// stays the same. Finish a case while its answer is still waiting,
+    /// then wait for a second answer on the same queue (B319).
+    func testASheetAnswerEndsWithItsTest() {
+        XCTAssertTrue(SheetAnswerReset.shared.sawBundleStart)
+        let heard = AnnouncementCapture()
+        defer { heard.stop() }
+        VoiceOverAnnouncer.announceAfterSheetCloses("Old answer", from: nil)
+        VoiceOverAnnouncer.afterSheetCloses { VoiceOverAnnouncer.announce("Custom answer") }
+        SheetAnswerReset.shared.testCaseDidFinish(self)
+        VoiceOverAnnouncer.announceAfterSheetCloses("New answer", from: nil)
+        XCTAssertTrue(waitUntil { heard.messages.contains("New answer") })
+        XCTAssertEqual(heard.messages, ["New answer"])
+    }
+
+    /// The delivery of a pending answer belongs to the recorder in use
+    /// when the sheet closed. A replacement in the same test gets its own.
+    func testReplacingARecorderDoesNotInheritASheetAnswer() {
+        VoiceOverAnnouncer.announceAfterSheetCloses("Before capture", from: nil)
+        let heard = AnnouncementCapture()
+        defer { heard.stop() }
+        VoiceOverAnnouncer.announceAfterSheetCloses("During capture", from: nil)
+        XCTAssertTrue(waitUntil { heard.messages.contains("During capture") })
+        XCTAssertEqual(heard.messages, ["During capture"])
+    }
+
     /// The app posts its announcements to VoiceOver; a process hosting tests
     /// records them instead. The iPhone app an interface test launched posts
     /// too: it only recorded them, so no test that turned VoiceOver on there
@@ -657,6 +683,27 @@ final class HostedTestIsolationTests: XCTestCase {
         window.title = title
         addTeardownBlock { window.close() }
         return window
+    }
+
+    // MARK: - Waits (TL93)
+
+    /// A wait ends with what it waits for, not a tenth of a second later: a
+    /// turn of the main queue took 102 ms to wait for before `MainLoopTicks`,
+    /// and takes about 5 with it. The median of 21 turns, so that a moment in
+    /// which the Mac does something else can't fail this.
+    func testAWaitForTheMainQueueEndsWithItsTurn() throws {
+        // An unrelated timer left running can also wake a sleeping wait.
+        XCTAssertEqual(MainLoopTicks.shared.scheduledMilliseconds, 5, "The bundle did not schedule its five-millisecond ticks")
+        let seconds = (1...21).map { _ in
+            let began = ProcessInfo.processInfo.systemUptime
+            waitForMainQueueTurn()
+            return ProcessInfo.processInfo.systemUptime - began
+        }
+        let median = try XCTUnwrap(seconds.sorted().dropFirst(seconds.count / 2).first)
+        // The runner scales timing limits by 2.5. Keep even that allowance
+        // below the 100 ms sleep a missing observer would bring back.
+        let limit = min(TestMachine.allowed(0.05), 0.09)
+        XCTAssertLessThan(median, limit, "waits sleep on: does the test bundle register MainLoopTicks?")
     }
 
     // MARK: - The Shared Library (B85)

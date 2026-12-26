@@ -24,7 +24,7 @@ struct LibraryViewConditionDraft: Identifiable, Equatable {
     var readingState: LibraryReadingState = .unopened
     /// The days a date condition reaches back.
     var days = 7
-    /// The text a Title or Author condition looks for.
+    /// The text a condition that looks for one looks for.
     var text = ""
 
     /// The draft of `condition`: its kind and value, and the defaults for
@@ -40,7 +40,7 @@ struct LibraryViewConditionDraft: Identifiable, Equatable {
             self.includingSubfolders = includingSubfolders
         case .readingState(let state): readingState = state
         case .addedWithin(let days), .openedWithin(let days): self.days = days
-        case .titleOrAuthorContains(let text): self.text = text
+        case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text): self.text = text
         case .inReadingList, .hasNewItems, .subscribed: break
         }
     }
@@ -48,6 +48,11 @@ struct LibraryViewConditionDraft: Identifiable, Equatable {
     /// The condition Add Condition adds: Format is EPUB.
     static func newCondition() -> LibraryViewConditionDraft {
         LibraryViewConditionDraft(LibraryViewCondition(test: .format(.epub)))
+    }
+
+    /// The typed text as a condition keeps it: trimmed, and cut to the limit.
+    private var keptText: String {
+        String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(LibraryViewCondition.textLimit))
     }
 
     /// The condition the draft makes, its days kept in range and its text
@@ -62,9 +67,9 @@ struct LibraryViewConditionDraft: Identifiable, Equatable {
         case .inReadingList: test = .inReadingList
         case .addedWithin: test = .addedWithin(days: clampedDays)
         case .openedWithin: test = .openedWithin(days: clampedDays)
-        case .titleOrAuthorContains:
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            test = .titleOrAuthorContains(String(trimmed.prefix(LibraryViewCondition.textLimit)))
+        case .titleOrAuthorContains: test = .titleOrAuthorContains(keptText)
+        case .seriesContains: test = .seriesContains(keptText)
+        case .narratorContains: test = .narratorContains(keptText)
         case .hasNewItems: test = .hasNewItems
         case .subscribed: test = .subscribed
         }
@@ -306,7 +311,7 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
             return LibraryViewEditorWording.nothingListed
         }
         for (index, draft) in conditions.enumerated()
-        where draft.kind == .titleOrAuthorContains && draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        where draft.kind.looksForText && draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return LibraryViewEditorWording.textMissing(index + 1)
         }
         return nil

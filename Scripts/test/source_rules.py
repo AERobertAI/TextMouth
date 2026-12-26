@@ -104,7 +104,8 @@ def makings(text, pattern):
 def check_makers(sources, test, exemptions):
     """Each test bundle must use the helper, except for the Swift test's makers."""
     pattern = re.compile(required(test, r'let making = try NSRegularExpression\(\s*pattern: #"(.*?)"#'))
-    guard = required(test, r'guard text.contains\("([^"]+)"\) else \{ return \[\] \}')
+    # `holds` is `contains` by a search of the text's bytes (SourceScanTestSupport.swift).
+    guard = required(test, r'guard text\.(?:contains|holds)\("([^"]+)"\) else \{ return \[\] \}')
     advice = required(test, r'"(make each [^"]+ with [^"]+)"')
     # With only one maker the Swift test can compare its name directly.
     single = re.search(r'where source\.name != "([^"]+)"', test)

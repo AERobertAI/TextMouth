@@ -6,7 +6,8 @@ import SwiftUI
 /// reason the book isn't ready with the one button that tries again. What it shows
 /// is `PhoneReaderCloudPhaseContent`'s; this only draws it. VoiceOver's focus moves
 /// to the progress bar, or to the reason, once the screen has settled. Back still works, so
-/// there is no Close.
+/// there is no Close. Command-Period cancels a download and Return takes
+/// Download or Try Again, only while this screen is in front.
 ///
 /// Nothing here has run on a phone: that VoiceOver lands on the bar, hears its value step
 /// every few seconds, and that Cancel and Try Again are reachable is a hand check.
@@ -35,7 +36,7 @@ struct PhoneReaderCloudPhaseView: View {
                 if case .downloading(let download) = phase {
                     progress(of: download, label: progressLabel)
                 }
-                Button(cancel.title) { reader.cancelDownload() }
+                PhoneReaderKeyButton(title: cancel.title, shortcut: .phoneCancelButton) { reader.cancelDownload() }
                     .accessibilityHint(cancel.hint)
             case .message(let text, let action):
                 Image(systemName: "icloud.and.arrow.down")
@@ -47,7 +48,7 @@ struct PhoneReaderCloudPhaseView: View {
                     .phonePrimaryText()
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($reasonFocused)
-                Button(action.title) { perform(action: phase) }
+                PhoneReaderKeyButton(title: action.title, shortcut: .defaultAction) { perform(action: phase) }
                     .accessibilityHint(action.hint)
             }
         }
@@ -113,7 +114,8 @@ struct PhoneReaderCloudGate<Normal: View>: View {
     /// The open reader, or none.
     let reader: ReaderViewModel?
     /// Runs when the book's controls take the place of the cloud phase: the download ended. Focus is given to Play once then,
-    /// and to no other target, since the arrival that did so when the book opened had no Play to give it to.
+    /// and to no other target, since the arrival that did so when the book opened had no Play to give it to. It runs too once the
+    /// strip of a cancelled conversion has gone, if Play had started it (FR118).
     let contentArrived: @MainActor () -> Void
     /// What shows when the book is ready.
     @ViewBuilder let normal: () -> Normal
@@ -127,7 +129,7 @@ struct PhoneReaderCloudGate<Normal: View>: View {
             } else {
                 VStack(spacing: 0) {
                     // The conversion Play waits for, with Cancel, while there is one (FR118).
-                    if let reader { ReaderConversionStrip(reader: reader) }
+                    if let reader { ReaderConversionStrip(reader: reader, goToPlay: contentArrived) }
                     normal()
                 }
             }

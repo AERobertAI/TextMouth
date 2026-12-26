@@ -73,6 +73,8 @@ class AreaCommandTests(unittest.TestCase):
         self.assertEqual(command[2:5], ["Scripts/test/run-area.py", "--classes", "FooTests"])
 
     def test_jobs_and_the_build_slot_are_the_callers_to_choose(self):
+        self.assertNotIn("--bundles-beside", test_command.area_command(["feeds"], [], "/d", "/l"))
+        self.assertIn("--bundles-beside", test_command.area_command(["feeds"], [], "/d", "/l", beside=True))
         command = test_command.area_command(["feeds"], [], "/d", "/l", jobs=3, slot=True)
         self.assertEqual(command[command.index("--jobs") + 1], "3")
         self.assertNotIn("--no-slot", command)

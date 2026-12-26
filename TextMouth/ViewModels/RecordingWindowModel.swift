@@ -176,6 +176,9 @@ final class RecordingWindowModel: ObservableObject {
     /// A duplicate question owns the next step. The take stays on disk,
     /// so quitting and closing need not wait for a listener's answer.
     private var questionLibrary: LibraryViewModel?
+    /// Whether the window has closed (`windowClosed()`), so that no button of
+    /// it can be chosen any more.
+    private var isWindowClosed = false
     /// A second window must not recover a take the first is still saving,
     /// even if the first window closed while the question was open.
     private static var savesInProgress = Set<URL>()
@@ -924,7 +927,9 @@ final class RecordingWindowModel: ObservableObject {
             // screen there. The original remains a recovered recording.
             announceResult(questionLibrary == nil ? status : reason)
             #else
-            announceResult(status)
+            // A window closed while the question was open (B132) has no Save
+            // Again or Discard Recording to name; the take stays a recovered one.
+            announceResult(isWindowClosed ? reason : status)
             #endif
             // The take is the window's now; the recorder can be ready again
             // once it is saved or discarded.
@@ -1107,6 +1112,7 @@ final class RecordingWindowModel: ObservableObject {
     /// Lets go of what the window holds as it closes: the ticker, and the
     /// recorder's subscription. A save under way finishes.
     func windowClosed() {
+        isWindowClosed = true
         stopTicking()
         catalog.onChange = nil
     }

@@ -52,6 +52,9 @@ package enum MarkupGuard {
         /// `deepestNesting` when nil. Only a test sets it, to lift the first
         /// layer's count and still see the second refuse.
         package var deepestTree: Int? = nil
+        /// A test can exercise the path where no parser thread could be
+        /// started without exhausting the Mac's resources.
+        package var allowsParserThread = true
 
         /// The depth the second layer holds a parsed tree to.
         package var deepestParsedTree: Int { deepestTree ?? deepestNesting }
@@ -122,10 +125,15 @@ package enum MarkupGuard {
     package static func parseXML(_ markup: String, baseURI: String = "", deepestNesting: Int? = nil) throws -> Document {
         var limits = limits
         if let deepestNesting { limits.deepestNesting = deepestNesting }
-        let neutral = try neutralized(markup, limits: limits)
+        let (neutral, depth) = try neutralized(markup, limits: limits)
         let treeLimit = limits.deepestParsedTree
         return try onLargeStack {
             try requireDepth(of: SwiftSoup.parse(neutral, baseURI, Parser.xmlParser()), atMost: treeLimit)
+        } checkingCaller: {
+            // A feed can ask for thousands of levels because it walks
+            // iteratively. SwiftSoup itself needs the larger stack (B300).
+            let usual = Limits.standard.deepestNesting
+            guard depth <= usual else { throw MarkupRefusal.nestedTooDeeply(limit: usual) }
         }
     }
 
@@ -233,9 +241,17 @@ package enum MarkupGuard {
     ///   started), a stack a quarter the size, in whole megabytes, is tried,
     ///   and so on while it is at least `smallestStack`: with today's limits,
     ///   490 MiB, then 122 and 30 MiB, the last holding a tree of about 59,000
-    ///   levels. Only then does the body run on the caller's own thread, as it
-    ///   did before, with the first layer's count as the only guard.
+    ///   levels. Only then does the body run on the caller's own thread,
+    ///   subject to the caller's depth check for XML.
     package static func onLargeStack<Value>(_ body: @escaping () throws -> Value) throws -> Value {
+        try onLargeStack(body, checkingCaller: {})
+    }
+
+    /// Run `checkingCaller` only when no thread could be started, before
+    /// asking the caller's smaller stack to hold the parse.
+    private static func onLargeStack<Value>(
+        _ body: @escaping () throws -> Value, checkingCaller: () throws -> Void
+    ) throws -> Value {
         var outcome: Result<Value, any Error>?
         let job = StackJob { outcome = Result { try body() } }
         var attributes = pthread_attr_t()
@@ -243,7 +259,7 @@ package enum MarkupGuard {
         defer { pthread_attr_destroy(&attributes) }
         pthread_attr_set_qos_class_np(&attributes, qos_class_self(), 0)
 
-        var bytes = stackBytes(forTreeDepth: deepestTreeParsed)
+        var bytes = limits.allowsParserThread ? stackBytes(forTreeDepth: deepestTreeParsed) : 0
         while bytes >= smallestStack {
             var thread: pthread_t?
             if pthread_attr_setstacksize(&attributes, bytes) == 0,
@@ -258,8 +274,9 @@ package enum MarkupGuard {
         // The thread was handed `job` as an address that holds no reference,
         // so the job is kept alive here, explicitly, until the join above.
         withExtendedLifetime(job) {}
-        // A thread that ran has set `outcome`; if none could be made, the body runs here.
-        return try (outcome ?? Result { try body() }).get()
+        if let outcome { return try outcome.get() }
+        try checkingCaller()
+        return try body()
     }
 
     /// The floor under the stacks `onLargeStack` tries: none smaller is asked
@@ -473,13 +490,14 @@ package enum MarkupGuard {
 
     // MARK: Neutralizing
 
-    /// `markup` with each declaration that would trap the XML parser written as
-    /// an empty comment; `markup` itself when there are none, as in every real book.
+    /// The XML with broken declarations replaced by empty comments, and
+    /// the depth already counted in the same pass for the stack check.
     /// - Throws: `MarkupRefusal` when the markup passes a limit.
-    private static func neutralized(_ markup: String, limits: Limits) throws -> String {
+    private static func neutralized(_ markup: String, limits: Limits) throws -> (String, Int) {
         let bytes = Array(markup.utf8)
-        let declarations = try inspect(bytes, as: .xml, limits: limits).brokenDeclarations
-        guard !declarations.isEmpty else { return markup }
+        let inspection = try inspect(bytes, as: .xml, limits: limits)
+        let declarations = inspection.brokenDeclarations
+        guard !declarations.isEmpty else { return (markup, inspection.deepest) }
         var result: [UInt8] = []
         result.reserveCapacity(bytes.count)
         var cursor = 0
@@ -489,7 +507,7 @@ package enum MarkupGuard {
             cursor = declaration.upperBound
         }
         result.append(contentsOf: bytes[cursor...])
-        return String(decoding: result, as: UTF8.self)
+        return (String(decoding: result, as: UTF8.self), inspection.deepest)
     }
 
     /// What a broken declaration is rewritten as: a node where it stood, as a

@@ -149,7 +149,8 @@ enum BookManifestFile {
     /// The manifest a book without one is given before it is edited
     /// (FR17, item 3): its tracks, `names`, spelled as the manifest spells
     /// them, in the order they play now, each with the title its heading
-    /// shows now, in the tracks format; its present title and author; and
+    /// shows now, in the tracks format; its present title and author, and
+    /// the series, number and narrator it has (FU100); and
     /// no pause between tracks, since a book without a manifest plays
     /// straight on from track to track, and opening it for editing must not
     /// change that. A book without a manifest is arranged as `AudioTrackPlan`
@@ -160,6 +161,9 @@ enum BookManifestFile {
         var manifest = AudioManifest()
         manifest.title = book.title
         manifest.author = book.author
+        manifest.series = book.details[.series]?.nonBlank
+        manifest.seriesNumber = book.details[.seriesNumber]?.nonBlank
+        manifest.narrator = book.details[.narrator]?.nonBlank
         manifest.pauseBetweenTracksMs = 0
         manifest.tracks = plan.tracks.map { track in
             .track(AudioManifestTrack(file: track.name, title: track.title))
@@ -202,7 +206,7 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
-        try data.write(to: location.url, options: .atomic)
+        try SavedFile.write(data, to: location.url)
         if let bookID, let stamp = FileStamp(of: location.url) {
             sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
         }
@@ -274,13 +278,14 @@ enum BookManifestFile {
         }
     }
 
-    /// Keeps `title` and `author` in the manifest of `book`'s folder of
-    /// tracks, nil leaving either as the manifest has it: the manifest's
-    /// side of the one write of a manifest book's title and author
-    /// (`LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:)`).
+    /// Keeps `title`, `author` and `details` (the series, number and
+    /// narrator, FU100) in the manifest of `book`'s folder of tracks, nil or
+    /// an absent detail leaving each as the manifest has it: the manifest's
+    /// side of the one write of a manifest book's title, author and details
+    /// (`LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:)`).
+    /// An empty detail empties its key, and adds none where there is none.
     /// A book without a manifest is given one first, from the book as it
-    /// is (`generated(for:names:)`), so its title and author are kept there
-    /// too. Nothing for a book whose audio is no folder of tracks, or is
+    /// is (`generated(for:names:)`), so they are kept there too. Nothing for a book whose audio is no folder of tracks, or is
     /// only in the cloud, or whose manifest is not one JSON object: the
     /// caller keeps the edit owed then (`ManifestOwedFields`,
     /// `BookManifestEditSessions.settleOwedFields(of:adding:isDataless:)`),
@@ -293,6 +298,7 @@ enum BookManifestFile {
         of book: Book,
         title: String?,
         author: String?,
+        details: Book.MetadataValues = [:],
         sessions: BookManifestEditSessions = .shared,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless
     ) throws -> Bool {
@@ -305,6 +311,10 @@ enum BookManifestFile {
                 var manifest = generated(for: current, names: try AudioBookParser.trackPaths(in: folder, scan: .package).map(location.name(ofTrackAt:)))
                 manifest.title = title ?? manifest.title
                 manifest.author = author ?? manifest.author
+                // An emptied detail is left out, as `generated` leaves it.
+                if let value = details[.series] { manifest.series = value.nonBlank }
+                if let value = details[.seriesNumber] { manifest.seriesNumber = value.nonBlank }
+                if let value = details[.narrator] { manifest.narrator = value.nonBlank }
                 try write(manifest, at: location, of: current.id, sessions: sessions)
                 return true
             }
@@ -316,13 +326,17 @@ enum BookManifestFile {
                 if let author, object[keys.author.rawValue] as? String != author {
                     object[keys.author.rawValue] = author
                 }
+                for (field, value) in details where (object[field.rawValue] as? String ?? "") != value {
+                    object[field.rawValue] = value
+                }
             }
         }
     }
 
     /// Whether the manifest of `book`'s folder of tracks holds the row's
-    /// values of `fields` (only the title and the author are told): its
-    /// `title` and `author` strings equal the row's. Also true when the
+    /// values of `fields` (the ones `ManifestOwedFields.owable` names): its
+    /// strings equal the row's, a detail's absent key standing for an empty
+    /// value. Also true when the
     /// book's audio is no longer a folder of tracks whose manifest TextMouth
     /// keeps (it is a file, or its manifest gives sections), since nothing
     /// can be owed there. False when the folder or the manifest is only in
@@ -347,71 +361,96 @@ enum BookManifestFile {
         case true?:
             break
         }
-        guard let location = AudioManifestLocation.find(in: folder), !isDataless(location.url) else { return false }
-        // Read with downloading switched off, so a manifest that went to the
-        // cloud meanwhile refuses the read rather than download.
-        guard let data = try? DatalessFiles.withoutDownloading({ try Data(contentsOf: location.url) }),
+        guard let data = bytes(ofManifestIn: folder, isDataless: isDataless),
               let object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any]
         else { return false }
         let keys = AudioManifest.CodingKeys.self
-        let held = [
-            (Book.MetadataField.title, keys.title.rawValue, book.title),
-            (Book.MetadataField.author, keys.author.rawValue, book.author)
-        ]
-        return held.allSatisfy { field, key, value in
-            !fields.contains(field) || object[key] as? String == value
+        return fields.allSatisfy { field in
+            switch field {
+            case .title: object[keys.title.rawValue] as? String == book.title
+            case .author: object[keys.author.rawValue] as? String == book.author
+            // A detail's key is the field's own name.
+            default: object[field.rawValue] as? String ?? "" == book.details[field] ?? ""
+            }
         }
     }
 
-    // MARK: Hand Edits Made Before FR17
+    /// What the manifest of `book`'s folder of tracks changes in its row
+    /// (`AudioManifest.changes(to:)`); nil where there is none that can be
+    /// read now. Downloads nothing. Storage work, off the main thread.
+    static func changes(to book: Book, isDataless: (URL) -> Bool = DatalessFiles.isDataless) -> Book.MetadataValues? {
+        guard !isDataless(book.bookFileURL), let data = bytes(ofManifestIn: book.bookFileURL, isDataless: isDataless) else { return nil }
+        return (try? AudioManifest.decoded(from: data))?.changes(to: book)
+    }
 
-    /// What keeping a book's hand-edited title and author in its manifest
-    /// did (`keepHandEditedTitleAndAuthor(of:sessions:isDataless:)`).
+    /// The bytes of the manifest of the audio folder `folder`; nil where
+    /// there is none, or it is only in the cloud.
+    private static func bytes(ofManifestIn folder: URL, isDataless: (URL) -> Bool) -> Data? {
+        guard let location = AudioManifestLocation.find(in: folder), !isDataless(location.url) else { return nil }
+        // Read with downloading switched off, so a manifest that went to the
+        // cloud meanwhile refuses the read rather than download.
+        return try? DatalessFiles.withoutDownloading { try Data(contentsOf: location.url) }
+    }
+
+    // MARK: Hand Edits Made Before Manifests Took Them
+
+    /// What keeping a book's hand edits in its manifest did
+    /// (`keepHandEdits(_:of:sessions:isDataless:)`).
     enum HandEditKeeping: Equatable, Sendable {
-        /// The manifest was given the row's title, its author, or both.
+        /// The manifest was given one or more of the row's values.
         case kept
-        /// Nothing to write: no field edited by hand, no manifest, or a
-        /// manifest that gives no other title or author.
+        /// Nothing to write: no field edited by hand, no manifest, or one
+        /// that gives no other value.
         case unchanged
         /// The folder or the manifest is only in the cloud, or the manifest
-        /// could not be written: the book waits for a later launch.
+        /// could not be read or written: the book waits for a later launch.
         case waiting
     }
 
-    /// Writes into `book`'s manifest the title and the author its row
-    /// records as edited by hand (`Book.handEdits`), each only where the
-    /// manifest gives another that is not blank, through
+    /// Writes into `book`'s manifest those of `fields` that the person typed
+    /// (`Book.fieldsEditedByHand`), each only where the manifest gives
+    /// another value (`AudioManifest.changes(to:)`), through
     /// `change(manifestAt:of:sessions:_:)`, the one write of a manifest.
     ///
-    /// Since FR17 a hand edit of a book of tracks' title or author is
-    /// written into its manifest at once, so a row and a manifest that
-    /// disagree about a field edited by hand can only hold an edit made
-    /// before FR17, which the manifest would otherwise win once an edit
-    /// made outside a session is taken (FR18). The one-time pass at launch
-    /// keeps each such edit (`LibraryViewModel.keepHandEditedTitlesInManifestsOnce`),
-    /// and every look does too until the pass is recorded as done
-    /// (`BookManifestEditSessions.keepsHandEditsFirst`). Downloads nothing.
+    /// A hand edit of an audiobook of tracks is written into its manifest at
+    /// once, a title or an author since FR17 and a detail since FU100, so a
+    /// row and a manifest that disagree about a field edited by hand can only
+    /// hold an edit made before that, which the manifest would otherwise win
+    /// once an edit made outside a session is taken (FR18). The one-time pass
+    /// at launch keeps each such edit
+    /// (`LibraryViewModel.keepHandEditedTitlesInManifestsOnce`), and every
+    /// look does too until the pass is recorded as done
+    /// (`BookManifestEditSessions.handEditsKeptFirst`). Downloads nothing.
     /// Storage work, off the main thread, on the manifest sessions' queue.
-    static func keepHandEditedTitleAndAuthor(
+    static func keepHandEdits(
+        _ fields: Set<Book.MetadataField>,
         of book: Book,
         sessions: BookManifestEditSessions = .shared,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless
     ) -> HandEditKeeping {
         sessions.boundary.perform(.contentAnalysis) { _ in
             let current = sessions.boundary.rebasedToCurrent(book)
-            let title = current.handEdits?.contains(.title) == true ? current.title : nil
-            let author = current.handEdits?.contains(.author) == true ? current.author : nil
-            guard title != nil || author != nil, BookManifestEditing.mayHaveTrackFolder(current) else { return .unchanged }
+            var typed = current.fieldsEditedByHand.intersection(fields)
+            guard !typed.isEmpty, BookManifestEditing.mayHaveTrackFolder(current) else { return .unchanged }
             let folder = current.bookFileURL
             guard !isDataless(folder) else { return .waiting }
             guard let location = AudioManifestLocation.find(in: folder) else { return .unchanged }
-            guard !isDataless(location.url) else { return .waiting }
+            guard let given = changes(to: current, isDataless: isDataless) else { return .waiting }
+            // A number counts in its own series only, so where the series
+            // differ, the row's two stand together.
+            let numbered: Set<Book.MetadataField> = [.series, .seriesNumber]
+            let changingSeries = given[.series] != nil && !typed.isDisjoint(with: numbered)
+            typed.formIntersection(given.keys)
+            // Even an empty series may hide a number that would reappear
+            // if we restored the series alone.
+            if changingSeries { typed.formUnion(numbered) }
+            guard !typed.isEmpty else { return .unchanged }
+            let row = AudioManifest.rowValues(of: current)
             do {
                 let written = try DatalessFiles.withoutDownloading {
                     try change(manifestAt: location, of: current.id, sessions: sessions) { object in
-                        let keys = AudioManifest.CodingKeys.self
-                        keep(title, at: keys.title.rawValue, in: &object)
-                        keep(author, at: keys.author.rawValue, in: &object)
+                        // A manifest's key is the field's own name.
+                        for field in typed { object[field.rawValue] = row[field] }
                     }
                 }
                 return written ? .kept : .unchanged
@@ -423,18 +462,38 @@ enum BookManifestFile {
             }
         }
     }
+}
 
-    /// Gives `key` of `object`, a manifest's JSON object, the row's
-    /// `value`, where the manifest gives another that is not blank.
-    private static func keep(_ value: String?, at key: String, in object: inout [String: Any]) {
-        guard let value, let theirs = (object[key] as? String)?.nonBlank, theirs != value else { return }
-        object[key] = value
+// MARK: - What a Manifest Changes in a Book
+
+extension AudioManifest {
+    /// The title, author, series, number and narrator this manifest changes
+    /// in `book`'s row, each as it is then: a title or an author where the
+    /// manifest gives one that is not blank, a detail (FU100) as
+    /// `details(over:)` reads it, "" for none.
+    func changes(to book: Book) -> Book.MetadataValues {
+        var given = Book.MetadataField.values(in: details(over: book.namedDetails))
+        given[.title] = title?.nonBlank
+        given[.author] = author?.nonBlank
+        let row = Self.rowValues(of: book)
+        return given.filter { $0.value != row[$0.key] }
+    }
+
+    /// The values `book`'s row has of the fields a manifest keeps. The
+    /// details are read as a manifest's are, so one typed as "2.0", which
+    /// the manifest was given as typed, is no change.
+    static func rowValues(of book: Book) -> Book.MetadataValues {
+        var values = Book.MetadataField.values(in: AudioManifest().details(over: book.namedDetails))
+        values[.title] = book.title
+        values[.author] = book.author
+        return values
     }
 }
 
 // MARK: - Fields a Manifest Is Owed (FR17)
 
-/// The title and the author of the audiobooks of tracks that a write could
+/// The title, the author, and the series, number and narrator (FU100) of the
+/// audiobooks of tracks that a write could
 /// not put into the manifest yet (the manifest was only in the cloud, or the
 /// user was midway through an edit of it), kept on this Mac across a quit:
 /// per book, the fields whose row value the manifest is owed.
@@ -456,8 +515,8 @@ struct ManifestOwedFields: @unchecked Sendable {
     /// fields' raw values.
     static let key = "manifestOwedFields"
 
-    /// The fields that can be owed: the two a manifest keeps.
-    static let owable: Set<Book.MetadataField> = [.title, .author]
+    /// The fields that can be owed: the ones a manifest keeps.
+    static let owable: Set<Book.MetadataField> = [.title, .author, .series, .seriesNumber, .narrator]
 
     /// Where the record is kept.
     let preferences: UserDefaults
@@ -472,8 +531,8 @@ struct ManifestOwedFields: @unchecked Sendable {
         preferences.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
     }
 
-    /// The fields the manifest of the book `bookID` is owed. Only the title
-    /// and the author are ever read back; any other stored name is ignored.
+    /// The fields the manifest of the book `bookID` is owed. Only the ones
+    /// in `owable` are ever read back; any other stored name is ignored.
     func owed(by bookID: UUID) -> Set<Book.MetadataField> {
         let names = stored[bookID.uuidString] ?? []
         return Set(names.compactMap(Book.MetadataField.init(rawValue:))).intersection(Self.owable)
@@ -482,7 +541,7 @@ struct ManifestOwedFields: @unchecked Sendable {
     /// Records `fields` as the ones the manifest of the book `bookID` is
     /// owed, replacing what was recorded for it. An empty set removes the
     /// book's entry, and the whole record is removed when no book is left.
-    /// Fields other than the title and the author are not stored.
+    /// Fields outside `owable` are not stored.
     func setOwed(_ fields: Set<Book.MetadataField>, by bookID: UUID) {
         var record = stored
         let names = Book.MetadataField.ordered(fields.intersection(Self.owable)).map(\.rawValue)
@@ -492,6 +551,66 @@ struct ManifestOwedFields: @unchecked Sendable {
         } else {
             preferences.set(record, forKey: Self.key)
         }
+    }
+}
+
+// MARK: - Values a Manifest Holds That Are No Edit (B280)
+
+extension ManifestOwedFields {
+    /// The values of a book's fields, as digests, so that no title is kept in the preferences.
+    typealias Digests = [Book.MetadataField: [String]]
+
+    /// The preference that names, by book ID string and field, the value that the manifest holds, or may hold, though the
+    /// row has a newer one from another device.
+    private static let passedKey = "manifestPassedValues"
+    /// The preference that names, likewise, the values that TextMouth wrote over in the manifest on this device.
+    private static let replacedKey = "manifestReplacedValues"
+    /// The most values written over that are kept for a field.
+    private static let mostReplaced = 5
+
+    /// The value of each field that a look passes over in the manifest of the book `bookID`: another device gave the row a
+    /// newer one, and the manifest that goes with it hasn't come yet.
+    func passed(in bookID: UUID) -> Digests { digests(Self.passedKey, of: bookID) }
+
+    /// Records `values` as the ones a look passes over in the manifest of the book `bookID`.
+    func setPassed(_ values: Digests, in bookID: UUID) { setDigests(Self.passedKey, values, of: bookID) }
+
+    /// The values TextMouth wrote over in the manifest of the book `bookID` here, since another device last changed the
+    /// field: the manifest another device sends can still hold one of them.
+    func replaced(in bookID: UUID) -> Digests { digests(Self.replacedKey, of: bookID) }
+
+    /// Records that TextMouth wrote `values` over `old` in the manifest of the book `bookID`.
+    func noteReplaced(_ old: Book.MetadataValues, by values: Book.MetadataValues, in bookID: UUID) {
+        var replaced = replaced(in: bookID)
+        for (field, value) in old {
+            let gone = [Self.digest(of: value)] + (replaced[field] ?? [])
+            replaced[field] = Array(gone.filter { $0 != values[field].map(Self.digest) }.prefix(Self.mostReplaced))
+        }
+        setDigests(Self.replacedKey, replaced, of: bookID)
+    }
+
+    /// Forgets the values written over in `fields`, which another device changed.
+    func forgetReplaced(_ fields: some Sequence<Book.MetadataField>, in bookID: UUID) {
+        var replaced = replaced(in: bookID)
+        for field in fields { replaced[field] = nil }
+        setDigests(Self.replacedKey, replaced, of: bookID)
+    }
+
+    /// `value`, a title for one, as the record names it.
+    static func digest(of value: String) -> String { FingerprintHasher.md5.digestOfData(Data(value.utf8)) }
+
+    /// What the preference `key` holds for the book `bookID`.
+    private func digests(_ key: String, of bookID: UUID) -> Digests {
+        let named = (preferences.dictionary(forKey: key) as? [String: [String: [String]]])?[bookID.uuidString] ?? [:]
+        return Dictionary(uniqueKeysWithValues: named.compactMap { name, values in Book.MetadataField(rawValue: name).map { ($0, values) } })
+    }
+
+    /// Sets what the preference `key` holds for the book `bookID`, writing only a change.
+    private func setDigests(_ key: String, _ values: Digests, of bookID: UUID) {
+        guard values != digests(key, of: bookID) else { return }
+        var record = preferences.dictionary(forKey: key) ?? [:]
+        record[bookID.uuidString] = values.isEmpty ? nil : Dictionary(uniqueKeysWithValues: values.map { ($0.key.rawValue, $0.value) })
+        preferences.set(record.isEmpty ? nil : record, forKey: key)
     }
 }
 
@@ -514,12 +633,15 @@ struct BookManifestEdit: Sendable {
     /// narrowed to the moves its record took (`MovedPlaces.taken(by:)`);
     /// nil when it moved none.
     var movedPlaces: MovedPlaces? = nil
-    /// The title the edited manifest gives, when it gives one that is not
-    /// blank; nil leaves the book's. Always nil while the manifest is owed
-    /// the row's title (`ManifestOwedFields`): the row's stands.
+    /// The title the edited manifest changes (`AudioManifest.changes(to:)`);
+    /// nil leaves the book's. Always nil while the manifest is owed the
+    /// row's title (`ManifestOwedFields`): the row's stands.
     let title: String?
-    /// The author the edited manifest gives, likewise.
+    /// The author the edited manifest changes, likewise.
     let author: String?
+    /// The series, number and narrator the edited manifest changes, without
+    /// those it is owed.
+    var details: Book.MetadataValues = [:]
 }
 
 /// What checking a book's manifest for an edit found.
@@ -636,7 +758,8 @@ final class BookManifestEditSessions: Sendable {
             // The baseline is read again: a check that waited for a hold
             // follows the one before it.
             let baseline = sessions.withLock { $0[bookID]?.baseline } ?? session.baseline
-            let checked = Self.check(boundary.rebasedToCurrent(book), against: baseline, owed: owed.owed(by: bookID))
+            let current = boundary.rebasedToCurrent(book)
+            let checked = Self.check(current, against: baseline, owed: owed.owed(by: bookID).union(passedFields(of: current)))
             if let next = checked.baseline {
                 sessions.withLock { all in
                     guard all[bookID] != nil else { return }
@@ -767,9 +890,9 @@ final class BookManifestEditSessions: Sendable {
     ///   - pauses: The pauses an open reader keeps between the book's
     ///     tracks, compared with the manifest's too; nil for a book no
     ///     reader shows yet, whose load reads its pauses afresh.
-    ///   - owed: The fields the manifest is owed (`ManifestOwedFields`): the
-    ///     row's value stands for each, so the manifest's is neither compared
-    ///     nor adopted.
+    ///   - owed: The fields the manifest is owed, and those it holds an
+    ///     older value of (`ManifestOwedFields`): the row's value stands for
+    ///     each, so the manifest's is neither compared nor adopted.
     ///   - isDataless: Tells a file only in the cloud; tests stand in for it.
     static func look(
         at book: Book,
@@ -803,7 +926,11 @@ final class BookManifestEditSessions: Sendable {
         }
         // The take reads every track, so it waits until all are on this Mac.
         guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
-        return take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed)
+        // A changed manifest makes the launch analyze every track, before
+        // the statistics pass gets a chance to protect that reading.
+        return ReadingNotes.whileReading(book) {
+            take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed)
+        }
     }
 
     /// Whether the manifest `bytes`, at `location` in the audio folder whose
@@ -812,7 +939,8 @@ final class BookManifestEditSessions: Sendable {
     /// the tracks in the same order, with the same titles, and the same group
     /// headings at the same levels, the manifest read as every load of the
     /// book reads it (`AudioTrackPlan`, `AudioBookParser.headings(of:chapterIndex:)`);
-    /// the title and the author the manifest gives, if any, the book's, each
+    /// the title, the author and the details the manifest gives, if any, the
+    /// book's, each
     /// left out that is in `owed` (the fields the manifest is owed, whose
     /// row value stands); and,
     /// given `pauses`, the pauses an open reader keeps, the ones the manifest
@@ -841,12 +969,7 @@ final class BookManifestEditSessions: Sendable {
               headings.map(\.level) == shownHeadings.map(\.level),
               headings.map(\.chapterIndex) == shownHeadings.map(\.chapterIndex)
         else { return false }
-        if !owed.contains(.title), let title = manifest.title?.nonBlank, title != book.title {
-            return false
-        }
-        if !owed.contains(.author), let author = manifest.author?.nonBlank, author != book.author {
-            return false
-        }
+        guard owed.isSuperset(of: manifest.changes(to: book).keys) else { return false }
         if let pauses, pauses != ChapterPauses.betweenTracks(of: shown, inAudioFolder: book.bookFileURL) {
             return false
         }
@@ -875,39 +998,134 @@ final class BookManifestEditSessions: Sendable {
         }
     }
 
-    /// Whether each look first keeps the book's hand-edited title and
-    /// author in its manifest (`BookManifestFile.keepHandEditedTitleAndAuthor`):
-    /// from launch until the one-time pass that does so for every book is
-    /// recorded as done, so a look made before the pass reaches a book, or
-    /// at a book the pass left waiting in the cloud, never takes the
-    /// manifest's title over an edit made before FR17. Guarded by the lock.
-    private let keepsHandEditsFirst = OSAllocatedUnfairLock(initialState: false)
+    /// The fields whose hand edits each look first keeps in the book's
+    /// manifest (`BookManifestFile.keepHandEdits`): from launch until the
+    /// one-time pass that does so for every book is recorded as done, so a
+    /// look made before the pass reaches a book, or at a book the pass left
+    /// waiting in the cloud, never takes the manifest's value over an edit
+    /// made before manifests took them. Guarded by the lock.
+    private struct HandEditPass: Sendable {
+        var fields: Set<Book.MetadataField> = []
+        var books: Set<UUID> = []
+        /// A look can finish a book after the launch pass has returned.
+        var recordRemaining: (@MainActor @Sendable (Set<UUID>) -> Void)?
+    }
 
-    /// Sets whether each look first keeps the book's hand-edited title and
-    /// author in its manifest.
-    func setKeepsHandEditsFirst(_ keeps: Bool) {
-        keepsHandEditsFirst.withLock { $0 = keeps }
+    private let handEditsKeptFirst = OSAllocatedUnfairLock(initialState: HandEditPass())
+
+    /// Only a book still waiting can owe the migration an edit. A later
+    /// outside edit of any other book must stand, even while one waits.
+    func setHandEditsKeptFirst(
+        _ fields: Set<Book.MetadataField>,
+        for books: Set<UUID>,
+        recordRemaining: (@MainActor @Sendable (Set<UUID>) -> Void)? = nil
+    ) {
+        handEditsKeptFirst.withLock {
+            $0 = HandEditPass(fields: fields, books: books, recordRemaining: books.isEmpty ? nil : recordRemaining)
+        }
     }
 
     /// The look of `look(at:showingPauses:isDataless:)`, on the queue.
     private func lookOnQueue(at book: Book, showingPauses pauses: ChapterPauses?, isDataless: (URL) -> Bool) -> BookManifestEditCheck {
         guard !isEditing(book.id) else { return .unchanged }
-        if keepsHandEditsFirst.withLock({ $0 }) {
-            _ = BookManifestFile.keepHandEditedTitleAndAuthor(of: book, sessions: self, isDataless: isDataless)
+        let fields = handEditsKeptFirst.withLock { $0.books.contains(book.id) ? $0.fields : [] }
+        var protected: Set<Book.MetadataField> = []
+        if !fields.isEmpty {
+            if BookManifestFile.keepHandEdits(fields, of: book, sessions: self, isDataless: isDataless) == .waiting {
+                // A locked manifest is still readable. Never take its old
+                // values over the very edits we failed to write.
+                protected = book.fieldsEditedByHand.intersection(fields)
+                if !protected.isDisjoint(with: [.series, .seriesNumber]) { protected.formUnion([.series, .seriesNumber]) }
+            } else {
+                // Forget this retry across launches too. The queue sends
+                // these updates in order after the launch pass's own.
+                let pass = handEditsKeptFirst.withLock { state in
+                    state.books.remove(book.id)
+                    let remaining = state
+                    if state.books.isEmpty { state.recordRemaining = nil }
+                    return remaining
+                }
+                if let record = pass.recordRemaining {
+                    DispatchQueue.main.async { record(pass.books) }
+                }
+            }
         }
         // What the manifest is owed is written before the look compares, so
         // the look finds the manifest holding the row's title and author.
         settleOwedFields(of: book, isDataless: isDataless)
         return boundary.perform(.contentAnalysis) { _ in
             // Read after the settle, so a field just written is not owed.
-            Self.look(at: boundary.rebasedToCurrent(book), showingPauses: pauses, owed: owed.owed(by: book.id), isDataless: isDataless)
+            let current = boundary.rebasedToCurrent(book)
+            let standing = owed.owed(by: book.id).union(passedFields(of: current, isDataless: isDataless)).union(protected)
+            return Self.look(at: current, showingPauses: pauses, owed: standing, isDataless: isDataless)
+        }
+    }
+
+    // MARK: Values That Another Device Changed (B280)
+
+    /// The fields of `book` in which its manifest still holds the value a look passes over (`ManifestOwedFields.passed`):
+    /// the row's value is newer. The others are forgotten: the manifest holds the row's value by now, or somebody edited it
+    /// since. All are kept while the manifest can't be read. Storage work, on `queue`.
+    private func passedFields(of book: Book, isDataless: (URL) -> Bool = DatalessFiles.isDataless) -> Set<Book.MetadataField> {
+        let noted = owed.passed(in: book.id)
+        guard !noted.isEmpty else { return [] }
+        var still = noted
+        if let given = BookManifestFile.changes(to: book, isDataless: isDataless) {
+            still = noted.filter { field, value in given[field].map { [ManifestOwedFields.digest(of: $0)] } == value }
+            owed.setPassed(still, in: book.id)
+        }
+        return Set(still.keys)
+    }
+
+    /// Notes that another device changed the row of a book, which was `before` and is `after`. The manifest here holds the
+    /// old values until that device's own comes, and a look would take them for an edit, and send them to every device as
+    /// the newest (B280). An edit that no look has seen yet has another value, and is still taken.
+    func noteSynced(_ before: Book, _ after: Book) {
+        let old = AudioManifest.rowValues(of: before), new = AudioManifest.rowValues(of: after)
+        let changed = old.filter { new[$0.key] != $0.value }
+        guard !changed.isEmpty else { return }
+        queue.async { [self] in
+            boundary.perform(.contentAnalysis) { _ in
+                // One passed over before the change, and still there, is the one there now.
+                let still = passedFields(of: boundary.rebasedToCurrent(before))
+                var passed = owed.passed(in: before.id)
+                for (field, value) in changed where !still.contains(field) { passed[field] = [ManifestOwedFields.digest(of: value)] }
+                owed.setPassed(passed, in: before.id)
+                owed.forgetReplaced(changed.keys, in: before.id)
+            }
+        }
+    }
+
+    /// Notes that files of `book` came from another device: those at `paths` in its package, or all of them. Where their
+    /// manifest and the row differ, the row stands: it has what the sync says, and an edit of that manifest comes as a change
+    /// of the row, from the device it was made on. A value that TextMouth wrote over on this device is written over again, so
+    /// that every device gets it. A detail the row was never given is left to the look, which takes the manifest's. So is
+    /// a manifest that is not among `paths`: it can hold an edit made here.
+    func noteArrived(_ book: Book, at paths: [String]? = nil) {
+        queue.async { [self] in
+            boundary.perform(.contentAnalysis) { _ in
+                let current = boundary.rebasedToCurrent(book)
+                guard let changes = BookManifestFile.changes(to: current) else { return }
+                if let paths {
+                    let manifest = AudioManifestLocation.find(in: current.bookFileURL)?.url.standardizedFileURL.path
+                    let arrived = paths.map { current.tmbDirectory.appendingPathComponent($0).standardizedFileURL.path }
+                    guard arrived.contains(where: { $0 == manifest }) else { return }
+                }
+                let given = changes
+                    .filter { !Book.MetadataField.details.contains($0.key) || current.details[$0.key] != nil }
+                    .mapValues { [ManifestOwedFields.digest(of: $0)] }
+                owed.setPassed(given, in: book.id)
+                let replaced = owed.replaced(in: book.id)
+                let again = given.filter { field, value in replaced[field]?.contains(value[0]) == true }
+                if !again.isEmpty { settleOwedFields(of: book, adding: Set(again.keys)) }
+            }
         }
     }
 
     // MARK: Fields Owed to a Manifest (FR17)
 
-    /// Writes into `book`'s manifest the row's current title and author,
-    /// whichever the manifest is owed (`owed`) or is owed by this edit
+    /// Writes into `book`'s manifest the row's current title, author and
+    /// details, whichever the manifest is owed (`owed`) or is owed by this edit
     /// (`fields`), and records what it is still owed: nothing once the
     /// manifest holds the row's values (`BookManifestFile.holds(_:of:isDataless:)`),
     /// which is also so for a book whose audio is no folder of tracks. A
@@ -931,12 +1149,16 @@ final class BookManifestEditSessions: Sendable {
             let current = boundary.rebasedToCurrent(book)
             let owedNow = owed.owed(by: book.id).union(fields).intersection(ManifestOwedFields.owable)
             guard !owedNow.isEmpty else { return false }
+            // What the write replaces, which another device's manifest can bring back (`noteArrived`).
+            let old = BookManifestFile.changes(to: current, isDataless: isDataless)?.filter { owedNow.contains($0.key) } ?? [:]
             var didWrite = false
             do {
                 didWrite = try BookManifestFile.keepTitleAndAuthor(
                     of: current,
                     title: owedNow.contains(.title) ? current.title : nil,
                     author: owedNow.contains(.author) ? current.author : nil,
+                    details: Dictionary(uniqueKeysWithValues: Book.MetadataField.details.filter(owedNow.contains)
+                        .map { ($0, current.details[$0] ?? "") }),
                     sessions: self,
                     isDataless: isDataless
                 )
@@ -945,6 +1167,7 @@ final class BookManifestEditSessions: Sendable {
                     DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(current.title): \(error.localizedDescription)")
                 }
             }
+            if didWrite { owed.noteReplaced(old, by: AudioManifest.rowValues(of: current), in: book.id) }
             owed.setOwed(BookManifestFile.holds(owedNow, of: current, isDataless: isDataless) ? [] : owedNow, by: book.id)
             return didWrite
         }
@@ -961,7 +1184,7 @@ final class BookManifestEditSessions: Sendable {
     /// parse, moves the book's places to their tracks, and commits all of it
     /// to the book's record, or refuses it, changing nothing, with the
     /// problem in the import's words (see `check(_:against:owed:hasher:isDataless:)`).
-    /// A title or author the manifest is owed (`owed`) is not adopted.
+    /// A title, author or detail the manifest is owed (`owed`) is not adopted.
     /// Reads every track: runs off the main thread, as storage work.
     private static func take(
         _ book: Book,
@@ -1025,6 +1248,9 @@ final class BookManifestEditSessions: Sendable {
         if moved != nil {
             DiagnosticLog.event(.storage, "PLACES_MOVED: \(book.title): followed their tracks into the edited manifest's order")
         }
+        // A field the manifest is owed keeps the row's value, and so does one it doesn't change: the row may have another by
+        // now, from another device.
+        var changes = manifest.changes(to: book).filter { !owed.contains($0.key) }
         return .adopted(BookManifestEdit(
             committed: committed,
             index: index,
@@ -1032,9 +1258,9 @@ final class BookManifestEditSessions: Sendable {
             transcript: transcript.text,
             // Narrowed to the moves the record took.
             movedPlaces: moved?.taken(by: committed),
-            // A field the manifest is owed keeps the row's value.
-            title: owed.contains(.title) ? nil : manifest.title?.nonBlank,
-            author: owed.contains(.author) ? nil : manifest.author?.nonBlank
+            title: changes.removeValue(forKey: .title),
+            author: changes.removeValue(forKey: .author),
+            details: changes
         ))
     }
 

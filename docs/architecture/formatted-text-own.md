@@ -58,7 +58,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 
 - A reader whose book has a source gives the coordinator `OwnMarkup`: the book's files, its chapter count, and Use the book's style.
 - `ownMarkup(for:index:length:)` tries the document of a chapter that is not empty, is no longer than one page of TextMouth's (`maximumWindowLength`, 200,000 units), and was not refused before for the same text (`ownRefused`).
-  A longer chapter keeps TextMouth's page and its parts; a document shows its whole chapter, with no parts.
+  A longer chapter keeps TextMouth's page and its parts; a document shows its whole chapter, or [one page of it](#one-page-of-a-document), with no parts.
 - `load` finds the document off the main actor, gives the scheme handler the book's `files`, the `documentPath`, and `usesBookStyle`, and loads the document's address.
   Only that load gives the handler the book's files.
 - The wait script (`FormattedTextScript.waitSource`) runs as every page starts and acts only at an `/own/` address.
@@ -67,7 +67,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.
 - `refuseOwnPage(why:)` logs `FORMATTED_ALIGNMENT: chapter=N generated=WHY`, remembers the chapter's text in `ownRefused`, and loads TextMouth's page of the chapter.
-  `WHY` is one fixed word: `document` (no map, or no address), `load` (the load failed: the file is missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (the words lined up poorly), `setup` (`setupAligned` failed), or `process`.
+  `WHY` is one fixed word: `document` (no map, or no address), `load` (the load failed: the file is missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (the words lined up poorly), `setup` (`setupAligned` failed), `page`, or `process`.
+  `page` is a page shown alone with none of the document's words, and refuses only that page.
   `process` is a document whose web process ended again before its reload was ready: TextMouth's lighter page takes its place, and only that page's process ending too leaves the chapter unshown.
 - A failed load of a book's document is no bug, unlike one of TextMouth's pages: it logs no `FORMATTED_LOAD_FAILED`.
 - A change of Use the book's style loads the document shown again (`settingsChanged`), wherever focus is.
@@ -137,7 +138,8 @@ The lockdown of [The formatted Book content](formatted-text.md#the-lockdown) hol
 - The document itself is held to 2 MB (`maximumDocumentBytes`, an estimate), checked once the file is read; a larger one fails its load.
 - `allowsNavigation(to:isOwnLoad:ownDocument:)` lets the view load its page's address or the document it is loading, with no fragment, and nothing else of the book's: a link within the book is cancelled, and the coordinator moves the view itself.
   A load is the view's own only while one the coordinator asked for awaits its document (`awaitsLoad`, cleared when it commits), so a document's `meta` refresh, which comes after, is refused.
-- TextMouth's style sheet for a document (`FormattedTextScript.ownStyleSheet(usesBookStyle:)`) hides form fields, buttons, sound, video, frames, objects, and embeds, keeps a picture within the view, outlines a focused block, and with the book's style off sets the system's font and colors.
+- TextMouth's style sheet for a document (`FormattedTextScript.ownStyleSheet(usesBookStyle:)`) hides form fields, the document's own buttons, sound, video, frames, objects, and embeds, keeps a picture within the view, and outlines a focused block.
+  With the book's style off it also sets the system's font and colors.
   With the book's style on, the iPhone's sheet gives the root the system's body font, the family set back, by a rule of no weight (`bookTextSize`): the book's sizes in `em`, `rem`, or percent follow the iPhone's text size, as TextMouth's page does, and a font the book sets on its root stands.
 - `prepare(options)` takes the book's style out when it is off (style elements, style sheet links, and `style` attributes), adds TextMouth's style sheet last, and names the web area Book content.
   It names every picture by its own description, or "Picture" (`BookContentWording.pictureName`) when it has none, unless the book marks it as decoration (`aria-hidden`, or a `presentation` or `none` role); a drawing with a picture or no words in it is one picture too.

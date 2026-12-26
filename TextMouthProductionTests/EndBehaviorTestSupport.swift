@@ -15,11 +15,10 @@ import XCTest
 @MainActor
 extension XCTestCase {
     /// Whether the next book is asked for, as `continued` records the
-    /// requests, within twice the time a finished book takes to ask for it:
-    /// a wait that ends as soon as one is asked for, and otherwise shows that
-    /// none was.
+    /// requests: a wait that ends as soon as one is asked for, for an end that
+    /// is to ask.
     func nextBookIsAskedFor(_ continued: () -> [Notification]) -> Bool {
-        eventually(within: ReaderViewModel.continueToNextBookDelay * 2) { !continued().isEmpty }
+        eventually { !continued().isEmpty }
     }
 
     /// Record every `.continueToNextBook` posted in `world` from now on.

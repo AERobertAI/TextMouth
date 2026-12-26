@@ -88,8 +88,11 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testComputerBrailleWithoutItsEndIsNoComputerBraille() throws {
         let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
         let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
-        for braille in withoutEnd + listOfSigns {
-            XCTAssertEqual(try read(braille, contracted).text, try read(braille, contracted, liblouisAlone: true).text, braille)
+        let samples = withoutEnd + listOfSigns
+        let readingsWithFixes = try readings(samples, contracted)
+        let byLiblouis = try readings(samples, contracted, liblouisAlone: true)
+        for (sample, (reading, unchanged)) in zip(samples, zip(readingsWithFixes, byLiblouis)) {
+            XCTAssertEqual(reading.text, unchanged.text, sample)
         }
         XCTAssertTrue(try read("_+a.b ! BOY _+c.d_:4", contracted).text.hasSuffix("the boy c.d."))
     }
@@ -164,8 +167,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("7OLD WORD7--OLD", "(old word) -- old"), ("7OLD WORD7_/OLD", "(old word)/old"), ("WORD7S7-OLD", "word(s)-old"),
         ]
         XCTAssertEqual(try readings(samples.map(\.0), uncontracted).map(\.text), samples.map(\.1))
-        for (braille, print) in samples where !braille.contains(" ") {
-            XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
+        let byLiblouis = try readings(samples.map(\.0), uncontracted, liblouisAlone: true).map(\.text)
+        for ((braille, print), reading) in zip(samples, byLiblouis) where !braille.contains(" ") {
+            XCTAssertNotEqual(reading, print, "liblouis alone: \(braille)")
         }
         // "½" stays as liblouis reads it: its cells look like marks after the "th" ⠹.
         let others = ["?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
@@ -364,13 +368,11 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// An ending in lowercase has no sign of its own, "OK'd" and "GI's" (the manual, 15.8b), and so the same cells as one in
     /// capitals: it is one beside words in lowercase, unless the word has a contraction, as no letter-group has.
     func testAnEndingAfterCapitalsIsReadByWhatStandsAroundIt() throws {
-        let samples = [
+        try assertReads([
             (",HE ,,OK'D ! ,,GI'S HAT", "He OK'd the GI's hat"), ("! ,,BBC'S ,,CEO", "the BBC's CEO"), ("! ,,AFL-CIO'S PLAN", "the AFL-CIO's plan"),
             (",,! ,,BBC'S ,,CEO", "THE BBC'S CEO"), (",,MAN'S ,,_W", "MAN'S WORLD"), ("! ,,K+'S HAT", "the KING'S hat"),
-        ]
-        for (braille, print) in samples { XCTAssertEqual(try read(braille, contracted).text, print, braille) }
-        XCTAssertEqual(try read(",,KING'S ,,CROSS", uncontracted).text, "KING'S CROSS")
-        XCTAssertEqual(try read("THE ,,GI'S HAT", uncontracted).text, "the GI's hat")
+        ], contracted)
+        try assertReads([(",,KING'S ,,CROSS", "KING'S CROSS"), ("THE ,,GI'S HAT", "the GI's hat")], uncontracted)
     }
 
     /// A letter between two apostrophes is a letter, "rock 'n' roll" (the manual, 3.2), where liblouis read a word.
@@ -453,6 +455,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("A3\\NT", "account"), ("SO3]", "soccer"), ("SU3E/", "succest"), ("4COV]", "discover"), ("@4,,TMP", "$TMP")])
     }
 
+    /// No capital sign comes after "com", so ⠤ before one is a hyphen: "-John Smith" under a quotation read "comJohn Smith" (B324).
+    /// liblouis's own "-Come", with the sign for "com" after the hyphen, reads as before, and so does "BY COMPANY".
+    func testAHyphenBeforeANameIsNotCom() throws {
+        try assertFixed([
+            ("-,JOHN ,SMI?", "-John Smith"), ("8,NO40 -,ANNE", "\"No.\" -Anne"), ("7-,,NASA7", "(-NASA)"), ("-,COME", "-Come"),
+            (",,N[---,,JOHN", "NOW -- -JOHN"),
+        ])
+        try assertUnchanged([("-,-E", "-Come"), ("-MON", "common"), (",-PANY", "Company"), ("--,JOHN", " -- John"), (",,0-PANY", "BY COMPANY")])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
@@ -530,6 +542,40 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
         // liblouis alone reads its first full stop as "dd".
         XCTAssertEqual(try read(",S4,AFR4", contracted).text, "S.Afr.")
+    }
+
+    /// A longer word with a shortform is read whole (the manual, 11.3 to 11.5), and its letters stay letters where other
+    /// words begin or end with them (B282).
+    func testLongerWordsWithAShortform() throws {
+        try assertFixed([
+            ("AF?\"\\", "afterthought"), (",AFMA?", "Aftermath"), (",,AFMA?", "AFTERMATH"), ("AFLIFE1", "afterlife,"),
+            ("AF%OCKS", "aftershocks"), ("AFTA/E", "aftertaste"), ("R.DABS4", "roundabouts."), ("\"H9AF", "hereinafter"), ("2HH&", "behindhand"), ("R.DAB'S", "roundabout's"),
+            (",AF^W", "Afterword"), ("AFLIVES", "afterlives"), ("AFS*OOL", "afterschool"), ("SN[BL", "snowblind"), (",HAPGD'S", "Hapgood's"),
+            ("M/S", "musts"), ("M/I;S", "mustiness"), ("S*LIKE", "suchlike"), ("\"SS*4", "somesuch."),
+        ])
+        try assertUnchanged([
+            ("AFT]E6ECTS", "aftereffects"), (",AF<AN", "Afghan"), ("AFT", "aft"), ("AFLAME", "aflame"), ("SCAB", "scab"), (",,AFL", "AFL"),
+        ])
+    }
+
+    /// Letters inside a longer word that a shortform has too are letters: "armchair" read "armuchair", "Lloyd" "Littleoyd",
+    /// and "broadcloth" "broadeclareoth" (B277).
+    func testLettersThatLookLikeAShortform() throws {
+        try assertFixed([
+            (">M*AIR", "armchair"), (",LLOYD", "Lloyd"), (",LLEWELLYN", "Llewellyn"), ("LLAMAS", "llamas"), ("BROADCLO?", "broadcloth"),
+            ("COPP]H1D", "copperhead"), ("KNOTGRASS", "knotgrass"), ("RETURNABIL;Y", "returnability"),
+            ("L1F/ALK", "leafstalk"), ("TRA99'", "trainin'"), (",*4 #E", "Ch. 5"),
+        ])
+        try assertUnchanged([
+            ("9SOM*", "insomuch"), ("LLR", "littler"), (",LLOV]", "Littleover"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("P]H1", "perhaps,"), ("DCLD", "declared"), ("TGR", "together"),
+        ])
+    }
+
+    /// A word between two asterisks or underscores, plain text's italics, is read as if it stood alone, a shortform too: "*gd*" and
+    /// "manych_" (B277).
+    func testAWordBetweenAsterisksOrUnderscores() throws {
+        try assertFixed([("99GD99", "*good*"), ("_M*_", "_much_"), ("_CD_1", "_could_,"), ("99,XS994", "*Its*.")])
+        try assertUnchanged([("99#A", "*1"), ("_C", "cannot"), ("GD 99", "good *")])
     }
 
     /// "be" and its shortforms after a parenthesis, in one that a hyphen follows: "(before)-man" read "(bef)-man" (FU99).
@@ -627,13 +673,11 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// letter sign ⠰, before a capital letter, before "mol", and after a
     /// number or a slash.
     func testMicroAsLiblouisWritesItStaysMicro() throws {
-        for sample in [
+        try assertReads([
             ("7.m;m7", "(µm)"), (".m;g_/m,l", "µg/mL"), ("a few .m;m", "a few µm"), (".m;,l", "µL"),
             (".m,hz", "µHz"), (".m,a", "µA"), (".m;,v", "µV"), (".mmol", "µmol"), ("#e .mmol", "5 µmol"),
             ("km_/.m;s", "km/µs"), ("#e .m;g ( salt", "5 µg of salt"), (".M", "µ"),
-        ] {
-            XCTAssertEqual(try read(sample.0, contracted).text, sample.1, sample.0)
-        }
+        ], contracted)
     }
 
     /// Uncontracted EBAE is read as liblouis reads it: ⠨⠍ before a word is micro.
@@ -761,9 +805,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
         }
         // An accented letter after a number, and the letter l under a letter sign or a capital sign, stay letters.
-        for (braille, print) in [("#G@EME", "7ème"), (";L#E", "l5"), (",L#E", "L5")] {
-            XCTAssertEqual(try read(braille, contracted).text, print, braille)
-        }
+        try assertReads([("#G@EME", "7ème"), (";L#E", "l5"), (",L#E", "L5")], contracted)
     }
 
     /// References as the manual writes them: a dot beside letters is a full
@@ -841,11 +883,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// 'S is in capitals where the word's sentence is, before others that are not, and where the word is all of a text: "A WOMAN'S VOICE. Say
     /// yes" in a play read "WOMAN's".
     func testAnEndingIsInCapitalsWithItsSentence() throws {
-        for (braille, print) in [
+        try assertReads([
             (",A ,,WOMAN'S ,,VOICE4 ,SAY YES4", "A WOMAN'S VOICE. Say yes."), (",,GULLIV]'S", "GULLIVER'S"), (",! ,,BBC'S ,,CEO SD S4", "The BBC's CEO said so."),
-        ] {
-            XCTAssertEqual(try read(braille, contracted).text, print)
-        }
+        ], contracted)
     }
 
     /// An ordinal in capitals has the "st" and "th" contractions too, in both

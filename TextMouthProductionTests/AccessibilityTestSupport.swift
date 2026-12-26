@@ -146,28 +146,14 @@ extension XCTestCase {
 
     /// Spin the main run loop until `condition` holds or `timeout` passes,
     /// letting SwiftUI apply asynchronous view updates. Returns the outcome.
-    ///
-    /// The time is counted by the turns the app had, not by the clock: one
-    /// pass counts for a quarter of a second at most. XCTest reports a
-    /// runtime warning on the main thread, in the middle of whatever turn it
-    /// comes in, and its first report in a process reads the debug symbols of
-    /// the app and the tests: 3.5 seconds on the developer's Mac, 5.8 on
-    /// GitHub's. A wait of two seconds by the clock was over then before the
-    /// app had its next turn (B296).
+    /// The time is counted by the turns the app had (`WaitingTime`).
     @MainActor
     func waitUntil(timeout: TimeInterval = 2, _ condition: () -> Bool) -> Bool {
-        var timeLeft = timeout
-        var passBegan = ProcessInfo.processInfo.systemUptime
+        var time = WaitingTime(timeout)
         while !condition() {
-            guard timeLeft > 0 else { return false }
+            guard !time.isOver else { return false }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-            let now = ProcessInfo.processInfo.systemUptime
-            // Said in the log, so that a stall of the app's own doesn't go by unseen.
-            if now - passBegan > 1 {
-                print("WAIT_HELD: the main thread was busy for \(now - passBegan) seconds in one pass of a wait")
-            }
-            timeLeft -= min(now - passBegan, 0.25)
-            passBegan = now
+            time.countPass()
         }
         return true
     }
@@ -650,14 +636,24 @@ extension XCTestCase {
     /// The first call measures it: it hosts `ControlDrawingProbe`, as
     /// `withHostedView` hosts a view under test, and waits, as that waits out
     /// a slow first render, for a pop-up button and a checkbox among the
-    /// views AppKit drew. Later calls return that answer.
+    /// views AppKit drew, or for the same two among what an accessibility
+    /// client finds: once those are there with no AppKit view behind them,
+    /// SwiftUI has drawn them itself, and waiting longer brings none (it took
+    /// the whole five seconds of every run on macOS 27). A wrong answer
+    /// fails `testSwiftUIDrawsItsOwnControlsFromMacOS27On`. Later calls
+    /// return that answer.
     @MainActor
     func swiftUIDrawsAppKitControls() -> Bool {
         if let verdict = SwiftUIControlDrawing.verdict {
             return verdict
         }
         var drawn = false
-        withHostedView(ControlDrawingProbe(), until: { self.drawsAppKitPopUpAndCheckbox(in: $0) }) { hostingView in
+        withHostedView(
+            ControlDrawingProbe(),
+            until: { self.drawsAppKitPopUpAndCheckbox(in: $0) || self.clientFindsPopUpAndCheckbox(in: $0) }
+        ) { hostingView in
+            // AppKit's views come with what a client finds; a moment more for one that comes just after.
+            if !drawsAppKitPopUpAndCheckbox(in: hostingView) { settleHostedView(hostingView) }
             drawn = drawsAppKitPopUpAndCheckbox(in: hostingView)
             if !drawn {
                 // Say once, in the run's log, why the tests that find these
@@ -690,6 +686,13 @@ extension XCTestCase {
     private func drawsAppKitPopUpAndCheckbox(in hostingView: NSView) -> Bool {
         !descendants(of: hostingView, as: NSPopUpButton.self).isEmpty
             && descendants(of: hostingView, as: NSButton.self).contains { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    }
+
+    /// Whether an accessibility client finds both of the probe's controls in
+    /// `hostingView`'s window, whoever drew them: the form is drawn.
+    @MainActor
+    private func clientFindsPopUpAndCheckbox(in hostingView: NSView) -> Bool {
+        Set(clientControls(in: hostingView).map(\.role)).isSuperset(of: ["AXPopUpButton", "AXCheckBox"])
     }
 }
 
@@ -1441,9 +1444,19 @@ extension XCTestCase {
     @MainActor
     @discardableResult
     func recordingAnnouncements(_ body: () throws -> Void) rethrows -> AnnouncementRecorder {
+        try recordingAnnouncementsAsHeard { _ in try body() }
+    }
+
+    /// Run `body` as `recordingAnnouncements(_:)` does, and give it the
+    /// recorder, for a body that waits until something is announced rather
+    /// than for a time by which it should have been.
+    /// - Returns: The recorder holding everything `body` announced.
+    @MainActor
+    @discardableResult
+    func recordingAnnouncementsAsHeard(_ body: (AnnouncementRecorder) throws -> Void) rethrows -> AnnouncementRecorder {
         let (recorder, previousPoster) = startRecordingAnnouncements()
         defer { VoiceOverAnnouncer.poster = previousPoster }
-        try body()
+        try body(recorder)
         return recorder
     }
 

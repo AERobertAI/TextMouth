@@ -214,6 +214,7 @@ extension LibrarySortField {
         case .lastOpened: return "lastOpened"
         case .fileSize: return "fileSize"
         case .manual: return "manualOrder"
+        case .series: return "series"
         }
     }
 }

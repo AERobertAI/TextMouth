@@ -232,7 +232,7 @@ final class PhoneListeningFlowTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             reader.handleEndOfBook()
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2 + 0.3)
+            waitOutAnotherAsk()
         }
 
         XCTAssertEqual(
@@ -729,7 +729,7 @@ final class PhoneListeningFlowTests: XCTestCase {
                     "\(context): the book on screen never took over"
                 )
                 // By now the next book would have been asked for.
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay + 0.1)
+                waitOutAnotherAsk()
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), [], context)
@@ -816,7 +816,8 @@ final class PhoneListeningFlowTests: XCTestCase {
     /// Volume", and the book moved to opens without playing. A command that
     /// finds no book that way leaves the press waiting.
     func testAMoveDropsAPressOfPlayThatWaitedForTheBookLeft() throws {
-        let flow = try makeFlow("PhoneMoveWaitingPlay")
+        // Exercise the full interval between announcing a move and opening its book.
+        let flow = try makeFlow("PhoneMoveWaitingPlay", nextBookDelay: ReaderViewModel.continueToNextBookDelay)
         let loads = holdLoads()
         flow.loads.queue = loads.queue
         let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
@@ -831,10 +832,20 @@ final class PhoneListeningFlowTests: XCTestCase {
         model.go(try XCTUnwrap(PhoneReaderControl.previousInFolder.bookMove))
         XCTAssertTrue(session.playWhenLoaded, "A command that moved nowhere dropped the press")
 
+        // Time the actual change of reader. A slow load can make even an
+        // immediate switch look late by the time letReadAndHandOver returns.
+        let commanded = ProcessInfo.processInfo.systemUptime
+        let opening = session.$reader.sink { next in
+            guard next?.book.id == flow.second.id else { return }
+            XCTAssertGreaterThanOrEqual(
+                ProcessInfo.processInfo.systemUptime - commanded, ReaderViewModel.continueToNextBookDelay,
+                "The reader moved before VoiceOver had time to say which book was opening"
+            )
+        }
+        defer { opening.cancel() }
         model.go(try XCTUnwrap(PhoneReaderControl.nextInFolder.bookMove))
         XCTAssertFalse(session.playWhenLoaded, "The press still waits for the book left")
-        // The book left loads before the next is asked for, half a second
-        // after the command.
+        // Let the book left finish loading while the move is pending.
         loads.letReadAndHandOver()
         XCTAssertTrue(eventually(within: 30) { session.reader?.book.id == flow.second.id }, "The next book never took the screen")
         let next = try XCTUnwrap(session.reader)
@@ -1057,8 +1068,13 @@ final class PhoneListeningFlowTests: XCTestCase {
     /// flow's own Reading List requests, with a media session that installs
     /// nothing and the one sleep timer a phone's readers share; they close
     /// when the test ends, before the world is taken apart. The requests are
-    /// a store of the flow's own unless given.
-    private func makeFlow(_ label: String, requests: ReadingListOpenRequests? = nil) throws -> Flow {
+    /// a store of the flow's own unless given. Its readers ask for the next
+    /// book after `nextBookDelay`, the tests' short one unless given.
+    private func makeFlow(
+        _ label: String,
+        requests: ReadingListOpenRequests? = nil,
+        nextBookDelay: TimeInterval = NextBookAsk.delay
+    ) throws -> Flow {
         let world = try makeIntegrationWorld(label)
         let book: (String) throws -> Book = { title in
             try world.makeSilentAudioBook(title: title, trackDurations: [5, 5], endOfBook: .continueNext)
@@ -1098,7 +1114,8 @@ final class PhoneListeningFlowTests: XCTestCase {
                     renderScheduler: HeldRenderQueue(),
                     nowPlaying: media,
                     loadQueue: loads.queue,
-                    sleepTimer: phoneTimer
+                    sleepTimer: phoneTimer,
+                    nextBookDelay: nextBookDelay
                 )
                 // Nothing a test plays is heard (B53).
                 reader.silenceSpeechForTesting()
@@ -1160,10 +1177,10 @@ final class PhoneListeningFlowTests: XCTestCase {
 
     /// Runs `command` on `reader`, and fails unless it began no move to
     /// another book. A reader counts each move it begins
-    /// (`pendingMoveGeneration`) and asks for the move's book half a second
-    /// later; a command that begins none leaves nothing waiting, so the
-    /// check needs no wait for that half second, only the turn of the main
-    /// queue the session would act in.
+    /// (`pendingMoveGeneration`) and asks for the move's book a moment later;
+    /// a command that begins none leaves nothing waiting, so the check needs
+    /// no wait for that moment, only the turn of the main queue the session
+    /// would act in.
     private func assertBeginsNoMove(
         from reader: ReaderViewModel,
         _ context: String,

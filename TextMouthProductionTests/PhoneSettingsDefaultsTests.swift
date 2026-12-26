@@ -532,7 +532,7 @@ extension PhoneSettingsDefaultsTests {
             AudioEditorWording.formatLabel, selection: Binding(get: { stored }, set: { stored = $0 }),
             values: formats, named: \.title
         )
-        XCTAssertEqual(picker.choices.map(\.label), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
+        XCTAssertEqual(picker.choices.map(\.label), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "FLAC", "WAV", "AIFF", "CAF"])
         XCTAssertEqual(picker.choices.map(\.id), formats)
         #if os(iOS)
         // Exercise the same action as a tap, including its write timing.

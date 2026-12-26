@@ -1,5 +1,8 @@
 import Foundation
+import os
+import PDFKit
 import TextMouthBase
+import TextMouthParsers
 
 // The whole of this file is compiled into debug builds only: each of its
 // uses (the iPhone's two delegates, its Export sheet, and the stand-in feed
@@ -52,8 +55,20 @@ import TextMouthBase
 /// With `formattedWindowVariable`, the reader's formatted text shows more of a long chapter at once than it does for a
 /// listener, so that VoiceOver is timed there (FR95).
 ///
+/// With `scanVariable`, the pages of a scan are read as the text given, by no text recognition, and the book is taken for
+/// one an older TextMouth read, so that a UI test meets the questions about a scan (FU98, B225).
+///
 /// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
 /// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
+///
+/// With `heldSearchVariable`, Search Library's searches go on until they are stopped, so that a UI test has the time to
+/// stop one (FR123).
+///
+/// With `stillVariable`, the screen changes at once, without UIKit's animations, so that a UI test of what a screen holds
+/// doesn't wait for each to end (TL93).
+///
+/// With `inboxVariable`, the folder named stands for the app's Inbox, where iOS puts what another app sends, so that a UI
+/// test sees what becomes of a file whose import fails (B274).
 ///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
@@ -132,6 +147,31 @@ enum PhoneLaunchRequest {
         runsInSandbox(environment) && environment[keyboardVariable] == "1"
     }
 
+    /// "1": a search of Search Library lists what it finds and goes on until it is stopped (FR123).
+    static let heldSearchVariable = "TEXTMOUTH_UI_HELD_SEARCH"
+
+    /// Whether `environment` asks for searches that go on, in a sandbox alone.
+    static func holdsSearches(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[heldSearchVariable] == "1"
+    }
+
+    /// "1": the screen changes without animations (TL93).
+    static let stillVariable = "TEXTMOUTH_UI_STILL"
+
+    /// Whether `environment` asks for a screen without animations, in a sandbox alone.
+    static func keepsTheScreenStill(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[stillVariable] == "1"
+    }
+
+    /// An absolute path: the folder that stands for the app's Inbox (B274).
+    static let inboxVariable = "TEXTMOUTH_UI_INBOX"
+
+    /// The folder `environment` gives in place of the Inbox, in a sandbox alone. TextMouth removes files from it.
+    static func inbox(_ environment: [String: String]) -> URL? {
+        guard let path = sandboxText(inboxVariable, environment), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
     /// A whole number: the most of a chapter the formatted text shows at once, in place of a listener's 200,000 characters,
     /// so that an interface test can time VoiceOver in a longer page (FR95).
     static let formattedWindowVariable = "TEXTMOUTH_UI_FORMATTED_WINDOW"
@@ -139,6 +179,14 @@ enum PhoneLaunchRequest {
     /// The length `environment` gives the formatted text's page, in a sandbox alone; nil without one.
     static func formattedWindow(_ environment: [String: String]) -> Int? {
         sandboxText(formattedWindowVariable, environment).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// Some text: what each page of a scan is read as the first time (`PhoneUITestRecognizer`).
+    static let scanVariable = "TEXTMOUTH_UI_SCAN"
+
+    /// The text `environment` has a scan's pages read as, in a sandbox alone; nil without one.
+    static func scanText(_ environment: [String: String]) -> String? {
+        sandboxText(scanVariable, environment)
     }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at
@@ -214,6 +262,24 @@ enum PhoneLaunchRequest {
     static func exportFolder(_ environment: [String: String]) -> URL? {
         guard let path = environment[exportFolderVariable], path.hasPrefix("/") else { return nil }
         return URL(fileURLWithPath: path, isDirectory: true)
+    }
+}
+
+/// Stands in for text recognition in a UI test's launch (`PhoneLaunchRequest.scanVariable`): reads each page of a scan as
+/// `words` the first time, and as the first word alone from then on, so that a scan read again comes back poorer (B225).
+final class PhoneUITestRecognizer: PDFPageTextRecognizer {
+    private let words: String
+    /// The pages read so far, by their place in the document.
+    private let read = OSAllocatedUnfairLock(initialState: Set<Int>())
+
+    init(words: String) {
+        self.words = words
+    }
+
+    func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+        let index = page.document?.index(for: page) ?? 0
+        let isFirst = read.withLock { $0.insert(index).inserted }
+        return [PDFRecognizedLine(text: isFirst ? words : String(words.prefix { $0 != " " }), bounds: region)]
     }
 }
 

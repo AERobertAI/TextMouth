@@ -19,6 +19,81 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// The two keys that need a command in the app's menu
+    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123), and
+    /// Command-Period, whose press iOS names as Escape without Command, so
+    /// that `KeyBinding.phoneKey` can't tell it (B332). UIKit runs the
+    /// command once `pressesBegan` has passed the press on. It asks the
+    /// window whether it can do it now, and what it is called.
+    static var menuCommands: [UIKeyCommand] {
+        [
+            priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,
+                            action: #selector(MagicTapWindow.openLibrarySettings(_:))),
+            priorityCommand(PhoneShortcuts.stopProgress, title: LibrarySearchWording.stopButton,
+                            action: #selector(MagicTapWindow.pressStopKey(_:))),
+        ]
+    }
+
+    /// A command that UIKit must deliver even when a system command or the
+    /// field being edited would otherwise take its key (FR123).
+    private static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
+        let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
+        command.title = title
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }
+
+    /// UIKit may dispatch the menu command instead of an ordinary press.
+    /// Consume it even over a sheet, where no Library can answer.
+    @objc func openLibrarySettings(_ command: UIKeyCommand) {
+        guard !menuInFront else { return }
+        let host = answeringHosts.first { $0.belongsToFrontScreen && $0.shortcuts?.openSettings != nil }
+        host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Does what the button of `stopInFront` does. UIKit can hold on to the
+    /// command a moment too long, so the screen decides anew.
+    @objc func pressStopKey(_ command: UIKeyCommand) {
+        stopInFront?.run()
+    }
+
+    /// Command-Period is the window's only while the screen in front does
+    /// something at it. Any other time a sheet's own Cancel has the key.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(pressStopKey(_:)) ? stopInFront != nil : super.canPerformAction(action, withSender: sender)
+    }
+
+    /// Names the command as its button is named, in the list that iOS shows
+    /// while Command is held down.
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        if command.action == #selector(pressStopKey(_:)), let title = stopInFront?.title { command.title = title }
+    }
+
+    /// What Command-Period does now, with its button's title, or nil. In
+    /// Search Library that is Stop, which is Cancel while texts download
+    /// (FR44). The other screens say what theirs is
+    /// (`PhoneShortcutHost.stopTitle`). The button itself can scroll out of
+    /// its list. A sheet keeps its own use of the key (FR123).
+    private var stopInFront: (title: String, run: @MainActor () -> Void)? {
+        if let search = frontSearch, search.status.isSearching { return (search.stopTitle, { search.stopSearch() }) }
+        guard !menuInFront else { return nil }
+        for host in shortcutHosts.allObjects {
+            guard let title = host.stopTitle else { continue }
+            return (title, { host.press(PhoneShortcuts.stopProgress, at: ProcessInfo.processInfo.systemUptime) })
+        }
+        return nil
+    }
+
+    /// Search is pushed on the app's one stack. A sheet or menu covers it
+    /// without changing the path, and a book pushed over it changes the path.
+    private var frontSearch: LibrarySearchModel? {
+        guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
+              TextMouthAppDelegate.model.path.last == .librarySearch,
+              let root = rootViewController, root === frontController, !menuInFront else { return nil }
+        return TextMouthAppDelegate.model.librarySearch
+    }
+
     /// Escape can answer a sheet that has no other shortcuts. A text
     /// field need not resign first, and the window keeps no sheet alive.
     private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
@@ -96,7 +171,7 @@ final class MagicTapWindow: UIWindow {
 
     /// A menu in the Library under an editor must never keep the
     /// editor from asking what to do with the listener's changes.
-    private var menuInFront: Bool {
+    var menuInFront: Bool {
         frontController?.viewIfLoaded?.hasActiveContextMenu == true
     }
 
@@ -194,8 +269,8 @@ final class MagicTapWindow: UIWindow {
         strokes.take(code, flags: flags, at: time, onProtected: onProtected)
     }
 
-    /// No second UIKeyCommand selector can repeat a held key, lose the
-    /// original modifiers, or reinterpret a cached command on a new screen.
+    /// Configurable shortcuts have no second UIKeyCommand selector to repeat
+    /// a held key or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
             guard let key = press.key else { return true }
@@ -214,7 +289,8 @@ final class MagicTapWindow: UIWindow {
             guard permits(press) else { return true }
             let hosts = answeringHosts
             if let binding = KeyBinding.phoneKey(key) {
-                if hosts.contains(where: { run(binding, of: key, at: press.timestamp, in: $0) }) { return false }
+                for name in [binding, binding.olderPhoneRecording].compactMap({ $0 })
+                    where hosts.contains(where: { run(name, of: key, at: press.timestamp, in: $0) }) { return false }
                 if binding == .space, pressVoiceOversElement() { return false }
             }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,

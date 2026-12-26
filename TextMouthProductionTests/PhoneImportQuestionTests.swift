@@ -1,3 +1,5 @@
+import Combine
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -24,6 +26,41 @@ final class PhoneImportQuestionTests: XCTestCase {
     /// files deleted, never moved to a Trash.
     private func wording(_ decision: ImportDecision) -> ImportDecisionWording {
         ImportDecisionWording(for: decision, position: 1, total: 1, movesToTrash: false)
+    }
+
+    // MARK: - Files Another App Sent
+
+    /// Two failures with the same title and reason can offer different files to Try Again or Remove.
+    /// Keep one binding as the phone's library alert does. Each dismissal must reach the
+    /// model just once, even when the second file arrives as the first alert closes (B274).
+    @MainActor
+    func testTheNextAlertOffersItsOwnFileAndCanCloseToo() {
+        let library = LibraryViewModel(initializeServices: false)
+        library.listenerPlace = { .library }
+        library.isScreenCovered = { false }
+        let alert = Binding.droppingRepeats(library, \.showError)
+        let first = URL(fileURLWithPath: "/tmp/Inbox/Receipts.epub")
+        let second = URL(fileURLWithPath: "/tmp/Inbox/Invoices.epub")
+        var presentations: [Bool] = []
+        let watch = library.$showError.sink { presentations.append($0) }
+        defer { watch.cancel() }
+
+        library.presentAlert("Unreadable.", title: "Nothing Imported", keeping: [first])
+        XCTAssertTrue(alert.wrappedValue)
+        XCTAssertEqual(library.errorFiles, [first])
+        alert.wrappedValue = false
+        library.presentAlert("Unreadable.", title: "Nothing Imported", keeping: [second])
+        alert.wrappedValue = false
+        XCTAssertFalse(library.showError)
+        XCTAssertEqual(presentations, [false, true, false])
+
+        XCTAssertTrue(eventually { alert.wrappedValue })
+        XCTAssertEqual(library.errorFiles, [second])
+        XCTAssertEqual(library.errorTitle, "Nothing Imported")
+        alert.wrappedValue = false
+        alert.wrappedValue = false
+        XCTAssertFalse(library.showError)
+        XCTAssertEqual(presentations, [false, true, false, true, false])
     }
 
     // MARK: - Duplicates
@@ -77,6 +114,19 @@ final class PhoneImportQuestionTests: XCTestCase {
         let question = try XCTUnwrap(PhoneImportQuestion(decision: decision, wording: wording(decision)))
 
         XCTAssertEqual(question.choices[1].words, ImportDecisionChoiceWording.replaceExistingAcrossKinds)
+    }
+
+    /// Replace Existing that takes a while tells VoiceOver so, naming the new copy, as the Mac's sheet does
+    /// (`ImportDecisionSheetTests`). Read from the sheet's source, since the Mac's test host cannot draw an iPhone view.
+    func testTheSheetSaysThatReplaceExistingWorks() throws {
+        let duplicate = ImportDecision.DuplicateBook(book: book("Dune"), existing: book("Arrakis"), originalURL: nil, warning: nil)
+        let decision = ImportDecision(kind: .duplicate(duplicate), request: ImportRequest())
+        XCTAssertEqual(PhoneImportQuestion(decision: decision, wording: wording(decision))?.duplicateTitle, "Dune")
+
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("question.duplicateTitle.map { DuplicateCopyWording.replacing(bookTitle: $0) }"))
+        XCTAssertTrue(source.contains("saying: words, announce: { PhoneAnnouncer.say($0) }"), "Replace Existing works in silence")
     }
 
     // MARK: - A ZIP Archive's Books

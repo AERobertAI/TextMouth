@@ -18,6 +18,26 @@ extension XCTestCase {
         return window
     }
 
+    /// Lays `view` out and lets SwiftUI and UIKit finish what a change set off: `passes` layouts, each with `seconds` of the
+    /// main run loop after it.
+    ///
+    /// The passes end sooner once `isDone` holds at two looks in a row, with a turn of the run loop between them, in which
+    /// SwiftUI would apply a change still waiting. What is wrong stays wrong for all the passes, and the caller's own
+    /// checks then say so. A caller for whom nothing more may come (no field, or no more than these) gives no `isDone`:
+    /// that has no event, only the whole time.
+    func settle(_ view: UIView, passes: Int, of seconds: TimeInterval, until isDone: () -> Bool = { false }) {
+        var looksInARow = 0
+        for _ in 0..<passes {
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            let isSettled = runMainLoop(for: seconds) {
+                looksInARow = isDone() ? looksInARow + 1 : 0
+                return looksInARow == 2
+            }
+            if isSettled { return }
+        }
+    }
+
     /// Every view under `root`, `root` too, that `matches`, walked with a stack of its own.
     func views(in root: UIView, where matches: (UIView) -> Bool) -> [UIView] {
         var found: [UIView] = []

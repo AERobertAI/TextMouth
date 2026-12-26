@@ -128,8 +128,8 @@ final class PlaybackWatchdogTests: XCTestCase {
 
     // MARK: - No False Alarms: the Service
 
-    /// A pause far longer than the limit, and the resume after it, are no
-    /// stall.
+    /// A long pause with no intervening seek leaves the service able to
+    /// resume the same play. The reader can hide a refusal by reloading.
     func testAPauseLongerThanTheLimitIsNoStall() throws {
         try withPlayingService(seconds: 10) { playback, events, _ in
             spinMainRunLoop(for: Self.startCheck)
@@ -139,12 +139,14 @@ final class PlaybackWatchdogTests: XCTestCase {
             spinMainRunLoop(for: Self.pastSeveralChecks)
 
             XCTAssertTrue(playback.isPlaying)
+            XCTAssertFalse(playback.isPaused)
             XCTAssertEqual(events.failures, [])
         }
     }
 
-    /// Seeks while playing and while paused are no stall.
-    func testSeeksAreNoStall() throws {
+    /// Seeks while playing and while paused are no stall, nor is the pause,
+    /// far longer than the limit, or the resume after it.
+    func testSeeksAndALongPauseAreNoStall() throws {
         try withPlayingService(seconds: 10) { playback, events, _ in
             spinMainRunLoop(for: Self.startCheck)
             playback.seek(to: 6)

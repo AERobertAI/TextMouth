@@ -139,9 +139,26 @@ extension NamedDetails {
     }
 }
 
+// MARK: - What a Library Row Shows of Them
+
+/// What the Library's rows show of the details.
+enum LibraryRowPreferences {
+    /// Whether an audiobook's row shows and says who narrates it (FR121),
+    /// the Library setting, off until turned on.
+    static let showsNarrator = StoredPreference.flag("showsNarratorInLibraryRows", default: false)
+}
+
 // MARK: - What a Row Says of Them
 
 extension Book {
+    /// The narrator an audiobook's Library row shows and says while rows
+    /// show narrators (`shown`, FR121); nil for any other book, for one
+    /// that names none, and while they don't, when nothing is looked up.
+    func rowNarrator(shown: Bool) -> String? {
+        guard shown, format == .audio else { return nil }
+        return details[.narrator]?.nonBlank
+    }
+
     /// Whether the row holds details that this TextMouth cannot read, as a
     /// later one's may be. They stay as they are until the person changes
     /// one: neither a file read again nor a sync writes over them.

@@ -43,25 +43,30 @@ Without prepared audio to go on from, TextMouth tries the passage once more from
 That one more try belongs to the place: once speech has gone on from it, a refusal met at that same place later, as after a jump back to it, is tried once more too.
 
 ### The Speech Stopped sheet
-<!-- id: reader-speech-stopped-sheet; keys: Speech Stopped, Details, report, Copy Details, Show Logs in Finder, refusal report, speech log; src: TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift -->
+<!-- id: reader-speech-stopped-sheet; keys: Speech Stopped, Details, report, Copy Details, Show Logs in Finder, refusal report, speech log; src: TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Phone/PhoneSpeechRefusalPresentation.swift -->
 
 Refused there again, with no prepared audio to go on from, speech stops with the cursor at that passage.
-And the book's window shows a sheet headed "Speech Stopped", with one sentence under the heading, which VoiceOver reads with it: "The speech engine refused to speak the text here, twice, so speech stopped.
+The reader shows a sheet headed "Speech Stopped", with two sentences under the heading, which VoiceOver reads with it: "The speech engine refused to speak the text here, twice, so speech stopped.
 Play tries again from the same place."
 Below them, a read-only text area labelled Details, which VoiceOver reads line by line and a braille display pans, holds a report for finding the cause:
 
 - the book and its format;
 - the place, as the brief Where Am I? says it, then the chapter, and the character where speech stopped, counted both in the book's text and in the spoken text, whose offsets the speech log gives;
-- how many times that place was refused while the window has been open;
+- how many times that place was refused since you opened the book;
 - the time, as the logs write it;
 - up to 100 characters before where speech stopped and 400 from it, of the book's text and of the text exactly as it was handed to the speech engine, after the substitutions and the markup guard, with where the refused text begins and ends said in words on lines of their own;
 - the markup guard in force;
 - the voice, the speed, and the rate, pitch, and volume handed to the engine;
-- macOS's version;
+- the version of macOS or iOS;
 - TextMouth's build;
 - and the last 40 lines the book's speech logged, including the routine lines that the speech log's file keeps only while tracing is on, which hold offsets and lengths, never the book's words.
 
-Copy Details copies the whole report as plain text and says "Details copied"; Show Logs in Finder opens the folder the logs are written to, and says why, aloud and under the buttons, when Finder can't; and Close, Return, or Escape closes the sheet.
+Copy Details copies the whole report as plain text and says "Details copied".
+On the iPhone, VoiceOver announces "Speech stopped because the speech engine refused this passage."
+The sheet waits for any open panel or alert to close.
+Choose Close to leave the sheet.
+On the Mac, Show Logs in Finder opens the folder the logs are written to, and says why, aloud and under the buttons, when Finder can't.
+Close, Return, or Escape closes the Mac's sheet.
 With the book's window in front, VoiceOver moves to the sheet's heading and hears nothing else.
 When another window or app is in front, a panel such as Headings or Bookmarks, the Export dialog, a transcription dialog, or an error alert is open over the book, or the report is open already, VoiceOver says instead "Speech stopped: the speech engine refused this passage.
 Details are in the book's window.", and the sheet waits in the book's window, or until what is over the book closes, when VoiceOver moves to it.
@@ -164,7 +169,7 @@ On the iPhone, a sound is part of the book's audio:
 - None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
 ## Audio that must be converted before it plays
-<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; status: incomplete; issues: FU81; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
 
 TextMouth never plays Ogg, Opus, or Vorbis sound as it is, whatever the file's name (see [Ogg audio](reads-audiobooks.md#ogg-audio)).
 An import converts it, and a book that came into your library before TextMouth looked for it is converted the first time you play it.
@@ -176,6 +181,7 @@ The book starts when that finishes."
 - VoiceOver says "25 percent converted", then 50 and 75, once each, and is silent otherwise.
   The reader shows the progress and Cancel: on the Mac just above the playback controls, on the iPhone above the book.
   On the Mac, Escape presses Cancel, unless a Go To panel is open, which it closes first; Command-Period does on both.
+  After Cancel in the reader, VoiceOver goes to Play if Play started the conversion; otherwise TextMouth leaves it where it is.
   The Library shows how far it has come too (see [Converting audio already in the library](helper-programs.md#converting-audio-already-in-the-library)).
 - The book then starts by itself at your place.
   Pause, Stop, Cancel, closing the book, playing another book, or a sleep timer that ends keeps it from starting; so do a phone call and another app's sound on the iPhone.
@@ -185,11 +191,11 @@ The book starts when that finishes."
 - When the Mac slept, or iOS paused TextMouth, for more than 20 seconds, VoiceOver says "TextMouth was paused, and so was the conversion of “Harbour Pilots”.
   It goes on now, but the book won't start by itself."
 - The book keeps its name, your place, its bookmarks, its chapters, and its transcript.
-- Without enough free space, an alert titled "Not Enough Space to Convert Audio" says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
+- Without enough free space, an alert says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
   Free some space, then play the book, and TextMouth converts it."
 - When another part of the book is only in the cloud, an alert says "Part of Harbour Pilots isn't on this Mac.", or "this iPhone" there, and nothing is converted.
 - When the conversion fails, Play says "This book's audio could not be converted to a format TextMouth plays.
   To try again, play the book."
 - Edit Audio… and Transcribe Audio… begin the conversion too, and give the same reasons.
 - A book that could not open for this reason opens by itself once it is converted, but doesn't play.
-- On the iPhone, a book can't be removed from the library while it converts, and an alert gives the same reason.
+- Removing the book from the library stops its conversion.

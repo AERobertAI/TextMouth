@@ -60,16 +60,16 @@ final class ListeningDayKeyMigrationTests: XCTestCase {
     /// Gregorian.
     func testEveryDayWrittenUnderTheUsersSettingsBecomesItsGregorianKey() throws {
         let days = try everyDay(from: "2025-01-01", through: "2026-10-04")
+        let expected = gregorianKeys(for: days)
         for localeID in Self.locales {
             let locale = Locale(identifier: localeID)
             var userCalendar = locale.calendar
             userCalendar.locale = locale
             let migration = try XCTUnwrap(ListeningDayKeyMigration(userCalendar: userCalendar, now: now))
 
-            let misread = days.compactMap { day -> String? in
-                let written = oldKey(for: day, locale: locale)
+            let misread = zip(oldKeys(for: days, locale: locale), expected).compactMap { written, key -> String? in
                 let read = migration.gregorianKey(forLegacyKey: written)
-                return read == gregorianKey(for: day) ? nil : "\(written) read as \(read ?? "nothing")"
+                return read == key ? nil : "\(written) read as \(read ?? "nothing")"
             }
             XCTAssertEqual(misread, [], "Under \(localeID)")
         }
@@ -81,15 +81,15 @@ final class ListeningDayKeyMigrationTests: XCTestCase {
     /// fifth day suffices here, since each key is tried in many calendars.
     func testKeysOfAnEarlierCalendarAreReadAfterASwitchToGregorian() throws {
         let days = try everyDay(from: "2025-01-01", through: "2026-10-04", step: 5)
+        let expected = gregorianKeys(for: days)
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.locale = Locale(identifier: "en_US")
         let migration = try XCTUnwrap(ListeningDayKeyMigration(userCalendar: gregorian, now: now))
         for localeID in Self.earlierCalendars {
             let locale = Locale(identifier: localeID)
-            let misread = days.compactMap { day -> String? in
-                let written = oldKey(for: day, locale: locale)
+            let misread = zip(oldKeys(for: days, locale: locale), expected).compactMap { written, key -> String? in
                 let read = migration.gregorianKey(forLegacyKey: written)
-                return read == gregorianKey(for: day) ? nil : "\(written) read as \(read ?? "nothing")"
+                return read == key ? nil : "\(written) read as \(read ?? "nothing")"
             }
             XCTAssertEqual(misread, [], "Written under \(localeID)")
         }
@@ -199,24 +199,25 @@ final class ListeningDayKeyMigrationTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// The key the old code wrote for `day` under `locale`: a
+    /// The keys the old code wrote for `days` under `locale`: a
     /// default-configured "yyyy-MM-dd" formatter, which took its calendar
     /// and digits from the locale. UTC stands in for the user's time zone,
     /// since a key names a calendar day in whatever zone it was taken.
-    private func oldKey(for day: Date, locale: Locale) -> String {
+    /// One formatter writes them all, not one made anew for each day.
+    private func oldKeys(for days: [Date], locale: Locale) -> [String] {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = .gmt
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: day)
+        return days.map(formatter.string(from:))
     }
 
-    /// The Gregorian key of the UTC day containing `day`, written by an
+    /// The Gregorian keys of the UTC days containing `days`, written by an
     /// ISO 8601 formatter rather than the code under test.
-    private func gregorianKey(for day: Date) -> String {
+    private func gregorianKeys(for days: [Date]) -> [String] {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate] // "yyyy-MM-dd" in UTC
-        return formatter.string(from: day)
+        return days.map(formatter.string(from:))
     }
 
     /// Noon UTC on every `step`th day from `first` through `last`, both

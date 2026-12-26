@@ -38,6 +38,17 @@ package struct OwnAudioTags: Equatable, Sendable {
         self.details = details
     }
 
+    /// What `values`, the Vorbis comments of an Ogg or a FLAC file by their
+    /// names in capitals, give. The artist is ARTIST, else PERFORMER. The
+    /// details, whose names can come twice, are left to `AudiobookTags`.
+    package init(vorbisComments values: [String: String]) {
+        self.init(
+            title: values["TITLE"] ?? "",
+            artist: values["ARTIST"].flatMap { $0.isEmpty ? nil : $0 } ?? values["PERFORMER"] ?? "",
+            album: values["ALBUM"] ?? "", genre: values["GENRE"] ?? "", date: values["DATE"] ?? ""
+        )
+    }
+
     /// Whether no tag gave anything.
     package var isEmpty: Bool { self == OwnAudioTags() }
 
@@ -196,7 +207,7 @@ package enum OwnAudioTagReader {
     /// named (`TXXX`), such as SERIES. None for every other frame.
     ///
     /// Not private: AVFoundation gives a movement's frames as bytes alone
-    /// (`AudiobookTags.details(ofAsset:author:)`).
+    /// (`AudiobookTags.filling(_:from:)`).
     package static func detailTags(forFrame identifier: String, holding content: ArraySlice<UInt8>) -> [AudiobookTags.Tag] {
         var texts = id3v2Texts(content)
         let name: String

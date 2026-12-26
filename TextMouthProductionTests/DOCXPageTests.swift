@@ -572,6 +572,21 @@ final class DOCXPageTests: XCTestCase {
         try assertSameReading(reading, body: body)
     }
 
+    /// A page that begins in a table past the nesting limit (B300) waits for
+    /// the end of the outermost table, as one in any other table does.
+    func testAPageInATablePastTheNestingLimitBeginsAfterTheOutermostTable() throws {
+        var table = Self.table(Self.row(Self.paragraphCell(Self.renderedBreak, "Innermost")))
+        for _ in 0...DOCXToMarkdownConverter.maximumNestedTables {
+            table = Self.table(Self.row("<w:tc>" + table + Self.plain("Outside") + "</w:tc>"))
+        }
+        let body = [Self.plain("Before"), table, Self.plain("After")]
+        let reading = try read(body: body)
+
+        XCTAssertEqual(reading.labels, ["1", "2"])
+        XCTAssertEqual(reading.openings(words: 1), ["Before", "After"])
+        try assertSameReading(reading, body: body)
+    }
+
     /// The first table of a section that begins a page begins that page.
     func testASectionThatBeginsWithATableBeginsAPageThere() throws {
         let body = [

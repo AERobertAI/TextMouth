@@ -74,6 +74,48 @@ enum CredentialStores {
     /// The store a test put in place, or nil.
     private static let override = OSAllocatedUnfairLock<(any CredentialStore)?>(initialState: nil)
 
+    /// Where the Keychain is written: never on the main thread, since it can
+    /// be slow, and in the order asked, so a forget never overtakes the
+    /// remember before it (FU10).
+    static let writes = DispatchQueue(label: "TextMouth.CredentialStores", qos: .userInitiated) // l10n: no (a queue's name)
+
+    /// Passwords typed as books were added with Remember off, by the books'
+    /// keys: in memory alone, each until its book is first opened (FU10).
+    private static let typed = OSAllocatedUnfairLock<[String: Secret]>(initialState: [:])
+
+    /// Keeps `secret` in memory until the book with `key` is opened, so that
+    /// what was just typed isn't asked for again.
+    static func keepUntilOpened(_ secret: Secret, forBook key: String) {
+        typed.withLock { $0[key] = secret }
+    }
+
+    /// The password kept until the book with `key` is opened, which it now
+    /// is: nothing keeps it any longer.
+    static func takeTyped(forBook key: String) -> Secret? {
+        typed.withLock { $0.removeValue(forKey: key) }
+    }
+
+    /// Forgets the password of the book with `key`, off the main thread.
+    static func forgetLater(forBook key: String) {
+        let store = current
+        writes.async {
+            var unused = takeTyped(forBook: key)
+            unused?.wipe()
+            store.forget(forBook: key)
+        }
+    }
+
+    /// Waits for the writes asked for so far: as TextMouth quits, since a
+    /// deleted book's password would otherwise stay for good, and for a test
+    /// that looks at what the store holds.
+    /// - Parameter limit: When to give up. The Mac's Keychain can have a
+    ///   question of its own up.
+    static func waitForWrites(until limit: DispatchTime = .distantFuture) {
+        let last = DispatchWorkItem {}
+        writes.async(execute: last)
+        _ = last.wait(timeout: limit)
+    }
+
     /// Puts `store` in use until the returned call is made; nil restores the default.
     @discardableResult
     static func use(_ store: (any CredentialStore)?) -> () -> Void {

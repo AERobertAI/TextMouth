@@ -18,7 +18,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
     /// the second (train 1128-2138).
     private func openSettingsAtTheSyncSection() throws -> XCUIApplication {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         try scrollToTheRun(from: app.buttons[Self.setUp], through: app.buttons[Self.join], in: app)
         return app
@@ -52,6 +52,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
             "The reading list's Keep switch shows before sync is set up:\n\(Self.describe(elements))"
         )
         keepScreenshot(of: app, named: "Settings, Sync off")
+        leaveSettings(in: app)
     }
 
     /// Set Up through a sandbox folder, then Stop, as VoiceOver reads them: the Debug seam (TEXTMOUTH_SYNC_FOLDER) takes the
@@ -121,9 +122,10 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// button, so every element's label is read, and the test fails if one says it. (That the summary line carries no such
     /// action is `PhoneSyncSettingsTests`'s: this screen can't list a line's actions.)
     func testTheLibraryShowsNothingCalledSyncNowWhileOff() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No library:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         XCTAssertFalse(elements.contains { $0.label.contains("Sync Now") }, Self.describe(elements))
+        handBack(app, on: .emptyLibrary)
     }
 }

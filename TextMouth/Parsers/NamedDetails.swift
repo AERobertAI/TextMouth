@@ -63,16 +63,25 @@ package struct NamedDetails: Codable, Equatable, Sendable {
 
     /// `written` without a decimal point that only zeros follow, as some
     /// programs write every number: "2.0" is "2", and "2.5" stays.
-    private static func shortNumber(_ written: String) -> String {
+    static func shortNumber(_ written: String) -> String {
         let parts = written.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
               parts[0].allSatisfy(\.isNumber), parts[1].allSatisfy({ $0 == "0" }) else { return written }
         return String(parts[0])
     }
 
+    /// `number` as EPUB 3's `group-position` holds one (EPUB 3.3, D.3.7):
+    /// whole numbers with points between them, such as "2", "1.5" and
+    /// "1.2.3". A decimal comma is written as a point, as the Series sort
+    /// reads it; nil for a number it can't hold, such as "IV" or "1-3".
+    package static func groupPosition(_ number: String) -> String? {
+        let pointed = number.wholeMatch(of: /([0-9]+),([0-9]+)/).map { "\($0.1).\($0.2)" } ?? number
+        return pointed.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) == nil ? nil : shortNumber(pointed)
+    }
+
     /// `text` with every run of blanks and line breaks made one space, and
     /// none at its ends: a value in an XML file may be broken over lines.
-    private static func oneLine(_ text: String) -> String {
+    static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

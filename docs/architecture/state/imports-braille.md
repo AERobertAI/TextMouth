@@ -139,19 +139,24 @@ ImportedFileMetadata.read takes brailleReading, the book's table and file charac
 (the setting's table or the guessed one, and the file's own characters).
 So a guessed book's title page is read with the table the book is.
 Where a caller gives none, ImportedFileMetadata.read decides the same way itself, and adding a book back from its removal marker passes the marker's table and characters (a marker with no table, the setting's), so it runs no guess.
-A braille row is stamped with ImportedFileMetadata.brailleReaderVersion, "1.1.0", read through readerVersion(for:), so the launch refresh reads each braille book once and no other format's book.
+A braille row is stamped with ImportedFileMetadata.brailleReaderVersion, "1.2.0", read through readerVersion(for:), so the launch refresh reads each braille book once and no other format's book.
 The refresh (refreshedValues(of:from:)) replaces, as for every format, any unedited value of a row whose hand edits have been recorded since its import, and in any other row only an author at the placeholder, and never a field edited by hand.
 
 ### The reader version
 <!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
 
-The reader version: PageReaderVersions.current(for:) names "1.4.0" for braille ("1.3.0", which shipped in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before).
+The reader version: PageReaderVersions.current(for:) names "1.5.0" for braille ("1.4.0", which shipped in 0.6.13, "1.3.0" in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before).
 The running heads, the Roman change lines, and the chapter rows change what a braille book's pages and text are, so every braille book is read again once at the launch re-read, and once more for 1.1.1 (the heads keyed without their numbers).
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, [Braille page numbers and print page numbers](braille-layout.md#braille-page-numbers-and-print-page-numbers)).
 1.3.0 reads every braille book once more, for lists (DR08), divided words (DR07), EBAE's numbers (B147), and contracted British books (B155), eBraille's nested lists included.
 Of 33,383 places in three British novels, where one word in five changes, four in five land on their own word and none more than 20 words from it.
 1.4.0 reads every braille book once more, for divided words in doubt (FU85), continued lines, contents pages and paragraphs set in (FU88), and more of UEB's and EBAE's signs (B219, B226, FU99).
+1.5.0 reads every braille book once more:
+- raised and lowered numbers in British braille, and British signs of arithmetic and words beside a slash (B276, B277);
+- in contracted American and British braille, longer words that hold a short form (B282), and the hyphen of "-John", which isn't "com" (B324);
+- American braille's combined bold and italic (DR10), and print page numbers in Roman numerals or for two pages (PG15).
+
 A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDiskContractTests.testThePageReaderVersions).
 The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 

@@ -16,6 +16,12 @@ enum InterfaceLanguagePickerWording {
         InterfaceText.line("interfaceLanguage.hint", "Chooses the language of TextMouth's menus, windows, and messages. The change applies at once.")
     }
 
+    /// The iPhone's row names what changes on its screens (B309).
+    static var phoneHint: String {
+        // Translators: VoiceOver hint of the Interface Language row in iPhone Settings.
+        InterfaceText.line("interfaceLanguage.hintPhone", "Chooses the language of TextMouth’s controls and messages. The change applies at once.")
+    }
+
     /// The short line under the picker: what changes only at the next launch, said in the system's own name for itself.
     static var launchNote: String {
         #if os(macOS)

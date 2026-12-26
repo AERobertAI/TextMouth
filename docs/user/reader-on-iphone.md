@@ -14,6 +14,7 @@ If you used the Headings button, closing the sheet takes you back to it.
 
 If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:
 
+- Only while the book's audio [is being converted](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays): Converting Audio, with the percentage, and Cancel.
 - Book content.
 - Skip backward, Play, and Skip forward.
 - The Sleep Timer, only while a timer runs: its value is the time left.
@@ -63,7 +64,7 @@ An iPhone app shows one reader's screen and has no windows to choose between, so
 Book content is one element holding the passage at the reading place, so one swipe passes the whole text.
 The passage begins with the sentence just spoken, and with a heading only while the place is in it.
 VoiceOver's rotor moves through it by line, word, and character, and its Sentences rotor by the rules of [Skip by sentence](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds).
-It is the main area of the screen, about twelve lines by default (see Settings for the reader, below) and never more than 55% of the height, so Play is on the first screen at any text size.
+It is the main area of the screen, about twelve lines by default (see [Book content height](reader-settings-on-iphone.md#under-reading)) and never more than 55% of the height, so Play is on the first screen at any text size.
 For an audiobook it holds the transcript, once there is one, from the sentence being heard.
 
 - With the book paused, a double tap on the text plays from where a braille display's routing key or the Sentences rotor last put you in it, or else from its start.
@@ -71,7 +72,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   In a transcript, both go to the time the sentence there was heard.
 - The sentence being spoken has a yellow background, for sight; it changes nothing VoiceOver reads and moves no focus.
 - While the book plays, the highlight moves with the speech once a second and the text scrolls to keep it in view.
-  It holds still while VoiceOver's focus is in the text, unless Move VoiceOver to the spoken paragraph is on (see Settings for the reader, below), and for 5 seconds after you scroll the text with a finger.
+  It holds still while VoiceOver's focus is in the text, unless Move VoiceOver to the spoken paragraph is on (see [the reader's settings](reader-settings-on-iphone.md)), and for 5 seconds after you scroll the text with a finger.
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
 - A text changed while the book is open, as by Edit Text… or a cleanup of its transcript, shows at once, or, while VoiceOver's focus is in the text, as soon as it leaves.
 
@@ -93,15 +94,19 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
 - An empty Bookmarks list says how to add one: with Add Bookmark, or, with a hardware keyboard, "Command + B adds a bookmark at the current position."
   The key works there too, and adds the bookmark at once, without a note.
+- A bookmark's actions and menu have Edit Note and Delete.
+  A bookmark with a note is removed only after a question, here and with Remove bookmark in the reader.
+  Remove takes only the bookmark the question named: if it changed meanwhile, as when a sync brings another note, VoiceOver says "Bookmark 3 changed.
+  Nothing was removed."
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
   The book stays open.
   When the sheet closes, VoiceOver returns to Book Actions; after a move it says where the episode went.
-- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, comes after them.
-  Neither opens a sheet of the reader's.
-  Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
+- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
+  It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
+- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
@@ -140,15 +145,17 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
+  If you go on typing while TextMouth is still taking the text, the editor stays open on the newer text, and the note above it, which VoiceOver says once, is "Some changes are not saved."
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
-- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone a few seconds after each change, and as TextMouth goes to the background.
+- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone within about 10 seconds of a change, and as TextMouth goes to the background.
   The next time you open the same text, the editor opens on them, and the note above the text says they were not saved, and, when what is saved has changed since, that Save replaces it.
   A save that is taken, or Discard, removes them.
   If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
 - Cancel closes the editor.
   With changes, it first asks "Discard your changes?", with Discard and Cancel; the two-finger scrub is Cancel.
-- If you close the editor after a save that was refused, the file goes back to the text TextMouth last took, so no book is left with text it can't use.
-  A refused book text is also kept as a copy beside content.md, as on the Mac (see [Editing a book's text](editing-book-text.md)).
+- The editor keeps a refused edit.
+  If the text or manifest still holds it, TextMouth tries to restore the last version it took, at once and, if needed, again at close.
+  For a book's text, the message says whether it [kept a copy](editing-book-text.md#on-the-iphone).
 - A text larger than 8 MB is not opened: VoiceOver says its size and the largest the editor takes.
 - What Edit Text… and Edit Manifest… do to a book is on [Editing a book's text](editing-book-text.md) and [Editing an imported book's manifest](audiobook-manifest.md#editing-an-imported-books-manifest).
   Edit Interface Text… is on [Your own words for the interface](settings.md#your-own-words-for-the-interface), and Edit Rules… on [Transcribing an audiobook](transcribing.md#on-the-iphone).
@@ -180,12 +187,11 @@ Plain text, until you choose, is the text described under Book content above.
 - Go to Spoken Passage, in Book Actions, scrolls the text to the paragraph being spoken and puts VoiceOver on it.
   In plain text or Hidden it says "Go to Spoken Passage works in formatted text."
   With VoiceOver in the text, a skip or heading key and Go to Page [take it along](reader-windows.md#formatted-text-following-the-speech).
+  While the book plays, a skip to another place in the same paragraph brings VoiceOver back to that paragraph if you had swiped on.
 - An audiobook has no text to format: Show text as stays, and pressing it says "Plain text".
 - While a book is loading, or locked behind a password, the plain text's words stand in place of formatted text.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
   The book goes on playing, and Plain text shows it as before.
-
-The sections after this one describe the formatted text in turn: its lists, tables, and other structure; its web links; a book's own pages, with their pictures and style; and how it follows the speech, and a long chapter's parts.
 
 ## The formatted text's structure
 <!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
@@ -246,11 +252,9 @@ A link changes nothing about the speech or the highlight.
   It covers the feed sheets too.
 - A link has no touch-and-hold menu, so it has no Copy Link: a double tap, which asks, is its one way out of the page.
 
-What VoiceOver said in the simulator, going forward one element at a time: "the harbour site Link", and after a double tap on it "Open example.com in your browser?" and then "Cancel Button".
-
 Limits today (FU46):
 - After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
-- Not tried on a phone: the question's words as VoiceOver speaks them, and where VoiceOver lands after Cancel.
+- This was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
 <!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode, text size; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
@@ -274,7 +278,7 @@ Limits today (FU55):
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->
 
-In the formatted text, three settings under Reading in Settings decide how it follows the speech (see Settings for the reader, below).
+In the formatted text, three settings under Reading in Settings decide how it follows the speech (see [the reader's settings](reader-settings-on-iphone.md)).
 By default the text holds still while VoiceOver is in it, and nothing but the highlight follows the speech.
 
 While the book is paused or stopped, the formatted text marks the paragraph where the speech stopped as the current location; while it plays, no paragraph is marked.
@@ -307,37 +311,6 @@ Today's limits:
   - a two-finger double tap from inside the text with Play from VoiceOver's place on;
   - a double tap on Next part putting VoiceOver on the new part's first paragraph;
   - how many swipes it takes to go from the text to Play in a long chapter.
-
-## Settings for the reader
-<!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift, TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
-
-Settings has these rows for the reader, the first eight under Reading:
-- Move VoiceOver to the spoken paragraph, off.
-  While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
-  Once VoiceOver leaves the text, it stays where you put it.
-  Until you set it, it keeps what Follow in Braille was left at.
-- Highlight each word, on: the formatted text marks the word being spoken as well as its sentence.
-- Play from VoiceOver's place, off: see Show text as, above.
-  Its hint is "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
-- Ask before opening web links, on: a web link in formatted text, or in a feed's description, asks before it opens your browser or mail app (see Web links in formatted text, above).
-  Its hint is "A web link in formatted text or in a feed's description asks before it opens your browser or mail app."
-- Use the book's style, on: an EPUB, HTML, DAISY, or web archive book's own pages show in the publisher's fonts, colors, and layout (see A book's own pages in formatted text, above).
-  Its caption names those four kinds of book and ends "What is read aloud stays the same."
-- Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
-- Hide skip buttons from VoiceOver.
-- Sounds, the short sounds for Where Am I?, Play, Pause, and the skips (see [Sound effects](reader-speech-problems.md#sound-effects)).
-- Shake to restart the timer, under Sleep Timer.
-- Enable restart-timer gesture, under Sleep Timer, is off at first.
-  Turn it on to [restart the timer from headphones](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).
-  Under Gesture pattern, choose the command for each step, as in "Step 1".
-  To take it out, use the next button, "Remove step 1".
-  Add gesture step follows the steps, then Current pattern and the Gesture time window slider, from half a second to ten seconds.
-  You can have one to eight steps.
-  VoiceOver stays on Add or on the next step's Remove button and reads the pattern.
-  Remove the last step and focus goes to the step before it instead.
-- Text, in its own section after Punctuation Pauses: the rules that change what the voice says, and Repeated Symbols (see [Text rules on the iPhone](settings.md#text-rules-on-the-iphone)).
-
-This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
 
 ## Go To's value
 <!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift -->

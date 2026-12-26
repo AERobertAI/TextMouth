@@ -91,14 +91,14 @@ FeedRecordAbsence's notesOfThisMac(in:) (ViewModels/LibraryViewModel+FeedDownloa
 ## XML escaping
 <!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Base/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
 
-XMLEscaping (Base/XMLEscaping.swift) escapes text for XML for every writer of it.
+XMLEscaping (Base/XMLEscaping.swift) escapes text for XML.
 The feed, OPML, and SSML code use it:
 - FeedOPML writes attributes with XMLEscaping.attribute, so it no longer writes &apos;;
 - SSMLReader uses XMLEscaping.markup directly;
 - FeedTextConverter.escaped stays as a one-line delegate to XMLEscaping.markup, since FeedParser, FeedEpisodeImporter, and test support call it, and it walks scalars, as a parser reads, where the old Character walk left a "&" with a combining accent raw.
 
-One copy is left: BrailleFileWriter.escaped (Services/BrailleFileWriter.swift, for the PEF's head), which could use it (an open follow-up in the TODO, from team export).
-The PEF's version leaves out a vertical tab or a form feed where XMLEscaping writes a space.
+Five copies are left that could use it (R33): `BrailleFileWriter.escaped` for the PEF's head, `PronunciationLexicon.escaped`, `WordHTMLWriter.escaped`, `KFXInlineText.escaped`, and three replacements in `MOBIBook`.
+The PEF's, the lexicon's, and KFX's leave out a vertical tab or a form feed where XMLEscaping writes a space.
 
 ## Handing one buffer to an audio converter
 <!-- id: one-buffer-audio-converter; keys: AVAudioConverter, convert(to:error:), haveData, endOfStream, noDataNow, resample; src: TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/AudioEngineRecordingBackend.swift -->

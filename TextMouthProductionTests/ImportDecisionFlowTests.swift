@@ -113,6 +113,28 @@ final class ImportDecisionFlowTests: XCTestCase {
             """)
     }
 
+    /// A set of RAR volumes is one book in several files: the question about
+    /// its original names each, and its answer removes each (FU122).
+    func testDeletingTheOriginalOfASetRemovesEveryVolume() throws {
+        let scene = try makeScene()
+        let pieces = RAR5Builder.volumes("Tide Tables.txt", data: Array("High water at noon.\n".utf8), count: 2)
+        let volumes = try pieces.enumerated().map { number, bytes in
+            let url = scene.sources.appendingPathComponent("Tides.part\(number + 1).rar")
+            try Data(bytes).write(to: url)
+            return url
+        }
+        useAfterImportingBehavior(.askEachTime)
+
+        scene.model.importFiles(urls: volumes, toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+
+        let asked = try XCTUnwrap(scene.model.importDecisions.current)
+        XCTAssertEqual(asked.request.laterVolumes.map(\.lastPathComponent), ["Tides.part2.rar"])
+        scene.model.answerCurrentImportDecision(.deleteOriginal)
+
+        XCTAssertEqual(volumes.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false])
+    }
+
     /// While the user reads the first copy's question, a second copy
     /// finishes. The question being asked stays the first copy's, and
     /// Replace replaces the book the first copy matches, never the second's.
@@ -814,6 +836,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.openBookIDs = [id]
         var toldToClose: [UUID] = []
         let closes = LockedValue(false)
+        scene.model.closesReaders = true
         scene.model.readerCloser = { [weak model = scene.model] bookID in
             toldToClose.append(bookID)
             guard closes.value else { return }
@@ -845,6 +868,31 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(replaced.readingPosition?.characterOffset, 15, "the place saved as the reader closed was lost")
     }
 
+    /// On the Mac the window of an open book is the listener's to close: the
+    /// answer is refused, though a removal would close it (B273), and the
+    /// hint doesn't say that the book stops playing.
+    func testReplaceLeavesTheMacsWindowOpen() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        scene.model.library = Library(books: [atlas.existing])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let id = atlas.existing.id
+        scene.model.openBookIDs = [id]
+        scene.model.playingBookID = { id }
+        scene.model.readerCloser = { _ in XCTFail("the window was closed") }
+
+        let answer = scene.model.answerCurrentImportDecision(.replaceExisting)
+
+        XCTAssertEqual(
+            answer.failureMessage, DuplicateReplacement.Refusal.inUse(.openInReader, title: atlas.existing.title).sentence
+        )
+        XCTAssertEqual(scene.model.library.books, [atlas.existing])
+        let hints = try XCTUnwrap(PhoneImportQuestion.toShow(in: scene.model)).choices.map(\.words.hint)
+        XCTAssertTrue(hints.contains(ImportDecisionChoiceWording.replaceExisting.hint), "\(hints)")
+    }
+
     /// On the iPhone the hint of Replace Existing says that the library's
     /// copy stops playing, while it plays (B192). No other choice says so.
     func testReplaceExistingsHintSaysThatTheOldCopyStopsPlaying() throws {
@@ -854,6 +902,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
         drainImports(of: scene.model)
+        scene.model.closesReaders = true
         /// The hints of the question's choices while the book `playing` plays.
         func hints(playing: UUID?) throws -> [String] {
             scene.model.playingBookID = { playing }
@@ -1049,6 +1098,38 @@ final class ImportDecisionFlowTests: XCTestCase {
         )
     }
 
+    /// Two books of an old library can share one package, which the launch
+    /// leaves shared once the text of one of them was edited
+    /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
+    /// copy's package and leaves the shared one, the other book's only file,
+    /// where it is; the replacement went well, so no alert tells of it. The
+    /// question says that the files stay, for as long as the other book is there.
+    func testReplacingABookLeavesAPackageThatAnotherBookUses() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        let neighbor = atlas.existing.withID(UUID())
+        scene.model.library = Library(books: [atlas.existing, neighbor])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+        for books in [[atlas.existing], [atlas.existing, neighbor]] {
+            scene.model.library = Library(books: books)
+            let question = try XCTUnwrap(scene.model.currentImportDecisionWording).message
+            XCTAssertEqual(question.hasSuffix(ImportDecisionWording.replacedCopySentence(movesToTrash: false, filesStay: true)),
+                           books.count > 1, question)
+        }
+
+        XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+
+        XCTAssertNil(scene.model.errorMessage)
+        let packages = scene.model.library.books.map(\.tmbDirectoryName)
+        XCTAssertEqual(Set(packages), [atlas.existing.tmbDirectoryName, copy.tmbDirectoryName], "one book took the new copy")
+        for book in scene.model.library.books {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path), "\(book.tmbDirectoryName) lost its file")
+        }
+    }
+
     /// With the Trash off, an old package holding a read-only folder, as an
     /// imported RTFD's can be, which a plain deletion stops partway through,
     /// is set aside and deleted whole: nothing of it stays in its folder,
@@ -1073,10 +1154,11 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
         drainImports(of: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         XCTAssertNil(scene.model.errorMessage)
@@ -1200,15 +1282,16 @@ final class ImportDecisionFlowTests: XCTestCase {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
         let archive = try writeArchive("Logbooks", titles: ["Atlas of Tides", "Bestiary of Knots"], in: scene)
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
             drainImports(of: scene.model)
             XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
             XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder(named: "Logbooks")).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         XCTAssertEqual(scene.model.library.books.count, 2)
@@ -1230,9 +1313,10 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
+        scene.model.closesBriefly(in: self)
         let recorder = recordingAnnouncements {
             scene.model.cancelImports()
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
         XCTAssertTrue(scene.model.importDecisions.isEmpty)
         XCTAssertEqual(scene.model.readingList.bookIDs.count, 2)
@@ -1256,11 +1340,12 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path, addingToReadingList: true)
         drainImports(of: scene.model)
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiary.existing.id], "a copy joined before it was kept")
+        scene.model.closesBriefly(in: self)
 
         let recorder = recordingAnnouncements {
             scene.model.answerCurrentImportDecision(.keepBoth)
             scene.model.answerCurrentImportDecision(.replaceExisting)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: scene.model)
         }
 
         let atlasCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Atlas of Tides" })

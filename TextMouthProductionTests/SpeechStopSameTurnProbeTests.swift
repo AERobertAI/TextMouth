@@ -21,6 +21,11 @@ import XCTest
 ///   and on one that has spoken already; a stop followed by a second text in the same turn; and a pause sent in
 ///   the turn of the speak. Each prints its timeline to the run's log, every line beginning `SPEECHSTOP`, with
 ///   the thread each callback came on, and asserts nothing about what the synthesizer does, which is Apple's.
+///   The timelines informed B53. The probes have no behavioral assertions and take about 48 seconds, so
+///   they run only on request, as after a new macOS changes how speech stops. The request, sent by hand
+///   (`github_run.run_remotely`), says `"classes": ["SpeechStopSameTurnProbeTests"]` and
+///   `"speech_stop_probes": true`, which `run-on-runner.py` hands to the test host as
+///   `TEXTMOUTH_SPEECH_STOP_PROBES`.
 /// - The regression tests hold the speech service to its contract: whatever it handed the synthesizer before a
 ///   `stop()` is not heard once the main run loop turns, a text started again in the same turn is the one heard,
 ///   and speech paused in the turn it began is not heard until Play. Each prints its timeline too.
@@ -287,9 +292,10 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         message.hasPrefix("DIRECT_START_ACCEPTED") || isStaleStart(message)
     }
 
-    /// Turn the main run loop for at least `seconds` after `start`, sampling whether `speech`'s synthesizer
-    /// speaks every 50 ms, and for 2 seconds more after any start the service writes, at most 12 seconds in
-    /// all; then print what was watched, each line beginning `SPEECHSTOP`.
+    /// Sample the synthesizer every 50 ms for at least `seconds` after `start`.
+    /// Speech can resume after a pause or stop even if a start was logged, and
+    /// one stale utterance can log both DIRECT_START_IGNORED and DIRECT_STALE_STOPPED.
+    /// Allow two seconds after every late start, up to 12 seconds in all.
     @MainActor
     private func watch(
         _ speech: SpeechService,
@@ -409,6 +415,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         thenSpeakAgain: Bool = false
     ) throws {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        guard ProcessInfo.processInfo.environment["TEXTMOUTH_SPEECH_STOP_PROBES"] != nil else {
+            throw XCTSkip("The probes of the system synthesizer run only on request: its request says speech_stop_probes")
+        }
         let voice = try OfflineRenderProbe.compactVoice()
         let synthesizer = AVSpeechSynthesizer()
         Self.keptForTheProcess.append(synthesizer)

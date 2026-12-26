@@ -270,6 +270,9 @@ final class TranscriptionPresenter: ObservableObject {
             deletion = nil
         }
         let book = library.bookByID(request.book.id) ?? request.book
+        // The feeds' cleanup leaves the book until this has deleted (B293).
+        TranscriptStore.rewriting.hold([book.id])
+        defer { TranscriptStore.rewriting.release([book.id]) }
         // The transcript's text goes with it: an edit of it is no longer
         // taken. An edit saved but not yet checked is taken first, and the
         // session ends; if the deletion fails, the session begins again, so

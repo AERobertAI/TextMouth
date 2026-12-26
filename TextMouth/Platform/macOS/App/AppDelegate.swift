@@ -157,14 +157,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The work a quit must not cut off, as the app has it: feed downloads,
     /// then the feed records still being written, which stopping the
-    /// downloads can add to, books read again in another encoding, and
-    /// speech exports under way. Tests replace it with work of their own.
+    /// downloads can add to, books read again in another encoding, speech
+    /// exports under way, and last what the sync has yet to send (B299).
+    /// Tests replace it with work of their own.
     var heldWork: @MainActor () -> [QuitHold.Work] = {
         [
             FeedQuitHold.work(FeedCenter.shared.downloads),
             FeedCenter.shared.store.quitWork(),
             TextRereads.shared.quitWork(),
             SpeechExportsUnderWay.shared.quitWork(),
+            SyncCenter.shared.quitWork(),
         ]
     }
 

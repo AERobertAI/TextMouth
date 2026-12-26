@@ -118,6 +118,9 @@ final class OggConversionProgress: ObservableObject {
         let bookID: UUID?
         /// Whether somebody asked for it, rather than the pass.
         let isAsked: Bool
+        /// Whether a reader's Play asked for it, rather than the audio editor
+        /// or a transcription.
+        let isByPlay: Bool
         /// The work, which waits for the conversions before it.
         var task: Task<Void, Never>?
         /// Whether its turn has come.
@@ -128,9 +131,10 @@ final class OggConversionProgress: ObservableObject {
         /// of its other files (`noteChange(of:)`).
         var hasChangedBook = false
 
-        init(bookID: UUID?, isAsked: Bool) {
+        init(bookID: UUID?, isAsked: Bool, isByPlay: Bool) {
             self.bookID = bookID
             self.isAsked = isAsked
+            self.isByPlay = isByPlay
         }
     }
 
@@ -152,10 +156,38 @@ final class OggConversionProgress: ObservableObject {
         underWay?.id == bookID || line.contains { $0.isAsked && $0.bookID == bookID }
     }
 
-    /// Whether a conversion somebody asked for of the book `bookID` is in
-    /// line or under way, so nobody has to ask again.
+    /// The reader shows its request even while it waits. The Library shows whichever book has begun.
+    /// A cancelled conversion may still be clearing up when a new request arrives for the same book.
+    private func cancellableJob(for readerBookID: UUID?) -> Job? {
+        if let readerBookID {
+            return line.first { $0.isAsked && !$0.isCancelled && $0.bookID == readerBookID }
+        }
+        guard let underWay else { return nil }
+        return line.first { $0.hasBegun && !$0.isCancelled && $0.bookID == underWay.id }
+    }
+
+    /// Whether somebody asked already, so nobody has to ask again.
     func isAskedFor(_ bookID: UUID) -> Bool {
-        line.contains { $0.isAsked && !$0.isCancelled && $0.bookID == bookID }
+        cancellableJob(for: bookID) != nil
+    }
+
+    /// Tie the button to the job it shows. A delayed press must not stop the next book or a retry of this one.
+    func cancelAction(
+        for readerBookID: UUID? = nil,
+        perform cancel: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void {
+        let shown = cancellableJob(for: readerBookID)
+        return { [weak self, weak shown] in
+            guard let shown, self?.cancellableJob(for: readerBookID) === shown else { return }
+            cancel()
+        }
+    }
+
+    /// Whether Play started the conversion of the book `bookID` that is in line
+    /// or under way, so that its Cancel in the reader takes VoiceOver to Play
+    /// (FR118). A Play that found it asked for already didn't.
+    func isStartedByPlay(_ bookID: UUID) -> Bool {
+        line.contains { $0.isByPlay && !$0.isCancelled && $0.bookID == bookID }
     }
 
     /// How much of the book `bookID` is converted, from 0 to 99: 0 before its
@@ -174,14 +206,16 @@ final class OggConversionProgress: ObservableObject {
     ///   - bookID: The book, which counts as converting from now until `work`
     ///     ends if somebody asked for it.
     ///   - asked: Whether somebody did, rather than the pass at launch.
+    ///   - byPlay: Whether that was a reader's Play (`isStartedByPlay(_:)`).
     @discardableResult
     func enqueue(
         bookID: UUID? = nil,
         asked: Bool = true,
+        byPlay: Bool = false,
         _ work: @escaping @MainActor () async -> OggBookConversionResult,
         then ended: @escaping @MainActor (OggBookConversionResult) -> Void = { _ in }
     ) -> Task<Void, Never> {
-        let job = Job(bookID: bookID, isAsked: asked)
+        let job = Job(bookID: bookID, isAsked: asked, isByPlay: byPlay)
         let previous = lastInLine
         let task = Task { @MainActor [weak self] in
             await previous?.value
@@ -221,6 +255,31 @@ final class OggConversionProgress: ObservableObject {
             for job in begun { await job.task?.value }
             return !jobs.isEmpty && !begun.contains(where: \.hasChangedBook)
         }
+    }
+
+    /// Whether a conversion works on the files of the book `bookID`, if only
+    /// to see which must be converted, or was asked for and waits its turn. A
+    /// book whose turn in the pass at launch hasn't come is left out: the pass
+    /// passes over one that is gone by then.
+    func holds(_ bookID: UUID) -> Bool {
+        line.contains { ($0.hasBegun || $0.isAsked) && $0.bookID == bookID }
+    }
+
+    /// Automatic removal waits for every conversion in line, including a
+    /// launch job waiting for its turn and a cancelled job clearing up (B292).
+    var pendingBookIDs: Set<UUID> {
+        var ids = Set(line.compactMap(\.bookID))
+        if let underWay { ids.insert(underWay.id) }
+        return ids
+    }
+
+    /// Stops the conversion of the book `bookID`, for its removal, and
+    /// returns once nothing writes into the book any more. What had begun has
+    /// then taken its own files away, also one cancelled earlier; or, if it
+    /// had come as far as the book's files, it has finished with them.
+    func stop(_ bookID: UUID) async {
+        _ = cancel(bookID)
+        for job in line where job.bookID == bookID { await job.task?.value }
     }
 
     /// Notes that the book `bookID`, whose conversion is under way, plays a

@@ -92,6 +92,8 @@ package struct DOCXSection: Equatable {
     package var start: Int?
     /// How the section's pages are numbered.
     package var format = DOCXPageNumberFormat.decimal
+    /// The headers and footers it names (DR16).
+    var margins = DOCXMarginReferences()
 
     /// Whether a `w:type` attribute value begins the section on a new page.
     package static func typeStartsPage(_ value: String?) -> Bool {
@@ -177,6 +179,12 @@ private final class DOCXSectionsParser: DOCXSAXParser {
         case "pgNumType" where current != nil:
             current?.start = DOCXSection.restartNumber(attributes["w:start"])
             current?.format = DOCXPageNumberFormat(attributes["w:fmt"])
+        case "headerReference" where current != nil:
+            current?.margins.add(.header, attributes)
+        case "footerReference" where current != nil:
+            current?.margins.add(.footer, attributes)
+        case "titlePg" where current != nil:
+            current?.margins.hasTitlePage = DOCXOnOff.isOn(attributes["w:val"])
         default:
             break
         }
@@ -230,10 +238,12 @@ package struct DOCXPageTracker {
         startPage()
     }
 
+    /// The label of the latest page started, whether or not its marker is
+    /// written.
+    var latestLabel: String { format.label(forNumber: number) }
+
     /// The label of the pending page, or nil when none is pending.
-    package var pendingLabel: String? {
-        isPending ? format.label(forNumber: number) : nil
-    }
+    package var pendingLabel: String? { isPending ? latestLabel : nil }
 
     /// A page begins here. With no page pending it is the next page; with one
     /// pending the two are one page that takes this start's numbering: its

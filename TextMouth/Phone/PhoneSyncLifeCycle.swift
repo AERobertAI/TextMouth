@@ -21,7 +21,7 @@ enum PhoneSyncLifeCycle {
     ///   - isOn: Whether sync is set up. With it off every handler does nothing,
     ///     so no task, file, or word comes before a folder is chosen (R1).
     ///   - moment: Tells the sync of a moment (`SyncCenter.moment(_:)`).
-    ///   - idle: Returns once the sync has nothing running or waiting (`SyncCenter.waitUntilIdle()`).
+    ///   - idle: Returns once the background send has finished (`SyncCenter.waitForSend()`).
     ///   - hold: The longest the background hold lasts.
     ///   - wait: Waits for a duration; a test's own ends at once or never.
     static func install(
@@ -29,7 +29,7 @@ enum PhoneSyncLifeCycle {
         launchedInBackground: Bool = false,
         isOn: @escaping @MainActor () -> Bool = { SyncCenter.shared.status.isOn },
         moment: @escaping @MainActor (SyncReason) -> Void = { SyncCenter.shared.moment($0) },
-        idle: @escaping @MainActor () async -> Void = { await SyncCenter.shared.waitUntilIdle() },
+        idle: @escaping @MainActor () async -> Void = { await SyncCenter.shared.waitForSend() },
         hold: Duration = backgroundHold,
         wait: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
@@ -47,8 +47,8 @@ enum PhoneSyncLifeCycle {
             // outbox is sent, and ends when the send does, or at the limit, whichever is first.
             let end = lifeCycle.beginHold("sync")
             moment(.background)
-            // Two tasks race: the sync going idle, and the limit. Neither waits for the other (the idle wait can't be
-            // cancelled), so the hold ends at whichever comes first, once.
+            // Two tasks race: the send finishing, and the limit. Neither waits for the other, so the hold ends
+            // at whichever comes first, once.
             let finish = HoldEnd(end)
             Task { @MainActor in
                 await idle()

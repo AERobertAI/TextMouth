@@ -272,6 +272,10 @@ struct PhoneSettingsView: View {
         case .pages:
             switchRow(.showPageInReader, isOn: noted($settings.showsPageInReader))
             switchRow(.sayPageInWhereAmI, isOn: noted($settings.saysPageInWhereAmI))
+        case .documents:
+            switchRow(.readHeadersAndFooters, isOn: noted($settings.readsHeadersAndFooters))
+            switchRow(.readComments, isOn: noted($settings.readsDocumentComments))
+            switchRow(.readSlideNumbers, isOn: noted($settings.readsSlideNumbers))
         case .spreadsheets:
             switchRow(.nameSpreadsheetColumns, isOn: noted($settings.namesSpreadsheetColumns))
         case .pictures:
@@ -288,6 +292,7 @@ struct PhoneSettingsView: View {
             )
             .accessibilityHint(LeadingArticleWording.pickerHint)
             readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
+            switchRow(.showNarratorInLibraryRows, isOn: noted($settings.showsNarratorInLibraryRows))
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
@@ -324,6 +329,7 @@ struct PhoneSettingsView: View {
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
+                // With the files not imported above its heading, while there are any.
                 PhoneLibraryMaintenance(library: library)
             }
             // The import reads this same config setting. Changing it never visits old books.

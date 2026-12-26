@@ -88,6 +88,10 @@ package struct RTFBlockBuilder {
     /// as it does in Word and in textutil's plain text.)
     private var hasCountedText = false
 
+    /// The headers and footers of the section being read, those that wait for
+    /// its first words among them (DR16).
+    private var margins = MarginTracker()
+
     /// The room a run or a paragraph is charged beyond its words.
     private static let runAllowance: Int64 = 16
     private static let paragraphAllowance: Int64 = 64
@@ -129,6 +133,7 @@ package struct RTFBlockBuilder {
         // A section break is settled by the first words after it, not by
         // white space.
         if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
+        if margins.isWaiting, firstCountedIndex(in: Substring(text)) != nil { placeWaitingMargins() }
         var remaining = Substring(text)
         if pendingBreaks > 0, let split = firstCountedIndex(in: remaining) {
             // The text before the first letter or digit, then the pages
@@ -162,6 +167,7 @@ package struct RTFBlockBuilder {
         resolveSectionBreak()
         closeRun()
         if firstCountedIndex(in: Substring(words)) != nil {
+            placeWaitingMargins()
             paragraph.inlines.append(contentsOf: takePendingBreaks())
             hasCountedText = true
         }
@@ -279,6 +285,31 @@ package struct RTFBlockBuilder {
         if sectionStartsPage { addPageBreak() }
     }
 
+    // MARK: Headers and footers (DR16)
+
+    /// A section begins, on whose pages `texts` stand: those of them that are
+    /// new are read before its first words. Called only where headers and
+    /// footers are read. A table never goes on from one section to the next.
+    mutating func beginSection(margins texts: [MarginText]) {
+        closeTable()
+        margins.begin(texts)
+    }
+
+    /// Writes the headers and footers that wait, each a paragraph of its own,
+    /// before the paragraph or table being read, whose first letter or digit
+    /// has come. The pages that wait for it begin before them.
+    private mutating func placeWaitingMargins() {
+        let lines = margins.take(page: includesPages ? String(pageNumber + pendingBreaks) : nil)
+        guard !lines.isEmpty else { return }
+        var paragraphs = lines.map { line in
+            var paragraph = RTFParagraph(inlines: [.text(line, bold: false, italic: false, size: 0)])
+            paragraph.isMargin = true
+            return paragraph
+        }
+        paragraphs[0].inlines.insert(contentsOf: takePendingBreaks(), at: 0)
+        blocks += paragraphs.map(RTFBlock.paragraph)
+    }
+
     // MARK: Paragraphs
 
     /// Ends the paragraph being read as `kind`. A paragraph with no words is
@@ -383,6 +414,7 @@ package struct RTFBlockBuilder {
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
             let words = Substring(text)
             guard let split = firstCountedIndex(in: words) else { continue }
+            placeWaitingMargins()
             if pendingBreaks > 0 {
                 // The text before the first letter or digit, then the pages
                 // that begin there, then the rest. A picture is not cut in two.

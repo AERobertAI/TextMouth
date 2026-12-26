@@ -40,7 +40,7 @@ struct PhoneReaderView: View {
     /// Nil is the original sheet, which sets both directions.
     @State private var unitDirection: PlaybackSkipDirection?
     /// The bookmark with a note that Add bookmark asks about removing.
-    @State private var bookmarkToRemove: Bookmark?
+    @State private var bookmarkToRemove: PhoneBookmarkRemoval?
     /// Whether the load failure has VoiceOver's focus.
     @AccessibilityFocusState private var failureFocused: Bool
     /// Whether a sleep timer runs, changing only when that does.
@@ -74,19 +74,19 @@ struct PhoneReaderView: View {
                 sheetView(shown)
             }
             .phoneAlert(
-                bookmarkToRemove.map(PhoneReaderWording.removeBookmarkTitle) ?? "",
+                bookmarkToRemove?.title ?? "",
                 isPresented: Binding(
                     get: { bookmarkToRemove != nil },
                     set: { if !$0 { bookmarkToRemove = nil } }
                 ),
                 presenting: bookmarkToRemove
-            ) { _ in
+            ) { question in
                 Button(PhoneReaderWording.remove, role: .destructive) {
-                    model.toggleBookmark()
+                    model.confirmBookmarkRemoval(question)
                 }
                 Button(PhoneBookmarksVocabulary.cancel, role: .cancel) {}
-            } message: { bookmark in
-                Text(bookmark.label)
+            } message: { question in
+                Text(question.bookmark.label)
             }
             // The Mac's error alert, and the Speech Stopped sheet, which waits
             // while a panel, an alert, or the error alert is over the reader.
@@ -94,6 +94,9 @@ struct PhoneReaderView: View {
                 alert: session.snapshot?.errorAlert,
                 reader: session.reader,
                 closed: errorAlertClosed
+            ))
+            .modifier(PhoneScanQuestionAlert(
+                question: session.snapshot?.scanQuestion, reader: session.reader, closed: errorAlertClosed
             ))
             .sheet(isPresented: speechRefusalShows, onDismiss: speechRefusalDismissed) {
                 if let reader = session.reader {
@@ -475,7 +478,7 @@ struct PhoneReaderView: View {
     private var readerShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: {
             bookIsShown && sheet == nil && bookmarkToRemove == nil
-                && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
+                && session.snapshot?.errorAlert == nil && session.snapshot?.scanQuestion == nil && !speechRefusalShows.wrappedValue
                 && !session.library.showError && PhoneImportCopier.shared.question == nil
         }, target: { .reader(session.reader.map(ObjectIdentifier.init)) }, secondarySkip: { forward in
             guard let reader = session.reader else { return }
@@ -664,16 +667,18 @@ struct PhoneReaderView: View {
     /// note asks first, in the sheet in front if a key was pressed in one: the
     /// reader's own alert can't show over it.
     private func toggleBookmark() {
-        guard let bookmark = model.bookmarkToConfirmRemoving else { return model.toggleBookmark() }
+        guard let removal = model.bookmarkToConfirmRemoving else { return model.toggleBookmark() }
         let window = PhoneFocusRegistry.shared.view(for: .play)?.window as? MagicTapWindow
         guard let front = window?.sheetInFront else {
-            bookmarkToRemove = bookmark
+            bookmarkToRemove = removal
             return
         }
         let question = UIAlertController(
-            title: PhoneReaderWording.removeBookmarkTitle(bookmark), message: bookmark.label, preferredStyle: .alert
+            title: removal.title, message: removal.bookmark.label, preferredStyle: .alert
         )
-        question.addAction(UIAlertAction(title: PhoneReaderWording.remove, style: .destructive) { [model] _ in model.toggleBookmark() })
+        question.addAction(UIAlertAction(title: PhoneReaderWording.remove, style: .destructive) { [model] _ in
+            model.confirmBookmarkRemoval(removal)
+        })
         question.addAction(UIAlertAction(title: PhoneBookmarksVocabulary.cancel, style: .cancel))
         front.present(question, animated: true)
     }
@@ -786,7 +791,7 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// The error alert closed: focus returns to Play unless a retry that
+    /// The error alert, or the question about a scan, closed: focus returns to Play unless a retry that
     /// failed again has presented a fresh alert, which VoiceOver is on
     /// (`PhoneErrorAlertPlan.returnsFocusToPlay`).
     private func errorAlertClosed() {
@@ -805,7 +810,7 @@ struct PhoneReaderView: View {
                     hasReport: session.snapshot?.hasSpeechRefusalReport == true,
                     panelSheetShows: sheet != nil,
                     errorAlertShows: session.snapshot?.errorAlert != nil,
-                    otherAlertShows: bookmarkToRemove != nil
+                    otherAlertShows: bookmarkToRemove != nil || session.snapshot?.scanQuestion != nil
                 )
             },
             set: { shown in

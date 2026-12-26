@@ -151,7 +151,27 @@ final class QuitWhileHeldTests: XCTestCase {
     func testTheAppsQuitWaitsForFeedRecordsAfterTheDownloads() {
         XCTAssertEqual(
             AppDelegate().heldWork().map(\.kind),
-            ["feed downloads", "feed records", "text re-reads", "speech exports"]
+            ["feed downloads", "feed records", "text re-reads", "speech exports", "sync"]
+        )
+    }
+
+    /// Work too short to speak of, such as the sync's last send (B299), holds the quit without a word, and neither a second
+    /// Command-Q nor the system ending the session cuts it off. Beside other work, only the other is spoken of.
+    func testWorkWithNothingToSayHoldsTheQuitSilently() async {
+        let world = DelegateWorld(), send = FakeWork(""), replies = Counter()
+        world.delegate.heldWork = { [send.work()] }
+
+        XCTAssertEqual(world.ask(), .terminateCancel, "the quit was not held")
+        XCTAssertEqual(world.ask(), .terminateCancel, "a second quit was not held")
+        XCTAssertTrue(world.delegate.quitFinisher.answerSessionEnd { if $0 { replies.count += 1 } })
+        send.released = true
+        let replied = await eventually { replies.count == 1 }
+
+        XCTAssertTrue(replied, "the session's end was never answered")
+        XCTAssertEqual(send.ended, 1, "the work was cut off")
+        XCTAssertEqual(world.log.told, [])
+        XCTAssertEqual(
+            QuitHoldWording.message(for: [FakeWork("saving a").work(), send.work()]), QuitHoldWording.message(finishing: ["saving a"])
         )
     }
 

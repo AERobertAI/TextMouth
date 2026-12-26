@@ -78,6 +78,8 @@ Options:
   --xcodebuild-arg=ARG  one more argument for xcodebuild (repeatable; give it with an equals sign,
                       as --xcodebuild-arg=-test-timeouts-enabled, since it starts with a hyphen);
                       not used by --repeat
+  --bundles-beside    run the host-free test bundle beside the hosted one, not after it, when classes
+                      of both are named (Scripts/agents/bundles_beside.py); not used by --repeat
   --no-slot           do not hold a build slot (for a Mac with no agents running)
   --clean             unregister the build folder's app and delete the folder
   -h, --help          this text
@@ -117,6 +119,8 @@ import testkit  # noqa: E402
 # Where macOS keeps the tool that unregisters an app from Launch Services.
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/"
               "LaunchServices.framework/Support/lsregister")
+# The tool that runs one xcodebuild test command's two bundles side by side (--bundles-beside), from the checkout's top.
+BESIDE_TOOL = "Scripts/agents/bundles_beside.py"
 # A folder --clean deletes must have this in its name.
 DERIVED_DATA_MARK = "TextMouth-DerivedData"
 
@@ -143,6 +147,7 @@ def parse_args(argv):
     parser.add_argument("--log")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--xcodebuild-arg", action="append", default=[])
+    parser.add_argument("--bundles-beside", action="store_true")
     parser.add_argument("--no-slot", action="store_true")
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--changed", action="store_true")
@@ -1145,6 +1150,10 @@ public indirect enum Epsilon {}
     for bad in ("1", "0", "21", "-3"):
         status, _lines, problem = run_main("--repeat", bad, "CountWordingTests")
         check(f"--repeat {bad} is refused with status 2", status == 2 and "2 to 20" in problem, (status, problem))
+    plain = run_main("--dry-run", "--no-slot", "CountWordingTests")[1][0]
+    check("--bundles-beside hands the same xcodebuild command to the tool that makes two runs of it",
+          run_main("--dry-run", "--no-slot", "--bundles-beside", "CountWordingTests")[1][0]
+          == f"python3 -I -B {shlex.quote(str(root / BESIDE_TOOL))} {plain}" and (root / BESIDE_TOOL).is_file())
     status, lines, _problem = run_main("--dry-run", "--repeat", "3", "--env", "X=1", "--log", "/tmp/my log", "CountWordingTests")
     check("--dry-run --repeat 3 prints the build step and three test steps",
           status == 0 and [l.split(":")[0] for l in lines] == ["build", "run 1", "run 2", "run 3"], lines)
@@ -1281,6 +1290,9 @@ def main(argv) -> int:
     else:
         command = testkit.build_command(root, selected, derived_data, jobs=args.jobs, use_slot=not args.no_slot,
                                         extra=args.xcodebuild_arg, inventory=classes)
+        if args.bundles_beside:
+            at = command.index("xcodebuild")
+            command[at:at] = ["python3", "-I", "-B", str(root / BESIDE_TOOL)]
 
     if args.dry_run:
         if args.repeat:

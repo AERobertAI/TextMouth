@@ -409,6 +409,9 @@ final class LibraryListCacheTests: XCTestCase {
             primary = legacyCompare(fileSizes[first.id] ?? 0, fileSizes[second.id] ?? 0)
         case .manual:
             primary = legacyCompare(first.manualSortOrder ?? Int.max, second.manualSortOrder ?? Int.max)
+        case .series:
+            // A later sort: no book here names a series, so all of them tie and fall by title.
+            primary = .orderedSame
         }
         if primary != .orderedSame {
             return ascending ? primary == .orderedAscending : primary == .orderedDescending

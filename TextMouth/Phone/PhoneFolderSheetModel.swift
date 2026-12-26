@@ -98,11 +98,13 @@ struct PhoneFolderOperations {
     var removeFolderMovingContents: @MainActor (_ folder: BookFolder, _ path: String) async -> OperationOutcome
     /// Deletes `folder` and everything in it. The library's own error alert
     /// names whatever couldn't be deleted, as on the Mac.
-    var removeFolderAndEverything: @MainActor (_ folder: BookFolder) -> Void
+    var removeFolderAndEverything: @MainActor (_ folder: BookFolder) async -> Void
 
-    /// The Mac's own calls on `library`.
+    /// The Mac's own calls on `library`, with the books counted when Delete Folder opened.
     @MainActor
-    static func calling(_ library: LibraryViewModel, announceMove: Bool = true) -> PhoneFolderOperations {
+    static func calling(
+        _ library: LibraryViewModel, announceMove: Bool = true, deletion: LibraryViewModel.FolderDeletion? = nil
+    ) -> PhoneFolderOperations {
         PhoneFolderOperations(
             createFolder: { library.createFolderReturningOutcome(name: $0, parentPath: $1) },
             renameFolder: { await library.renameFolderReturningOutcome($0, to: $1) },
@@ -110,7 +112,12 @@ struct PhoneFolderOperations {
             moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1, announceCompletion: announceMove) },
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
-            removeFolderAndEverything: { library.removeFolderAndEverything($0) }
+            removeFolderAndEverything: { folder in
+                let request = deletion ?? library.folderDeletion(folder)
+                guard let checked = library.checkedFolderDeletion(request),
+                      await library.readyForRemoval(checked.books) else { return }
+                library.removeFolderAndEverything(folder, confirmed: checked)
+            }
         )
     }
 }
@@ -173,8 +180,12 @@ final class PhoneFolderSheetModel: ObservableObject {
 
     /// The library the sheet edits, read for its folders and counts.
     private let library: LibraryViewModel
+    /// Delete Everything can reach the other devices as soon as this library accepts removal receipts.
+    var maySendRemovals: Bool { SyncCenter.shared.maySendRemovals(from: library) }
     /// The calls that make the edits.
     private let operations: PhoneFolderOperations
+    /// Keep the count and the books it names together until Delete Folder closes.
+    private let deletion: LibraryViewModel.FolderDeletion?
     /// Says a failure, once, as it happens.
     private let announce: @MainActor (String) -> Void
     /// Says what the sheet did, once it has closed.
@@ -207,7 +218,14 @@ final class PhoneFolderSheetModel: ObservableObject {
     ) {
         self.task = task
         self.library = library
-        self.operations = operations ?? .calling(library)
+        let deletion: LibraryViewModel.FolderDeletion?
+        if case .deleteFolder(let folder) = task {
+            deletion = library.folderDeletion(folder)
+        } else {
+            deletion = nil
+        }
+        self.deletion = deletion
+        self.operations = operations ?? .calling(library, deletion: deletion)
         self.announce = announce ?? { PhoneAnnouncer.say($0) }
         self.announceAfterClosing = announceAfterClosing ?? { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
         self.ownerSaysAfterClosing = ownerSaysAfterClosing
@@ -360,15 +378,15 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// Mac builds them for the folder (`LibraryView.deleteEverythingWording`),
     /// with the phone's retention period. Nil for the other sheets.
     var deleteWording: FolderRemovalWording? {
-        guard case .deleteFolder(let folder) = task else { return nil }
+        guard case .deleteFolder(let folder) = task, let deletion else { return nil }
         return FolderRemovalWording(
-            mode: library.removalPreferences.deletionMode,
+            mode: deletion.mode,
             folderName: folder.name,
-            bookCount: library.bookCount(inFolderTree: folder.fullPath),
+            bookCount: deletion.books.count,
             feedTitles: library.feedTitles(inside: folder),
             ownFeedTitles: library.feedTitles(of: folder),
             keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath),
-            retention: RecentlyDeletedBooks.retention
+            retention: deletion.retention ?? RecentlyDeletedBooks.retention
         )
     }
 
@@ -376,9 +394,10 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// a book of the folder stops playing, when one does (B192). Empty for
     /// the other sheets.
     func deleteQuestion(syncIsOn: Bool) -> String {
-        guard case .deleteFolder(let folder) = task, let wording = deleteWording else { return "" }
+        guard let wording = deleteWording, let deletion else { return "" }
         return library.deletionMessage(
-            wording.confirmationMessage(syncIsOn: syncIsOn), deleting: library.library.booksInFolderTree(folder.fullPath)
+            wording.confirmationMessage(syncIsOn: (syncIsOn || deletion.syncIsOn) && deletion.sharing.local.isEmpty),
+            deleting: deletion.books, sharing: deletion.sharing, syncIsOn: syncIsOn || deletion.syncIsOn, folderName: wording.folderName
         )
     }
 
@@ -524,9 +543,11 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// folder is gone, and nil when it isn't, as when a file couldn't be
     /// deleted and the library's alert says so; the sheet closes either way,
     /// as the Mac's question does. Nothing for the other sheets.
-    func deleteEverything() -> PhoneFolderSheetResult? {
+    func deleteEverything() async -> PhoneFolderSheetResult? {
         guard case .deleteFolder(let folder) = task, !isWorking else { return nil }
-        operations.removeFolderAndEverything(folder)
+        isWorking = true
+        defer { isWorking = false }
+        await operations.removeFolderAndEverything(folder)
         let isGone = !library.library.folders.contains { $0.id == folder.id }
         return isGone ? .deletedFolder(id: folder.id, contentsMovedTo: nil) : nil
     }

@@ -256,7 +256,7 @@ def lines(folder, now=None):
     said += macs
     for name in done:
         said.append(shared_list.result_line(results[name]) + "." if name in results else f"{name}: done, and its results are on their way.")
-        said += [f"The logs of {name}: {place}" for place in sorted(folder.glob(f"run-*/{name}/*")) if name in bad]
+        said += [f"The logs of {name}: {place}" for place in sorted(folder.glob(f"run-*/{name}/part-*")) if name in bad]
     if left:
         said.append(f"Left, the next one first: {', '.join(left)}.")
     # An address is long to listen to, so it comes last.

@@ -121,7 +121,7 @@ final class ReadingListImportRuleTests: XCTestCase {
             ("Platform/iOS/Services/PhoneImportCopier.swift", [
                 "addToLibraryFolder = PhoneAddToLibraryRequest(location: location)",
                 "destination: .library(request)",
-                "importWithoutOpening(copies, into: library, for: request)"
+                "importWithoutOpening(copies, into: library, for: request, passwords: passwords)"
             ])
         ]
         for (path, arguments) in routes {

@@ -1,6 +1,5 @@
 import Foundation
 import TextMouthBase
-import ZIPFoundation
 
 // MARK: - The EPUB 3 Writer (FMT28)
 
@@ -77,110 +76,35 @@ package struct EPUBExportWriter: TextExportFileWriter {
         self.afterEachFile = afterEachFile
     }
 
-    /// Writes the EPUB of `document` as a new file at `url`; a file already
-    /// there is an error, and is left as it was. A stopped or failed write
-    /// removes the file it began, and a file that does not hold every entry
-    /// once it is closed (a disk that filled while its last bytes were still
-    /// being buffered) is a failure too, not an export.
-    ///
-    /// Errors that are the system's (a full disk, a folder that cannot be
-    /// written) are thrown as they are, so the export names the system's
-    /// words as every other writer's failure does; one of the ZIP library's,
-    /// which says nothing a listener can use, is a sentence of its own.
+    /// Writes the EPUB of `document` as a new file at `url`, whole or not at
+    /// all, never over a file already there (`ExportZIPFile`).
     package func write(
         _ document: ExportDocument,
         options: NoTextExportOptions,
         to url: URL,
         cancellation: BookExportCancellation
     ) throws {
-        // A book already stopped writes nothing, even one with no blocks.
-        try cancellation.checkCancelled()
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path, NSURLErrorKey: url])
-        }
-        do {
-            let paths = try writePackage(of: document, to: url, cancellation: cancellation)
-            try Self.verify(url, holds: paths, cancellation: cancellation)
-        } catch {
-            // Whatever began the file is not an EPUB: remove it, and say why.
-            try? FileManager.default.removeItem(at: url)
-            if error is Archive.ArchiveError || error is Data.DataError {
-                throw TextExportError(Self.couldNotBeWritten)
-            }
-            throw error
-        }
-    }
-
-    /// The sentence for a write that failed with the system error `code` (the
-    /// `errno` the failed write left): the disk may be full for the errors a
-    /// full disk, a quota, or a size limit give, and, for a few others, the
-    /// system's own words ("Read-only file system"). Any other, or none, is
-    /// taken for a full disk, which is what the ZIP library's write failures
-    /// nearly always are.
-    package static func writeFailureSentence(errno code: Int32) -> String {
-        switch code {
-        case EIO, EROFS, EACCES, EPERM, ESTALE, ENXIO, ENODEV, ETIMEDOUT:
-            // Translators: Why an EPUB export failed: the system gave a reason. %@ is the system's own words, such as "Read-only file system".
-            return InterfaceText.line("epubExportWriter.writeFailureSentence.eio", "The EPUB file could not be written: \(String(cString: strerror(code))).")
-        default:
-            // Translators: Why an EPUB export failed: the write failed and the disk may be full.
-            return InterfaceText.line("epubExportWriter.writeFailureSentence.other", "The EPUB file could not be written, because the disk may be full.")
-        }
-    }
-
-    /// Why an EPUB export failed when its file did not read back whole.
-    package static var couldNotBeWritten: String {
-        // Translators: Why an EPUB export failed: the file was not written whole.
-        InterfaceText.line("epubExportWriter.couldNotBeWritten", "The EPUB file could not be written.")
-    }
-
-    /// Writes the package of `document` into a new archive at `url` and
-    /// closes it (the archive is closed when this returns, which is what
-    /// flushes its last bytes), returning the path of each entry it added.
-    private func writePackage(
-        of document: ExportDocument,
-        to url: URL,
-        cancellation: BookExportCancellation
-    ) throws -> [String] {
-        var builder = EPUBPackageBuilder(
-            archive: try Archive(url: url, accessMode: .create),
-            document: document,
-            date: modified(),
-            maximumFileBytes: max(maximumFileBytes, 1),
-            cancellation: cancellation,
-            afterEachFile: afterEachFile
-        )
-        do {
+        try ExportZIPFile.write(
+            to: url, date: modified(), wording: Self.failureWording, cancellation: cancellation, afterEachFile: afterEachFile
+        ) { file in
+            var builder = EPUBPackageBuilder(file: file, document: document, maximumFileBytes: max(maximumFileBytes, 1))
             try builder.writePackage()
-        } catch is Data.DataError {
-            // The ZIP library's failure to write a file's bytes: say why in a
-            // sentence, with the system's reason read before anything else
-            // can change it.
-            throw TextExportError(Self.writeFailureSentence(errno: errno))
+            file = builder.file
         }
-        return builder.writtenPaths
     }
 
-    /// Opens the file at `url` again and checks it holds exactly the entries
-    /// `paths`, in order, each of which reads back whole and with the checksum
-    /// the archive stores for it (the ZIP library returns the checksum of what
-    /// it read and leaves the comparison to its caller). The ZIP library does
-    /// not report a failure of its last flush, so a file cut short without its
-    /// central directory reads as nothing here. Stop ends it between entries,
-    /// since a book's pictures may be hundreds of megabytes to read back.
-    package static func verify(_ url: URL, holds paths: [String], cancellation: BookExportCancellation? = nil) throws {
-        let archive = try Archive(url: url, accessMode: .read)
-        let entries = Array(archive)
-        guard entries.map(\.path) == paths else {
-            throw TextExportError(Self.couldNotBeWritten)
-        }
-        for entry in entries {
-            try cancellation?.checkCancelled()
-            let checksum = try archive.extract(entry) { _ in }
-            guard checksum == entry.checksum else {
-                throw TextExportError(Self.couldNotBeWritten)
-            }
-        }
+    /// Why an EPUB export failed, when its file could not be written whole.
+    package static var failureWording: ExportZIPFile.FailureWording {
+        ExportZIPFile.FailureWording(
+            // Translators: Why an EPUB export failed: the file was not written whole.
+            couldNotBeWritten: InterfaceText.line("epubExportWriter.couldNotBeWritten", "The EPUB file could not be written."),
+            systemReason: { reason in
+                // Translators: Why an EPUB export failed: the system gave a reason. %@ is the system's own words, such as "Read-only file system".
+                InterfaceText.line("epubExportWriter.writeFailureSentence.eio", "The EPUB file could not be written: \(reason).")
+            },
+            // Translators: Why an EPUB export failed: the write failed and the disk may be full.
+            fullDisk: InterfaceText.line("epubExportWriter.writeFailureSentence.other", "The EPUB file could not be written, because the disk may be full.")
+        )
     }
 
     // MARK: Identity

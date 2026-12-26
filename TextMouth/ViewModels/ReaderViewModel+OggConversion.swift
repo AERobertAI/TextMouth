@@ -102,7 +102,7 @@ extension ReaderViewModel {
         )
         let conversion = libraryViewModel.oggConversion
         let percent = conversion.percent(of: book.id)
-        libraryViewModel.requestOggConversion(ofBook: book.id)
+        libraryViewModel.requestOggConversion(ofBook: book.id, byPlay: true)
         conversion.wait(for: book.id) { [weak self] ending in self?.conversionEnded(ending) }
         var wait = ReaderConversionWait()
         // What the first sentence says is not said again.

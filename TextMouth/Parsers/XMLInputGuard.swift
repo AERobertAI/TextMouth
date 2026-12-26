@@ -442,15 +442,21 @@ package enum XMLInputGuard {
     /// that begins with EBCDIC's `<?xm` (the bytes `4C 6F A7 94`); nil when
     /// it declares none. White space around the `=` is any XML white space,
     /// the line ends included.
-    private static func declaredEncoding(of units: CodeUnits) -> String? {
+    static func declaredEncoding(of units: CodeUnits) -> String? {
         if units.bytes.count >= 4, units.bytes[0] == 0x4C, units.bytes[1] == 0x6F, units.bytes[2] == 0xA7, units.bytes[3] == 0x94 {
             return "EBCDIC"
         }
-        guard units.matches("<?xml", at: 0) else { return nil }
+        /// XML's four space characters, in the part's own code units.
         func isSpace(_ unit: UInt8) -> Bool { unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D }
-        // The declaration is the processing instruction at the start.
-        let declarationEnd = units.skip(to: "?>", from: 0)
-        var i = 5
+        // Feed repair accepts a blank line before a declaration. Check
+        // that encoding here too, before either parser sees the bytes.
+        var start = 0
+        while start < units.count, isSpace(units.unit(start)) { start += 1 }
+        // XML 1.0 §2.8 requires space after "<?xml". A stylesheet's
+        // processing instruction can itself contain the word "encoding".
+        var i = start + 5
+        guard i < units.count, units.matches("<?xml", at: start), isSpace(units.unit(i)) else { return nil }
+        let declarationEnd = units.skip(to: "?>", from: i)
         while i + 8 <= declarationEnd {
             guard units.matches("encoding", at: i) else { i += 1; continue }
             // `encoding`, white space, `=`, white space, a quote.

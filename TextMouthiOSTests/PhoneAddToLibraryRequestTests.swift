@@ -86,6 +86,44 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(returns, 1)
     }
 
+    /// Remove says that a sent file is gone, and has VoiceOver leave the file's row in Settings, which goes with it (B325).
+    /// After Keep the row stays, so a removal that comes later moves nothing. The copier is this test's own, over a folder
+    /// that stands for the Inbox.
+    @MainActor
+    func testRemoveSaysThatTheFileIsGoneAndLeavesItsRow() throws {
+        let inbox = try makeSandboxDirectory("Inbox")
+        let files = try ["Broken Log.epub", "Torn Chart.epub"].map { name in
+            let words = Data("This is no EPUB.".utf8)
+            let file = PhoneSentFiles.Kept(url: inbox.appendingPathComponent(name), bytes: Int64(words.count))
+            try words.write(to: file.url)
+            return file
+        }
+        let (broken, torn) = (try XCTUnwrap(files.first), try XCTUnwrap(files.last))
+        let copier = PhoneImportCopier(model: TextMouthAppDelegate.model, inbox: inbox)
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
+        /// What was said of the files since the test began.
+        func said() -> [String] {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message).filter { $0.hasPrefix("Deleted") }
+        }
+        var left: [String] = []
+
+        copier.rowAsks(about: broken) { left.append(broken.id) }
+        copier.removeSentFiles([broken.url])
+        XCTAssertTrue(eventually(within: 10) { !said().isEmpty }, "Nothing was said of the file that is gone")
+        XCTAssertEqual(said(), ["Deleted “Broken Log.epub” permanently."])
+        XCTAssertEqual(copier.keptFiles.map(\.id), [torn.id])
+        XCTAssertEqual(left, [broken.id], "VoiceOver was left on a row that is gone")
+
+        copier.rowAsks(about: torn) { left.append(torn.id) }
+        copier.keepSentFiles()
+        copier.removeSentFiles([torn.url])
+        XCTAssertTrue(eventually(within: 10) { copier.keptFiles.isEmpty }, "The second file is still listed")
+        XCTAssertEqual(left, [broken.id], "VoiceOver was sent off a row after Keep")
+    }
+
     /// Stand in for Files with a copy of a real text package outside the
     /// library. Remove the source package before the picker hands it back.
     @MainActor
@@ -133,8 +171,10 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.importPasswordRequest.map { $0.state.fieldLabel(asking: $0.heading) }
     }
 
-    /// The picker waits through backgrounding, a wrong answer and a
-    /// partial one. Only the requested key survives, never a plain cache.
+    /// Several protected books come in locked and are asked about once, after
+    /// the import (FU10). The question waits through backgrounding, a wrong
+    /// answer and a partial one. Only the requested key survives, never a
+    /// plain cache.
     @MainActor
     func testPickedPasswordsWaitAndRememberOnlyWhatOpened() throws {
         let sandbox = try LibraryIndexSandbox.capture()
@@ -147,34 +187,36 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
             for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
         let center = NotificationCenter()
+        model.observeImportActivity()
         model.observeTheListenersPlace(in: center)
         model.listenerPlace = { .away }
         let one = try protectedCopy("Receipts", password: "first-pass")
         let two = try protectedCopy("Ledger", password: "second-pass")
         deliver([one, two], to: model, at: .readingList)
-        XCTAssertTrue(model.library.books.isEmpty)
-        XCTAssertTrue(PhoneImportCopier.needsCopies(in: model))
+        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest != nil })
+        XCTAssertEqual(model.readingListBooks.map(\.title), ["Receipts", "Ledger"])
+        // Trying the first password looks at each book again. The rows must
+        // already say Locked if the listener leaves without trying one.
+        XCTAssertEqual(model.readingListBooks.map(\.isLockedForDisplay), [true, true])
         XCTAssertNil(model.phoneImportSheet)
-        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [one, two])
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.title), ["Receipts", "Ledger"])
         model.listenerPlace = { .library }
         center.post(name: ListenerPlace.arrivalNotification, object: nil)
         XCTAssertTrue(eventually(within: 10) { model.phoneImportSheet == .password })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 0)
-        XCTAssertEqual(fieldName(in: model), "Add protected books, Password")
+        XCTAssertEqual(fieldName(in: model), "Unlock 2 protected books, Password")
         model.submitImportPassword(UnlockChoice(password: Secret("wrong"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.wrongPassword })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 1)
         XCTAssertEqual(fieldName(in: model), "Wrong password. Try again. Password")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
-        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened })
+        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened(1, of: 2) })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 2)
-        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [two])
-        XCTAssertFalse(UnlockedSources.isUnlocked(one))
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.title), ["Ledger"])
+        XCTAssertFalse(model.library.books.contains { UnlockedSources.isUnlocked($0.bookFileURL) })
         model.submitImportPassword(UnlockChoice(password: Secret("second-pass"), remember: false, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest == nil })
-        waitForQueuedImports(in: model)
-        XCTAssertEqual(model.readingListBooks.map(\.title), ["Receipts", "Ledger"])
         XCTAssertEqual(CredentialStores.current.password(forBook: try FileImportService.importHash(of: one)), Secret("first-pass"))
         XCTAssertNil(CredentialStores.current.password(forBook: try FileImportService.importHash(of: two)))
         XCTAssertFalse(PhoneImportCopier.needsCopies(in: model))
@@ -216,7 +258,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertTrue(started.isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
         model.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [two])
         XCTAssertEqual(fieldName(in: model), "Add “Ledger”, Password", "the question doesn't name its one book")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
@@ -226,6 +268,28 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.title), ["Ledger"])
         XCTAssertEqual(opened.ids, model.library.books.map(\.id))
         XCTAssertNil(model.importPasswordRequest)
+    }
+
+    /// While the password of a book that came in locked is asked for, another import's book opens under the question,
+    /// and the book asked about doesn't: its reader would ask for the same password again (FU10).
+    @MainActor
+    func testNoReaderAsksForThePasswordTheQuestionAsksFor() {
+        let model = LibraryViewModel(initializeServices: false)
+        let books = ["Receipts", "Ledger"].map {
+            Book(title: $0, format: .pdf, filePath: "/var/mobile/\($0).pdf", md5Hash: $0)
+        }
+        model.library = Library(books: books)
+        let opened = OpenedBooks(recordingFor: model)
+        model.lockedArrivals = [books[0].id]
+        model.openReader(afterImportOf: books[0].id)
+        model.askAboutLockedArrivals()
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.bookID), [books[0].id])
+
+        model.openReader(afterImportOf: books[1].id)
+        XCTAssertEqual(opened.ids, [books[1].id])
+        model.cancelImportSheet()
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(opened.ids, [books[1].id, books[0].id])
     }
 
     /// A book another app sent, whose question waited while a book was started, as from the headphones, comes in
@@ -284,7 +348,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertTrue(eventually(within: 30) { heard.count == 3 })
         XCTAssertEqual(heard, [ProtectionWording.wrongPassword, ProtectionWording.unlocked, ProtectionWording.unlocked])
 
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         heard = []
         isCutOff = true
         let archive = UUID()
@@ -365,7 +429,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "“Hinges” is already in your library.")
         model.showError = false
         // Once the alert has closed, the next shows at once.
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         // A readable file with no text fails during import, after copying.
         let blank = sources.appendingPathComponent("Blank.txt")

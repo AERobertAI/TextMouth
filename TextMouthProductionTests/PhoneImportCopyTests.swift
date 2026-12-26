@@ -2,6 +2,7 @@ import os
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -282,6 +283,71 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(item.needsDownload, "A placeholder is only in the cloud")
     }
 
+    /// Every file of a folder is planned at its own place, in a folder whose path begins with "/private", as the Files
+    /// picker's do: a subfolder's placeholder, which was planned at the folder's top, where the first tracks of two
+    /// discs met; and a link, which was planned where it leads, so that its copy met the file it leads to (FU39).
+    func testAFolderKeepsItsPlaceholdersAndLinksInTheirPlaces() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportPlanPlaces")
+        let path = try XCTUnwrap(sandbox.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
+        let book = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("Radio Drama", isDirectory: true)
+        for disc in ["Disc 1", "Disc 2"] {
+            try files.createDirectory(at: book.appendingPathComponent(disc), withIntermediateDirectories: true)
+            try Data().write(to: book.appendingPathComponent("\(disc)/.01.mp3.icloud"))
+        }
+        try Data("theme".utf8).write(to: book.appendingPathComponent("Disc 1/02.mp3"))
+        try Data("bonus".utf8).write(to: sandbox.appendingPathComponent("Bonus.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/02.mp3")
+        try files.createSymbolicLink(atPath: "\(book.path)/Disc 2/02.mp3", withDestinationPath: "../../Bonus.mp3")
+
+        let planned = try PhoneImportCopyItem.plan(for: book).files
+
+        XCTAssertEqual(
+            planned.map(\.relativePath),
+            ["Disc 1/01.mp3", "Disc 1/02.mp3", "Disc 2/01.mp3", "Disc 2/02.mp3", "Theme.mp3"]
+        )
+        for file in planned {
+            XCTAssertTrue(file.source.path.hasSuffix("/Radio Drama/\(file.relativePath)"), "Read from \(file.source.path)")
+        }
+    }
+
+    /// A folder that can't be listed now fails the run, which names it: a disc of the book chosen, whose tracks were
+    /// left out without a word, or the book itself, which read as an empty folder (FU39). A hidden one, as a USB
+    /// stick's trash, is no part of a book, but in a TextMouth package it may hold the originals of its tracks.
+    func testAFolderThatCannotBeListedFailsTheRun() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportUnlisted")
+        /// Takes every permission from the folder at `path` in the sandbox, until the test ends.
+        func lock(_ path: String) throws {
+            let folder = sandbox.appendingPathComponent(path, isDirectory: true).path
+            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+            try files.setAttributes([.posixPermissions: 0], ofItemAtPath: folder)
+        }
+        /// What the run over the item named `name` in the sandbox says of its failure; nil if it didn't fail.
+        func failure(of name: String) -> String? {
+            let run = PhoneImportCopyRun(
+                sources: [sandbox.appendingPathComponent(name, isDirectory: true)],
+                temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true), availableBytes: { _ in .max })
+            guard case .failed(name, let description) = waitForOutcome(of: run) else { return nil }
+            return description
+        }
+        let originals = "Harbor Radio.tmb/\(ImportAudioConverter.keptOriginalsFolderName)"
+        for folder in ["Radio Drama/Disc 1", "Radio Drama/Disc 2", "Radio Drama/.Trashes/501", originals] {
+            try files.createDirectory(at: sandbox.appendingPathComponent(folder), withIntermediateDirectories: true)
+            try Data("track".utf8).write(to: sandbox.appendingPathComponent("\(folder)/01.mp3"))
+        }
+
+        try lock("Radio Drama/.Trashes/501")
+        let planned = try PhoneImportCopyItem.plan(for: sandbox.appendingPathComponent("Radio Drama", isDirectory: true)).files
+        XCTAssertEqual(planned.map(\.relativePath), ["Disc 1/01.mp3", "Disc 2/01.mp3"])
+
+        for (locked, item) in [("Radio Drama/Disc 2", "Radio Drama"), ("Radio Drama", "Radio Drama"), (originals, "Harbor Radio.tmb")] {
+            try lock(locked)
+            let description = try XCTUnwrap(failure(of: item), "\(locked) was passed over")
+            XCTAssertTrue(description.contains((locked as NSString).lastPathComponent), description)
+        }
+    }
+
     // MARK: - A Run
 
     /// A file and a folder are copied, keeping their names and the folder's
@@ -316,6 +382,28 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(statuses.compactMap { $0?.name }, ["Dune", "Radio Drama"])
         XCTAssertEqual(statuses.last.flatMap { $0 }, nil, "The card hears the run is over")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The original is never touched")
+    }
+
+    /// A folder with a link inside is copied whole: the link stays a link at its own place, which the import then
+    /// treats as it does on the Mac (FU39). The copy of an empty folder ends too, for the import to say what it lacks.
+    func testARunCopiesAFolderWithALinkAndAnEmptyFolder() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportRunLink")
+        let book = sandbox.appendingPathComponent("Radio Drama", isDirectory: true)
+        let empty = sandbox.appendingPathComponent("Harbor Notes", isDirectory: true)
+        for folder in [book.appendingPathComponent("Disc 1", isDirectory: true), empty] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("track".utf8).write(to: book.appendingPathComponent("Disc 1/01.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/01.mp3")
+
+        let copies = try scratchCopies([book, empty], in: sandbox)
+
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Radio Drama", "Harbor Notes"])
+        let copy = try XCTUnwrap(copies.first).path
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: copy).sorted(), ["Disc 1", "Disc 1/01.mp3", "Theme.mp3"])
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: "\(copy)/Theme.mp3"), "Disc 1/01.mp3")
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: XCTUnwrap(copies.last).path), [])
     }
 
     /// A page file picked as `harbour.APNX` with `Harbour.azw3` is copied beside the book as
@@ -377,6 +465,35 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
     }
 
+    /// Cancelled while its files are still being listed, a run ends at once, and the plan that comes later starts
+    /// nothing: a file provider that never lists a folder can't hold up Cancel Import, or the imports after it (FU39).
+    func testARunCancelledWhileItIsPlannedEndsAtOnce() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportCancelPlan")
+        let file = sandbox.appendingPathComponent("Dune.epub")
+        try Data("the spice".utf8).write(to: file)
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        // The free space is asked for on the queue that lists the files, so it holds the plan up as a slow listing does.
+        let listing = DispatchSemaphore(value: 0)
+        var run: PhoneImportCopyRun? = PhoneImportCopyRun(sources: [file], temporaryDirectory: temporary, availableBytes: { _ in
+            // Limited, so that a failed test can't hold the queue for good.
+            _ = listing.wait(timeout: .now() + 30)
+            return .max
+        })
+        weak var planning: PhoneImportCopyRun?
+        planning = run
+        var outcomes: [PhoneImportCopyRun.Outcome] = []
+        run?.start { outcomes.append($0) }
+
+        run?.cancel()
+
+        XCTAssertEqual(outcomes, [.cancelled], "Cancel Import waits for the listing")
+        run = nil
+        listing.signal()
+        XCTAssertTrue(eventually { planning == nil }, "The plan never ended")
+        XCTAssertEqual(outcomes, [.cancelled])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
+    }
+
     /// A file that isn't there fails the run, naming it.
     func testAMissingFileFailsTheRun() throws {
         let sandbox = try makeSandboxDirectory("PhoneImportMissing")
@@ -385,6 +502,70 @@ final class PhoneImportCopyTests: XCTestCase {
 
         guard case .failed(let name, _) = waitForOutcome(of: run) else { return XCTFail("Not failed") }
         XCTAssertEqual(name, "Gone.epub")
+    }
+
+    // MARK: - Volumes (B281)
+
+    /// The volumes of a RAR archive chosen together are copied into one folder under their own names, so the archive opens
+    /// from its first: two sets at once, one of each naming, beside another file, each in a folder of its own.
+    func testARunCopiesTheVolumesOfAnArchiveWhereItsFirstFindsThem() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportVolumes")
+        let newNames = (1...6).map { "solid_multivol.part0\($0).rar" }
+        let oldNames = ["stored_multivol_rar300.rar", "stored_multivol_rar300.r00", "stored_multivol_rar300.r01", "stored_multivol_rar300.r02"]
+        let note = sandbox.appendingPathComponent("Note.txt")
+        try Data("note".utf8).write(to: note)
+        // Chosen in no particular order, as a picker may give them.
+        let sources = try (newNames.reversed() + oldNames).map { try RARSamples.url($0) } + [note]
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        let run = PhoneImportCopyRun(sources: sources, temporaryDirectory: temporary, availableBytes: { _ in .max })
+
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
+
+        XCTAssertEqual(Set(copies), Set(run.copies), "a volume is left out before the library can say whether it is read")
+        let (books, later, _) = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(
+            Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
+            "Only the first volume of each archive is a book"
+        )
+        for book in books where book.pathExtension == "rar" {
+            let read = try OwnArchives.open(at: book).laterFiles
+            XCTAssertEqual(Set(read.map(\.path)), Set(later[book, default: []].map(\.path)), book.lastPathComponent)
+            XCTAssertFalse(read.isEmpty)
+        }
+        XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
+    }
+
+    /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
+    /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
+    /// plain ".rar" numbered like a volume stays where it is.
+    func testVolumesAreGroupedWithTheirOwnFirst() {
+        XCTAssertEqual(
+            copyNames(["Book.part1.rar", "book.PART2.rar", "Old.RAR", "old.r00"]),
+            ["Book.part1.rar", "Book.part2.rar", "Old.RAR", "Old.R00"], "the reader keeps the case of the first's extension")
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["a.part2.rar", "a.part1.rar", "a.part4.rar", "b.r00", "a.epub"]),
+            [1, 1, 1, 3, 4], "part4 stays with its set, though part3 is missing; b.r00 has no first")
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["Volume 1.rar", "Volume 2.rar"]), [0, 1])
+        let folders = ["/Users/reader/A", "/Users/reader/B", "/Users/reader/B", "/Users/reader/A"]
+        let names = ["x.part1.rar", "x.part1.rar", "x.part2.rar", "x.part2.rar"]
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: names) { URL(fileURLWithPath: folders[$0] + "/" + names[$0]) },
+            [0, 1, 1, 0])
+        // From another folder, a volume joins the only first of its name, and none when there are two.
+        let apart = { (index: Int) -> URL? in URL(fileURLWithPath: "/Users/reader/\(index)/file") }
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part2.rar"], source: apart), [0, 0])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part1.rar", "y.part2.rar"], source: apart),
+            [0, 1, 2])
+    }
+
+    /// One offered type can cover many volumes. TextMouth's iPhone declaration
+    /// alone covers .r00 through .s99, with only one preferred extension.
+    func testThePickerCanChooseOldVolumes() {
+        let extensions = Set(PhoneImportCopyPlan.olderVolumeTypes.flatMap { $0.tags[.filenameExtension] ?? [] })
+        let required: Set<String> = ["r00", "r99", "s00", "s99"]
+        XCTAssertEqual(required.subtracting(extensions), [])
     }
 
     // MARK: - Helpers
@@ -643,13 +824,18 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
-        #if os(iOS)
+        // The same selection reaches the Mac without a phone scratch copy.
+        // Give the other folder its own recording. Its name agrees even
+        // on a case-sensitive disk. The first recording is now unselected.
+        let otherAudio = other.appendingPathComponent("Interview.wv")
+        try Data([1]).write(to: otherAudio)
+        let chosen = [orphan, mp3, correction, otherAudio]
+        XCTAssertEqual(LibraryViewModel.bookSources(chosen).books, [mp3, correction, otherAudio])
+        XCTAssertEqual(LibraryViewModel.bookSources([correction, mp3]).books, [correction, mp3])
+        XCTAssertNotEqual(companion, alone)
         XCTAssertThrowsError(try FileImportService.importChosenFile(from: alone, toFolder: "", observer: nil)) {
             XCTAssertEqual($0.localizedDescription, "“Interview” is a correction file. Choose it together with the .wv file of the same name.")
         }
-        #else
-        XCTAssertNotEqual(companion, alone)
-        #endif
     }
 }
 
@@ -658,8 +844,11 @@ extension PhoneImportCopyTests {
     /// Open In. Keep a standalone web page readable even when named index.
     func testLonePackageIndexesExplainImportFolderButOrdinaryHTMLStillOpens() throws {
         let sandbox = try makeSandboxDirectory("PhoneIndexes")
+        let navigation = try XCTUnwrap(DAISYPackageFixtures.navigationBook["ncc.html"])
         let files = [
             ("Book.bopf", "<package/>"),
+            ("ncc.html", navigation),
+            ("NCC.HTM", navigation),
             ("package.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest/></package>"),
             ("index.html", "<html><head><link rel=publication href=package.opf></head></html>")
         ]
@@ -683,6 +872,23 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(FileImportService.indexFileAction(for: index, onPhone: true), .importAsFile)
     }
 
+    /// A whole DAISY book, even in a folder with an index-like name,
+    /// still brings its chapters. Only a lone phone selection is refused.
+    func testDAISYNavigationFileKeepsTheFolderAndMacRoutes() throws {
+        let sandbox = try makeSandboxDirectory("PhoneDAISY")
+        let folder = try DAISYPackageFixtures.writeFolder(
+            DAISYPackageFixtures.navigationBook, named: "NCC.HTM", in: sandbox
+        )
+        let navigation = folder.appendingPathComponent("ncc.html")
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: false), .importAsFile)
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: true), .refuseChooseTheFolder)
+        let copy = try XCTUnwrap(scratchCopies([folder], in: sandbox).first)
+        XCTAssertEqual(FileImportService.indexFileAction(for: copy, onPhone: true), .importAsFile)
+        let book = try DAISYPackageInventory.make(for: copy)
+        XCTAssertEqual(book.paths, DAISYPackageFixtures.navigationBookFiles)
+        XCTAssertTrue(book.missingPaths.isEmpty)
+    }
+
     #if os(iOS)
     /// The Files picker asks for the types the iPhone registers for Open In.
     func testPickerOffersCompanionsAndLists() {
@@ -701,13 +907,7 @@ extension PhoneImportCopyTests {
     /// Follow a real selection into the library and an Open In request into
     /// the reader recorder. The chapter names must come from the lists.
     func testPickerAndOpenInPublishOnlyTheListedBooksWithTheirChapters() throws {
-        let sandbox = try LibraryIndexSandbox.capture()
-        let model = LibraryViewModel(initializeServices: false)
-        model.library = Library()
-        defer {
-            sandbox.restore()
-            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
-        }
+        let model = try makeLibraryForImports()
         let opened = OpenedBooks(recordingFor: model)
         let folder = try makeSandboxDirectory("PhoneListChapters")
         let first = folder.appendingPathComponent("one.wav")
@@ -722,7 +922,11 @@ extension PhoneImportCopyTests {
         waitForQueuedImports(in: model)
         XCTAssertEqual(model.library.books.count, 1, model.errorMessage ?? "")
         let playlistBook = try XCTUnwrap(model.readingListBooks.first)
-        XCTAssertEqual(try BookContentAnalysisService.load(book: playlistBook).content.chapters.map(\.title), ["Intro", "Interview"])
+        // The phone's copied list must also play on without a pause (B306).
+        let loaded = try BookContentAnalysisService.load(book: playlistBook)
+        XCTAssertEqual(loaded.content.chapters.map(\.title), ["Intro", "Interview"])
+        XCTAssertEqual(loaded.index.audioLayout, .multiFile)
+        XCTAssertEqual(ChapterPauses.betweenTracks(of: loaded.index, inAudioFolder: playlistBook.bookFileURL), .none)
         XCTAssertTrue(opened.ids.isEmpty)
 
         let cue = folder.appendingPathComponent("Interview.cue")
@@ -742,6 +946,39 @@ extension PhoneImportCopyTests {
         let cueBook = try XCTUnwrap(model.library.books.first { $0.id != playlistBook.id })
         XCTAssertEqual(opened.ids, [cueBook.id])
         XCTAssertEqual(try BookContentAnalysisService.load(book: cueBook).content.chapters.map(\.title), ["Question", "Answer"])
+    }
+
+    /// A folder chosen with Import Folder… is imported from its copy alone, so TextMouth's access to the folder may end
+    /// with the copying: an unpacked workbook whose folder is gone by then arrives whole. A folder that holds no book is
+    /// refused by its own name, in the Mac's words (FU39).
+    func testAChosenFolderIsImportedFromItsCopyAlone() throws {
+        let model = try makeLibraryForImports()
+        let sandbox = try makeSandboxDirectory("PhoneChosenFolders")
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .folders, folderPath: ""))
+        /// Copies a folder of `files` as the picker's choice, removes the folder, and imports the copy.
+        func importFolder(of files: [String: String], named name: String) throws {
+            let folder = try DAISYPackageFixtures.writeFolder(files, named: name, in: sandbox)
+            let copies = try scratchCopies([folder], in: sandbox)
+            try FileManager.default.removeItem(at: folder)
+            PhoneImportCopier.handOver(copies, protected: [], to: .library(request), into: model) {}
+            waitForQueuedImports(in: model)
+        }
+
+        try importFolder(of: excelFolderFiles(), named: "Tide Tables")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(book.title, "Tide Tables")
+        XCTAssertEqual(book.format, .spreadsheet)
+        XCTAssertTrue(try openedContent(of: book).allText.contains(PublicationFolderFixtures.workbookSentence))
+
+        try importFolder(of: ["notes.txt": "Nothing to read here."], named: "Harbor Notes")
+        XCTAssertEqual(model.errorTitle, ImportProgressWording.nothingImportedTitle)
+        XCTAssertEqual(
+            model.errorMessage,
+            "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
+                + "and no audio tracks to import as one book. It holds 1 .txt file."
+        )
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 }
 #endif

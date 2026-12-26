@@ -40,11 +40,16 @@ struct PhoneImportProgressCard: View {
             Text(ImportProgressWording.title)
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            if copier.copyStatus == nil, state.total > 0 {
-                ProgressView(value: Double(state.current), total: Double(state.total))
-            } else {
-                ProgressView()
+            // The Library can show several operations at once. Name this
+            // indicator even while TextMouth is still counting the books.
+            Group {
+                if copier.copyStatus == nil, state.total > 0 {
+                    ProgressView(value: Double(state.current), total: Double(state.total))
+                } else {
+                    ProgressView()
+                }
             }
+            .accessibilityLabel(ImportProgressWording.title)
             // By position: a line's words change as the import moves, and
             // its place stays the same.
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in

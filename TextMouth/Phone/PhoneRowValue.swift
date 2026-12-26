@@ -69,6 +69,8 @@ struct PhoneRowValue: Identifiable, Equatable, Sendable {
     /// The second visible line, or nil: a book's author and progress, a
     /// folder's count.
     let detail: String?
+    /// A book's optional format icon. The accessible label names its format.
+    var formatSymbol: String? = nil
     /// The row's commands, in the order offered.
     let commands: [PhoneLibraryOffer.Command]
     /// What VoiceOver says of what the row does, for a row whose hint depends on its state: a feed item's (FR53). Nil for

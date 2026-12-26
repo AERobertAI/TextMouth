@@ -32,6 +32,8 @@ struct SyncScheduler: Equatable, Sendable {
     private(set) var isRunning = false
     /// When the first change not yet sent was made, if any.
     private var firstUnsentChange: Date?
+    /// Whether a change waits that no run has sent.
+    var hasUnsentChange: Bool { firstUnsentChange != nil }
     /// When the last run of any kind finished, which the hourly moment counts from.
     private var lastRunEnd: Date?
     /// When the network came back as a satisfied path, if it is waiting out its hold.
@@ -79,12 +81,17 @@ struct SyncScheduler: Equatable, Sendable {
         guard isOn else { return }
         isRunning = true
         refusedUntil = nil
-        // Every run sends what is waiting, so a change made so far is no longer unsent.
-        firstUnsentChange = nil
+        takeChanges()
         if reason == .networkBack {
             lastNetworkRun = now
             networkBackSince = nil
         }
+    }
+
+    /// The sender has taken the changes waiting so far. A later change starts a timer of its own, even if this
+    /// is a send during a download and the run that started the download is still going (FU21).
+    mutating func takeChanges() {
+        firstUnsentChange = nil
     }
 
     /// A sync could not begin at `now`, as while the library may not sync. The moment it was for stays due,

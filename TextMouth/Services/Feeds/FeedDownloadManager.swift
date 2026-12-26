@@ -1336,7 +1336,7 @@ final class FeedDownloadManager {
     nonisolated private static func saveList(_ saved: [SavedDownload], to file: URL) {
         guard let data = try? JSONEncoder().encode(saved) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 
     // MARK: Files
@@ -1359,7 +1359,7 @@ final class FeedDownloadManager {
     /// download starts over.
     nonisolated private static func saveResumeData(_ data: Data, to file: URL) {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 
     /// Removes the resume data of the item `itemID` of the feed `feedID` for

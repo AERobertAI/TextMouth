@@ -109,6 +109,8 @@ enum BookDataTravel {
         "htmlReading": .travels(.sharedValue("htmlReading")),
         // B26: how a book's tables are read, which decides its text and so every place in it.
         "tableReading": .travels(.sharedValue("tableReading")),
+        // DR15 and DR16: what is read of its margins, which decides its text too.
+        "marginReading": .travels(.sharedValue("marginReading")),
         // Until Add from URL phase 2 brings its `source` register (FR69), whose address and reload travel.
         // The address and the reload schedule travel by the source register (FR69); what a server said of
         // a web copy (validators, digests, check times) stays each device's own (`SyncBookField.source`).

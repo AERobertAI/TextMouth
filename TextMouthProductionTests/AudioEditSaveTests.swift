@@ -175,6 +175,32 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertEqual(session.list.audioFile, "Lock Keeper's Log.m4a")
     }
 
+    /// An edit that changes the extension replaces the audio for both rows.
+    /// A restart must find the rendered bytes under both IDs (B321).
+    func testSavingSharedAudioUnderANewNameUpdatesBothFingerprints() async throws {
+        let (model, book, _) = try makeLibraryBook(named: "Minutes.aac", frames: 24_000, writer: .adts)
+        var other = book.withID(UUID())
+        other.title = "Second reading"
+        model.library.books.append(other)
+        let session = try await AudioEditSession.open(bookID: book.id, in: model)
+        defer { session.close() }
+        try await session.perform(.trimEnd(at: 2))
+
+        let outcome = try await session.save()
+
+        XCTAssertEqual(outcome.audioFile, "Minutes.m4a")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+        let rows = try XCTUnwrap(LibraryPersistenceService.load().library?.books)
+        let hash = try FileImportService.md5Hash(of: outcome.book.bookFileURL)
+        for original in [book, other] {
+            let saved = try XCTUnwrap(rows.first { $0.id == original.id })
+            XCTAssertEqual(saved.title, original.title)
+            XCTAssertEqual(saved.bookFileURL, outcome.book.bookFileURL)
+            XCTAssertEqual(saved.md5Hash, hash)
+            XCTAssertEqual(try XCTUnwrap(saved.audioDuration), 2, accuracy: 0.03)
+        }
+    }
+
     /// A FLAC track of a book of several, which TextMouth can't write again,
     /// is saved as .m4a and listed once, in its old place, with and without a
     /// manifest (B239): the FLAC file, still there while the book is read

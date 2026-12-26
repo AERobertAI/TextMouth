@@ -607,6 +607,40 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertEqual(world.library.library.feedShelf.rows, [])
     }
 
+    /// A publisher can attach audio to a post without changing its GUID.
+    /// The next download must keep the edited article the automatic rule
+    /// left in its package, even though this time the item is an episode.
+    func testAnArticleThatGainsAudioKeepsItsEditedText() async throws {
+        let world = try FeedTestWorld(self, label: "Post gains audio")
+        let feed = try await subscribeToArticles(1, in: world)
+        let post = "guid:post-1"
+        world.center.download(post, of: feed.id)
+        let article = try listen(to: try await downloadedBook(world, feed: feed, item: post), in: world)
+        let package = article.tmbDirectory
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        let edited = Data("# My corrected article".utf8)
+        try edited.write(to: text, options: .atomic)
+        FeedSettings.deleteDownloadsDaysAfterPlayedPreference.write(0, to: world.preferences)
+        world.center.markPlayed(post, of: feed.id)
+        let report = await world.center.sweepPlayedDownloads()
+        XCTAssertTrue(report.keptPackageBookIDs.contains(article.id))
+        XCTAssertEqual(try Data(contentsOf: text), edited)
+
+        let path = "/audio/post.m4a"
+        world.server.serve(path, FeedMediaFixtures.file(try FeedMediaFixtures.silentAAC(), mimeType: "audio/mp4"))
+        let enclosure = FeedEnclosure(url: world.server.url(path), mimeType: "audio/mp4", length: nil)
+        world.center.store.updateItem(post, of: feed.id) { $0.enclosure = enclosure }
+        world.center.download(post, of: feed.id)
+        let episode = try await downloadedBook(world, feed: feed, item: post)
+
+        XCTAssertEqual(episode.id, article.id)
+        XCTAssertEqual(episode.format, .audio)
+        XCTAssertEqual(episode.bookmarks, article.bookmarks)
+        let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
+        let copies = names.filter(TextMouthPaths.isKeptTextCopy)
+        XCTAssertEqual(try copies.map { try Data(contentsOf: package.appendingPathComponent($0)) }, [edited])
+    }
+
     /// Downloading an article again writes its text anew from the new file;
     /// the text the rules kept, which may hold an edit made before feed
     /// items lost Edit Text, stays beside it as an `.edited-` copy when the

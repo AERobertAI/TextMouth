@@ -111,6 +111,16 @@ extension ReaderViewModel {
         !playsOrWillPlayOn && !sleepTimerService.isHolding
     }
 
+    /// Halts this reader's sleep timer when the book doesn't play after all,
+    /// so that its time is still there for the next Play: a finished book,
+    /// whose Play may only say so, one the system lets start nothing, as
+    /// during a call, one whose Play was taken back during Where Am I?, and
+    /// one that waits for its audio to be converted.
+    func haltSleepTimerOverSilence() {
+        guard isSilentUnderItsSleepTimer || isWaitingForConversion else { return }
+        sleepTimerService.pauseCountdown(by: readerID)
+    }
+
     /// Whether this reader's sleep timer is fading out, which ends listening
     /// at this book's end and when a book is asked for.
     var sleepTimerIsFadingOutHere: Bool {

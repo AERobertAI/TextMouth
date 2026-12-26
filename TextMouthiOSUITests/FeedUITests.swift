@@ -60,7 +60,7 @@ final class FeedUITests: TextMouthUITestCase {
 
         // The Feeds view lists the feed alone.
         app.buttons["Library view"].tap()
-        XCTAssertTrue(app.buttons["Feeds"].waitForExistence(timeout: Self.patience), "The Library view sheet offered no Feeds:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Feeds"].appears(within: Self.patience), "The Library view sheet offered no Feeds:\n\(app.debugDescription)")
         app.buttons["Feeds"].tap()
         XCTAssertTrue(
             button(beginning: "\(StandInFeed.title), Feed", in: app).waitForExistence(timeout: Self.patience),
@@ -86,16 +86,16 @@ final class FeedUITests: TextMouthUITestCase {
 
         // Opening the episode downloads it, and the reader opens on it; Play plays it.
         episode.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
         try playTheOpenEpisode(in: app)
         try pressPause(in: app)
     }
 
     // MARK: - Delete
 
-    /// An episode goes on playing behind the Library, and nothing there closes it. Delete Download on its row deletes it all
-    /// the same: the Library plays nothing any more, and the row says Not Downloaded (B184). Types and plays, so it runs
-    /// only where nobody listens.
+    /// An episode goes on playing behind the Library, and nothing there closes it. Delete Download on its row asks first,
+    /// saying that it stops (B273), and then deletes it all the same: the Library plays nothing any more, and the row says
+    /// Not Downloaded (B184). Types and plays, so it runs only where nobody listens.
     func testDeletingTheDownloadOfThePlayingEpisodeStopsIt() throws {
         try requireSound("Typing the feed's address, and pressing Play")
         // Five minutes: a slow runner must still find it playing.
@@ -108,6 +108,11 @@ final class FeedUITests: TextMouthUITestCase {
         let delete = button(beginning: "Delete Download", in: app)
         XCTAssertTrue(delete.appears(within: Self.patience), "The playing episode's row has no Delete Download:\n\(app.debugDescription)")
         delete.tap()
+        let question = app.alerts["Delete Download?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "The playing episode was not asked about:\n\(app.debugDescription)")
+        let says = NSPredicate(format: "label CONTAINS %@", "“\(StandInFeed.newestEpisode)” stops playing and closes.")
+        XCTAssertTrue(question.staticTexts.matching(says).firstMatch.exists, "Nothing says that it stops:\n\(app.debugDescription)")
+        question.buttons["Delete Download"].tap()
 
         XCTAssertTrue(
             button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app).appears(within: Self.patience),

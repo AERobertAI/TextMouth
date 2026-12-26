@@ -10,11 +10,13 @@ Once for each library, TextMouth converts the Ogg audio of the books already in 
 A book of any other file that holds Opus or Vorbis, such as an .m4b, waits for its first Play (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 Meanwhile the Library shows "Converting audio: 12 of 176 tracks of “Title”": the Mac in its window's overlay, and the iPhone in a card at the top titled "Converting Audio".
 Beside that it says how much is done, such as "42 percent converted", which VoiceOver reads when you move to it.
-Cancel stops the conversion and leaves the book as it was; in the Mac's Library window Escape presses it too.
+Cancel, which VoiceOver calls Cancel Audio Conversion, stops the conversion and leaves the book as it was.
+In the Library, Command-Period presses it on both, and Escape on the Mac; while an import runs too, these keys press the import's Cancel.
 VoiceOver then says "Conversion cancelled.
 “Title” is unchanged."
 A Cancel in the last moment, while the new file takes its place, lets the conversion finish.
 After a Cancel, the books that were still to come wait for the next launch.
+Removing the book stops its conversion too (see [Removing a book that is in use](removing-books.md#removing-a-book-that-is-in-use)).
 When you leave TextMouth on the iPhone, a conversion that Play asked for can go on, with its progress on the lock screen, on an iOS that allows it.
 Any other pauses after a moment and goes on when you return.
 
@@ -24,13 +26,16 @@ A book whose files are only in the cloud waits until they are on this device.
 When part of a file's sound can't be decoded, an alert says so in [the import's words](reads-audiobooks.md#sound-that-is-damaged-or-too-large), and the book keeps that original file, except in a feed's episode.
 Any other original goes once the converted file is safely on the disk and the library names it, unless Keep originals of converted audio is on in the Storage tab of Settings.
 An original that changed while it was being converted stays, and the book is converted once more.
+If TextMouth stops in the middle of a conversion, as when the Mac loses power, the next launch clears up.
+The files the book plays stay, and a converted file it doesn't play is removed.
+An original it no longer plays is kept in its package, even with Keep originals of converted audio off.
 The debug log records OGG_CONVERTED for each book converted, OGG_CONVERSION_WAITS for each that waits, OGG_CONVERSION_CANCELLED for one that was cancelled, and OGG_CONVERSION_STOOD_STILL when a book you asked to play no longer starts by itself.
 When a stop interrupts a conversion, the next launch records CONVERSION_SETTLED once it settles the book's files, or CONVERSION_NOT_SETTLED when it leaves the note for later.
 
 ## afconvert, the audio converter
 <!-- id: afconvert-audio-converter; keys: AAC, Apple Lossless, converter limits, AUDIO_CONVERSION_KILLED; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
-TextMouth converts Ogg audio, and the other audio its import converts (see [What TextMouth reads](reads-audiobooks.md)), to AAC, or to Apple Lossless when the source is lossless, with Apple's own afconvert tool, run as a separate process that TextMouth stops when:
+On the Mac, TextMouth converts Ogg audio, and the other audio its import converts (see [What TextMouth reads](reads-audiobooks.md)), to AAC, or to Apple Lossless when the source is lossless, with Apple's own afconvert tool, run as a separate process that TextMouth stops when:
 
 - it runs longer than a minute plus a tenth of the track's length,
 - grows past 1 GB,
@@ -93,6 +98,7 @@ An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the imp
 - The Use ffmpeg for filters switch in Settings covers the audio editor's filters only, and those still run an ffmpeg installed on the Mac when the switch allows (see [Editing audio](editing-audio.md)).
 - Cancel stops the converter at once.
 - The iPhone starts no program, so there the converter runs inside TextMouth itself, one step at a time, under the same limits, except that time counts only while TextMouth is running.
+  It also converts there what afconvert converts on the Mac.
   Switching to another app in the middle of an import does not use up its time.
   It keeps at least 512 MB of the app's memory free, or half of what was free when the conversion began if that is less, and the sentences when it stops are in [What TextMouth reads](reads-audiobooks.md#on-the-iphone).
 
@@ -131,12 +137,12 @@ TextMouth stops it:
 - or when it writes more than 10 times its input, 32 times when it writes braille, and 1 MB more.
 
 The Mac itself ends it when it has used more than four times the time allowed in processor time.
-For one of this Mac's tables that has passed its check (see [Settings](settings-braille.md)), the limits on time and on memory are raised to four times the time and twice the memory its check measured, and a limit is never lowered.
-A book the helper stopped fails to import with "TextMouth stopped the braille translation because ...", and an export of braille fails the same way (see [Adding books](import-progress-and-errors.md) and [Exporting books](exporting-books.md)).
+For one of this Mac's tables that has passed its check (see [Settings: the Braille tab](settings-braille.md)), the limits on time and on memory are raised to four times the time and twice the memory its check measured, and a limit is never lowered.
+A book the helper stopped fails to import with "TextMouth stopped the braille translation because ...", and an export of braille fails the same way (see [Import progress and errors](import-progress-and-errors.md) and [Exporting books](exporting-books.md)).
 The debug log records BRAILLE_HELPER_KILLED, with what the helper was doing (back for braille to print, forward for print to braille), the table, and the reason.
 When the helper fails by itself, because it is missing, could not start, ended with an error, or wrote output that does not match its input, the debug log records BRAILLE_HELPER_FAILED, with the same and what happened.
 Neither line holds any text of a book.
-The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in the refusal's words (see [Settings](settings-braille.md)).
+The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in English (see [Settings: the Braille tab](settings-braille.md)).
 A check that could not run is not logged so, and the line holds no text of a book.
 Before the check measures a table again because it seemed too slow, the debug log records BRAILLE_MAC_TABLE_TIMED_AGAIN, with the table's name and how many milliseconds loading it, translating print to braille, and, for a table that reads braille, reading it back took.
 The debug log records BRAILLE_TABLES_UNAVAILABLE when a braille table cannot be unpacked from the app's pack, with the file's name and why, once for each cause, and never a folder or a book's text.

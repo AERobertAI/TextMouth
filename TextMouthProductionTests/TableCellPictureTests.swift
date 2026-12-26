@@ -117,6 +117,15 @@ final class TableCellPictureTests: XCTestCase {
         }
     }
 
+    /// A marker damaged by hand can swallow the next picture, and a picture's source can spell a marker. Each trapped, and a
+    /// listener's text can hold either.
+    func testADamagedMarkerIsReadAsFarAsItGoes() throws {
+        try TestMachine.skipUnlessGitHubRunner("A picture inside what was passed over trapped the host")
+        let open = MarkdownPictureMarker.prefix + "none"
+        XCTAssertEqual(PictureMarkdown.unweaving("![a](<x>)\(open) ![b](<y>)\(open)>"), "![](<x>))\(open)>")
+        XCTAssertTrue(TableRowMarkdown.hasRowEndingAtPicture(in: "a, ![](<\\<!-- page: 5 -->)"))
+    }
+
     /// A picture that a link holds alone keeps its link, as one outside a
     /// table does.
     func testAPictureInALinkKeepsItsLink() throws {

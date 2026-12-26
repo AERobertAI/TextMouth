@@ -192,6 +192,48 @@ final class VoiceOverWait {
     }
 }
 
+/// Which of VoiceOver's landings are in a web page, told by when they come (B287, the Mac).
+///
+/// AppKit has no element for what is in a page. As VoiceOver lands there it names any other one of the app's, such as "Heading 15 of 24" beside
+/// the page, or it tells of no landing. Nothing in what it tells says so. But VoiceOver comes to a paragraph with the page's focus: it moves
+/// that along with its cursor, and follows it where the app has moved it. Replayed over three runs on GitHub's Mac, with WebKit's taking of the
+/// keyboard for the page's own word, this told all of 182 landings in a page from 113 in a sheet over it, judged by what VoiceOver said. No
+/// landing in these runs was on a control beside a page that kept the keyboard.
+struct VoiceOverPageLandings: Equatable, Sendable {
+    /// How long after VoiceOver was brought into the page its landing may come: it took up to 0.2 seconds, and 0.29 once a sheet had closed.
+    static let patience: TimeInterval = 0.5
+    /// How long after that landing others belong to it. Once a sheet had closed there were up to three, the last up to 0.13 seconds after the first.
+    static let echo: TimeInterval = 0.2
+    /// How long after a move of its own VoiceOver may land: it took up to 0.03 seconds, and 0.19 to a link that Tab went to.
+    static let ownMove: TimeInterval = 0.25
+
+    /// Until when a landing is in the page.
+    private var end: TimeInterval = -.infinity
+    /// Whether the landings waited for follow a move that was made for VoiceOver, and not one of its own.
+    private var follows = false
+
+    /// VoiceOver is brought into the page, or to another place in it.
+    mutating func voiceOverIsBrought(at now: TimeInterval) {
+        (end, follows) = (now + Self.patience, true)
+    }
+
+    /// Whether VoiceOver is on its way to where it was brought.
+    func isBrought(at now: TimeInterval) -> Bool { follows && now <= end }
+
+    /// The page says that its focus moved: VoiceOver is where it was brought, or has moved in the page by itself.
+    mutating func pageTookFocus(at now: TimeInterval) {
+        if isBrought(at: now) { voiceOverIsBrought(at: now) } else { (end, follows) = (now + Self.ownMove, false) }
+    }
+
+    /// Whether the landing told of `now` is in the page. After a move of VoiceOver's own only one is: the next can be on a control beside
+    /// the page already, where the listener has gone on to.
+    mutating func takesLanding(at now: TimeInterval) -> Bool {
+        guard now <= end else { return false }
+        end = follows ? min(end, now + Self.echo) : -.infinity
+        return true
+    }
+}
+
 /// What the debug log says of a request that VoiceOver didn't follow, so that a failure that happens once explains itself (B240). It holds
 /// roles, never an element's words, which can be a book's.
 enum VoiceOverMiss {

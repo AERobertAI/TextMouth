@@ -31,7 +31,8 @@ final class LibraryFeedIndexWriteTests: FeedItemIndexTestCase {
 
     /// An index a newer TextMouth wrote, of a later layout, is left as it
     /// is: not read as this layout, not preserved as damage, its rows read
-    /// from its packages, and written over by no save.
+    /// from its packages, and written over by no save, while the library
+    /// index is recovered too.
     func testAnIndexOfANewerLayoutIsLeftAsItIs() throws {
         let item = try makeFeedItem(title: "From A Newer TextMouth")
         let current = String(decoding: try FeedIndexFiles.encoded(FeedIndex(feedID: feedID, books: [item])), as: UTF8.self)
@@ -39,19 +40,21 @@ final class LibraryFeedIndexWriteTests: FeedItemIndexTestCase {
         let newer = Data(current.replacingOccurrences(of: "\"formatVersion\":1", with: "\"formatVersion\":2").utf8)
         try newer.write(to: feedIndexURL)
 
-        let read = FeedIndexFiles.read(feedID: feedID, in: TextMouthPaths.root)
-
-        XCTAssertTrue(read.isLeftAlone)
-        XCTAssertNil(read.indexBytes)
-        XCTAssertEqual(read.rows.map(\.id), [item.id])
-        XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: feedIndexURL), [], "the newer index was preserved as damage")
         XCTAssertThrowsError(try FeedIndexFiles.decoded(newer)) { error in
             XCTAssertEqual(error as? FeedIndexNewerLayout, FeedIndexNewerLayout(formatVersion: 2))
         }
-        let shelf = LibraryPersistenceService.loadFeedShelf()
-        XCTAssertTrue(shelf.indexesLeftAlone.contains(feedID))
-        saveNow(Library(feedShelf: shelf))
-        XCTAssertEqual(contents(of: feedIndexURL), newer, "a save wrote over the newer index")
+        for recovering in [false, true] {
+            let read = FeedIndexFiles.read(feedID: feedID, in: TextMouthPaths.root, fromPackages: recovering)
+
+            XCTAssertTrue(read.isLeftAlone, "recovering: \(recovering)")
+            XCTAssertNil(read.indexBytes)
+            XCTAssertEqual(read.rows.map(\.id), [item.id])
+            XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: feedIndexURL), [], "the newer index was preserved as damage")
+            let shelf = LibraryPersistenceService.loadFeedShelf(fromPackages: recovering)
+            XCTAssertTrue(shelf.indexesLeftAlone.contains(feedID), "recovering: \(recovering)")
+            saveNow(Library(feedShelf: shelf))
+            XCTAssertEqual(contents(of: feedIndexURL), newer, "a save wrote over the newer index, recovering: \(recovering)")
+        }
     }
 
     /// An index naming no layout version is of the first layout, and reads.

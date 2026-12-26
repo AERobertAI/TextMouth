@@ -433,6 +433,23 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         XCTAssertFalse(applied.contains(key))
     }
 
+    /// A book that is open here is not removed, and its window stays: another
+    /// device's removal waits, where the listener's own would close it (B273).
+    func testAnOpenBookIsNeitherRemovedNorClosed() async throws {
+        keepDeletionsOutOfTheTrash()
+        let book = try makePlaceholder("Open")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        library.openBookIDs = [book.id]
+        library.readerCloser = { _ in XCTFail("the window was closed") }
+        let key = SyncKey.book(book.id, .presence)
+
+        let applied = await library.applySync(removal(of: [book.id], keys: [key]))
+
+        XCTAssertNotNil(library.bookByID(book.id))
+        XCTAssertFalse(applied.contains(key))
+    }
+
     /// A book being edited with Edit Text is not removed, and its key is not applied.
     func testABookBeingTextEditedIsNotRemoved() async throws {
         keepDeletionsOutOfTheTrash()

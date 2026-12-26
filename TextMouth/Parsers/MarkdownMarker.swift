@@ -47,12 +47,21 @@ package enum MarkdownMarker {
             indent += 1
         }
         var markers: [MarkdownMarker] = []
-        while rest.hasPrefix("<!--"), let close = rest.firstRange(of: "-->"),
-              let found = decode(String(rest[..<close.upperBound])) {
-            markers.append(found)
+        // A deleted newline after a transcript time must not turn the
+        // paragraph into silent HTML. Times have no navigation destination.
+        var foundTime = false
+        while rest.hasPrefix("<!--"), let close = rest.firstRange(of: "-->") {
+            let comment = String(rest[..<close.upperBound])
+            if let found = decode(comment) {
+                markers.append(found)
+            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil {
+                foundTime = true
+            } else {
+                break
+            }
             rest = rest[close.upperBound...].drop(while: { $0 == " " || $0 == "\t" })
         }
-        guard !markers.isEmpty, rest.contains(where: { !$0.isWhitespace }) else { return nil }
+        guard foundTime || !markers.isEmpty, rest.contains(where: { !$0.isWhitespace }) else { return nil }
         return (markers, rest)
     }
 }

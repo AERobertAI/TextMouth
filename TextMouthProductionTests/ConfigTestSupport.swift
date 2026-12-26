@@ -105,6 +105,13 @@ extension ConfigService.AppConfig {
         config.pictureDescriptionInstructions = "Say it plainly."
         // Spreadsheets' column names said, unlike the default (FR58).
         config.namesSpreadsheetColumns = true
+        // Documents' headers and footers, and comments, read, unlike the
+        // default (DR15, DR16).
+        config.readsHeadersAndFooters = true
+        config.readsDocumentComments = true
+        config.readsSlideNumbers = false
+        // Audiobooks' rows naming their narrator (FR121).
+        config.showsNarratorInLibraryRows = true
         config.brailleTable = "en-us-g1.ctb"
         // The braille file characters (braillecodes), unlike the default,
         // North American Braille ASCII.

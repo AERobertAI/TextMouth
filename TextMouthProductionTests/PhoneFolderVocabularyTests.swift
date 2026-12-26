@@ -111,10 +111,10 @@ final class PhoneFolderVocabularyTests: XCTestCase {
         let mac = try Self.source("Views/Library/LibraryView.swift")
 
         XCTAssertEqual(PhoneFolderVocabulary.deleteFolderTitle, LibraryListWording.deleteFolderQuestion)
-        XCTAssertTrue(mac.contains("LibraryListWording.deleteFolderQuestion,\n            isPresented: $libraryViewModel.showDeleteFolderDialog"))
+        XCTAssertTrue(mac.contains("LibraryListWording.deleteFolderQuestion,\n            isPresented: $folderQuestion.asksWhatBecomes"))
         assertWord(PhoneFolderVocabulary.moveContentsOut, LibraryListWording.moveContentsOut, shownIn: mac,
                    as: "Button(LibraryListWording.moveContentsOut) {")
-        XCTAssertTrue(mac.contains("Button(LibraryWindowWording.cancel, role: .cancel) {\n                libraryViewModel.pendingDeleteFolder = nil"))
+        XCTAssertTrue(mac.contains("Button(LibraryWindowWording.cancel, role: .cancel) {\n                folderQuestion.end()"))
     }
 
     /// The Move Contents screen's words are the Mac's
