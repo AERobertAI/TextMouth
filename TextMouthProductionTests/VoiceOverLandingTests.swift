@@ -479,7 +479,8 @@ final class VoiceOverLandingTests: XCTestCase {
             XCTAssertEqual(keyboardMoves, runs ? [place.marked] : [], what)
             if follows { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
-            XCTAssertEqual(steps, runs && !follows ? ["hidden"] : [], what)
+            // The arrival ends with that request, and the text is back half a second later: a slow Mac may have shown it already.
+            XCTAssertEqual(steps.first, runs && !follows ? "hidden" : nil, what)
         }
     }
 
