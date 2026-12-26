@@ -43,6 +43,21 @@ extension LibraryViewModel {
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
     }
 
+    /// A single iPhone row can wait for edits or conversion too. Check the reach of Remove
+    /// before stopping work and again afterwards. Delete Download stays local (B313).
+    func whenReadyForPhoneRemoval(
+        of book: Book, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
+        changed: @escaping @MainActor () -> Void, remove: @escaping @MainActor () -> Void
+    ) {
+        whenReadyForRemoval(of: [book], checking: {
+            guard book.isFeedItem || syncWhenAsked == syncIsOn() else {
+                changed()
+                return false
+            }
+            return true
+        }, remove)
+    }
+
     /// Carry out the choice the Mac's command offered. While an editor asks
     /// about saving or a conversion finishes, sync can start or the Trash
     /// preference can change. Neither may widen what the listener agreed to.
