@@ -51,7 +51,8 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
   - [Audiobook playback, failures, and pitch](docs/architecture/state/media-playback-audio-pitch.md)
   - [Voices](docs/architecture/state/voices.md), and a feed's or folder's own speed
-- [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
+- [The formatted Book content](docs/architecture/formatted-text.md): the web page and its map.
+  - [Focus and VoiceOver](docs/architecture/formatted-text-focus.md)
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)
   - [A book's own document](docs/architecture/formatted-text-own.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
