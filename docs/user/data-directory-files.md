@@ -24,6 +24,7 @@ Open a shared library folder on one Mac at a time.
 If another Mac replaces `library.json` while you have the library open, the two lists of books, places and bookmarks can differ.
 TextMouth saves your next change here and keeps a copy of the other index.
 Your change is saved even where no copy can be kept, as on a full disk.
+What the other Mac writes in the same instant can still be lost.
 TextMouth does not combine the two lists.
 
 - `library.json.changed-first` holds the first readable copy up to 8 MiB.
