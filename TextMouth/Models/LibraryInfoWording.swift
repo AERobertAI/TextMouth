@@ -1185,9 +1185,6 @@ enum LibraryInfoWording {
     /// a title can and a feed's failure message does. Empty parts are left
     /// out, so a missing fact never becomes an audible pause.
     static func sentences(_ parts: [String]) -> String {
-        SentenceWording.joined(parts.filter { !$0.isEmpty }.map { part in
-            guard let last = part.last, ".!?…".contains(last) else { return part + "." }
-            return part
-        })
+        SentenceWording.joined(parts.filter { !$0.isEmpty }.map(SentenceWording.endingSentence))
     }
 }
