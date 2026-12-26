@@ -62,7 +62,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             (.bookContentHeight, "Book content height", "Book content height", nil),
             (
                 .interfaceLanguage, "Interface Language", "Interface Language",
-                "Chooses the language of TextMouth's menus, windows, and messages. The change applies at once."
+                "Chooses the language of TextMouth’s controls and messages. The change applies at once."
             ),
             (
                 .exportInterfaceText, "Export Interface Text…", "Export Interface Text…",

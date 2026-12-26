@@ -2354,11 +2354,13 @@ enum FileImportService {
             try run.begin(.copying, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
             try copyTracks(tracks.map { (path: $0.path, source: $0.url) }, into: audioDirectory)
-            // The manifest gives the playlist's order and titles; the check
-            // and the format conversion that follow treat it as any other.
-            var manifest = AudioManifest()
-            manifest.title = bookTitle
-            manifest.tracks = tracks.map { .track(AudioManifestTrack(file: $0.path, title: $0.title)) }
+            // The list supplies order and titles, but asks for no silence.
+            // Keep a folder's continuous playback even across a mid-sentence
+            // split. An omitted pause would add 250 ms at each join (B306).
+            let manifest = AudioManifest(
+                title: bookTitle, pauseBetweenTracksMs: 0,
+                tracks: tracks.map { .track(AudioManifestTrack(file: $0.path, title: $0.title)) }
+            )
             try BookManifestFile.encoded(manifest)
                 .write(to: audioDirectory.appendingPathComponent(AudioManifest.fileName))
 
@@ -4276,12 +4278,22 @@ enum FileImportService {
         }
         // A BARD index alone gets the same folder advice as an EPUB index.
         types.append(UTType(importedAs: "com.textmouth.bopf-package", conformingTo: .xml))
+        // importedAs may substitute another player's preferred type (B305).
+        // A provider can still send our declared type. Offer both, including
+        // the type identified by extension before registration has finished.
+        let companions: [(String, String, UTType)] = [
+            ("com.textmouth.wavpack-correction", "wvc", .data),
+            ("com.textmouth.pls-playlist", "pls", .plainText),
+            ("com.textmouth.xspf-playlist", "xspf", .xml),
+        ]
+        for (identifier, ext, parent) in companions {
+            let candidates: [UTType?] = [
+                UTType(importedAs: identifier, conformingTo: parent),
+                UTType(identifier), UTType(filenameExtension: ext),
+            ]
+            for case let type? in candidates where !types.contains(type) { types.append(type) }
+        }
         #if os(iOS)
-        // Offer corrections alongside WavPack, and explicitly declare both
-        // playlist types for providers that cannot infer them by extension.
-        types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
-        types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
-        types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
         // A later volume of an older-named RAR set, sent by another app (B281).
         types.append(UTType(importedAs: "com.textmouth.rar-volume", conformingTo: .data))
         #endif
@@ -4326,8 +4338,6 @@ enum FileImportService {
         if let playlist = UTType("public.m3u-playlist") {
             types.append(playlist)
         }
-        // PLS and XSPF playlists, read the same way (FMT12).
-        types.append(contentsOf: ["pls", "xspf"].compactMap { UTType(filenameExtension: $0) })
         // Cue sheets, imported as an audiobook of the files they name with
         // a heading per track (FMT24). macOS declares no type for .cue; the
         // app imports one in Info.plist, and `importedAs` returns it whether
@@ -4866,7 +4876,7 @@ enum FileImportService {
     /// before its record is read, whoever runs the walk, so it never becomes
     /// a book the listener did not choose to keep, and it is recorded in
     /// `unanswered` when one is given: the launch's repair gives one, and
-    /// discards those no question waits for any more
+    /// sets aside those no question waits for any more
     /// (`LibraryViewModel.adoptOrphanedPackages`). A walk run while a question
     /// waits (a rebuild, a recovery) gives none, and leaves every such
     /// package as it is. A package the library lists, or a kept row owns, is
@@ -4975,8 +4985,8 @@ enum FileImportService {
 
                 // Skip a duplicate's new copy whose question waits, or was
                 // never answered: adopting it would keep a copy the listener
-                // never chose to keep. The launch's repair discards it once no
-                // question waits for it; one in the cloud decides nothing.
+                // never chose to keep. The launch's repair sets it aside once
+                // no question waits for it. One in the cloud decides nothing.
                 if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
                     continue
                 }
@@ -5100,7 +5110,7 @@ enum FileImportService {
     /// Whether the adoption passes over the package at `url` because it
     /// holds a duplicate question's marker (`DuplicateQuestionMarker`): a
     /// new copy whose question waits, or was never answered. Such a package
-    /// is recorded in `unanswered`, for the launch's repair to discard, only
+    /// is recorded in `unanswered`, for the launch's repair to set aside, only
     /// when its folder and the marker are both on this Mac. When either is in
     /// the cloud, another Mac sharing the library may still be asking that
     /// question, so it is counted in `skips` instead and decided at a launch
@@ -5158,7 +5168,7 @@ enum FileImportService {
     ///   the package, its record, or its removal marker is in the cloud, or
     ///   its book file can't be looked for without a download (FR02), so
     ///   nothing is decided about the package.
-    private static func orphanedBook(
+    static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
         access: MaintenanceFileAccess

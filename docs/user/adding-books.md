@@ -8,12 +8,12 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
 
 - Add to Library, the plus button in the Library toolbar, opens the sheet.
 - At the Reading List, books from Open Book…, Import Folder…, New from Text… and Add from URL… join its end, and a recording from New Recording… doesn't.
   The Mac puts the books in the folder the window showed last, the iPhone in Library Root.
-- VoiceOver calls the button "Add to Library", and on the Mac its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
+- On both devices VoiceOver calls the button "Add to Library" and gives the hint "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
 - In an empty window without Continue, VoiceOver starts on Add to Library.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.
@@ -34,12 +34,12 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   With a hardware keyboard connected, each row's hint ends with its key, and the key works in the sheet too.
 
 ## Open Book… and Finder
-<!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - File menu, Open Book… (Command-O) imports the files you choose.
 - Opening a supported file from Finder imports it and opens it.
 - TextMouth declares itself a viewer of the formats it reads (see [Every format TextMouth reads](formats-list.md)), and of every .xml file, so Finder offers it in the Open With menu for them.
-  - It doesn't for .pls and .xspf playlists: add those with Open Book….
+  - These include .pls and .xspf playlists and the .wvc correction file you can open with its [WavPack recording](reads-audiobooks.md#true-audio-wavpack-and-monkeys-audio).
   - A Kindle page file (.apnx) opens only with its book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)).
 - It declares them at Alternate rank, all but its own .tmb packages, so it never asks to be the default app for any of them.
 - A .pef file is also a Pentax raw photo to macOS, so Open Book… accepts whatever type the system gives a .pef, and the import tells a braille file from a photo by reading it.
@@ -168,7 +168,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - The iPhone is given only the file you choose, so it refuses an index file, told by what it holds.
   It says "“content” stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose."
   It ends "To add the book, choose its folder with Import Folder… instead."
-  A DAISY 3 book's files are not refused there.
+  A DAISY 2.02 book's ncc.html or ncc.htm chosen alone gets the same advice.
+  For either version of DAISY, choose the whole folder or add the book's ZIP.
 - Only a file you choose by itself is asked whether it is an index file.
   A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.

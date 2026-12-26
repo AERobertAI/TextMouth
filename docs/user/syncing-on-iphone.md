@@ -91,8 +91,10 @@ The reading list's books are kept too, while Keep the reading list's books on th
 
 The Mac's books arrive as rows saying In Cloud, as soon as their copies have uploaded; opening one fetches its files, and shows the download view with Cancel and Try Again.
 A text book that was on this iPhone before opens without a connection too, from the text TextMouth saved (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
-After each sync, kept books download by themselves, one at a time, only on Wi-Fi with Low Data Mode off, and only as far as the free space less 1 GB allows.
-On cellular data nothing downloads unasked, unless you set Automatic syncing uses to Any connection.
+After a sync, kept books download one at a time, only as far as the free space less 1 GB allows.
+An automatic sync waits for Wi-Fi by default.
+Choosing Any connection lets it download over cellular data too, but Low Data Mode still holds it back.
+Sync Now can download over any connection, even in Low Data Mode.
 A book you open downloads all the same, and a download that stalls for 60 seconds says "iCloud Drive stopped sending this book's files.
 If iCloud Drive can't use cellular data, connect to Wi-Fi."
 Each book fetched is left out of the iPhone's iCloud Backup, since its files are in the sync folder already.
@@ -120,7 +122,7 @@ In Book Information the button's hint says so while the book plays, as in "“Mo
 A book being transcribed, exported, or edited keeps its files.
 In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), Book Actions does it for all the books you checked, and also has Download Now, Keep on All Devices and Stop Keeping on All Devices.
 A refusal is an alert in words.
-With Automatic syncing uses at Wi-Fi only, the iPhone doesn't download over cellular data to check a copy: it says the book waits for Wi-Fi.
+Remove Download can [download a copy to check it](syncing-your-library.md#saving-space-on-this-mac), even over cellular data after Sync Now.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
 
 Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.

@@ -11,7 +11,7 @@ Its library stays in the app's own folder, which the Files app doesn't show.
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
 
 ## Recently Deleted on the iPhone
-<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift -->
+<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - In Settings under Removal Behavior, Confirm before removing a book controls removal from a single book's row.
   Edit Mode and Find Duplicate Books always ask.
@@ -19,6 +19,8 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
   Choose 7, 30 or 90 days, or Until I Delete Them.
   A longer choice also holds for the books already in Recently Deleted.
   A shorter one counts only for books you remove from then on.
+- If TextMouth closed while you were deciding [which copy to keep](duplicate-books.md#a-duplicates-new-copy-waits-in-the-library), the new copy comes here on the first launch more than a day later.
+  It stays until you recover it or delete it yourself.
 - When a book's time is up, TextMouth still keeps it for one more week, and the row counts those days.
   So a wrong date on the iPhone can't empty the list at once.
 - Removed books still take up space.

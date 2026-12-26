@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The import's iOS branches in shared code, read from the source, since the
 /// Mac never compiles them and nothing can run on iOS tonight: each refusal
@@ -9,18 +10,19 @@ final class PhoneImportBranchTests: XCTestCase {
 
     // MARK: - Refusals
 
-    /// A failure around a refusal says the refusal's sentence on iOS, and the
-    /// Mac's two sentences are as they were.
-    func testAFailureAroundARefusalSaysTheRefusal() throws {
-        let source = try Self.source("Services/ImportFailure.swift")
-        let reason = try Self.iOSBranch(after: "var reason: String {", in: source)
-        XCTAssertTrue(reason.contains("if let refusal = underlying as? PhoneImportRefusal {"))
-        XCTAssertTrue(reason.contains("refusal.sentence(naming: PhoneImportWording.displayName(ofFileNamed: fileName))"))
-        let description = try Self.iOSBranch(after: "var errorDescription: String? {", in: source)
-        XCTAssertTrue(description.contains("if underlying is PhoneImportRefusal { return reason }"))
-        // The Mac's two sentences, in the #else branches, as they were.
-        XCTAssertTrue(source.contains("#else\n        Self.failedSentence(step: step, because: Self.description(of: underlying))\n        #endif"))
-        XCTAssertTrue(source.contains("#else\n        SentenceWording.joined([ImportProgressWording.failed(fileName), reason])\n        #endif"))
+    /// A phone refusal already names the file. Ordinary errors on either
+    /// device still need both the step and the file's name.
+    func testAFailureAroundARefusalSaysTheRefusal() {
+        let failure = ImportFailure(fileName: "Notes.doc", step: .readingSource, underlying: PhoneImportRefusal.wordOlderThanSix)
+        #if os(iOS)
+        let advice = PhoneImportWording.wordOlderThanSixRefusal("Notes")
+        XCTAssertEqual(failure.reason, advice)
+        XCTAssertEqual(failure.errorDescription, advice)
+        #else
+        let reason = "Reading the file failed: " + PhoneImportWording.wordOlderThanSixRefusal(nil)
+        XCTAssertEqual(failure.reason, reason)
+        XCTAssertEqual(failure.errorDescription, "Could not import “Notes.doc”. " + reason)
+        #endif
     }
 
     /// A copy-protected file is told on iOS in both of the conversion's

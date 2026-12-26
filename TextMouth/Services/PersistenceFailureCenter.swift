@@ -420,13 +420,23 @@ struct PersistenceBannerRow: Identifiable, Equatable {
     /// subsystem a full disk stops at once: each row's text, then where to
     /// act, said once. One announcement, because each high-priority one
     /// would cut the one before it short. Nil when there are no rows.
-    static func announcement(for rows: [PersistenceBannerRow]) -> String? {
+    static func announcement(for rows: [PersistenceBannerRow], isPhone: Bool = ThisDevice.isPhone) -> String? {
         guard !rows.isEmpty else { return nil }
-        let action = rows.contains(where: \.canRetry)
-            // Translators: Said after a failure notice: where to find the Retry button.
-            ? InterfaceText.line("persistenceBannerRow.announcement.retry", "Retry is at the top of the Library window.")
-            // Translators: Said after a failure notice: where to find its details.
-            : InterfaceText.line("persistenceBannerRow.announcement.details", "Details are at the top of the Library window.")
+        let canRetry = rows.contains(where: \.canRetry)
+        let action: String
+        if isPhone {
+            action = canRetry
+                // Translators: Where to find the Retry button after a failed save on iPhone. Library is the name of the screen.
+                ? InterfaceText.line("persistenceBannerRow.announcement.retryPhone", "Retry is at the top of the Library.")
+                // Translators: Where to find the notice of a failed save on iPhone. Library is the name of the screen.
+                : InterfaceText.line("persistenceBannerRow.announcement.detailsPhone", "Details are at the top of the Library.")
+        } else {
+            action = canRetry
+                // Translators: Said after a failure notice: where to find the Retry button.
+                ? InterfaceText.line("persistenceBannerRow.announcement.retry", "Retry is at the top of the Library window.")
+                // Translators: Said after a failure notice: where to find its details.
+                : InterfaceText.line("persistenceBannerRow.announcement.details", "Details are at the top of the Library window.")
+        }
         return SentenceWording.joined(rows.map(\.text) + [action])
     }
 

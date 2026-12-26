@@ -52,7 +52,11 @@ final class PlaylistImportTests: XCTestCase {
         XCTAssertEqual(imported.book.format, .audio)
         XCTAssertNil(imported.notice)
         XCTAssertEqual(try manifestFiles(of: imported.book), ["tone1.wav", "tone2.wav", "tone3.wav", "more/tone4.wav"])
-        XCTAssertEqual(try chapterTitles(of: imported.book), [
+        // Check the pauses the reader actually takes from the saved book.
+        let loaded = try BookContentAnalysisService.load(book: imported.book)
+        XCTAssertEqual(loaded.index.audioLayout, .multiFile)
+        XCTAssertEqual(ChapterPauses.betweenTracks(of: loaded.index, inAudioFolder: imported.book.bookFileURL), .none)
+        XCTAssertEqual(loaded.content.chapters.map(\.title), [
             "Café tone, 440 Hz", "Señal two - 660 Hz", "Third (subfolder-free)", "Fourth in a subfolder",
         ])
         XCTAssertEqual(try snapshot(of: folder), before)
@@ -90,6 +94,7 @@ final class PlaylistImportTests: XCTestCase {
 
         XCTAssertEqual(imported.book.title, "playlist")
         XCTAssertEqual(try chapterTitles(of: imported.book), ["Zażółć — 第一 (440 Hz)", "Café ❤ two", "Τρίτο (880 Hz)"])
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.pauseBetweenTracksMs, 0)
         XCTAssertNil(imported.notice)
     }
 

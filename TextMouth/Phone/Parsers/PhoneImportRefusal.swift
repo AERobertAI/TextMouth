@@ -43,15 +43,14 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
     /// wrong here (the review of November 16, finding 5).
     case macBrailleTable(String)
     /// A book's index file (an EPUB's package document or container, a Word
-    /// or OpenDocument file's manifest, an eBraille book's `index.html`),
+    /// or OpenDocument file's manifest, an eBraille book's index.html,
+    /// a BARD index or a DAISY 2.02 book's navigation file),
     /// chosen with Open Book…: it stands for the book kept unpacked in its
     /// folder, and the phone is given the file chosen and nothing beside it,
     /// so the book's folder is chosen with Import Folder… instead (FR79).
     case indexFile
     /// A picked playlist or CUE sheet needs files missing from this selection.
     case missingTracks(count: Int, first: String)
-    /// A WavPack correction file carries no playable book on its own.
-    case correctionFile
 
     /// The refusal in English for the debug log (FR34).
     package var logDescription: String {
@@ -60,7 +59,6 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
         case .wordOlderThanSix: return "It is a Word document older than Word 6, which TextMouth on iPhone does not read." // l10n: no (debug log)
         case let .macBrailleTable(table): return "It needs a Mac's braille table “\(table)”, which the iPhone does not have." // l10n: no (debug log)
         case let .missingTracks(count, _): return "Missing audio files: \(count)." // l10n: no (debug log)
-        case .correctionFile: return "A correction file needs its WavPack file." // l10n: no (debug log)
         case .indexFile: return "It is the index file of a book kept unpacked, not the book's folder." // l10n: no (debug log)
         }
     }

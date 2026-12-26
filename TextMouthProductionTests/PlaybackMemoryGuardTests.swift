@@ -375,12 +375,36 @@ final class PlaybackMemoryGuardTests: XCTestCase {
 
     // MARK: - The Marker
 
+    /// A shared library may already hold another Mac's marker. Simulate a
+    /// quit and two launches with the real default paths in the test home.
+    func testQuitNoticeStaysOnThisMacAndLeavesTheSharedMarkerAlone() throws {
+        let shared = try makeCurrentDataDirectory("SharedMemoryNotice")
+        let previous = shared.appendingPathComponent("memory-quit.json")
+        let local = MachineLocalPaths.root.appendingPathComponent("memory-quit.json", isDirectory: false)
+        guard TextMouthRuntime.current.isHostedTest, MemoryQuitMarker.url == local,
+              !FileManager.default.fileExists(atPath: local.path) else {
+            return XCTFail("Expected an unused marker in the test host’s own Application Support folder")
+        }
+        let other = MemoryQuitMarker(date: Self.quitDate, footprint: 7 * Self.gigabyte, bookTitle: "Other recording")
+        try other.write(to: previous)
+        let untouched = try Data(contentsOf: previous)
+        XCTAssertNil(MemoryQuitMarker.take())
+
+        let here = MemoryQuitMarker(date: Self.quitDate, footprint: 6 * Self.gigabyte, bookTitle: "Local recording")
+        try here.write()
+        defer { try? FileManager.default.removeItem(at: local) }
+        XCTAssertEqual(MemoryQuitMarker.take(), here)
+        XCTAssertNil(MemoryQuitMarker.take())
+        XCTAssertEqual(try Data(contentsOf: previous), untouched)
+    }
+
     /// The marker is read once, and says when TextMouth quit, how large its
     /// memory grew, and which book played, in these words.
     func testTheMarkerIsReadOnceAndSaysWhatHappened() throws {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("memory-quit.json")
+        // A fresh installation may have no local support directory yet.
+        let url = folder.appendingPathComponent("Support/memory-quit.json")
         let marker = MemoryQuitMarker(date: Self.quitDate, footprint: 6 * Self.gigabyte + Self.gigabyte / 10, bookTitle: "Tide Tables")
 
         try marker.write(to: url)

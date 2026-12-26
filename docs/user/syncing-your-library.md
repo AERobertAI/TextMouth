@@ -66,7 +66,7 @@ The copies don't sync.
 To use one, export or share it out of Kept Copies, and choose Replace Existing for the book.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
 With version 0.6.12 or earlier on either device, a device that had already sent its change can lose its file from use without a word; the copy is then on the other device alone.
-A device that holds the book waits for Wi-Fi or Ethernet, as other downloads you didn't ask for do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
+A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
@@ -260,7 +260,9 @@ A download is removed only when the TextMouth Sync folder holds every file of th
 TextMouth reads the copy back and checks it against what was backed up, and looks again just before the files go.
 A book kept on all devices or on the reading list, one that is open, playing, exported, transcribed, edited, or downloading, a feed's item, and a book the backup hasn't finished with, are never removed.
 When the proof falls short the book stays whole and the alert says why, in words such as "TextMouth hasn't confirmed that iCloud Drive holds every file of this book, so its download stays."
-The check downloads the book again if this Mac gave its copy in the folder up, so it needs room for one more copy and, on cellular data, Wi-Fi.
+If the copy in iCloud Drive is no longer on this device, the check downloads it again and needs room for one more copy.
+With Wi-Fi only, Remove Download normally asks you to wait for Wi-Fi to do this.
+If the last sync was Sync Now, or you chose Any connection, the check can use cellular data.
 The status line counts books kept for want of a proven copy, and books not downloaded for want of room.
 Among the second are books of which another device has a newer file: this device keeps the old one until there is room.
 
@@ -310,9 +312,11 @@ A book that leaves the list returns to its own choice.
 <!-- id: sync-downloads-after; keys: Wi-Fi, Ethernet, Low Data Mode, cellular, hotspot, free space, one GB; src: TextMouth/Feeds/NetworkReachability.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 After each sync, TextMouth downloads the books that are kept on all devices or on a reading list it keeps, and that are only in the cloud here; under All books, every book that is only in the cloud, except one you freed.
-It does so one at a time, only as many as fit in the free space less 1 GB, and only on Wi-Fi or Ethernet with Low Data Mode off, checked before each book, unless Automatic syncing uses is Any connection, which allows cellular data too; Low Data Mode still holds it back.
+It downloads one at a time, only as many as fit in the free space less 1 GB.
+An automatic sync waits for Wi-Fi or Ethernet unless Automatic syncing uses is Any connection.
+Low Data Mode holds automatic downloads back with either choice.
 A book that doesn't fit is left, and under All books the status line says how many.
-On a cellular or hotspot connection with the default choice it waits for a later sync, so it spends none of that data.
+Choosing [Sync Now](#sync-now) allows downloads over any connection, even in Low Data Mode.
 A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 

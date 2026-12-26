@@ -5,12 +5,13 @@ Part of [Adding books](adding-books.md).
 What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md).
 
 ## M3U, M3U8, PLS and XSPF playlists
-<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift -->
 
 - Open Book… makes one audiobook from an M3U, M3U8, PLS or XSPF playlist.
   In M3U and M3U8, #PLAYLIST names the book and each #EXTINF names a heading in playlist order.
   Without a title, the book takes the playlist's file name without its extension and a track takes its file name.
   TextMouth copies the tracks into the book's package and [converts](reads-audiobooks.md) any that need it.
+  It adds no [pause between tracks](audiobook-manifest.md#pausebetweentracksms).
 - Importing the same playlist again finds a duplicate.
 - Only ordinary audio files in or beneath the playlist's folder count.
   Book Imported lists skipped entries by reason and leaves the book closed.

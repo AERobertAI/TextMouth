@@ -232,9 +232,10 @@ It also lists a damaged or replaced record, index, or transcript, which TextMout
 ## .editedText.json, an edit on its way to your other devices
 <!-- id: editedtext-json-traveling-edit; keys: Edit Text, library sync, edited text, hidden file; src: TextMouth/Services/Sync/EditedTextTravel.swift -->
 
-.editedText.json: present only in a library that syncs, in a text book you changed with Edit Text.
-It holds the whole edited text and when TextMouth took it, and sync carries it to [your other devices](syncing-your-library.md#when-a-book-changes-later).
-Once Redo Text Extraction has replaced the edit, it says only that.
+Sync sends a text book's edits to [your other devices](syncing-your-library.md#when-a-book-changes-later) in .editedText.json.
+It holds the whole text you saved with Edit Text and the date and time TextMouth took it.
+Stopping sync leaves this file in the book's package.
+When you replace the edit with the book's own text, as with Redo Text Extraction, the file records when you did so instead.
 An audiobook's edit travels in transcript.json instead.
 
 ## transcript.json, an audiobook's transcript
@@ -327,7 +328,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 ## .storeCopy.json, a book's pointer to the sync folder
 <!-- id: storecopy-json; keys: placeholder, pointer, In Cloud, library sync, sync folder; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-.storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
+.storeCopy.json is written by [sync](syncing-your-library.md) and stays in the package when you stop syncing.
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
 So does a book whose package, or any of its files, someone deleted in Finder.

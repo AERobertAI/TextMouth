@@ -46,8 +46,9 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   `Scripts/ios/sync-info-plist.py` writes the iOS file from the Mac's, `TextMouth/Resources/Info.plist`, so the two cannot drift, and `make check-ios-plist` (`--check`) exits 1 when the iOS file is stale:
   - It keeps every Mac document type, including CUE sheets and BARD packages.
     Opening a lone `.bopf` lets the import [ask for the folder](state/imports-braille.md#bard-braille-books).
-  - `IOS_COMPANIONS` adds document types and imported declarations for PLS, XSPF and WavPack correction files.
+  - The Mac's plist supplies the document types and imported declarations for PLS, XSPF and WavPack correction files.
     Another app can send them with their audio, and `FileImportService.supportedTypes` offers them in the picker.
+    `IOS_COMPANIONS` adds the later volumes of an older-named RAR set.
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):

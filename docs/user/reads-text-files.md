@@ -9,15 +9,16 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
   So is a picture on a page with text of its own, unless that text already lies over it.
-- When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?", since it reads scans better now.
+- When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?"
+  It may find more text.
   Read Again reads the pages in the background, which can take several minutes, and you can press Play at once.
   Your place and bookmarks stay with their words.
   Closing the book stops the reading and leaves the text as it was, and TextMouth asks again when you next open it.
   Leave As It Is, or Escape on the Mac, changes nothing, and TextMouth doesn't ask about that book again until it reads scans better still.
-  - A PDF counts as scanned when at least half of the letters on its pages came from text recognition.
+  - TextMouth checks up to 24 pages and counts the PDF as scanned when at least half of their letters came from text recognition.
   - TextMouth doesn't ask about a book that already plays, or one in the cloud, but when you open it later.
     It never asks about one with a password, or one whose text you edited.
-  - A PDF that version 0.6.11 or later read is asked about too, though it may gain little.
+  - The question can come even for a book that 0.6.13 read with the same text recognition.
 - When some pages come back with clearly fewer words than before, TextMouth asks which text the book is to have, as [Redo Text Extraction](settings-storage.md#redo-text-extraction) does.
   A book with a page that can't be read keeps the text it had.
 
@@ -161,7 +162,8 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
 - In plain text, lines with no empty line between them are one paragraph.
   When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
-- A line of plain text is a heading when it begins with one to six # signs, when a row of three or more = or - stands under it, or when it has at most 80 characters and no small letters, and more than half of its letters, at least three, are capitals.
+- A line of plain text is a heading when one to six # signs come before its words, or when a row of three or more = signs or three or more hyphens stands under it.
+  A line of at most 80 characters is a heading too if it has no small letters and more than half its letters, at least three, are capitals.
 - In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
   A line shorter than ten characters keeps its space, since a verse or an address has such lines.
 

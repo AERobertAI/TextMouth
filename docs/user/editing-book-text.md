@@ -11,9 +11,10 @@ What this page says of the text, of saving, and of a save TextMouth can't take h
 - Save in the editor is the save: TextMouth takes it at once, and the editor closes when the text is taken.
 - The explanation the Mac gives in an alert stands above the text, the first time.
 - A save that can't be taken leaves its reason above the text and the text in the editor, to mend and save again.
-  content.md goes back at once to the text TextMouth last took, so the book opens as it did; the copy kept beside content.md stays.
+  TextMouth tries at once to put the text it last took back in content.md, leaving a newer change alone.
+  VoiceOver says whether a copy of the refused edit was kept.
 - When the book is replaced by a new copy or removed while the editor is open, Save says what the Mac says as Edit Text stops, and takes nothing; the text stays in the editor, to copy.
-- Changes you have not saved are kept on the iPhone, so iOS ending TextMouth in the background loses none of them; the editor opens on them the next time.
+- If iOS ends TextMouth in the background, the editor opens on the [draft it could keep](reader-on-iphone.md#the-editor) the next time.
 - A text larger than the editor takes is not opened.
 - There is no Edit Text With…: the iPhone has one editor.
 

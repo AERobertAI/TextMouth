@@ -255,16 +255,19 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - A question that appears while you are working in another window, such as a reader, waits in its Library window without taking focus or speaking.
 
 ### A duplicate's new copy waits in the library
-<!-- id: duplicate-new-copy-waits-library; keys: .awaitingDuplicateAnswer, Duplicate Copies Moved to the Trash, Put Back, unanswered; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift -->
+<!-- id: duplicate-new-copy-waits-library; keys: .awaitingDuplicateAnswer, Duplicate Copies Moved to the Trash, Put Back, unanswered, Recently Deleted, Recover; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Phone/RecentlyDeletedWording.swift -->
 
 - A duplicate's new copy waits in the library, in a package marked with a hidden file, .awaitingDuplicateAnswer, until you answer.
-- When TextMouth closes with the question unanswered, the first launch more than a day after the question moves the copy to the Trash, whatever Settings says about the Trash, and says so in an alert titled "Duplicate Copies Moved to the Trash".
+- If TextMouth closes before you answer, the copy stays out of the library's lists for at least a day, since another Mac sharing the library may be asking the question.
+- On the iPhone, the first launch more than a day after the question moves the new copy to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
+  Choose Recover there to add it to your library.
+  The copy stays until you recover it or delete it yourself, whatever Keep Removed Books For says.
+- On the Mac, that launch moves the copy to the Trash, whatever Settings says about the Trash, and says so in an alert titled "Duplicate Copies Moved to the Trash".
   As in "TextMouth moved the new copy of “Moby-Dick” to the Trash, because the question whether to keep it as a duplicate was never answered before TextMouth closed.
   To get it back, open the Trash and choose Put Back."
 - For two or three copies it says, with the titles listed as “A” and “B” for two and “A”, “B”, and “C” for three, "TextMouth moved the new copies of “A”, “B”, and “C” to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed.
   To get them back, open the Trash and choose Put Back.", and for more, "TextMouth moved 4 new copies of duplicate books to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed.
   To get them back, open the Trash and choose Put Back."
-- Until then the copy stays, out of the library's lists, since another Mac sharing the library may be asking the question.
 - The file the copy came from is never deleted.
 
 ### When Keep Both and Replace Existing keep the question

@@ -91,14 +91,15 @@ Editing:
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
 
 ## Saving and exporting
-<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->
+<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
 
 Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
 - If TextMouth is stopped while it writes the new audio, the book's audio stays as it was, and your edits wait to be saved.
   The unfinished file is deleted when TextMouth starts an hour or more later.
-  If it is stopped once the new audio is in the book, the next launch finishes the save, and no edit is made twice.
+  If TextMouth stops once the new audio is in the book, it finishes the save at the next launch without making the edits twice.
+  A book already open in a reader or the editor then waits for the editor to save it or for a later launch.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.
@@ -108,6 +109,7 @@ Saving and exporting:
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
 - A save or an export into an MPEG-4 file, a FLAC file, or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
+  In an .m4a or .m4b file, TextMouth writes the number only with a series name and only for whole numbers from 1 to 32,767.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).
 - Closing the window with edits not saved asks Save, Discard, or Cancel.
   Discard returns to the audio as saved, and the next time you edit the book, Redo brings the edits back.
@@ -250,7 +252,7 @@ The reader does not open again when the editor closes, whether Edit Audio… was
 A book that was playing stays paused.
 
 ### The screen
-<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Views/ShortcutKeys.swift -->
+<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 VoiceOver's order is the title, "Edit Audio:" and the book's name, Close, Position, Step, Status, Last message, then the Mac's four groups of buttons under their headings, which the Headings rotor moves between.
 VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "Already at the start." or "Already at the end." when it can go no further.
@@ -266,9 +268,10 @@ Shortcuts: J or Comma."
 A dimmed button names none, nor does a command that has no key on the iPhone, and Position's actions follow the same rule.
 On the iPhone, Escape presses Close, as VoiceOver's two-finger scrub does.
 It asks about unsaved edits and leaves a recording in progress alone.
-To clear a selection, press Clear Selection.
-A key without Command or Control only plays, moves, shows the markers, or says something there (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
-So the Mac's I, O, C, Option-N, Option-Shift-N, M, Delete, T, Shift-S, Shift-C, F, and R do nothing; press the buttons, or give those commands keys with Command or Control.
+To clear a selection, press Clear Selection or give it a key of its own.
+The Mac's I, O, C, Option-N, Option-Shift-N, M, Delete, T, Shift-S, Shift-C, F, and R do nothing here by default.
+Use the buttons, or give those commands keys with [Command or Control](settings-shortcuts.md#on-the-iphone).
+Command-X still cuts the selection.
 Nothing is announced while the audio plays.
 The drawn waveform is hidden from VoiceOver.
 

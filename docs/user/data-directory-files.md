@@ -210,7 +210,9 @@ TextMouth writes this Mac's when the library opens, refreshes it every minute, a
 ## memory-quit.json
 <!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
 
-memory-quit.json: present only after TextMouth quit to protect your Mac; the next launch reads it, tells you, and removes it.
+An older version may have left memory-quit.json here when it quit to protect a Mac.
+The file doesn't say which Mac, so TextMouth leaves it alone.
+Each Mac now keeps its [own notice](this-macs-folders.md#memory-quitjson).
 
 ## RecentlyDeleted, the iPhone's removed books
 <!-- id: recentlydeleted-iphone-removed-books; keys: Recently Deleted, Recover, removed book, iPhone; src: TextMouth/Services/RecentlyDeleted.swift -->

@@ -179,6 +179,8 @@ The cut adds no hyphen or continuation indicator yet.
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## Stop during a braille translation
-<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift -->
+<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/InProcessEngine.swift -->
 
-Stop ends a translation at once, even a long book's, on the Mac and on the iPhone.
+On the Mac and the iPhone you can press Stop even while a book is being translated.
+The iPhone can take a few seconds to stop.
+TextMouth leaves out the unfinished file.

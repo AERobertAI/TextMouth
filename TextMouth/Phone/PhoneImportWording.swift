@@ -22,13 +22,7 @@ enum PhoneImportWording {
     /// A name that is only an extension, such as ".epub", is kept whole, so
     /// a sentence never names nothing.
     static func displayName(of url: URL) -> String {
-        displayName(ofFileNamed: url.lastPathComponent)
-    }
-
-    /// What a sentence calls the file named `fileName`; see `displayName(of:)`.
-    static func displayName(ofFileNamed fileName: String) -> String {
-        let stem = (fileName as NSString).deletingPathExtension
-        return stem.isEmpty ? fileName : stem
+        ImportProgressWording.displayName(ofFileNamed: url.lastPathComponent)
     }
 
     // MARK: - Starting
@@ -208,12 +202,6 @@ enum PhoneImportWording {
         return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
     }
 
-    /// A correction file sent or picked without its audio.
-    static func correctionFile(_ name: String?) -> String {
-        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
-        InterfaceText.line("phoneImport.correctionFile", "\(subject(name)) is a correction file. Choose it together with the .wv file of the same name.")
-    }
-
     /// Only a lossy WavPack decode needs this advice.
     static func missingCorrection(_ file: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
@@ -250,17 +238,6 @@ enum PhoneImportWording {
     /// then each line as a sentence, as the Mac's overlay is read.
     static func cardSummary(copying copy: PhoneImportCopyRun.Status?, state: ImportProgressState, at now: Date) -> String {
         ImportProgressWording.spokenStatus(title: ImportProgressWording.title, lines: cardLines(copying: copy, state: state, at: now))
-    }
-
-    // MARK: - The Library's Button
-
-    /// The hint of the Library's Add to Library button on the phone, which
-    /// offers only what the phone's sheet does (the spec's "The Library's
-    /// top", item 11). Its label and title are the Mac's
-    /// (`AddToLibraryWording.buttonLabel`).
-    static var addToLibraryButtonHint: String {
-        // Translators: Hint of the iPhone Library's Add to Library button.
-        InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
     }
 }
 

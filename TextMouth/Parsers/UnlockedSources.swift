@@ -202,6 +202,8 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     /// The file uses a scheme TextMouth does not open (strong encryption, a
     /// provider outside TextMouth).
     case unsupported
+    /// The protected ZIP-based book exceeds a byte limit of the in-memory reader.
+    case tooLarge
     /// The file is damaged.
     case damaged
     /// The file has no password.
@@ -260,6 +262,7 @@ package enum UnlockedSources {
                 switch failure {
                 case .wrongPassword: throw UnlockFailure.wrongPassword
                 case .unsupported: throw UnlockFailure.unsupported
+                case .tooLarge: throw UnlockFailure.tooLarge
                 case .damaged: throw UnlockFailure.damaged
                 }
             }
@@ -461,6 +464,7 @@ extension UnlockFailure {
         switch self {
         case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
         case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         case .notProtected: return "notProtected"  // l10n: no (log text)
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)

@@ -43,26 +43,30 @@ Without prepared audio to go on from, TextMouth tries the passage once more from
 That one more try belongs to the place: once speech has gone on from it, a refusal met at that same place later, as after a jump back to it, is tried once more too.
 
 ### The Speech Stopped sheet
-<!-- id: reader-speech-stopped-sheet; keys: Speech Stopped, Details, report, Copy Details, Show Logs in Finder, refusal report, speech log; src: TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift -->
+<!-- id: reader-speech-stopped-sheet; keys: Speech Stopped, Details, report, Copy Details, Show Logs in Finder, refusal report, speech log; src: TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Phone/PhoneSpeechRefusalPresentation.swift -->
 
 Refused there again, with no prepared audio to go on from, speech stops with the cursor at that passage.
-And the book's window shows a sheet headed "Speech Stopped", with one sentence under the heading, which VoiceOver reads with it: "The speech engine refused to speak the text here, twice, so speech stopped.
+The reader shows a sheet headed "Speech Stopped", with two sentences under the heading, which VoiceOver reads with it: "The speech engine refused to speak the text here, twice, so speech stopped.
 Play tries again from the same place."
 Below them, a read-only text area labelled Details, which VoiceOver reads line by line and a braille display pans, holds a report for finding the cause:
 
 - the book and its format;
 - the place, as the brief Where Am I? says it, then the chapter, and the character where speech stopped, counted both in the book's text and in the spoken text, whose offsets the speech log gives;
-- how many times that place was refused while the window has been open;
+- how many times that place was refused since you opened the book;
 - the time, as the logs write it;
 - up to 100 characters before where speech stopped and 400 from it, of the book's text and of the text exactly as it was handed to the speech engine, after the substitutions and the markup guard, with where the refused text begins and ends said in words on lines of their own;
 - the markup guard in force;
 - the voice, the speed, and the rate, pitch, and volume handed to the engine;
-- macOS's version;
+- the version of macOS or iOS;
 - TextMouth's build;
 - and the last 40 lines the book's speech logged, including the routine lines that the speech log's file keeps only while tracing is on, which hold offsets and lengths, never the book's words.
 
-Copy Details copies the whole report as plain text and says "Details copied"; Show Logs in Finder opens the folder the logs are written to, and says why, aloud and under the buttons, when Finder can't; and Close, Return, or Escape closes the sheet.
-The iPhone's sheet has the same report, Copy Details, and Close, and no Show Logs in Finder.
+Copy Details copies the whole report as plain text and says "Details copied".
+On the iPhone, VoiceOver announces "Speech stopped because the speech engine refused this passage."
+The sheet waits for any open panel or alert to close.
+Choose Close to leave the sheet.
+On the Mac, Show Logs in Finder opens the folder the logs are written to, and says why, aloud and under the buttons, when Finder can't.
+Close, Return, or Escape closes the Mac's sheet.
 With the book's window in front, VoiceOver moves to the sheet's heading and hears nothing else.
 When another window or app is in front, a panel such as Headings or Bookmarks, the Export dialog, a transcription dialog, or an error alert is open over the book, or the report is open already, VoiceOver says instead "Speech stopped: the speech engine refused this passage.
 Details are in the book's window.", and the sheet waits in the book's window, or until what is over the book closes, when VoiceOver moves to it.

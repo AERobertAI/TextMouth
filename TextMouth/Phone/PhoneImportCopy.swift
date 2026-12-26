@@ -191,9 +191,7 @@ enum PhoneImportCopyPlan {
         // its correction too. A lone correction stays for its own refusal.
         // An archive's later volumes stay too: the library reads them from
         // its first, and says of each whether it did (B281).
-        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
-            copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
-            companionOf: OwnAudioConverter.companion(of:))
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(copies)
         guard !used.isEmpty else { return books }
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.
@@ -685,7 +683,7 @@ final class PhoneImportCopyRun {
             return
         }
         let item = items[index]
-        statusChanged(Status(name: PhoneImportWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
+        statusChanged(Status(name: ImportProgressWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
         let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
         let copyName = index < copyNames.count ? copyNames[index] : item.name
@@ -816,7 +814,7 @@ final class PhoneImportCopyRun {
         let reminds = watch.takesReminder(at: date)
         stallWatch = watch
         if watch.hasStalled(at: date) {
-            end(early: .stalled(name: PhoneImportWording.displayName(ofFileNamed: item.name)))
+            end(early: .stalled(name: ImportProgressWording.displayName(ofFileNamed: item.name)))
         } else if reminds {
             stillDownloading(date.timeIntervalSince(watch.start))
         }

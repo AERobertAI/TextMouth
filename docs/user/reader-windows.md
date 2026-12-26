@@ -264,16 +264,18 @@ When the book has left the library while its reader stayed open, nothing is adde
 And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby-Dick” is no longer in the library." or "Could not remove the bookmark: “Moby-Dick” is no longer in the library."
 
 ## The reader's panels
-<!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/SleepTimerView.swift -->
+<!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Platform/macOS/Views/LongList.swift -->
 
-Close Headings, Bookmarks, Search in Book, or the Sleep Timer and VoiceOver returns to the control or text you left, or to Play if it has gone.
-While a sheet is open, Space presses the button VoiceOver is on, and the keys that play the book or move in it [do nothing](settings-shortcuts.md#keys-while-a-sheet-is-open).
+Close Headings, Bookmarks, Search in Book, or the Sleep Timer and VoiceOver returns where you left it, or to Play if that has gone.
+In a sheet, Space presses the button VoiceOver is on and [playback keys do nothing](settings-shortcuts.md#keys-while-a-sheet-is-open).
 
-Tab stops once at the list of headings, bookmarks, or results.
-Up and Down Arrow, Page Up, Page Down, Home and End then move from row to row, and Return or Space goes to the row you are on.
-With Keyboard Navigation on, Tab goes on to a bookmark's Edit Note and Delete before it leaves the list.
-On macOS 15 and later, Control-Return opens the row's menu.
-In a long list, VoiceOver's Item Chooser (VO-I) and its search (VO-F) find only the rows near the one you are on, while its rotors go through all of them.
+Tab stops once at a list of headings, bookmarks, or results.
+Up and Down Arrow, Page Up, Page Down, Home and End move through it.
+Return or Space goes to the selected row.
+With Keyboard Navigation on, Tab also stops at a bookmark's Edit Note and Delete.
+On macOS 15 and later, Control-Return on a heading or bookmark opens its menu.
+In a long list, VoiceOver's Item Chooser (VO-I) and search (VO-F) find only nearby rows.
+Its rotors reach every row.
 
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
@@ -281,9 +283,11 @@ In a long list, VoiceOver's Item Chooser (VO-I) and its search (VO-F) find only 
 VoiceOver starts on the current heading, or the first if none is current.
 Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
 Its hint says "Goes to this heading and closes the list."
-In a book with headings of more than one level, the level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
-Current Heading, the button beside it, brings the list and VoiceOver back to the heading being read, however far you have gone from it.
-Its key is Control-C, in this list alone; the list stays open, and the book goes on as it is.
+Show levels appears for two or more levels and offers only those in the book.
+With levels 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
+Current Heading brings the list and VoiceOver back to the heading being read.
+Its key is Control-C in this list alone.
+The list stays open and playback is unchanged.
 
 ### Show Bookmarks
 <!-- id: reader-show-bookmarks; keys: bookmark list, rotor, added date, Add Bookmark key, no bookmarks; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->

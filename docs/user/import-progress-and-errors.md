@@ -153,10 +153,11 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - These reasons have plain words of their own:
 
 ### A file with no text to read
-<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift -->
+<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXBook.swift, TextMouth/Parsers/KFXError.swift -->
 
 - A file with no text in it is refused with "This file has no text to read."
-  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, MOBI and KF8 Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  A [KFX Kindle book](import-errors-formats.md#kfx-kindle-books-that-cant-be-read) says it has no flowing text.
 - That covers a file of no bytes, a file of only white space or only a byte-order mark, an HTML file or a web archive of only markup, a document of only empty paragraphs, an SSML file of only markup, and a braille file of only blank lines or one that translates to nothing but white space.
   So no silent, empty book is added.
 - A Markdown file that is only a heading still imports.
@@ -286,7 +287,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
@@ -304,6 +305,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   On the Mac, books opened from Finder open their readers once the last password question has closed.
   On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
+  TextMouth holds a protected ZIP-based book in memory to unlock it.
+  If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
@@ -315,7 +318,9 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
   Once opened, the archive imports as an unprotected one does.
   Cancel ends the import and adds nothing.
-- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
+- A protected ZIP of several books or an audiobook's tracks is unpacked to disk.
+  The limits are about 4 GB unpacked and 10,000 entries.
+  A protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
   A 7z archive with a password opens as a RAR archive does (see [7z archives](reads-text-files.md#7z-archives)).
   Protected audiobooks are not opened.
 

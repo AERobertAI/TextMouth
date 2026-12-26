@@ -32,36 +32,40 @@ Four tabs have pages of their own, and this page holds the rest:
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
 Voice language shortens the list of voices to one language, or offers them all.
-Preview Voice speaks a sample.
+Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
 Default speed goes from 50 to 650 words per minute, and starts at 200; Default pitch goes from 0.5 to 2, and 1 is the voice's own.
 A book, a feed, a folder, and the Reading List can each have [their own](own-voice-and-speed.md).
 
 ## Skipping, rewinding, and pauses
-<!-- id: skip-rewind-pauses; keys: Skip Controls, Shift+Skip, Rewind on Resume, Rewind to, Smart mode, Minimum pause, Punctuation Pauses, Auto-play after navigation; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: skip-rewind-pauses; keys: Skip Controls, Shift+Skip, Rewind on Resume, Rewind to, Smart mode, Minimum pause, Punctuation Pauses, Auto-play after navigation; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
 
 The Playback tab begins with these groups:
 
 - Skip Controls sets how far Skip Forward and Skip Backward go: 10, 15, 30, or 60 seconds, or a sentence, paragraph, page, heading, subheading, or bookmark.
   Each starts at 15 seconds.
-- Shift+Skip sets what they do while you hold Shift, 30 seconds until you choose.
+- Shift+Skip (Secondary) sets what they do while you hold Shift, 30 seconds until you choose.
+  In an audiobook a choice of Sentence or Paragraph gives you 15 seconds, or 30 with Shift.
 - Rewind on Resume takes a book read aloud back to the start of its sentence, paragraph, or heading when you play it again after a pause.
   It starts at None, and an audiobook always goes on where it paused.
-  With Smart mode on, only a pause as long as the Minimum pause rewinds, 70 seconds until you choose from 5 to 600.
+  With Smart rewind mode on, a pause must last at least as long as the Minimum pause threshold, 70 seconds until you choose from 5 to 600.
 - Punctuation Pauses makes the voice wait longer: Subtle after sentences, Moderate after commas too, and Heavy at paragraph breaks as well.
   It starts at Off.
 - Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.
 
-On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own, and the rest is under Navigation.
-There [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order): a sentence for text and 15 seconds for audio, until you choose.
+On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own.
+Under Navigation, [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order), a sentence for text and 15 seconds for audio, with Second skip at 30 seconds for both.
+Auto-play after navigation follows them.
 
 ## Playback controls and the sleep timer
-<!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
-The Playback tab's Sleep Timer group, which the iPhone has too, sets two things:
+The Playback tab's Sleep Timer group has two settings the iPhone has too:
 
 - Fade out duration, from 0 to 10 seconds, is how long playback [fades out](reader-media-and-sleep-timer.md#fade-out) when the timer ends; it starts at 0, which pauses at once.
-- Close sheet after setting timer, on by default, closes the Sleep Timer sheet once you set a timer.
+- "Close sleep timer sheet after setting a timer" is on by default.
   When it is off, the sheet stays open with the time left and a reset button.
+
+The iPhone's Sleep Timer section also has [Shake to restart the timer](reader-on-iphone.md#the-sleep-timer-on-the-iphone) and the [restart gesture](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).
 
 The Mac's Playback Controls group chooses what the bar in a reader window holds:
 
@@ -95,7 +99,10 @@ A line that has no translation in a language shows English.
 
 On the Mac, the Interface Language group is at the top of the Miscellaneous tab in Settings.
 On the iPhone, it is a section of Settings called Interface Language, with one row that shows the current choice and opens a list of choices.
-VoiceOver reads the Mac's pop-up, and the iPhone's row, as "Interface Language", with the current choice as its value and the hint "Chooses the language of TextMouth's menus, windows, and messages.
+VoiceOver reads the Mac's pop-up and the iPhone's row as "Interface Language", with the current choice as its value.
+On the Mac, the hint is "Chooses the language of TextMouth's menus, windows, and messages.
+The change applies at once."
+On the iPhone, it is "Chooses the language of TextMouth’s controls and messages.
 The change applies at once."
 
 The list holds System first, then the 25 languages in the order of their own names.
