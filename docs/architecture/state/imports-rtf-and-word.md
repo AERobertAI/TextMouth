@@ -67,8 +67,9 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    It skips the bytes of a \binN, and a \binN that claims more bytes than remain ends the document.
 3. RTFInterpreter walks the tokens with its own array for the group stack, so no recursion follows the file's depth; a nesting of more than 10,000 groups (deepestNesting) throws Failure.unreadable(.rtf).
    Each group carries an RTFGroupState.
-   Its destination (RTFDestination: body, skipped, attachment, shape, font table, style sheet, style entry, info, title, author, list table, list text), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and table flag.
-   Text goes only to the body: skipped destinations (pictures, objects, headers, footers, comments, field instructions, bookmarks, and every unknown starred destination) read nothing.
+   Its destination (RTFDestination: what the group holds, such as body, note, picture, font table, title, or skipped), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and table flag.
+   Text goes only to the body and to what follows it: a skipped destination (an object, a field's instructions, a bookmark, and every unknown starred destination) reads nothing, and a picture only its description.
+   Headers, footers, and comments are skipped too, unless the listener asks for them (see [The switches](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments)).
    Hidden text (\v) and deleted text (\deleted, which includes a moved-away \mvf; \revised is read) read nothing: RTFGroupState.isDeleted sits beside the hidden flag, isUnreadRun is true for either, and it governs text, \line, \page, and a bullet and tab.
    Both \plain and \deleted0 undo \deleted, as the group's end does.
    A \page, \pagebb, or \sect in unread text begins no page.
@@ -78,7 +79,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    - a note is read only when its reference stands in read text,
    - an unterminated note is closed at the document's end, and
    - a note nested in a note, or in a header, title, or list marker, is skipped.
-   A shape's text box (\shptxt, \dptxbxtext) is read by the same swap, except in a header or footer, and its blocks wait in the interpreter (RTFBlockBuilder's text boxes) and are written right after the paragraph or cell that holds its anchor.
+   A shape's text box (\shptxt, \dptxbxtext) is read by the same swap, except in a header or footer, whose own words it joins when those are read, and its blocks wait in the interpreter (RTFBlockBuilder's text boxes) and are written right after the paragraph or cell that holds its anchor.
    A field's \fldrslt is read and its \fldinst is not.
    The \info group gives the title and the author.
 
@@ -163,7 +164,8 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
 <!-- id: word-97-stories-headings; keys: footnote story, endnote story, text boxes, heading guess, SummaryInformation, WordNotes, ccpText; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 5. The stories: the main story (ccpText) is written, and, by fib.stories(limit:) (WordDocumentStructure.swift), the footnote story, the endnote story, and the main text boxes (ccpTxbx) follow it in that order, each story numbering its lists again from the start.
-   The header, macro, comment, and header text box stories are left out.
+   The macro and header text box stories are left out, and so are the header and comment stories, unless the listener asks for them (see [The switches](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments)).
+   In a Word 6 or 95 document both are left out whatever the listener asks for.
    A note is written only if its reference mark is shown (WordNotes.shownRanges, in WordDocumentNotes.swift: PlcffndRef and PlcffndTxt, PlcfendRef and PlcfendTxt, the i-th mark belonging to the i-th note; tables that do not fit read the whole story); a custom mark is read as typed.
    The main text boxes are cut by WordNotes.boxRanges.
    The heading guess, the census, hasRealHeading, and the pages come from the main story alone.

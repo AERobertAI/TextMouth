@@ -45,7 +45,8 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
   A hidden, deleted, or moved-from run's symbol is not read, and the first run of a note in the reference style (its custom mark) is skipped.
   Not done: a font that only a table style's conditional formatting names, a theme-only font, w:cs and w:eastAsia fonts.
 - Tracked changes: the w:t of a w:del and everything in w:moveFrom are not read; inserted and moved-to text is.
-- Notes: footnotes.xml then endnotes.xml go through the same converter (readsNotes) after the body, skipping the separator, continuationSeparator, and continuationNotice entries, and only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
+- Notes: footnotes.xml, then endnotes.xml, then comments.xml when the listener asks for comments, go through the same converter (readsNotes) after the body.
+  It skips the separator, continuationSeparator, and continuationNotice entries, and reads only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
   Both w:customMarkFollows and a note's first run in a reference style are the mark and are not read.
   A damaged, empty, or oversized notes part is reported through reportIncompleteContent and the body is read; one damaged before any text throws malformedXML naming the part.
   A hyperlink in a note keeps its label only.
@@ -84,7 +85,7 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   A page cannot begin in a table or text box.
 - ODTDocumentReader reads the ZIP with ZIPFoundation (each part held to DocumentByteLimit as it inflates and to the size the archive records; a part whose checksum is not the archive's is refused) and the parts
   - content.xml (ODTContentReader),
-  - styles.xml (ODTStyles, for styles alone: headers and footers live there and are not read), and
+  - styles.xml (ODTStyles: the styles, and the master pages' headers and footers when the listener asks for them), and
   - meta.xml (the title and the author, dc:creator).
 
   A mimetype entry that is damaged, long, or junk is ignored; only the media type of another kind of document refuses.
@@ -93,7 +94,7 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   An empty file is noTextToRead, and a file, content.xml, or text past DocumentByteLimit is DocumentTooLargeError.
 - ODT headings are text:h with text:outline-level, a paragraph whose style has style:default-outline-level, and the styles Title (1), Subtitle (2), and Heading (the base of Writer's headings) when the style names no outline level.
   The size guess (RTFSizeHeadings) runs only when the document names none.
-  Text under text:tracked-changes is skipped, as are text:display="none", text:hidden-paragraph, text:hidden-text, a hidden text:section, comments, ruby text, and text:script. text:note bodies follow in file order if their paragraph is read.
+  Text under text:tracked-changes is skipped, as are text:display="none", text:hidden-paragraph, text:hidden-text, a hidden text:section, ruby text, text:script, and, unless the listener asks for them, comments. text:note bodies follow in file order if their paragraph is read.
   A picture, formula, or chart (draw:frame, draw:object) is its svg:desc, else svg:title, as a paragraph after the anchor's paragraph.
   Automatic numbers (text:number) are not words.
   Pages: a style's fo:break-before and fo:break-after, a master page named on a paragraph or table (a paragraph naming one breaks every time), and text:soft-page-break, labelled 1 to N; a soft break between letters adds no space, and one at the start of a paragraph begins a page.
@@ -115,7 +116,7 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
 - WordMLDocumentReader reads one XML file (w:wordDocument).
   Headings are the styles "heading 1" to "heading 9" (at most level 6), "title" (1), and "subtitle" (2), and outline levels read as values (0 to 8 is a heading, anything else body text, overriding a style).
   Hidden, bold, and italic are settled per run: the paragraph style XOR the character style unless the run says so, and w:val="off" turns it off.
-  Word.Deletion annotations, w:delText, w:del, and w:moveFrom are not read, only Word.Insertion; comments and other annotations are skipped; w:txbxContent is read after its paragraph, and w:pict in a hidden run is skipped.
+  Word.Deletion annotations, w:delText, w:del, and w:moveFrom are not read, only Word.Insertion; other annotations are skipped, comments unless the listener asks for them; w:txbxContent is read after its paragraph, and w:pict in a hidden run is skipped.
   A list by paragraph style is a list; a row marked w:trPr/w:hidden hides nothing of its own (the hidden row rule of DOCXHiding: ECMA-376 §17.4.20 says Word shows a row any part of which is visible, so the words in it are read unless their runs hide them).
   Pages: w:br of the page type, w:pageBreakBefore, and next-page sections (WordMLSectionScanner, a first pass).
 - Refusals (TextutilConverter.Failure.unreadable(.odt) and (.wordml)): no ZIP or flat document; a media type of another document; no content.xml; a part damaged, cut off, with a document type declaration, nested past 200 elements, or with more than 100,000 styles; a wordml with another root.
