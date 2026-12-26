@@ -728,12 +728,23 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let chosen = await host.wait { host.settled.count == 2 }
         XCTAssertTrue(chosen, "the choice loaded nothing")
         XCTAssertEqual(host.coordinator.shown?.window, 0..<nobody, "the destination is on page one")
+        // The coordinator's page number can change before WebKit lays out
+        // the page. Check what a reader has in front of them before Go Back.
+        let firstPage = await pageComesTo(host, """
+        return document.getElementById('ferry')?.getClientRects().length > 0
+          && document.getElementById('link')?.getClientRects().length === 0;
+        """)
+        XCTAssertTrue(firstPage, "page one did not show the destination alone")
 
         XCTAssertTrue(host.coordinator.returnToLink())
         let back = await host.wait { host.settled.count == 3 }
         XCTAssertTrue(back, "Go Back did not show the link's page")
         XCTAssertEqual(host.coordinator.shown?.window, nobody..<road)
-        let onLink = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'link'")
+        let onLink = await pageComesTo(host, """
+        const link = document.getElementById('link');
+        return link?.getClientRects().length > 0 && document.activeElement === link
+          && document.getElementById('ferry')?.getClientRects().length === 0;
+        """)
         if !onLink {
             let active = await answer(host, "return document.activeElement?.outerHTML?.slice(0, 200)")
             XCTFail("Go Back did not put focus on the link. Active element: \(active), loads: \(host.settled)")
