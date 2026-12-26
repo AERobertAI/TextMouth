@@ -405,6 +405,21 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.format, book.format)
     }
 
+    /// What a row learned of its book's new file is on the disk once the sync has had the library saved, before it notes the
+    /// file as taken: a stop right after that loses nothing (FU109).
+    func testTheSyncHasTheLibrarySavedAtOnce() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let book = try makePlaceholder("Saved At Once"), content = makeNewBook("Saved At Once").content
+        model.library = Library(books: [book])
+        XCTAssertNotEqual(book.md5Hash, content.md5Hash)
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: StoreUpdateOutcome(changedContent: true))
+        let isSaved = await model.syncSaveRows()
+        XCTAssertTrue(isSaved)
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        let saved = try XCTUnwrap(LibraryPersistenceService.load().library)
+        XCTAssertEqual(saved.books.first { $0.id == book.id }?.md5Hash, content.md5Hash)
+    }
+
     /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
     /// this device's stays the book, which changes nothing of the row, and where the other's takes its place, which the row
     /// then opens. An ordinary update says nothing.

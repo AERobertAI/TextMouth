@@ -61,7 +61,8 @@ enum SyncStatusLine {
         // What a device's own choice of books leaves undone (FR45), said where a person reads the status.
         let device = SyncWording.thisDevice(isPhone: isPhone)
         if status.removalsWaiting > 0 { lines.append(SyncWording.removalsWaiting(books: status.removalsWaiting, device: device)) }
-        if status.booksShortOfRoom > 0 { lines.append(SyncWording.shortOfRoom(books: status.booksShortOfRoom, device: device)) }
+        let shortOfRoom = status.booksShortOfRoom + status.updatesShortOfRoom
+        if shortOfRoom > 0 { lines.append(SyncWording.shortOfRoom(books: shortOfRoom, device: device)) }
         if !status.booksNotCopied.isEmpty { lines.append(SyncWording.notCopied(status.booksNotCopied)) }
         if !status.booksEmptied.isEmpty { lines.append(SyncWording.emptied(status.booksEmptied)) }
         if !status.booksAwaitingUpload.isEmpty {

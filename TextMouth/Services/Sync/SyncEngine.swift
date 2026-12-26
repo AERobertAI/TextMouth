@@ -516,12 +516,13 @@ actor SyncEngine {
         let isFarAhead = { (stamp: SyncStamp, asked: SyncStamp) in stamp.wall > asked.wall + SyncClock.maximumAhead }
         var stamps = requested
         for (key, entry) in registers.entries {
-            guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp, let asked = requested[presence],
+            guard let presence = key.rowPresence, let stamp = stamps[presence], let asked = requested[presence],
+                  case let after = entry.stamp.nextRemoval(following: key, by: outbox.device.deviceID), after > stamp,
                   isOwn(entry.stamp) || isFarAhead(entry.stamp, asked)
                     || baseline.values[key].map({ SyncValueCoding.isSame($0, entry.value, for: key) }) ?? false else { continue }
             if atLaunch, let here = registers.entries[presence], here.value != .null, here.stamp > asked,
                isOwn(here.stamp) || !isFarAhead(here.stamp, asked) { continue }
-            stamps[presence] = entry.stamp.next(by: outbox.device.deviceID)
+            stamps[presence] = after
         }
         return stamps
     }
@@ -534,8 +535,8 @@ actor SyncEngine {
         var stamps: [SyncKey: SyncStamp] = [:]
         for row in rows.sorted(byKey: { $0 }) { stamps[row] = clock.next(at: time) }
         for (key, entry) in registers.entries {
-            guard let row = key.rowPresence, let stamp = stamps[row], entry.stamp >= stamp else { continue }
-            stamps[row] = entry.stamp.next(by: outbox.device.deviceID)
+            guard let row = key.rowPresence, let stamp = stamps[row] else { continue }
+            stamps[row] = max(stamp, entry.stamp.nextRemoval(following: key, by: outbox.device.deviceID))
         }
         return stamps
     }

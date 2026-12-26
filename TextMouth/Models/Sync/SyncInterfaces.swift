@@ -30,9 +30,12 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// The first stamp after this one, made by `device`: for an entry that is to win over the one stamped with
     /// this, and over nothing that was made later. The next millisecond takes over from a spent counter (never in
     /// practice).
-    func next(by device: String) -> SyncStamp {
-        counter < UInt32.max
-            ? SyncStamp(wall: wall, counter: counter + 1, device: device)
+    func next(by device: String) -> SyncStamp { later(by: 1, on: device) }
+
+    /// The stamp `steps` after this one, made by `device`.
+    private func later(by steps: UInt32, on device: String) -> SyncStamp {
+        counter <= UInt32.max - steps
+            ? SyncStamp(wall: wall, counter: counter + steps, device: device)
             : SyncStamp(wall: wall + 1, counter: 0, device: device)
     }
 
@@ -44,10 +47,18 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// by itself (`SyncValueCoding.canMove`). It comes after every move of that entry which other devices make meanwhile:
     /// each move comes right after the last (`next(by:)`), so without the gap a new name and a move could tie, and the
     /// device's ID would choose (B278).
-    func nextChoice(by device: String) -> SyncStamp {
-        counter <= UInt32.max - Self.choiceGap
-            ? SyncStamp(wall: wall, counter: counter + Self.choiceGap, device: device)
-            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+    func nextChoice(by device: String) -> SyncStamp { later(by: Self.choiceGap, on: device) }
+
+    /// The stamp of a book's removal, made on `device`, that follows this stamp, of the book's entry under `key`.
+    ///
+    /// An edit of the book's audio on a device that hasn't heard of the removal moves the bookmarks and the place, and a
+    /// launch there may read another title from the book's file (B295). Each comes right after its entry (`next(by:)`), and
+    /// must not bring the book back (B285). So the removal leaves room for three of them. It leaves no more, since a
+    /// person's own word does bring the book back: a bookmark's new name (`nextChoice(by:)`), or some minutes of listening,
+    /// in which each save of the place is one step.
+    func nextRemoval(following key: SyncKey, by device: String) -> SyncStamp {
+        let isPlace = if case .book(_, .position) = key { true } else { false }
+        return later(by: isPlace || SyncValueCoding.canMove(key) || key.isReadFromFile ? 4 : 1, on: device)
     }
 }
 

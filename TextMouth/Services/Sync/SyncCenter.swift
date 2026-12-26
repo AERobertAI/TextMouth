@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
@@ -944,13 +945,16 @@ struct SyncCenterEnvironment {
             try requireCurrent(engine)
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
-            let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
-            applied.formUnion(updated)
+            var updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             try requireCurrent(engine)
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
-            let values = await applySharedValues(application.sharedValueUpdates, host: host, asked: reason == .syncNow)
-            applied.formUnion(values.landed)
+            var values = await applySharedValues(application.sharedValueUpdates, host: host, asked: reason == .syncNow)
+            try requireCurrent(engine)
+            // TextMouth may be stopped before the library's own save. With the keys landed, nothing would then tell a row of
+            // its book's new file, and the next launch would take the old choice in it for one made here (FU109).
+            if !(updated.isEmpty && values.landed.isEmpty), await !host.syncSaveRows() { (updated, values.landed) = ([], []) }
+            applied.formUnion(updated.union(values.landed))
             try requireCurrent(engine)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
@@ -1449,6 +1453,9 @@ struct SyncCenterEnvironment {
     /// not track, has nothing to update: its key lands, so it is not asked about again.
     /// - Parameter mayDownload: whether the network allows the fetches now (`mayDownload(asked:)`).
     private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
+        // Counted anew each time, so the status never tells of a book that has its files.
+        var shortOfRoom = 0
+        defer { if status.updatesShortOfRoom != shortOfRoom { status.updatesShortOfRoom = shortOfRoom } }
         guard !updates.isEmpty, let engine, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
         let freeSpace = environment.freeSpace
@@ -1477,15 +1484,21 @@ struct SyncCenterEnvironment {
             // so it comes with them. A text book's text never does: this device reads the new file itself, from
             // its own old text, so every saved place moves by the words around it.
             let takesDerivedText = update.content.format.isAudio
+            let lacksRoom = OSAllocatedUnfairLock(initialState: false)
             do {
-                let outcome = try await access.withFolder { root -> StoreUpdateOutcome in
+                var outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
                         changesKind: takesDerivedText != book.format.isAudio,
                         source: book.bookFileURL.lastPathComponent,
                         // Read for each book: the ones before it may have filled the disk (FU21).
-                        mayFetch: { bytes in mayDownload && bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve },
+                        mayFetch: { bytes in
+                            guard mayDownload else { return false }
+                            let fits = bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve
+                            lacksRoom.withLock { $0 = !fits }
+                            return fits
+                        },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
                     )
@@ -1494,6 +1507,8 @@ struct SyncCenterEnvironment {
                 // row must not take a file name from the old one, and the next sync brings this version to the new (B227).
                 // A package that only moved to another folder keeps its name, and is up to date.
                 guard host.bookByID(id)?.tmbDirectoryName == book.tmbDirectoryName else { continue }
+                // TextMouth was stopped after the file came and before the library was saved: the row knows only the old one.
+                if !outcome.changedContent, await Self.isBehind(book, update.content) { outcome.changedContent = true }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
                 await noteTurned([book], with: engine, host: host)
                 landed.insert(key)
@@ -1501,10 +1516,19 @@ struct SyncCenterEnvironment {
                 // No pointer: the copy here was never this store's, and stays as it is.
                 landed.insert(key)
             } catch {
+                if lacksRoom.withLock({ $0 }) { shortOfRoom += 1 }
                 DiagnosticLog.event(.storage, "SYNC_RUN: a book another device changed keeps its files for now (\(type(of: error)))") // l10n: no (debug log text)
             }
         }
         return landed
+    }
+
+    /// Whether the file of `book` is the one that `content` tells of, while its row has another file's checksum. The file is
+    /// read only where the two checksums differ. A folder has none of its own, and counts as no such file.
+    private nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
+        guard book.md5Hash != content.md5Hash else { return false }
+        let file = book.bookFileURL
+        return await OffMainWork.run { (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
     }
 
     // MARK: Another device's choice of how a book is read (FU25)
