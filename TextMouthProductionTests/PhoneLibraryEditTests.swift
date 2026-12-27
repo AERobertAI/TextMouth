@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Exercise the iPhone's actual list and command inputs on both platforms.
 @MainActor
@@ -1376,6 +1377,44 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
         XCTAssertTrue(try store.entries().isEmpty)
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+    }
+
+    /// An incomplete recording is no substitute for a whole copy. Its
+    /// remaining track still matters when the other row lost everything.
+    func testDuplicateFinderKeepsTheOnlyRemainingTrack() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var recording = book
+        recording.format = .audio
+        let tracks = book.tmbDirectory.appendingPathComponent("Tracks")
+        try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: true)
+        let first = tracks.appendingPathComponent("01.mp3")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: first)
+        try Data(#"{"order":["01.mp3","02.mp3"]}"#.utf8).write(to: tracks.appendingPathComponent(AudioManifest.fileName))
+        recording.filePath = tracks.path
+        host.library.books = [recording, other]
+        finder.performScan()
+        finder.selectedForRemoval = [recording.id]
+        XCTAssertFalse(BookFileReading.hasContent(recording))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: first), Data("Edited text".utf8))
+    }
+
+    /// A missing original may still have the listener's own edited words.
+    func testDuplicateFinderKeepsTheEditedTextAfterTheSourceDisappears() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var edited = book
+        let text = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+        try FileManager.default.moveItem(at: book.bookFileURL, to: text)
+        edited.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data("Edited text".utf8)), takenAt: Date())
+        host.library.books = [edited, other]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: text), Data("Edited text".utf8))
     }
 
     /// No copy loses a file if both are already gone. A listener may still tidy up the list.

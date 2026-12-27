@@ -530,14 +530,15 @@ final class DuplicateFinderModel: ObservableObject {
                   library.bookByID(found.id).map { facts($0) == facts(found) && isAsCompared($0) } ?? true
               }) else { return RemovalText.libraryChanged }
 
-        // Don't take the only available copy while leaving an empty row.
-        // If no copy has files, removing a row loses no files either.
+        // A surviving row needs a whole copy. A selected one needs
+        // protection even when only part of the book is left.
         let emptied = Set(expected.map(\.id))
         for group in touched where !emptied.contains(group.id) {
             /// Check the current rows, including a download restored since the question opened (B173).
             func hasFiles(selected: Bool) -> Bool {
                 group.books.contains { found in
                     guard bookIDs.contains(found.id) == selected, let row = library.bookByID(found.id) else { return false }
+                    if selected && MaintenanceFileAccess.live.mayLoseLocalContent(of: row) { return true }
                     return BookFileReading.hasContent(row, syncIsOn: syncIsOn, storeID: SyncCenter.shared.storeID, in: library.library)
                 }
             }

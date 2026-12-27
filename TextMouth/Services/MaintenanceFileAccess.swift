@@ -124,6 +124,15 @@ struct MaintenanceFileAccess: Sendable {
         isGone(url, dataDirectory: TextMouthPaths.root)
     }
 
+    /// A broken or unreadable package can still hold the only surviving
+    /// tracks. A missing original can leave the listener's edited text.
+    /// Only a confirmed absence lets the finder treat a row as empty.
+    func mayLoseLocalContent(of book: Book) -> Bool {
+        if !book.filePath.isEmpty, !isGone(book.bookFileURL) { return true }
+        return book.editedText != nil && !book.tmbDirectoryName.isEmpty
+            && !isGone(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
+    }
+
     /// `isGone(_:)`, where the data directory is `root`.
     func isGone(_ url: URL, dataDirectory root: URL) -> Bool {
         guard presence(of: url) == .absent, !Self.isItem(url, inside: root) || Self.hasItem(at: root) else { return false }
