@@ -1446,9 +1446,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let text = String(label[start..<end])
         if let target = relationships[paragraph.hyperlinkRelId], !target.isEmpty {
             // Escape parentheses in URLs to avoid breaking markdown link syntax
-            let escapedTarget = target
+            var escapedTarget = target
                 .replacingOccurrences(of: "(", with: "%28")
                 .replacingOccurrences(of: ")", with: "%29")
+            if keepsLineBreaks {
+                // White space would end the address, and its marks would be read aloud
+                escapedTarget = escapedTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .components(separatedBy: .whitespacesAndNewlines).joined(separator: "%20")
+            }
             paragraph.line.appendFixed("[\(text)](\(escapedTarget))")
         } else {
             // No URL found -- just emit the text

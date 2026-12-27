@@ -426,6 +426,20 @@ final class RichDocumentMarkupTests: XCTestCase {
                   readAs: "See  \n[the knot](https://example.org/knot)  \nhere.")
     }
 
+    /// The text of before pages, which the launch compares with a stored one,
+    /// has a Word document's links as it had them.
+    func testTheLinksOfATextFromBeforePagesStayAsTheyWere() throws {
+        let link = { (words: String) in self.wordLink("r:id=\"rId5\"", words) }, address = " https://example.org/a b "
+        for (words, expected) in [
+            (docxRun(" the knot "), "See[the knot](\(address))here\\."),
+            (docxRun(" the ") + wordLink("r:id=\"rId5\"", docxRun("knot ")), "See[knot](\(address))here\\."),
+            ("<w:r><w:t>the</w:t><w:br/><w:t>knot</w:t></w:r>", "See[the\nknot](\(address))here\\."),
+        ] {
+            let paragraph = "<w:p>\(docxRun("See"))\(link(words))\(docxRun("here."))</w:p>"
+            XCTAssertEqual(try DOCXParser.extractMarkdown(from: docx(paragraph, links: ["rId5": address]), includesPages: false), expected)
+        }
+    }
+
     /// A line break before the words of a Word document's heading or item parts
     /// neither from its mark, and no number is read as a word. The text of
     /// before pages stays as it was.
@@ -439,6 +453,17 @@ final class RichDocumentMarkupTests: XCTestCase {
         try check([("Word document", docx(heading + broken("First", item) + broken("", "") + broken("Second", item), numbering: numbering))],
                   readAs: "# Moorings\n\n1. First\n\n2. Second")
         XCTAssertEqual(try DOCXParser.extractMarkdown(from: docx(heading), includesPages: false), "#\nMoorings")
+    }
+
+    /// White space in an address, and around it, breaks no link.
+    func testAnAddressWithASpaceIsOneAddress() throws {
+        let address = " https://example.org/a b "
+        let open = "<text:a xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"\(address)\">knots</text:a>"
+        try check([("Word document", docx("<w:p>" + wordLink("r:id=\"rId5\"", docxRun("knots")) + "</w:p>", links: ["rId5": address]))],
+                  readAs: "[knots](https://example.org/a%20b)")
+        try check([
+            ("rich text", rtf(#"{\field{\*\fldinst HYPERLINK "\#(address)"}{\fldrslt knots}}\par"#)), ("OpenDocument", makeODT(body: openParagraph(open))),
+        ], readAs: "[knots](<https://example.org/a b>)")
     }
 
     /// A link that goes on past the end of a paragraph is a link in each.
