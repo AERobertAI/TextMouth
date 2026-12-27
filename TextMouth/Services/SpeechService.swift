@@ -1466,8 +1466,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         /// Where it begins in the text being spoken, in UTF-16 units, for the
         /// log.
         let offset: Int
-        /// How many UTF-16 units it holds, for the log.
-        let length: Int
+        /// Count UTF-16 units only when logging a late start.
+        var length: Int { utterance.speechString.utf16.count }
         /// When speech let go of it (`stopDirectSynthesizer()`), on the
         /// system's uptime clock (`DispatchTime`), in nanoseconds, so the
         /// log says how long after it the synthesizer was found speaking it;
@@ -1518,14 +1518,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the handed utterances (`handedUtterances`) until the synthesizer
     /// reports its end, or it can start no more.
     private func handToSynthesizer(_ utterance: AVSpeechUtterance, at offset: Int) {
-        handedUtterances.append(
-            HandedUtterance(
-                utterance: utterance,
-                synthesizer: directSynth,
-                offset: offset,
-                length: utterance.speechString.utf16.count
-            )
-        )
+        handedUtterances.append(HandedUtterance(utterance: utterance, synthesizer: directSynth, offset: offset))
         if handedUtterances.count > SynthesizerKeeper.handedUtteranceLimit {
             handedUtterances.removeFirst()
         }
@@ -2330,7 +2323,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     ///   speech handed again (`stopStaleUtteranceAheadOfLiveSpeech(_:)`).
     private func stopLetGoUtterance(at index: Int, _ happened: String) {
         let stale = handedUtterances[index]
-        let heard = Self.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
+        let heard = SynthesizerKeeper.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
         let refused = stale.stopRefused ? " with a stop the synthesizer refused" : "" // l10n: no (written to the debug log)
         // Its offset and length, never its words.
         let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it\(refused)" // l10n: no (written to the debug log)
@@ -2346,13 +2339,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             handedUtterances.remove(at: index)
             stopStaleUtteranceAheadOfLiveSpeech(line)
         }
-    }
-
-    /// The milliseconds from `uptime`, in nanoseconds on the system's
-    /// uptime clock (`DispatchTime`), to now.
-    private static func milliseconds(since uptime: UInt64) -> UInt64 {
-        let now = DispatchTime.now().uptimeNanoseconds
-        return now > uptime ? (now - uptime) / 1_000_000 : 0
     }
 
     /// Check `utterance`, which speech let go of and its synthesizer has

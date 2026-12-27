@@ -58,13 +58,7 @@ final class LibraryInfoSpeechDelegate: NSObject, AVSpeechSynthesizerDelegate {
     /// main thread, and otherwise on the next main-queue turn.
     private func report(_ utterance: AVSpeechUtterance, to handler: @escaping @MainActor @Sendable (ReportedUtterance) -> Void) {
         let reported = ReportedUtterance(utterance: utterance)
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { handler(reported) }
-        } else {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { handler(reported) }
-            }
-        }
+        SynthesizerKeeper.onMainThread { handler(reported) }
     }
 }
 

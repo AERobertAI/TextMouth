@@ -24,26 +24,6 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// freed while its synthesizer spoke crashed B53's probes in teardown.
     @MainActor private static var keptForTheProcess: [AnyObject] = []
 
-    /// Why every test here runs on GitHub's runners only, as its skip says it.
-    private static let speaksWhenItFails = "This test hands a real synthesizer speech and is heard when a stop fails"
-
-    /// A text the synthesizer takes about a minute to speak, as B53's probes
-    /// used: anything heard of it after a stop is the bug, not its end.
-    private static let longText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 18)
-
-    /// A second text, spoken after the first is stopped.
-    private static let secondText = String(repeating: "Tide tables hang in the harbor office. ", count: 25)
-
-    /// A text too long to render (`SpeechRenderCoordinator.maximumTextLength`),
-    /// which speech speaks straight from its synthesizer, as B53's own did.
-    private static let unrenderedText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 2_000)
-
-    /// How long after a synthesizer is first found speaking what was stopped
-    /// it may go on, in milliseconds: its start reaches the main queue, the
-    /// keeper stops it, and it says it is quiet. Unstopped, it speaks on for
-    /// a minute.
-    private static let quietAllowance = 1_500
-
     // MARK: - A Stoppable Synthesizer
 
     /// A stop in the turn of the speak, before the synthesizer has started:
@@ -52,14 +32,14 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// Info stopped at once, stops so.
     @MainActor
     func testAStopInTheTurnOfTheSpeakIsHeld() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let voice = try warmedUp(nil, printingAs: "STOPPABLE [same-turn]")
         let ears = HeardStarts()
         let stoppable = StoppableSynthesizer()
         Self.keptForTheProcess += [ears, stoppable]
         stoppable.delegate = ears
 
-        stoppable.speak(Self.utterance(Self.longText, voice: voice))
+        stoppable.speak(SpeechStopProbe.utterance(SpeechStopProbe.firstChunkText, voice: voice))
         let system = try XCTUnwrap(stoppable._currentSystemSynthesizerForTesting)
         Self.keptForTheProcess.append(system)
         stoppable.stopSpeaking(at: .immediate)
@@ -75,14 +55,14 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// second waits behind the first, which speaks to its end.
     @MainActor
     func testAnUtteranceAfterAnEarlyStopStartsAtOnce() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let voice = try warmedUp(nil, printingAs: "STOPPABLE [second]")
         let ears = HeardStarts()
         let stoppable = StoppableSynthesizer()
         Self.keptForTheProcess += [ears, stoppable]
         stoppable.delegate = ears
-        let first = Self.utterance(Self.longText, voice: voice)
-        let second = Self.utterance(Self.secondText, voice: voice)
+        let first = SpeechStopProbe.utterance(SpeechStopProbe.firstChunkText, voice: voice)
+        let second = SpeechStopProbe.utterance(SpeechStopProbe.secondChunkText, voice: voice)
 
         stoppable.speak(first)
         let firstSystem = try XCTUnwrap(stoppable._currentSystemSynthesizerForTesting)
@@ -108,7 +88,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// already freed.
     @MainActor
     func testAnOwnerFreedBeforeTheStartLeavesNothingSpeaking() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let voice = try warmedUp(nil, printingAs: "STOPPABLE [owner-freed]")
         weak var freedEars: HeardStarts?
         weak var freedStoppable: StoppableSynthesizer?
@@ -118,7 +98,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
             let ears = HeardStarts()
             let stoppable = StoppableSynthesizer()
             stoppable.delegate = ears
-            stoppable.speak(Self.utterance(Self.longText, voice: voice))
+            stoppable.speak(SpeechStopProbe.utterance(SpeechStopProbe.firstChunkText, voice: voice))
             system = stoppable._currentSystemSynthesizerForTesting
             freedEars = ears
             freedStoppable = stoppable
@@ -140,15 +120,15 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// all the same.
     @MainActor
     func testSpeechFreedBeforeTheStartLeavesNothingSpeaking() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         weak var freedSpeech: SpeechService?
         var system: AVSpeechSynthesizer?
         // A pool, so nothing an Objective-C call left in the test's own pool keeps what is freed.
         try autoreleasepool {
             let speech = SpeechService(userDefaults: makeSandboxedPreferences("stoppable.speech-freed"))
             try warmedUp(speech.currentVoice, printingAs: "STOPPABLE [speech-freed]")
-            XCTAssertGreaterThan(Self.unrenderedText.utf16.count, SpeechRenderCoordinator.maximumTextLength)
-            speech.speak(Self.unrenderedText)
+            XCTAssertGreaterThan(SpeechStopProbe.unrenderedText.utf16.count, SpeechRenderCoordinator.maximumTextLength)
+            speech.speak(SpeechStopProbe.unrenderedText)
             XCTAssertTrue(speech.usingDirectMode, "speech did not speak straight from its synthesizer")
             system = speech._directSynthesizerForTesting
             speech.stop()
@@ -169,7 +149,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// forgot that chunk at the cancel, so nothing is left to keep it.
     @MainActor
     func testSpeechStoppedWhileItSpeaksThenFreedLeavesNoKeeper() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         weak var freedSpeech: SpeechService?
         weak var freedKeeper: SynthesizerKeeper?
         var system: AVSpeechSynthesizer?
@@ -177,7 +157,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         try autoreleasepool {
             let speech = SpeechService(userDefaults: makeSandboxedPreferences("stoppable.speech-stopped"))
             try warmedUp(speech.currentVoice, printingAs: "STOPPABLE [speech-stopped]")
-            speech.speak(Self.unrenderedText)
+            speech.speak(SpeechStopProbe.unrenderedText)
             XCTAssertTrue(speech.usingDirectMode, "speech did not speak straight from its synthesizer")
             let speaking = speech._directSynthesizerForTesting
             system = speaking
@@ -284,14 +264,6 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         _ = eventually(within: 3) { !synthesizer.isSpeaking }
     }
 
-    /// An utterance of `text` in `voice`, its assistive settings off, as the
-    /// app makes them.
-    private static func utterance(_ text: String, voice: AVSpeechSynthesisVoice) -> AVSpeechUtterance {
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.prefersAssistiveTechnologySettings = false
-        return utterance
-    }
 }
 
 /// The owner's delegate in these tests: the utterances whose start it was

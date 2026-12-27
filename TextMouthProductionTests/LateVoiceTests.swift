@@ -83,9 +83,7 @@ final class LateVoiceTests: XCTestCase {
         catalog.listNow()
         service.answer()
         // Give a duplicate listing's notice a chance to reach the main queue.
-        await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { next.resume() }
-        }
+        await waitForMainQueueTurnAsync()
         XCTAssertEqual(notices, 1, "Only a newly answered question needs a notice")
     }
 }

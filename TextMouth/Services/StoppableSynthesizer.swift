@@ -218,11 +218,11 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
 
     /// Runs `body` on the main thread: at once when called there, and
     /// otherwise on the next turn of the main queue.
-    static func onMainThread(_ body: @escaping @Sendable () -> Void) {
+    static func onMainThread(_ body: @escaping @MainActor @Sendable () -> Void) {
         if Thread.isMainThread {
-            body()
+            MainActor.assumeIsolated { body() }
         } else {
-            DispatchQueue.main.async(execute: body)
+            DispatchQueue.main.async { body() }
         }
     }
 
@@ -332,14 +332,19 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         let stopped = stop(synthesizer, at: .immediate)
         // Its length and the time since it was let go of, never its words.
         let length = utterance.speechString.utf16.count
-        let now = DispatchTime.now().uptimeNanoseconds
-        let milliseconds = now > letGoAt ? (now - letGoAt) / 1_000_000 : 0
+        let milliseconds = Self.milliseconds(since: letGoAt)
         let outcome = Self.stopOutcome(stopped)
         DiagnosticLog.event(
             .playback,
             "LET_GO_START_STOPPED: len=\(length): started \(milliseconds) ms after its owner let go of it; \(outcome)"
         )
         return nil
+    }
+
+    /// Milliseconds since `uptime` in nanoseconds, for both stop logs.
+    static func milliseconds(since uptime: UInt64) -> UInt64 {
+        let now = DispatchTime.now().uptimeNanoseconds
+        return now > uptime ? (now - uptime) / 1_000_000 : 0
     }
 
     /// What a log line of a stopped start says the synthesizer did with the

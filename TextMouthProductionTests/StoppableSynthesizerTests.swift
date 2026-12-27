@@ -19,6 +19,24 @@ final class StoppableSynthesizerTests: XCTestCase {
 
     // MARK: - A Stop Before the Start
 
+    /// Both stop logs round down to milliseconds and handle a clock
+    /// reading later than the one used when writing the log.
+    func testStopTimeNeverUnderflows() {
+        XCTAssertEqual(SynthesizerKeeper.milliseconds(since: .max), 0)
+    }
+
+    /// Both delegates deliver a report synchronously on the main thread,
+    /// and a worker's report on the next turn there.
+    func testSpeechReportsReturnToMainInOrder() async {
+        var heard: [Int] = []
+        let report: @MainActor @Sendable (Int) -> Void = { heard.append($0) }
+        SynthesizerKeeper.onMainThread { report(1) }
+        XCTAssertEqual(heard, [1])
+        await OffMainWork.run { SynthesizerKeeper.onMainThread { report(2) } }
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(heard, [1, 2])
+    }
+
     /// The system can refuse both the original stop and the one at the
     /// start. The next word proves the old text is still being spoken.
     func testAStopRefusedAtTheStartIsSentAtTheNextWordOnlyUntilTaken() throws {

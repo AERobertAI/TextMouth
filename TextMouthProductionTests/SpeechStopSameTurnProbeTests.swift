@@ -3,6 +3,36 @@ import os
 import XCTest
 @testable import TextMouth
 
+/// The two real-speech stop suites use the same texts, voice settings
+/// and time allowed for a stop on the runner.
+enum SpeechStopProbe {
+    /// Why every test here runs on GitHub's runners only, as its skip says it.
+    static let speaksWhenItFails = "This test hands a real synthesizer speech and is heard when a stop fails"
+
+    /// A text about as long as direct speech's first chunk (`SpeechService.directModeFirstChunkSize`), which the
+    /// synthesizer takes about a minute to speak: anything heard of it after a stop is the bug, not its end.
+    static let firstChunkText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 18)
+
+    /// A second text, for a speak that follows a stopped one, told apart from the first by its words.
+    static let secondChunkText = String(repeating: "Tide tables hang in the harbor office. ", count: 25)
+
+    /// B53's own text: too long to render (`SpeechRenderCoordinator.maximumTextLength`), so speech writes
+    /// `RENDER_SKIP` between handing the synthesizer its first chunk and the test's stop.
+    static let unrenderedText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 2_000)
+
+    /// How long after a start the service may take to quiet the synthesizer, in milliseconds: the start reaches
+    /// the main queue, the service stops or pauses the synthesizer, and the synthesizer reports itself quiet.
+    static let quietAllowance = 1_500
+
+    /// An utterance of `text` in `voice` at the default rate, its assistive settings off, as speech makes them.
+    static func utterance(_ text: String, voice: AVSpeechSynthesisVoice) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.prefersAssistiveTechnologySettings = false
+        return utterance
+    }
+}
+
 /// B53: speech stopped before its utterance started must not be heard.
 ///
 /// On December 7, 2026, `LogContentPolicyTests` gave a real `SpeechService` a long text and called `stop()`
@@ -38,20 +68,6 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// Swift ends such a local before the `defer` runs. A cancel can also come after the synthesizer says it is
     /// quiet, so nothing a synthesizer may still call back is freed.
     @MainActor private static var keptForTheProcess: [AnyObject] = []
-
-    /// Why every test here runs on GitHub's runners only, as its skip says it.
-    private static let speaksWhenItFails = "This test hands a real synthesizer speech and is heard when a stop fails"
-
-    /// A text about as long as direct speech's first chunk (`SpeechService.directModeFirstChunkSize`), which the
-    /// synthesizer takes about a minute to speak: anything heard of it after a stop is the bug, not its end.
-    private static let firstChunkText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 18)
-
-    /// A second text, for a speak that follows a stopped one, told apart from the first by its words.
-    private static let secondChunkText = String(repeating: "Tide tables hang in the harbor office. ", count: 25)
-
-    /// B53's own text: too long to render (`SpeechRenderCoordinator.maximumTextLength`), so speech writes
-    /// `RENDER_SKIP` between handing the synthesizer its first chunk and the test's stop.
-    private static let unrenderedText = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 2_000)
 
     /// A second unrendered text, for a speech service started again in the same turn.
     private static let secondUnrenderedText = String(repeating: "Tide tables hang in the harbor office. ", count: 3_000)
@@ -136,13 +152,13 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// turns. Once the run loop turns, the stopped text must not be heard.
     @MainActor
     func testSpeechStoppedInTheTurnItBeganIsNotHeard() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         try TextMouthPaths.ensureDirectoryStructure()
         setAppTracing(true)
         let speech = try makeWarmSpeech("b53-as-it-happened")
-        XCTAssertGreaterThan(Self.unrenderedText.utf16.count, SpeechRenderCoordinator.maximumTextLength)
+        XCTAssertGreaterThan(SpeechStopProbe.unrenderedText.utf16.count, SpeechRenderCoordinator.maximumTextLength)
 
-        speech.speak(Self.unrenderedText)
+        speech.speak(SpeechStopProbe.unrenderedText)
         speech.stop()
         let watched = watch(speech, from: Date(), name: "service-same-turn")
 
@@ -153,10 +169,10 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// heard once the run loop turns.
     @MainActor
     func testSpeechStoppedTwentyMillisecondsAfterItBeganIsNotHeard() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let speech = try makeWarmSpeech("stop-after-20ms")
 
-        speech.speak(Self.unrenderedText)
+        speech.speak(SpeechStopProbe.unrenderedText)
         Thread.sleep(forTimeInterval: 0.02)
         speech.stop()
         let watched = watch(speech, from: Date(), name: "service-same-turn-20ms")
@@ -168,10 +184,10 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// not be heard.
     @MainActor
     func testSpeechStoppedOneTurnAfterItBeganIsNotHeard() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let speech = try makeWarmSpeech("stop-next-turn")
 
-        speech.speak(Self.unrenderedText)
+        speech.speak(SpeechStopProbe.unrenderedText)
         waitForMainQueueTurn()
         speech.stop()
         let watched = watch(speech, from: Date(), name: "service-next-turn")
@@ -184,10 +200,10 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// first all the same.
     @MainActor
     func testSpeechStartedAgainInTheSameTurnSpeaksOnlyTheNewText() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let speech = try makeWarmSpeech("start-again")
 
-        speech.speak(Self.unrenderedText)
+        speech.speak(SpeechStopProbe.unrenderedText)
         let restarted = Date()
         speech.speak(Self.secondUnrenderedText)
         let watched = watch(speech, from: restarted, name: "service-start-again", atLeast: 4)
@@ -214,7 +230,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         speech.stop()
         let stopped = watch(speech, from: Date(), name: "service-start-again-stop", atLeast: 2)
         XCTAssertEqual(
-            stopped.speakingSamples.filter { $0 > Self.quietAllowance },
+            stopped.speakingSamples.filter { $0 > SpeechStopProbe.quietAllowance },
             [],
             "Speech went on after a stop of the text it was speaking: \(stopped.timeline)"
         )
@@ -225,16 +241,16 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// shows itself paused, even should the synthesizer start the text all the same, and Play goes on speaking.
     @MainActor
     func testSpeechPausedInTheTurnItBeganIsNotHeardUntilPlay() throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let speech = try makeWarmSpeech("pause-same-turn")
 
-        speech.speak(Self.unrenderedText)
+        speech.speak(SpeechStopProbe.unrenderedText)
         speech.pause()
         let paused = watch(speech, from: Date(), name: "service-pause-same-turn")
 
         let lastStart = paused.lines.last { Self.saysTheSynthesizerStarted($0.message) }?.milliseconds ?? 0
         XCTAssertEqual(
-            paused.speakingSamples.filter { $0 > lastStart + Self.quietAllowance },
+            paused.speakingSamples.filter { $0 > lastStart + SpeechStopProbe.quietAllowance },
             [],
             "The synthesizer spoke while speech showed itself paused: \(paused.timeline)"
         )
@@ -249,10 +265,6 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     }
 
     // MARK: - Watching a Speech Service
-
-    /// How long after a start the service may take to quiet the synthesizer, in milliseconds: the start reaches
-    /// the main queue, the service stops or pauses the synthesizer, and the synthesizer reports itself quiet.
-    private static let quietAllowance = 1_500
 
     /// What a speech service's synthesizer did while the main run loop turned after a stop or a pause: when it
     /// said it was speaking and not paused, sampled every 50 ms, and the service's transition lines written
@@ -345,7 +357,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     ) {
         let lastStart = watched.lines.last { Self.saysTheSynthesizerStarted($0.message) }?.milliseconds ?? 0
         XCTAssertEqual(
-            watched.speakingSamples.filter { $0 > lastStart + Self.quietAllowance },
+            watched.speakingSamples.filter { $0 > lastStart + SpeechStopProbe.quietAllowance },
             [],
             "The synthesizer went on speaking what speech had stopped: \(watched.timeline)",
             file: file,
@@ -361,7 +373,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// rather than after a cold voice's few seconds, well inside each watch.
     @MainActor
     private func makeWarmSpeech(_ label: String) throws -> SpeechService {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("speech-stop.\(label)"))
         Self.keptForTheProcess.append(speech)
         try warmedUp(speech.currentVoice, printingAs: "SPEECHSTOP [\(label)]")
@@ -414,7 +426,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         pausing: Bool = false,
         thenSpeakAgain: Bool = false
     ) throws {
-        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        try TestMachine.skipUnlessGitHubRunner(SpeechStopProbe.speaksWhenItFails)
         guard ProcessInfo.processInfo.environment["TEXTMOUTH_SPEECH_STOP_PROBES"] != nil else {
             throw XCTSkip("The probes of the system synthesizer run only on request: its request says speech_stop_probes")
         }
@@ -428,7 +440,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             let warmUp = SynthesizerTimeline()
             Self.keptForTheProcess.append(warmUp)
             synthesizer.delegate = warmUp
-            let word = Self.utterance("Ready.", voice: voice)
+            let word = SpeechStopProbe.utterance("Ready.", voice: voice)
             synthesizer.speak(word) // lint-ok: GitHub runner only (skipUnlessGitHubRunner above); B53's probe
             let finished = eventually(within: 10) { warmUp.hasEnded(word) }
             lines.append("warm-up word: \(finished ? "ended" : "did not end in 10 s"); \(warmUp.describe([word: "word"]))")
@@ -437,8 +449,8 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         let timeline = SynthesizerTimeline()
         Self.keptForTheProcess.append(timeline)
         synthesizer.delegate = timeline
-        let first = Self.utterance(Self.firstChunkText, voice: voice)
-        let second = Self.utterance(Self.secondChunkText, voice: voice)
+        let first = SpeechStopProbe.utterance(SpeechStopProbe.firstChunkText, voice: voice)
+        let second = SpeechStopProbe.utterance(SpeechStopProbe.secondChunkText, voice: voice)
         var labels = [first: "first"]
 
         synthesizer.speak(first) // lint-ok: GitHub runner only (skipUnlessGitHubRunner above); B53's probe
@@ -504,13 +516,6 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         return "speaking \(Self.describeSamples(speaking, of: count)); paused \(Self.describeSamples(paused, of: count))"
     }
 
-    /// An utterance of `text` in `voice` at the default rate, its assistive settings off, as speech makes them.
-    private static func utterance(_ text: String, voice: AVSpeechSynthesisVoice) -> AVSpeechUtterance {
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.prefersAssistiveTechnologySettings = false
-        return utterance
-    }
 }
 
 // MARK: - The Probe's Ears
