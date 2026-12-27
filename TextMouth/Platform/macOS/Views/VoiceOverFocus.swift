@@ -283,6 +283,8 @@ final class VoiceOverLanding: NSObject {
         let target: @MainActor (NSWindow) -> Any?
         /// Whether the listener has left the book's text for the control (`isLeavingText(in:)`).
         let leavesText: Bool
+        /// The identifier of a target that VoiceOver lands inside of, such as a scroll area (`comeBack(into:in:)`).
+        let inside: String?
     }
 
     /// An element held without keeping it.
@@ -515,8 +517,9 @@ final class VoiceOverLanding: NSObject {
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start. It waits for a landing
     /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is. When it `leavesText`, the keyboard waits
     /// before it leads, and `hidesText` hides that text where VoiceOver is asked (`moveToMarkedElement(in:leavesText:hidesText:)`).
+    /// With `inside`, a landing within the element that has this identifier is one on the target.
     private func begin(
-        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesText: TextHider? = nil,
+        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesText: TextHider? = nil, inside: String? = nil,
         target: @escaping @MainActor (NSWindow) -> Any?
     ) {
         start()
@@ -593,7 +596,7 @@ final class VoiceOverLanding: NSObject {
             }
         )
         asked.remove(window)
-        courses[ObjectIdentifier(window)] = Course(wait: wait, target: target, leavesText: leavesText)
+        courses[ObjectIdentifier(window)] = Course(wait: wait, target: target, leavesText: leavesText, inside: inside)
         watchListener()
         wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: asksNow)
     }
@@ -721,7 +724,8 @@ final class VoiceOverLanding: NSObject {
             return
         }
         guard let target = course.target(window) else { return end(window) }
-        let position = Self.position(element, target: target, in: window)
+        let hasComeBack = course.inside.map { isInside($0, in: window) } ?? false
+        let position = hasComeBack ? .target : Self.position(element, target: target, in: window)
         hearsOfLanding = true
         course.wait.landed(position)
         hearsOfLanding = false
@@ -959,6 +963,23 @@ final class VoiceOverLanding: NSObject {
         content.layoutSubtreeIfNeeded()
         guard let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
         move(to: target, in: window)
+    }
+
+    /// A panel in `window` that VoiceOver was in is closing, and the listener had come to it from the element whose accessibility
+    /// identifier is `identifier`, such as the book's plain text: VoiceOver is brought back there (B291).
+    ///
+    /// As the panel's field goes, VoiceOver takes itself to the window's toolbar: 35 of 35, 0.1 to 0.8 seconds after the key that
+    /// closed Go to Page (`final-panels`). Asked before that, at once, it came back in 34 of 34, and began nothing else on the way.
+    /// Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title in 22 (`final-plain`).
+    ///
+    /// Never put this off to a later turn. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI
+    /// takes the panel away before that press ends: asked then, VoiceOver came back in 12 of 12; asked a turn later, when the button it was on had
+    /// gone, it went to the window's title in 24 of 24 (`final-pressed`). SwiftUI answers a press with no when it is asked for its elements in the
+    /// middle of it, though the button has worked (macOS 27). VoiceOver makes nothing of that: no second press, no click, no word.
+    func comeBack(into identifier: String, in window: NSWindow) {
+        begin(in: window, immediately: true, inside: identifier) { window in
+            window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
+        }
     }
 
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
