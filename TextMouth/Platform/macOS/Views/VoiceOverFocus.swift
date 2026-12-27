@@ -542,15 +542,13 @@ final class VoiceOverLanding: NSObject {
         let wait = VoiceOverWait(
             retryDelay: VoiceOverArrival.macRetryDelay,
             current: { [weak self, weak window] in
-                guard let self, let window, let target = target(window),
-                      window.responds(to: AccessibilityGetter.focused),
-                      let focused = window.perform(AccessibilityGetter.focused)?.takeUnretainedValue() else { return nil }
+                guard let self, let window, let target = target(window), let focused = Self.keyboardElement(in: window) else { return nil }
                 // Once the app itself has moved the keyboard there, the window's focus says nothing of VoiceOver, whose
                 // landing would have ended the arrival.
                 if self.keyboardLeads.contains(window) { return nil }
                 // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
                 // so only an actual cursor notification is allowed to count as the listener moving.
-                return Self.isSame(Self.control(of: focused), target) ? .target : nil
+                return Self.isSame(focused, target) ? .target : nil
             },
             ask: { [weak self, weak window] in
                 guard let self, let window, Self.voiceOverRuns(), Self.isFront(window),
@@ -702,11 +700,7 @@ final class VoiceOverLanding: NSObject {
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
-        landedInside[ObjectIdentifier(window)] = Set(Self.climb(from: element).compactMap { ($0 as? NSObject).flatMap(Self.identifier(of:)) })
-        // SwiftUI puts a text field's identifier on the field's cell alone, which is what AppKit names.
-        if let cell = named as? NSCell, cell.controlView === element, let name = Self.identifier(of: cell) {
-            landedInside[ObjectIdentifier(window)]?.insert(name)
-        }
+        landedInside[ObjectIdentifier(window)] = Self.identifiers(around: element)
         if let sheet = window.attachedSheet {
             enteredFromBeneath.add(sheet)
             comingIn.add(sheet)
@@ -871,6 +865,12 @@ final class VoiceOverLanding: NSObject {
         return Self.voiceOverRuns() && courses[key]?.leavesText != true && landedInside[key]?.contains(identifier) == true
     }
 
+    /// Whether VoiceOver is in `window` outside its part whose accessibility identifier is `identifier`, by its last landing there. False while it has
+    /// yet to land in the window, or doesn't run.
+    func isOutside(_ identifier: String, in window: NSWindow) -> Bool {
+        Self.voiceOverRuns() && landedInside[ObjectIdentifier(window)]?.contains(identifier) == false
+    }
+
     /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that
     /// can't be pressed, such as a heading, nothing happens. The element's answer is of no use: a part of a segmented
     /// control chooses itself and an AppKit button runs its action, and both answer false (macOS 27.2).
@@ -1019,6 +1019,19 @@ final class VoiceOverLanding: NSObject {
         return (target as AnyObject).isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.setAccessibilityFocused(_:))) == true
     }
 
+    /// The element of `window` that has the keyboard, as VoiceOver is told of it: a field for its editor, and SwiftUI's own element for a control
+    /// that is no view.
+    private static func keyboardElement(in window: NSWindow) -> Any? {
+        guard window.responds(to: AccessibilityGetter.focused) else { return nil }
+        return (window.perform(AccessibilityGetter.focused)?.takeUnretainedValue()).map(control(of:))
+    }
+
+    /// Whether the keyboard is in the part of `window` whose accessibility identifier is `identifier`, such as an open panel. It stays there while
+    /// VoiceOver goes on to a text, which can't have it.
+    static func keyboardIsInside(_ identifier: String, in window: NSWindow) -> Bool {
+        (keyboardElement(in: window) as? NSObject).map { identifiers(around: $0).contains(identifier) } ?? false
+    }
+
     /// Whether `target` has the keyboard, as it says itself.
     private static func hasKeyboard(_ target: Any) -> Bool { (target as AnyObject).isAccessibilityFocused?() == true }
 
@@ -1085,6 +1098,14 @@ final class VoiceOverLanding: NSObject {
         }
         guard object.responds(to: AccessibilityGetter.identifier) else { return nil }
         return object.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String
+    }
+
+    /// The accessibility identifiers of `element` and of the elements that hold it. SwiftUI puts a text field's on the field's cell alone, so a
+    /// control has its cell's too.
+    private static func identifiers(around element: NSObject) -> Set<String> {
+        var identifiers = Set(climb(from: element).compactMap { ($0 as? NSObject).flatMap(identifier(of:)) })
+        if let cell = (element as? NSControl)?.cell, let own = identifier(of: cell) { identifiers.insert(own) }
+        return identifiers
     }
 
     /// Whether `element` itself carries the mark. A text field doesn't, whose cell does.

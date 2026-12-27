@@ -1726,12 +1726,7 @@ struct BookInfoBar: View {
         .accessibilityElement(children: .contain)
         // Go to Page… (PG03): opens the page panel, and never closes it; a
         // request made while it is open puts the keyboard back in its field.
-        .onChange(of: viewModel.goToPageRequests) { _, _ in
-            // Asked for from inside an open panel, whose field is about to go,
-            // the way back is still that panel's.
-            wayBack = wayBackIntoText ?? (expandedPanel == nil ? wayBackToElement : wayBack)
-            withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = .page }
-        }
+        .onChange(of: viewModel.goToPageRequests) { _, _ in openPanel(.page) }
         // A book that no longer has pages to move by has no page panel to
         // leave open.
         .onChange(of: viewModel.hasSeveralPages) { _, hasSeveralPages in
@@ -1739,38 +1734,84 @@ struct BookInfoBar: View {
         }
     }
 
-    /// The open panel closes, after a jump or without one, and VoiceOver goes
-    /// back to where the listener asked for it.
-    private func closePanel(hasJumped: Bool) {
-        expandedPanel = nil
-        wayBack?(hasJumped)
+    /// Opens `panel`, in place of another that is open.
+    private func openPanel(_ panel: ExpandedPanel) {
+        // Asked for from inside an open panel, whose field is about to go,
+        // the way back is still that panel's.
+        if expandedPanel == nil || voiceOverHasLeftPanel || isInFormattedText { wayBack = wayBackToHere }
+        withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = panel }
     }
 
-    /// The way back for a listener who is in the book's text now. In
-    /// formatted text a jump takes VoiceOver to the page's first paragraph,
-    /// and Cancel to the one it came from; plain text is one element, which
-    /// begins at the reading position in both cases.
-    private var wayBackIntoText: WayBack? {
+    /// The open panel closes, after a jump or without one. VoiceOver goes back
+    /// to where the listener asked for it, or stays where they have taken it
+    /// meanwhile, out of the panel (B354).
+    private func closePanel(hasJumped: Bool) {
+        // Chosen while the panel is still there, and may have the keyboard.
+        let way = wayToStay ?? wayBack
+        expandedPanel = nil
+        way?(hasJumped)
+    }
+
+    /// The way back to where the listener is now. In formatted text a jump
+    /// takes VoiceOver to the page's first paragraph, and Cancel to the one it
+    /// came from. Plain text is one element, which begins at the reading
+    /// position in both cases. Anywhere else it is the element VoiceOver is
+    /// on, such as the button that opens the panel, or Play as Go to Page's
+    /// key is pressed. Nil while nothing is known of VoiceOver.
+    private var wayBackToHere: WayBack? {
         let reader = viewModel
-        if reader.formattedText?.holdsListener == true {
+        if isInFormattedText {
             return { hasJumped in
                 if hasJumped { reader.returnIntoText() } else { reader.formattedText?.focusLastOrSpokenBlock() }
             }
         }
-        guard ReaderTextArea.holdsVoiceOver(of: reader) else { return nil }
-        return { _ in ReaderTextArea.takeBackVoiceOver(of: reader) }
-    }
-
-    /// The way back to the element VoiceOver is on now, such as the button
-    /// that opens the panel, or Play as Go to Page's key is pressed.
-    private var wayBackToElement: WayBack? {
+        if ReaderTextArea.holdsVoiceOver(of: reader) {
+            return { _ in ReaderTextArea.takeBackVoiceOver(of: reader) }
+        }
         #if os(macOS)
-        let reader = viewModel
         guard let window = reader.hostWindow, let element = VoiceOverLanding.shared.element(in: window) else { return nil }
         return { [weak element] _ in
             guard let element, let window = reader.hostWindow else { return }
             VoiceOverLanding.shared.comeBack(from: JumpFieldPanel.accessibilityID, to: element, in: window)
         }
+        #else
+        return nil
+        #endif
+    }
+
+    /// Whether the listener is in the formatted text, by the keyboard or, where
+    /// that has stayed in an open panel, by VoiceOver.
+    private var isInFormattedText: Bool {
+        guard let text = viewModel.formattedText else { return false }
+        #if os(macOS)
+        return text.holdsListener || FormattedTextView.holdsVoiceOver(text.webView)
+        #else
+        return text.holdsListener
+        #endif
+    }
+
+    /// Whether VoiceOver is out of the open panel: where the listener has taken
+    /// it, or still where it was as they asked for the panel.
+    private var voiceOverHasLeftPanel: Bool {
+        #if os(macOS)
+        return viewModel.hostWindow.map { VoiceOverLanding.shared.isOutside(JumpFieldPanel.accessibilityID, in: $0) } ?? false
+        #else
+        return false
+        #endif
+    }
+
+    /// The way for VoiceOver to stay where it is, out of the open panel; nil
+    /// while it is in there, or nothing is known of it.
+    ///
+    /// On a control nothing needs to be done: the keyboard has come along. A
+    /// text can't have it. It stays in the panel then, and as the panel goes,
+    /// VoiceOver would go with it to the window's toolbar, so it is asked for
+    /// where it is (B354).
+    private var wayToStay: WayBack? {
+        #if os(macOS)
+        guard let window = viewModel.hostWindow, voiceOverHasLeftPanel else { return nil }
+        guard VoiceOverLanding.keyboardIsInside(JumpFieldPanel.accessibilityID, in: window) else { return { _ in } }
+        return wayBackToHere
         #else
         return nil
         #endif
@@ -1878,17 +1919,11 @@ struct BookInfoBar: View {
         viewModel.namedListeningSpeed
     }
 
-    /// Mutual-exclusion expand/collapse with a small animation. Tapping
-    /// the same panel that's already open collapses it.
+    /// Opens `panel`, with a small animation, or closes it if it is open, at
+    /// once, as Cancel does: a field that fades out would take VoiceOver along
+    /// after it had been asked to stay.
     private func togglePanel(_ panel: ExpandedPanel) {
-        wayBack = wayBackIntoText ?? wayBackToElement
-        withAnimation(.easeInOut(duration: 0.15)) {
-            if expandedPanel == panel {
-                expandedPanel = nil
-            } else {
-                expandedPanel = panel
-            }
-        }
+        if expandedPanel == panel { closePanel(hasJumped: false) } else { openPanel(panel) }
     }
 
     /// VoiceOver hint for the percent button. Three states — closed,

@@ -660,6 +660,29 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// VoiceOver has gone on out of a panel to a text, which can't have the keyboard: the panel has it still, also where its field is typed in and
+    /// the window's editor stands in for that. Before VoiceOver has landed in the window, and without VoiceOver, it isn't known to be outside (B354).
+    func testTheKeyboardStaysInAPanelThatVoiceOverHasLeft() throws {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let landing = VoiceOverLanding.shared
+        let cell = try addPanelField(to: place), field = try XCTUnwrap(cell.controlView as? NSTextField)
+        XCTAssertFalse(landing.isOutside("panel", in: place.window), "VoiceOver has landed nowhere yet")
+        landing.voiceOverLanded(on: cell)
+        XCTAssertFalse(landing.isOutside("panel", in: place.window))
+        landing.voiceOverLanded(on: place.other)
+        XCTAssertTrue(landing.isOutside("panel", in: place.window))
+        VoiceOverLanding.voiceOverRuns = { false }
+        XCTAssertFalse(landing.isOutside("panel", in: place.window), "VoiceOver has been turned off")
+
+        XCTAssertFalse(VoiceOverLanding.keyboardIsInside("panel", in: place.window), "The keyboard is nowhere")
+        XCTAssertTrue(place.window.makeFirstResponder(field))
+        XCTAssertNotNil(field.currentEditor(), "The field isn't typed in, so this shows nothing")
+        XCTAssertTrue(VoiceOverLanding.keyboardIsInside("panel", in: place.window))
+        XCTAssertTrue(place.window.makeFirstResponder(place.another))
+        XCTAssertFalse(VoiceOverLanding.keyboardIsInside("panel", in: place.window), "The keyboard is on a button outside")
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }
