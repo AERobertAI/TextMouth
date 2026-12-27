@@ -48,15 +48,43 @@ struct FictionBookTags {
         var endsAtNextSection = false
         /// The greatest number of section levels among completed children.
         var childDepth = 0
+        /// The depth of the first child, before a possible break.
+        var firstDepth = 0
         /// After a run of chapters, the first child that holds a deeper
         /// group may be the next part, if this part turns out to lack an end.
         var nextPart: Int?
-        /// A child may have borrowed this group's closing tag, making
-        /// the next volume look like another child until the body ends.
-        var borrowedEnd: Int?
+        /// A second increase in depth can mark the next volume. Use it
+        /// only when the enclosing section also lacks an end.
+        var outerEnd: Int?
 
         /// Only a grouping section with a missing end uses this boundary.
-        var partEnd: Int? { endsAtNextSection ? nil : borrowedEnd ?? nextPart }
+        var partEnd: Int? { endsAtNextSection ? nil : nextPart }
+
+        /// Keep the possible breaks as each child section ends. An
+        /// explicit close needs neither, unless it closed the wrong part.
+        mutating func note(_ child: Element, missingEnd: Bool) {
+            // After closing a part early, count only its own chapters.
+            let depth = (missingEnd && child.partEnd != nil ? child.firstDepth : child.childDepth) + 1
+            if depth > childDepth {
+                if childDepth == 0 {
+                    firstDepth = depth
+                } else if nextPart == nil {
+                    nextPart = child.start
+                } else if outerEnd == nil {
+                    outerEnd = child.start
+                }
+                childDepth = depth
+            }
+            // Only an identical tag can have closed the child in its
+            // parent's place. Pass up the break the child didn't use.
+            guard name == child.name else { return }
+            if missingEnd {
+                nextPart = nextPart ?? child.outerEnd
+            } else if let end = child.partEnd {
+                outerEnd = nextPart ?? child.outerEnd
+                nextPart = end
+            }
+        }
     }
 
     private var scanner: XMLTagScanner
@@ -169,19 +197,7 @@ struct FictionBookTags {
         let child = open.removeLast()
         guard keepsSectionsApart, child.localName == "section", let parent = open.indices.last,
               open[parent].localName == "section" else { return child }
-        let depth = child.childDepth + 1
-        if depth > open[parent].childDepth {
-            if open[parent].childDepth > 0, open[parent].nextPart == nil {
-                open[parent].nextPart = child.start
-            }
-            open[parent].childDepth = depth
-        }
-        // An end already supplied cannot count a second time. Only an
-        // identical tag could have closed the child in its parent's place.
-        // A later, complete volume must not erase an earlier break.
-        if !missingEnd, open[parent].name == child.name, let end = child.partEnd {
-            open[parent].borrowedEnd = end
-        }
+        open[parent].note(child, missingEnd: missingEnd)
         return child
     }
 

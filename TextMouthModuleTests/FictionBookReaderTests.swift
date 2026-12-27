@@ -579,6 +579,24 @@ final class FictionBookReaderTests: XCTestCase {
         }
     }
 
+    /// Two parts of one volume can lack their ends. The next volume
+    /// must stay outside the first even if its own tags are all present.
+    func testTwoUnclosedPartsOfOneVolumeKeepTheirOwnChapters() throws {
+        let parts = ["Intake", "Accounts", "Claims"].map { section($0, section("Terms", "<p>Due today.</p>")) }
+        let later = section("Second", parts.joined())
+        // Adjacent volumes make the tag's byte position unambiguous.
+        let whole = fictionBook("<body>", section("First", parts.joined()) + later, "</body>")
+        for complete in parts.indices {
+            let damaged = parts.enumerated().map { number, part in
+                number == complete ? part : String(part.dropLast("</section>".count))
+            }.joined()
+            let book = fictionBook("<body>", section("First", damaged) + later, "</body>")
+            let mended = try XCTUnwrap(FictionBookTags.mended(Data(book.utf8)))
+            XCTAssertEqual(mended.data, Data(whole.utf8), "Part \(complete) had its end")
+            XCTAssertEqual(mended.corrections, 2)
+        }
+    }
+
     /// A real subsection after a shorter chapter is allowed. An intact
     /// section retains its end even when a different one needs repair.
     func testARealNestedPartKeepsItsExplicitEnd() throws {

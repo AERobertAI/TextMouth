@@ -246,7 +246,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
   Only closing tags are added, exchanged, or taken out, and a lone `&` or `<` is read as itself where it can be nothing else (`XMLTagScanner.escapingLoneSigns(in:)`, FU111), so no word is lost or doubled.
   A chapter, a note, an annotation, a date, a cover, and any other fact of the description end where the next one begins, so a missing end hides no language or cover and takes in nothing else.
   For a part that lacks an end, the section repair pass places the missing tag before the first deeper group following its chapters.
-  The open elements track the depth of completed children, including a group that took its parent's end, without another scan.
+  Each open section keeps the depth of its own chapters and up to two possible breaks, so a part can give back its volume's closing tag without another scan.
   This changes new imports and Redo Text Extraction only.
   Where it isn't clear what a tag was meant to end, as in a file that breaks off, the book is refused with the reason.
 - The metadata read keeps the publisher, year, ISBN, language, and identifier as an EPUB's are (`EPUBMetadata`), and stops where the text begins.
