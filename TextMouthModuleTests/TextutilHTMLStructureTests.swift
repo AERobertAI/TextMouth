@@ -367,8 +367,7 @@ final class TextutilHTMLStructureTests: XCTestCase {
         let body = Array(repeating: plain, count: 500) + bullets + Array(repeating: plain, count: 500)
         let document = try SwiftSoup.parse(html(body: body.joined(separator: "\n")))
 
-        let clock = ContinuousClock()
-        let elapsed = try clock.measure { try TextutilHTMLStructure.restore(in: document) }
+        let (_, elapsed) = try ThreadCPUClock.measure { try TextutilHTMLStructure.restore(in: document) }
 
         XCTAssertEqual(try document.select("body > ul").size(), 1)
         let items = try document.select("body > ul > li")
@@ -376,7 +375,7 @@ final class TextutilHTMLStructureTests: XCTestCase {
         XCTAssertEqual(try items.first()?.text(), "Item 1")
         XCTAssertEqual(try items.last()?.text(), "Item 30000")
         XCTAssertEqual(try document.select("body > p").size(), 1_000)
-        XCTAssertLessThan(elapsed, .seconds(8))
+        XCTAssertLessThan(elapsed, 8)
     }
 
     // MARK: - Pictures and emphasis

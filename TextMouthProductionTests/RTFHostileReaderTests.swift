@@ -25,9 +25,7 @@ final class RTFHostileReaderTests: XCTestCase {
     /// `read(_:_:)` for bytes.
     @discardableResult
     private func read(bytes: Data, _ label: String, file: StaticString = #filePath, line: UInt = #line) -> String? {
-        let start = Date()
-        let html = try? RTFDocumentReader.html(from: bytes, includesPages: true)
-        let elapsed = Date().timeIntervalSince(start)
+        let (html, elapsed) = ThreadCPUClock.measure { try? RTFDocumentReader.html(from: bytes, includesPages: true) }
         XCTAssertLessThan(elapsed, allowedSeconds, "\(label) took \(elapsed) seconds", file: file, line: line)
         return html
     }
@@ -62,11 +60,11 @@ final class RTFHostileReaderTests: XCTestCase {
     /// file, without a stack of that depth.
     func testGroupsNestedPastTheCapAreRefused() throws {
         let source = "{\\rtf1 " + String(repeating: "{", count: 100_000) + "text"
-        let start = Date()
+        let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try RTFDocumentReader.html(from: Data(source.utf8), includesPages: true)) { error in
             XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtf))
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), allowedSeconds)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: start), allowedSeconds)
     }
 
     /// Nesting just inside the cap is read, with its text.

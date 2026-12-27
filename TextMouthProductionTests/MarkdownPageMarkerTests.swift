@@ -586,17 +586,16 @@ final class MarkdownPageMarkerTests: XCTestCase {
     func testManyMarkersInOneLongParagraphAreWrittenInLinearTime() {
         let pages = 20_000
         let words = String(repeating: "word ", count: 20)
-        let limit: Duration = .seconds(30)
+        let limit: TimeInterval = 30
         // Every way a caller writes an inline marker.
         let callers: [(keepingWordsApart: Bool, continuationAtMargin: Bool)] = [
             (false, true), (true, false), (false, false),
         ]
         for caller in callers {
             var markdown = ""
-            let clock = ContinuousClock()
-            let start = clock.now
+            let start = ThreadCPUClock.nanoseconds()
             var written = 0
-            while written < pages, clock.now - start < limit {
+            while written < pages, ThreadCPUClock.seconds(since: start) < limit {
                 markdown += words
                 MarkdownMarkerWriter.write(
                     "<!-- page: \(written + 1) -->", inline: true,
@@ -604,7 +603,7 @@ final class MarkdownPageMarkerTests: XCTestCase {
                     continuationAtMargin: caller.continuationAtMargin, into: &markdown)
                 written += 1
             }
-            XCTAssertEqual(written, pages, "\(caller): \(written) pages were written in \(limit)")
+            XCTAssertEqual(written, pages, "\(caller): \(written) pages were written in \(limit) s")
             // The words and markers are all there, one paragraph still.
             XCTAssertEqual(markdown.filter { $0 == "\n" }.count, 0, "\(caller)")
             XCTAssertTrue(markdown.hasSuffix("<!-- page: \(pages) -->"), "\(caller)")
@@ -691,10 +690,8 @@ final class MarkdownPageMarkerTests: XCTestCase {
         let count = 8_000
         let anchors = (0..<count).map { "<span epub:type=\"pagebreak\" id=\"p\($0)\" title=\"\($0)\"></span> " }.joined()
         let html = "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><p>word \(anchors)</p><p>after the pages.</p></body></html>"
-        let clock = ContinuousClock()
-        let start = clock.now
-        let markdown = try HTMLToMarkdownConverter.convert(html)
-        XCTAssertLessThan(clock.now - start, .seconds(20))
+        let (markdown, elapsed) = try ThreadCPUClock.measure { try HTMLToMarkdownConverter.convert(html) }
+        XCTAssertLessThan(elapsed, 20)
         XCTAssertEqual(markdown.components(separatedBy: "<!-- page:").count - 1, count)
         XCTAssertTrue(markdown.hasPrefix("word<!-- page: 0 --><!-- page: 1 -->"), String(markdown.prefix(60)))
         XCTAssertTrue(markdown.hasSuffix("after the pages\\."), String(markdown.suffix(60)))
@@ -732,10 +729,10 @@ final class MarkdownPageMarkerTests: XCTestCase {
         let line = String(repeating: "word ", count: 400_000)
         let dtbook = "<?xml version=\"1.0\"?><dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"><book><bodymatter><level1><p>"
             + "\(line)<br/> \(numbers)</p></level1></bodymatter></book></dtbook>"
-        let clock = ContinuousClock()
-        let start = clock.now
-        let conversion = try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "book.xml").convert()
-        XCTAssertLessThan(clock.now - start, .seconds(30))
+        let (conversion, elapsed) = try ThreadCPUClock.measure {
+            try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "book.xml").convert()
+        }
+        XCTAssertLessThan(elapsed, 30)
         XCTAssertEqual(conversion.markdown.components(separatedBy: "<!-- page:").count - 1, count)
         XCTAssertNil(conversion.diagnostic)
     }
@@ -801,16 +798,15 @@ final class MarkdownPageMarkerTests: XCTestCase {
     func testManyMarkersAfterALongLineAreWrittenInLinearTime() {
         var markdown = String(repeating: "word ", count: 400_000) + "  \n"
         var memo = MarkdownMarkerWriter.RunMemo()
-        let limit: Duration = .seconds(30)
-        let clock = ContinuousClock()
-        let start = clock.now
+        let limit: TimeInterval = 30
+        let start = ThreadCPUClock.nanoseconds()
         var written = 0
-        while written < 20_000, clock.now - start < limit {
+        while written < 20_000, ThreadCPUClock.seconds(since: start) < limit {
             MarkdownMarkerWriter.write(
                 "<!-- page: \(written + 1) -->", inline: true, keepingWordsApart: true, remembering: &memo, into: &markdown)
             written += 1
         }
-        XCTAssertEqual(written, 20_000, "\(written) markers were written in \(limit)")
+        XCTAssertEqual(written, 20_000, "\(written) markers were written in \(limit) s")
         // The markers stand together at the end of the line's words, before the three spaces
         // (the one that ended "word " and the hard break's two) that end the line.
         XCTAssertTrue(markdown.hasSuffix("<!-- page: 19999 --><!-- page: 20000 -->   \n"), String(markdown.suffix(80).debugDescription))

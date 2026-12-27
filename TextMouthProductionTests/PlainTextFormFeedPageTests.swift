@@ -210,12 +210,13 @@ final class PlainTextFormFeedPageTests: XCTestCase {
     /// give a hundred thousand pages, written and read in a bounded time.
     func testFormFeedsPastTheMostPagesABookMayHaveBeginNoPage() throws {
         let text = "a" + String(repeating: "\u{0C}", count: 150_000) + "b"
-        let began = Date()
-        let paged = PlainTextParser.pagedBlocks(in: text)
-        XCTAssertEqual(paged.pages.count, MarkdownPageMarker.maximumPagesPerBook - 1)
-        XCTAssertEqual(paged.blocks, PlainTextParser.blocks(in: text))
-        let chapter = try assertSameReading(text)
-        XCTAssertLessThan(Date().timeIntervalSince(began), 60, "a hundred thousand pages took too long")
+        let (chapter, elapsed) = try ThreadCPUClock.measure {
+            let paged = PlainTextParser.pagedBlocks(in: text)
+            XCTAssertEqual(paged.pages.count, MarkdownPageMarker.maximumPagesPerBook - 1)
+            XCTAssertEqual(paged.blocks, PlainTextParser.blocks(in: text))
+            return try assertSameReading(text)
+        }
+        XCTAssertLessThan(elapsed, 60, "a hundred thousand pages took too long")
         XCTAssertEqual(chapter.text, "a\n\nb")
         XCTAssertEqual(chapter.pages.count, MarkdownPageMarker.maximumPagesPerBook)
         XCTAssertEqual(chapter.pages.last?.label, String(MarkdownPageMarker.maximumPagesPerBook))

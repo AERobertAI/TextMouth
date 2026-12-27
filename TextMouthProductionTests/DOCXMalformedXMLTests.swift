@@ -439,8 +439,7 @@ final class DOCXMalformedXMLTests: XCTestCase {
         ]
         for testCase in cases {
             let docx = try makeDOCX(replacing: testCase.part, opening: testCase.opening, with: testCase.hostile)
-            let clock = ContinuousClock()
-            let start = clock.now
+            let start = ThreadCPUClock.nanoseconds()
             if testCase.part == DOCXParser.Part.coreProperties {
                 // Only `readMetadata` opens the core properties.
                 var reported: [DOCXParserError] = []
@@ -456,7 +455,7 @@ final class DOCXMalformedXMLTests: XCTestCase {
                 let reason = malformedXMLReason(naming: testCase.part) { try DOCXParser.extractMarkdown(from: docx) }
                 XCTAssertEqual(reason, XMLInputGuard.tooManyAttributesProblem, testCase.part)
             }
-            XCTAssertLessThan(clock.now - start, .seconds(5), "\(testCase.part) took too long")
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 5, "\(testCase.part) took too long")
         }
     }
 
