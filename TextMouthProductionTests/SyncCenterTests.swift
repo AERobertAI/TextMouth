@@ -766,16 +766,21 @@ final class SyncCenterTests: XCTestCase {
 
     /// A folder edit can finish without another library change. Its release is enough.
     func testARecordingHeldForAStorageOperationRunsOnRelease() async throws {
-        let boundary = StorageBoundary(root: try makeSandboxDirectory("held-recording"))
-        var recordings = 0
-        let recorder = SyncRecorder { recordings += 1 }
-        recorder.isOn = true
-        let hold = try boundary.holdWork(for: .movingBooksBetweenFolders)
-        recorder.retryAfterHold(on: boundary)
-        XCTAssertTrue(recorder.isWaiting)
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+        world.host.maySyncNow = false
+        var resumed = false
+        world.host.whileRecording = { resumed = true }
+        await world.center.recordNow()
+        XCTAssertTrue(world.center.isRecordingScheduled)
+        XCTAssertFalse(resumed)
+        world.host.maySyncNow = true
         hold.release()
-        try await waitUntil { recordings == 1 }
-        XCTAssertFalse(recorder.isWaiting)
+        try await waitUntil { resumed }
+        XCTAssertFalse(world.center.isRecordingScheduled)
     }
 
     /// While a merge is applied, a record is put off: the library's change then is the merge's, not the person's.
