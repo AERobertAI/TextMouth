@@ -101,6 +101,32 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "keep")
     }
 
+    /// The destination chosen in either sheet has disappeared from the
+    /// index during sync. Even its directory on disk cannot stand in for it.
+    func testNewAndMovedFoldersRefuseAParentTakenAwaySinceTheChoice() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let model = LibraryViewModel(initializeServices: false)
+        let parent = BookFolder(name: "Removed-\(UUID().uuidString)")
+        let source = BookFolder(name: "Source-\(UUID().uuidString)")
+        let target = TextMouthPaths.libraryDir.appendingPathComponent(parent.fullPath)
+        let original = TextMouthPaths.libraryDir.appendingPathComponent(source.fullPath)
+        defer { removeLibraryFolders([parent.fullPath, source.fullPath]) }
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        model.library = Library(folders: [parent, source])
+        let choice = parent.fullPath
+        model.library.folders.removeAll { $0.id == parent.id }
+
+        let expected = OperationOutcome.failure(MoveToLibraryError.folderMissing.localizedDescription)
+        XCTAssertEqual(model.createFolderReturningOutcome(name: "New", parentPath: choice), expected)
+        let moved = await model.moveFolderReturningOutcome(source, toParent: choice)
+        XCTAssertEqual(moved, expected)
+        XCTAssertEqual(model.library.folders, [source])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+    }
+
     /// Renaming a tree must create empty descendants as well as book packages.
     func testRenamingEmptyFolderTreeCreatesDestinationDirectories() async throws {
         let name = "EmptyTree-\(UUID().uuidString)"

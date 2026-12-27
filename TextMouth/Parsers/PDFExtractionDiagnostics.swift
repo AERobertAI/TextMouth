@@ -145,6 +145,17 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// it. A page OCR found nothing on was still read.
     package var isComplete: Bool { pagesWhereOCRCouldNotRun.isEmpty }
 
+    /// A retry that stopped only on the last page has no next page to tell
+    /// whether recognition still works. Check one it just read (FU112).
+    /// Only fresh words count. The check never supplies text to the book.
+    mutating func checkLastPageStop(readAgain: (Int) throws -> Bool) throws {
+        guard recognitionStop?.worksAgain == false, pages.last?.couldNotRunReason != nil,
+              pages.dropLast().allSatisfy({ $0.couldNotRunReason == nil }),
+              let known = pages.last(where: { $0.recognition == .recognizedText }) else { return }
+        try ImportCancellation.throwIfCancelled()
+        recognitionStop?.worksAgain = try readAgain(known.pageNumber)
+    }
+
     /// The first reason OCR could not run on a page, or nil when it ran
     /// wherever it was needed.
     package var firstOCRFailureReason: String? { pages.lazy.compactMap(\.couldNotRunReason).first }

@@ -1,3 +1,4 @@
+import PDFKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -169,7 +170,14 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertTrue(debug.contains("PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment)"), file)
         }
 
-        // Two empty pages, drawn here: the iPhone's tests, which have this class too, are without `PDFFixtures`.
+        let scan = try twoPageScan()
+        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
+        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
+        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
+    }
+
+    /// Two empty pages, drawn here since the iPhone's tests have no PDFFixtures.
+    private func twoPageScan() throws -> URL {
         let scan = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
         addTeardownBlock { try FileManager.default.removeItem(at: scan) }
         var page = CGRect(x: 0, y: 0, width: 300, height: 400)
@@ -179,9 +187,38 @@ final class PhoneLaunchRequestTests: XCTestCase {
             drawing.endPDFPage()
         }
         drawing.closePDF()
-        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
-        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
-        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
+        return scan
+    }
+
+    /// Only the last page fails. The first remains readable even after that.
+    private struct LastPageFailure: PDFPageTextRecognizer {
+        /// A real page number from the two-page PDF, without running Vision.
+        func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+            guard page.document?.index(for: page) == 0 else { throw PDFTextRecognitionError.stopped("stopped") }
+            return [PDFRecognizedLine(text: "Open at noon.", bounds: region)]
+        }
+    }
+
+    /// A stop just on the last page must not schedule every launch for the
+    /// same two pages. No extra text from the check belongs in the book.
+    func testTheRetryTellsALastPageFailureFromLostRecognition() throws {
+        let scan = try twoPageScan()
+        let first = try PDFTextParser.extract(from: scan, recognizer: LastPageFailure())
+        let retry = try PDFTextParser.extract(from: scan, recognizer: LastPageFailure(), keeping: first.markdown)
+        let previous = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: nil, stop: first.report.pdf?.recognitionStop, leavesPagesUnread: true
+        )
+        var book = Book(title: "Hours", format: .pdf, filePath: scan.path, md5Hash: "hours")
+        book.pageReaderVersion = previous
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+        book.pageReaderVersion = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: previous, stop: retry.report.pdf?.recognitionStop, leavesPagesUnread: true
+        )
+        XCTAssertEqual(retry.markdown, first.markdown)
+        XCTAssertEqual(retry.report.pdf?.pagesWhereOCRCouldNotRun, [2])
+        XCTAssertEqual(retry.report.pdf?.recognitionStop?.worksAgain, true)
+        XCTAssertFalse(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pagesNeedRedo)
     }
 
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and

@@ -116,9 +116,8 @@ struct ImportedBook {
     /// the import tried it (FMT63); nil for every other import. Said once as
     /// the import ends (`ImportProgress.endHoldingAnnouncement`).
     var chapterNaming: ChapterNamingReport?
-    /// Whether the book's package is a copy this import made of a TextMouth
-    /// package, so it may be removed again should the library refuse the
-    /// book (B85). False for every other import, and above all for a package
+    /// Whether the book's package is a new copy this import made, so it may
+    /// be removed again should the library refuse the book. False for a package
     /// Remove from Library Only kept, which its import takes back where it
     /// lies: that one is the listener's.
     var packageIsOwnCopy = false
@@ -828,6 +827,21 @@ struct ZipImportResult {
     var tookOnlyPartOfABook = false
     /// The books that came in locked, to be asked about (FU10).
     var lockedBookIDs: Set<UUID> = []
+    /// A new copy keeps the identity of every item as staged. A package
+    /// taken back into the library has no such list and must always stay.
+    typealias Publication = (directory: FileIdentity, files: [String: BookExportService.ItemIdentity]?)
+    var publications: [UUID: Publication] = [:]
+
+    /// The library may refuse a book long after its package was published.
+    /// Keep anything that changed in the meantime, including a new file.
+    func refusedPackages(excluding accepted: Set<UUID>) -> [ImportedBook] {
+        books.compactMap { book in
+            guard !accepted.contains(book.id), let made = publications[book.id],
+                  FileIdentity(itemAt: book.tmbDirectory) == made.directory else { return nil }
+            if let files = made.files, FileImportService.packageItems(in: book.tmbDirectory) != files { return nil }
+            return ImportedBook(book: book, packageIsOwnCopy: made.files != nil, packageIdentity: made.directory)
+        }
+    }
 
     /// How many files failed to import, as the batch's end counts them. A
     /// cover or a transcript that stayed in the archive didn't fail.
@@ -1126,6 +1140,27 @@ struct NestedArchiveUnpacking {
 }
 
 enum FileImportService {
+    /// Include hidden items and empty directories, without following
+    /// links or downloading files. An incomplete listing cannot prove
+    /// that it is safe to remove a ZIP copy or resume a split.
+    fileprivate static func packageItems(in folder: URL) -> [String: BookExportService.ItemIdentity]? {
+        DatalessFiles.withoutDownloading {
+            var items: [String: BookExportService.ItemIdentity] = [:]
+            var pending = [""]
+            while let prefix = pending.popLast() {
+                let path = folder.appendingPathComponent(prefix, isDirectory: true).path
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
+                for name in names {
+                    let relative = prefix + name
+                    let url = folder.appendingPathComponent(relative, isDirectory: false)
+                    guard let item = BookExportService.ItemIdentity(ofItemAt: url),
+                          items.updateValue(item, forKey: relative) == nil else { return nil }
+                    if item.kind == S_IFDIR { pending.append(relative + "/") }
+                }
+            }
+            return items
+        }
+    }
 
     /// Validate a .tmb package without trusting paths from its metadata.
     /// Package symlinks are rejected so copied content cannot continue to
@@ -3012,7 +3047,8 @@ enum FileImportService {
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
-                lockedBookIDs: imported.lockedBookIDs
+                lockedBookIDs: imported.lockedBookIDs,
+                publications: imported.publications
             )
         }
         if let cancellation = result.cancellation {
@@ -3231,6 +3267,7 @@ enum FileImportService {
     ) -> ZipImportResult {
         let total = supportedFiles.count
         var books: [Book] = []
+        var publications: [UUID: ZipImportResult.Publication] = [:]
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
         var notices: [ImportedBookNotice] = []
@@ -3281,7 +3318,8 @@ enum FileImportService {
                 skippedBookIDs: skippedBookIDs,
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook,
-                lockedBookIDs: lockedBookIDs
+                lockedBookIDs: lockedBookIDs,
+                publications: publications
             )
         }
 
@@ -3364,7 +3402,16 @@ enum FileImportService {
             do {
                 // Each step the import begins on the book's package is told
                 // as it begins.
-                let observer: ImportStepObserver = { step, _ in beganStep(step) }
+                var publication: ZipImportResult.Publication?
+                let observer: ImportStepObserver = { step, directory in
+                    beganStep(step)
+                    // Record only this archive's copies, before the directory
+                    // is renamed and visible to another program.
+                    if step == .publishing, let identity = FileIdentity(of: directory),
+                       let files = packageItems(in: directory) {
+                        publication = (identity, files)
+                    }
+                }
                 let imported: ImportedBook
                 if let package {
                     // A package that could not be identified throws here,
@@ -3376,6 +3423,10 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                if !imported.packageIsOwnCopy, let identity = imported.packageIdentity {
+                    publication = (identity, nil)
+                }
+                publications[imported.book.id] = publication
                 if imported.isLocked { lockedBookIDs.insert(imported.book.id) }
                 companions.note(beside: fileURL, cameIn: true)
                 // A second folder can hold the same recording and captions.
@@ -3674,10 +3725,7 @@ enum FileImportService {
             let audioDirectory = try makeAudioDirectory(in: staging)
             try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
-            let isDAISY202 = provider.listFiles().contains { path in
-                let lowercased = path.lowercased()
-                return lowercased.hasSuffix("ncc.html") || lowercased.hasSuffix("ncc.htm")
-            }
+            let isDAISY202 = DAISYParser.nccPath(in: provider.listFiles()) != nil
             var conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
@@ -3765,7 +3813,7 @@ enum FileImportService {
     ) -> ArchiveLeftovers {
         let paths = provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
         // The importer takes the first navigation file the archive lists, or its first package file without one.
-        let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let entry = DAISYParser.nccPath(in: paths)
             ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
         let homes = DAISYBookFolders(entry: entry, paths: paths)
         let named = namedFiles(
@@ -4544,9 +4592,8 @@ enum FileImportService {
     /// `skips`, until all of the package is on this Mac. A record that is
     /// there and can't be read, or is damaged, leaves its package for the
     /// next launch as well (B253); a save of either book writes a whole one.
-    /// A package stays shared for good once the listener edited the text of
-    /// one of its books: the edit is in the one content.md they share, which
-    /// goes from the copies, and from the package itself without its record.
+    /// A package with an edit stays shared unless the edit belongs to one
+    /// book for certain and the other has no places to move (FU130).
     /// `access` is how the repair reaches the packages' files.
     @discardableResult
     static func separateSharedTMBPackages(
@@ -4564,34 +4611,35 @@ enum FileImportService {
             book.totalCharacterCount = nil
             book.audioDuration = nil
         }
-        var packageReferences: [String: [Int]] = [:]
-        for index in library.books.indices {
-            let book = library.books[index]
-            guard !book.tmbDirectoryName.isEmpty else { continue }
-            let key = book.folderPath + "\u{0}" + book.tmbDirectoryName
-            packageReferences[key, default: []].append(index)
-        }
+        let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
 
+        let kept = library.keptRowPackages
+        lazy var root = libraryDirectory.resolvingSymlinksInPath()
         var separated = 0
-        for indices in packageReferences.values where indices.count > 1 {
-            let firstBook = library.books[indices[0]]
+        for case let (key?, indices) in packageReferences where indices.count > 1 {
+            guard let first = indices.first, namesManagedPackage(library.books[first]),
+                  !kept.owns(folderPath: key.folder, tmbDirectoryName: key.name) else { continue }
             let sharedPackage = libraryDirectory
-                .appendingPathComponent(firstBook.folderPath, isDirectory: true)
-                .appendingPathComponent(firstBook.tmbDirectoryName, isDirectory: true)
-            guard access.presence(of: sharedPackage) != .absent,
-                  !indices.contains(where: { library.books[$0].editedText != nil }) else { continue }
+                .appendingPathComponent(key.folder, isDirectory: true)
+                .appendingPathComponent(key.name, isDirectory: true)
+            // A copied link can still point at the original's text. A linked
+            // parent would put the new package in somebody else's folder.
+            guard access.presence(of: sharedPackage) != .absent, DatalessFiles.withoutDownloading({
+                sharedPackage.resolvingSymlinksInPath().path == root.appendingPathComponent(key.folder, isDirectory: true)
+                    .appendingPathComponent(key.name, isDirectory: true).path
+            }) else { continue }
 
             // The package's owner, as its record names it; nil when there is
             // no record.
-            let storedBookID: UUID?
+            let stored: BookInfo?
             let record = TextMouthPaths.bookInfoPath(in: sharedPackage)
             do {
                 guard access.itemInCloud(sharedPackage) == nil else {
                     throw MaintenanceFileAccess.refusal(of: sharedPackage)
                 }
-                storedBookID = try access.read(record) {
+                stored = try access.read(record) {
                     try BookInfo.load(from: sharedPackage)
-                }.metadata.bookID
+                }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 for index in indices {
                     skips?.record(library.books[index])
@@ -4602,9 +4650,33 @@ enum FileImportService {
                 // the text beside it deleted.
                 continue
             } catch {
-                storedBookID = nil
+                stored = nil
             }
-            let keeper = indices.first { library.books[$0].id == storedBookID } ?? indices[0]
+            let owner = indices.first { library.books[$0].id == stored?.metadata.bookID }
+            // Without a known owner the repair would discard every copy
+            // of the text, including changes saved before either edit mark.
+            guard owner != nil || access.isGone(TextMouthPaths.contentMarkdownPath(in: sharedPackage)) else { continue }
+            let keeper = owner ?? first
+
+            // The copy inherits the pointer until the B328 handover. It
+            // cannot take an edit or finish a download for the first book.
+            guard access.isGone(EditedTextTravel.url(in: sharedPackage)) else { continue }
+            let pointerFile = sharedPackage.appendingPathComponent(StorePointer.fileName)
+            if !access.isGone(pointerFile) {
+                guard let owner, !isSymbolicLink(pointerFile), let pointer = StoreFetch.pointer(in: sharedPackage),
+                      pointer.bookID == library.books[owner].id, pointer.formatVersion == SyncFormats.currentVersion,
+                      pointer.arriving == nil, pointer.recording == nil, pointer.unheld?.isEmpty != false,
+                      !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { continue }
+            }
+
+            // The record can be newer than the index after an interrupted
+            // save. Never invalidate a text that either one says was edited.
+            let edited = stored?.state.editedText != nil || indices.contains { library.books[$0].editedText != nil }
+            if edited {
+                guard indices.count == 2, let stored, let other = indices.first(where: { $0 != keeper }),
+                      canSeparateEditedText(in: sharedPackage, record: stored, owner: library.books[keeper],
+                                            other: library.books[other], access: access) else { continue }
+            }
 
             for index in indices where index != keeper {
                 let book = library.books[index]
@@ -4614,18 +4686,26 @@ enum FileImportService {
                 )
                 let packageName = TextMouthPaths.ownTMBName(of: book, in: parent, besides: book.tmbDirectoryName)
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
+                var repaired = book
+                repaired.tmbDirectoryName = packageName
+                // A row that already claims this destination may still be
+                // waiting for its files. Never give it another book's.
+                guard packageReferences[LibraryPackageKey(repaired)] == nil,
+                      !kept.owns(folderPath: key.folder, tmbDirectoryName: packageName) else { continue }
+                forgetDerivedContent(of: &repaired)
                 switch access.presence(of: destination) {
                 case .absent:
                     break
                 case .present:
                     // A run that stopped before the index was saved made this
-                    // book's package whole, and moved it here last. Its row
-                    // takes it, when the record in it names the book.
+                    // book's package whole, and moved it here last. Check
+                    // even a pair without an edit in the old index. The
+                    // copy might have gained an edit in the meantime.
                     if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
-                       made.id == book.id {
-                        library.books[index].filePath = made.filePath
-                        library.books[index].tmbDirectoryName = packageName
-                        forgetDerivedContent(of: &library.books[index])
+                       made.id == book.id,
+                       isUnchangedVolume(made, in: destination, of: repaired, from: sharedPackage, access: access) {
+                        repaired.filePath = made.filePath
+                        library.books[index] = repaired
                         separated += 1
                     }
                     continue
@@ -4642,8 +4722,6 @@ enum FileImportService {
                     try fm.createDirectory(at: parent, withIntermediateDirectories: true)
                     try fm.copyItem(at: sharedPackage, to: staging)
 
-                    var repaired = book
-                    repaired.tmbDirectoryName = packageName
                     let sourceURL = URL(fileURLWithPath: book.filePath).standardizedFileURL
                     let sharedPath = sharedPackage.standardizedFileURL.path + "/"
                     if sourceURL.path.hasPrefix(sharedPath) {
@@ -4656,8 +4734,6 @@ enum FileImportService {
                         }
                         repaired.filePath = copiedSource.path
                     }
-                    forgetDerivedContent(of: &repaired)
-
                     let copiedCache = TextMouthPaths.contentMarkdownPath(in: staging)
                     if fm.fileExists(atPath: copiedCache.path) {
                         try fm.removeItem(at: copiedCache)
@@ -4689,7 +4765,7 @@ enum FileImportService {
 
             // If the existing metadata did not belong to any referencing book,
             // force the selected keeper through the same normal cache rebuild.
-            if storedBookID == nil || !indices.contains(where: { library.books[$0].id == storedBookID }) {
+            if owner == nil {
                 var repaired = library.books[keeper]
                 forgetDerivedContent(of: &repaired)
                 var info = repaired.makeBookInfo()
@@ -4697,10 +4773,6 @@ enum FileImportService {
                 do {
                     try info.save(to: sharedPackage)
                     library.books[keeper] = repaired
-                    let cache = TextMouthPaths.contentMarkdownPath(in: sharedPackage)
-                    if fm.fileExists(atPath: cache.path) {
-                        try fm.removeItem(at: cache)
-                    }
                 } catch {
                     DiagnosticLog.event(.storage, "SHARED_PACKAGE_INVALIDATE_FAILED: \(error.logSummary)")
                 }
@@ -4711,6 +4783,71 @@ enum FileImportService {
             DiagnosticLog.event(.storage, "SHARED_PACKAGE_SEPARATED: \(separated)")
         }
         return separated
+    }
+
+    /// After a stop the copy can have changed independently. Adopt only
+    /// the unchanged second volume. Compare the whole record as saved,
+    /// including settings, places and any keys this version cannot read.
+    private static func isUnchangedVolume(
+        _ copy: Book, in package: URL, of book: Book, from original: URL, access: MaintenanceFileAccess
+    ) -> Bool {
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        guard copy.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent,
+              !isSymbolicLink(package), !isSymbolicLink(copy.bookFileURL), access.itemInCloud(package) == nil,
+              access.isGone(TextMouthPaths.contentMarkdownPath(in: package)),
+              access.isGone(TextMouthPaths.contentIndexPath(in: package)), access.isGone(EditedTextTravel.url(in: package)),
+              !isSymbolicLink(record), let data = try? access.read(record, { try Data(contentsOf: record) }) else { return false }
+        var expected = book.makeBookInfo()
+        if data != (try? expected.encodedRecord()) {
+            // B84 also finds an older spelling by its ID suffix. The
+            // record may still have the usual name after a rename.
+            expected.state.tmbDirectoryName = TextMouthPaths.tmbName(
+                title: book.title, author: book.author, dateAdded: book.dateAdded, bookID: book.id
+            )
+            guard expected.state.tmbDirectoryName != book.tmbDirectoryName, data == (try? expected.encodedRecord()) else { return false }
+        }
+        // Only the record and the two derived files differ by design.
+        // Check every companion too, including any hidden sync pointer.
+        let derived = [PackageFileNames.contentMarkdownFileName, PackageFileNames.contentIndexFileName]
+        guard let before = packageItems(in: original), let after = packageItems(in: package),
+              Set(before.keys).subtracting(derived) == Set(after.keys) else { return false }
+        return DatalessFiles.withoutDownloading {
+            after.allSatisfy { path, item in
+                guard item.kind == before[path]?.kind else { return false }
+                if item.kind == S_IFDIR || path == PackageFileNames.bookInfoFileName { return true }
+                return item.kind == S_IFREG && FileManager.default.contentsEqual(
+                    atPath: original.appendingPathComponent(path).path, andPath: package.appendingPathComponent(path).path
+                )
+            }
+        }
+    }
+
+    /// An edit belongs to the volume that both the record and the index
+    /// name. The other volume must have a different file and no place tied
+    /// to the shared words. Never copy a traveling edit into a second book.
+    private static func canSeparateEditedText(
+        in package: URL, record: BookInfo, owner: Book, other: Book, access: MaintenanceFileAccess
+    ) -> Bool {
+        /// Each volume must have a nonempty source inside this package.
+        /// A link could keep using the old package even after copying it.
+        func source(of book: Book) -> FileIdentity? {
+            let file = book.bookFileURL.standardizedFileURL
+            guard !book.format.isAudio,
+                  file.deletingLastPathComponent().path == package.standardizedFileURL.path,
+                  isPackageContentName(file.lastPathComponent), !isSymbolicLink(file),
+                  let original = OriginalFileStamp(of: file), original.stamp.byteCount > 0 else { return nil }
+            return original.identity
+        }
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        guard owner.id != other.id, record.metadata.bookID == owner.id,
+              record.metadata.originalFileName == owner.bookFileURL.lastPathComponent,
+              let edit = owner.editedText, record.state.editedText?.cacheDigest == edit.cacheDigest,
+              other.editedText == nil, other.unreadableFields.isEmpty, other.relocatablePlaces == PlaceRelocator.Places(),
+              !isSymbolicLink(TextMouthPaths.bookInfoPath(in: package)),
+              let first = source(of: owner), let second = source(of: other), first != second,
+              !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second
+        else { return false }
+        return (try? access.read(text) { try access.hasher.digestOfFile(text) }) == edit.cacheDigest
     }
 
     /// Move .tmb packages that exist on disk but aren't in the folder their
@@ -5390,8 +5527,8 @@ enum FileImportService {
     /// Index would save a library whose folders had vanished.
     ///
     /// Which folders count is the caller's choice:
-    /// - The folders on disk too (the default), when there is no index to go
-    ///   by: the provisional library shown while the index cannot be read
+    /// - The folders on disk too (the default), when there is no complete
+    ///   folder list: recovery with missing or unreadable folder rows
     ///   (`LibraryViewModel.buildProvisionalLibrary()`), and the startup
     ///   repair of a library that began with no books and no folders, its
     ///   library.json missing or empty.

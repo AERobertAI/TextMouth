@@ -172,7 +172,7 @@ A file only in the cloud proves nothing, and a transcript of a later layout goes
 `OldPackage.originals(in:for:)` lists what is copied: `.convertedOriginals`, `audioEdits/originals` and `original-take.caf`.
 - The old copy's `edits.json` never comes along, so no edit history names these files and `AudioOriginalSweep` leaves them.
 - Where the new copy holds the same files by path and digest, nothing is copied; where it holds others, the old ones go into a subfolder named by a UUID, which Export walks.
-- A package has one place for an original take, so a different take stops the replacement (FU77).
+- A package has one place for an original take, so a different take stops the replacement and the question offers Keep Both.
 - A link, an unreadable folder or a file only in the cloud stops it before the old package is touched.
 
 The originals are copied first, off the main thread, and each is noted in `originalAdditions` before its copy begins, so a copy that stops partway is undone with the rest.

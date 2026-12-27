@@ -262,6 +262,21 @@ struct KeptRowPackages: Equatable, Sendable {
     }
 }
 
+/// A package as a row names it, without inspecting the disk. A removal
+/// must also resolve aliases, and an edit must check the file inside it.
+struct LibraryPackageKey: Hashable {
+    let folder: String
+    let name: String
+
+    /// An episode's folder is outside the library. A legacy row without
+    /// a package must never claim every book of its folder.
+    init?(_ book: Book) {
+        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return nil }
+        folder = book.folderPath
+        name = book.tmbDirectoryName
+    }
+}
+
 /// The library model: its books, folders, sort settings, reading list, feed
 /// shelf, and the rows of library.json this TextMouth could not read, kept
 /// as they are.

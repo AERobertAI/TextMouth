@@ -35,6 +35,24 @@ final class PDFExtractionDiagnosticsTests: XCTestCase {
         XCTAssertFalse(unread.isComplete)
     }
 
+    /// Neither embedded words nor a blank page can vouch for the recognizer.
+    /// Two failures still get B252's next launch without any extra reading.
+    func testOnlyAnIsolatedLastPageStopUsesAnEarlierReading() throws {
+        let stop = TextRecognitionStop(freeBytes: nil)
+        let failed = page(3, .none, .couldNotRun("stopped"))
+        for pages in [
+            [page(1, .embedded, .notNeeded), page(2, .none, .foundNothing), failed],
+            [page(1, .recognized, .recognizedText), page(2, .none, .couldNotRun("stopped")), failed],
+        ] {
+            var report = PDFExtractionDiagnostics(pages: pages, recognitionStop: stop)
+            try report.checkLastPageStop { _ in
+                XCTFail("No earlier reading to check or more than one page failed")
+                return true
+            }
+            XCTAssertEqual(report.recognitionStop?.worksAgain, false)
+        }
+    }
+
     // MARK: - Page Phrases
 
     /// Pages are said in order without repeats, with runs of three or more

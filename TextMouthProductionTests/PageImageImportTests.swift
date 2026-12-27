@@ -281,6 +281,40 @@ final class PageImageImportTests: XCTestCase {
         }
     }
 
+    /// Only a new reading of words after the last page failed ends the
+    /// retries. The check itself contributes no words to the book (FU112).
+    func testTheLastPictureFailsWhileRecognitionStillWorks() throws {
+        let saved = PageImageReader.defaultRecognizer
+        defer { PageImageReader.defaultRecognizer = saved }
+        let words = ScriptedPageRecognizer.Answer.lines(PageImageFixtures.paragraph(["Open at noon."]))
+        let lost = ScriptedPageRecognizer.Answer.failure(PDFTextRecognitionError.stopped("stopped"))
+        PageImageReader.defaultRecognizer = ScriptedPageRecognizer([words, lost])
+        let page = try PageImageFixtures.picture(width: 120, height: 90)
+        let source = try PageImageFixtures.write(
+            try PageImageFixtures.encoded([page, page], as: .tiff), named: "Opening hours.tiff", for: self
+        )
+        var book = try FileImportService.importFileWithReport(from: source).book
+        let package = book.tmbDirectory
+        defer { try? FileManager.default.removeItem(at: package) }
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let partial = try Data(contentsOf: cache)
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+
+        // Here the known good picture has stopped working too.
+        PageImageReader.defaultRecognizer = ScriptedPageRecognizer([words, lost, lost])
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(try Data(contentsOf: cache), partial)
+
+        let check = ScriptedPageRecognizer([words, lost, .lines(PageImageFixtures.paragraph(["Only a check."]))])
+        PageImageReader.defaultRecognizer = check
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertEqual(check.pictures.count, 3)
+        XCTAssertFalse(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pagesNeedRedo)
+        XCTAssertEqual(try Data(contentsOf: cache), partial)
+    }
+
     // MARK: - Pictures Among Other Files
 
     /// A picture is a book only when chosen on its own: among other files it
