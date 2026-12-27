@@ -107,6 +107,18 @@ final class LegacyNavigationAlgorithmTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello   world   test", from: 0, wordCount: 1), 8)
     }
 
+    /// Overshooting a book stops at its edge, even when that chapter is empty.
+    /// An exact boundary instead belongs to the following nonempty chapter.
+    func testSkipAcrossEmptyChaptersAndPastEitherEnd() {
+        let book = DocumentContent(title: "Skips", author: "", chapters: ["", "😀", "", "abc"].map { Chapter(text: $0) })
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: .min, in: book), TextPlace(chapter: 0, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: -2, in: book), TextPlace(chapter: 1, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 1, offset: 2, in: book), TextPlace(chapter: 3, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: .max, in: book), TextPlace(chapter: 3, offset: 2))
+        let trailing = DocumentContent(title: "Skips", author: "", chapters: book.chapters + [Chapter()])
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 1, offset: 6, in: trailing), TextPlace(chapter: 4, offset: 0))
+    }
+
     /// The production time formula should change displayed remaining time by 15 seconds.
     func testFifteenSecondSkipMatchesRemainingTimeDisplay() {
         let content = uniformContent(characterCount: 10_000, wordCount: 2_000)

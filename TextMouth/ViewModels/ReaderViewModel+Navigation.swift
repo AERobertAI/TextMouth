@@ -801,6 +801,16 @@ extension ReaderViewModel {
         savePosition()
     }
 
+    /// Resolve a skip using the book's indexed UTF-16 lengths. Going before
+    /// the book stops in chapter zero even when it is empty. Landing exactly
+    /// at zero passes over leading empty chapters, as any boundary does.
+    nonisolated static func normalizedPlace(chapterIndex: Int, offset: Int, in content: DocumentContent) -> TextPlace {
+        let global = content.chapterStartOffset(chapterIndex).clampedPlus(offset)
+        guard global >= 0 else { return TextPlace(chapter: 0, offset: 0) }
+        let target = content.location(forGlobalOffset: global)
+        return TextPlace(chapter: target.chapterIndex, offset: target.localOffset)
+    }
+
     /// Skip forward or backward by a number of seconds for TTS text books.
     /// Calculates the character delta using the same formula as the time-remaining display
     /// (deltaChars = deltaSeconds * totalChars / totalTime) so the displayed time change
@@ -824,32 +834,12 @@ extension ReaderViewModel {
 
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
-        var chapIdx = currentChapterIndex
-        var charOffset = currentCharacterOffset + charDelta
-
-        // Handle cross-chapter navigation
-        if charOffset < 0 {
-            while charOffset < 0 && chapIdx > 0 {
-                chapIdx -= 1
-                charOffset += content.chapters[chapIdx].text.utf16Length
-            }
-            charOffset = max(0, charOffset)
-        } else {
-            while chapIdx < content.chapters.count && charOffset >= content.chapters[chapIdx].text.utf16Length {
-                charOffset -= content.chapters[chapIdx].text.utf16Length
-                chapIdx += 1
-            }
-            if chapIdx >= content.chapters.count {
-                chapIdx = content.chapters.count - 1
-                charOffset = max(0, content.chapters[chapIdx].text.utf16Length - 1)
-            }
-        }
-
-        // Snap to nearest word boundary so playback doesn't start mid-word
-        let text = content.chapters[chapIdx].text
-        charOffset = Self.snappedWordStart(in: text, at: charOffset)
-
-        let seeksInPlace = canSeekLoadedSpeech(toChapter: chapIdx, offset: charOffset, whilePlaying: wasPlaying)
+        let place = Self.normalizedPlace(
+            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(charDelta), in: content
+        )
+        // Only speech snaps to the word at this place. Audio keeps the exact tick.
+        let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
+        let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
         // book instead when nothing speakable remains from the new cursor.
@@ -862,7 +852,7 @@ extension ReaderViewModel {
             discardLookAhead()
 
             speechService.stop()
-            currentChapterIndex = chapIdx
+            currentChapterIndex = place.chapter
             currentCharacterOffset = charOffset
 
             if wasPlaying {
@@ -888,28 +878,10 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        var chapIdx = currentChapterIndex
-        var charOffset = currentCharacterOffset + count
-
-        // Handle cross-chapter navigation
-        if charOffset < 0 {
-            while charOffset < 0 && chapIdx > 0 {
-                chapIdx -= 1
-                charOffset += content.chapters[chapIdx].text.utf16Length
-            }
-            charOffset = max(0, charOffset)
-        } else {
-            while chapIdx < content.chapters.count && charOffset >= content.chapters[chapIdx].text.utf16Length {
-                charOffset -= content.chapters[chapIdx].text.utf16Length
-                chapIdx += 1
-            }
-            if chapIdx >= content.chapters.count {
-                chapIdx = content.chapters.count - 1
-                charOffset = max(0, content.chapters[chapIdx].text.utf16Length - 1)
-            }
-        }
-
-        moveAudioCursor(to: chapIdx, offset: charOffset)
+        let place = Self.normalizedPlace(
+            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(count), in: content
+        )
+        moveAudioCursor(to: place.chapter, offset: place.offset)
         savePosition()
     }
 
