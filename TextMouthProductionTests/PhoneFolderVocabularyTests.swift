@@ -122,15 +122,8 @@ final class PhoneFolderVocabularyTests: XCTestCase {
         operations.createFolder = { _, _ in .success(nil) }
         let move = PhoneFolderSheetModel(task: .moveBooks([]), library: library, operations: operations)
         let screen = SheetConfirmations()
-        let poster = VoiceOverAnnouncer.poster
-        let results = VoiceOverAnnouncer.results
-        defer {
-            VoiceOverAnnouncer.poster = poster
-            VoiceOverAnnouncer.results = results
-        }
-        var heard: [String] = []
-        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
-        VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
 
         // The first sheet closes even before its answer returns. A second
         // visit to the same screen must not revive that first reply.
@@ -143,9 +136,9 @@ final class PhoneFolderVocabularyTests: XCTestCase {
         current.name = "Receipts"
         let next = await current.confirm()
         XCTAssertEqual(next, .createdFolder(path: "Receipts"))
-        let delivered = await eventually(timeout: 5) { heard.contains { $0.contains("Receipts") } }
+        let delivered = await eventually(timeout: 5) { heard.messages.contains { $0.contains("Receipts") } }
         XCTAssertTrue(delivered)
-        XCTAssertEqual(heard, ["Folder Receipts created. Destination folder: Receipts."])
+        XCTAssertEqual(heard.messages, ["Folder Receipts created. Destination folder: Receipts."])
     }
 
     /// Delete Folder's question has the Mac's title and Move Contents Out, in

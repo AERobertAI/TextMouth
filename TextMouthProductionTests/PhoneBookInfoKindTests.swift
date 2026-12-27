@@ -33,24 +33,17 @@ final class PhoneBookInfoKindTests: XCTestCase {
     @MainActor
     func testSavingConfirmsOnlyOnTheScreenThatOpenedTheEditor() async {
         let screen = SheetConfirmations()
-        let oldPoster = VoiceOverAnnouncer.poster
-        let oldResults = VoiceOverAnnouncer.results
-        defer {
-            VoiceOverAnnouncer.poster = oldPoster
-            VoiceOverAnnouncer.results = oldResults
-        }
-        var heard: [String] = []
-        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
-        VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
         let earlier = screen.stillOpen
         PhoneBookInfoSave.say("Earlier save", isCurrent: earlier)
         screen.close()
         // Text and audio metadata are saved on the turn after dismissal.
         PhoneBookInfoSave.say("Earlier save completed later", isCurrent: earlier)
         PhoneBookInfoSave.say("Current save", isCurrent: screen.stillOpen)
-        let delivered = await eventually(timeout: 5) { heard.contains("Current save") }
+        let delivered = await eventually(timeout: 5) { heard.messages.contains("Current save") }
         XCTAssertTrue(delivered)
-        XCTAssertEqual(heard, ["Current save"])
+        XCTAssertEqual(heard.messages, ["Current save"])
     }
 
     /// An episode or article in its feed gets the read-only details, whatever

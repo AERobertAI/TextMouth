@@ -114,22 +114,15 @@ final class InterfaceTextOverridesIOSTests: XCTestCase {
     /// opened there may confirm an export, even if the first replies late.
     func testAnExportConfirmsOnlyDuringItsOriginalVisit() {
         let screen = SheetConfirmations()
-        let previous = VoiceOverAnnouncer.poster
-        let results = VoiceOverAnnouncer.results
-        defer {
-            VoiceOverAnnouncer.poster = previous
-            VoiceOverAnnouncer.results = results
-        }
-        var heard: [String] = []
-        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
-        VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
         let first = screen.say
         screen.close()
         first(InterfaceTextOverridesWording.exported(fileName: "first.json"))
         let current = InterfaceTextOverridesWording.exported(fileName: "current.json")
         screen.say(current)
-        XCTAssertTrue(waitUntil(timeout: 5) { heard.contains(current) })
-        XCTAssertEqual(heard, [current])
+        XCTAssertTrue(waitUntil(timeout: 5) { heard.messages.contains(current) })
+        XCTAssertEqual(heard.messages, [current])
     }
 
     /// The document hands the exporter the bytes as they are, as JSON.
