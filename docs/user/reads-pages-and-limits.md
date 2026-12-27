@@ -153,7 +153,7 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
 ### Pages in MOBI books
 <!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Base/WordRange.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; -->
 
-- A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
+- A Kindle book in the MOBI format keeps its printed page numbers in a separate .apnx file beside the book or in the matching .sdr folder.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
 - [Go to Page](reader-pages.md#go-to-page) takes you to where a page of the .apnx file begins.

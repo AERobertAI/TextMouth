@@ -181,6 +181,42 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { _ in false })
     }
 
+    /// Kindle can store the page file in a same-named .sdr folder. Both
+    /// automatic discovery and an explicit selection use it, while the
+    /// established neighbor takes precedence when both are present.
+    func testPageFileInKindleSidecarFolder() throws {
+        let book = try write(book: harbourBook().data(), named: "Harbour.mobi", pageFile: nil)
+        let folder = book.deletingPathExtension().appendingPathExtension("sdr")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let nested = folder.appendingPathComponent("Harbour.Apnx")
+        try Data(harbourPages()).write(to: nested)
+        XCTAssertEqual(KindlePageFile.beside(book)?.pages.map(\.label), ["1", "2"])
+        XCTAssertEqual(KindlePageFile.selection([nested, book]).pageFiles, [book: nested])
+        let imported = try FileImportService.importFile(from: book)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.tmbDirectory) }
+        try assertHarbourPages(of: imported)
+        var archived = ArchiveCompanions(files: [nested])
+        archived.note(beside: book, cameIn: true)
+        XCTAssertTrue(archived.leftOut.isEmpty)
+
+        let beside = book.deletingPathExtension().appendingPathExtension("apnx")
+        try Data(harbourPages(startingAt: 9)).write(to: beside)
+        XCTAssertEqual(KindlePageFile.beside(book)?.pages.first?.label, "9")
+        let selected = KindlePageFile.selection([nested, book, beside])
+        XCTAssertEqual(selected.pageFiles, [book: beside])
+        XCTAssertEqual(selected.books, [nested, book])
+    }
+
+    /// Looking beside a book never follows a linked folder away from it.
+    func testLinkedKindleSidecarFolderIsNotSearched() throws {
+        let book = try writeMOBI([1], named: "Harbour.azw3")
+        let other = try makeSandboxDirectory("OtherEdition")
+        try Data(harbourPages()).write(to: other.appendingPathComponent("Harbour.apnx"))
+        try FileManager.default.createSymbolicLink(
+            at: book.deletingPathExtension().appendingPathExtension("sdr"), withDestinationURL: other)
+        XCTAssertNil(KindlePageFile.companion(of: book))
+    }
+
     /// A page file that is a link to a pipe is no page file, and the pipe is never opened: a plain
     /// read of a pipe waits for a writer forever, and a link's own size says nothing of its target.
     func testAPageFileThatIsALinkToAPipeIsRefusedAtOnce() throws {

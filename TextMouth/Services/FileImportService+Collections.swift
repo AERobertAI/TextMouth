@@ -56,7 +56,8 @@ struct ArchiveCompanions {
             : format == .mobi ? KindlePageFile.companion(of: file) : nil else { return }
         // The lookup can have found it under other capitals.
         let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
-        inLibrary.insert(folder.appendingPathComponent(name).path)
+        // A Kindle page file can be in the book's .sdr folder.
+        inLibrary.insert(other.deletingLastPathComponent().appendingPathComponent(name).path)
     }
 
     /// The files that are only in the archive. One that a book refused has a notice of its own.

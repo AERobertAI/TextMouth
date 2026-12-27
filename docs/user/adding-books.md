@@ -196,6 +196,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A Kindle book's .apnx file holds its printed page numbers ([Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books)).
   Chosen with its book in Open Book…, it is kept with the book as the book is imported, and is not imported as a book of its own.
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
+  It can also be in the Kindle's folder, as in Harbour.sdr/Harbour.apnx.
+  If both copies are available, TextMouth prefers the one beside the book.
 - On the Mac, the book chosen alone finds a downloaded .apnx file beside it.
   Choose both to download the page file from iCloud too.
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.

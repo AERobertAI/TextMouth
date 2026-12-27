@@ -213,6 +213,8 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - `KindlePageFile.selection` matches the names alone and passes the chosen URL to the import queue, which opens it even when it needs downloading.
   This keeps format detection off the main actor and leaves an unmatched page file for the usual refusal.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
+  A local Book.sdr/Book.apnx also counts if Book.apnx is absent beside the book.
+  Both apps apply the same preference to a selection, and the package always holds the page file beside the book.
 - The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
   - It pairs the two within one source folder by their case-folded names (`KindlePageFile.chosenPageFiles`), so ΟΔΟΣ and Οδος match, as do STRASSE and straße.
   - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.

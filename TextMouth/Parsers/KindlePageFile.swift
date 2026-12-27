@@ -131,13 +131,16 @@ package struct KindlePageFile: Equatable, Sendable {
         return KindlePageFile(bytes: [UInt8](data))
     }
 
-    /// The page file beside the book at `book`: the file in its folder with its name and the
+    /// The page file beside the book at `book` or in its own .sdr folder, with its name and the
     /// extension `apnx` (in any letter case, as a disk that tells case apart may hold it), on this device
     /// and not only in the cloud (`CompanionFiles.file(beside:withExtension:)`); nil when there is
     /// none, and for a page file, which is not its own.
     package static func companion(of book: URL) -> URL? {
         guard book.pathExtension.lowercased() != fileExtension else { return nil }
-        return CompanionFiles.file(beside: book, withExtension: fileExtension)
+        if let adjacent = CompanionFiles.file(beside: book, withExtension: fileExtension) { return adjacent }
+        guard let folder = KFXSidecar.folder(beside: book), !DatalessFiles.isDataless(folder) else { return nil }
+        let item = folder.appendingPathComponent(book.lastPathComponent, isDirectory: false)
+        return CompanionFiles.file(beside: item, withExtension: fileExtension)
     }
 
     // MARK: Importing
@@ -193,7 +196,19 @@ package struct KindlePageFile: Equatable, Sendable {
             }
         }
         var matches: [Int: Int] = [:]
-        for (key, index) in files { matches[index] = books[key] }
+        for (key, index) in files {
+            if let book = books[key] {
+                matches[index] = book
+                continue
+            }
+            // Book.sdr/Book.apnx is another spelling of Book.apnx only
+            // when the ordinary neighbor wasn't picked with the book.
+            guard let parent = key.parent else { continue }
+            let folder = URL(fileURLWithPath: parent, isDirectory: true)
+            guard folder.pathExtension.lowercased() == "sdr" else { continue }
+            let outer = CompanionFiles.SelectionKey(folder, in: folder.deletingLastPathComponent())
+            if outer.stem == key.stem, files[outer] == nil { matches[index] = books[outer] }
+        }
         return matches
     }
 

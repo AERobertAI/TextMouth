@@ -51,6 +51,18 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx", "Quay.mobi", "Quay.apnx", "Track.mp3"])
     }
 
+    /// Only the Kindle's own subsidiary folder stands for the book's
+    /// parent. A similarly named file in an unrelated .sdr stays separate.
+    func testPickedPageInKindleFolderIsCopiedBesideTheBook() {
+        let files = ["Quay.azw3", "Other.sdr/Quay.apnx", "Quay.sdr/quay.APNX"]
+            .map { URL(fileURLWithPath: "/Users/reader/" + $0, isDirectory: false) }
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: files.map(\.lastPathComponent)) {
+            files.indices.contains($0) ? files[$0] : nil
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 0])
+        XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx"])
+    }
+
     /// The announcement and the books handed off for the restart record
     /// count a matched page file with its book, even before any download.
     func testPageFilesCountWithTheirBooksFromAnnouncementToHandOff() {
