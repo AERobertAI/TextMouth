@@ -4654,6 +4654,17 @@ enum FileImportService {
             guard owner != nil || access.isGone(TextMouthPaths.contentMarkdownPath(in: sharedPackage)) else { continue }
             let keeper = owner ?? first
 
+            // The copy inherits the pointer until the B328 handover. It
+            // cannot take an edit or finish a download for the first book.
+            guard access.isGone(EditedTextTravel.url(in: sharedPackage)) else { continue }
+            let pointerFile = sharedPackage.appendingPathComponent(StorePointer.fileName)
+            if !access.isGone(pointerFile) {
+                guard let owner, !isSymbolicLink(pointerFile), let pointer = StoreFetch.pointer(in: sharedPackage),
+                      pointer.bookID == library.books[owner].id, pointer.formatVersion == SyncFormats.currentVersion,
+                      pointer.arriving == nil, pointer.recording == nil, pointer.unheld?.isEmpty != false,
+                      !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { continue }
+            }
+
             // The record can be newer than the index after an interrupted
             // save. Never invalidate a text that either one says was edited.
             let edited = stored?.state.editedText != nil || indices.contains { library.books[$0].editedText != nil }
@@ -4814,16 +4825,10 @@ enum FileImportService {
               let edit = owner.editedText, record.state.editedText?.cacheDigest == edit.cacheDigest,
               other.editedText == nil, other.unreadableFields.isEmpty, other.relocatablePlaces == PlaceRelocator.Places(),
               !isSymbolicLink(TextMouthPaths.bookInfoPath(in: package)),
-              access.isGone(EditedTextTravel.url(in: package)),
               let first = source(of: owner), let second = source(of: other), first != second,
-              !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second,
-              (try? access.read(text) { try access.hasher.digestOfFile(text) }) == edit.cacheDigest else { return false }
-        // The original keeps its pointer. The normal B328 handover gives
-        // the published copy its own on sync, including after a restart.
-        let file = package.appendingPathComponent(StorePointer.fileName)
-        if access.isGone(file) { return true }
-        guard !isSymbolicLink(file), let pointer = StoreFetch.storedPointer(in: package) else { return false }
-        return pointer.bookID == owner.id && pointer.arriving == nil && pointer.recording == nil
+              !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second
+        else { return false }
+        return (try? access.read(text) { try access.hasher.digestOfFile(text) }) == edit.cacheDigest
     }
 
     /// Move .tmb packages that exist on disk but aren't in the folder their

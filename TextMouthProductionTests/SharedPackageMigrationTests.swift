@@ -114,6 +114,13 @@ final class SharedPackageMigrationTests: XCTestCase {
         )
         var library = Library(books: [other, owner])
 
+        // A note dropping the first volume's edit must never travel as
+        // the second volume's, even though neither row has an edit now.
+        try EditedTextTravel.writeDrop(in: package, at: Date())
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(library.books, [other, owner])
+        try FileManager.default.removeItem(at: EditedTextTravel.url(in: package))
+
         let separated = FileImportService.separateSharedTMBPackages(
             library: &library,
             libraryDirectory: libraryDirectory
@@ -314,13 +321,33 @@ final class SharedPackageMigrationTests: XCTestCase {
         owner.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 4)
         owner.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 7, label: "Correction")]
         try owner.makeBookInfo().save(to: package)
+        let listed = try [owner, guest].map { book in
+            StorePointer.File(path: book.bookFileURL.lastPathComponent,
+                              sha256: try MaintenanceFileAccess.live.hasher.digestOfFile(book.bookFileURL),
+                              size: Int64(book.title.utf8.count), modified: 0, onThisDevice: true)
+        }
         var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: guest.id,
-                                   manifest: "volume", uploaded: nil, files: [])
+                                   manifest: "volume", uploaded: nil, files: listed)
         try StoreFetch.write(pointer, in: package)
         var library = Library(books: [guest, owner])
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0,
                        "The pointer and the edit disagree")
         pointer.bookID = owner.id
+        var placeholder = pointer
+        placeholder.files = []
+        try StoreFetch.write(placeholder, in: package)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        // Neither an edit still away nor one lost since the pointer was
+        // written can be handed over to a different volume (B328).
+        for here in [false, true] {
+            var waiting = pointer
+            waiting.files.append(.init(path: EditedTextTravel.fileName, sha256: String(repeating: "a", count: 64),
+                                       size: 123, modified: 0, onThisDevice: here))
+            try StoreFetch.write(waiting, in: package)
+            XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+            XCTAssertEqual(library.books, [guest, owner])
+            XCTAssertEqual(StoreFetch.storedPointer(in: package)?.files, waiting.files)
+        }
         try StoreFetch.write(pointer, in: package)
         try Data("Another edit not yet recorded".utf8).write(to: text)
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
