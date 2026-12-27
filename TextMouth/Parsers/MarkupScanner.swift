@@ -875,6 +875,8 @@ package enum Ascii {
     }
 
     /// The value of a hexadecimal digit in either case, or nil for any other byte.
+    /// Inline this in RTF's hexDigit to save a call per digit even under -Osize.
+    @inline(__always)
     package static func hexValue(_ byte: UInt8) -> UInt8? {
         switch byte {
         case 0x30...0x39: return byte - 0x30
