@@ -313,6 +313,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   A second list added while it waits gets its own question afterwards.
   On the Mac, books opened from Finder open their readers once the last password question has closed.
   On the iPhone, a shown password turns to dots when another app comes to the front.
+  As you move through the question with VoiceOver, a control hidden by the keyboard scrolls into view.
   A locked book's row says "Locked".
   TextMouth holds a protected ZIP-based book in memory to unlock it.
   If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."

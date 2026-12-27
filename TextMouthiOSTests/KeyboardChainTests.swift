@@ -70,6 +70,45 @@ final class KeyboardChainTests: XCTestCase {
         }
     }
 
+    /// One list row is taller than the room above the keyboard. A landing
+    /// inside it should reveal that control, in either direction, without
+    /// moving the field's insertion point or asking for the real keyboard.
+    func testThePanelScrollsToTheControlVoiceOverReached() throws {
+        let top = PhoneButtonPlace(), bottom = PhoneButtonPlace()
+        let panel = PhoneFieldScrollView {
+            VStack {
+                TextField("Name", text: .constant("Index"))
+                    .frame(height: 44)
+                    .background(PhoneButtonPlaceReader(place: top))
+                Color.clear.frame(height: 360)
+                Button("Cancel") {}
+                    .frame(height: 44)
+                    .background(PhoneButtonPlaceReader(place: bottom))
+            }
+        }
+        .frame(height: 160)
+        _ = try windows.show(panel)
+        XCTAssertTrue(runMainLoop(for: 10) { bottom.view?.window != nil && top.view?.window != nil })
+        let last = try XCTUnwrap(bottom.view)
+        let list = try XCTUnwrap(sequence(first: last, next: { $0.superview }).first { $0 is UIScrollView } as? UIScrollView)
+
+        for control in [last, try XCTUnwrap(top.view)] {
+            /// Test the control's centre to ignore fractional edges at the inset.
+            @MainActor
+            func inSight() -> Bool {
+                let visible = list.bounds.inset(by: list.adjustedContentInset)
+                return visible.contains(CGPoint(x: list.bounds.midX, y: control.convert(control.bounds, to: list).midY))
+            }
+            XCTAssertFalse(inSight(), "The test needs a hidden control")
+            let element = UIAccessibilityElement(accessibilityContainer: control)
+            element.accessibilityFrame = UIAccessibility.convertToScreenCoordinates(control.bounds, in: control)
+            NotificationCenter.default.post(
+                name: UIAccessibility.elementFocusedNotification, object: nil, userInfo: [UIAccessibility.focusedElementUserInfoKey: element]
+            )
+            XCTAssertTrue(runMainLoop(for: 2) { inSight() })
+        }
+    }
+
     // MARK: - Helpers
 
     /// Shows `container` and returns the views on the way from its field to the
