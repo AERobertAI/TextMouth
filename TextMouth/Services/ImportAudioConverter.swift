@@ -100,10 +100,11 @@ enum ImportAudioConverter {
     /// orphaned-converter sweep find it as they find the .m4a.
     static let downmixSuffix = ".audio-downmix.caf"
 
-    /// What ends the hidden name of the copy of a CAF file the iPhone's
+    /// What ends the hidden name of the copy of a file that the iPhone's
     /// FFmpeg reads in its place (`readableCopyURL(beside:)`,
     /// `FFmpegAudioConverter.readableCopy(of:as:)`), a suffix of its own so
-    /// that `isTemporaryName(_:)` knows it.
+    /// that `isTemporaryName(_:)` knows it. It is a CAF file's, and also that
+    /// of a Wave64 file's copy: FFmpeg is told the container.
     static let readableCopySuffix = ".audio-readable.caf"
 
     /// The free space a downmix leaves on the volume beyond its stereo PCM

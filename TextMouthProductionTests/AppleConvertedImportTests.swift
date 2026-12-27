@@ -323,13 +323,16 @@ final class AppleConvertedImportTests: XCTestCase {
         }
     }
 
-    // MARK: - More Than Two Channels
+    // MARK: - What Is Heard
 
-    /// The two ears of `file`, a stereo .m4a of Apple Lossless that a
-    /// conversion wrote, its samples from -1 to 1: read by Apple's audio file
-    /// reader on the Mac, and on the iPhone, whose unit tests name no audio
-    /// framework, by the FFmpeg in the app.
-    private func ears(of file: URL) async throws -> [[Float]] {
+    /// The sound of each channel of `file`, an .m4a of Apple Lossless that a
+    /// conversion wrote, which must have `channels` of them, its samples from
+    /// -1 to 1: read by Apple's audio file reader on the Mac, and on the
+    /// iPhone, whose unit tests name no audio framework, by the FFmpeg in the
+    /// app.
+    private func sound(of file: URL, channels: Int) async throws -> [[Float]] {
+        let entry = try M4ASampleEntry.read(file)
+        XCTAssertEqual([entry?.codec, entry.map { String($0.channels) }], ["alac", String(channels)], file.lastPathComponent)
         #if os(macOS)
         let samples = try samplesOfConvertedFile(at: file).map { Float($0) / Float(Int32.max) }
         #else
@@ -338,11 +341,11 @@ final class AppleConvertedImportTests: XCTestCase {
         let run = try await runFFmpegHelper(try bundledFFmpegHelper(), ["decode", "mov", file.path], limits: limits)
         var stream = FFmpegHelperStream(data: Data(run.bytes))
         let report = try await stream.readReport()
-        XCTAssertEqual([report.channels, report.bits], [2, 16], file.lastPathComponent)
+        let full = exp2(Float(report.bits - 1))
         var samples: [Float] = []
-        while let block = try await stream.nextBlock() { samples += block.map { Float($0) / 32_768 } }
+        while let block = try await stream.nextBlock() { samples += block.map { Float($0) / full } }
         #endif
-        return (0..<2).map { ear in stride(from: ear, to: samples.count, by: 2).map { samples[$0] } }
+        return (0..<channels).map { channel in stride(from: channel, to: samples.count, by: channels).map { samples[$0] } }
     }
 
     /// Every channel of a file of more than two is heard in the ears its
@@ -373,7 +376,7 @@ final class AppleConvertedImportTests: XCTestCase {
             let source = try Samples.manyChannelCAF(file.name, channels: channels, layout: file.layout, in: folder)
             let conversion = try await ImportAudioConverter.convert(source, using: tool)
             let gains = OwnAudioSamples.stereoGains(channels: channels, mask: nil)
-            for (ear, samples) in try await ears(of: conversion.converted).enumerated() {
+            for (ear, samples) in try await sound(of: conversion.converted, channels: 2).enumerated() {
                 XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, file.name)
                 for (channel, place) in file.places.enumerated() {
                     let heard = ToneMeasurement.amplitude(
@@ -387,6 +390,37 @@ final class AppleConvertedImportTests: XCTestCase {
                         XCTAssertEqual(20 * log10(max(heard, 1e-6) / wanted), 0, accuracy: 3, label)
                     }
                 }
+            }
+        }
+    }
+
+    /// Whole numbers that don't fill the bytes each takes up, such as 24 bits
+    /// in 4 bytes, sound in the .m4a as they do in the file, on both apps and
+    /// from each container that can store them so: each channel has its own
+    /// tone, as loud, and nothing of the other's, for as long as the file
+    /// lasts (FU58: the iPhone made a noise of them, a third longer or more).
+    /// So do numbers that fill them, and the source is untouched.
+    func testNumbersThatDontFillTheirBytesSoundTheSame() async throws {
+        typealias Samples = AppleConvertedSamples
+        let tool = try converter()
+        for kind: Samples.PCMFile in [.caf, .littleEndianCAF, .wave64, .wave] {
+            for (bits, bytes, channels) in [(24, 4, 2), (20, 4, 1), (16, 3, 1), (8, 2, 2), (24, 3, 2)] {
+                let label = "\(kind): \(bits) bits in \(bytes) bytes"
+                let folder = try makeSandboxDirectory("apple-converted-unfilled")
+                let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
+                let before = try Data(contentsOf: source)
+                let conversion = try await ImportAudioConverter.convert(source, using: tool)
+                for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
+                    XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
+                    for tone in 0..<2 {
+                        let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
+                        XCTAssertEqual(
+                            heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
+                            "\(label): tone \(tone) in channel \(channel)")
+                    }
+                }
+                XCTAssertEqual(try Data(contentsOf: source), before, label)
+                XCTAssertEqual(namesOfFiles(in: folder), [conversion.converted.lastPathComponent, kind.name].sorted(), label)
             }
         }
     }

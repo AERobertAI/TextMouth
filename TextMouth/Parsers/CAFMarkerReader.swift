@@ -5,8 +5,8 @@ import Foundation
 /// `mark` chunk's markers, each named by the `strg` chunk's string of the
 /// same ID, the sample rate from the `desc` chunk, and the length in frames
 /// from the `pakt` chunk, or from the `data` chunk's size for audio of a
-/// fixed packet size; and the packet count afconvert leaves out of the
-/// `pakt` chunk of such audio (`Contents.unstatedPacketCount`).
+/// fixed packet size; and what a copy of the file must say otherwise for
+/// FFmpeg to read it (`Contents.headerChanges`).
 ///
 /// No Apple audio API is used: the chunks are walked by their headers on a
 /// `FileHandle`, never reading the audio, so a CAF from outside, which the
@@ -29,13 +29,16 @@ package enum CAFMarkerReader {
         /// The markers, in the chunk's order, each named by its string
         /// (empty without one); none without a `mark` chunk.
         package let markers: [AudioMarkerList.Marker]
-        /// The count of packets the `pakt` chunk leaves out, for audio whose
-        /// packets are all of one size: afconvert states none there for IMA4
-        /// and iLBC (it describes no packet of such audio), and afinfo counts
-        /// them by the `data` chunk's bytes. nil when the chunk states a
-        /// count, when the packets vary in size, and with no `pakt` chunk or
-        /// no whole packet of audio.
-        package let unstatedPacketCount: PacketCount?
+        /// What a copy of the file says otherwise for FFmpeg; none for most:
+        /// - The count of packets the `pakt` chunk leaves out, for audio whose
+        ///   packets are all of one size: afconvert states none there for IMA4
+        ///   and iLBC (it describes no packet of such audio), and afinfo
+        ///   counts them by the `data` chunk's bytes. Not when the chunk
+        ///   states a count, when the packets vary in size, and with no `pakt`
+        ///   chunk or no whole packet of audio.
+        /// - The depth of whole numbers that don't fill the bytes each takes
+        ///   up (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
+        package let headerChanges: [AudioHeaderChange]
         /// Text from the file's information chunk, for the converted file's tags.
         package var tags = OwnAudioTags()
         /// How the samples are stored, from the `desc` chunk; nil for coded
@@ -49,15 +52,6 @@ package enum CAFMarkerReader {
         package var duration: TimeInterval {
             frames.map { $0 / sampleRate } ?? 0
         }
-    }
-
-    /// A `pakt` chunk's count of packets as the `data` chunk holds them.
-    package struct PacketCount: Equatable, Sendable {
-        /// Where the chunk's count is: the offset of its 8 big-endian bytes
-        /// from the file's start.
-        package let offset: UInt64
-        /// The whole packets the `data` chunk's audio holds.
-        package let packets: Int64
     }
 
     // MARK: - Limits
@@ -129,6 +123,7 @@ package enum CAFMarkerReader {
 
         var sampleRate: Double?
         var sampleForm: AudioSampleForm?
+        var headerChanges: [AudioHeaderChange] = []
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
         var validFrames: Int64?
@@ -166,6 +161,7 @@ package enum CAFMarkerReader {
                 guard rate.isFinite, rate > 0 else { return nil }
                 sampleRate = rate
                 sampleForm = self.sampleForm(inDescription: chunk)
+                headerChanges = depthChanges(inDescription: chunk, at: body, form: sampleForm)
                 bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
             case ChunkType.packetTable:
@@ -209,14 +205,13 @@ package enum CAFMarkerReader {
             frames = Double(audioBytes / UInt64(bytesPerPacket)) * Double(framesPerPacket)
         }
         // A table that states no packets of audio of one packet size leaves
-        // out the count its data chunk's bytes give.
-        var unstatedPacketCount: PacketCount?
+        // out the count its data chunk's bytes give, 8 bytes at its start.
         if let statedPackets, statedPackets.count == 0, let audioBytes, bytesPerPacket > 0, framesPerPacket > 0,
            audioBytes >= UInt64(bytesPerPacket) {
-            unstatedPacketCount = PacketCount(
-                offset: statedPackets.offset, packets: Int64(clamping: audioBytes / UInt64(bytesPerPacket)))
+            let packets = Int64(clamping: audioBytes / UInt64(bytesPerPacket))
+            headerChanges.append(AudioHeaderChange(offset: statedPackets.offset, bytes: withUnsafeBytes(of: packets.bigEndian, Array.init)))
         }
-        return Contents(sampleRate: sampleRate, frames: frames, markers: markers, unstatedPacketCount: unstatedPacketCount,
+        return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,
                         tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
     }
 
@@ -233,6 +228,19 @@ package enum CAFMarkerReader {
             bits: Int(BigEndianBytes.uint32(chunk, at: 28)), isFloat: BigEndianBytes.uint32(chunk, at: 12) & 1 == 1,
             bytesPerFrame: Int(BigEndianBytes.uint32(chunk, at: 16)), channels: Int(BigEndianBytes.uint32(chunk, at: 24))
         )
+    }
+
+    /// The depth that a copy must state in place of the one in `chunk`, a
+    /// `desc` chunk's `descriptionLength` bytes, which start at `offset` in the
+    /// file: that of samples of `form` that are whole numbers and don't fill
+    /// their bytes. None for any other, and where the packet of one frame is
+    /// not made of as many bytes for each channel, 16 at most.
+    private static func depthChanges(inDescription chunk: [UInt8], at offset: UInt64, form: AudioSampleForm?) -> [AudioHeaderChange] {
+        let bytes = BigEndianBytes.uint32(chunk, at: 16), channels = BigEndianBytes.uint32(chunk, at: 24)
+        guard let form, !form.isFloat, BigEndianBytes.uint32(chunk, at: 20) == 1, channels > 0, bytes % channels == 0,
+              bytes / channels <= AudioSampleForm.deepestBelievedBits / 8,
+              let depth = AudioSampleForm.depthForFFmpeg(bits: form.bits, bytes: Int(bytes / channels)) else { return [] }
+        return [AudioHeaderChange(offset: offset + 28, bytes: withUnsafeBytes(of: UInt32(depth).bigEndian, Array.init))]
     }
 
     /// A big-endian count, then zero-terminated UTF-8 key and value pairs (CAF specification, Information

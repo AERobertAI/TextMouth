@@ -91,6 +91,31 @@ package struct AudioSampleForm: Equatable, Sendable, CustomDebugStringConvertibl
     package var isDecodable: Bool {
         isFloat ? Self.decodableFloatBits.contains(bits) : Self.decodableIntegerBits.contains(bits)
     }
+
+    /// The depth a copy of a file must state for FFmpeg to read its samples,
+    /// whole numbers of `bits` bits that each take up `bytes` bytes; nil when
+    /// they fill as many, so that FFmpeg reads the file itself.
+    ///
+    /// Core Audio goes by the bytes a sample takes up, and FFmpeg by those its
+    /// bits fill: it takes 24 bits in 4 bytes for 3 bytes each, and gives
+    /// noise a third longer than the recording. The bits are the top ones of
+    /// the bytes, in WAVE and CAF files alike, so a number of all of the
+    /// bytes' bits has the same value. Measured on December 27, 2026, with the
+    /// iPhone's FFmpeg built for the Mac: a copy that says so sounds as
+    /// afconvert's file does, for each depth and order of bytes tried (FU58).
+    static func depthForFFmpeg(bits: Int, bytes: Int) -> Int? {
+        (bits + 7) / 8 == bytes ? nil : bytes * 8
+    }
+}
+
+/// Bytes of an audio file's header that a copy of the file has otherwise, so
+/// that FFmpeg reads from the copy the sound Core Audio reads from the file
+/// (`FFmpegAudioConverter.readableCopy(of:as:)`).
+package struct AudioHeaderChange: Equatable, Sendable {
+    /// Where the bytes start, counted from the file's start.
+    package let offset: UInt64
+    /// The copy's bytes, as many as they stand in place of.
+    package let bytes: [UInt8]
 }
 
 /// The words said of a file whose samples are in a form TextMouth cannot
@@ -157,6 +182,11 @@ package enum WaveHeader {
         /// The form of the samples, by the whole bytes each takes up, as Core
         /// Audio counts them: a file can say that fewer of the bits are valid.
         package let sampleForm: AudioSampleForm
+        /// What a copy of the file says otherwise for FFmpeg: that all bits
+        /// of whole numbers are valid, where fewer are and they don't fill the
+        /// bytes (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`). None for
+        /// any other file.
+        package let headerChanges: [AudioHeaderChange]
     }
 
     /// The most chunks walked in search of the `fmt ` chunk, which every
@@ -164,6 +194,8 @@ package enum WaveHeader {
     private static let maxChunks = 1_000
     /// The bytes of the `fmt ` chunk read: all that `WAVEFORMATEXTENSIBLE` has.
     private static let formatLength: UInt64 = 40
+    /// Where an extensible `fmt ` chunk says how many bits of a sample are valid.
+    private static let validBitsOffset = 18
 
     /// What the file at `url` says; nil when it is neither a WAVE nor a
     /// Wave64 file, has no `fmt ` chunk before its bytes end, or holds coded
@@ -187,26 +219,38 @@ package enum WaveHeader {
                     : header.littleEndian(UInt32.self, at: 4).map({ UInt64($0) + headerLength }),
                   length >= headerLength, length <= fileEnd - position else { return nil }
             if header.holds("fmt ") {
-                let read = Int(min(length - headerLength, formatLength))
-                return handle.exactBytes(at: position + headerLength, count: read).flatMap(contents(ofFormat:))
+                let body = position + headerLength
+                return handle.exactBytes(at: body, count: Int(min(length - headerLength, formatLength)))
+                    .flatMap { contents(ofFormat: $0, at: body) }
             }
             position += (length + step - 1) / step * step
         }
         return nil
     }
 
-    /// What `format`, a `fmt ` chunk's first bytes, says of linear PCM; nil
-    /// for coded audio, and for a chunk that ends too soon.
-    private static func contents(ofFormat format: [UInt8]) -> Contents? {
+    /// What `format`, a `fmt ` chunk's first bytes, which start at `offset` in
+    /// the file, says of linear PCM; nil for coded audio, and for a chunk
+    /// that ends too soon.
+    private static func contents(ofFormat format: [UInt8], at offset: UInt64) -> Contents? {
         guard var tag = format.littleEndian(UInt16.self, at: 0), let bits = format.littleEndian(UInt16.self, at: 14) else { return nil }
-        // An extensible header leaves its format to a GUID that begins with the tag meant.
+        // An extensible header leaves its format to a GUID that begins with the tag meant, and says how many bits of
+        // each sample are valid; 0 says nothing.
+        var validBits = 0
         if tag == 0xFFFE {
-            guard let meant = format.littleEndian(UInt16.self, at: 24) else { return nil }
+            guard let valid = format.littleEndian(UInt16.self, at: validBitsOffset),
+                  let meant = format.littleEndian(UInt16.self, at: 24) else { return nil }
             tag = meant
+            validBits = Int(valid)
         }
         // 1 is whole numbers, and 3 floating-point ones. The size it gives a frame is not looked at, as Core Audio doesn't.
         guard tag == 1 || tag == 3,
               let form = AudioSampleForm(bits: Int(bits), isFloat: tag == 3, bytesPerFrame: nil, channels: 1) else { return nil }
-        return Contents(sampleForm: form)
+        var changes: [AudioHeaderChange] = []
+        if !form.isFloat, form.bits % 8 == 0, validBits > 0,
+           let depth = AudioSampleForm.depthForFFmpeg(bits: validBits, bytes: form.bits / 8) {
+            changes = [AudioHeaderChange(
+                offset: offset + UInt64(validBitsOffset), bytes: withUnsafeBytes(of: UInt16(depth).littleEndian, Array.init))]
+        }
+        return Contents(sampleForm: form, headerChanges: changes)
     }
 }

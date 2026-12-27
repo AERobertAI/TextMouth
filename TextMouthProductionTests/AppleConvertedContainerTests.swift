@@ -278,6 +278,38 @@ final class AppleConvertedContainerTests: XCTestCase {
         }
     }
 
+    /// An extensible header can say that fewer of a sample's bits are valid
+    /// than its bytes hold. Where whole numbers so don't fill the bytes, or
+    /// say more than these hold, a copy for FFmpeg must call them all valid.
+    /// Nothing changes where they fill them, where the header says nothing
+    /// (0), and for floating-point numbers (FU58).
+    func testAWaveHeadersValidBitsAreChangedWhereTheyDontFillTheBytes() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-valid-bits")
+        for isWave64 in [false, true] {
+            /// What a copy must say otherwise of a file of samples of `bits` valid bits in `bytes` bytes.
+            func changes(_ bits: Int, _ bytes: Int, tag: UInt16 = 1) throws -> [AudioHeaderChange]? {
+                let format = Samples.waveFormat(tag: tag, bits: bits, bytes: bytes, isExtensible: true)
+                let file = Samples.waveFile([("fmt ", format)], isWave64: isWave64)
+                return WaveHeader.read(at: try Samples.write(file, named: "Talk.w64", in: folder))?.headerChanges
+            }
+            /// The change to `bits` valid bits, 18 bytes into the chunk that comes first.
+            func valid(_ bits: UInt16) -> [AudioHeaderChange] {
+                [AudioHeaderChange(offset: isWave64 ? 82 : 38, bytes: Samples.little(bits))]
+            }
+            let name = isWave64 ? "Wave64" : "WAVE"
+            XCTAssertEqual(try changes(24, 4), valid(32), name)
+            XCTAssertEqual(try changes(16, 3), valid(24), name)
+            XCTAssertEqual(try changes(8, 2), valid(16), name)
+            XCTAssertEqual(try changes(32, 3), valid(24), name)
+            XCTAssertEqual(try changes(65_535, 2), valid(16), name)
+            for (bits, bytes) in [(16, 2), (20, 3), (12, 2), (0, 4)] {
+                XCTAssertEqual(try changes(bits, bytes), [], "\(name): \(bits) bits in \(bytes) bytes")
+            }
+            XCTAssertEqual(try changes(32, 8, tag: 3), [], "\(name): floating-point numbers")
+        }
+    }
+
     /// A WAVE or Wave64 file that is cut short before its `fmt ` chunk ends,
     /// has none, or gives a chunk a size it can't have is read as nothing,
     /// never past its end (FU58).
@@ -314,6 +346,16 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// `file` with `changes` made in it.
+    private func changed(_ file: Data, by changes: [AudioHeaderChange]) -> Data {
+        var file = file
+        for change in changes {
+            let start = Int(change.offset)
+            file.replaceSubrange(start..<start + change.bytes.count, with: change.bytes)
+        }
+        return file
+    }
+
     /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no
     /// packets, which FFmpeg's CAF demuxer refuses, is read through a copy
     /// beside it, under a hidden temporary name the leftover sweep knows,
@@ -328,19 +370,17 @@ final class AppleConvertedContainerTests: XCTestCase {
             let source = folder.appendingPathComponent((sample as NSString).lastPathComponent)
             try FileManager.default.copyItem(at: try requireFile(sample), to: source)
             let before = try Data(contentsOf: source)
-            let count = try XCTUnwrap(CAFMarkerReader.read(at: source)?.unstatedPacketCount, sample)
-            XCTAssertEqual(count.packets, packets, sample)
+            let changes = try XCTUnwrap(CAFMarkerReader.read(at: source), sample).headerChanges
+            XCTAssertEqual(changes.map(\.bytes), [AppleConvertedSamples.big(packets)], sample)
             // As one from a CD is (B340). TextMouth writes into the copy.
             XCTAssertEqual(chmod(source.path, 0o444), 0)
 
-            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            let (copy, container) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            XCTAssertEqual(container, .caf, sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
-            var wanted = before
-            let at = Int(count.offset)
-            wanted.replaceSubrange(at..<at + 8, with: withUnsafeBytes(of: packets.bigEndian) { Data($0) })
-            XCTAssertEqual(try Data(contentsOf: copy), wanted, sample)
-            XCTAssertNil(CAFMarkerReader.read(at: copy)?.unstatedPacketCount, sample)
+            XCTAssertEqual(try Data(contentsOf: copy), changed(before, by: changes), sample)
+            XCTAssertEqual(CAFMarkerReader.read(at: copy)?.headerChanges, [], sample)
             XCTAssertEqual(try Data(contentsOf: source), before, "\(sample): the source was changed")
             // A copy an interrupted conversion left is removed as its other files are.
             ImportAudioConverter.removeLeftovers(in: folder)
@@ -375,10 +415,10 @@ final class AppleConvertedContainerTests: XCTestCase {
             try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
             let before = try Data(contentsOf: source)
 
-            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            let (copy, container) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
             XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
-            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: copy), .caf, name)
+            XCTAssertEqual([container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
             let read = try XCTUnwrap(CAFMarkerReader.read(at: copy), name)
             XCTAssertEqual(read.sampleRate, 8_000, name)
             XCTAssertEqual(read.duration, seconds, accuracy: 0.000_001, name)
@@ -391,6 +431,40 @@ final class AppleConvertedContainerTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), name)
         }
         XCTAssertEqual(namesOfFiles(in: folder), ["tones-ilbc-30ms.aifc", "tones-ilbc.aifc"])
+    }
+
+    /// A file of whole numbers that don't fill the bytes each takes up, such
+    /// as 24 bits in 4 bytes, is read through a copy of the same container
+    /// that differs from it only in the depth it states: that of all those
+    /// bytes. The source is untouched, and a file whose numbers fill their
+    /// bytes, or are floating-point ones, is read as it is (FU58).
+    func testNumbersThatDontFillTheirBytesAreReadThroughACopy() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("apple-converted-unfilled")
+        // Where each container states the depth, which has 4 bytes in CAF and 2 in WAVE.
+        let kinds: [(kind: Samples.PCMFile, container: FFmpegContainer, offset: UInt64)] = [
+            (.caf, .caf, 48), (.littleEndianCAF, .caf, 48), (.wave64, .wave64, 82), (.wave, .wave, 38),
+        ]
+        for (kind, container, offset) in kinds {
+            for (bits, bytes) in [(24, 4), (20, 4), (16, 3), (8, 2)] {
+                let label = "\(kind): \(bits) bits in \(bytes) bytes"
+                let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: 2, in: folder)
+                let before = try Data(contentsOf: source)
+                let depth = container == .caf ? Samples.big(UInt32(bytes * 8)) : Samples.little(UInt16(bytes * 8))
+
+                let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: container), label)
+                XCTAssertEqual(copy.container, container, label)
+                XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [AudioHeaderChange(offset: offset, bytes: depth)]), label)
+                XCTAssertEqual(try Data(contentsOf: source), before, "\(label): the source was changed")
+                ImportAudioConverter.removeLeftovers(in: folder)
+                XCTAssertEqual(namesOfFiles(in: folder), [kind.name], label)
+            }
+            for (bits, bytes, isFloat) in [(16, 2, false), (20, 3, false), (24, 3, false), (32, 4, true), (32, 8, true)] {
+                let source = try Samples.pcmFile(kind, bits: bits, isFloat: isFloat, bytes: bytes, in: folder)
+                XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: container), "\(kind): \(bits) bits in \(bytes) bytes")
+            }
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(kind.name))
+        }
     }
 
     /// When the copy can't be written, the file is refused as one that could
