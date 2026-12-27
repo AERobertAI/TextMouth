@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Building a Portable XML Tree
 //
@@ -158,7 +159,7 @@ package final class PortableXMLTreeBuilder {
             if !node.content.isEmpty { parent.childNodes.append(node) }
             return
         }
-        let isBlank = !pendingText.unicodeScalars.contains(where: { !Self.isXMLWhitespace($0) })
+        let isBlank = pendingText.unicodeScalars.allSatisfy(XMLEscaping.isWhitespace)
         if isBlank && parent.childNodes.first?.kind != .text { pendingText = "" }
         characters(text)
     }
@@ -206,7 +207,7 @@ package final class PortableXMLTreeBuilder {
         defer { pendingText = "" }
         guard !pendingText.isEmpty, let parent = open.last else { return }
         let text = mode == .tidy ? Self.tidied(pendingText, endsElement: endsElement) : pendingText
-        guard mode == .feedRepair || text.unicodeScalars.contains(where: { !Self.isXMLWhitespace($0) }) else { return }
+        guard mode == .feedRepair || !text.unicodeScalars.allSatisfy(XMLEscaping.isWhitespace) else { return }
         let node = PortableXMLNode(kind: .text)
         node.content = text
         node.level = parent.level + 1
@@ -220,7 +221,7 @@ package final class PortableXMLTreeBuilder {
         var result = String.UnicodeScalarView()
         var spacePending = false
         for scalar in text.unicodeScalars {
-            if isXMLWhitespace(scalar) {
+            if XMLEscaping.isWhitespace(scalar) {
                 spacePending = true
             } else {
                 if spacePending && !result.isEmpty { result.append(" ") }
@@ -236,20 +237,10 @@ package final class PortableXMLTreeBuilder {
     /// other than tab, line feed, and carriage return, and U+FFFE and U+FFFF),
     /// which tidying drops.
     private static func withoutForbiddenCharacters(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: isForbidden) else { return text }
+        guard text.unicodeScalars.contains(where: XMLEscaping.isForbidden) else { return text }
         var kept = String.UnicodeScalarView()
-        kept.append(contentsOf: text.unicodeScalars.filter { !isForbidden($0) })
+        kept.append(contentsOf: text.unicodeScalars.filter { !XMLEscaping.isForbidden($0) })
         return String(kept)
-    }
-
-    /// Whether XML 1.0 forbids `scalar`.
-    private static func isForbidden(_ scalar: Unicode.Scalar) -> Bool {
-        (scalar.value < 0x20 && !isXMLWhitespace(scalar)) || scalar.value == 0xFFFE || scalar.value == 0xFFFF
-    }
-
-    /// Whether `scalar` is XML whitespace.
-    private static func isXMLWhitespace(_ scalar: Unicode.Scalar) -> Bool {
-        scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r"
     }
 
     /// Gives `node` the name, prefix, local name, and namespace of

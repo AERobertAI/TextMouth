@@ -132,7 +132,7 @@ package class PackageSAXParser: NSObject, XMLParserDelegate {
     private func failureReason(finalError: Error?) -> String {
         // An empty file fails without a callback, and a blank one with a
         // misleading "unexpected end" at its last blank line.
-        if data.allSatisfy(Self.isXMLWhitespace) {
+        if data.allSatisfy(XMLEscaping.isWhitespace) {
             return "the file is empty" // l10n: no (a parser's damage reason)
         }
         guard let firstError else {
@@ -161,11 +161,6 @@ package class PackageSAXParser: NSObject, XMLParserDelegate {
         default:
             return "its markup is not well-formed XML (parser error \(code))" // l10n: no (a parser's damage reason)
         }
-    }
-
-    /// The four whitespace bytes XML allows between markup.
-    private static func isXMLWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
     }
 }
 

@@ -192,8 +192,7 @@ package enum EPUBParser {
         if data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0xFF, 0xFE]) { return false }
         let utf8Mark: [UInt8] = [0xEF, 0xBB, 0xBF]
         let text = data.starts(with: utf8Mark) ? data.dropFirst(utf8Mark.count) : data
-        // XML's white space: space, tab, line feed, and carriage return.
-        guard let first = text.first(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }) else { return false }
+        guard let first = text.first(where: { !XMLEscaping.isWhitespace($0) }) else { return false }
         return first != UInt8(ascii: "<")
     }
 

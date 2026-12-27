@@ -101,23 +101,31 @@ package enum XMLEscaping {
         }
     }
 
-    // MARK: Private
+    /// XML allows these four bytes between tokens. HTML also allows form feed.
+    @inlinable
+    package static func isWhitespace(_ byte: UInt8) -> Bool {
+        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+    }
 
-    /// The context determines the extra references a writer needs.
-    private enum Form {
-        case text, markup, bothQuotes, attribute, cleaned, lengthKeepingHTML
+    /// The same test on decoded text, without narrowing a non-ASCII scalar.
+    @inlinable
+    package static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.isASCII && isWhitespace(UInt8(scalar.value))
     }
 
     /// Whether XML 1.0 forbids `scalar` in a document: U+0000 to U+0008,
     /// U+000B, U+000C, U+000E to U+001F, U+FFFE, and U+FFFF. (A Swift string
     /// holds no lone surrogate, the only other forbidden values.)
-    private static func isForbidden(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x00...0x08, 0x0B, 0x0C, 0x0E...0x1F, 0xFFFE, 0xFFFF:
-            return true
-        default:
-            return false
-        }
+    @inlinable
+    package static func isForbidden(_ scalar: Unicode.Scalar) -> Bool {
+        (scalar.value < 0x20 && !isWhitespace(scalar)) || scalar.value == 0xFFFE || scalar.value == 0xFFFF
+    }
+
+    // MARK: Private
+
+    /// The context determines the extra references a writer needs.
+    private enum Form {
+        case text, markup, bothQuotes, attribute, cleaned, lengthKeepingHTML
     }
 
     /// Walk scalars so a CR LF pair is two references in an attribute

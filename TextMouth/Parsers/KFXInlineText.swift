@@ -38,7 +38,7 @@ package struct KFXInlineText {
 
     /// KFX drops C0 controls except tab, LF and CR, but keeps U+FFFE and U+FFFF.
     private static func append(_ scalar: Unicode.Scalar, to out: inout String) {
-        guard scalar.value >= 0x20 || scalar == "\t" || scalar == "\n" || scalar == "\r" else { return }
+        guard scalar.value >= 0x20 || XMLEscaping.isWhitespace(scalar) else { return }
         XMLEscaping.appendHTML(scalar, to: &out, escapingQuotes: true)
     }
 

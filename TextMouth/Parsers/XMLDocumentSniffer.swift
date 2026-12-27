@@ -88,7 +88,7 @@ package enum XMLDocumentSniffer {
         guard bytes.count <= scanLength else { return false }
         let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
         let body = bytes.starts(with: byteOrderMark) ? bytes.dropFirst(byteOrderMark.count) : bytes[...]
-        return body.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) }
+        return body.allSatisfy(XMLEscaping.isWhitespace)
     }
 
     /// The kind of an XML document that begins with `prefix`. The prefix may

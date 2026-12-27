@@ -33,6 +33,17 @@ final class XMLInputGuardTests: XCTestCase {
 
     // MARK: - Counting attributes
 
+    /// Form feed separates HTML attributes only. A high scalar must not
+    /// become XML whitespace by losing its high byte.
+    func testXMLWhitespaceInBytesAndScalars() {
+        for byte in UInt8.min...UInt8.max {
+            let space = [0x09, 0x0A, 0x0D, 0x20].contains(byte)
+            XCTAssertEqual(XMLEscaping.isWhitespace(byte), space, "byte \(byte)")
+            XCTAssertEqual(XMLEscaping.isWhitespace(Unicode.Scalar(byte)), space, "scalar \(byte)")
+        }
+        XCTAssertFalse(XMLEscaping.isWhitespace("\u{2020}"))
+    }
+
     /// The limit is on the count: 1,024 are read, 1,025 refused, in a root
     /// and in a later tag.
     func testTheLimitIsOnTheCountOfAttributes() {
