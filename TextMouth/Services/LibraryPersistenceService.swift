@@ -408,7 +408,6 @@ enum LibraryPersistenceService {
             try writeIndexFile(library)
             return true
         } catch {
-            print("Failed to save library: \(error)")
             // A feed's index that failed names its own file (FR11).
             let path = (error as? FeedIndexWriteError)?.file.path ?? libraryFileURL.path
             failureCenter.recordFailure(.libraryIndex, path: path, error: error) { failureID in
@@ -1640,7 +1639,6 @@ enum LibraryPersistenceService {
             let result = readIndex(at: legacyURL)
             guard case .loaded(var library) = result else { return result }
             do {
-                try TextMouthPaths.ensureDirectoryStructure()
                 // A legacy book that cannot move into a package does not
                 // throw: it keeps its record and original, the migration logs
                 // why, and the startup repair tries it again and tells the user.
@@ -1653,7 +1651,7 @@ enum LibraryPersistenceService {
                     try? FileManager.default.removeItem(at: legacyURL)
                 }
             } catch {
-                print("Migration failed: \(error)")
+                logLine("LEGACY_MIGRATION_FAILED: \(error.logSummary)")
             }
             return .loaded(library)
         }

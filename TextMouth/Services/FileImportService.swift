@@ -4712,7 +4712,7 @@ enum FileImportService {
                         // copied: the book waits for it, as it is.
                         skips?.record(book)
                     } else {
-                        print("Failed to separate shared package for \(book.title): \(error)")
+                        DiagnosticLog.event(.storage, "SHARED_PACKAGE_SEPARATE_FAILED: \(error.logSummary)")
                     }
                 }
             }
@@ -4732,13 +4732,13 @@ enum FileImportService {
                         try fm.removeItem(at: cache)
                     }
                 } catch {
-                    print("Failed to invalidate unowned shared package for \(repaired.title): \(error)")
+                    DiagnosticLog.event(.storage, "SHARED_PACKAGE_INVALIDATE_FAILED: \(error.logSummary)")
                 }
             }
         }
 
         if separated > 0 {
-            print("Separated \(separated) book(s) from shared legacy .tmb packages")
+            DiagnosticLog.event(.storage, "SHARED_PACKAGE_SEPARATED: \(separated)")
         }
         return separated
     }
@@ -4829,13 +4829,12 @@ enum FileImportService {
                     .appendingPathComponent(fileName).path
                 relocated += 1
             } catch {
-                // Move failed — leave the book where it is
-                print("Failed to relocate \(book.tmbDirectoryName): \(error)")
+                DiagnosticLog.event(.storage, "PACKAGE_RELOCATE_FAILED: \(error.logSummary)")
             }
         }
 
         if relocated > 0 {
-            print("Relocated \(relocated) misplaced .tmb package(s) to correct folders")
+            DiagnosticLog.event(.storage, "PACKAGES_RELOCATED: \(relocated)")
         }
         return relocated
     }
@@ -5263,7 +5262,7 @@ enum FileImportService {
             }
 
             if adopted > 0 {
-                print("Adopted \(adopted) orphaned .tmb package(s) into library")
+                DiagnosticLog.event(.storage, "ORPHANS_ADOPTED: \(adopted)")
             }
             return adopted
         }

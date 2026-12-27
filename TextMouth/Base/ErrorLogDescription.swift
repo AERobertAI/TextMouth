@@ -1,5 +1,14 @@
 import Foundation
 
+extension Error {
+    /// Only the domain and code. A system error's description and user
+    /// info can include a book's name, path or contents.
+    package nonisolated var logSummary: String {
+        let error = self as NSError
+        return "\(error.domain) \(error.code)" // l10n: no (debug log)
+    }
+}
+
 /// How any error is worded in English for the debug log, and whether it says
 /// the disk is full. A failed import step (`ImportFailure.logReason`) and the
 /// damage a parser works around (`PackageDamage.log(_:tag:)`) both word their
