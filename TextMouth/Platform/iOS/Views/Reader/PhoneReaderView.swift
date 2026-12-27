@@ -170,10 +170,19 @@ struct PhoneReaderView: View {
         // Book content's chosen lines at the text size in force (FR54), read
         // here, as the reader is drawn, and not inside the frame's closure.
         let contentLines = Self.contentHeight.scaled(fromTwelveLines: Double(textHeight))
-        return VStack(spacing: 12) {
+        // At accessibility sizes the rows form one column, with the same gap within and between rows.
+        let gap: CGFloat = 12
+        let rowLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: gap))
+            : AnyLayout(HStackLayout(spacing: gap))
+        return VStack(spacing: gap) {
             bookText(scaledLines: contentLines)
 
-            playRow
+            rowLayout {
+                ForEach(PhoneReaderControl.playRow, id: \.self) { item in
+                    playRowControl(item)
+                }
+            }
 
             // While a timer runs, the Sleep Timer shows under Play, its value
             // the time left (`PhoneReaderControl.screen(timerRuns:)`).
@@ -186,16 +195,10 @@ struct PhoneReaderView: View {
             // while formatted text can show one page at a time (FR95).
             let readFromList = session.snapshot?.isReadFromReadingList ?? false
             let offersTextBy = shownText == .formatted && session.snapshot?.textScope != nil
-            if typeSize.isAccessibilitySize {
-                ForEach(PhoneReaderControl.grid(readFromReadingList: readFromList, offersTextBy: offersTextBy), id: \.self) { item in
-                    control(item)
-                }
-            } else {
-                ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList, offersTextBy: offersTextBy), id: \.self) { row in
-                    HStack(spacing: 12) {
-                        ForEach(row, id: \.self) { item in
-                            control(item)
-                        }
+            ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList, offersTextBy: offersTextBy), id: \.self) { row in
+                rowLayout {
+                    ForEach(row, id: \.self) { item in
+                        control(item)
                     }
                 }
             }
@@ -254,24 +257,6 @@ struct PhoneReaderView: View {
         )
     }
 
-    /// Skip backward, Play, and Skip forward, in VoiceOver's order and the
-    /// layout's (FR54): side by side, Play's height, or one above another at
-    /// accessibility text sizes, where three across would not fit their words.
-    @ViewBuilder
-    private var playRow: some View {
-        if typeSize.isAccessibilitySize {
-            ForEach(PhoneReaderControl.playRow, id: \.self) { item in
-                playRowControl(item)
-            }
-        } else {
-            HStack(spacing: 12) {
-                ForEach(PhoneReaderControl.playRow, id: \.self) { item in
-                    playRowControl(item)
-                }
-            }
-        }
-    }
-
     /// One control of Play's row: Play always at Play's height, the skips at
     /// it too beside Play, so the row is one even band to find by touch.
     private func playRowControl(_ item: PhoneReaderControl) -> some View {
@@ -319,8 +304,7 @@ struct PhoneReaderView: View {
     private func performAction(_ action: PhoneControlAction) {
         if case .chooseStep(let forward, _) = action {
             unitDirection = forward ? .forward : .backward
-            sheetOpener = .navigationUnit
-            sheet = .navigationUnit
+            openSheet(of: .navigationUnit, from: .navigationUnit)
         } else {
             model.perform(action)
         }
@@ -362,11 +346,7 @@ struct PhoneReaderView: View {
             let action = UIAction(title: description.label, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: item))) { _ in
                 // On the next turn, once the menu has begun to close, so the
                 // sheet isn't presented over a menu still on its way out.
-                Task { @MainActor in
-                    // Search in Book opens only for a book with text to search;
-                    // any other is told why, and nothing opens (FR54).
-                    openBookAction(item)
-                }
+                Task { @MainActor in openSheet(of: item, from: .bookActions) }
             }
             return action
         }
@@ -460,10 +440,10 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// Return to Book Actions only when its menu actually opened the sheet.
-    private func openBookAction(_ item: PhoneReaderControl) {
+    /// Remember the button or menu that opened the sheet. A refused search leaves focus alone.
+    private func openSheet(of item: PhoneReaderControl, from opener: PhoneReaderControl) {
         if item == .searchInBook, !model.openSearch() { return }
-        sheetOpener = .bookActions
+        sheetOpener = opener
         sheet = item.sheet
     }
 
@@ -642,19 +622,8 @@ struct PhoneReaderView: View {
             return { model.showTextTheNextWay() }
         case .showTextBy:
             return { model.showTextByTheNextScope() }
-        case .searchInBook:
-            return {
-                // Opens only for a book with text to search; any other is told
-                // why, and nothing opens (`PhoneReaderModel.openSearch`).
-                guard model.openSearch() else { return }
-                sheetOpener = item
-                sheet = item.sheet
-            }
-        case .navigationUnit, .bookmarks, .headings, .goTo, .sleepTimer, .voice, .bookInfo, .export:
-            return {
-                sheetOpener = item
-                sheet = item.sheet
-            }
+        case .searchInBook, .navigationUnit, .bookmarks, .headings, .goTo, .sleepTimer, .voice, .bookInfo, .export:
+            return { openSheet(of: item, from: item) }
         case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
             // The Mac's four commands (FR88): the model makes the move and
             // says which book it went to, or why none.
