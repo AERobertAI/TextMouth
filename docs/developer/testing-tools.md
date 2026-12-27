@@ -122,7 +122,7 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges, and which fails it only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   The linters pass a reviewed line that ends with `// lint-ok: <the reason>`, and the reason is required.
-  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
+  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and one or more `--rule NAME` options run and report only the rules named.
 
 ## Read test logs
 <!-- id: read-test-logs; keys: slowest, compare, flaky, xcodebuild log, test log, run.log; src: Scripts/test/test-logs.py -->
