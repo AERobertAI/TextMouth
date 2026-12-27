@@ -375,6 +375,45 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(apply(reply, to: Fixtures.library(books: [book])).library.books.first?.bookmarks, [relocated])
     }
 
+    /// A protected text can supply only its original numbers. A reply
+    /// restoring them must clear the time even when the chapter and
+    /// offset coincide, or the next record sends that time back (B272).
+    func testRestoringANumericPositionAtTheSameOffsetDoesNotEcho() {
+        var book = Fixtures.book()
+        var original = ReadingPosition(chapterIndex: 1, characterOffset: 101, globalCharacterOffset: 710)
+        original.lastUpdated = Date(timeIntervalSince1970: 200)
+        var time = original
+        time.globalCharacterOffset = 301
+        time.audioPlace = .init(file: .init(book: "audio"), at: time.place, start: 200,
+                                text: .init(at: original.place, anchor: nil, global: original.globalCharacterOffset))
+        book.readingPosition = time
+        let key = SyncKey.book(book.id, .position)
+        let reply = Fixtures.entry(key, SyncValueCoding.json(original), wall: 3)
+        let library = Fixtures.library(books: [book])
+        let entries = [
+            Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2),
+            reply
+        ]
+        let result = apply(entries, to: library)
+        XCTAssertEqual(result.library.books.first?.readingPosition, original)
+        var baseline = SyncProjection.of(library, contents: [:])
+        baseline.absorbApplied(result.appliedKeys, from: Fixtures.registers(entries), own: result.ownValues)
+        let now = SyncProjection.of(result.library, contents: [:])
+        XCTAssertNil(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[key])
+
+        // A number alone on a device still playing audio cannot say the
+        // file changed. Nor can an unrelated number clear the source.
+        XCTAssertEqual(apply([reply], to: library).library.books.first?.readingPosition, time)
+        var different = original
+        different.globalCharacterOffset = 800
+        let unrelated = Fixtures.entry(key, SyncValueCoding.json(different), wall: 4)
+        XCTAssertEqual(apply(entries + [unrelated], to: library).library.books.first?.readingPosition, time)
+        book.format = .audio
+        let audio = Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2)
+        let playing = apply([audio, reply], to: Fixtures.library(books: [book]))
+        XCTAssertEqual(playing.library.books.first?.readingPosition, time)
+    }
+
     /// A bookmark made while listening has never named a word in a text.
     /// Its recording mark alone is no reason to move or answer it (B272).
     func testNewAudioBookmarkHasNoFormerTextPlace() throws {

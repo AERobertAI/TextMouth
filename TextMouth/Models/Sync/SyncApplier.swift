@@ -407,10 +407,16 @@ private struct SyncApplier {
         // Another device may already have restored this time to text at
         // exactly the same number. Accept its words or an explicit clear
         // made with that bookmark, never a missing field in a legacy rename.
-        if local["audioPlace"] != nil, local["anchor"] == nil {
+        if let mark = local["audioPlace"], local["anchor"] == nil {
             if SyncValueCoding.isPlaceInText(value, for: key) { return true }
             if let other = key.audioPlaceKey, let clear = entries[other],
                clear.value == .null, clear.stamp == entries[key]?.stamp { return true }
+            // A position has no companion. For a text without saved words
+            // the winning file and the original numbers identify its reply.
+            if case .book(let id, .position) = key, let source = mark["text"], source["anchor"] == nil,
+               source["at"]?["chapter"] == value["chapterIndex"], source["at"]?["offset"] == value["characterOffset"],
+               source["global"] == value["globalCharacterOffset"], let content = entries[.book(id, .content)],
+               SyncValueCoding.isAudio(content: content.value) == false { return true }
         }
         return entriesToRecord[key] != nil && (local["audioPlace"] != nil || local["anchor"] == nil && value["anchor"] != nil)
     }
