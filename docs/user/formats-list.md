@@ -146,7 +146,9 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
   For [hybrid WavPack](reads-audiobooks.md#true-audio-wavpack-and-monkeys-audio), choose the .wv and its .wvc correction together on the iPhone.
   A lossy .wv alone becomes AAC.
   Tested with made samples.
-- WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples, not Musepack.
+- WMA (.wma, .asf), Speex (.spx), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples.
+- Musepack (.mpc, .mp+) uses the same converter on both devices.
+  Basic.
 - Nothing needs installing for those: TextMouth carries the converter.
 - Copy-protected audio (.aa, .aax, .aaxc, .m4p, and copy-protected ASF) is refused and never read.
 - Chapters come from more than tags: CUE sheets (.cue, or one in a FLAC file), markers in WAV, AIFF, and CAF files, CHAPTER comments in Ogg files, and Audacity label files (.txt) beside a folder's audio.

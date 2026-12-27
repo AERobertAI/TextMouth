@@ -190,9 +190,12 @@ enum FFmpegAudioConverter {
         /// the length (measured on December 12, 2026 with the iPhone's FFmpeg
         /// 9.0.2 built for the Mac: 1.5 seconds for a 3-second HE-AAC file
         /// afconvert wrote, and for an HE-AAC v2 one, which then decoded to
-        /// over 3 seconds and failed the check). Every other file, and a CAF
-        /// whose chunks state no length, keeps FFmpeg's.
+        /// over 3 seconds and failed the check). Musepack SV8's header
+        /// counts the final partial packet. Otherwise keep FFmpeg's length.
         func statedLength(of source: URL, as container: FFmpegContainer, reported: TimeInterval?) -> TimeInterval? {
+            if container == .musepack8, let bytes = AudioContentSniffer.firstBytes(of: source, upTo: FFmpegContainer.windowLength) {
+                return FFmpegContainer.musepack8Duration(in: bytes) ?? reported
+            }
             guard self == .afconvert, container == .caf,
                   let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
             return own
@@ -540,7 +543,7 @@ enum FFmpegAudioConverter {
         guard converts(url), let container = FFmpegContainer.of(fileAt: url),
               let report = try? await probe(url, as: container, kind: FFmpegImportWording.kindName(of: url, container: container), using: tool),
               report.isUsableSound else { return nil }
-        return (report.bookTags(in: container), report.duration)
+        return (report.bookTags(in: container), Recipe.ffmpegImport.statedLength(of: url, as: container, reported: report.duration))
     }
 
     /// How long the sound of the file at `url` lasts, as the helper reads it,

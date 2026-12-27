@@ -21,7 +21,10 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
   A plain audio stream in the same file still goes to the converter.
   An encrypted default sound track beside a plain one is decoded (FU05).
-  Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
+- For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
+  FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
+  For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
+  The shared import test uses a tagged recording made with mpcenc (Q13).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.
   It names every file only FFmpeg reads when the Mac app's helper is missing; the iPhone's session, in the app, never is.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.

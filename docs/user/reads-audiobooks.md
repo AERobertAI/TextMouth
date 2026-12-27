@@ -172,12 +172,13 @@ Not yet checked:
 - TextMouth converts, as it is imported, the audio of these formats, which macOS cannot read, with the converter it carries inside the app, so nothing needs installing:
   - Windows Media Audio (.wma, .asf), and the sound of Windows Media video (.wmv);
   - Speex (.spx), also in an Ogg file named .ogg;
-  - Musepack (.mpc and .mp+), which TextMouth accepts but has never been tried on a real Musepack file, on the Mac or the iPhone, so it may fail to import;
+  - Musepack (.mpc and .mp+), which TextMouth accepts but may fail to import;
   - WebM and Matroska (.webm, .weba, .mka), and the sound of Matroska video (.mkv);
   - the sound of AVI (.avi) and Flash video (.flv);
   - RealAudio and RealMedia (.ra, .rm, .rmvb).
 - The converter is built from FFmpeg, and an ffmpeg installed on the Mac, Homebrew's or any other, is not used for these.
   Musepack's rare .mpp is no longer named, since Microsoft Project uses that extension too, but a Musepack file named so is still told by its bytes.
+  For Musepack version 8, TextMouth counts the sound at the end even when it fills only part of a packet.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
 - The file's chapters and tags come along, including the narrator and series.
   With a series name, TextMouth keeps a whole number in the series from 1 to 32,767.

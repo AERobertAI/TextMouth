@@ -21,15 +21,19 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("wma/tones-wma1.wma", .asf),
             ("wma/three-tones-chapters.wma", .asf),
             ("wmv/tones.wmv", .asf),
+            ("wmv/early.wmv", .asf),
             ("webm/tones-opus.webm", .matroska),
             ("webm/tones-vorbis.weba", .matroska),
             ("mka/tones-2tracks.mka", .matroska),
             ("mka/tones-5.1-ac3.mka", .matroska),
             ("mka/tones-aac.mka", .matroska),
+            ("mka/delayed.mka", .matroska),
             ("mkv/three-tones-flac.mkv", .matroska),
             ("avi/tones-mp3.avi", .avi),
             ("flv/tones-aac.flv", .flv),
             ("rm/tones.ra", .realMedia),
+            ("rm/timed.rm", .realMedia),
+            ("mpc/tone.mpc", .musepack8),
             ("spx/tones.spx", .oggSpeex),
         ]
         var mismatches: [String] = []
@@ -72,7 +76,7 @@ final class FFmpegImportSnifferTests: XCTestCase {
 
     // MARK: - Signatures Made Here
 
-    /// The signatures without a sample of their own: Musepack's two stream
+    /// The shortest signatures that tell a format, including Musepack's two stream
     /// versions (7 in the low four bits of "MP+"'s fourth byte, 7.1 too,
     /// and "MPCK"), an old RealAudio file, and an AVI's RIFF form; a
     /// Musepack header of another version is not taken.
@@ -84,6 +88,17 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertEqual(FFmpegContainer.of(Array(".ra".utf8) + [0xFD, 0, 4]), .realMedia)
         XCTAssertEqual(FFmpegContainer.of(joinedBytes(Array("RIFF".utf8), [1, 2, 3, 4], Array("AVI LIST".utf8))), .avi)
         XCTAssertNil(FFmpegContainer.of(joinedBytes(Array("RIFF".utf8), [1, 2, 3, 4], Array("WAVEfmt ".utf8))))
+    }
+
+    /// The SV8 stream header counts 198,450 stereo samples. A cut packet,
+    /// a bad checksum or an unending size must never supply a length.
+    func testMusepackLengthNeedsAWholeCheckedHeader() throws {
+        let source = try formatSampleURL("mpc/tone.mpc")
+        let bytes = try XCTUnwrap(AudioContentSniffer.firstBytes(of: source, upTo: 18))
+        XCTAssertEqual(FFmpegContainer.musepack8Duration(in: bytes), 4.5)
+        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast())))
+        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast()) + [0]))
+        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array("MPCKSH".utf8) + Array(repeating: 0xFF, count: 10)))
     }
 
     /// Each container only ffmpeg reads names the demuxer ffmpeg knows it by

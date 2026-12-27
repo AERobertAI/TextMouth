@@ -177,6 +177,51 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         return nil
     }
 
+    /// Musepack SV8 counts samples even in the final partial packet. The
+    /// demuxer's duration counts only whole packets (3.344 s of a 4.5 s
+    /// file, FU124). Read the checked SH packet before the first AP.
+    /// https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet
+    package static func musepack8Duration(in bytes: [UInt8]) -> TimeInterval? {
+        guard bytes.holds("MPCK") else { return nil }
+        var offset = 4
+        /// A size or count uses up to nine big-endian groups of seven
+        /// bits, with the high bit clear on the last. The result fits Int.
+        func number(until end: Int) -> Int? {
+            var value = 0
+            for _ in 0..<9 {
+                guard offset < end else { return nil }
+                let byte = bytes[offset]
+                offset += 1
+                value = value << 7 | Int(byte & 0x7F)
+                if byte & 0x80 == 0 { return value }
+            }
+            return nil
+        }
+
+        while offset <= bytes.count - 3, !bytes.holds("AP", at: offset) {
+            let start = offset
+            offset += 2
+            // Each packet's size includes its two-letter key and size field.
+            guard let size = number(until: bytes.count), size >= offset - start, size <= bytes.count - start else { return nil }
+            let end = start + size
+            if !bytes.holds("SH", at: start) {
+                offset = end
+                continue
+            }
+            guard end - offset >= 9, let crc = bytes.bigEndian(UInt32.self, at: offset), crc != 0,
+                  crc == OwnAudioCRC32.checksum(bytes, in: (offset + 4)..<end), bytes[offset + 4] == 8 else { return nil }
+            offset += 5
+            // The last two bytes give the rate, bands, channels and packet size.
+            guard let count = number(until: end - 2), let skip = number(until: end - 2), count > skip,
+                  offset == end - 2 else { return nil }
+            let rates = [44_100.0, 48_000, 37_800, 32_000]
+            let index = Int(bytes[offset] >> 5)
+            guard index < rates.count else { return nil }
+            return Double(count - skip) / rates[index]
+        }
+        return nil
+    }
+
     /// The most beginning-of-stream pages looked through for a Speex header:
     /// an Ogg file's first pages begin its streams, one each, and a Skeleton
     /// track's may come before the sound's.
