@@ -960,13 +960,30 @@ final class VoiceOverLanding: NSObject {
     ///
     /// It ends the window's arrival, which would take VoiceOver on from there. Without VoiceOver, or once a sheet or another window is in
     /// front, nothing is asked.
-    func move(toElement identifier: String, in window: NSWindow) {
+    ///
+    /// Out of an open panel the request alone does nothing: VoiceOver was on the panel's field again 0.3 seconds after it, whether that still had the
+    /// keyboard, 22 of 22, or not, 18 of 18 (`final-tab-out`, B355). `hidesPanel` hides the panel meanwhile, as a text is hidden on the way to Play
+    /// (`moveToMarkedElement(in:leavesText:hidesText:)`). The keyboard leaves the panel too: the text can't have it, and the reader's keys, such as
+    /// Space to play, would be typed into the field.
+    func move(toElement identifier: String, in window: NSWindow, hidesPanel: TextHider? = nil) {
         guard Self.voiceOverRuns(), Self.isFront(window), let content = window.contentView else { return }
         end(window)
         // A text that was hidden until now is an element again once SwiftUI has laid the window out, and not a turn later (macOS 27.2).
         content.layoutSubtreeIfNeeded()
+        if let hidesPanel {
+            window.makeFirstResponder(nil)
+            return begin(into: identifier, in: window, hidesText: hidesPanel)
+        }
         guard let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
         move(to: target, in: window)
+    }
+
+    /// Begins VoiceOver's way into the element of `window` whose accessibility identifier is `identifier`, such as the book's plain text: it is asked
+    /// at once, and a landing on anything in there is one on the target.
+    private func begin(into identifier: String, in window: NSWindow, hidesText: TextHider? = nil) {
+        begin(in: window, immediately: true, hidesText: hidesText, inside: identifier) { window in
+            window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
+        }
     }
 
     /// The `panel` in `window`, named by its accessibility identifier, is closing, and the listener had come to it from the element whose identifier is
@@ -984,9 +1001,7 @@ final class VoiceOverLanding: NSObject {
     /// middle of it, though the button has worked (macOS 27). VoiceOver makes nothing of that: no second press, no click, no word.
     func comeBack(from panel: String, into identifier: String, in window: NSWindow) {
         guard isInside(panel, in: window) || isInside(identifier, in: window) else { return }
-        begin(in: window, immediately: true, inside: identifier) { window in
-            window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
-        }
+        begin(into: identifier, in: window)
     }
 
     /// The same for `element`, which VoiceOver was on as the panel was asked for (`element(in:)`), such as the button that opens it. One that has

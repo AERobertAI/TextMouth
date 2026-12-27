@@ -498,11 +498,17 @@ struct ReaderBookContent: View {
     }
 
     /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
-    /// focus state brought it too, and had it say "1 updated item" (B243).
+    /// focus state brought it too, and had it say "1 updated item" (B243). An
+    /// open panel that it comes from is hidden from it meanwhile (B355).
     private func bringVoiceOverToPlainText() {
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        VoiceOverLanding.shared.move(toElement: ReaderTextArea.accessibilityID, in: window)
+        let landing = VoiceOverLanding.shared, panel = JumpFieldPanel.accessibilityID
+        var hidesPanel: VoiceOverLanding.TextHider?
+        if landing.isInside(panel, in: window) || VoiceOverLanding.keyboardIsInside(panel, in: window) {
+            hidesPanel = { viewModel.jumpPanelIsHidden = $0 }
+        }
+        landing.move(toElement: ReaderTextArea.accessibilityID, in: window, hidesPanel: hidesPanel)
         #endif
     }
 
@@ -1022,31 +1028,34 @@ struct BookInfoBar: View {
         let _ = ViewBodyCounter.record("BookInfoBar")
         VStack(spacing: 0) {
             statusRow
-            if expandedPanel == .percent {
-                JumpToPercentPanel(
-                    viewModel: viewModel,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if expandedPanel == .page {
-                // Shown whether or not the page button is drawn, so Go to
-                // Page… works with the setting that shows the page off.
-                JumpToPagePanel(
-                    viewModel: viewModel,
-                    focusRequests: viewModel.goToPageRequests,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if expandedPanel == .time {
-                JumpToTimePanel(
-                    viewModel: viewModel,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            Group {
+                if expandedPanel == .percent {
+                    JumpToPercentPanel(
+                        viewModel: viewModel,
+                        onJump: { closePanel(hasJumped: true) },
+                        onCancel: { closePanel(hasJumped: false) }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if expandedPanel == .page {
+                    // Shown whether or not the page button is drawn, so Go to
+                    // Page… works with the setting that shows the page off.
+                    JumpToPagePanel(
+                        viewModel: viewModel,
+                        focusRequests: viewModel.goToPageRequests,
+                        onJump: { closePanel(hasJumped: true) },
+                        onCancel: { closePanel(hasJumped: false) }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if expandedPanel == .time {
+                    JumpToTimePanel(
+                        viewModel: viewModel,
+                        onJump: { closePanel(hasJumped: true) },
+                        onCancel: { closePanel(hasJumped: false) }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .accessibilityHidden(viewModel.jumpPanelIsHidden)
         }
         .background(Color.secondary.opacity(0.08))
         .accessibilityElement(children: .contain)
@@ -1065,6 +1074,8 @@ struct BookInfoBar: View {
         // Asked for from inside an open panel, whose field is about to go,
         // the way back is still that panel's.
         if expandedPanel == nil || voiceOverHasLeftPanel || isInFormattedText { wayBack = wayBackToHere }
+        // VoiceOver is wanted in the panel now, though it may just have left.
+        viewModel.jumpPanelIsHidden = false
         withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = panel }
     }
 
