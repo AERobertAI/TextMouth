@@ -330,14 +330,14 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertEqual(mp3.maximumResidentBytes, 1 << 30)
         XCTAssertEqual(mp3.maximumStalledSeconds, 60)
 
-        try await runQuietFilter(duration: 3_600, bytes: bytes)
+        try await runQuietFilter(duration: 3_600)
     }
 
     /// The chain still has a deadline, and the listener hears which limit
     /// stopped it, with the length of the stretch included.
     func testFFmpegReportsTheFilterDeadlineToTheListener() async throws {
         do {
-            try await runQuietFilter(duration: 2, bytes: 64_000)
+            try await runQuietFilter(duration: 2)
             XCTFail("An overdue chain succeeded")
         } catch {
             XCTAssertEqual(error.localizedDescription, "ffmpeg couldn't run the filters: it ran longer than 62 seconds.")
@@ -346,14 +346,17 @@ final class AudioFilterTests: XCTestCase {
 
     /// The stub sleeps through several polls. The first poll crosses a
     /// minute of silence and the two-second stretch's 62-second deadline.
-    private func runQuietFilter(duration: TimeInterval, bytes: Int64) async throws {
+    private func runQuietFilter(duration: TimeInterval) async throws {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let stub = try writeStub(in: folder, body: "exec /bin/sleep 2")
+        // A zero-byte input still selects the filter limits.
+        let input = folder.appendingPathComponent("in.caf")
+        try Data().write(to: input)
         let clock = OSAllocatedUnfairLock(initialState: 0.0)
-        try await FFmpeg(executable: stub).run(
-            ["-af", "areverse"], watching: folder.appendingPathComponent("out.caf"),
-            duration: duration, filterBytes: bytes,
+        try await FFmpeg(executable: stub).filter(
+            input, duration: duration, chain: "areverse",
+            to: folder.appendingPathComponent("out.caf"), sampleRate: 48_000, channels: 2,
             uptime: { clock.withLock { $0 += 63; return $0 } }
         )
         XCTAssertGreaterThan(clock.withLock { $0 }, 63, "The watchdog must have polled the silent child")

@@ -51,8 +51,10 @@ struct FFmpeg: Equatable, Sendable {
     /// Runs `chain`, in ffmpeg's own syntax and with every filter it has, on
     /// `input`, writing 32-bit float PCM in a CAF file at `output` at
     /// `sampleRate` in `channels` channels, whatever the filters did to them.
+    /// Tests can advance the watchdog's clock without waiting a minute.
     func filter(
-        _ input: URL, duration: TimeInterval, chain: String, to output: URL, sampleRate: Double, channels: Int
+        _ input: URL, duration: TimeInterval, chain: String, to output: URL, sampleRate: Double, channels: Int,
+        uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) async throws {
         try await run(Self.quietOptions + [
             "-i", input.path,
@@ -62,7 +64,7 @@ struct FFmpeg: Equatable, Sendable {
             "-c:a", "pcm_f32le",
             "-f", "caf",
             output.path,
-        ], watching: output, duration: duration, filterBytes: FileStamp(of: input)?.byteCount ?? 0)
+        ], watching: output, duration: duration, filterBytes: FileStamp(of: input)?.byteCount ?? 0, uptime: uptime)
     }
 
     /// The constant bit rates, in kilobits a second, an MP3 can have; LAME
@@ -186,10 +188,10 @@ struct FFmpeg: Equatable, Sendable {
     }
 
     /// Runs ffmpeg with `arguments` and waits for it to end, off the main
-    /// thread. A nil `filterBytes` selects the MP3 limits. Tests can advance
-    /// the watchdog's clock without waiting a minute.
+    /// thread. Only a nil `filterBytes` selects the MP3 limits, so a missing
+    /// filter input still gets ffmpeg's own diagnostic.
     /// - Throws: `AudioFilterError.ffmpegMissing` when it can't be started,
-    ///   `.ffmpegFailed` with its own words when it ends in failure, or
+    ///   `.ffmpegFailed` with its own words or the watchdog's reason, or
     ///   `CancellationError` when the task is cancelled, which stops it.
     func run(
         _ arguments: [String], watching output: URL, duration: TimeInterval, filterBytes: Int64? = nil,

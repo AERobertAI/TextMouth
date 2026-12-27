@@ -491,7 +491,7 @@ enum WatchedProcess {
         // process's copy goes, or the reader would never see the pipe's end.
         try? closingAfterLaunch?.close()
         let pid = process.processIdentifier
-        // One memory reading the moment the child exists, before anything
+        // One memory reading the moment a helper starts, before anything
         // else is started (Q15). The loop below reads only after the first
         // wait, and starting the reaper takes several milliseconds, so a
         // child that ends within them (a table's check on a small table)
