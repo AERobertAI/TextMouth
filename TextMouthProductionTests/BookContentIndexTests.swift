@@ -539,20 +539,72 @@ final class BookContentIndexTests: XCTestCase {
         let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
         let before = try Data(contentsOf: file)
         library.oggConversion.begin(bookID: book.id, title: book.title, tracks: 2)
-        let waiting = expectation(description: "The pass skipped the book being converted")
-        waiting.assertForOverFulfill = false
-        library.calculateMissingBookStats { waiting.fulfill() }
-        await fulfillment(of: [waiting], timeout: 10)
+        await checkPages(in: library)
         library.oggConversion.end(bookID: book.id)
         XCTAssertEqual(try Data(contentsOf: file), before)
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.version, "1.0.0")
 
-        let finished = expectation(description: "The next pass recovered the pages")
+        await checkPages(in: library)
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.first?.audio?.pages?.last?.label, "84")
+        XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.characterOffset, 115)
+    }
+
+    /// Wait for the worker and the summary it sends to the library.
+    @MainActor
+    private func checkPages(in library: LibraryViewModel) async {
+        let finished = expectation(description: "The statistics pass finished")
         finished.assertForOverFulfill = false
         library.calculateMissingBookStats { finished.fulfill() }
         await fulfillment(of: [finished], timeout: 10)
-        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.first?.audio?.pages?.last?.label, "84")
-        XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.characterOffset, 115)
+    }
+
+    /// In a shared data folder the older app would keep rebuilding a
+    /// 1.1.0 index. Check the actual package twice, including a second
+    /// read on a Mac that no longer has the ZIP.
+    @MainActor
+    func testCloudLibraryKeepsTheOldReadersIndexAndStoresPagesOnce() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let local = CloudServices.bookStorage
+        let storage = FakeBookCloudStorage()
+        CloudServices.bookStorage = storage
+        defer { CloudServices.bookStorage = local }
+        let source = try talkingBookSource()
+        let book = try oldTalkingBook(keepingPages: false, source: source)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let oldIndex = try Data(contentsOf: index)
+        let oldRecord = try Data(contentsOf: record)
+        await checkPages(in: library)
+        let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let manifest = try Data(contentsOf: file)
+        XCTAssertEqual(try AudioManifest.decoded(from: manifest).segments?.first?.pages.count, 2)
+        try FileManager.default.removeItem(at: source)
+        await checkPages(in: library)
+        let read = try BookContentAnalysisService.load(book: book, audioPages: .reading)
+        XCTAssertEqual(read.content.pages.breaks.last?.label, "84")
+        XCTAssertEqual(try Data(contentsOf: file), manifest)
+        XCTAssertEqual(try Data(contentsOf: index), oldIndex)
+        XCTAssertEqual(try Data(contentsOf: record), oldRecord)
+        XCTAssertEqual(library.bookByID(book.id)?.contentIndexVersion, "1.0.0")
+    }
+
+    /// TextMouth Sync compares the recording's manifest, but each device
+    /// can rewrite its own derived index without sending a book back.
+    func testOnlyThePageManifestChangesTheSyncedVersion() {
+        /// The three files a page upgrade could write.
+        func version(index: String, pages: String) -> [String] {
+            StoreBackup.travelingVersion([
+                .init(path: TextMouthPaths.contentIndexFileName, sha256: index, blob: "clock", role: "other", size: 1),
+                .init(path: TextMouthPaths.bookInfoFileName, sha256: index, blob: "record", role: "record", size: 1),
+                .init(path: "audio/manifest.json", sha256: pages, blob: "manifest", role: "content", size: 1)
+            ])
+        }
+        let updated = version(index: "1.1.0", pages: "iv and 84")
+        XCTAssertEqual(version(index: "1.0.0", pages: "iv and 84"), updated)
+        XCTAssertNotEqual(version(index: "1.1.0", pages: "none"), updated)
     }
 
     /// The launch filter runs on the main thread. Give it rows alone,

@@ -541,7 +541,7 @@ extension LibraryViewModel {
     ///
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
-    /// `commitStatistics(of:access:skips:activity:)`).
+    /// `commitStatistics(of:access:skips:activity:inCloudLibrary:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
     /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
@@ -566,9 +566,13 @@ extension LibraryViewModel {
             return
         }
 
+        let storage = CloudServices.bookStorage
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let boundary = StorageBoundary.shared
             let skips = CloudSkips(.statistics)
+            // One lookup on the worker, even for a thousand books.
+            let inCloudLibrary = booksNeedingStats.contains(where: BookContentAnalysisService.couldHaveAudioPages)
+                && storage.libraryLocation().isCloud
             defer {
                 // Once the pass ends, however it ends. Queued behind every
                 // summary the pass sent the main queue: the summaries still
@@ -586,7 +590,9 @@ extension LibraryViewModel {
                         // paths in the data directory in use now.
                         let book = boundary.rebasedToCurrent(listedBook)
                         guard let self = self else { return false }
-                        guard let summary = Self.commitStatistics(of: book, access: access, skips: skips, activity: activity) else {
+                        guard let summary = Self.commitStatistics(
+                            of: book, access: access, skips: skips, activity: activity, inCloudLibrary: inCloudLibrary
+                        ) else {
                             return true
                         }
                         // The book's record holds its analysis now; its row
@@ -619,7 +625,8 @@ extension LibraryViewModel {
         of book: Book,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
-        activity: AudioEditActivity
+        activity: AudioEditActivity,
+        inCloudLibrary: Bool
     ) -> ContentAnalysisSummary? {
         // A book whose text is being edited in the user's editor is left to
         // its edit session (FR05): a load here would read an edit not taken
@@ -670,6 +677,11 @@ extension LibraryViewModel {
                     cacheVersion = analysis.cacheFormatVersion
                     movedPlaces = analysis.movedPlaces
                 }
+                // The page map is now in the manifest. In a cloud folder,
+                // leave the shared 1.0.0 clock alone. Otherwise each old
+                // app would rebuild it after every new app's page check.
+                // TextMouth Sync keeps separate indexes on local disks.
+                if pagesOnly && inCloudLibrary { return nil }
                 try access.requireOnThisMac(book, reading: .all)
                 // `book` is the row as it was when this pass began. The
                 // result lands on the book's latest state; a dropped one

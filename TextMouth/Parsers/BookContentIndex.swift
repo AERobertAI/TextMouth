@@ -2,8 +2,8 @@ import Foundation
 import TextMouthBase
 
 /// Persisted, versioned navigation and statistics derived from a book's parsed
-/// content. The full index lives in the package's bookInfo.json; library.json
-/// stores only the version and compact totals already exposed by Book.
+/// content. The full index lives in the package's contentIndex.json.
+/// The library.json file stores only the version and totals exposed by Book.
 package struct BookContentIndex: Codable, Hashable {
     /// Bump for changes to derived reading text, heading coordinates, metrics, or
     /// the index schema. Existing Markdown can then be reindexed without forcing
