@@ -6332,6 +6332,12 @@ static void
 put_word(const table_emphasis *emphasis, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
 	int rules = emphasis->rules;
 	widechar after = cell_after_number(print, word.i, out);
+	/* In "his --there" the British table writes both cells of the
+	   dash at "his", then one again at the second hyphen. Leave
+	   one for that hyphen to avoid "comthere" (4.3.2). */
+	if (rules == RULES_BRITISH && word.next < count && is_print_blank(print[word.next]) &&
+			dash_length(print, word.next + 1, count) == 2 && word.end >= word.start + 2 &&
+			word.end < t->length && spells(t->chars, word.end - 2, word.end + 1, "---")) word.end--;
 	/* A number's sign ends at an apostrophe. */
 	if (after == CELL_BLANK || (word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'')) {
 		int next = word.next + 1;

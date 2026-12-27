@@ -918,6 +918,11 @@ final class BrailleExportSignsTests: XCTestCase {
     func testBritishTypedDashDoesNotBeginTheNextWord() throws {
         try skipWithoutBritishTables()
         XCTAssertEqual(try written(["them---eh", "d---d", "d----d"], british), ["!M--EH", ";D--;D", ";D----;D"])
+        // A blank only on the left made liblouis write "his -- comthere".
+        // British 4.3.2 gives a dash inside a sentence no blanks.
+        try assertWrites([
+            ("his --there", "HIS--\"!"), ("his--there", "HIS--\"!"), ("his -- there", "HIS--\"!"), ("his——there", "HIS----\"!"),
+        ], british, readsAs: ["his -- there", "his -- there", "his -- there", "his --  -- there"])
     }
 
     /// "No space is left between a mid-sentence dash and the words that immediately precede and follow it, regardless of print

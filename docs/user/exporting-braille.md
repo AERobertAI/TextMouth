@@ -16,6 +16,7 @@ Each letter of a range such as "A–Z." has a sign of its own in American braill
 Older exports can read "A—As." there, so export the book again from print to tell them apart.
 After a dash, American braille now tells the two letters "ch" from the word "child".
 In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
+The dash in "his --there" keeps its two cells even with a space on only one side.
 The letters i and o beside a dash stay lowercase.
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
