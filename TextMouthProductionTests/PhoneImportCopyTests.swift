@@ -131,6 +131,7 @@ final class PhoneImportCopyTests: XCTestCase {
         let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
         let web = try XCTUnwrap(URL(string: "https://example.invalid/Inbox/book.txt"))
         XCTAssertTrue(MaintenanceFileAccess.isItem(inbox, inside: root))
+        XCTAssertTrue(PhoneImportCopyPlan.isInside(inbox, folder: root))
         XCTAssertFalse(MaintenanceFileAccess.isItem(root, inside: root))
         XCTAssertFalse(PhoneImportCopyPlan.isInside(root, folder: root))
         XCTAssertFalse(MaintenanceFileAccess.isItem(web, inside: inbox))
@@ -142,6 +143,9 @@ final class PhoneImportCopyTests: XCTestCase {
             XCTAssertFalse(MaintenanceFileAccess.isItem(outside, inside: inbox), suffix)
             XCTAssertFalse(PhoneImportCopyPlan.isInside(outside, folder: inbox), suffix)
         }
+        let encodedSlash = try XCTUnwrap(URL(string: "file:///Inbox%2Fbook.txt"))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(encodedSlash, inside: inbox))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(encodedSlash, folder: inbox))
         let literal = inbox.appendingPathComponent("%2E%2E")
         XCTAssertTrue(PhoneImportCopyPlan.isInside(literal, folder: inbox))
     }

@@ -354,16 +354,17 @@ struct MaintenanceFileAccess: Sendable {
     static func isItem(_ url: URL, inside folder: URL, resolvingSymlinks: Bool = false) -> Bool {
         guard url.isFileURL, folder.isFileURL else { return false }
         // The Inbox has always standardized before following links.
-        func components(of url: URL) -> [String] {
-            let path = url.standardizedFileURL
-            return (resolvingSymlinks ? path.resolvingSymlinksInPath() : path).pathComponents
+        func path(of url: URL) -> String {
+            let standard = url.standardizedFileURL
+            return (resolvingSymlinks ? standard.resolvingSymlinksInPath() : standard).path
         }
-        let item = components(of: url)
-        let parent = components(of: folder)
-        guard !parent.isEmpty, item.starts(with: parent), let child = item.dropFirst(parent.count).first else { return false }
-        // Keep the old refusal when the first name begins with a combining
-        // mark and the separating slash is no longer a whole Character.
-        return ("/" + child).hasPrefix("/")
+        let item = path(of: url)
+        let parent = path(of: folder)
+        // Compare complete components without building two arrays per book.
+        // The slash must be a whole Character even before a combining mark.
+        // The root already supplies its slash and cannot be its own child.
+        if parent == "/" { return item != "/" && item.hasPrefix("/") }
+        return !parent.isEmpty && item.hasPrefix(parent + "/")
     }
 }
 
