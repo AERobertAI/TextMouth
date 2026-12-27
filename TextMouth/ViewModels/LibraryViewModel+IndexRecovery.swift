@@ -16,6 +16,8 @@ struct LibraryIndexRecovery {
     /// from the unreadable index (FR09), which the outcome of saving the
     /// provisional library as the new index names.
     var arrangementNotKept: LibraryIndexArrangement = []
+    /// A complete list distinguishes a real empty folder from a directory left by a deletion.
+    var hasEveryFolder = false
 }
 
 /// The parts of a library's arrangement that only its index, library.json,
@@ -179,6 +181,8 @@ struct SalvagedLibraryArrangement: Equatable {
     /// listening options. A folder whose row can't be gets a new one from
     /// the disk, which no part of `unread` names.
     var folders: [BookFolder] = []
+    /// False if even one row was lost, or the list could not be read at all.
+    var hasEveryFolder = false
     /// The top-level sections of the index that this TextMouth does not
     /// know (V04, `Library.unknownKeys`), kept so that Rebuild Library Index
     /// writes them back; none when the index holds none or gives nothing.
@@ -201,6 +205,7 @@ struct SalvagedLibraryArrangement: Equatable {
             sortSettings: fields.sortSettings,
             unread: fields.unread,
             folders: fields.folders,
+            hasEveryFolder: fields.hasEveryFolder,
             unknownSections: fields.unknownSections,
             unreadableRows: fields.unreadableRows
         )
@@ -213,6 +218,7 @@ struct SalvagedLibraryArrangement: Equatable {
         var sortSettings: [String: FolderSortSetting]? = [:]
         var unread: LibraryIndexArrangement = []
         var folders: [BookFolder] = []
+        var hasEveryFolder = false
         var unknownSections = UnknownKeys()
         var unreadableRows: [UnreadableLibraryRow]?
 
@@ -250,6 +256,7 @@ struct SalvagedLibraryArrangement: Equatable {
             // that made the index unreadable: it takes no other with it.
             let rows = try? container.decode([Lenient<WithUnknownKeys<BookFolder>>].self, forKey: .folders)
             folders = rows?.compactMap { $0.value?.value } ?? []
+            hasEveryFolder = rows?.count == folders.count
             // The books come from their packages, whose records hold their
             // latest state; only the index holds the rows that can't be read.
             if var books = try? container.nestedUnkeyedContainer(forKey: .books) {
@@ -364,7 +371,9 @@ extension LibraryViewModel {
         // Recovery is on before the library is emptied, so the sync's
         // `maySyncNow` is false from the first change: an emptied library
         // must never be recorded as the removal of every book (FR43).
-        indexRecovery = LibraryIndexRecovery(failure: failure, arrangementNotKept: arrangement.notKept)
+        indexRecovery = LibraryIndexRecovery(
+            failure: failure, arrangementNotKept: arrangement.notKept, hasEveryFolder: arrangement.hasEveryFolder
+        )
         library = Library(
             folders: arrangement.folders,
             folderSortSettings: arrangement.sortSettings,
@@ -390,6 +399,8 @@ extension LibraryViewModel {
         /// The folders' rows: the session's when it holds any, and otherwise
         /// those the unreadable index's bytes give.
         var folders: [BookFolder] = []
+        /// Whether the folder list already accounts for the empty folders too.
+        var hasEveryFolder = false
         /// The index's sections that this TextMouth does not know (V04):
         /// the session's when it holds any, and otherwise those the
         /// unreadable index's bytes give.
@@ -427,6 +438,7 @@ extension LibraryViewModel {
             sortSettings: holdsSortSettings ? session.folderSortSettings : salvaged.sortSettings ?? [:],
             notKept: notKept,
             folders: session.folders.isEmpty ? salvaged.folders : session.folders,
+            hasEveryFolder: !session.folders.isEmpty || salvaged.hasEveryFolder,
             unknownSections: session.unknownKeys.isEmpty ? salvaged.unknownSections : session.unknownKeys,
             unreadableRows: salvaged.unreadableRows ?? session.unreadableRows
         )
@@ -434,15 +446,15 @@ extension LibraryViewModel {
 
     /// Builds the provisional library shown while the index cannot be read:
     /// every package with a readable bookInfo.json, found by the existing
-    /// orphan adoption, and a row for every folder on disk that has none
-    /// yet, with what the sync still knows of them. Nothing is saved.
+    /// orphan adoption, and rows for their folders. Adopt empty directories
+    /// too only when the folder list is incomplete. Nothing is saved.
     ///
     /// The sync gives the reading list only while nothing else has, and so
     /// once: what the listener changes on it after that stays when the
     /// library is built again, as after an import.
     func buildProvisionalLibrary() {
         FileImportService.adoptOrphanedTMBPackages(library: &library)
-        FileImportService.adoptLibraryFolders(library: &library)
+        FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
         let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
         guard takeArrangementFromSync(readingList: needsList), needsList else { return }
         indexRecovery?.arrangementNotKept.remove(.readingList)
@@ -485,20 +497,29 @@ extension LibraryViewModel {
     /// also adopts books imported meanwhile) and a save.
     @discardableResult
     func retryLibraryIndex() -> LibraryIndexRecoveryOutcome {
-        guard let recovery = indexRecovery else { return .notRecovering }
+        guard var recovery = indexRecovery else { return .notRecovering }
         switch LibraryPersistenceService.load() {
         case .unreadable(let failure):
             let outcome = LibraryIndexRecoveryOutcome.stillUnreadable(reason: failure.reason)
             // The library shown keeps the arrangement it began recovery
             // with, and so what of it could not be kept.
-            indexRecovery = LibraryIndexRecovery(
-                failure: failure,
-                lastAttempt: outcome,
-                arrangementNotKept: recovery.arrangementNotKept
-            )
+            recovery.failure = failure
+            recovery.lastAttempt = outcome
+            indexRecovery = recovery
             return outcome
         case .loaded(let loaded):
-            let merged = Self.carryingRecoverySessionState(from: library, into: loaded)
+            var merged = Self.carryingRecoverySessionState(from: library, into: loaded)
+            // The provisional shelf can be incomplete even for a feed it
+            // knew. Never save it over a newer or still unavailable index
+            // that Try Again found, even if no new packages joined.
+            for feedID in loaded.feedShelf.indexesLeftAlone {
+                merged.feedShelf.leaveIndexAlone(of: feedID)
+            }
+            // Try Again just read these rows from disk. The provisional
+            // library could never edit them, but a newer app could add one.
+            for (feedID, rows) in loaded.feedShelf.unreadableRows {
+                merged.feedShelf.keepUnreadableRows(rows, of: feedID)
+            }
             finishRecovery()
             library = merged
             resumeStartupWork()
@@ -608,8 +629,8 @@ extension LibraryViewModel {
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
     /// library index could not be, or while the data directory was away, so
-    /// the session holds their latest state. A feed only the loaded library
-    /// read keeps its rows from there.
+    /// the session holds their latest state. An episode only the loaded
+    /// library read keeps its row from there.
     nonisolated static func carryingRecoverySessionState(
         from provisional: Library,
         into loaded: Library,
@@ -639,8 +660,7 @@ extension LibraryViewModel {
 
     /// The feed shelf of a library merged from `session` into `loaded`
     /// (FR11): every feed item of `session`, among its books or on its
-    /// shelf, and, of each feed `session` keeps no index of, the rows
-    /// `loaded` read, with every feed's index either keeps kept. An index
+    /// shelf, and any other episodes `loaded` read. An index
     /// file `session` leaves alone stays left alone; one only `loaded` left
     /// alone (only in the cloud when it was read again) is left alone when
     /// its rows come from `loaded`, which then stand in for it, and not when
@@ -652,9 +672,16 @@ extension LibraryViewModel {
         items.shelveFeedItems()
         var shelf = items.feedShelf
         let sessionFeeds = shelf.indexedFeedIDs
+        // A package record may have been unreadable at launch even though another episode of the same
+        // feed was present. Keep what the listener used here, including a new download of the same item,
+        // and recover the missing episodes independently from the feed index (FU74).
+        let sessionIDs = Set(shelf.rows.map(\.id))
+        let sessionItems = Set(shelf.rows.compactMap(\.feedLink))
         for row in loaded.feedShelf.rows {
-            guard let feedID = row.feedLink?.feedID, !sessionFeeds.contains(feedID) else { continue }
+            guard let link = row.feedLink, !sessionIDs.contains(row.id),
+                  link.itemID.isEmpty || !sessionItems.contains(link) else { continue }
             shelf.put(row)
+            if loaded.feedShelf.indexesLeftAlone.contains(link.feedID) { shelf.leaveIndexAlone(of: link.feedID) }
         }
         for feedID in loaded.feedShelf.indexedFeedIDs {
             shelf.keepIndex(of: feedID)

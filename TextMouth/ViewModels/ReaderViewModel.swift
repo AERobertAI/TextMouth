@@ -1441,13 +1441,18 @@ final class ReaderViewModel: ObservableObject {
         return true
     }
 
+    /// Listen for commands and for changes made while another app was active.
     private func setupNotifications() {
         let nc = notificationCenter
 
-        // TextMouth becoming active looks for an edit of an open
-        // audiobook's manifest made meanwhile outside Edit Manifest (FR18).
+        // Finder or Files may also have put back the missing original.
         nc.publisher(for: PlatformApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.lookForOutsideManifestEdit() }
+            .sink { [weak self] _ in
+                guard let self, !hasClosed else { return }
+                lookForOutsideManifestEdit()
+                guard missingFiles != nil else { return }
+                Task { [weak self] in await self?.lookForRestoredFile() }
+            }
             .store(in: &cancellables)
 
         // The window commands, each taken only by the reader it is for
@@ -1883,7 +1888,7 @@ final class ReaderViewModel: ObservableObject {
     private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
         guard !book.format.isAudio else { return nil }
         guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
-        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
+        return MissingBookFiles.pageNote(for: book)
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it

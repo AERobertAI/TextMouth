@@ -218,6 +218,34 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    /// A batch joins in one change, in archive order. Every row reserves its ID, but feed items leave their
+    /// files available to ordinary books. A refused entry must not reserve its other key (FU68).
+    func testTheLibraryPublishesTheAcceptedPartOfAnArchiveOnce() {
+        let existing = Self.bareBook("Listed")
+        var item = Self.bareBook("Episode")
+        item.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode")
+        model.library = Library(books: [existing, item])
+        let first = Self.bareBook("Episode"), second = Self.bareBook("Tables")
+        var sameID = item
+        sameID.feedLink = nil
+        var sameFile = second
+        sameFile.md5Hash = existing.md5Hash
+        var repeatedID = first
+        repeatedID.md5Hash = second.md5Hash
+        let archive = URL(fileURLWithPath: "/Users/reader/Guides.zip")
+        let result = ZipImportResult(
+            books: [sameID, first, sameFile, repeatedID, second, Self.bareBook("Tables")], failures: []
+        )
+        var sizes: [Int] = []
+        let updates = model.$library.dropFirst().sink { sizes.append($0.books.count) }
+        defer { updates.cancel() }
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "")
+
+        XCTAssertEqual(sizes, [4])
+        XCTAssertEqual(model.library.books.map(\.id), [existing.id, item.id, first.id, second.id])
+    }
+
     // MARK: - Short Imports
 
     /// An import that ends at once and adds one book says so on the iPhone,
@@ -926,7 +954,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         // A second independent recording cannot use the same take slot.
         let oldTake = try original("take A", in: old, at: BookOrigin.originalTakeFileName)
         let newTake = try original("take B", in: copy, at: BookOrigin.originalTakeFileName)
-        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy))
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .differentTakes(title: old.title))
+        }
+        XCTAssertEqual(
+            model.answerCurrentImportDecision(.replaceExisting),
+            .failure("The two copies of “\(old.title)” have different original takes. Choose Keep Both to keep both books.")
+        )
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.book.id, copy.id, "Keep Both must still be offered")
         XCTAssertEqual(try Data(contentsOf: oldTake), Data("take A".utf8))
         XCTAssertEqual(try Data(contentsOf: newTake), Data("take B".utf8))
     }
@@ -1267,6 +1302,48 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
                 ImportProgressWording.chapterNaming(stopped)
             ])], context)
         }
+    }
+
+    /// On relaunch, a sent file's alert and a picked file's words can both
+    /// wait behind another alert. Neither owns a new copy started meanwhile.
+    func testAnImportReportSurvivesUntilEachPartGetsItsTurn() throws {
+        let inbox = try makeSandboxDirectory("HeldInbox")
+        let sent = inbox.appendingPathComponent("Route.txt")
+        try Data("Two stops".utf8).write(to: sent)
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("HeldReport"))
+        let picked = PhoneImportRecord.Entry(name: "Schedule", copyPath: nil)
+        let retry = PhoneImportRecord.Entry(name: "Route", copyPath: nil, sentFile: sent.lastPathComponent)
+        let record = PhoneImportRecord(entries: [picked, retry])
+        try record.save(to: file)
+        var holding = PhoneImportHolding()
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        model.importResults = AnnouncementResults(reports: { false }, playing: { false })
+        model.presentAlert("Earlier alert.")
+        XCTAssertTrue(model.showError)
+        let removable = record.reportAfterClose(in: model, sentFiles: PhoneSentFiles(inbox: inbox)) {
+            holding.updateLastRun($0, at: file)
+        }
+        XCTAssertTrue(removable.isEmpty)
+        holding.clearFinishedImports(at: file)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), record)
+        XCTAssertTrue(heard.isEmpty)
+        let later = PhoneImportRecord.Entry(name: "Journey", copyPath: nil)
+        XCTAssertTrue(holding.updateLastRun(record, starting: [later], at: file))
+
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(model.errorFiles.map(\.lastPathComponent), [sent.lastPathComponent])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [picked, later])
+        XCTAssertTrue(heard.isEmpty)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(heard.map(\.words), [try XCTUnwrap(PhoneImportWording.stoppedWhenClosed([picked.name]))])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [later])
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(PhoneImportRecord.load(from: file))
     }
 
     // MARK: - Words VoiceOver Was Cut Off In
@@ -1645,6 +1722,47 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - A Package the Library Already Has
 
+    /// Picking an existing package at the Reading List adds the library's book just once and leaves it in its
+    /// folder. The Mac can open it, while the phone tells of the match before the list's words (FU75).
+    func testPickingAListedPackageAtTheReadingListAddsTheBookItFound() throws {
+        let package = try makePackageOutside("Tide Tables")
+        var listed = try matchingBook(titled: "Harbour Tides", of: package)
+        listed.folderPath = "Harbour"
+        model.library = Library(books: [listed])
+        let opened = OpenedBooks(recordingFor: model)
+
+        model.openTMBPackage(from: package, toFolder: "Elsewhere", addingToReadingList: true, opensReader: false)
+        waitForQueuedImports(in: self.model)
+
+        assertAlert(says: "“Tide Tables” is already in your library, as “Harbour Tides”.")
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(model.bookByID(listed.id)?.folderPath, "Harbour")
+        XCTAssertTrue(opened.ids.isEmpty)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(heard.map(\.words), [ReadingListWording.importedAnnouncement(added: [listed.title], folderPath: "Harbour")])
+
+        // A second pick opens the listed book on the Mac, without appending it again.
+        model.openTMBPackage(from: package, addingToReadingList: true)
+        waitForQueuedImports(in: self.model)
+        XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(heard.count, 1)
+    }
+
+    /// The same request still holds when a matching book arrives while the package is being copied.
+    func testTheReadingListGetsTheBookThatArrivesDuringTheCopy() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let listed = try matchingBook(titled: "Harbour Tides", of: package)
+        addToLibrary(listed, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package, addingToReadingList: true)
+        waitForQueuedImports(in: self.model)
+
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(model.library.books.map(\.id), [listed.id])
+    }
+
     /// A package whose book the library lists, chosen where packages do not
     /// open (every one picked on the iPhone, and all but the first on the
     /// Mac), says in the library's alert that the book is there, by the title
@@ -1684,6 +1802,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         waitForQueuedImports(in: self.model)
 
         XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
         XCTAssertFalse(model.showError, model.errorMessage ?? "")
     }
 

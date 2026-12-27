@@ -898,6 +898,7 @@ final class LibraryIndexRecoveryTests: XCTestCase {
               "dateCreated": "2026-11-17T08:00:00Z" }] }
             """)
         XCTAssertEqual(someFolders.folders.map(\.id), [book])
+        XCTAssertFalse(someFolders.hasEveryFolder)
         XCTAssertEqual(someFolders.unread, [])
     }
 
@@ -915,13 +916,15 @@ final class LibraryIndexRecoveryTests: XCTestCase {
             session: Library(folderSortSettings: sessionSorts, readingList: sessionList),
             unreadableIndex: indexBytes
         )
-        XCTAssertEqual(both, .init(readingList: sessionList, sortSettings: sessionSorts, notKept: []))
+        // Encoding a library with no folders writes an empty array. The
+        // entire list was read even when it contained no rows.
+        XCTAssertEqual(both, .init(readingList: sessionList, sortSettings: sessionSorts, notKept: [], hasEveryFolder: true))
 
         let listOnly = LibraryViewModel.recoveredArrangement(
             session: Library(readingList: sessionList),
             unreadableIndex: indexBytes
         )
-        XCTAssertEqual(listOnly, .init(readingList: sessionList, sortSettings: indexSorts, notKept: []))
+        XCTAssertEqual(listOnly, .init(readingList: sessionList, sortSettings: indexSorts, notKept: [], hasEveryFolder: true))
 
         let nothing = LibraryViewModel.recoveredArrangement(session: Library(), unreadableIndex: nil)
         XCTAssertEqual(nothing, .init(readingList: ReadingList(), sortSettings: [:], notKept: [.readingList, .sortSettings]))

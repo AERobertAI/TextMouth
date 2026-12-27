@@ -6,6 +6,150 @@ import XCTest
 /// isolated library. No sync folder or network is involved.
 @MainActor
 final class PhoneIndexRecoveryTests: XCTestCase {
+    /// Deleting an empty folder can leave its directory on disk. A readable folder list can distinguish
+    /// it from a real empty folder. A cut-off one cannot, so keep both in that case (FU74).
+    func testRebuildOnlyAddsEmptyDirectoriesWhenTheFolderListIsLost() throws {
+        _ = try makeCurrentDataDirectory("folder-recovery")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let kept = BookFolder(name: "Talks")
+        let left = TextMouthPaths.libraryDir.appendingPathComponent("Removed", isDirectory: true)
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+
+        try sandbox.stage(.unreadableLayout, of: Library(folders: [kept]), at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.folders.map(\.id), [kept.id])
+        model.retryLibraryIndex()
+        model.buildProvisionalLibrary()
+        model.rebuildLibraryIndex()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.folders.map(\.id), [kept.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: left.path))
+
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let fresh = LibraryViewModel(initializeServices: false)
+        fresh.loadLibraryIndex()
+        XCTAssertTrue(fresh.library.folders.contains { $0.fullPath == "Removed" })
+    }
+
+    /// One episode's record can be unreadable when recovery starts. Try Again must take its row from
+    /// the feed index, even when the session already holds another episode of that feed (FU74).
+    func testTryAgainKeepsEveryEpisodeOfAPartlyReadFeed() throws {
+        let root = try makeCurrentDataDirectory("feed-recovery")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let feed = UUID()
+        /// An episode whose file is here. Only the first one has a readable record at launch.
+        func episode(_ name: String) throws -> Book {
+            let package = FeedPaths.packageDirectory(named: name + ".tmb", of: feed, in: root)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            let file = package.appendingPathComponent("article.txt")
+            try Data("The next train leaves at ten.".utf8).write(to: file)
+            return Book(
+                title: name, format: .txt, filePath: file.path, md5Hash: name,
+                tmbDirectoryName: package.lastPathComponent, feedLink: FeedBookLink(feedID: feed, itemID: name)
+            )
+        }
+        let first = try episode("Morning"), second = try episode("Evening")
+        try first.saveBookInfoThrowing()
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertNotNil(model.bookByID(first.id))
+        XCTAssertNil(model.bookByID(second.id))
+        var place = ReadingPosition(chapterIndex: 0, characterOffset: 8)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_780_000_000)
+        model.updateBook(id: first.id) { $0.readingPosition = place }
+
+        // Both indexes have arrived. The feed's earlier row must not undo the reading done in recovery.
+        try sandbox.stageValid(Library(), at: sandbox.indexURL)
+        let index = FeedIndex(feedID: feed, books: [first, second])
+        try FeedIndexFiles.encoded(index).write(to: FeedPaths.indexFile(of: feed, in: root))
+        model.retryLibraryIndex()
+
+        XCTAssertNil(model.indexRecovery)
+        XCTAssertEqual(model.bookByID(first.id)?.readingPosition, place)
+        XCTAssertEqual(model.bookByID(second.id)?.title, second.title)
+        XCTAssertEqual(Set(model.library.books.map(\.id)), [first.id, second.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        let restored = FeedIndexFiles.read(feedID: feed, in: root).rows
+        XCTAssertEqual(Set(restored.map(\.id)), [first.id, second.id])
+
+        // Rebuild also writes the feeds' indexes. Keep the unreadable
+        // second package and the place of a download that went away.
+        var away = try episode("Overnight")
+        away.readingPosition = place
+        try FileManager.default.removeItem(at: away.bookFileURL.deletingLastPathComponent())
+        let withPlace = FeedIndex(feedID: feed, books: restored + [away])
+        try FeedIndexFiles.encoded(withPlace).write(to: FeedPaths.indexFile(of: feed, in: root))
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let reopened = LibraryViewModel(initializeServices: false)
+        reopened.loadLibraryIndex()
+        XCTAssertNotNil(reopened.indexRecovery)
+        XCTAssertNil(reopened.bookByID(away.id))
+        XCTAssertEqual(reopened.library.feedShelf.rows.first { $0.id == away.id }?.readingPosition, place)
+        reopened.rebuildLibraryIndex()
+        XCTAssertNil(reopened.indexRecovery)
+        let saved = FeedIndexFiles.read(feedID: feed, in: root).rows
+        XCTAssertEqual(Set(saved.map(\.id)), [first.id, second.id, away.id])
+        XCTAssertEqual(saved.first { $0.id == away.id }?.readingPosition, place)
+    }
+
+    /// Another download of the same episode may have a new book ID. Its earlier row stays out, even if the
+    /// returned index has a second episode to add from that feed.
+    func testASecondDownloadKeepsItsOwnRowWhenTheFeedIndexReturns() throws {
+        let feed = UUID()
+        var episode = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
+        episode.feedLink = FeedBookLink(feedID: feed, itemID: "episode")
+        let older = episode.withID(UUID())
+        var other = episode.withID(UUID())
+        other.feedLink = FeedBookLink(feedID: feed, itemID: "other")
+        let shelf = LibraryViewModel.feedItems(
+            of: Library(books: [episode]), over: Library(feedShelf: FeedShelf(rows: [older, other]))
+        )
+        XCTAssertEqual(shelf.rows.map(\.id), [episode.id, other.id])
+    }
+
+    /// The provisional library knows this feed. A newer index can arrive
+    /// before Try Again with no additional readable package to stand in
+    /// for it. Saving the provisional rows would erase its other data.
+    func testTryAgainLeavesANewerFeedIndexAlone() throws {
+        let root = try makeCurrentDataDirectory("feed-newer")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let feed = UUID()
+        let file = FeedPaths.indexFile(of: feed, in: root)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FeedIndexFiles.encoded(FeedIndex(feedID: feed, books: [])).write(to: file)
+        // A second feed has a readable index, but no version of this
+        // session can edit the newer app's rows in it.
+        let other = UUID()
+        let otherFile = FeedPaths.indexFile(of: other, in: root)
+        try FileManager.default.createDirectory(at: otherFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let first = UnreadableLibraryRow(json: .object(["title": .string("Morning")]))
+        let later = UnreadableLibraryRow(json: .object(["title": .string("Overnight")]))
+        var index = FeedIndex(feedID: other, books: [], unreadableRows: [first])
+        try FeedIndexFiles.encoded(index).write(to: otherFile)
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.library.feedShelf.indexedFeedIDs.contains(feed))
+        XCTAssertEqual(model.library.feedShelf.unreadableRows[other], [first])
+
+        let newer = try JSONSerialization.data(withJSONObject: ["formatVersion": FeedIndex.currentFormatVersion + 1])
+        try newer.write(to: file)
+        index.unreadableRows.append(later)
+        try FeedIndexFiles.encoded(index).write(to: otherFile)
+        try sandbox.stageValid(Library(), at: sandbox.indexURL)
+        model.retryLibraryIndex()
+
+        XCTAssertNil(model.indexRecovery)
+        XCTAssertTrue(model.library.feedShelf.indexesLeftAlone.contains(feed))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        XCTAssertEqual(try Data(contentsOf: file), newer)
+        XCTAssertEqual(FeedIndexFiles.read(feedID: other, in: root).unreadableRows, [first, later])
+    }
+
     /// Failed retries and every way out of the sheet leave the index
     /// untouched and sync paused. Reopening shows the same temporary list.
     func testRetryAndDismissProtectTheIndex() throws {

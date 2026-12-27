@@ -676,11 +676,16 @@ extension BookInfo {
         return try writeRecordFile(in: tmbDir)
     }
 
+    /// The same bytes for saving a record and checking an interrupted save.
+    func encodedRecord() throws -> Data {
+        try Self.encoder.encode(self)
+    }
+
     /// Writes bookInfo.json alone, which never holds the content index
     /// (`encode(to:)`), replacing it atomically.
     @discardableResult
     private func writeRecordFile(in tmbDir: URL) throws -> Data {
-        let data = try Self.encoder.encode(self)
+        let data = try encodedRecord()
         try SavedFile.write(data, to: TextMouthPaths.bookInfoPath(in: tmbDir))
         return data
     }

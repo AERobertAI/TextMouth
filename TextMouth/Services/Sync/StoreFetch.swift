@@ -552,19 +552,60 @@ struct StoreFetch: Sendable {
         }
     }
 
+    /// Inspect the package and every existing component without following
+    /// links. Only the final installation can make a missing subfolder.
+    /// A missing package stays gone, even after a download has started.
+    private static func localDestination(
+        _ path: String, in package: URL, creatingFolders: Bool = false
+    ) throws -> (url: URL, file: stat?) {
+        let url = package.appendingPathComponent(path)
+        /// Name the file the listener was trying to download.
+        func unreadable() -> BookCloudError { .provider(SyncWording.fetchUnreadableLocal(url.lastPathComponent)) }
+        var parent = package
+        var item = stat()
+        // Each component's parent must be a real folder, starting with
+        // the package itself. Split on the same byte as the file system.
+        for component in path.utf8.split(separator: UInt8(ascii: "/")) {
+            if lstat(parent.path, &item) == 0 {
+                guard item.st_mode & S_IFMT == S_IFDIR else { throw unreadable() }
+            } else {
+                guard errno == ENOENT else { throw unreadable() }
+                guard parent != package else { throw PackageGone() }
+                guard creatingFolders else { return (url, nil) }
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+            }
+            parent.appendPathComponent(String(decoding: component, as: UTF8.self), isDirectory: true)
+        }
+        guard lstat(url.path, &item) == 0 else {
+            guard errno == ENOENT else { throw unreadable() }
+            return (url, nil)
+        }
+        guard item.st_mode & S_IFMT == S_IFREG else { throw unreadable() }
+        return (url, item)
+    }
+
     /// A placeholder or interrupted download may lack the previous
     /// digest. A blob with the same bytes could be an earlier version,
     /// another file with the same extension, or a local edit restoring an
     /// older version. Keep a copy before installing in that case. Never
     /// publish a possible old download as a fresh edit on every device.
     private func destination(
-        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
+        _ package: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
         listed: inout Set<String>?
     ) throws -> Destination {
-        guard FileManager.default.fileExists(atPath: url.path) else { return .install }
+        let (url, found) = try Self.localDestination(file.path, in: package)
+        guard let item = found else { return .install }
         let modified = Self.modified(url)
         if file.role == "record" { return .present(modified: modified) }
-        let digest = try FileDigest.sha256(of: url)
+        // An older copy can lack owner read permission. Restore just that
+        // bit on our own single file, never through a link. Its bytes still
+        // decide whether it was edited since Remove Download (B127).
+        if item.st_mode & S_IRUSR == 0, item.st_uid == geteuid(), item.st_nlink == 1 {
+            _ = lchmod(url.path, item.st_mode & ~S_IFMT | S_IRUSR)
+        }
+        guard let digest = try? FileDigest.sha256(of: url) else {
+            throw BookCloudError.provider(SyncWording.fetchUnreadableLocal(url.lastPathComponent))
+        }
         if digest == file.sha256 { return .present(modified: modified) }
         // One that a power cut emptied is no change (B174).
         if StoreBackup.isEmptied(url, size: file.size) { return .install }
@@ -705,7 +746,7 @@ struct StoreFetch: Sendable {
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
-            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+            var state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
             /// Whether a file changed here can be what a power cut left of it, which only its copy tells (B174).
             func isDoubtful() throws -> Bool {
                 try state == .changedHere
@@ -725,7 +766,7 @@ struct StoreFetch: Sendable {
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
-                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
                     // Nothing tells which version that was. It isn't the one arriving, whose files can be kept too.
@@ -809,6 +850,8 @@ struct StoreFetch: Sendable {
     /// After waiting, a directory at the old path can belong to a
     /// different book, or hold a newer pointer. Leave either alone.
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
+        // The pointer may be written before the first book file.
+        _ = try localDestination(StorePointer.fileName, in: package)
         guard let stored = storedPointer(in: package) else { throw PackageGone() }
         /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps, and
         /// whichever TextMouth wrote it.
@@ -1102,19 +1145,19 @@ struct StoreFetch: Sendable {
     /// A package that is gone stays gone (`PackageGone`). Made again, it would hold files no list shows, until the
     /// next launch took them for a book and brought the deleted one back.
     static func moveIn(_ staged: URL, to path: String, in package: URL) throws {
-        guard FileManager.default.fileExists(atPath: package.path) else { throw PackageGone() }
-        let destination = package.appendingPathComponent(path)
-        // Create only directories below the package. Recursive creation
-        // could recreate a package removed just after the existence check.
-        var parent = package
-        for component in path.split(separator: "/").dropLast() {
-            parent.appendPathComponent(String(component), isDirectory: true)
-            if !FileManager.default.fileExists(atPath: parent.path) {
-                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
-            }
-        }
         try SavedFile.flushAllToDisk(at: staged)
-        try SavedFile.moveReplacing(staged, destination)
+        let (destination, item) = try localDestination(path, in: package, creatingFolders: true)
+        guard let item, item.st_nlink > 1 else { return try SavedFile.moveReplacing(staged, destination) }
+
+        // moveReplacing makes the old file writable. With another hard link,
+        // let it take the tags and creation date from a private copy of the
+        // metadata, then replace just this name in the package.
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW)
+        guard copyfile(destination.path, temporary.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try SavedFile.moveReplacing(staged, temporary)
+        try SavedFile.renameReplacing(temporary, destination)
     }
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.
