@@ -346,29 +346,13 @@ extension M3UPlaylist {
     /// that never name a file; a colon alone is not one, since colons are
     /// legal in Mac file names (`Disc1:Intro.mp3`).
     private static func location(of location: String) -> Location {
-        if let scheme = urlScheme(of: location) {
+        if let scheme = ParserUtilities.urlScheme(of: location, minimumLength: 2, allowingMarkedColon: true) {
             if scheme == "file" { return .path(URL(string: location)?.path ?? "") }
             let afterColon = location.dropFirst(scheme.count + 1)
             if afterColon.hasPrefix("//") || webSchemesWithoutSlashes.contains(scheme) { return .webAddress }
         }
         let slashed = location.replacingOccurrences(of: "\\", with: "/")
         return hasWindowsDrive(slashed) ? .windowsDrive : .path(slashed)
-    }
-
-    /// The lowercase URL scheme `text` starts with (`https` for `https:`): a
-    /// letter, then one or more letters, digits, `+`, `.`, or `-`, then a
-    /// colon. Nil when it starts with none. A single letter and a colon is a
-    /// Windows drive, not a scheme.
-    private static func urlScheme(of text: String) -> String? {
-        var length = 0
-        for scalar in text.unicodeScalars {
-            if scalar == ":" { return length >= 2 ? text.prefix(length).lowercased() : nil }
-            let isLetter = ("A"..."Z").contains(scalar) || ("a"..."z").contains(scalar)
-            let isOther = ("0"..."9").contains(scalar) || "+.-".unicodeScalars.contains(scalar)
-            guard isLetter || (length > 0 && isOther) else { return nil }
-            length += 1
-        }
-        return nil
     }
 
     /// Whether `slashed` (backslashes already slashes) starts with a drive

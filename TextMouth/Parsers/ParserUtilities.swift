@@ -187,17 +187,26 @@ package enum ParserUtilities {
         return components.isEmpty ? nil : components.joined(separator: "/")
     }
 
-    /// The scheme `reference` starts with, lowercased ("http" for
-    /// "http://…"), or nil when it is a path. As in a URL, a scheme is a
-    /// letter followed by letters, digits, "+", "-", or ".", then ":".
-    private static func urlScheme(of reference: String) -> String? {
-        guard let colon = reference.firstIndex(of: ":") else { return nil }
-        let scheme = reference[..<colon]
-        guard let first = scheme.first, first.isASCII, first.isLetter,
-              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else {
-            return nil
-        }
+    /// A leading URL scheme, lowercased. Playlists reserve one letter for
+    /// a Windows drive and recognize the colon even with a combining mark.
+    static func urlScheme(of reference: String, minimumLength: Int = 1, allowingMarkedColon: Bool = false) -> String? {
+        guard let scheme = schemeName(in: reference, allowingMarkedColon: allowingMarkedColon),
+              scheme.utf8.count >= minimumLength else { return nil }
         return scheme.lowercased()
+    }
+
+    /// A package requires a whole colon character. Return a slice so a
+    /// reader checking only for a scheme need not copy or lowercase it.
+    static func schemeName(in reference: String, allowingMarkedColon: Bool = false) -> Substring? {
+        let bytes = reference.utf8
+        guard let first = bytes.first, Ascii.isLetter(first) else { return nil }
+        let scheme = bytes.prefix { byte in
+            Ascii.isLetterOrDigit(byte) || byte == UInt8(ascii: "+") || byte == Ascii.dash || byte == UInt8(ascii: ".")
+        }
+        let colon = scheme.endIndex
+        guard colon < bytes.endIndex, bytes[colon] == UInt8(ascii: ":"),
+              allowingMarkedColon || reference[colon] == ":" else { return nil }
+        return reference[..<colon]
     }
 
     /// Normalize whitespace in Markdown output:
