@@ -7,7 +7,11 @@ extension TextMouthUITestCase {
     func checkTitleField(in app: XCUIApplication, on screen: String, at size: UIContentSizeCategory) throws {
         let field = app.textFields["Title"]
         let title = try XCTUnwrap(field.value as? String, screen)
-        XCTAssertFalse(title.isEmpty, screen)
+        // A placeholder or a truncated suggestion also has a width.
+        // Require the full timestamp that TextImportPolicy supplies.
+        let name = screen == "New Book from Text" ? "Paste" : "Recording"
+        let pattern = #"^\#(name) [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$"#
+        XCTAssertNotNil(title.range(of: pattern, options: .regularExpression), "\(screen) suggested “\(title)”")
         let frame = field.frame
         let traits = UITraitCollection(preferredContentSizeCategory: size)
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)

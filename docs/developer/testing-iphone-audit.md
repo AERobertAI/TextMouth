@@ -138,10 +138,12 @@ Part of [TextMouth's documentation](../../README.md).
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
   - `testTheSleepTimerSwitchLabelIsNeverShorterThanItsWords` measures one label of Settings against its words, and `testLargeArchiveQuestionScrollsAtTheLargestText` scrolls to each answer of the Large Archive question.
-  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands; iOS 27 moves a bar button that does not fit into a "More" menu (B41).
-  - `testTheTitleFieldsHaveRoomAtTheLargestText` opens New Book from Text and New Recording, checks that each Title field holds a full line at the largest size, and closes both without making a book.
+  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands.
+    iOS 27 moves a bar button that does not fit into a "More" menu (B41).
+    The audit accepts the sheet's title and Cancel alone.
+  - `testTheTitleFieldsHaveRoomAtTheLargestText` opens New Book from Text and New Recording and checks each Title field for the complete suggested name and date and room for a full line.
+    It closes both without making a book.
     At the default size both screens' audits check the title's width too before accepting "Text clipped" on that field (`measuredTitleField`, `TITLE_SIZE`, FU61).
-    It accepts its title and Cancel, and nothing else.
   - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
     - the field,
     - the status line,
@@ -156,7 +158,8 @@ Part of [TextMouth's documentation](../../README.md).
     The sheet's elements come from `openSearchSheet`, `waitForStatus` and `waitForResults`, which moved from `SearchUITests` to `TextMouthUITestCase` for it.
     It then audits clipped text only at the largest size (Dynamic Type is the measurement's), accepting the title, Back to Book and `scrolledPastTheEdge`.
     It passed in run 43041108180 (the sheet's text grows), in 58 seconds.
-- Nothing is pressed but a book's Back, Settings, Add to Library, Search in Book, and the archive question's One Audiobook, and nothing is typed but the one search of the Search test.
+- Only the Search test types anything.
+  The Title checks leave the suggested text alone.
 
 ### Taps that are tried again
 <!-- id: ui-test-tap-retry; keys: retry tap, first tap after launch, tap until, openReaderSheet; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
