@@ -389,12 +389,13 @@ final class PhoneFeedRowsTests: XCTestCase {
         func feedCommands() -> [String] {
             (rows.row(.book(book.id))?.commands ?? []).filter { if case .feedItem = $0.action { return true } else { return false } }.map(\.title)
         }
-        let before = feedCommands()
+        let (before, builds) = (feedCommands(), rows.buildCount)
         XCTAssertFalse(before.isEmpty)
 
         transcribed.setTranscribing(book.id)
         await waitFor("the row says Transcribing") { rows.row(.book(book.id))?.label.contains("Transcribing") == true }
         XCTAssertEqual(feedCommands(), before)
+        XCTAssertEqual(rows.buildCount, builds, "the whole list was built, so this shows nothing of a row built alone")
     }
 
     // MARK: - A Download That Waits for Wi-Fi (FR53, phase F3)

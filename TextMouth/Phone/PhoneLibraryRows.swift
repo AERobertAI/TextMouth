@@ -268,7 +268,9 @@ final class PhoneLibraryRows: ObservableObject {
         // A download's progress, a book arriving, and whether the rows say so at all (FR43).
         follow(cloudStates.$states.combineLatest(cloudStates.$syncIsOn, cloudStates.$libraryLocation.map(\.isCloud))) { before, now in
             guard before.1 == now.1, before.2 == now.2 else { return nil }
-            return Set(before.0.keys).union(now.0.keys).filter { before.0[$0] != now.0[$0] }
+            // Each holds nearly every book of a synced library, and a download changes one at each step.
+            let changed = now.0.lazy.filter { before.0[$0.key] != $0.value }.map(\.key)
+            return Set(changed).union(before.0.keys.lazy.filter { now.0[$0] == nil })
         }
         // The kept state and the keep commands, which are there only with sync on (FR43).
         follow(
@@ -279,7 +281,7 @@ final class PhoneLibraryRows: ObservableObject {
         // A book transcribed, or its transcript deleted, and a transcription beginning or ending (DR27): the row's note
         // ("Transcribed", "Transcribing") and its commands follow.
         follow(transcribedBooks.$bookIDs.combineLatest(transcribedBooks.$transcribingBookID)) { before, now in
-            before.0.symmetricDifference(now.0).union([before.1, now.1].compactMap { $0 })
+            before.0.symmetricDifference(now.0).union(before.1 == now.1 ? [] : [before.1, now.1].compactMap { $0 })
         }
         listening
             .removeDuplicates()
@@ -426,6 +428,7 @@ final class PhoneLibraryRows: ObservableObject {
         }
         guard !bookIDs.isEmpty else { return }
         var built = sections
+        var isChanged = false
         for section in built.indices {
             for (place, row) in built[section].rows.enumerated() {
                 guard case .book(let id) = row.id, bookIDs.contains(id), let book = library.bookByID(id) else { continue }
@@ -434,10 +437,13 @@ final class PhoneLibraryRows: ObservableObject {
                     if case .book(let listed, _) = entry { return listed.id == id }
                     return false
                 }
-                built[section].rows[place] = bookRow(book, in: contents, feedActions: entry.map(PhoneFeedRows.bookRowActions) ?? [])
+                let fresh = bookRow(book, in: contents, feedActions: entry.map(PhoneFeedRows.bookRowActions) ?? [])
+                guard fresh != row else { continue }
+                built[section].rows[place] = fresh
+                isChanged = true
             }
         }
-        if built != sections {
+        if isChanged {
             sections = built
         }
     }
