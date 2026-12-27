@@ -259,6 +259,29 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(shown, [false, true, true, false])
     }
 
+    /// A span that begins with the closing marks can also hold the next
+    /// page's first word. Each page must keep its own part of the span.
+    @MainActor
+    func testClosingMarksInTheNextSpanStayWithTheirWord() async throws {
+        let first = "«\u{202F}Après la passerelle.\u{202F}»"
+        let text = first + " Ensuite."
+        let turn = first.utf16.count + 1
+        for (window, expected) in [(0..<turn, first), (turn..<text.utf16.count, "Ensuite.")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <html><head><meta charset="utf-8"></head><body>
+                <p>«\u{202F}Après la passe<i>relle</i><span>.\u{202F}» Ensuite.</span></p></body></html>
+                """, reading: text, in: page, window: window)
+            let shown = await page.script("""
+                const paragraph = document.querySelector('p').cloneNode(true);
+                paragraph.querySelectorAll('[data-tm-outside]').forEach(element => element.remove());
+                return paragraph.textContent.trim();
+                """) as? String
+            XCTAssertEqual(shown, expected)
+        }
+    }
+
     /// The word at a sentence's end may run through two nodes. The blank
     /// between paragraphs paints neither word and the next mark moves on.
     @MainActor

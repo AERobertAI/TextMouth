@@ -593,8 +593,8 @@ enum FormattedTextScript {
         const cutsStart = edges[0] >= 0 && wordCount > 0;
         const cutsEnd = edges[1] >= 0 && wordCount > 0;
         const lastEnd = wordCount ? words[words.length - 2] + words[words.length - 1] : 0;
-        const lastBefore = cutsStart ? cutAfter(edges[0], starts) : null;
-        if (cutsEnd) { cutAfter(lastEnd, starts); }
+        const lastBefore = cutsStart ? kept[cutAfter(edges[0], starts)] : null;
+        const lastOnPage = cutsEnd ? cutAfter(lastEnd, starts) : null;
         const count = map.length / 3;
         const indexOfBlock = new Map();
         for (let index = 0; index < count; index++) {
@@ -687,8 +687,9 @@ enum FormattedTextScript {
         const cuts = aligned.cuts;
         if ((trims || cuts) && wordCount > 0) {
           const first = lastAtOrBefore(starts, words[2]);
-          // The last word may end in another element, still on this page.
-          const last = lastAtOrBefore(starts, lastEnd - 1);
+          // The last word or its closing marks may end in another
+          // element, still on this page.
+          const last = lastOnPage ?? lastAtOrBefore(starts, lastEnd - 1);
           const ownBlocks = new Set();
           const around = new Set();
           for (let index = first; index <= last; index++) {
@@ -766,7 +767,7 @@ enum FormattedTextScript {
       // marks that close it (a full stop, a quotation mark, one after a
       // space that doesn't break, as in French), in two kept nodes unless a
       // node ends there already; `starts` holds where each kept node
-      // starts. Answers the node that ends at the cut.
+      // starts. Answers the index of the node that ends at the cut.
       const closing = /(?:[\u00a0\u202f]?[^\s\p{L}\p{N}\p{Ps}])*/uy;
       function cutAfter(end, starts) {
         let index = lastAtOrBefore(starts, end - 1);
@@ -779,7 +780,7 @@ enum FormattedTextScript {
         if (at === kept[index].length && keptBlock[index + 1] === keptBlock[index]) {
           index += 1;
           at = closed(0);
-          if (at === 0) { return kept[index - 1]; }
+          if (at === 0) { return index - 1; }
         }
         const node = kept[index];
         if (at < node.length) {
@@ -787,7 +788,7 @@ enum FormattedTextScript {
           keptBlock.splice(index + 1, 0, keptBlock[index]);
           starts.splice(index + 1, 0, starts[index] + at);
         }
-        return node;
+        return index;
       }
 
       // WebKit counts only the items that show, so a list cut by a page
