@@ -541,7 +541,7 @@ extension LibraryViewModel {
     ///
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
-    /// `commitStatistics(of:access:skips:)`).
+    /// `commitStatistics(of:access:skips:activity:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
     /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
@@ -555,8 +555,11 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let booksNeedingStats = library.books.filter {
-            Self.needsContentAnalysis($0) || Self.mayHoldOldWordCount($0)
+        let converting = oggConversion.pendingBookIDs
+        let activity = audioEditActivity
+        let booksNeedingStats = library.books.filter { book in
+            guard Self.needsContentAnalysis(book) || Self.mayHoldOldWordCount(book) else { return false }
+            return !book.format.isAudio || (!converting.contains(book.id) && !isPackageBeingWritten(book.id))
         }
         guard !booksNeedingStats.isEmpty else {
             completion?()
@@ -583,7 +586,7 @@ extension LibraryViewModel {
                         // paths in the data directory in use now.
                         let book = boundary.rebasedToCurrent(listedBook)
                         guard let self = self else { return false }
-                        guard let summary = Self.commitStatistics(of: book, access: access, skips: skips) else {
+                        guard let summary = Self.commitStatistics(of: book, access: access, skips: skips, activity: activity) else {
                             return true
                         }
                         // The book's record holds its analysis now; its row
@@ -615,13 +618,16 @@ extension LibraryViewModel {
     nonisolated private static func commitStatistics(
         of book: Book,
         access: MaintenanceFileAccess,
-        skips: CloudSkips
+        skips: CloudSkips,
+        activity: AudioEditActivity
     ) -> ContentAnalysisSummary? {
         // A book whose text is being edited in the user's editor is left to
         // its edit session (FR05): a load here would read an edit not taken
         // as it is, when its rebuild is refused, and commit its analysis.
         // Its analysis is committed as its edit is taken, or as it opens.
         guard !BookTextEditSessions.shared.isEditing(book.id) else { return nil }
+        let recovery = BookContentAnalysisService.AudioPageRecovery.maintenance(activity)
+        guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
         do {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
@@ -635,7 +641,8 @@ extension LibraryViewModel {
                 let analysis = try BookContentAnalysisService.load(
                     book: book,
                     hasher: access.hasher,
-                    isDataless: access.isDataless
+                    isDataless: access.isDataless,
+                    audioPages: recovery
                 )
                 // A missing track or manifest defers the page check. Leave
                 // a complete old row untouched so a later pass can retry.
@@ -649,7 +656,8 @@ extension LibraryViewModel {
                 // `book` is the row as it was when this pass began. The
                 // result lands on the book's latest state; a dropped one
                 // leaves the row alone, so a later pass tries again.
-                guard let committed = try LibraryPersistenceService.saveContentAnalysis(
+                guard !book.format.isAudio || recovery.canProceed(for: book.id),
+                      let committed = try LibraryPersistenceService.saveContentAnalysis(
                     for: book,
                     index: analysis.index,
                     cacheFormatVersion: analysis.cacheFormatVersion,

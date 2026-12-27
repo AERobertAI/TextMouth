@@ -1776,7 +1776,8 @@ final class ReaderViewModel: ObservableObject {
             : BookContentAnalysisService.load(
                 book: book,
                 regenerateTextCache: cacheOutdated,
-                readingTexts: readingTexts
+                readingTexts: readingTexts,
+                audioPages: .reading
             )
         // A saved text without a word in it is no text to read.
         guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }

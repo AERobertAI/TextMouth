@@ -85,6 +85,11 @@ enum BookManifestEditing {
 /// for a book without one, and writes every change TextMouth itself makes
 /// to it, through one function (`write(_:at:of:sessions:)`).
 enum BookManifestFile {
+    /// Page recovery runs on the statistics worker, audio edits on their
+    /// own queue. Keep each read, comparison and replacement together
+    /// across those writers. A change calls the same write as a new file.
+    private static let writes = NSRecursiveLock()
+
     /// Why a book's manifest could not be readied for editing.
     enum PreparationFailure: Error, Equatable {
         /// The book's audio is not a folder of tracks played one per
@@ -206,6 +211,8 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
+        writes.lock()
+        defer { writes.unlock() }
         try SavedFile.write(data, to: location.url)
         if let bookID, let stamp = FileStamp(of: location.url) {
             sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
@@ -232,6 +239,8 @@ enum BookManifestFile {
         ifStill expected: Data? = nil,
         _ change: (inout [String: Any]) -> Void
     ) throws -> Bool {
+        writes.lock()
+        defer { writes.unlock() }
         let data = try Data(contentsOf: location.url)
         if let expected, data != expected { return false }
         guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {

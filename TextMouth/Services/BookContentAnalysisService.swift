@@ -6,6 +6,20 @@ import TextMouthSearch
 /// Loads content and produces the versioned per-package index. Callers invoke
 /// this service from import/analysis queues; it performs no main-actor work.
 enum BookContentAnalysisService {
+    /// A conversion, transcription or edit loads the clock as it stands.
+    /// Opening the book may read its pages immediately. Only the library's
+    /// maintenance pass may put recovered targets in the manifest.
+    enum AudioPageRecovery {
+        case reading
+        case maintenance(AudioEditActivity)
+
+        /// A session may have begun while the page map was being read.
+        func canProceed(for id: UUID) -> Bool {
+            if case .maintenance(let activity) = self, activity.isBeingEdited(id) { return false }
+            return !BookManifestEditSessions.shared.isEditing(id)
+        }
+    }
+
     struct Result {
         var content: DocumentContent
         var index: BookContentIndex
@@ -56,14 +70,15 @@ enum BookContentAnalysisService {
         regenerateTextCache: Bool = false,
         hasher: FingerprintHasher = .md5,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
-        readingTexts: ReadingTextCache? = nil
+        readingTexts: ReadingTextCache? = nil,
+        audioPages: AudioPageRecovery? = nil
     ) throws -> Result {
         let url = URL(fileURLWithPath: book.filePath)
 
         if book.format.isAudio {
             // An audio index's file paths are relative to the book's own path.
             if let saved = trustedSavedIndex(for: book, audioBaseURL: url) {
-                let index = addingAudioPages(to: saved, of: book, isDataless: isDataless)
+                let index = addingAudioPages(to: saved, of: book, for: audioPages, isDataless: isDataless)
                 if let content = index.makeAudioDocumentContent(title: book.title, author: book.author) {
                     return Result(
                         content: content,
@@ -76,7 +91,7 @@ enum BookContentAnalysisService {
                     )
                 }
             }
-            return try analyzeAudio(book: book, url: url, isDataless: isDataless)
+            return try analyzeAudio(book: book, url: url, isDataless: isDataless, audioPages: audioPages)
         }
 
         // A book whose file has a password keeps no plain copy of its text
@@ -662,7 +677,8 @@ enum BookContentAnalysisService {
         prober: AudioMediaProber = .avFoundation,
         readingPodcastChapters: Bool = true,
         leavingOut replaced: Set<String> = [],
-        isDataless: (URL) -> Bool = DatalessFiles.isDataless
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        audioPages: AudioPageRecovery? = nil
     ) throws -> Result {
         var isDirectory: ObjCBool = false
         let parsed: (
@@ -704,7 +720,7 @@ enum BookContentAnalysisService {
            replaced.isEmpty, url.path == book.filePath, !book.tmbDirectoryName.isEmpty,
            ImportStaging.directory(ofStagedPackage: book.tmbDirectoryName) == nil, pageArchive(of: book) != nil {
             index.version = BookContentIndex.versionBeforeAudioPages
-            index = addingAudioPages(to: index, of: book, isDataless: isDataless)
+            index = addingAudioPages(to: index, of: book, for: audioPages, isDataless: isDataless)
             for (position, chapter) in index.chapters.enumerated() {
                 if let pages = chapter.audio?.pages { chapters[position].pages = pages }
             }
@@ -740,14 +756,12 @@ enum BookContentAnalysisService {
     /// as saved. This also handles an older app rebuilding the derived
     /// index from a newer manifest without knowing what its pages mean.
     private static func addingAudioPages(
-        to saved: BookContentIndex, of book: Book, isDataless: (URL) -> Bool
+        to saved: BookContentIndex, of book: Book, for recovery: AudioPageRecovery?, isDataless: (URL) -> Bool
     ) -> BookContentIndex {
-        guard saved.version == BookContentIndex.versionBeforeAudioPages,
-              saved.audioLayout != .singleFile else { return saved }
+        guard let recovery, saved.version == BookContentIndex.versionBeforeAudioPages,
+              let measured = saved.restoredAudioSegments(), recovery.canProceed(for: book.id) else { return saved }
         var index = saved
         index.version = BookContentIndex.currentVersion
-        // Only a book with sections has a place for a DAISY page map.
-        guard let measured = saved.restoredAudioSegments() else { return index }
         let folder = book.bookFileURL
         return DatalessFiles.withoutDownloading {
             guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
@@ -783,11 +797,15 @@ enum BookContentAnalysisService {
                 guard reread.contains(where: { !$0.pages.isEmpty }) else { return index }
                 // Compare every clip, including its open end. A chapter
                 // title may have been edited or transcribed since import.
-                guard reread.map(\.clips) == sections.map(\.clips),
-                      keepAudioPages(reread, in: location, replacing: data, of: book) else { return saved }
+                guard reread.map(\.clips) == sections.map(\.clips) else { return saved }
+                if case .maintenance = recovery {
+                    guard recovery.canProceed(for: book.id),
+                          keepAudioPages(reread, in: location, replacing: data, of: book) else { return saved }
+                }
                 sections = reread
             }
 
+            guard recovery.canProceed(for: book.id) else { return saved }
             var remaining = MarkdownPageMarker.maximumPagesPerBook
             for (position, section) in sections.enumerated() where !section.pages.isEmpty {
                 let chapter = index.chapters[position]
