@@ -1393,6 +1393,10 @@ def run_tests(command, log, limit_minutes, request=None):
     """Runs `command` with its whole output appended to `log`, in the environment `request` calls for (test_environment);
     returns (its exit status, whether the limit stopped it). A run past the limit is asked to end, then killed
     KILL_GRACE_SECONDS later."""
+    # Every invocation must find the same configuration as build-for-testing, including any retry.
+    if request == {"candidate": "unit"}:
+        command = [*command, "-configuration", "Release"]
+    print("command:", " ".join(command), flush=True)
     process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment(request))
     try:
         return process.wait(timeout=limit_minutes * 60), False
@@ -1486,7 +1490,6 @@ def try_again(log, out, since, started, udid, derived_data, limit_minutes, itera
     log.write(f"\n{RERUN_MARKER} {' '.join(tests)}: {words}\n")
     log.flush()
     command = test_command(udid, derived_data, out / RERUN_BUNDLE, [name.replace(".", "/", 1) for name in tests])
-    print("command:", " ".join(command), flush=True)
     status, timed_out = run_tests(command, log, min(limit_minutes, left() / 60), request)
     return SecondTry(tests, words, "", status, timed_out, begins)
 
@@ -1561,7 +1564,7 @@ def main(argv):
     # All classes of both bundles are one run of the two whole bundles; a subset (and any slice) names each class.
     named = [] if classes == every and not sharded else classes
     # The bundles the asked classes are in, and how many tests each must give back.
-    expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
+    expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT, release=request == {"candidate": "unit"})
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
     # All that is read of the sources is read before the boot: the simulator's first work leaves the runner no time for it.
     runs = planned_runs(named, asked, out, ROOT)
@@ -1638,7 +1641,6 @@ def main(argv):
             run_limits.append(f"Limit ({label}): {limit_minutes:.1f} minutes ({limit_why})")
             command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
                                    iterations=iterations_of(request), bundles=run.bundles)
-            print("command:", " ".join(command), flush=True)
             starts.append(log_size(log))
             run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
             if run_timed_out:

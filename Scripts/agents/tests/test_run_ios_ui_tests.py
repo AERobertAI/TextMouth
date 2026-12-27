@@ -2241,6 +2241,23 @@ class RunningTheScriptTests(unittest.TestCase):
                             {"GITHUB_ACTIONS": "1"}, {"CI": "true"}):
             self.assertFalse(uitests.on_github_runner(environment), environment)
 
+    def test_candidate_units_run_in_release_and_require_every_compiled_method(self):
+        """One Debug-only method is absent by design. Removing the other would otherwise give a false pass."""
+        units = self.root / "TextMouthiOSTests"
+        units.mkdir()
+        (units / "Item.swift").write_text("final class ItemTests: XCTestCase {\n    func testBook() {}\n"
+                                          "    #if DEBUG\n    func testProbe() {}\n    #endif\n}\n")
+        self.request({"candidate": "unit"})
+        passed = "Test Case '-[TextMouthiOSTests.ItemTests testBook]' passed (0.1 seconds).\n** TEST EXECUTE SUCCEEDED **"
+        status, summary, output = self.run_main(f"print({passed!r})")
+        self.assertEqual(status, 0, summary)
+        self.assertIn("-configuration Release", output)
+        self.assertIn("Unit tests (TextMouthiOSTests): 1 ran", summary)
+        self.assertIn("Interface tests (TextMouthiOSUITests): not asked", summary)
+        status, summary, _ = self.run_main()
+        self.assertEqual(status, 1, summary)
+        self.assertIn("FAILED", summary)
+
     def test_anywhere_but_a_github_runner_it_refuses_before_reading_writing_or_starting_anything(self):
         # The development Mac stays quiet: run there, the tests would boot a simulator and press Play aloud (the check
         # of b374793e). The output folder is a new one, so that making it would show.
@@ -2753,11 +2770,11 @@ class ShardedRunTests(unittest.TestCase):
         events, runs = [], {}
         real = uitests.ios_ui_tests._counts_of
 
-        def counts_of(files, base):
+        def counts_of(files, base, *, release=False):
             """Notes a reading of Swift files."""
             files = list(files)
             events.append(("read", tuple(sorted(path.name for path in files)), base))
-            return real(files, base)
+            return real(files, base, release=release)
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests.ios_ui_tests, "_counts_of", counts_of), \
                 mock.patch.object(uitests, "ready_simulator", lambda log, quiet: events.append("boot") or ("U", "sim")), \

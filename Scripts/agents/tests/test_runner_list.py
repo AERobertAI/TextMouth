@@ -66,6 +66,17 @@ class KindTests(MacCase):
                                             "ROOT/build/list/machine-speed 4"])
         self.assertTrue((runner_list.ROOT / "Scripts/agents/probes/machine-speed.swift").is_file())
 
+    def test_the_unit_candidate_has_its_own_release_build_and_test_products(self):
+        """Keep the slower optimized build out of the interface tests' Debug directory."""
+        unit = self.of("iphone-tests", request={"candidate": "unit"}, minutes=240)
+        interface = self.of("iphone-tests", request={"candidate": "interface"})
+        self.assertIn("--release-units", unit[-2])
+        self.assertIn("--limit-minutes 180", unit[-2])
+        for command in unit[-2:]:
+            self.assertIn("--derived-data build/remote-DerivedData-ios-release", command)
+        for command in interface[-2:]:
+            self.assertNotIn("release", command)
+
     def test_sound_restarts_runs_its_measurement_script(self):
         self.assertEqual(self.of("sound-restarts"), ["python3 -I -B ROOT/Scripts/agents/runner_sound_restarts.py"])
         self.assertTrue((runner_list.ROOT / "Scripts/agents/runner_sound_restarts.py").is_file())

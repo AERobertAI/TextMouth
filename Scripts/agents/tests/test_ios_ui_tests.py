@@ -218,6 +218,19 @@ class TheUnitTestsTests(TreeCase):
         root = self.with_units(One=self.UNIT)
         self.assertEqual(ui.unit_counts(root), {"IOSRuntimeTests": 4})
 
+    def test_candidate_units_count_only_what_the_release_build_compiles(self):
+        """Keep the ordinary Debug count, the Release side of an else, and the separate interface suite."""
+        root = self.with_shared(OnlyDebug="#if DEBUG\nclass LaunchTests: XCTestCase {\n    func testLaunch() {}\n}\n#endif\n",
+                                Mixed="class MixedTests: XCTestCase {\n#if DEBUG\n#if os(iOS)\n    func testDebug() {}\n"
+                                      "#endif\n#else\n    func testRelease() {}\n#endif\n}\n")
+        units = ui.wanted({"candidate": "unit"}, root)
+        self.assertEqual(units, ["IOSRuntimeTests", "MixedTests"])
+        self.assertEqual(ui.unit_counts(root, release=True), {"IOSRuntimeTests": 2, "MixedTests": 1})
+        self.assertEqual(ui.counts_by_bundle(units, root, release=True), {ui.UNIT_BUNDLE: 3})
+        self.assertEqual(ui.unit_counts(root)["IOSRuntimeTests"], 4)
+        self.assertIn("LaunchTests", ui.unit_counts(root))
+        self.assertEqual(ui.wanted({"candidate": "interface"}, root), ui.ui_classes(root))
+
     def test_a_class_names_its_bundle_and_an_unknown_one_none(self):
         root = self.with_units(One=self.UNIT)
         self.assertEqual(ui.bundle_of("IOSRuntimeTests", root), "TextMouthiOSTests")

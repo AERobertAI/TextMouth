@@ -65,9 +65,7 @@ _SCOPE = re.compile(
 UI_BASE = "TextMouthUITestCase"
 UNIT_BASE = "XCTestCase"
 # One test method of a class: `func testSomething(`, with any attributes or modifiers before `func`
-# (`@MainActor func testA()`). A method inside `#if DEBUG` counts: the iPhone job builds Debug (the scheme's test action
-# says so, and a test pins it), and the Debug build holds it. A helper struct's `func test...(` also counts (a false red,
-# which is the safe side).
+# (`@MainActor func testA()`). A method inside `#if DEBUG` counts except in a candidate's Release unit run.
 TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\(", re.M)
 
 
@@ -333,25 +331,23 @@ def shared_files(root=ROOT):
     return [root / path for path in listed if not path.startswith(f"{UNIT_FOLDER}/") and (root / path).is_file()]
 
 
-def without_mac_only(text):
-    """`text` without the lines the iPhone does not compile: those between `#if os(macOS)` and its `#else` or `#endif` (the
-    tests a shared Mac file fences off because they need the Mac). Nested `#if`s are followed; `#if !os(macOS)` and
-    other conditions are kept, as the iPhone compiles them."""
-    kept, depth_in_mac = [], 0
+def without_mac_only(text, *, release=False):
+    """Leave out the shared tests fenced off for the Mac and, for a Release candidate, the Debug-only ones.
+    Follow nested conditions so the outer else branch still counts."""
+    kept, skipped = [], 0
     for line in text.split("\n"):
         stripped = line.strip()
-        if depth_in_mac:
+        if skipped:
             if stripped.startswith("#if"):
-                depth_in_mac += 1
+                skipped += 1
             elif stripped.startswith("#endif"):
-                depth_in_mac -= 1
-            elif stripped.startswith(("#else", "#elseif")) and depth_in_mac == 1:
-                depth_in_mac = 0
-                # What follows an #else of a Mac-only block is the iPhone's; its #endif is then dropped below.
+                skipped -= 1
+            elif stripped.startswith("#else") and skipped == 1:
+                skipped = 0
                 kept.append("#if true")
             continue
-        if re.match(r"#if\s+os\(macOS\)\s*$", stripped):
-            depth_in_mac = 1
+        if re.fullmatch(r"#if\s+os\(macOS\)", stripped) or (release and re.fullmatch(r"#if\s+DEBUG", stripped)):
+            skipped = 1
             continue
         kept.append(line)
     return "\n".join(kept)
@@ -403,7 +399,7 @@ def _scope_runs(code):
     return [run for run in runs if run[0] < run[1]]
 
 
-def _counts_of(files, base):
+def _counts_of(files, base, *, release=False):
     """How many test methods each test class declared in `files` (paths) holds, as {class: count}: a test class is one
     that inherits `base`, or inherits a class of these files that is one (so a shared helper base such as the Mac tests'
     `CloudMaintenanceTestCase` counts). A method counts for the class or extension it follows, wherever that is in the
@@ -411,7 +407,7 @@ def _counts_of(files, base):
     something else) adds to none, and a class nested in a test class holds only its own braces (`_scope_runs`). The
     runner checks that at least this many results came back (a run that returns fewer
     has lost tests)."""
-    texts = [without_mac_only(path.read_text(encoding="utf-8", errors="replace")) for path in files]
+    texts = [without_mac_only(path.read_text(encoding="utf-8", errors="replace"), release=release) for path in files]
     codes = [_masked(text) for text in texts]
     # First every test class of the files, so an extension may come before its class or in another file. A class that
     # inherits one found already is found in a later pass, so the order of the files does not matter.
@@ -516,9 +512,9 @@ def test_counts(root=ROOT):
     return _counts_in(Path(root) / UI_FOLDER, UI_BASE)
 
 
-def unit_counts(root=ROOT):
+def unit_counts(root=ROOT, *, release=False):
     """How many test methods each unit test class holds, as {class: count}, the shared Mac test files' included."""
-    return _counts_of(unit_source_files(root), UNIT_BASE)
+    return _counts_of(unit_source_files(root), UNIT_BASE, release=release)
 
 
 def bundle_counts(root=ROOT):
@@ -548,10 +544,10 @@ def one_reading():
         globals().update(readers)
 
 
-def counts_by_bundle(names, root=ROOT):
+def counts_by_bundle(names, root=ROOT, *, release=False):
     """How many tests the classes `names` hold, as {bundle: count}, for the bundles they are in (a name in neither bundle
     counts nowhere; a `Class/testMethod` counts one). The runner expects at least this many results back from each bundle."""
-    held = bundle_counts(root)
+    held = {UNIT_BUNDLE: unit_counts(root, release=True)} if release else bundle_counts(root)
     totals = {}
     whole = {name for name in names if "/" not in name}
     for name in names:
@@ -610,6 +606,12 @@ def wanted(request, root=ROOT, *, counts=None):
     iPhone job is left out or the request does not ask for them (see the module's comment). Names the folders do not
     hold are ignored; a name in "classes" that is not a string raises TypeError. `counts` is bundle_counts' reading,
     when the caller has it already."""
+    # A candidate exercises the app's optimized code in the unit bundle.
+    # Only a Debug app understands the interface tests' launch instructions.
+    if request == {"candidate": "unit"}:
+        return sorted(unit_counts(root, release=True))
+    if request == {"candidate": "interface"}:
+        return ui_classes(root)
     if request.get("ios") is False:
         return []
     explicit = request.get("ios_ui")
