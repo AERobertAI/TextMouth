@@ -4,6 +4,144 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.16 (December 27, 2026)
+
+Update TextMouth on every device together.
+After the update, your BRF and PEF books with pages are read once more, and TextMouth looks for the pages of your DAISY audiobooks.
+Bookmarks, notes and your place stay at their words.
+
+### New
+
+- Book Settings takes the place of Book Info and of the reader's Voice and Audio Settings, on the Mac and the iPhone.
+  One sheet has a book's voice and speed, its details, and its file.
+  Command-I opens it, even for a book you haven't opened yet, and every change counts at once.
+  Edit Details… opens the title, the author and the other fields.
+  Feed Info is now Feed Settings.
+- DAISY audiobooks have their printed pages, even without any text: go to a page by its number, skip by page, and hear the page in Where Am I?
+- A braille book can go by its print page numbers.
+  Turn on "Use print page numbers in braille books" in the braille settings: Go to Page, Next Page and Where Am I? then use them.
+  A braille page without one keeps its braille number.
+- In an audiobook with a transcript, Search in Book finds the sentence spoken at a time you type, such as 1:05:20.
+- Import OPML… puts your feeds into the folders of the other feed reader's list, inside the folder you choose, and Export OPML writes the folders you use now.
+
+### Audio
+
+- When you cut a recording on one device, or put its tracks in another order, your place and bookmarks follow the sound on your other devices too.
+  Both devices need this version.
+- The first edit to an audiobook of several files reaches your other devices by itself.
+  When another device starts over with a recording's edits, TextMouth keeps the takes that your own unsent edits need.
+- When the system takes long to find your chosen voice, another voice reads only a short passage before yours takes over.
+  Settings shows your voice as soon as it's found, and an export of spoken audio waits for it.
+- Speech that you stop in its first moment stops for good, and doesn't go on behind the next passage or preview.
+  On the Mac, the preview of a voice stops when you leave Voice or close Settings.
+- Exported MP3, FLAC, M4A and M4B files carry the book's cover.
+  An audiobook that TextMouth converts at the import keeps its title, author, narrator and series.
+- Correcting an MP3 audiobook's title, narrator or series no longer hides the transcript you just made.
+- If a DAISY recording's file is missing, TextMouth names it. It no longer plays a file of the same name from another folder.
+- Transcribe Audio offers Cancel Download only for a download that you began there, and gives the size of the download only for English, the one that was measured.
+- On the Mac, an ffmpeg of your own that hangs no longer holds up the audio editor.
+  A filter has as long as the part you filter lasts, and a minute more. If TextMouth stops ffmpeg, the message says why.
+- TextMouth recognizes more copy-protected Matroska, WebM and RealMedia recordings, and says that this is why they can't be imported.
+- A film whose picture goes on after its sound imports without a false warning that sound is missing.
+- A Windows Media recording with gaps keeps them as silence, so that everything after them stays in its place. TextMouth tells you, and keeps the original.
+- A Matroska recording whose sound begins late keeps its length and its chapters.
+- Musepack recordings import at their full length.
+
+### VoiceOver
+
+- On the Mac, when you jump in the percent, page or time panel, or cancel it, VoiceOver goes back to the button that opened it.
+  If you opened the panel with its key, it goes back to the control or the text where you pressed that.
+  If you've taken VoiceOver out of the open panel, it stays where it is.
+- A confirmation, such as the one for a new sort order, is no longer heard after you have left its screen.
+  Warnings, and words about something removed, still are.
+- When you press Play on your headphones, or ask Siri to play, while another book fades out for its sleep timer, VoiceOver says that the timer was cancelled.
+- While books are imported, a line that ends in "…" or "?" no longer gets a second full stop.
+- On the iPhone, swiping back from Play brings VoiceOver to Formatted Text as soon as the book is open.
+  Until now it could pass over the whole text and go to the title.
+- On the iPhone, a control of a panel that the keyboard hides scrolls into view when VoiceOver comes to it.
+- On the Mac, if a question about pages with less text opens behind another window, VoiceOver says in which book it waits.
+
+### Formatted Text
+
+- A link to another chapter works in HTML books, web archives and DAISY books too.
+  The contents page's entries and the notes at the book's end did nothing there before. A link that leads to no place in the book says so.
+- A web page book that names no character set, or a wrong one, shows its letters right, for VoiceOver and braille too.
+- A long table, such as a spreadsheet's, has its columns' names in every part of the chapter, so that VoiceOver can say them with the cells.
+  Before, only the first part had them.
+- VoiceOver can read every word that TextMouth speaks, even where the book hides it from screen readers.
+- A word that the book sets partly in italics, and the marks that close a sentence, stay whole where a page turns.
+- On the iPhone, a book's own pages can always be enlarged with a pinch.
+
+### Documents
+
+- The documents inside EPUB and DAISY 2.02 books are read in the encoding they name.
+  Older DAISY books in Windows' encodings lost their curly quotation marks and dashes, and Polish, Russian or Japanese ones came out garbled, chapter names too.
+  Redo Text Extraction does this for a book you already have.
+- A DAISY, Word, Pages, Numbers or Keynote file whose text is damaged is refused at the import, and the message names the part.
+  Before, a book could be added with words missing.
+- A picture that stands in a line of an OpenDocument text is read there, as in Word and rich text. Before, it came after its paragraph.
+- A FictionBook with a missing end tag gets its later parts and chapters back at their own heading levels.
+  Redo Text Extraction does this for a book you already have.
+- A scanned book whose last page can't be recognized is no longer scanned again at every launch.
+  You still hear that pages are missing, and how to try again.
+- After an export, TextMouth names the books in which deeply nested text was saved as plain paragraphs with its formatting marks.
+- Edit Text and the manifest editor notice another change to the file even when two saves fall into the same second.
+- On the iPhone, a Word file that names two versions of Word is refused with that reason. The Mac may still import it.
+
+### Braille
+
+- In a book in American braille, an italic word such as "cat", "kite" or "me" reads without a stray full stop, equals sign or µ.
+  Redo Text Extraction does this for a book you already have.
+- Words and letters beside dashes and apostrophes come through more faithfully in American and British braille, in the books you add and in those you export.
+- An email address no longer stops a book's braille export in Welsh, uncontracted Korean, most of India's languages and several other codes.
+- Computer commands, pictured key labels, and accents that several letters share read more accurately.
+
+### Archives
+
+- Opening Book 1.rar no longer brings in Book 2.rar when each holds a book of its own.
+- On the iPhone, a RAR part that you send again fits its set even if the phone added "-1" to its name.
+  For numbered files such as Book 1.rar and Book 2.rar, choose them together, or use Try Again once all are there.
+- If two files in an archive have names that collide, TextMouth says which name they share and leaves the first file alone.
+  An empty or overlong name is explained, too.
+- If a ZIP holds a playlist that the import left out, TextMouth names it and keeps the ZIP.
+- When TextMouth can't read a 7z archive, it names the format and lets you try again.
+- If trying your saved passwords on an archive would take too long, TextMouth asks you for the password.
+- Unlock says so when a comic is too large, or has to be in one file. On the iPhone, a locked RAR or 7z comic can hold up to 256 MB.
+- A text or track in a password-protected DAISY ZIP that is too large is named.
+
+### Library and sync
+
+- When a book's text takes the place of its recording, your bookmarks, their notes and your place move to the matching words, and TextMouth says which places it had to estimate.
+- When a book's recording took the place of its text on one device but the text wins, your place and bookmarks go back to the words they had.
+- TextMouth asks before it imports the original of a recording you've edited, even from another folder.
+  Replace Existing explains how to keep both books when each has a different original of the same recording.
+- When you put a missing book file back and return to TextMouth, the warning goes away and you keep your place.
+- Two older books that share one folder part from each other, and each keeps its own edits and bookmarks, wherever TextMouth can tell whose they are.
+- Find Duplicate Books never removes the last copy you can still read or download.
+- When you remove books and feed downloads together, the question counts them separately.
+- Settings says that removing a book can delete it on your other devices while sync is on.
+- A shorter wait before downloads are removed is saved only when you leave the setting, so passing "1 day" on the way removes nothing.
+- After sync brings another edition of a book, the old file's language, ISBN and version no longer stay with it.
+- When a download meets a file it can't check for your changes, TextMouth keeps the file and says its name.
+- If another program put a link in the place of a book's audio edits, TextMouth no longer reads or changes the edits it leads to.
+- After the library's index was damaged, Try Again keeps your places in podcast episodes, and an empty folder you had deleted doesn't come back.
+- An iPhone that is still locked, or a TextMouth that closes again, no longer loses the report on an import that was cut off.
+- On the iPhone, the Library shows how far TextMouth is when it reads books again after an update.
+
+### Adding books
+
+- The books of one archive appear in your library together.
+- When you add a folder's book again that you had removed from the library, TextMouth knows it's the same book.
+- A folder of loose EPUB files gets one explanation, and the DAISY books beside them still come in.
+- Choosing a book you already have, from the Reading List's own Add, puts it on the list.
+- Moving a folder, or deleting one and moving what it holds, offers only folders that have room for its subfolders.
+- If the folder you chose is gone before you confirm, TextMouth asks you to choose again.
+- After Cancel, TextMouth says when the reading can stop, also for a file whose name suggests another kind of book.
+- Book Settings can stop a web page that keeps downloading, with Cancel Download. Reload from Web, chosen again, does the same.
+  Cancelling an automatic reload no longer counts as a failure.
+- Clearer sentences: what Replace Existing with Recording replaces, a heading to skip that the recording doesn't have, documents TextMouth tries again, and the question on scanned pages.
+- Both apps are about 0.5 MB larger.
+
 ## 0.6.15 (December 27, 2026)
 
 Update TextMouth on every device together.
