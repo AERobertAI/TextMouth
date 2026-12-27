@@ -661,7 +661,7 @@ struct SubstitutionRuleEditorView: View {
                 TextField(SubstitutionsWording.replacementPrompt, text: $rule.replacement)
                     .font(.system(.body, design: .monospaced))
                     .accessibilityLabel(SubstitutionsWording.replacementLabel)
-                    .accessibilityHint(Self.replacementHint)
+                    .accessibilityHint(SubstitutionsWording.replacementHint)
 
                 if let error = patternError {
                     Text(error)
@@ -736,15 +736,6 @@ struct SubstitutionRuleEditorView: View {
         guard !rule.pattern.isEmpty, !testInput.isEmpty else { return }
         testOutput = Self.testResult(of: rule, on: testInput)
     }
-
-    /// The replacement field's hint: how a regular expression's replacement
-    /// puts back what a group of its pattern matched. The replacement is an
-    /// `NSRegularExpression` template, which reads a dollar sign and a
-    /// group's number; a backslash there escapes the next character, so
-    /// "\1", which the hint said until TODO A10, gives a plain "1". The
-    /// dollar sign is named in words as well, since VoiceOver speaks "$1" as
-    /// "one dollar".
-    nonisolated static var replacementHint: String { SubstitutionsWording.replacementHint }
 
     /// What `rule` alone makes of `text`, as the Test button shows it.
     ///

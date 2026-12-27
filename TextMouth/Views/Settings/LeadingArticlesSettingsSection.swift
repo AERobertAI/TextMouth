@@ -39,10 +39,7 @@ struct LeadingArticlesSettingsSection: View {
                 .fixedSize(horizontal: false, vertical: true)
             Toggle(
                 BookDetailsWording.showsNarratorTitle,
-                isOn: Binding(
-                    get: { settingsViewModel.showsNarratorInLibraryRows },
-                    set: { settingsViewModel.showsNarratorInLibraryRows = $0 }
-                )
+                isOn: $settingsViewModel.showsNarratorInLibraryRows
             )
             .accessibilityHint(BookDetailsWording.showsNarratorHint)
             .help(BookDetailsWording.showsNarratorHint)
