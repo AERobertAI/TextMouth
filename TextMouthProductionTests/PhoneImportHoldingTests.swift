@@ -70,8 +70,8 @@ final class PhoneImportHoldingTests: XCTestCase {
 
     // MARK: - The Record
 
-    /// A background launch can see the file before it can read it. Neither starting up nor the first idle sweep
-    /// may erase the only report. A read error after unlock also leaves the copier able to try again (FU74).
+    /// A background launch can see the file before it can read it. The report
+    /// must survive the first idle sweep and a read error after unlock (FU74).
     func testAReportStaysUntilThePhoneCanReadIt() throws {
         let file = PhoneImportRecord.file(in: try makeSandboxDirectory("locked-report"))
         let stopped = PhoneImportRecord(entries: [.init(name: "Bus Routes", copyPath: nil)])
