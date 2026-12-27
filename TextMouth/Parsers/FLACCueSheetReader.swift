@@ -215,17 +215,17 @@ package enum FLACCueSheetReader {
     package static func cueSheetComment(inVorbisCommentBlock block: [UInt8]) -> String? {
         /// The length-prefixed field at `index` and the index after it.
         func field(at index: Int) -> (bytes: ArraySlice<UInt8>, next: Int)? {
-            guard index >= 0, block.count - index >= 4 else { return nil }
-            let length = Int(littleEndian32(block, at: index))
+            guard let size = block.littleEndian(UInt32.self, at: index) else { return nil }
+            let length = Int(size)
             let start = index + 4
             guard length <= block.count - start else { return nil }
             return (block[start..<(start + length)], start + length)
         }
-        guard let vendor = field(at: 0), block.count - vendor.next >= 4 else { return nil }
-        let count = Int(littleEndian32(block, at: vendor.next))
+        guard let vendor = field(at: 0),
+              let count = block.littleEndian(UInt32.self, at: vendor.next) else { return nil }
         var index = vendor.next + 4
         let name = "CUESHEET="
-        for _ in 0..<min(count, 10_000) {
+        for _ in 0..<min(Int(count), 10_000) {
             guard let comment = field(at: index) else { return nil }
             index = comment.next
             // A comment's name is ASCII, matched without regard to case.
@@ -234,12 +234,5 @@ package enum FLACCueSheetReader {
             return String(decoding: comment.bytes.dropFirst(name.utf8.count), as: UTF8.self)
         }
         return nil
-    }
-
-    // MARK: - Bytes
-
-    /// The 32-bit little-endian value at `offset`; the caller has checked the bounds.
-    private static func littleEndian32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        bytes[offset..<(offset + 4)].reversed().reduce(0) { $0 << 8 | UInt32($1) }
     }
 }

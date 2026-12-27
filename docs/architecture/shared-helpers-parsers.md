@@ -186,7 +186,7 @@ The census gives the count the Character split gives; the word count does so onl
 `FileHandle.exactBytes(at:count:)` (Parsers/BigEndianBytes.swift) reads exactly the bytes asked for at an offset, or gives nil, and `BigEndianBytes.uint16(_:at:)`, `uint32(_:at:)`, and `uint64(_:at:)` read a big-endian whole number out of them.
 The readers that walk a file's own boxes or chunks on a FileHandle share both: NeroChapterReader (MPEG-4 boxes), FLACCueSheetReader (FLAC metadata blocks), and CAFMarkerReader (CAF chunks).
 Each checks the bounds before it reads a number, since `BigEndianBytes`, like an array index, traps on an offset past the bytes.
-FLACCueSheetReader keeps its own `littleEndian32` for a VORBIS_COMMENT block, whose numbers are little-endian.
+`FLACCueSheetReader` reads the lengths and count in a `VORBIS_COMMENT` block with `[UInt8].littleEndian(_:at:)`, which gives nil if the bytes run out.
 
 ## PlainTextLines
 <!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
