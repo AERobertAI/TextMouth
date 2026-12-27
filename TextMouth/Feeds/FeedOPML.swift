@@ -293,7 +293,7 @@ package enum FeedOPML {
                 case .feed(let outline):
                     lines.append(indent + outline)
                 case .group(let name, let child):
-                    lines.append("\(indent)<outline text=\"\(XMLEscaping.attribute(name))\">")
+                    lines.append("\(indent)<outline text=\"\(XMLEscaping.attribute(name))\">") // l10n: no (OPML markup around the folder's own name)
                     child.write(into: &lines, indent: indent + "  ")
                     lines.append(indent + "</outline>")
                 }
