@@ -6,7 +6,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 ## The library's folder and Book Info sheets
 <!-- id: library-folder-book-info-sheets; keys: create folder, folder dialog, Get Info, Return button, make folder, Book Info window; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouthProductionTests/LibraryFolderPickerTests.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Views/Library/LibraryView.swift, TextMouthProductionTests/FeedUIAddFeedTests.swift, TextMouthProductionTests/FeedUIOPMLTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift, TextMouthProductionTests/FeedUITestSupport.swift -->
 
-The library's sheets: the folder edits and the Book Info a Library window asks in a sheet.
+The Library window opens sheets for folder edits and Book Info.
+New Folder and Move Folder check that the index still lists the chosen parent at confirmation.
 
 - Owner: the window's views.
   Views/Library/LibrarySheetViews.swift holds:
@@ -23,7 +24,8 @@ The library's sheets: the folder edits and the Book Info a Library window asks i
   - OperationFailureNotice, whose run(_:isWorking:failureMessage:) clears the sheet's failure as an edit that moves books starts, keeps the sheet working until the edit answers, then shows any failure, which message(after:) announces once;
   - and LibraryFolderPicker, the folder chooser the Move sheet, Add Feed, Feed Info, and Import OPML share.
 
-  Move to Folder… is shown by MoveToFolderSheetPresentation with a MoveToFolderRequest, the books that move, through .sheet(item:), and Rename Folder… and Move Folder… by their folder, through .sheet(item:) on LibraryView's folderToRename and folderToMove.
+  MoveToFolderSheetPresentation uses .sheet(item:) with a MoveToFolderRequest naming the books.
+  LibraryView uses .sheet(item:) with folderToRename or folderToMove for Rename Folder… and Move Folder….
   A sheet's content never reads @State captured in its owner's body (B11): the Move sheet was once built from the state the body last captured, before the books were set, so its first presentation from a button-style action, the edit bar's Move or a row's Move to Folder…, was empty.
   MoveFolderSheet logs MOVE_SHEET_SHOWN as it appears, with counts only (see [Logs](logs.md)).
 
