@@ -227,6 +227,13 @@ package class ArchiveFileProvider: DAISYFileProvider {
         index.file(at: reference)?.path
     }
 
+    /// Search just the regular files an eBraille package would get from
+    /// `listFiles()`, using the archive's index and current names (FU48).
+    func regularFilePath(for reference: String) -> String? {
+        if let exact = index[reference], exact.type == .file { return exact.path }
+        return index.file(matchingCaseInsensitively: reference)?.path
+    }
+
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Parameter byFormerPaths: Whether each file goes by the name
