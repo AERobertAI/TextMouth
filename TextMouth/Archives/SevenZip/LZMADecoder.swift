@@ -200,21 +200,26 @@ package struct LZMADecoder {
     /// Decodes one bit with the probability at `index`, and adapts it.
     @inline(__always)
     private mutating func bit(_ index: Int, _ input: inout SevenZipByteReader) throws -> Int {
-        let probability = UInt32(probabilities[index])
-        let bound = (range >> 11) &* probability
-        let bit: Int
-        if code < bound {
-            range = bound
-            probabilities[index] = UInt16(truncatingIfNeeded: probability &+ ((2048 &- probability) >> 5))
-            bit = 0
-        } else {
-            range &-= bound
-            code &-= bound
-            probabilities[index] = UInt16(truncatingIfNeeded: probability &- (probability >> 5))
-            bit = 1
-        }
+        let bit = Self.decodeBit(&probabilities[index], range: &range, code: &code)
         try normalize(&input)
         return bit
+    }
+
+    /// LZMA and BCJ2 share the adaptive probability step. Each refills its
+    /// own range afterwards because only BCJ2 can pad a short input with zeros.
+    @inline(__always)
+    static func decodeBit(_ estimate: inout UInt16, range: inout UInt32, code: inout UInt32) -> Int {
+        let probability = UInt32(estimate)
+        let bound = (range >> 11) &* probability
+        if code < bound {
+            range = bound
+            estimate = UInt16(truncatingIfNeeded: probability &+ ((2048 &- probability) >> 5))
+            return 0
+        }
+        range &-= bound
+        code &-= bound
+        estimate = UInt16(truncatingIfNeeded: probability &- (probability >> 5))
+        return 1
     }
 
     /// Decodes `count` bits of a tree whose probabilities start at `base`,
