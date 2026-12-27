@@ -177,6 +177,13 @@ final class ReadingListTests: XCTestCase {
             XCTAssertEqual(try written(list), saved, change.name)
         }
 
+        // A merge that throws before replacing the first field must leave every kept value in place.
+        var interrupted = list
+        XCTAssertThrowsError(try interrupted.unreadable.fields.merge(["removesFinished": .bool(true)]) { _, _ in
+            throw CocoaError(.userCancelled)
+        })
+        XCTAssertEqual(try written(interrupted), saved)
+
         var sound = list
         sound.unreadable.entries.removeAll()
         sound.continuation = .stop
