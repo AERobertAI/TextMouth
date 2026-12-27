@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// eBraille books in the library (FMT40, E2): a `.ebrl` file, an eBraille
@@ -136,6 +137,45 @@ final class EBrailleImportTests: XCTestCase {
             XCTAssertEqual(book.brailleCodeDescription, description, table)
             XCTAssertTrue(try text(of: book).contains(firstSentence), table)
         }
+    }
+
+    /// The guess already checked and walked every document. An unchanged
+    /// staged copy can be translated with no second ZIP walk, even when
+    /// another open would be refused.
+    func testGradedCellsSupplyTheCacheWithoutOpeningThePackageAgain() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB"]), for: self)
+        let chosen = try EBrailleReader.importTable(ofBookAt: source, settingTable: setting)
+        let structure = try XCTUnwrap(chosen.structure)
+        let book = try imported(source).book
+        let digest = try FileImportService.md5Hash(of: source)
+        let noRead = PackageLimits(maximumEntries: 0, maximumInflatedBytes: 0)
+        try PackageLimits.$current.withValue(noRead) {
+            XCTAssertThrowsError(try EBrailleReader.read(at: book.bookFileURL))
+            let cache = try MarkdownCacheService.generateReportedCacheContent(
+                for: book, from: .gradedBraille(structure, sourceDigest: digest), decidingEncoding: true
+            )
+            let content = try XCTUnwrap(cache?.content)
+            XCTAssertTrue(allText(of: content).contains(firstSentence))
+        }
+    }
+
+    /// The book can change between the grade decision and the cache.
+    /// Never write the earlier cells beside a different staged file.
+    func testAChangedStagedCopyCannotUseTheEarlierGradeOrCells() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB"]), for: self)
+        let other = try Fixtures.archive(try files(table: grade1, systems: ["UEB"]), for: self)
+        let original = try Data(contentsOf: source)
+        let replacement = try Data(contentsOf: other)
+        XCTAssertNotEqual(original, replacement)
+        let change: ImportStepObserver = { step, folder in
+            guard step == .readingText else { return }
+            try replacement.write(to: folder.appendingPathComponent(source.lastPathComponent), options: .atomic)
+        }
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: change)) { error in
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+        XCTAssertEqual(try libraryEntries(), [])
+        XCTAssertEqual(try Data(contentsOf: source), original)
     }
 
     /// The note under Book Information's Braille Code pop-up of an eBraille
@@ -318,9 +358,10 @@ final class EBrailleImportTests: XCTestCase {
     }
 
     /// An eBraille folder whose package document is named by a container, as an
-    /// EPUB's is, imports the same, and is no EPUB or DAISY book.
+    /// EPUB's is, imports the same. A grade guess checks the packed file,
+    /// while the duplicate check still knows the folder by its own hash.
     func testAnEBrailleFolderWithAContainerImports() throws {
-        var fileSet = try files(table: grade2, systems: ["UEB grade 2"])
+        var fileSet = try files(table: grade2, systems: ["UEB"])
         fileSet["META-INF/container.xml"] = PublicationFolderFixtures.epubContainer(packagePath: "package.opf")
         let folder = try Fixtures.folder(fileSet, named: "Salt Ledger with Container", for: self)
 
@@ -328,6 +369,9 @@ final class EBrailleImportTests: XCTestCase {
 
         XCTAssertEqual(book.format, .braille)
         XCTAssertEqual(book.brailleTable, grade2)
+        XCTAssertEqual(book.brailleTableOrigin, .guessed)
+        XCTAssertEqual(book.md5Hash, try PublicationFolder.contentHash(of: folder))
+        XCTAssertTrue(try text(of: book).contains(firstSentence))
     }
 
     // MARK: - Refusals

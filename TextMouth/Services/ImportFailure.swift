@@ -259,6 +259,9 @@ struct ImportRun {
     /// What the import tells of the audio it converted
     /// (`FileImportService.convertImportedAudio`); nil when nothing.
     var audioNotice: String?
+    /// A grade guess can supply the cells to translate for this import.
+    /// All other books are read from the staged file itself.
+    var cacheSource: MarkdownCacheService.TextSource = .file
 
     /// Starts `step`. A step that works on the package names its directory,
     /// and the observer, if any, is told before the step does anything.

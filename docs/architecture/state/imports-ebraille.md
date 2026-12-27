@@ -30,7 +30,7 @@ The reader (E1) and the import that calls it (E2) are built on the Mac and the i
   The iPhone's refusal of a Mac-only table is tested by `EBrailleMacTableRefusalTests`, and the four eBraille classes run on both apps ([the eBraille classes](../../developer/testing-iphone-shared.md#the-ebraille-classes-the-iphone-shares)).
 
 ## The eBraille import
-<!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: FU48, FR79 -->
+<!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Services/ImportFailure.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: FR79 -->
 
 An eBraille book is a `.braille` book.
 `BookFormat.braille` lists `ebrl` among its extensions, and the type `org.daisy.ebraille` (extension `ebrl`, conforming to `public.zip-archive`; the specification gives no identifier, so it is ours) is declared in the Mac's `Info.plist` and copied to the iPhone's by `Scripts/ios/sync-info-plist.py`.
@@ -49,7 +49,7 @@ An eBraille book is a `.braille` book.
   `PublicationIndexFile.role(ofFileAt:)` tells `index.html` by the link section 8.2 of eBraille 1.0 requires, `rel="publication"` with the package's media type, read with SwiftSoup.
   The iPhone refuses either file and names Import Folder… (see [Imports: a book's index file](imports-index-files.md)).
 - Title, author, language, and the rest of the metadata come from the package document, as for a BARD book.
-- The table is chosen at import (`FileImportService.brailleReading(ofImportedBook:)`, `EBrailleReader.importTable`), not by the Braille setting's file code.
+- The import chooses the table from the package (`FileImportService.brailleReading(ofImportedBook:fileDigest:run:)`, `EBrailleReader.importTable`).
   A guess is recorded as `.guessed`, and Book Information's Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
   The note for a BRF differs, since a BRF's guess is of the code, not the grade.
 - `BrailleBookReader.usesFileCode` is false for a PEF and an eBraille book: they have no braille file characters, so no file-characters choice is offered or recorded for them.
@@ -63,9 +63,10 @@ An eBraille book is a `.braille` book.
   The EPUB reader's `openArchive(at:)` calls it, so an eBraille book and an EPUB share it; so does the checksum of a packed folder, `PublicationFolder.contentHash(ofPackedFileAt:)`, which throws now, holds each entry to its recorded size, and stops at Cancel.
 - Cancel: `open(at:)` checks between the archive's open and the package document's read and again after it, `EBrailleReader.structure(of:)` before each content document, and `pageListTitles()` before the navigation document is read.
   `namesEBraille(at:)` and `readMetadata(from:)` ignore it on purpose: if they honoured it, a cancelled import would read an eBraille `.epub` as an EPUB.
-  `readMetadata(from:)` reads the package document alone, since the import has read and walked the book before it asks.
-- Opens (the builder's count, not measured): a `.ebrl` opens in full twice, for the table choice and the cache, plus one metadata-only read; it was four full opens.
+  `readMetadata(from:)` reads the package document alone.
+- The table choice opens a `.ebrl` package and reads its list of documents.
   A `.epub` saved from eBraille gets one metadata-only read to tell it is eBraille.
-- Left (FU48): a gradeless book is walked twice, at import start and in the cache build.
-  Carrying the reading through `publishReadableBook` and `MarkdownCacheService` would avoid that (about five files, not measured).
-  The guard's walk repeats `ArchiveBudget`'s by about 8 lines, and `EBraillePackage`'s package reading repeats `ArchiveEntryReader`'s by about 15.
+  A guess of the English grade walks the documents and passes the cells and pages through `ImportRun.cacheSource` (FU48).
+  `MarkdownCacheService` translates them only if the staged file's fingerprint matches the source.
+  For an unpacked folder that comparison uses the packed ZIP's digest, while the duplicate check keeps the folder's checksum.
+  Every other choice leaves the walk to the cache.
