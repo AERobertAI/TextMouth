@@ -483,7 +483,7 @@ final class FeedStore: ObservableObject {
             if let record { return FeedStore.writeRecord(record, in: folder) }
             let file = FeedPaths.recordFile(of: feed.id, in: folder)
             guard unlink(file.path) != 0, errno != ENOENT else { return nil }
-            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            let error = POSIXError(errno: errno)
             DiagnosticLog.event(.feeds, "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)")
             return WriteFailure(error: error, path: file.path)
         }

@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - A File for One Alone
 
@@ -87,18 +88,13 @@ package struct FileArchiveOutput: ArchiveOutput {
         _ = Self.madeHere.withLock { $0.insert(name) }
         let making = url.appendingPathExtension(Self.makingExtension)
         let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | FileLocks.openFlags, 0o600)
-        guard descriptor >= 0 else { throw Self.lastError() }
+        guard descriptor >= 0 else { throw POSIXError(errno: errno) }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         guard renamex_np(making.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
-            let error = Self.lastError()
+            let error = POSIXError(errno: errno)
             unlink(making.path)
             throw error
         }
-    }
-
-    /// The system's error for the call that has just failed.
-    private static func lastError() -> POSIXError {
-        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     package mutating func append(_ bytes: ArraySlice<UInt8>) throws {

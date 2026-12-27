@@ -248,6 +248,15 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), bytes)
     }
 
+    /// A failed file operation keeps any path it supplied. Even a system
+    /// code new to Foundation has a usable error for the caller.
+    func testFileErrorsKeepTheirCodeAndPathAndHandleAnUnknownCode() {
+        let error = POSIXError(errno: EACCES, userInfo: [NSFilePathErrorKey: "index.json"])
+        XCTAssertEqual(error.code, .EACCES)
+        XCTAssertEqual((error as NSError).userInfo[NSFilePathErrorKey] as? String, "index.json")
+        XCTAssertEqual(POSIXError(errno: .max).code, .EIO)
+    }
+
     /// No file of TextMouth's own is written with `.atomic` itself, so what the tests above ask of `SavedFile.write` holds for each.
     /// Only an export to a place the listener chose uses it: what it replaces there is theirs.
     func testEveryFileOfTextMouthsOwnIsWrittenByTheOneFunction() throws {

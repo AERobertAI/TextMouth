@@ -1764,7 +1764,7 @@ enum DuplicateQuestionMarker {
         var attributes = stat()
         guard lstat(marker.path, &attributes) == 0 else {
             if errno == ENOENT { return nil }
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError(errno: errno)
         }
         guard attributes.st_mode & S_IFMT == S_IFREG, attributes.st_size == 0 else {
             throw CocoaError(.fileReadCorruptFile)
@@ -1787,7 +1787,7 @@ enum DuplicateQuestionMarker {
         guard let marker = try checkedMarker(in: package) else { return }
         // A directory that replaced the file since the check must survive.
         if unlink(marker.path) != 0, errno != ENOENT {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError(errno: errno)
         }
     }
 }

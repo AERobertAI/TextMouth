@@ -582,14 +582,14 @@ enum WatchedProcess {
                     }
                     if failure == 0 { return [] }
                     if failure == EINTR || failure == EAGAIN { continue }
-                    throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
+                    throw POSIXError(errno: failure)
                 }
                 if ready == 0 {
                     // Nothing waits in the pipe: once the child has ended, nothing will.
                     if state.withLock({ $0.childEnded }) { return [] }
                     continue
                 }
-                if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                if errno != EINTR { throw POSIXError(errno: errno) }
             }
         }
     }

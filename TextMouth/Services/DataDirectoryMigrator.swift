@@ -742,7 +742,7 @@ enum DataDirectoryMigrator {
         if let now = try? DestinationContents(at: folder, fileManager: fileManager), let arrival = now.arrival {
             throw stopped(arrival)
         }
-        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        throw POSIXError(errno: code)
     }
 }
 

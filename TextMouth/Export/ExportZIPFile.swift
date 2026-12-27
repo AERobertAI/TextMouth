@@ -122,7 +122,7 @@ package struct ExportZIPFile {
                 code = errno
             }
             if code == EEXIST { throw taken }
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            throw POSIXError(errno: code)
         } catch {
             unlink(temporary.path)
             if error is Archive.ArchiveError || error is Data.DataError {

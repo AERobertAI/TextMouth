@@ -1,5 +1,13 @@
 import Foundation
 
+extension POSIXError {
+    /// Keep a failed system call's code and any file details supplied by
+    /// its caller. Use an I/O error for a code Foundation doesn't know.
+    package init(errno code: Int32, userInfo: [String: Any] = [:]) {
+        self.init(POSIXErrorCode(rawValue: code) ?? .EIO, userInfo: userInfo)
+    }
+}
+
 // MARK: - Files TextMouth Replaces Whole
 
 /// A small file that TextMouth reads whole and replaces whole: here, the
@@ -30,7 +38,7 @@ package enum SavedFile {
         guard lstat(url.path, &old) == 0, old.st_mode & S_IRUSR == 0 else { return try data.write(to: url, options: .atomic) }
         let new = url.deletingLastPathComponent().appendingPathComponent(temporaryName())
         let descriptor = open(new.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, old.st_mode & 0o777 | S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw lastError() }
+        guard descriptor >= 0 else { throw POSIXError(errno: errno) }
         do {
             let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             try file.write(contentsOf: data)
@@ -61,7 +69,7 @@ package enum SavedFile {
             }
         }
         guard failure == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
+            throw POSIXError(errno: failure)
         }
     }
 
@@ -158,10 +166,10 @@ package enum SavedFile {
         }
         for file in files {
             let descriptor = open(file.path, O_RDONLY | O_CLOEXEC)
-            guard descriptor >= 0 else { throw lastError() }
+            guard descriptor >= 0 else { throw POSIXError(errno: errno) }
             defer { close(descriptor) }
             // One barrier, after the last, holds for all of them (fcntl(2)).
-            if file == files.last { try flush(descriptor) } else if fsync(descriptor) != 0 { throw lastError() }
+            if file == files.last { try flush(descriptor) } else if fsync(descriptor) != 0 { throw POSIXError(errno: errno) }
         }
     }
 
@@ -172,11 +180,6 @@ package enum SavedFile {
         // ExFAT, HFS+, and APFS have a barrier. Where there is none, emptying
         // the drive's cache does as well, and takes longer.
         if fcntl(descriptor, F_BARRIERFSYNC) == 0 || fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0 { return }
-        throw lastError()
-    }
-
-    /// The error of the system call that just failed.
-    private static func lastError() -> POSIXError {
-        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        throw POSIXError(errno: errno)
     }
 }

@@ -1889,7 +1889,7 @@ enum BookExportService {
         _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
-        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw posixError(errno) }
+        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw POSIXError(errno: errno) }
         defer { removeItem(at: scratchFolder, ifStill: made) }
         let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
         try body(scratch) {
@@ -1942,7 +1942,7 @@ enum BookExportService {
                 try FileManager.default.removeItem(at: source)
             }
         default:
-            throw posixError(code)
+            throw POSIXError(errno: code)
         }
     }
 
@@ -2004,7 +2004,7 @@ enum BookExportService {
             let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_NOFOLLOW)
             for folder in made.reversed() where folder.identity.kind == S_IFDIR {
                 try verifyIdentity(at: folder.target, made: folder.identity)
-                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw posixError(errno) }
+                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
             }
         } catch {
             for item in made.reversed() where ItemIdentity(ofItemAt: item.target) == item.identity {
@@ -2048,7 +2048,7 @@ enum BookExportService {
         guard closeFile(descriptor) == 0 else {
             let code = errno
             removeItem(at: target, ifStill: made)
-            throw posixError(code)
+            throw POSIXError(errno: code)
         }
         return try verifyIdentity(at: target, made: made)
     }
@@ -2057,7 +2057,7 @@ enum BookExportService {
     /// the file away or takes its name. The same can happen to a folder.
     @discardableResult
     private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
-        guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let found = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }
         return made
@@ -2069,10 +2069,10 @@ enum BookExportService {
     /// - Throws: the system's error, as a `POSIXError`.
     private static func copyFileContents(_ source: URL, into targetDescriptor: Int32) throws {
         let sourceDescriptor = open(source.path, O_RDONLY | O_CLOEXEC)
-        guard sourceDescriptor >= 0 else { throw posixError(errno) }
+        guard sourceDescriptor >= 0 else { throw POSIXError(errno: errno) }
         defer { close(sourceDescriptor) }
         guard fcopyfile(sourceDescriptor, targetDescriptor, nil, copyfile_flags_t(COPYFILE_ALL)) == 0 else {
-            throw posixError(errno)
+            throw POSIXError(errno: errno)
         }
     }
 
@@ -2083,7 +2083,7 @@ enum BookExportService {
     /// file inside has reached disk.
     private static func makeFolderCopy(_ source: URL, at target: URL) throws -> CopiedItem {
         guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
-        guard let made = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let made = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard made.kind == S_IFDIR else { throw targetExistsError(target) }
         return (source, target, made)
     }
@@ -2102,7 +2102,7 @@ enum BookExportService {
             for name in try manager.contentsOfDirectory(atPath: folder.source.path) {
                 let from = folder.source.appendingPathComponent(name)
                 let to = folder.target.appendingPathComponent(name)
-                guard let original = ItemIdentity(ofItemAt: from) else { throw posixError(errno) }
+                guard let original = ItemIdentity(ofItemAt: from) else { throw POSIXError(errno: errno) }
                 switch original.kind {
                 case S_IFDIR:
                     made.append(try makeFolderCopy(from, at: to))
@@ -2112,7 +2112,7 @@ enum BookExportService {
                 case S_IFLNK:
                     let link = try manager.destinationOfSymbolicLink(atPath: from.path)
                     try manager.createSymbolicLink(atPath: to.path, withDestinationPath: link)
-                    guard let id = ItemIdentity(ofItemAt: to) else { throw posixError(errno) }
+                    guard let id = ItemIdentity(ofItemAt: to) else { throw POSIXError(errno: errno) }
                     made.append((from, to, id))
                 default:
                     throw POSIXError(.ENOTSUP)
@@ -2182,13 +2182,7 @@ enum BookExportService {
     /// The error of a failed exclusive creation at `target`, whose `errno`
     /// was `code`: the name is taken (`EEXIST`), or the system's error.
     private static func creationError(_ code: Int32, target: URL) -> Error {
-        code == EEXIST ? targetExistsError(target) : posixError(code)
-    }
-
-    /// `code`, an `errno` value, as a `POSIXError`; `EIO` for a value the
-    /// type does not know.
-    private static func posixError(_ code: Int32) -> POSIXError {
-        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        code == EEXIST ? targetExistsError(target) : POSIXError(errno: code)
     }
 
     /// The error for a move or copy onto a name that is taken.
