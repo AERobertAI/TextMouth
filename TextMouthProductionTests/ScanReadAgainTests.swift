@@ -38,9 +38,8 @@ final class ScanReadAgainTests: ScanReadingTestCase {
     /// reading can come back with less text, so an improvement is only possible.
     func testReadingAgainOffersTheChanceOfMoreText() {
         let message = ScanReadingWording.message(of: .readAgain, bookTitle: "Timetable")
-        XCTAssertTrue(message.contains("It may find more text."), message)
-        XCTAssertFalse(message.contains("reads scans better"), message)
-        XCTAssertTrue(message.contains("You can press Play at once."), message)
+        XCTAssertEqual(message, "TextMouth will look for missed text on the scanned pages of “Timetable”. "
+            + "You can press Play at once. Closing the book stops the check without changing the text.")
     }
 
     /// The launch leaves such a scan alone. Its reader asks as it opens; left
