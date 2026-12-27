@@ -64,8 +64,8 @@ package enum ReaderRefusal {
         // version now, the tables may only have been out of reach.
         case BrailleTranslation.Failure.changedTable(_, then: _, now: .some):
             return true
-        case DAISYParserError.invalidArchive, DAISYParserError.notDAISYBook, DAISYParserError.parseError,
-             DAISYParserError.malformedXML, DAISYParserError.unsafeXML:
+        case DAISYParserError.invalidArchive, DAISYParserError.notDAISYBook, DAISYParserError.malformedXML,
+             DAISYParserError.unsafeXML:
             return true
         case DOCXParserError.invalidArchive, DOCXParserError.missingEntry, DOCXParserError.malformedXML,
              DOCXParserError.wrongChecksum, DOCXParserError.unsafeXML:
