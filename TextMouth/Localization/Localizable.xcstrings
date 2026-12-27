@@ -145286,7 +145286,7 @@
       }
     },
     "common.cancelDownload" : {
-      "comment" : "Button of the Transcribe Audio sheet that stops a speech model's download.\nTitle of the command that stops a feed item's download. Title case.",
+      "comment" : "Button of the Transcribe Audio sheet that stops a speech model's download.\nTitle of a button that stops a book's download. Title case.\nTitle of the command that stops a feed item's download. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -912165,6 +912165,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "若仍要取代，請在書籍資訊中使用「從網頁重新載入」。"
+          }
+        }
+      }
+    },
+    "webSource.cancelReload" : {
+      "comment" : "VoiceOver instruction while checking a book's web address. %@ is the command “Reload from Web”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لإيقاف التنزيل، اختر «%@» مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ডাউনলোড বন্ধ করতে আবার “%@” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um den Download zu stoppen, wähle erneut „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To stop the download, choose %@ again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para detener la descarga, vuelve a elegir %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای توقف بارگیری، دوباره «%@» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour arrêter le téléchargement, choisissez à nouveau %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי לעצור את ההורדה, יש לבחור שוב ב״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "डाउनलोड रोकने के लिए, फिर से “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk menghentikan unduhan, pilih %@ lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per interrompere il download, scegli di nuovo %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ダウンロードを停止するには、もう一度「%@」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다운로드를 중지하려면 “%@”를 다시 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies opnieuw ‘%@’ om de download te stoppen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby zatrzymać pobieranie, ponownie wybierz „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para interromper o download, escolha %@ novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы остановить загрузку, снова выберите «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj ”%@” igen om du vill stoppa hämtningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการหยุดดาวน์โหลด ให้เลือก “%@” อีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İndirmeyi durdurmak için “%@” komutunu yeniden seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб зупинити завантаження, знову виберіть «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ڈاؤن لوڈ روکنے کے لیے ”%@“ دوبارہ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để dừng tải xuống, hãy chọn lại “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要停止下载，请再次选择“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若要停止下載，請再次選擇「%@」。"
           }
         }
       }

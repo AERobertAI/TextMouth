@@ -27,6 +27,9 @@ enum WebReloadOutcome: Equatable, Sendable {
     case updated(String)
     /// The book stays as it was, for the reason the message gives.
     case kept(String)
+    /// A stopped request leaves no problem to record. The control that
+    /// stopped it tells the listener once.
+    case cancelled
     /// The copy fetched may not be the real page; the listener is asked
     /// before it replaces the book (`finishReload(_:replacing:)`).
     case asks(WebReloadQuestion)
@@ -94,9 +97,15 @@ extension LibraryViewModel {
             say(WebSourceWording.notFromWeb)
             return WebSourceWording.notFromWeb
         }
-        say(WebSourceWording.working)
+        if let stopped = cancelWebDownload(for: bookID) {
+            say(stopped)
+            return stopped
+        }
+        say(WebSourceWording.menuWorking)
         let said: String
         switch await reloadFromWeb(bookID: bookID, network: network) {
+        case .cancelled:
+            return ""
         case .unchanged(let sentence), .updated(let sentence), .kept(let sentence):
             said = sentence
         case .asks(let question):
@@ -127,6 +136,15 @@ extension LibraryViewModel {
     }
 
     // MARK: Reload
+
+    /// Stop only this book's download, including one started in another
+    /// window. Removing the handle first disowns a reply already in flight.
+    func cancelWebDownload(for bookID: UUID) -> String? {
+        guard let transfer = webDownloads[bookID] else { return nil }
+        webDownloads[bookID] = nil
+        transfer.cancel()
+        return WebFetchError.fetch(.cancelled).message(about: bookByID(bookID)?.title ?? "")
+    }
 
     /// Why `book` can't be reloaded from the web now, in full, or nil when
     /// it can: what would refuse Replace Existing of it
@@ -219,12 +237,32 @@ extension LibraryViewModel {
             return .kept(TextEncodingWording.bookGoneRefusal)
         }
         let host = FeedHost.logName(source.address)
-        let result: WebFetchResult
-        do {
+        // A second automatic fetch must not take an active request's
+        // handle. A listener can stop it from the button or command.
+        guard webDownloads[bookID] == nil else { return waiting(WebSourceWording.working) }
+        let transfer = Task {
             // A book not fetched here yet holds no copy for a validator to stand for.
-            result = try await WebFetcher.fetch(
+            try await WebFetcher.fetch(
                 source, conditional: !book.awaitsFirstWebLoad, discretionary: origin == .scheduled, network: network, now: now
             )
+        }
+        webDownloads[bookID] = transfer
+        let answer = await withTaskCancellationHandler {
+            await transfer.result
+        } onCancel: {
+            transfer.cancel()
+        }
+        // Cancel can win after the server finishes but before this actor
+        // takes the answer. Leave a newer request for the same book alone.
+        let current = webDownloads[bookID] == transfer
+        if current { webDownloads[bookID] = nil }
+        guard current, !Task.isCancelled else {
+            if case .success(.download(let copy)) = answer { WebFetcher.discard(copy) }
+            return .cancelled
+        }
+        let result: WebFetchResult
+        do {
+            result = try answer.get()
         } catch {
             let failure = error as? WebFetchError ?? .fetch(.from(error, host: FeedHost.of(source.address)))
             if origin == .scheduled, failure.postponesScheduledWork {
@@ -252,6 +290,8 @@ extension LibraryViewModel {
     ///   fetched, in sentences.
     func loadWebBook(_ id: UUID, network: FeedNetwork = .app) async throws {
         switch await reloadFromWeb(bookID: id, network: network) {
+        case .cancelled:
+            throw CancellationError()
         case .unchanged, .updated:
             return
         case .kept(let said):
