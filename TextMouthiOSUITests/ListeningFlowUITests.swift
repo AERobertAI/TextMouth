@@ -12,6 +12,10 @@ import XCTest
 /// library of several. Only the tests of Folder Settings type, a folder's
 /// name, and only where sound is allowed.
 final class ListeningFlowUITests: TextMouthUITestCase {
+    /// These tests read the saved choices, labels and order. Keep motion when the folder menu gives way
+    /// to the sheet at the largest text size.
+    override class var showsAnimations: Bool { false }
+
 
     /// The book's row in a Library list begins with these words.
     private static let rowStart = "\(TextMouthUITestCase.bookTitle), by \(TextMouthUITestCase.bookAuthor)"
@@ -55,7 +59,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     /// menu, change both choices, then read them from inside the folder.
     func testFolderSettingsFromTheRowAndTheFolderAtLargestText() throws {
         try requireSound("Typing a folder name")
-        let app = try launch(sendingTheBook: false, textSize: Self.largestText)
+        let app = try launch(sendingBookAt: nil, textSize: Self.largestText, environment: Self.withAnimations)
         let name = "Lectures"
         let row = try makeFolder(named: name, in: app)
         try scrollToTheRun(from: row, through: row, in: app)

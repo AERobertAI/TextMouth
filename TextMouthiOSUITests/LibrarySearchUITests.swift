@@ -34,9 +34,10 @@ final class LibrarySearchUITests: TextMouthUITestCase {
 
     /// Launches with Alice, which the app imports and opens, goes Back to
     /// the Library, opens Search Library, and types `text` into its field.
-    private func searchTheLibrary(for text: String) throws -> XCUIApplication {
+    /// Keep motion for the jump to a result and for dismissing the keyboard before the audit.
+    private func searchTheLibrary(for text: String, environment: [String: String] = [:]) throws -> XCUIApplication {
         try requireSound("Typing a search")
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: environment)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
         openSearchLibrary(in: app)
@@ -60,7 +61,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
     /// asks for text, then Match Case and Regular Expression, each a switch
     /// that is off, with no progress, Stop, or result before a search.
     func testTheLibraryOpensSearchLibraryWhichReadsItsControlsInOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
         assertOrder(["Library", Self.title, "Settings", "Add to Library"], in: try elementsInOrder(of: app))
         assertLast("Add to Library", in: try elementsInOrder(of: app))
@@ -136,7 +137,7 @@ final class LibrarySearchUITests: TextMouthUITestCase {
     /// "Cheshire" until the switch is on; then nothing matches; turned off,
     /// the matches come back.
     func testMatchCaseKeepsOnlyTheMatchesWrittenAsTyped() throws {
-        let app = try searchTheLibrary(for: Self.word.lowercased())
+        let app = try searchTheLibrary(for: Self.word.lowercased(), environment: Self.withoutAnimations)
         _ = try waitForStatus(holding: " in 1 book", in: app)
 
         let matchCase = app.switches["Match Case"].firstMatch
