@@ -14,6 +14,22 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// RAR can list a name too long for a ZIP record. The temporary ZIP
+    /// cannot represent it, even though another copy would read the same.
+    func testANameTheTemporaryZIPCannotHoldIsNotDamage() throws {
+        let reason = "A file name in this archive is empty or too long for TextMouth to use."
+        for name in ["", String(repeating: "é", count: 32_768)] {
+            let bytes = RAR5Builder.archive([RAR5Builder.file(name, data: [1])])
+            let archive = try RARSamples.open(volumeBytes: [bytes])
+            let file = try makeSandboxDirectory("stand-in-name").appendingPathComponent("copy.zip")
+            XCTAssertThrowsError(try ArchiveStandIn.writeStandIn(of: archive, passwordGiven: false, to: file)) {
+                XCTAssertEqual(($0 as? RARError)?.errorDescription, reason)
+            }
+        }
+        XCTAssertEqual(UnlockFailure(archive: SevenZipError.unusableName).words, reason)
+        XCTAssertEqual(TarError.unusableName.errorDescription, reason)
+    }
+
     /// Only a comic uses the single-book RAR password panel. Collecting
     /// its missing volumes would still leave an unreadable split comic.
     func testUnlockKeepsAnArchivesReasonForRefusing() {

@@ -83,6 +83,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - A .rar is imported as a ZIP of the same files is: each book in it is added, and the Library window's alert says what was found.
   A .cbr is read as a .cbz is, a chapter for each page.
 - If you quit while TextMouth still has a temporary ZIP for a RAR, 7z or tar archive or comic, it removes that copy the next time you open the app.
+  If a file name is empty or too long for the temporary ZIP, TextMouth tells you why it can't use the name.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.

@@ -31,6 +31,8 @@ package enum SevenZipError: Error, Equatable, SelfDescribingCase {
     /// The archive asks for more than this reader allows; nothing of that
     /// size was allocated or hashed.
     case tooLarge(Limit)
+    /// A name cannot be written to the temporary ZIP.
+    case unusableName
 
     /// Where an archive's bytes contradict the format.
     package enum Damage: String, Equatable, NamedCase {
@@ -128,6 +130,7 @@ extension SevenZipError {
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
         case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
         case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
+        case .unusableName: return "unusableName"  // l10n: no (log text)
         }
     }
 }

@@ -20,6 +20,8 @@ extension RARError: LocalizedError, LogDescribing {
             return RARWording.unsupported
         case .tooLarge:
             return RARWording.tooLarge
+        case .unusableName:
+            return ArchiveStandInWording.unusableName
         case .missingVolume:
             return RARWording.missingVolume
         case .missingVolumeNamed(let name):
@@ -78,6 +80,15 @@ package enum RARWording {
     package static var missingVolume: String {
         // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.
         InterfaceText.line("rar.missingVolume", "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together.")
+    }
+}
+
+/// A limit of the temporary ZIP shared by RAR, 7z and tar readers.
+package enum ArchiveStandInWording {
+    /// No name from inside a protected book needs to be revealed.
+    package static var unusableName: String {
+        // Translators: A file in a RAR, 7z or tar archive has no name, or its name cannot fit in the temporary ZIP used to read it.
+        InterfaceText.line("archiveEntry.unusableName", "A file name in this archive is empty or too long for TextMouth to use.")
     }
 }
 

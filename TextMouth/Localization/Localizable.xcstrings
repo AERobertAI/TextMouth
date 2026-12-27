@@ -3745,6 +3745,162 @@
         }
       }
     },
+    "archiveEntry.unusableName" : {
+      "comment" : "A file in a RAR, 7z or tar archive has no name, or its name cannot fit in the temporary ZIP used to read it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسم أحد الملفات في هذا الأرشيف فارغ أو أطول مما يمكن أن يستخدمه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই আর্কাইভে একটি ফাইলের নাম ফাঁকা অথবা এত বড় যে TextMouth তা ব্যবহার করতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Dateiname in diesem Archiv ist leer oder zu lang für TextMouth."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file name in this archive is empty or too long for TextMouth to use."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un archivo de este paquete no tiene nombre o su nombre es demasiado largo para que TextMouth pueda usarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام یکی از فایل‌های این بایگانی خالی است یا آن‌قدر طولانی است که TextMouth نمی‌تواند از آن استفاده کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le nom d’un fichier de cette archive est vide ou trop long pour que TextMouth puisse l’utiliser."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שם של קובץ בארכיון הזה ריק או ארוך מכדי ש־TextMouth יוכל להשתמש בו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस संग्रह में एक फ़ाइल का नाम खाली है या इतना लंबा है कि TextMouth उसका उपयोग नहीं कर सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ada nama berkas dalam arsip ini yang kosong atau terlalu panjang untuk digunakan oleh TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il nome di un file in questo archivio è vuoto o troppo lungo per essere usato da TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このアーカイブ内のファイル名が空か長すぎるため、TextMouth で使用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 압축 파일에 이름이 비어 있거나 너무 길어서 TextMouth에서 사용할 수 없는 파일이 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een bestandsnaam in dit archief is leeg of te lang voor TextMouth."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nazwa jednego z plików w tym archiwum jest pusta lub za długa dla TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um arquivo deste pacote está sem nome ou tem um nome longo demais para o TextMouth usar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У одного из файлов в этом архиве нет имени или оно слишком длинное для TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ett filnamn i arkivet är tomt eller för långt för att TextMouth ska kunna använda det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ชื่อไฟล์หนึ่งในไฟล์เก็บถาวรนี้ว่างเปล่าหรือยาวเกินกว่าที่ TextMouth จะใช้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu arşivdeki bir dosyanın adı boş veya TextMouth’un kullanamayacağı kadar uzun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Один із файлів у цьому архіві не має назви або його назва задовга для TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس آرکائیو میں ایک فائل کا نام خالی ہے یا اتنا لمبا ہے کہ TextMouth اسے استعمال نہیں کر سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tên một tệp trong tệp nén này bị bỏ trống hoặc quá dài nên TextMouth không thể sử dụng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此压缩包中的一个文件没有名称或名称太长，TextMouth 无法使用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此封存檔中的一個檔案沒有名稱或名稱太長，TextMouth 無法使用。"
+          }
+        }
+      }
+    },
     "asyncBridge.readingThisAudio" : {
       "comment" : "The work of an audio read, as the object of \"TextMouth stopped\": \"TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.\"",
       "extractionState" : "manual",

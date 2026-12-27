@@ -224,6 +224,7 @@ extension UnlockFailure {
         case .tooLarge: TarWording.tooLarge
         // Collections ask separately. Here a RAR is always a comic.
         case .missingVolume: PageImageWording.splitArchive
+        case .unusableName: ArchiveStandInWording.unusableName
         case .damaged, .notProtected: ProtectionWording.damaged
         }
     }

@@ -42,6 +42,8 @@ package enum OwnArchiveRefusal: Equatable {
     case tooLarge
     /// One of several files that make up the archive is missing.
     case missingVolume
+    /// The temporary ZIP cannot store a member's name.
+    case unusableName
 }
 
 /// The error of a reader of such archives: each format has its own, with
@@ -290,13 +292,13 @@ extension RARError: OwnArchiveError {
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         case .missingVolume, .missingVolumeNamed: return .missingVolume
         }
     }
 
     package static var tooManyMembers: RARError { .tooLarge(.count) }
     package static var memberTooLarge: RARError { .tooLarge(.member) }
-    package static var unusableName: RARError { .damaged(.fileHeader) }
 }
 
 // MARK: - 7z
@@ -327,12 +329,12 @@ extension SevenZipError: OwnArchiveError {
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         }
     }
 
     package static var tooManyMembers: SevenZipError { .tooLarge(.count) }
     package static var memberTooLarge: SevenZipError { .tooLarge(.member) }
-    package static var unusableName: SevenZipError { .damaged(.header) }
 }
 
 // MARK: - tar
@@ -357,12 +359,12 @@ extension TarError: OwnArchiveError {
         case .damaged: return .damaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         }
     }
 
     package static var tooManyMembers: TarError { .tooLarge(.count) }
     package static var memberTooLarge: TarError { .tooLarge(.member) }
-    package static var unusableName: TarError { .damaged(.header) }
 }
 
 // MARK: - What a Listener Hears of a 7z Archive
@@ -386,6 +388,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
             return SevenZipWording.unsupported
         case .tooLarge:
             return SevenZipWording.tooLarge
+        case .unusableName:
+            return ArchiveStandInWording.unusableName
         }
     }
 

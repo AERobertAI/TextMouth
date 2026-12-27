@@ -220,6 +220,8 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     case tooLarge
     /// The comic needs another volume. Only a single file can be kept.
     case missingVolume
+    /// A file name cannot be represented in the plain copy.
+    case unusableName
     /// The file is damaged.
     case damaged
     /// The file has no password.
@@ -236,6 +238,7 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
         case .unsupported: self = .unsupported
         case .tooLarge: self = .tooLarge
         case .missingVolume: self = .missingVolume
+        case .unusableName: self = .unusableName
         case .damaged: self = .damaged
         }
     }
@@ -489,6 +492,7 @@ extension UnlockFailure {
         case .unsupported: return "unsupported"  // l10n: no (log text)
         case .tooLarge: return "tooLarge"  // l10n: no (log text)
         case .missingVolume: return "missingVolume"  // l10n: no (log text)
+        case .unusableName: return "unusableName"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         case .notProtected: return "notProtected"  // l10n: no (log text)
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
