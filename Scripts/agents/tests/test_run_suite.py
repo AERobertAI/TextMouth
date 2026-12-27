@@ -48,7 +48,7 @@ class RunSuiteTests(HeavyLockTestCase):
 
     def set_silence_threshold(self, minutes):
         """Makes the watchdog count a run whose tests ended as silent after `minutes` without output."""
-        patcher = mock.patch.object(run_suite._train, "HUNG_AFTER_TESTS_MINUTES", minutes)
+        patcher = mock.patch.object(run_suite.test_results, "HUNG_AFTER_TESTS_MINUTES", minutes)
         patcher.start()
         self.addCleanup(patcher.stop)
 
