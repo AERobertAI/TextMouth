@@ -657,6 +657,13 @@ class StatusTests(MacListCase):
         self.assertTrue(any(line.startswith("Mac 1 is at rest since") for line in said))
         self.assertFalse(any("another Mac can take" in line for line in said))
 
+    def test_of_two_macs_that_claimed_a_part_in_one_second_the_one_that_stayed_is_at_it(self):
+        # A Mac's lower number doesn't give it the part: it has gone on to another.
+        claims = [("claim-rest.1.1.1.1", 50), ("claim-rest.1.2.1.1", 50), ("claim-sheets.1.1.1.2", 51)]
+        said = self.stands(60, [job(1), job(2)], claims)
+        for start in ("Mac 1 is at sheets since", "Mac 2 is at rest since"):
+            self.assertTrue(any(line.startswith(start) for line in said), said)
+
     def test_a_folder_without_a_list_is_refused(self):
         status, said = self.do("status", self.folder)
         self.assertEqual((status, said.startswith("mac-list: ")), (1, True))
