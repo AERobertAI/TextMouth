@@ -388,8 +388,8 @@ enum FFmpegAudioConverter {
 
     /// What the session says the file at `file`, read as `container`, holds
     /// (its `probe` mode): its sound stream, length, tags, and chapters.
-    /// `kind` names the format in a refusal; `copy`, when given, is the file
-    /// the session reads in `file`'s place (`readableCopy(of:as:)`).
+    /// `kind` names the format in a refusal; `copy`, when given, is the CAF
+    /// file the session reads in `file`'s place (`readableCopy(of:as:)`).
     /// - Throws: `Failure` or `ImportAudioConverter.Failure` saying why it
     ///   cannot (`failure(of:read:fileName:kind:limits:)`), or
     ///   `CancellationError`.
@@ -405,7 +405,8 @@ enum FFmpegAudioConverter {
         let name = file.lastPathComponent
         let limits = tool.probeLimits(ImportAudioConverter.fileSize(of: file))
         let (ending, read) = try await runSession(
-            .probe, of: copy ?? file, as: container, kind: kind, at: located, watching: nil, limits: limits, using: tool
+            .probe, of: copy ?? file, as: copy == nil ? container : .caf, kind: kind, at: located, watching: nil,
+            limits: limits, using: tool
         ) { nextPiece in
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
@@ -740,9 +741,9 @@ enum FFmpegAudioConverter {
     /// one whose bytes are of no container only FFmpeg reads is not
     /// recognized; a copy-protected file (Windows Media, Matroska, WebM or RealMedia,
     /// `isCopyProtected(_:container:)`) is refused; an app
-    /// whose helper is missing refuses; a CAF file whose packet table FFmpeg
-    /// refuses is copied for it to read (`readableCopy(of:as:)`), the copy
-    /// removed at the end; then the session (the Mac's helper,
+    /// whose helper is missing refuses; a CAF or AIFF-C file FFmpeg refuses,
+    /// though it decodes the sound, is copied for it to read
+    /// (`readableCopy(of:as:)`), the copy removed at the end; then the session (the Mac's helper,
     /// or the iPhone's in the app) says what the file holds, a source of no
     /// stated length is refused when the volume lacks room for what it may
     /// write, and the session decodes it while the app writes the .m4a.
@@ -867,31 +868,46 @@ enum FFmpegAudioConverter {
     }
 
     /// The copy of `source`, read as `container`, that the session reads in
-    /// its place, or nil when it reads `source` itself. FFmpeg 9.0.2's CAF
-    /// demuxer refuses as damaged the `pakt` chunk afconvert writes for audio
-    /// whose packets are all of one size, IMA4 and iLBC: it states no packets
-    /// (`CAFMarkerReader.Contents.unstatedPacketCount`) and counts the frames
-    /// the last packet leaves over. Such a file is copied beside itself
-    /// (`ImportAudioConverter.readableCopyURL(beside:)`), a clone on APFS
-    /// that shares its blocks but one, and the copy's chunk states the
-    /// packets its `data` chunk holds, as afinfo counts them. Measured on
-    /// December 12, 2026, with the iPhone's FFmpeg built for the Mac: an
-    /// afconvert IMA4 CAF of 3 seconds and an iLBC one were refused, and
-    /// each copy read as 3.000000 seconds, afinfo's length to the frame. The
-    /// source is never changed, and the caller removes the copy.
+    /// its place, always as a CAF file, or nil when it reads `source` itself.
+    /// Two kinds of file that FFmpeg 9.0.2 refuses as damaged hold sound it
+    /// decodes, and afconvert writes both:
+    /// - A CAF file of packets of one size, IMA4 or iLBC. Its `pakt` chunk
+    ///   states no packets (`CAFMarkerReader.Contents.unstatedPacketCount`)
+    ///   and counts the frames the last packet leaves over, which the CAF
+    ///   demuxer refuses. The copy, a clone on APFS that shares the source's
+    ///   blocks but one, states the packets its `data` chunk holds, as afinfo
+    ///   counts them. Measured on December 12, 2026, with the iPhone's FFmpeg
+    ///   built for the Mac: each copy read as 3.000000 seconds, afinfo's
+    ///   length to the frame.
+    /// - An AIFF-C file of iLBC, which the AIFF demuxer doesn't take (FU58).
+    ///   Its packets are copied into a new CAF file (`writeCAF`). Measured on
+    ///   December 27, 2026, the same way: packets of 20 and of 30
+    ///   milliseconds read as 3.020 and 3.030 seconds, again afinfo's length.
+    ///
+    /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
+    /// and the caller removes it. The source is never changed.
     /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
     ///   cannot be made, the reason logged.
     static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> URL? {
-        guard container == .caf, let count = CAFMarkerReader.read(at: source)?.unstatedPacketCount else { return nil }
+        let make: (_ copy: URL) throws -> Void
+        if container == .caf, let count = CAFMarkerReader.read(at: source)?.unstatedPacketCount {
+            make = { copy in
+                // A link would be copied as a link, and the write below would follow it into the file it names.
+                try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+                SavedFile.unlock(copy)
+                let handle = try FileHandle(forWritingTo: copy)
+                defer { try? handle.close() }
+                try handle.seek(toOffset: count.offset)
+                try handle.write(contentsOf: bigEndian(count.packets))
+            }
+        } else if container == .aiff, let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound {
+            make = { copy in try writeCAF(of: sound, sampleRate: file.sampleRate, in: source, to: copy) }
+        } else {
+            return nil
+        }
         let copy = ImportAudioConverter.readableCopyURL(beside: source)
         do {
-            // A link would be copied as a link, and the write below would follow it into the file it names.
-            try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
-            SavedFile.unlock(copy)
-            let handle = try FileHandle(forWritingTo: copy)
-            defer { try? handle.close() }
-            try handle.seek(toOffset: count.offset)
-            try handle.write(contentsOf: withUnsafeBytes(of: count.packets.bigEndian) { Data($0) })
+            try make(copy)
         } catch {
             try? FileManager.default.removeItem(at: copy)
             DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
@@ -900,8 +916,51 @@ enum FFmpegAudioConverter {
         return copy
     }
 
+    /// `value`'s bytes, the most significant first, as a CAF file holds numbers.
+    private static func bigEndian<Number: FixedWidthInteger>(_ value: Number) -> Data {
+        withUnsafeBytes(of: value.bigEndian) { Data($0) }
+    }
+
+    /// Writes a new CAF file at `url` that holds `sound`, the iLBC packets of
+    /// the AIFF-C file `source` at `sampleRate`, as they are: the file's
+    /// header, a `desc` chunk that describes the packets, and a `data` chunk
+    /// of them (Apple's CAF specification).
+    private static func writeCAF(
+        of sound: AIFFMarkerReader.ILBCSound, sampleRate: Double, in source: URL, to url: URL
+    ) throws {
+        let header: [Data] = [
+            // Version 1, without flags.
+            Data("caff".utf8), bigEndian(UInt16(1)), bigEndian(UInt16(0)),
+            // The rate, the codec without flags of its own, a packet's bytes and frames, one channel, and no bits a
+            // sample, since a compressed codec has none.
+            Data("desc".utf8), bigEndian(UInt64(32)), bigEndian(sampleRate.bitPattern), Data("ilbc".utf8), bigEndian(UInt32(0)),
+            bigEndian(sound.bytesPerPacket), bigEndian(sound.framesPerPacket), bigEndian(UInt32(1)), bigEndian(UInt32(0)),
+            // A count of edits, which the chunk's size takes in, and then the sound.
+            Data("data".utf8), bigEndian(sound.length + 4), bigEndian(UInt32(0)),
+        ]
+        try Data(header.joined()).write(to: url)
+        let reader = try FileHandle(forReadingFrom: source)
+        defer { try? reader.close() }
+        let writer = try FileHandle(forWritingTo: url)
+        defer { try? writer.close() }
+        try reader.seek(toOffset: sound.offset)
+        try writer.seekToEnd()
+        var left = sound.length
+        while left > 0 {
+            // Each piece in an autorelease pool of its own, so a long recording never fills memory.
+            let copied = try autoreleasepool {
+                guard let piece = try reader.read(upToCount: Int(min(left, UInt64(FileDigest.chunkSize)))), !piece.isEmpty else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                try writer.write(contentsOf: piece)
+                return UInt64(piece.count)
+            }
+            left -= copied
+        }
+    }
+
     /// The tag of the debug-log line saying why the copy FFmpeg reads in a
-    /// CAF file's place could not be made (`readableCopy(of:as:)`).
+    /// file's place could not be made (`readableCopy(of:as:)`).
     static let readableCopyLogTag = "AUDIO_READABLE_COPY_FAILED"
 
     /// END counts refused packets, failed frames and intervals that had
@@ -921,7 +980,7 @@ enum FFmpegAudioConverter {
     /// written, how long the .m4a lasts, what sound was missing, and
     /// whether the .m4a is short of the length stated.
     /// `copy`, `recipe`, and `sizeAverage` are `convert`'s: the session
-    /// reads `copy`, when there is one, in `source`'s place
+    /// reads `copy`, a CAF file, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
     /// size's average and adds tags only after the check (`Recipe.afconvert`).
     ///
@@ -953,7 +1012,8 @@ enum FFmpegAudioConverter {
         /// One run of the session's decode, written into `staged`; `foldingChannels` writes two channels that may be one as one.
         func run(foldingChannels: Bool) async throws -> (ending: WatchedProcess.Ending, read: Result<Written, any Error>) {
             try await runSession(
-                .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
+                .decode, of: copy ?? source, as: copy == nil ? container : .caf, kind: kind, at: located, watching: staged,
+                limits: limits, using: tool
             ) { nextPiece -> Written in
                 var stream = FFmpegHelperStream(reading: nextPiece)
                 let decoded = try await stream.readReport()

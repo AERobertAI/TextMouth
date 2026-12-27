@@ -25,6 +25,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/aifc/tones-ima4.aifc", .aiff), ("format-samples/aifc/tones-ulaw.aifc", .aiff),
         ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
         ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
+        ("format-samples/aifc/tones-ilbc.aifc", .aiff), ("format-samples/aifc/tones-ilbc-30ms.aifc", .aiff),
         ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
         ("format-samples/caf/tones-he-aac-v2.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
     ]
@@ -294,6 +295,36 @@ final class AppleConvertedContainerTests: XCTestCase {
         }
         XCTAssertFalse(ImportAudioConverter.isTemporaryName(ImportAudioConverter.readableCopySuffix))
         XCTAssertFalse(ImportAudioConverter.isTemporaryName("Talk\(ImportAudioConverter.readableCopySuffix)"))
+    }
+
+    /// An AIFF-C file of iLBC, which FFmpeg's AIFF demuxer refuses, is read
+    /// through a CAF file beside it, under a hidden temporary name the
+    /// leftover sweep knows, that holds the same packets, of 20 milliseconds
+    /// or of 30, and lasts as long as afinfo says of the AIFF-C file. The
+    /// source is untouched (FU58).
+    func testAnAIFFCOfILBCIsReadThroughACAFCopy() throws {
+        let folder = try makeSandboxDirectory("apple-converted-ilbc")
+        for (name, bytes, seconds) in [("tones-ilbc.aifc", 151 * 38, 3.02), ("tones-ilbc-30ms.aifc", 101 * 50, 3.03)] {
+            let source = folder.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
+            let before = try Data(contentsOf: source)
+
+            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
+            XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: copy), .caf, name)
+            let read = try XCTUnwrap(CAFMarkerReader.read(at: copy), name)
+            XCTAssertEqual(read.sampleRate, 8_000, name)
+            XCTAssertEqual(read.duration, seconds, accuracy: 0.000_001, name)
+            // The sound ends both files, after the CAF's 68 bytes of chunks.
+            let written = try Data(contentsOf: copy)
+            XCTAssertEqual(written.count, 68 + bytes, name)
+            XCTAssertEqual(written.suffix(bytes), before.suffix(bytes), name)
+            XCTAssertEqual(try Data(contentsOf: source), before, "\(name): the source was changed")
+            ImportAudioConverter.removeLeftovers(in: folder)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), name)
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), ["tones-ilbc-30ms.aifc", "tones-ilbc.aifc"])
     }
 
     /// When the copy can't be written, the file is refused as one that could

@@ -104,7 +104,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   The [braille test](../../developer/testing.md#a-test-that-may-crash-the-host) also uses a stand-in for an abandoned call.
 
 ## The audio the Mac hands to afconvert
-<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/MPEG4Tags.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
+<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, HE-AAC, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/MPEG4Tags.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
 
 The iPhone starts no afinfo and no afconvert, so its import converts their formats with the in-app session; the Mac's path is unchanged.
 
@@ -128,6 +128,20 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - A mono HE-AAC recording stays mono.
     FFmpeg decodes every HE-AAC stream of one channel to two, since it may hold parametric stereo (HE-AAC's version 2), and no header says for certain that it does.
     So two channels from a header that states one are written as one while every sample of the two agrees, and at the first that differs the file is decoded once more, in stereo.
+- **The build:** `IPHONE_DEMUXERS`, `IPHONE_DECODERS`, and `IPHONE_PARSERS` are added for iphoneos and iphonesimulator alone, so the Mac's helper is as it was.
+  They add 249,328 bytes to a stripped program: the mov demuxer and what it pulls in about 143 KB, the two AMR decoders 65 KB, iLBC 12 KB, WAVE and Wave64 9 KB, and each other under 5 KB.
+- **The plist:** the iPhone offers "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" as the Mac does.
+- **MPEG-4 and QuickTime** under a playable extension come here when the header TextMouth reads itself says so (see [Audio the import converts](imports-audio.md#audio-the-import-converts)).
+  Their title, author, and the rest come from `MPEG4Tags`, not from FFmpeg.
+- **Cue sheets:** no file of these formats but Ogg is measured before its conversion, since `ImportAudioConverter.inspect(_:using:)` asks afinfo for the others, so a sheet that runs past its audio is found only afterwards.
+
+### Where the iPhone's conversion differs
+<!-- id: iphone-conversion-differences; keys: readableCopy, iLBC, IMA4, writeCAF, AVAssetWriter, undecodedSound, refusal; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
+
+- **The copy FFmpeg reads** (`FFmpegAudioConverter.readableCopy(of:as:)`): two kinds of file from afconvert hold sound FFmpeg decodes in a form it refuses, so the session reads a hidden CAF copy, removed at the end.
+  - A CAF of IMA4 or iLBC has a packet table that states no packets, and the copy's states them.
+  - An AIFF-C of iLBC has its packets copied into a new CAF, since FFmpeg's AIFF demuxer doesn't take the codec.
+    Its tags and markers are read from the AIFF-C itself.
 - **What differs from afconvert's file:**
   - The encoder is AVAssetWriter's, not afconvert's, given the same codec, rate, channels, and bit rate.
   - More than two channels are mixed by `OwnAudioSamples.stereoGains`, and a layout the file does not state is taken as FFmpeg's default, where the Mac refuses.
@@ -135,12 +149,6 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - A raw stream's estimated length can move the AAC rate one standard step.
 - **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.
   A codec FFmpeg lacks in one of these containers ("apac" and "dvi8" in CAF) is `PhoneImportRefusal.undecodedSound`; Ogg keeps FFmpeg's own sentence, since the Mac decodes no Ogg codec the iPhone lacks.
-- **The build:** `IPHONE_DEMUXERS`, `IPHONE_DECODERS`, and `IPHONE_PARSERS` are added for iphoneos and iphonesimulator alone, so the Mac's helper is as it was.
-  They add 249,328 bytes to a stripped program: the mov demuxer and what it pulls in about 143 KB, the two AMR decoders 65 KB, iLBC 12 KB, WAVE and Wave64 9 KB, and each other under 5 KB.
-- **The plist:** the iPhone offers "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" as the Mac does.
-- **MPEG-4 and QuickTime** under a playable extension come here when the header TextMouth reads itself says so (see [Audio the import converts](imports-audio.md#audio-the-import-converts)).
-  Their title, author, and the rest come from `MPEG4Tags`, not from FFmpeg.
-- **Cue sheets:** no file of these formats but Ogg is measured before its conversion, since `ImportAudioConverter.inspect(_:using:)` asks afinfo for the others, so a sheet that runs past its audio is found only afterwards.
 
 ### Tests of the audio the Mac hands to afconvert
 <!-- id: tests-apple-converted-audio; keys: FMT55, AppleConvertedImportTests, AppleConvertedContainerTests, AppleConvertedInAppTests, AIFFMarkerReaderTests, same book, damaged copy; src: TextMouthProductionTests/AppleConvertedImportTests.swift, TextMouthProductionTests/AppleConvertedContainerTests.swift, TextMouthProductionTests/AppleConvertedSamples.swift, TextMouthiOSTests/AppleConvertedInAppTests.swift, TextMouthModuleTests/AIFFMarkerReaderTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouthProductionTests/PhoneImportBranchTests.swift -->

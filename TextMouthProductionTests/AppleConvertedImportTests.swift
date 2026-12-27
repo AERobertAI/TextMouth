@@ -62,9 +62,10 @@ final class AppleConvertedImportTests: XCTestCase {
     /// Every sample, and what it becomes: Ogg holding Vorbis, Opus, and FLAC
     /// (Apple Lossless), and Vorbis with tags and chapters; raw AC-3 and
     /// Enhanced AC-3; MP2; AMR alone and in 3GPP; AAC in 3GPP; AU; AIFF-C
-    /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, Opus,
-    /// IMA ADPCM, and iLBC (the last two with afconvert's packet table, which
-    /// FFmpeg reads through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
+    /// with IMA ADPCM, with mu-law, and with iLBC in both sizes of its
+    /// packets; CAF with PCM, Apple Lossless, Opus, IMA ADPCM, and iLBC (FFmpeg
+    /// reads iLBC in AIFF-C and the last two, which have afconvert's packet
+    /// table, through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
     /// decodes to two channels; and Wave64. Each is mono but the CAF of
     /// HE-AAC's version 2, whose one stored channel holds stereo. The lengths
     /// are afinfo's, read in December 2026 (macOS 27.2).
@@ -85,6 +86,8 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/au/tones.au", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/aifc/tones-ima4.aifc", codec: "aac", sampleRate: 22_050, seconds: 3.001179),
             Expected(sample: "format-samples/aifc/tones-ulaw.aifc", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/aifc/tones-ilbc.aifc", codec: "aac", sampleRate: 8_000, seconds: 3.02),
+            Expected(sample: "format-samples/aifc/tones-ilbc-30ms.aifc", codec: "aac", sampleRate: 8_000, seconds: 3.03),
             Expected(sample: "format-samples/caf/tones-pcm.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-alac.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-opus.caf", codec: "aac", sampleRate: opusInCAFRate, seconds: 3),
