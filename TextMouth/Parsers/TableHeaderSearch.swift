@@ -9,8 +9,9 @@ import TextMouthBase
 /// on, and reading hundreds of books again would take minutes.
 ///
 /// It says yes too often rather than too seldom: of a file that it can't look
-/// into quickly or at all, and of one whose only `<th>` stands beside a row.
-/// Such a book is read again, and stays as it is when no name was found.
+/// into quickly or at all, of one whose only `<th>` stands beside a row, and of
+/// a Word document with any table that Word made. Such a book is read again, and
+/// stays as it is when no name was found.
 package enum TableHeaderSearch {
     /// Whether the book of `format` at `file` may declare a table's header.
     package static func mayFindHeader(in file: URL, format: BookFormat) -> Bool {
@@ -28,8 +29,18 @@ package enum TableHeaderSearch {
                 }
             case .mobi:
                 return try MOBIBook.markup(in: MOBIParser.mappedContents(of: file)).contains { $0.withUnsafeBytes(hasHeaderTag) }
+            case .docx, .odt:
+                if DocumentSourceCheck.beginsAsMarkup(file) { return try hasHeaderWord(DocumentByteLimit.contents(of: file)) }
+                let package = try ODTDocumentReader.Package(at: file, mediaType: nil)
+                return try documentParts.contains { try package.part($0).map(hasHeaderWord) ?? false }
+            case .rtf, .rtfd, .wordml:
+                let text = try RTFDocumentReader.documentFile(at: file, as: format == .rtfd ? .rtfd : .rtf)
+                return try hasHeaderWord(DocumentByteLimit.contents(of: text))
+            case .markdown:
+                return try hasDelimiterRow(DocumentByteLimit.contents(of: file))
             default:
-                // A KFX book's markup is made only as it is read.
+                // A KFX book's markup is made only as it is read, and an old
+                // Word document has none.
                 return true
             }
         } catch {
@@ -43,6 +54,38 @@ package enum TableHeaderSearch {
         BookFormat.audio.fileExtensions + BookFormat.picture.fileExtensions
             + ["gif", "webp", "bmp", "svg", "mp4", "m4v", "mov", "webm", "ttf", "otf", "woff", "woff2", "css", "js"]
     )
+
+    /// The parts of a Word or an OpenDocument package that have a text's tables.
+    private static let documentParts = [
+        DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments,
+        ODTDocumentReader.Package.contentPath,
+    ]
+
+    /// What says in a Word (`w:tblHeader`, `w:tblLook`), an OpenDocument and a
+    /// rich text document that a table has a header.
+    private static let headerWords = ["tblHeader", "tblLook", "table-header-rows", "trhdr"].map { Data($0.utf8) }
+
+    /// Whether `document`, a document's markup, may say that a table has a
+    /// header. A web page under a document's name says so with a tag.
+    static func hasHeaderWord(_ document: Data) -> Bool {
+        isUTF16(document) || headerWords.contains { document.range(of: $0) != nil } || document.withUnsafeBytes(hasHeaderTag)
+    }
+
+    /// Whether `markdown` has a line that may part a table's header from its
+    /// rows, as `| --- | --- |` does.
+    static func hasDelimiterRow(_ markdown: Data) -> Bool {
+        if isUTF16(markdown) { return true }
+        guard markdown.contains(UInt8(ascii: "|")) else { return false }
+        return markdown.split { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }.contains { line in
+            line.contains(UInt8(ascii: "|")) && line.contains(UInt8(ascii: "-"))
+                && line.allSatisfy { "|-:> \t".utf8.contains($0) }
+        }
+    }
+
+    /// Whether `text` seems to be in UTF-16, by a zero byte beside one of its
+    /// first spaces and marks. Hardly any document or Markdown file is, so
+    /// none that is is looked into.
+    private static func isUTF16(_ text: Data) -> Bool { text.prefix(1_000).contains(0) }
 
     /// How the tags looked for begin: `<th` or `<thead`, or either after a
     /// prefix's colon.
