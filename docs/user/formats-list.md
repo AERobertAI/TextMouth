@@ -77,7 +77,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Word document and its templates and macro documents (.docx, .dotx, .docm, .dotm): text, headings from styles, lists, tables, notes, emphasis, picture descriptions, and pages; no macro runs; iPhone: yes; Tested with real files.
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
 - Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, comments, and pictures; iPhone: yes; Tested with real files.
-- Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
+- Word document from before Word 6 (.doc): refused, with what to do about it; iPhone: no.
 - A compound Word document (.doc, .dot) that gives a version earlier than Word 6: refused as unreadable; iPhone: no.
 - A compound Word document that lists two Word versions: read by whichever layout fits; iPhone: yes; Tested with made samples.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
@@ -240,7 +240,7 @@ Each refusal names the file and says what to do next (see [Import progress and e
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
-- A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
+- A Word document from before Word 6, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
 - On the iPhone, audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

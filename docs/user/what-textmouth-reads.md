@@ -289,10 +289,11 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Text typed in Wingdings reads as the letters of its bytes.
 - A custom note mark (an asterisk, say) is read as typed.
 
-### Word 1 and Word 2 documents
-<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, refused, not a compound file, unreadable; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
+### Word documents from before Word 6
+<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, Word for DOS, Word 5 for the Mac, refused, LibreOffice; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/DocumentReadFailure.swift; status: incomplete; issues: FMT65 -->
 
-- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Import progress and errors](import-progress-and-errors.md)).
+- TextMouth can't read a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac.
+  It says so, and that another program can save it as a .docx file, which TextMouth reads (see [Import progress and errors](import-progress-and-errors.md#documents-textmouths-own-readers-cant-read)).
 
 ### Word 6 and Word 95 file type
 <!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->

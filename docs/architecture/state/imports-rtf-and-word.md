@@ -213,7 +213,8 @@ It differs from Word 97's in these steps:
    A style sheet, bin table, or section table that does not fit loses its formatting, not the document.
    Footnotes (table offsets 0x68 and 0x70, confirmed by 26 real files), endnotes, and text boxes are read as in Word 97, each as one range after the main text; no real file has endnotes.
    Cancellation is asked at the start, between pages of formatting, and in the main loop, for both layouts.
-   A Word 1 or Word 2 document is a bare stream, not a compound file, and is refused as unreadable, as is a compound file older than Word 6.
+   A document from before Word 6 is a plain file: when one can't be read, its first bytes (`olderSignatures`) choose `DocumentReadFailure.olderWord`, which says what to do (FMT65).
+   A compound file that gives a version earlier than Word 6 is refused as damaged.
 6. The switch to this reader on the Mac was justified by a comparison with Apple's textutil of 312 real files:
    - the same words in 108; the others differ by textutil's field instructions, joined cells, and upper-cased text, and by no-break spaces and U+2011 where this reader writes a space and a hyphen,
    - the same headings but for a guess it does not make in a table or a list (and 2,044 headings in documents with styles of their own), and
