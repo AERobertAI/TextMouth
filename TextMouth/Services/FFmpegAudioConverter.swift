@@ -366,8 +366,10 @@ enum FFmpegAudioConverter {
         let file = file.resolvingSymlinksInPath()
         switch located {
         case let .found(helper):
+            // The encrypted sound tracks to pass over, for a file that has plain ones too.
+            let arguments = [mode.argument, container.demuxer, file.path, MatroskaHeader.encryptedSound(fileAt: file)]
             return try await WatchedProcess.runStreaming(
-                helper, arguments: [mode.argument, container.demuxer, file.path], watching: output, limits: limits,
+                helper, arguments: arguments.compactMap { $0 }, watching: output, limits: limits,
                 residentMemory: tool.residentMemory
             ) { pipe in
                 try await read { try await pipe.read(upTo: FFmpegHelperStream.pieceBytes) }

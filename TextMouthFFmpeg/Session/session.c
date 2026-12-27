@@ -464,20 +464,40 @@ static int is_usable_sound(const AVStream *stream) {
         && is_real_form(parameters->sample_rate, parameters->ch_layout.nb_channels);
 }
 
+/* How many of the file's streams are sound, usable or not. */
+static unsigned int count_sound_streams(const AVFormatContext *format) {
+    unsigned int count = 0;
+    for (unsigned int index = 0; index < format->nb_streams; index++) {
+        if (format->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+            count++;
+        }
+    }
+    return count;
+}
+
 /* The sound stream the book is made of: the first usable one this build decodes that the file
    marks as its default, else the first usable one it decodes (the rule the import followed with
-   the installed ffmpeg before FMT50, less the sound no decoder here reads). Returns
-   its index, or a negative TMFF_EXIT_ number: NO_DECODER when there is usable sound but none
-   decodes here, NO_SOUND when there is none at all. */
-static int choose_stream(const AVFormatContext *format) {
+   the installed ffmpeg before FMT50, less the sound no decoder here reads). A stream whose track
+   `encrypted` marks (tmff_session_open; NULL for none) is never it: FFmpeg would decode what the
+   encryption made of the sound, which is noise (FU05). FFmpeg says no stream's track, so the marks
+   are matched by their order alone, and count only when there is one for each stream of sound:
+   FFmpeg makes no stream of a track that names no codec. Returns the stream's index, or a negative
+   TMFF_EXIT_ number: NO_DECODER when there is usable sound but none decodes here, NO_SOUND when
+   there is none at all. */
+static int choose_stream(const AVFormatContext *format, const char *encrypted) {
     int first = -1, first_default = -1, usable = 0;
+    const int is_marked = encrypted && strlen(encrypted) == count_sound_streams(format);
+    size_t sound = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *stream = format->streams[index];
+        /* Every stream of sound takes its mark, one that no book could be made of too. */
+        const int is_sound = stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO;
+        const int is_encrypted = is_marked && is_sound && encrypted[sound++] == '1';
         if (!is_usable_sound(stream)) {
             continue;
         }
         usable = 1;
-        if (!avcodec_find_decoder(stream->codecpar->codec_id)) {
+        if (is_encrypted || !avcodec_find_decoder(stream->codecpar->codec_id)) {
             continue;
         }
         if (first < 0) {
@@ -608,8 +628,9 @@ int tmff_open_regular_file(const char *path) {
     return descriptor;
 }
 
-tmff_session *tmff_session_open(int descriptor, const char *demuxer_name, tmff_session_mode mode, int *status) {
-    return tmff_session_open_checked(descriptor, demuxer_name, mode, NULL, NULL, status);
+tmff_session *tmff_session_open(int descriptor, const char *demuxer_name, tmff_session_mode mode,
+                                const char *encrypted, int *status) {
+    return tmff_session_open_checked(descriptor, demuxer_name, mode, encrypted, NULL, NULL, status);
 }
 
 void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, void *context) {
@@ -620,7 +641,7 @@ void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, v
 }
 
 tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status) {
+                                        const char *encrypted, tmff_stop_check check, void *context, int *status) {
     int failure = TMFF_EXIT_MEMORY;
     unsigned char *buffer = NULL;
     av_log_set_level(AV_LOG_QUIET);
@@ -695,7 +716,7 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = TMFF_EXIT_STOPPED;
         goto failed;
     }
-    const int chosen = choose_stream(session->format);
+    const int chosen = choose_stream(session->format, encrypted);
     if (chosen < 0) {
         failure = -chosen;
         goto failed;
@@ -1461,14 +1482,11 @@ static int make_info(tmff_session *session) {
     /* A stream the demuxer found only while reading on, as FLV's are, has no header to state them. */
     const int stated = (unsigned int)session->stream_index < session->stated_streams
         ? session->stated_channels[session->stream_index] : 0;
-    unsigned int audio = 0;
     int more_than_sound = 0;
     double picture_duration = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *other = format->streams[index];
-        if (other->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-            audio++;
-        } else if (!(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+        if (other->codecpar->codec_type != AVMEDIA_TYPE_AUDIO && !(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
             more_than_sound = 1;
             /* ASF may assign the same duration to both tracks, yet include
                preroll in the file duration. Keep the declared value separate
@@ -1484,7 +1502,7 @@ static int make_info(tmff_session *session) {
     failed |= append_line(session, "codec", "%s", avcodec_get_name(parameters->codec_id));
     failed |= append_line(session, "stream", "%d", session->stream_index);
     failed |= append_line(session, "streams", "%u", format->nb_streams);
-    failed |= append_line(session, "audio_streams", "%u", audio);
+    failed |= append_line(session, "audio_streams", "%u", count_sound_streams(format));
     failed |= append_line(session, "more_than_sound", "%d", more_than_sound);
     failed |= append_line(session, "default", "%d", (stream->disposition & AV_DISPOSITION_DEFAULT) ? 1 : 0);
     failed |= append_line(session, "sample_rate", "%d", session->sample_rate);

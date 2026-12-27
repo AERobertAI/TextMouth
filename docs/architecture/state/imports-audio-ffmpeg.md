@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The rest of the audio import is in [Imports: audio](imports-audio.md).
 
 ## Which files go to FFmpeg
-<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FU05 -->
+<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift -->
 
 - Which files: FFmpegAudioConverter.converts(_:) is true for a file in either of two cases, whatever its name.
   - Its extension is in FFmpegAudioConverter.extensions (15 of them, joined to ImportAudioConverter.convertedExtensions so the reader guards keep them from Apple's decoders; "mpp" is not one, since Microsoft Project uses it).
@@ -20,7 +20,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
   `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
   A plain audio stream in the same file still goes to the converter.
-  An encrypted default sound track beside a plain one is decoded (FU05).
+  Of a Matroska or WebM file with both, `MatroskaHeader.encryptedSound(fileAt:)` tells the session which sound tracks are encrypted, and it takes none of those (FU05).
 - For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
   FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
   For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
@@ -39,6 +39,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
+  The helper's optional last argument says of each sound track whether it is encrypted, as in "10" for an encrypted one and then a plain one.
+  FFmpeg doesn't say which track a stream comes from, and makes no stream of a track that names no codec, so `choose_stream` matches the marks by order, and only when there is one for each stream of sound.
   In protocol 4, `INFO` gives the start of the chosen sound, the declared picture length, and the channels the file's header states (`stated_channels`).
   `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
@@ -168,7 +170,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 ## What is written
 <!-- id: ffmpeg-conversion-plan; keys: plan, Apple Lossless, AAC, writeBlocks, tags, form changed, no length; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/ImportFailure.swift -->
 
-- The plan (FFmpegAudioConverter.plan(for:fileName:)): the session chose the first sound stream the build decodes that the file marks as default, else the first.
+- The plan (FFmpegAudioConverter.plan(for:fileName:)): the session chose the first sound stream the build decodes that the file marks as default, else the first, less any it was told is encrypted.
   A lossless codec (isLossless(codec:)) becomes Apple Lossless at its depth; anything else, AAC included, is decoded and written again as AAC at its own bit rate (OwnAudioConverter.writeBlocks, the writer TextMouth's own readers use), mixed to stereo when it has more channels.
   The book's tags come from FFmpegReport.bookTags: the title, the artist (or author, or album_artist), the album, the genre, and the date, each cut at 4 KB, and a value holding U+FFFD is missing; stream tags count only for Ogg.
 - Sound that changes its form partway (joined recordings) is converted: the session sends each later frame of another rate, channel layout, or sample format through libswresample into the first frame's form, so the stream keeps one form and END counts the frames of that form.

@@ -530,7 +530,9 @@ package enum RealMediaHeader {
 /// when it has one and every audio track is encrypted: a good file, whose
 /// picture is encrypted and whose sound is not, or which has a plain sound
 /// track beside an encrypted one, must never be called protected. A file
-/// that names none of this is not protected.
+/// that names none of this is not protected. Of a file with both kinds of
+/// sound track, the FFmpeg session is told which to pass over
+/// (`encryptedSound(fileAt:)`, FU05).
 package enum MatroskaHeader {
     /// The identifiers (marker bits kept) of the elements the walk names.
     private enum ID {
@@ -594,8 +596,29 @@ package enum MatroskaHeader {
         isCopyProtected(in: OwnAudioBytes(bytes))
     }
 
-    /// Walk the segment's top-level elements without reading any cluster body.
+    /// Whether `file` has a sound track, and none that is not encrypted.
     private static func isCopyProtected(in file: OwnAudioBytes) -> Bool {
+        let sound = soundTracks(in: file)
+        return !sound.isEmpty && !sound.contains(false)
+    }
+
+    /// Which sound tracks of the Matroska or WebM file at `url` are
+    /// encrypted, as the FFmpeg session is told it (`tmff_session_open`): a
+    /// "1" for each that is and a "0" for each that is not, in the file's
+    /// order. Nil unless the file has both, since only then can the session
+    /// choose wrongly between them: FFmpeg takes an encrypted track for any
+    /// other, and names its key at most.
+    package static func encryptedSound(fileAt url: URL) -> String? {
+        guard let file = OwnAudioBytes(localFile: url) else { return nil }
+        let sound = soundTracks(in: file)
+        guard sound.contains(true), sound.contains(false) else { return nil }
+        return sound.map { $0 ? "1" : "0" }.joined()
+    }
+
+    /// Whether each sound track of `file` is encrypted, in the file's order;
+    /// none for a file that is no Matroska file or lists no tracks. Walks
+    /// the segment's top-level elements without reading any cluster body.
+    private static func soundTracks(in file: OwnAudioBytes) -> [Bool] {
         /// The header of the element that starts at `offset`, nil when the
         /// bytes there are no element's header.
         func headerAt(_ offset: Int) -> Header? {
@@ -603,16 +626,16 @@ package enum MatroskaHeader {
         }
         // The EBML header comes first, then the Segment that holds the rest.
         guard let first = headerAt(0), first.id == ID.ebml, let firstSize = first.size,
-              firstSize < UInt64(maximumTracksBytes) else { return false }
+              firstSize < UInt64(maximumTracksBytes) else { return [] }
         let segmentAt = first.bodyStart + Int(firstSize)
-        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return false }
+        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return [] }
         let start = segmentAt + segment.bodyStart
         let end = start + Int(min(segment.size ?? UInt64.max, UInt64(file.count - start)))
         var position = start
         var indexes: [Range<Int>] = []
         var sawCluster = false
         walk: for _ in 0..<maximumTopLevelElements {
-            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return false }
+            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return [] }
             let bodyAt = position + element.bodyStart
             // Open the index only for a late track list. Check its segment-relative
             // offset before adding it, and the actual ID before following it.
@@ -627,7 +650,7 @@ package enum MatroskaHeader {
                     continue walk
                 }
             }
-            guard let size = element.size, size <= UInt64(end - bodyAt) else { return false }
+            guard let size = element.size, size <= UInt64(end - bodyAt) else { return [] }
             position = bodyAt + Int(size)
             // At most two SeekHeads are allowed, even in a very long recording.
             if element.id == ID.seekHead, indexes.count < 2, size <= UInt64(maximumTracksBytes) {
@@ -635,11 +658,11 @@ package enum MatroskaHeader {
             }
             if element.id == ID.tracks {
                 guard size <= UInt64(maximumTracksBytes),
-                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return false }
-                return holdsOnlyEncryptedSound(tracks: body)
+                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return [] }
+                return soundTracks(listedIn: body)
             }
         }
-        return false
+        return []
     }
 
     /// SeekID is the four-byte Tracks identifier. Only its own Seek
@@ -655,19 +678,14 @@ package enum MatroskaHeader {
         return nil
     }
 
-    /// Whether `tracks`, the body of a Tracks element, holds an audio track
-    /// and every one of its audio tracks is encrypted.
-    private static func holdsOnlyEncryptedSound(tracks: [UInt8]) -> Bool {
-        var audio = 0
-        var encrypted = 0
-        for entry in elements(in: tracks, from: 0, to: tracks.count) where entry.id == ID.trackEntry {
+    /// Whether each audio track of `tracks`, the body of a Tracks element,
+    /// is encrypted, in their order.
+    private static func soundTracks(listedIn tracks: [UInt8]) -> [Bool] {
+        elements(in: tracks, from: 0, to: tracks.count).filter { $0.id == ID.trackEntry }.compactMap { entry in
             let fields = elements(in: tracks, from: entry.start, to: entry.end)
             let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(tracks, $0) }
-            guard type == audioTrackType else { continue }
-            audio += 1
-            if isEncrypted(trackFields: fields, in: tracks) { encrypted += 1 }
+            return type == audioTrackType ? isEncrypted(trackFields: fields, in: tracks) : nil
         }
-        return audio > 0 && encrypted == audio
     }
 
     /// The ContentEncodingType's value for encryption (0, its default, is compression).

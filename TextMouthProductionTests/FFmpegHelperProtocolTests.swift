@@ -412,7 +412,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
             (["probe", "asf", try formatSampleURL("mp3-chapters/three-tones.mp3").path], 3),
         ]
         #if os(macOS)
-        cases += [(["play", "asf", wma], 1), (["probe", "asf"], 1), ([], 1)]
+        cases += [(["play", "asf", wma], 1), (["probe", "asf"], 1), (["probe", "asf", wma, "10", "10"], 1), ([], 1)]
         #endif
         let started = Date()
         for (arguments, status) in cases {

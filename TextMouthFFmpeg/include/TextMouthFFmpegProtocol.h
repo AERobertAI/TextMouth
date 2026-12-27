@@ -22,9 +22,10 @@
  *   A reader refuses a stream whose first record is not HEAD of its own version, so an app and a
  *   session built from different sources fail by name, never by misreading.
  * - INFO describes the one sound stream the session chose (the first that the file marks as its
- *   default, else the first; only sound the build can decode counts): UTF-8 lines of
- *   "key=value", each ending in a line feed. Keys: format (the demuxer's name), codec (FFmpeg's
- *   name of the codec), stream (its index), streams, audio_streams, more_than_sound (1 when the
+ *   default, else the first; only sound the build can decode counts, and none that the session
+ *   was told is encrypted): UTF-8 lines of "key=value", each ending in a line feed. Keys: format
+ *   (the demuxer's name), codec (FFmpeg's name of the codec), stream (its index), streams,
+ *   audio_streams, more_than_sound (1 when the
  *   file holds a stream other than sound and a cover picture), default (1 when the file marks it
  *   so), sample_rate, channels, stated_channels (the channels the file's header states, read
  *   before any sound is decoded; 0 when it states none), channel_mask (the loudspeakers the file

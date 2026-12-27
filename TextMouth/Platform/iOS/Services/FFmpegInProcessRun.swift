@@ -235,6 +235,8 @@ final class LinkedFFmpegSession: InProcessFFmpegSession, @unchecked Sendable {
     /// Opens the file at `file` as the Mac's helper opens its own
     /// (`tmff_open_regular_file`: a regular file only, never a FIFO waited
     /// on), then the session on it with the demuxer `demuxer` in `mode`,
+    /// told which sound tracks are encrypted where plain ones stand beside
+    /// them (`MatroskaHeader.encryptedSound(fileAt:)`), as the helper is, and
     /// asking `check` while FFmpeg reads the file's header and finds its
     /// streams. An `InProcessSessionOpener`.
     static func open(
@@ -247,12 +249,10 @@ final class LinkedFFmpegSession: InProcessFFmpegSession, @unchecked Sendable {
         guard descriptor >= 0 else { return (nil, TMFF_EXIT_UNREADABLE) }
         tmff_set_allocation_cap(check.memory.allocationCap)
         var status = TMFF_EXIT_DONE
-        let opened = demuxer.withCString { name in
-            tmff_session_open_checked(
-                descriptor, name, mode == .decode ? TMFF_SESSION_DECODE : TMFF_SESSION_PROBE,
-                SessionStopCheck.function, check.context, &status
-            )
-        }
+        let opened = tmff_session_open_checked(
+            descriptor, demuxer, mode == .decode ? TMFF_SESSION_DECODE : TMFF_SESSION_PROBE,
+            MatroskaHeader.encryptedSound(fileAt: file), SessionStopCheck.function, check.context, &status
+        )
         guard let opened else {
             Darwin.close(descriptor)
             return (nil, status)

@@ -708,15 +708,17 @@ int tmff_open_regular_file(const char *path) {
     return -1;
 }
 
-tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode, int *status) {
-    return tmff_session_open_checked(descriptor, demuxer, mode, NULL, NULL, status);
+tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode,
+                                const char *encrypted, int *status) {
+    return tmff_session_open_checked(descriptor, demuxer, mode, encrypted, NULL, NULL, status);
 }
 
 tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status) {
+                                        const char *encrypted, tmff_stop_check check, void *context, int *status) {
     (void)descriptor;
     (void)demuxer;
     (void)mode;
+    (void)encrypted;
     (void)check;
     (void)context;
     *status = TMFF_EXIT_USAGE;

@@ -70,14 +70,19 @@ typedef int (*tmff_stop_check)(void *context);
 
 /* Opens the file read from `descriptor` (open for reading, a regular file; it stays the
    caller's to close, after tmff_session_close) with the demuxer named `demuxer`, and chooses
-   its sound stream. Returns the session, or NULL with *status set to a TMFF_EXIT_ number. */
-tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode, int *status);
+   its sound stream. `encrypted` says which of the file's sound tracks are encrypted, since FFmpeg
+   does not: a '1' for each that is and a '0' for each that is not, in the file's order, as in
+   "10" (NULL: none is). The session chooses none of those, unless FFmpeg found more or fewer
+   streams of sound than that, when it can't tell whose a mark is.
+   Returns the session, or NULL with *status set to a TMFF_EXIT_ number. */
+tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode,
+                                const char *encrypted, int *status);
 
 /* tmff_session_open, asking `check` with `context` too while it opens the file (NULL: no check,
    as tmff_session_open asks none); a check that says stop ends the open with TMFF_EXIT_STOPPED.
    The session keeps asking it afterwards, until tmff_session_set_stop_check changes it. */
 tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status);
+                                        const char *encrypted, tmff_stop_check check, void *context, int *status);
 
 /* Sets the check the session asks from now on, with `context` (NULL: none, as after
    tmff_session_open): the session asks it before every read and seek of the file and before each

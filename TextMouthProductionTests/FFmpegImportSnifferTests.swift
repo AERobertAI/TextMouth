@@ -519,6 +519,29 @@ final class FFmpegImportSnifferTests: XCTestCase {
         }
     }
 
+    /// Of a file with encrypted and plain sound tracks, the session is told
+    /// which is which, by their order among the sound tracks alone (FU05). A
+    /// file whose sound is all plain or all encrypted leaves it no choice
+    /// between them, so nothing is told of it.
+    func testTheEncryptedSoundTracksBesidePlainOnesAreTold() throws {
+        let plain = MatroskaTrack(type: 2), locked = MatroskaTrack(type: 2, encryption: 5)
+        let picture = MatroskaTrack(type: 1), lockedPicture = MatroskaTrack(type: 1, encryption: 5)
+        let cases: [(tracks: [MatroskaTrack], told: String?)] = [
+            ([locked, plain], "10"), ([plain, locked, plain], "010"), ([lockedPicture, locked, picture, plain], "10"),
+            // Algorithm 0 is "not encrypted", and a compression no encryption.
+            ([MatroskaTrack(type: 2, encryption: 0), MatroskaTrack(type: 2, compressed: true), locked], "001"),
+            ([plain, plain], nil), ([locked, locked], nil), ([lockedPicture, plain], nil), ([picture], nil), ([], nil),
+        ]
+        let folder = try makeSandboxDirectory("FFmpegSniffMixed")
+        for (index, (tracks, told)) in cases.enumerated() {
+            let file = folder.appendingPathComponent("\(index).mka")
+            try Data(matroskaFile(tracks: tracks)).write(to: file)
+            XCTAssertEqual(MatroskaHeader.encryptedSound(fileAt: file), told, "case \(index)")
+        }
+        XCTAssertNil(MatroskaHeader.encryptedSound(fileAt: try formatSampleURL("mka/tones-2tracks.mka")))
+        XCTAssertNil(MatroskaHeader.encryptedSound(fileAt: try formatSampleURL("wma/tones-wma1.wma")), "no Matroska file")
+    }
+
     /// A header that is cut short or lies about its sizes ends the walk
     /// without a trap, and never calls a file protected on what it cannot
     /// read: every cut of a protected file short of the end of its tracks is
