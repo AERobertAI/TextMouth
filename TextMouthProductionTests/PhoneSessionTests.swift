@@ -180,7 +180,17 @@ final class PhoneSessionTests: XCTestCase {
         let pair = try makePlayingPair("PhoneCloseOnScreen", nowPlaying: media)
         XCTAssertEqual(media.focusedOwnerID, pair.second.nowPlayingService.ownerID, "The book on screen isn't focused to begin with")
 
+        // The reader model follows both publishers. It must see the old reader closed
+        // before the book behind leaves its slot and appears on screen.
+        var published: [UUID?] = []
+        let handoff = pair.session.$listeningReader.dropFirst().merge(with: pair.session.$reader.dropFirst())
+            .sink { reader in
+                XCTAssertTrue(pair.second.hasClosed)
+                published.append(reader?.book.id)
+            }
         pair.session.closeBook(id: pair.secondBook.id)
+        handoff.cancel()
+        XCTAssertEqual(published, [nil, pair.firstBook.id])
 
         // A remote Play reaches the book that came forward.
         XCTAssertEqual(media.focusedOwnerID, pair.first.nowPlayingService.ownerID, "The book that came forward is not focused")
