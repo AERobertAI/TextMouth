@@ -1032,6 +1032,18 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("the ’45", "! #'DE"), ("1890’s", "#AHIJ'S"), ("1890's", "#AHIJ'S"), ("the ’90s", "! #'IJS")], british)
     }
 
+    /// The British tables took the letter after the apostrophe of "O'D", "O'L", and "HA'P" along, and its capital sign came after it:
+    /// "O'Dowd" was "O'dOwd" (B346). "be, con and dis may not be contracted before or after the apostrophe" (8.4.17), "O'Connor" (8.10.5).
+    func testBritishNamesAfterAnApostropheKeepTheirCapital() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("Mrs O'Dowd", ",MRS ,O',D[D"), ("John O’Leary’s", ",JOHN ,O',LE>Y'S"), ("Smith-O'Donnell", ",SMI?-,O',DONNELL"), ("O'DAY", ",,O'\"D"),
+            ("HA'PENNY", ",,HA'P5NY"), ("O'Connor", ",O',CONNOR"), ("O'BEHAN", ",,O'BEHAN"), ("O'Disney", ",O',DISNEY"), ("t'believe", "T'BELIEVE"),
+            ("o'clock", "O'C"), ("o'er", "O']"),
+        ], british)
+        XCTAssertEqual(try written(["O'Dowd", "O'LEARY", "HA'PENNY"], "en-gb-g1.utb"), [",O',DOWD", ",,O'LEARY", ",,HA'PENNY"])
+    }
+
     /// "One-cell whole-word contractions may be used when followed by the apostrophe only in the familiar word combinations" and "should not
     /// be used after the apostrophe" (Rule XI.36.b, and the manual's list of words; British 8.2.3): "do'" came back as "d'".
     func testAWordSignBesideAnApostropheIsSpelledOut() throws {

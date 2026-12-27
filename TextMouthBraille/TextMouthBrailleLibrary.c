@@ -6460,11 +6460,26 @@ is_word_at(const widechar *print, int i, int count) {
 }
 
 /*
+ * Whether the apostrophe `print[i]` of a British text is given to liblouis as a cell, which parts the letters on either side
+ * of it. The tables' rules for "ha'p", "o'd", and "o'l" write the capital sign of their last letter after it, "O'dOwd" (B346), and
+ * "be, con and dis may not be contracted before or after the apostrophe" (8.4.17), "O'Connor" (8.10.5).
+ */
+static int
+parts_letters(const widechar *print, int i, int count) {
+	int start = i;
+	if (print[i] != '\'' || i + 2 >= count) return 0;
+	while (start > 0 && is_print_letter(print[start - 1])) start--;
+	return is_listed(print, start, i + 2, " ha'p o'd o'l ") || is_listed(print, i + 1, i + 3, " be ") ||
+			(i + 3 < count && is_listed(print, i + 1, i + 4, " con dis "));
+}
+
+/*
  * What liblouis is given for `print[i]`: a digit for the fraction of a British text, so that
  * the marks and letters after it are written as after a number, and a letter for an ellipsis
  * of an American one, since it is "punctuated as a word", but not after "to", "into", and "by",
  * which are joined to a word and never to a mark (Rule XIII.41.d). `put_fraction` and
- * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them.
+ * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them,
+ * and a cell for some of its apostrophes (`parts_letters`).
  * The tables know the Greek letter "µ" as the sign alone.
  */
 static widechar
@@ -6473,6 +6488,7 @@ stand_in(int rules, const widechar *print, int i, int count) {
 	int start;
 	if (fraction_of(print[i]) != NULL) return '2';
 	if (is_micro(print[i])) return MICRO_SIGN;
+	if (rules == RULES_BRITISH && parts_letters(print, i, count)) return CELL_3;
 	if (rules != RULES_AMERICAN || print[i] != ELLIPSIS || is_in_address(print, i, count)) return print[i];
 	while (end > 0 && is_print_blank(print[end - 1])) end--;
 	for (start = end; start > 0 && is_print_letter(print[start - 1]); start--) {}
