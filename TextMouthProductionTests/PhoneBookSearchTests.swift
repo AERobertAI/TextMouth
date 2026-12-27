@@ -166,16 +166,25 @@ final class PhoneBookSearchTests: XCTestCase {
             XCTAssertEqual(found.matchedText, "Ticket 🎫.", query)
             XCTAssertEqual(found.time, 0.321, query)
         }
-        for query in ["0:02.375", "０：０３", "99:59"] {
+        for query in ["0:02.375", "０：０３", "99:59", "\(Int.max):59:59"] {
             let found = try XCTUnwrap(results(for: query, in: corpus).first, query)
             XCTAssertEqual(found.contextSnippet, "Check here.", query)
             XCTAssertEqual(found.characterOffset, result.characterOffset, query)
             XCTAssertEqual(found.time, result.time, query)
             XCTAssertTrue(source.row(for: found).label.hasSuffix(TimeFormatting.spoken(2.375)))
         }
-        for query in ["2", "2.375", "1:60", "0:60:00", "at 0:03"] {
+        for query in ["2", "2.375", "1:60", "0:60:00", "at 0:03", "\(Int.max)0:00:00"] {
             XCTAssertTrue(try results(for: query, in: corpus).isEmpty, query)
         }
+
+        // A damaged index can stay inside the chapter yet end halfway
+        // through the ticket emoji. Never offer that as a whole sentence.
+        var damaged = layer
+        let chapter = try XCTUnwrap(damaged.chapters.indices.first)
+        let first = try XCTUnwrap(damaged.chapters[chapter].sentences.indices.first)
+        damaged.chapters[chapter].sentences[first].characterCount = "Ticket ".utf16.count + 1
+        let broken = TranscriptText(chapters: built.chapters, index: damaged)
+        XCTAssertNil(BookSearchTiming.forTranscript(broken, audioChapters: audio).sentence(atTimeIn: "0:01"))
     }
 
     /// A clock reading leads the usual literal matches, even across an
@@ -229,6 +238,7 @@ final class PhoneBookSearchTests: XCTestCase {
         let accented = try XCTUnwrap(results(for: "1:03:46.1", in: corpus).first)
         XCTAssertEqual(accented.matchedText, "\u{0301}Encore.")
         XCTAssertEqual(accented.characterOffset, "Return\n\nWe boarded. ".utf16.count)
+        XCTAssertEqual(try XCTUnwrap(accented.time), 3_826.1, accuracy: 0.001)
         let both = try results(for: "0:15", in: corpus)
         XCTAssertEqual(both.map(\.matchedText), ["0:15", "0:15"])
         XCTAssertEqual(Set(both.map(\.id)).count, 2, "A time and the same text need separate rotor entries")

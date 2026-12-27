@@ -44,15 +44,12 @@ struct BookSearchTiming: BookSearchTimes {
         let record = transcript.index.chapters[chapter]
         let position = TranscriptText.lastIndex(in: record.sentences) { $0.startMilliseconds <= local } ?? 0
         let sentence = record.sentences[position]
-        // A sentence can start with a combining mark that joins the
-        // preceding space. Keep its exact UTF-16 span, rejecting a range
-        // that falls outside the chapter or splits a surrogate pair.
-        let units = transcript.chapters[chapter].text.utf16
+        let text = transcript.chapters[chapter].text
         let offset = sentence.characterOffset
-        guard offset >= 0, sentence.characterCount > 0,
-              let start = units.index(units.startIndex, offsetBy: offset, limitedBy: units.endIndex),
-              let end = units.index(start, offsetBy: sentence.characterCount, limitedBy: units.endIndex),
-              let words = String(units[start..<end]) else { return nil }
+        // A damaged index can split a surrogate pair. Reading the UTF-16
+        // span rejects it instead of silently returning different words.
+        guard let range = Range(NSRange(location: offset, length: sentence.characterCount), in: text),
+              let words = String(text.utf16[range]) else { return nil }
         return (chapter, offset, record.text.startCharacterOffset + offset, words)
     }
 
