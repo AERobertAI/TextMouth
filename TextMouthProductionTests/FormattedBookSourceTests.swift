@@ -260,7 +260,7 @@ final class FormattedBookSourceTests: XCTestCase {
     }
 
     /// A span that begins with the closing marks can also hold the next
-    /// page's first word. Each page must keep its own part of the span.
+    /// page's first word. VoiceOver and the page must get the same marks.
     @MainActor
     func testClosingMarksInTheNextSpanStayWithTheirWord() async throws {
         let first = "«\u{202F}Après la passerelle.\u{202F}»"
@@ -271,14 +271,16 @@ final class FormattedBookSourceTests: XCTestCase {
             defer { page.takeDown() }
             try await load("""
                 <html><head><meta charset="utf-8"></head><body>
-                <p>«\u{202F}Après la passe<i>relle</i><span>.\u{202F}» Ensuite.</span></p></body></html>
+                <p aria-hidden="true">«\u{202F}Après la passe<i>relle</i><span>.\u{202F}» Ensuite.</span></p></body></html>
                 """, reading: text, in: page, window: window)
             let shown = await page.script("""
                 const paragraph = document.querySelector('p').cloneNode(true);
                 paragraph.querySelectorAll('[data-tm-outside]').forEach(element => element.remove());
-                return paragraph.textContent.trim();
-                """) as? String
-            XCTAssertEqual(shown, expected)
+                const visible = paragraph.textContent.trim();
+                paragraph.querySelectorAll('[aria-hidden="true" i]').forEach(element => element.remove());
+                return [visible, paragraph.textContent.trim()];
+                """) as? [String]
+            XCTAssertEqual(shown, [expected, expected])
         }
     }
 

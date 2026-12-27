@@ -622,6 +622,8 @@ enum FormattedTextScript {
             holdsWord[node] = 1;
           }
         }
+        // A closing mark in its own span belongs to the final spoken word.
+        if (lastOnPage !== null) { holdsWord[lastOnPage] = 1; }
         for (let index = 0; index < kept.length; index++) {
           const block = indexOfBlock.get(keptBlock[index]);
           if (block !== undefined) { blocks[block].nodes.push({node: kept[index], start: 0}); }

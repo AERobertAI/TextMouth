@@ -133,7 +133,7 @@ A turn takes about 30 ms on a Mac, and lining up alone about 190 ms in a 2 MB do
 - `FormattedTextAlignment.Result.part(in:)` gives the page's words and blocks, and `edges(of:)` where the last word before the page ends and the first after it begins.
 - `setupAligned` then cuts the text at both edges, inside a paragraph too: words outside go into a span with `data-tm-outside`.
   A period or closing quotation mark stays with its word even when it begins the next span.
-  `cutAfter` returns the index of the node holding the closing marks, so the trim keeps the span up to the cut.
+  `cutAfter` returns the index of the node holding the closing marks, so the trim keeps the span up to the cut and VoiceOver can reach the marks.
 - A list whose first items are hidden would count from 1 again, so its first item shown gets its number as `value` (`keepNumbers`).
 - What lined up with no word and stands between two pages, such as a picture or the printed page number, is shown on both rather than on neither.
 - `goToAnchor` answers where a place it can't show stands in the document (`at`), and the coordinator shows the page that holds it.
