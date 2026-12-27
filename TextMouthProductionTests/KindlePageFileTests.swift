@@ -92,6 +92,16 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(KindlePageFile(bytes: bytes)?.pageTargets(anchorIDs: [nil, nil, nil, nil]).pageBreaksArePages, true)
     }
 
+    /// The first entry at one place wins, even without a label. A
+    /// missing anchor still counts towards the next page's ordinal.
+    func testTheFirstPageAtAnAnchorKeepsItsOrdinalAndSourceLabel() throws {
+        let bytes = Self.pageFile(pageMap: "(1,c,Start||Later|Final)", positions: [0, 11, 12, 19])
+        let pages = try XCTUnwrap(KindlePageFile(bytes: bytes)).pageTargets(anchorIDs: [nil, "a", "a", "b"])
+        XCTAssertEqual(pages.markers["a"]?.label, "2")
+        XCTAssertEqual(pages.sourceLabels, ["b": "Final"])
+        XCTAssertFalse(pages.pageBreaksArePages)
+    }
+
     func testSixteenBitEntriesRead() {
         XCTAssertEqual(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [5, 600], bits: 16))?.pages.map(\.position), [5, 600])
     }

@@ -146,18 +146,12 @@ package struct KFXBook {
             }
         }
 
-        var pageTargets = [[String: MarkdownPageMarker]](repeating: [:], count: walked.count)
-        var pageLabels = [[String: String]](repeating: [:], count: walked.count)
+        var pageTargets = Array(repeating: HTMLPageTargets(pageBreaksArePages: false), count: walked.count)
         if includesPages {
-            var ordinal = 0
-            for entry in navigation.pages {
-                ordinal += 1
+            for (offset, entry) in navigation.pages.enumerated() {
                 guard let index = sectionOfNode[entry.node] else { continue }
                 let anchor = KFXTargets.anchorID(node: entry.node, offset: entry.offset)
-                // The first entry for a place names its page.
-                guard pageTargets[index][anchor] == nil else { continue }
-                pageTargets[index][anchor] = MarkdownPageMarker(label: entry.label, ordinal: ordinal)
-                if !entry.label.isEmpty { pageLabels[index][anchor] = entry.label }
+                pageTargets[index].addPage(at: anchor, label: entry.label, ordinal: offset + 1)
             }
         }
 
@@ -168,8 +162,7 @@ package struct KFXBook {
         // begins one. Nothing is invented for a chapter nothing titles.
         var result: [MOBIBook.Section] = []
         for (index, section) in walked.enumerated() {
-            let page = HTMLPageTargets(
-                markers: pageTargets[index], sourceLabels: pageLabels[index], pageBreaksArePages: false)
+            let page = pageTargets[index]
             let begins = index == 0 || result.isEmpty || titles[index] != nil || section.startsWithHeading
             if begins {
                 result.append(MOBIBook.Section(

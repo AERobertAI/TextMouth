@@ -232,15 +232,11 @@ package struct KindlePageFile: Equatable, Sendable {
     /// book reads as it does without one: its page-break elements stay pages, as an EPUB's do
     /// when its page list is empty.
     package func pageTargets(anchorIDs: [String?]) -> HTMLPageTargets {
-        var markers: [String: MarkdownPageMarker] = [:]
-        var sourceLabels: [String: String] = [:]
+        var targets = HTMLPageTargets()
         for (index, (page, id)) in zip(pages, anchorIDs).enumerated() {
-            guard let id, markers[id] == nil else { continue }
-            markers[id] = MarkdownPageMarker(label: page.label, ordinal: index + 1)
-            if !page.label.isEmpty { sourceLabels[id] = page.label }
+            if let id { targets.addPage(at: id, label: page.label, ordinal: index + 1) }
         }
-        guard !markers.isEmpty else { return HTMLPageTargets() }
-        return HTMLPageTargets(markers: markers, sourceLabels: sourceLabels, pageBreaksArePages: false)
+        return targets
     }
 
     // MARK: The Page Map

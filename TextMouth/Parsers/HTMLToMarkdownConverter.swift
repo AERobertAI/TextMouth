@@ -36,6 +36,15 @@ package struct HTMLPageTargets {
         self.sourceLabels = sourceLabels
         self.pageBreaksArePages = pageBreaksArePages
     }
+
+    /// Kindle's two kinds of page list give each anchor to its first
+    /// entry. Only an explicit label can stand for text in the element.
+    mutating func addPage(at anchor: String, label: String, ordinal: Int) {
+        guard markers[anchor] == nil else { return }
+        markers[anchor] = MarkdownPageMarker(label: label, ordinal: ordinal)
+        if !label.isEmpty { sourceLabels[anchor] = label }
+        pageBreaksArePages = false
+    }
 }
 
 /// Converts HTML content to Markdown format.
