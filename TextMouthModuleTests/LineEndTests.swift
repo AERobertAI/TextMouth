@@ -170,6 +170,11 @@ final class LineEndTests: XCTestCase {
             let page = PageImagePageText(title: "", paragraphs: [paragraph.lines])
             XCTAssertEqual(try reading(PageImageText.markdown(of: [page], includesPages: true)), paragraph.read)
         }
+        // Even when both paragraphs are in Chinese or Japanese, a blank
+        // line in the page's text keeps them apart.
+        let page = PageImagePageText(title: "", paragraphs: Self.unspaced.map(\.lines))
+        let paragraphs = Self.unspaced.map(\.read).joined(separator: "\n\n")
+        XCTAssertEqual(try reading(PageImageText.markdown(of: [page], includesPages: false)), paragraphs)
     }
 
     /// The words beside the break are found through emphasis, links, code,
