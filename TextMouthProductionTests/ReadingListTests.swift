@@ -142,6 +142,57 @@ final class ReadingListTests: XCTestCase {
         }
     }
 
+    /// What a list keeps of a later TextMouth lies behind one reference that
+    /// its copies share (R08). Changing a copy (an option, a kept value, or
+    /// all of them by a call that is handed them) leaves what the original
+    /// writes as it was read, and a list that keeps nothing more says so.
+    func testChangingACopyLeavesWhatTheOriginalKeeps() throws {
+        let saved = #"{"bookIDs":["E621E1F8-C36C-495A-93FC-0C247A3E6E5F",7,{"later":1}],"#
+            + #""continuation":"shuffle","removesFinished":"soon","skipsFinished":true}"#
+        /// The JSON of `list`, its keys in the order of their names.
+        func written(_ list: ReadingList) throws -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return String(decoding: try encoder.encode(list), as: UTF8.self)
+        }
+        /// Keeps nothing more, as a mutating method would.
+        func forget(_ kept: inout UnreadableFields) {
+            kept.entries.removeAll()
+            kept.fields = [:]
+        }
+        let list = try JSONDecoder().decode(ReadingList.self, from: Data(saved.utf8))
+        XCTAssertEqual(try written(list), saved)
+        let changes: [(name: String, apply: (inout ReadingList) -> Void)] = [
+            ("an option chosen", { $0.continuation = .stop }),
+            ("a kept option", { $0.unreadable.fields["removesFinished"] = .string("never") }),
+            ("one more kept entry", { $0.unreadable.entries.append((3, .null)) }),
+            ("a whole list kept", { $0.unreadable.whole = .integer(1) }),
+            ("an inout call", { forget(&$0.unreadable) }),
+        ]
+
+        for change in changes {
+            var copy = list
+            change.apply(&copy)
+            XCTAssertNotEqual(try written(copy), saved, change.name)
+            XCTAssertEqual(try written(list), saved, change.name)
+        }
+
+        // A merge that throws before replacing the first field must leave every kept value in place.
+        var interrupted = list
+        XCTAssertThrowsError(try interrupted.unreadable.fields.merge(["removesFinished": .bool(true)]) { _, _ in
+            throw CocoaError(.userCancelled)
+        })
+        XCTAssertEqual(try written(interrupted), saved)
+
+        var sound = list
+        sound.unreadable.entries.removeAll()
+        sound.continuation = .stop
+        XCTAssertFalse(sound.unreadable.isEmpty)
+        sound.removesFinished = true
+        XCTAssertTrue(sound.unreadable.isEmpty)
+        XCTAssertFalse(list.unreadable.isEmpty)
+    }
+
     // MARK: - A Book Removed from the Library Leaves the List
 
     /// Removing a book from the library takes it off the list; the others
