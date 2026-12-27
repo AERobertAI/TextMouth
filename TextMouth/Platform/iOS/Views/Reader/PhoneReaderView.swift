@@ -14,13 +14,12 @@ import UIKit
 /// control is a UIKit view (`PhoneControl`, `PhoneBookContent`). The screen
 /// is never keyed by book, so focus survives the next book.
 ///
-/// Book content's place holds the plain text, the formatted text
-/// (`PhoneFormattedText`), or nothing, as Show text as, the last button,
-/// chose (FR78).
+/// "Show text as" selects plain text, formatted text (`PhoneFormattedText`)
+/// or no text (FR78). "Show text by" follows it when the formatted book can
+/// show one page at a time (FR95).
 ///
-/// Nothing here has run on iOS. Unverified, and on the hand-check list: the
-/// flick order down the column, focus landing on Play at every open, and
-/// that a person can find Play by touch.
+/// `ListeningFlowUITests` checks the stacked layout. On a device, check the
+/// flick order, focus on Play at each opening and finding Play by touch.
 struct PhoneReaderView: View {
     /// The owner of the reader.
     @ObservedObject var session: PhoneSession

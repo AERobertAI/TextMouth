@@ -13,10 +13,9 @@ private typealias GestureWords = MiscellaneousSettingsWording
 /// as it does on the Mac. Every decision is in `PhoneSettingsModel` and its
 /// neighbors, where tests can see it; this view only draws them.
 ///
-/// Nothing here has run on iOS. What can only be known from a first run is on
-/// the report's hand-check list: that focus comes back to each row, that a
-/// dimmed adjustable control says "dimmed" and doesn't move, and that a flick
-/// on an adjustable control says the new value, not the last one.
+/// `ScreenOrderUITests` checks the rows and their values. With VoiceOver, check
+/// that focus returns to each opener, a dimmed control stays put and says
+/// "dimmed", and a flick on an enabled control speaks its new value.
 struct PhoneSettingsView: View {
     /// The settings shown and changed: the app's one model, handed in.
     @ObservedObject private var settings: SettingsViewModel

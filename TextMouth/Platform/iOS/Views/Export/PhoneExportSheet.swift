@@ -25,11 +25,9 @@ import UniformTypeIdentifiers
 /// on the phone, what is announced can also be read. The question about a
 /// chapter nested too deeply (FR24) is an alert over the sheet.
 ///
-/// Every word is the Mac's (`BookExportWording`, `PhoneExportOffer`); what is
-/// decided about the bar, the stages, and the folder row is the plain types',
-/// which the Mac's test host tests. Nothing here has run on a phone: VoiceOver's
-/// order and focus, the folder picker over a sheet, and the alert are on the
-/// hand-check list.
+/// The Mac tests the shared wording and choices (`BookExportWording`, `PhoneExportOffer`).
+/// `ExportUITests` checks the sheet's rows. On a device, check VoiceOver's
+/// order and focus, the folder picker over the sheet and the alert.
 struct PhoneExportSheet: View {
     /// What VoiceOver's focus can be asked to go to.
     enum Focus: Hashable {

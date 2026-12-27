@@ -2,12 +2,10 @@ import Combine
 import XCTest
 @testable import TextMouth
 
-/// `PhoneSession`, the iPhone's owner of its open readers, two at most. It runs
-/// on the Mac's test host, since nothing can run on iOS tonight, over real
-/// readers of silent audiobooks in a private world: its own library, settings,
-/// notification center, requests, and media session, which records what it
-/// would show the system. Nothing is heard: the sounds go to a player that
-/// records them, and the media session installs nothing.
+/// The Mac test host exercises the iPhone's `PhoneSession` with up to two
+/// real readers of silent audiobooks. Each test has its own library, settings,
+/// notification center, requests and media session. The player records the
+/// requested sounds and the media session installs no system controls.
 @MainActor
 final class PhoneSessionTests: XCTestCase {
     /// Subscriptions a test keeps until it ends.

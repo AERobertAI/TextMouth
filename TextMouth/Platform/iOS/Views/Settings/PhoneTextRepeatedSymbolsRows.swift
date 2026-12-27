@@ -20,7 +20,7 @@ import TextMouthBase
 /// Each control says its label, value, and hint; the explanation is static
 /// text VoiceOver and braille read where it stands. VoiceOver's focus comes
 /// back to the style row when its sheet closes, and moves nowhere else.
-/// Nothing here has run on a phone.
+/// `PhoneTextRulesUITests` checks that the field and stepper give distinct values under the same label.
 struct PhoneTextRepeatedSymbolsRows: View {
     /// The service keeping the settings, which speech preparation reads.
     @ObservedObject private var service: TextSubstitutionService
