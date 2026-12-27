@@ -1,4 +1,3 @@
-import AVFoundation
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -100,7 +99,7 @@ final class BookSettingsModelTests: XCTestCase {
 
     /// A voice chosen there is the reader's too.
     func testAVoiceSetInTheLibraryIsReadByTheReaderOpenedLater() throws {
-        let voice = try XCTUnwrap(AVSpeechSynthesisVoice.speechVoices().last, "This device has no voice")
+        let voice = try OfflineRenderProbe.compactVoice()
         let shelf = try makeShelf()
         let sheet = shelf.sheet()
         sheet.voiceID = voice.identifier
@@ -235,7 +234,7 @@ final class BookSettingsModelTests: XCTestCase {
     /// them once they are, without being opened again, and says that there are
     /// none only when the finished list is empty.
     func testVoicesListedAfterTheSheetOpenedAreOffered() async throws {
-        let voice = try XCTUnwrap(AVSpeechSynthesisVoice.speechVoices().last, "This device has no voice")
+        let voice = try OfflineRenderProbe.compactVoice()
         let shelf = try makeShelf()
         // No voice is in use, so that only the list can offer one.
         let noVoiceInUse = VoiceLookup(askService: { _ in nil })

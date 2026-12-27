@@ -169,6 +169,9 @@ ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 # those words are taken out of that file's code, which is then read with the whole rule, so a call that plays is refused in it
 # as everywhere. Each entry says why, and is added on purpose.
 NAMES_ONLY = {
+    # Stopped readers over a book without a file, asked for the voice, speed, and pitch they were given (FR112); each is closed.
+    # `playbackScope(of:)` names the settings a folder keeps of its own.
+    "BookSettingsModelTests.swift": ("ReaderViewModel", "playbackScope"),
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
     # A pure function of the reader's: which sentence of a narration belongs to a time of its recording. No reader is made.
