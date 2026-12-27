@@ -36,7 +36,7 @@ What a pitch other than 1 costs (FU47):
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
-- How much of a pause you hear as one MP3 or M4B file gives way to the next at a changed pitch.
+- How much of a pause you hear at a changed pitch when you change speed or one MP3 or M4B file gives way to the next.
   If the next file takes time to load, its first words may play at their original pitch.
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 

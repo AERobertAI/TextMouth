@@ -128,7 +128,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     }
 
     #if DEBUG
-    // MARK: - Measuring a Change of File (FU50)
+    // MARK: - Measuring a Change of File and Speed (FU50)
 
     /// Only the quiet samples between tones count towards an internal
     /// break, even when they cross a callback boundary.
@@ -146,6 +146,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// Compare a plain queue with the same two items at pitch 1.5. In a
     /// third run make the second mix join late, as on a slow disk. The
     /// player is muted before starting, even in the untapped control.
+    /// Change speed during the second file's steady middle tone.
     func testTheQueueMovesOnThroughTheMarkedMP3AndM4BRecordings() throws {
         try TestMachine.skipUnlessGitHubRunner("Measuring the muted player needs the runner's audio clock")
         try AudioPitchTap.$measureTonesForTesting.withValue(true) {
@@ -219,6 +220,22 @@ final class AudioPitchPlaybackTests: XCTestCase {
         print("\(label) clockGapMs=\(milliseconds(clockGap)) handoffToStartMs=\(milliseconds(after.wall - after.position - (handoff ?? arrival))) mixAfterArrivalMs=\(mixTime)")
         XCTAssertTrue(continued, label)
         XCTAssertTrue(player.isMuted)
+
+        // Leave the join behind. The continuous 660 Hz lasts from
+        // 0.25 to 2.75 s. At double speed each second of recording
+        // should cost half a second of wall time. Report any excess
+        // separately from actual quiet frames in the second tap.
+        guard eventually({ following.currentTime().seconds >= 1.25 }) else { return XCTFail("\(label) stopped before change") }
+        let change = stamp(following)
+        guard change.position < 1.75 else { return XCTFail("\(label) too late to measure the change at \(change.position)") }
+        playback.setSpeed(2)
+        guard eventually({ following.currentTime().seconds >= 2.6 }) else { return XCTFail("\(label) stopped after change") }
+        let end = stamp(following)
+        let elapsed = end.wall - change.wall
+        let expected = (end.position - change.position) / 2
+        print("\(label) speedAtMs=\(milliseconds(change.position)) wallMs=\(milliseconds(elapsed)) expectedMs=\(milliseconds(expected)) speedClockGapMs=\(milliseconds(elapsed - expected))")
+        XCTAssertEqual(player.rate, 2, label)
+        XCTAssertTrue(player.currentItem === following, label)
         if pitch == 1 {
             XCTAssertNil(firstTap)
             XCTAssertNil(nextTap)
@@ -230,6 +247,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let nextCounts = countsOnceRenderingEnds(of: try XCTUnwrap(nextTap), after: label)
         reportTones(firstCounts, label: "\(label) first")
         reportTones(nextCounts, label: "\(label) next")
+        XCTAssertGreaterThan(nextCounts.furthestTime, change.position + 0.5, "\(label) tap stopped at the change")
     }
 
     /// Milliseconds in the test log, preserving the sign of overlaps.

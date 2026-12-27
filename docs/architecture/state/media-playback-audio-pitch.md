@@ -116,6 +116,8 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   At a pitch, the Debug tap counts quiet frames in the input and output, then returns silence.
   The log lines beginning `FU50` give the wait between the two files' clocks, the time the mix joined, and the first fetch and quiet intervals of each tap.
   The clock wait is the elapsed time less the recording that ran between readings, one in each file.
+  In the steady middle tone of the second file the test doubles the speed.
+  It reports the time taken over half the distance on the file's clock, along with any reset or break in the tone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).
