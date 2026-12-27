@@ -326,7 +326,7 @@ final class VoiceLookup: Sendable {
         /// A question stays pending through delivery of a late answer on
         /// the main queue. Readers can otherwise queue a long passage
         /// between the worker storing the voice and speech taking it.
-        var unanswered: Set<Question> = []
+        var pending: Set<Question> = []
         /// A second choice to ask about if a late answer rules out the
         /// first. Several readers waiting for the same voice share it.
         var lateFallbacks: [Question: Question] = [:]
@@ -367,7 +367,7 @@ final class VoiceLookup: Sendable {
     /// the service. A fresh request, unlike a notice, may ask again.
     func knownVoice(_ question: Question, unlessWaitingFor preferred: Question? = nil) -> AVSpeechSynthesisVoice? {
         knowledge.withLock { state in
-            if let preferred, state.unanswered.contains(preferred) { return nil }
+            if let preferred, state.pending.contains(preferred) { return nil }
             return state.voices[question]
         }
     }
@@ -376,8 +376,8 @@ final class VoiceLookup: Sendable {
     /// Check the two questions together as the reader plans each passage.
     func isWaiting(for saved: Question?, or fallback: Question) -> Bool {
         knowledge.withLock { state in
-            if let saved, state.unanswered.contains(saved) { return true }
-            return state.unanswered.contains(fallback)
+            if let saved, state.pending.contains(saved) { return true }
+            return state.pending.contains(fallback)
         }
     }
 
@@ -388,9 +388,9 @@ final class VoiceLookup: Sendable {
         let known = knowledge.withLock { knowledge -> Answer? in
             if let voice = knowledge.voices[question] { return .answered(voice) }
             if let lateFallback { knowledge.lateFallbacks[question] = lateFallback }
-            if knowledge.unanswered.contains(question) { return .waitingForTheService }
+            if knowledge.pending.contains(question) { return .waitingForTheService }
             // Marked before the service is asked, so that its late answer, which clears the mark, always comes after.
-            knowledge.unanswered.insert(question)
+            knowledge.pending.insert(question)
             return nil
         }
         if let known { return known }
@@ -419,7 +419,8 @@ final class VoiceLookup: Sendable {
 
     /// Takes `voices`, the catalog's new list of the installed voices, as all
     /// the lookup knows: a voice no longer installed is forgotten, and so is
-    /// each language's voice, which the service is asked for again when needed.
+    /// each language's voice, except an installed answer still on its
+    /// way to a reader.
     func remember(_ voices: [AVSpeechSynthesisVoice]) {
         var byIdentifier: [Question: AVSpeechSynthesisVoice] = [:]
         for voice in voices where byIdentifier[.identifier(voice.identifier)] == nil {
@@ -429,8 +430,17 @@ final class VoiceLookup: Sendable {
         let answered = knowledge.withLock { knowledge in
             // Leave the question outstanding until its thread ends. Repeated
             // lists and the thread's eventual reply must not announce it twice.
-            let firstAnswer = knowledge.unanswered.contains { known[$0] != nil && knowledge.voices[$0] == nil }
-            knowledge.voices = known
+            var listed = known
+            var firstAnswer = false
+            for question in knowledge.pending {
+                if known[question] != nil && knowledge.voices[question] == nil { firstAnswer = true }
+                // A list supplies identifiers, never language choices. Do
+                // not erase a pending reply if the voice is still listed.
+                if case .language = question, let voice = knowledge.voices[question] {
+                    listed[question] = known[.identifier(voice.identifier)]
+                }
+            }
+            knowledge.voices = listed
             return firstAnswer
         }
         if answered { tellOfLateAnswer() }
@@ -440,26 +450,21 @@ final class VoiceLookup: Sendable {
     /// stops waiting for it; a voice named after the lookup stopped waiting is
     /// told of on the main queue (`answeredLateNotification`).
     private func learn(_ voice: AVSpeechSynthesisVoice?, for question: Question, late: Bool) {
-        let (announce, fallback) = knowledge.withLock { knowledge -> (Bool, Question?) in
+        let (announce, fallback) = knowledge.withLock { knowledge -> (Question?, Question?) in
             let fallback = knowledge.lateFallbacks.removeValue(forKey: question)
-            if knowledge.voices[question] == nil {
-                if let voice {
-                    knowledge.voices[question] = voice
-                    if late { return (true, nil) }
-                } else if late, let fallback {
-                    if knowledge.voices[fallback] != nil { return (true, nil) }
-                    // Transfer the wait without a gap between the questions.
-                    knowledge.unanswered.remove(question)
-                    return (false, knowledge.unanswered.insert(fallback).inserted ? fallback : nil)
-                }
+            if let voice, knowledge.voices[question] == nil {
+                knowledge.voices[question] = voice
+                if late { return (question, nil) }
             }
-            // No notice for an on-time reply, a voice already supplied
-            // by the catalog, or a missing voice with no second choice.
-            knowledge.unanswered.remove(question)
-            return (false, nil)
+            knowledge.pending.remove(question)
+            // Transfer the wait even for a cached fallback. The catalog
+            // can refresh before the reader receives that answer.
+            guard late, knowledge.voices[question] == nil, let fallback,
+                  knowledge.pending.insert(fallback).inserted else { return (nil, nil) }
+            return knowledge.voices[fallback] == nil ? (nil, fallback) : (fallback, nil)
         }
-        if announce {
-            tellOfLateAnswer(completing: question)
+        if let announce {
+            tellOfLateAnswer(completing: announce)
         } else if let fallback {
             // Already on the dedicated thread past the deadline. Nothing
             // waits on it, so even a prompt fallback is a late answer.
@@ -471,7 +476,7 @@ final class VoiceLookup: Sendable {
     private func tellOfLateAnswer(completing question: Question? = nil) {
         DispatchQueue.main.async { [self] in
             if let question {
-                knowledge.withLock { _ = $0.unanswered.remove(question) }
+                knowledge.withLock { _ = $0.pending.remove(question) }
             }
             NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
         }

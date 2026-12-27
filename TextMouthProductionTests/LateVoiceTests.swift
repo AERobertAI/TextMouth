@@ -10,26 +10,37 @@ final class LateVoiceTests: XCTestCase {
     /// the cache cannot change the voice of words already handed over.
     func testShortPassagesLastUntilSpeechCanTakeTheReplyOnMain() throws {
         let voice = try OfflineRenderProbe.compactVoice()
-        let service = GatedVoiceService(naming: voice)
-        defer { service.answer() }
-        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
-        let defaults = makeSandboxedPreferences("LateVoiceInFlight")
-        defaults.set(OfflineRenderProbe.compactVoiceIdentifier, forKey: "selectedVoiceID")
-        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
-        let saved = VoiceLookup.Question.identifier(OfflineRenderProbe.compactVoiceIdentifier)
+        let identifier = OfflineRenderProbe.compactVoiceIdentifier
+        let cases: [(String?, Bool)] = [(identifier, true), (nil, true), (nil, false)]
+        for (saved, listed) in cases {
+            let service = GatedVoiceService(naming: voice)
+            defer { service.answer() }
+            let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+            let defaults = makeSandboxedPreferences("LateVoiceInFlight")
+            defaults.set(saved, forKey: "selectedVoiceID")
+            let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+            let question = saved.map(VoiceLookup.Question.identifier) ?? .language("en-US")
 
-        // Watch only the fake's in-memory reply, without turning the main
-        // queue as eventually would. The notice must still be in flight.
-        service.answer()
-        let deadline = DispatchTime.now() + 5
-        while lookup.knownVoice(saved) == nil && DispatchTime.now() < deadline {
-            Thread.sleep(forTimeInterval: 0.005)
+            // Watch only the fake's in-memory reply, without turning the main
+            // queue as eventually would. The notice must still be in flight.
+            service.answer()
+            let deadline = DispatchTime.now() + 5
+            while lookup.knownVoice(question) == nil && DispatchTime.now() < deadline {
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+            XCTAssertTrue(lookup.knownVoice(question) === voice)
+            XCTAssertNil(speech.currentVoice)
+            XCTAssertEqual(speech.openingChunkSize, 200)
+            // A refresh can arrive first. It lists the same voice by
+            // identifier, even when the pending reply was for a language.
+            lookup.remember(listed ? [voice] : [])
+            XCTAssertTrue(eventually(within: 5) { speech.openingChunkSize == 1_000 })
+            if listed {
+                XCTAssertTrue(speech.currentVoice === voice)
+            } else {
+                XCTAssertNil(speech.currentVoice, "The voice was no longer installed")
+            }
         }
-        XCTAssertTrue(lookup.knownVoice(saved) === voice)
-        XCTAssertNil(speech.currentVoice)
-        XCTAssertEqual(speech.openingChunkSize, 200)
-        XCTAssertTrue(eventually(within: 5) { speech.currentVoice === voice })
-        XCTAssertEqual(speech.openingChunkSize, 1_000)
     }
 
     /// Another reader can get US English before the saved choice here has

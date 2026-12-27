@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md), beside [Media playback](media-playback.md).
 
 ## Installed voices
-<!-- id: installed-voices; keys: voice list, voice picker, language, enumerate voices; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
+<!-- id: installed-voices; keys: voice list, voice picker, language, enumerate voices; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouthProductionTests/LateVoiceTests.swift -->
 
 The installed voices.
 
@@ -26,6 +26,7 @@ The installed voices.
   If the saved voice is missing, the lookup asks for US English on the answering thread.
   Speech takes a late US English answer only if it still has no voice and no saved choice is pending.
   A late reply stays pending until speech can take it on the main queue.
+  A list that arrives in between preserves the pending language choice if it still lists that voice (`LateVoiceTests`).
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
   A late answer for the chosen voice also refreshes Settings without writing a preference.
