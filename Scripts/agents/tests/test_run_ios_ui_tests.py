@@ -1679,8 +1679,10 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         log = io.StringIO()
         waited = []
         with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "end_simulator_service") as restart, \
                 mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
             udid, sentence = uitests.ready_simulator(log, quiet=True)
+        restart.assert_not_called()
         self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
@@ -1712,6 +1714,35 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
             with self.assertRaises(uitests.SimulatorFailure) as caught:
                 uitests.ready_simulator(io.StringIO())
         self.assertIn("did not finish in 300 seconds", str(caught.exception))
+
+    def test_a_shutdown_timeout_cannot_prevent_the_second_boot(self):
+        """TL25, run 50190488793. The first boot hung, then shutdown printed nothing for its whole minute.
+        Exercise the real timeout handling for both paths to a second boot, with no simulator or services."""
+        import subprocess
+
+        def run(command, **kwargs):
+            """Only simctl shutdown times out. A new device, if requested, gets a different ID."""
+            if command[2] == "shutdown":
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            return subprocess.CompletedProcess(command, 0, stdout="NEWUDID\n" if command[2] == "create" else "", stderr="")
+
+        for failure, second in [(uitests.BootTimedOut("Waiting on BackBoard"), "NEWUDID"),
+                                (uitests.SimulatorFailure("Device boot failed"), "OLDUDID")]:
+            with self.subTest(second=second):
+                log = io.StringIO()
+                listing = [{"runtimes": [self.RUNTIME]},
+                           {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID"}]}}]
+                with mock.patch.object(uitests.subprocess, "run", side_effect=run), \
+                        mock.patch.object(uitests, "simctl_json", side_effect=listing), \
+                        mock.patch.object(uitests, "wait_for_boot", side_effect=[failure, None]) as boots, \
+                        mock.patch.object(uitests, "end_simulator_service") as restart:
+                    udid, _ = uitests.ready_simulator(log)
+                self.assertEqual(udid, second)
+                self.assertEqual(boots.call_args_list, [mock.call("OLDUDID", uitests.FIRST_BOOT_SECONDS, log),
+                                                        mock.call(second, uitests.BOOT_SECONDS, log)])
+                restart.assert_called_once_with(log)
+                self.assertIn(str(failure), log.getvalue())
+                self.assertIn(f"simctl shutdown did not finish in {uitests.SIMCTL_SECONDS} seconds", log.getvalue())
 
     def test_a_device_that_cannot_be_made_is_a_failure_that_says_so(self):
         failure, _, _ = self.run_setup(devices={}, create=("", 1))

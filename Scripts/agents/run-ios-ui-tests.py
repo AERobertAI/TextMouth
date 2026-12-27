@@ -468,6 +468,15 @@ def ready_simulator(log, quiet=False):
         if quiet:
             log.write(f"QUIET_SERVICES {quiet_simulator.switch_off(udid)}\n")
 
+    def prepare_retry(udid, *, new_device):
+        """A stuck shutdown used to cost the second boot (TL25). Log it and restart the service in that case
+        even for a new device. A second try on the same device always needs a fresh service (TL103)."""
+        log_boot_diagnostics(log)
+        shut = simctl("shutdown", udid, tolerate_timeout=True)
+        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        if not new_device or shut.returncode == 124:
+            end_simulator_service(log)
+
     switch_off_services(udid)
     try:
         wait_for_boot(udid, FIRST_BOOT_SECONDS, log)
@@ -475,9 +484,7 @@ def ready_simulator(log, quiet=False):
     except BootTimedOut as stuck:
         # The device is stuck (it prints "Waiting on BackBoard" and goes no further): shut it down and boot a new one.
         log.write(f"The boot of {udid} did not finish: {stuck}\n")
-        log_boot_diagnostics(log)
-        shut = simctl("shutdown", udid)
-        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        prepare_retry(udid, new_device=True)
         made = simctl("create", f"TextMouth {DEVICE_NAME} second try", DEVICE_TYPE, runtime["identifier"])
         udid = made.stdout.strip()
         log.write(f"$ xcrun simctl create (a new device) -> {made.returncode}: {made.stdout}{made.stderr}\n")
@@ -490,10 +497,7 @@ def ready_simulator(log, quiet=False):
         # descriptor"; ending CoreSimulatorService between parts did not stop it. Log diagnostics, shut the device down, end
         # CoreSimulatorService, wait, and boot once more (TL103).
         log.write(f"The boot of {udid} failed: {failed}\n")
-        log_boot_diagnostics(log)
-        shut = simctl("shutdown", udid)
-        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
-        end_simulator_service(log)
+        prepare_retry(udid, new_device=False)
         wait_for_boot_retry(BOOT_RETRY_WAIT_SECONDS)
         try:
             wait_for_boot(udid, BOOT_SECONDS, log)
