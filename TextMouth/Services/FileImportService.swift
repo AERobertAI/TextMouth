@@ -2765,9 +2765,7 @@ enum FileImportService {
     /// which is no damage and is told as it is.
     private static func describedAudioFailure(_ error: any Error, of book: Book) -> any Error {
         if (error as? AudioParseError)?.refusesAValidFile == true { return error }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: book.filePath, isDirectory: &isDirectory),
-              !isDirectory.boolValue else { return error }
+        guard FolderContents.exists(atPath: book.filePath, asFolder: false) else { return error }
         return FileImportError.unplayableAudio(
             AudioPlaybackFailure(reason: .fileUnreadable, url: book.bookFileURL, underlyingError: error)
         )

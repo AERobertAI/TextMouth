@@ -3,17 +3,11 @@ import Foundation
 extension URL {
     /// Whether the path leads to a folder, following symbolic links. To
     /// test a directory entry itself, use `FolderContents.isFolder(_:)`.
-    package nonisolated var isFolder: Bool { exists(asFolder: true) }
+    package nonisolated var isFolder: Bool { FolderContents.exists(atPath: path, asFolder: true) }
 
     /// Whether the path leads to an existing item other than a folder.
     /// This follows links and does not require a regular file.
-    package nonisolated var isExistingFile: Bool { exists(asFolder: false) }
-
-    /// A missing item or dangling link answers false to both questions.
-    private nonisolated func exists(asFolder expected: Bool) -> Bool {
-        var directory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue == expected
-    }
+    package nonisolated var isExistingFile: Bool { FolderContents.exists(atPath: path, asFolder: false) }
 }
 
 /// What the file system says of an item without reading its content: whether it
@@ -23,6 +17,13 @@ extension URL {
 /// they ask them here, below both (FR76); `FileImportService` passes its own
 /// calls on to these.
 package enum FolderContents {
+    /// Follows links for `URL.isFolder` and `URL.isExistingFile`. An empty
+    /// path stays empty, and a missing item or dangling link matches neither.
+    package nonisolated static func exists(atPath path: String, asFolder expected: Bool) -> Bool {
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue == expected
+    }
+
     /// Whether the item at `url` is a folder (a package such as an .rtfd
     /// included), without following a symbolic link at that name.
     package static func isFolder(_ url: URL) -> Bool {

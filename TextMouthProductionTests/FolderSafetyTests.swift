@@ -629,6 +629,8 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertFalse(link.isExistingFile)
         XCTAssertFalse(shelf.isFolder)
         XCTAssertFalse(shelf.isExistingFile)
+        XCTAssertFalse(FolderContents.exists(atPath: "", asFolder: true))
+        XCTAssertFalse(FolderContents.exists(atPath: "", asFolder: false))
         XCTAssertFalse(FolderContents.isFolder(library.appendingPathComponent("Missing")))
     }
 
