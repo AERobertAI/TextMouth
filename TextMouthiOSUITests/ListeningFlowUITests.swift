@@ -346,7 +346,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
 
     /// The speed or pitch named `label` among a place's own settings, as
     /// VoiceOver is given it: one adjustable element with the row's name and
-    /// value (`PhoneSteppedAdjustment`). XCUITest counts such an element as
+    /// value (`adjustableElement`). XCUITest counts such an element as
     /// `Other`; the slider inside it has no name, so `sliders[label]` finds
     /// nothing, whether the row shows or not (train 1221-1947).
     private func adjustable(_ label: String, in app: XCUIApplication) -> XCUIElement {
