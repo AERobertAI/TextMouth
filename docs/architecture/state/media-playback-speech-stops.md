@@ -34,7 +34,7 @@ A main queue stalled for over half a second could still let the tick stop live s
 This has not been measured.
 
 ## Synthesizers outside speech
-<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/SynthesizerQueueTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift -->
+<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/VoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/SynthesizerQueueTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift -->
 
 Where Am I?, Speak Info and voice previews speak through a `StoppableSynthesizer`.
 A stop with an utterance pending sets the current system synthesizer aside and the next utterance uses a fresh one.

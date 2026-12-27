@@ -25,7 +25,7 @@ struct PhoneReaderSheetContent: View {
     let library: LibraryViewModel
     /// Pauses the book that plays for Book Settings' Preview Voice
     /// (`PhoneSession.pauseBookForPreview`).
-    let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
+    let pauseBookForPreview: VoicePreview.PauseBook?
     /// Begins a hold that keeps the app running while an export does, and
     /// returns what ends it (`PhoneSession.beginHold`).
     let beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void)

@@ -235,7 +235,7 @@ The rule:
   What else sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
 
 ## Type-checks and tests
-<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/VoiceOptionTests.swift -->
+<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/VoicePreviewTests.swift, TextMouthProductionTests/VoiceOptionTests.swift -->
 
 - `make typecheck-ios` and `make typecheck-mac` build the app's sources alone, in a package of their own.
   They compile no test file.

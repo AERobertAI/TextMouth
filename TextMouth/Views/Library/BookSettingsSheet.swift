@@ -372,7 +372,7 @@ private struct PhoneLandingMark: ViewModifier {
 struct ReaderBookSettingsSheet: SheetOverOneReader {
     let viewModel: ReaderViewModel
     /// Pauses the book that plays for Preview Voice, on the iPhone.
-    var pauseBook: PhoneSettingsVoicePreview.PauseBook?
+    var pauseBook: VoicePreview.PauseBook?
 
     var body: some View {
         BookSettingsSheet(BookSettingsModel(

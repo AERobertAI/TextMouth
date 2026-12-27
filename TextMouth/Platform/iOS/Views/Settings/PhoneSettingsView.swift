@@ -28,9 +28,9 @@ struct PhoneSettingsView: View {
     @AppStorage(BookRetention.key, store: TextMouthRuntime.current.preferences)
     private var retention = BookRetention.month
     /// Pauses the open book for a preview, given by `PhoneSession`.
-    private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
+    private let pauseBookForPreview: VoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
-    private let audioMayStart: PhoneSettingsVoicePreview.AudioMayStart?
+    private let audioMayStart: VoicePreview.AudioMayStart?
     /// The library whose feeds the Feeds section's commands work on (FR53, phase F4): Refresh All Feeds Now, Import
     /// OPML…, and Export OPML…. Nil where Settings is shown with no library, which leaves the commands out.
     private let library: LibraryViewModel?
@@ -59,7 +59,7 @@ struct PhoneSettingsView: View {
     @State private var changeCount = 0
     /// Speaks the preview, made on the first one and kept so that it isn't
     /// released while speaking, as the Mac's synthesizer is.
-    @State private var preview: PhoneSettingsVoicePreview?
+    @State private var preview: VoicePreview?
     /// The file to share, once gathered.
     @State private var logsFile: URL?
     /// Whether the logs are being gathered, so a second press does nothing.
@@ -99,8 +99,8 @@ struct PhoneSettingsView: View {
     init(
         settings: SettingsViewModel,
         removal: RemovalPreferencesModel = .shared,
-        pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook? = nil,
-        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil,
+        pauseBookForPreview: VoicePreview.PauseBook? = nil,
+        audioMayStart: VoicePreview.AudioMayStart? = nil,
         library: LibraryViewModel? = nil
     ) {
         _settings = ObservedObject(wrappedValue: settings)
@@ -759,7 +759,7 @@ struct PhoneSettingsView: View {
     /// Speaks the preview in the voice, speed, and pitch chosen, cutting off
     /// the last one, as the Mac's does, with the book paused while it speaks.
     private func previewVoice() {
-        let speaker = preview ?? PhoneSettingsVoicePreview(pauseBook: pauseBookForPreview, audioMayStart: audioMayStart)
+        let speaker = preview ?? VoicePreview(pauseBook: pauseBookForPreview, audioMayStart: audioMayStart)
         preview = speaker
         speaker.speak(
             PhoneSettingsModel.previewUtterance(

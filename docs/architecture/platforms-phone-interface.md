@@ -120,7 +120,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - `PhoneLibraryView` attaches it as `.accessibilityAction(.escape)`.
 
 ## Error alert, Speech Stopped, preview pause
-<!-- id: error-alert-speech-stopped-preview; keys: retry, refusal, Speech Stopped, Preview Voice, voice preview, pause sound; src: TextMouth/Phone/PhoneErrorAlertPlan.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderErrorAlert.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Phone/PhoneSpeechRefusalPresentation.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/Phone/PhonePreviewPause.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Phone/PhoneSession.swift -->
+<!-- id: error-alert-speech-stopped-preview; keys: retry, refusal, Speech Stopped, Preview Voice, voice preview, pause sound; src: TextMouth/Phone/PhoneErrorAlertPlan.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderErrorAlert.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Phone/PhoneSpeechRefusalPresentation.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/Phone/PhonePreviewPause.swift, TextMouth/Services/VoicePreview.swift, TextMouth/Phone/PhoneSession.swift -->
 
 - `PhoneErrorAlertPlan` decides what the error alert over the reader shows and does.
   It is the Mac's `ReaderViewModel.ErrorAlert`, with the Mac's buttons.
@@ -146,7 +146,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The closure leaves alone a book that plays by then, because a second Play would only restart it.
   - `PhoneSession.pauseBookForPreview` gives it both readers, once each.
     It pauses without the pause sound, since the preview is about to speak.
-  - `PhoneSettingsVoicePreview` asks `audioMayStart` first.
+  - `VoicePreview` asks `audioMayStart` first.
     It pauses the book only at the first of a run of previews, and resumes it once, when the last preview ends, is cancelled, is refused by the speech engine, or is stopped.
   - Settings and Book Settings both use it.
 

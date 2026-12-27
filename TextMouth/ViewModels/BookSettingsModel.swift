@@ -68,7 +68,7 @@ final class BookSettingsModel: ObservableObject {
     /// Where the installed voices are listed.
     private let catalog: VoiceCatalog
     /// Speaks Preview Voice.
-    private let preview: PhoneSettingsVoicePreview
+    private let preview: VoicePreview
     /// Hears the library, the settings, and the sync change.
     private var subscriptions = Set<AnyCancellable>()
     /// The open reader that is listened to, and its changes.
@@ -85,7 +85,7 @@ final class BookSettingsModel: ObservableObject {
     init(
         book: Book, library: LibraryViewModel, settings: SettingsViewModel, info: LibraryBookInfo = .simple,
         reader: ReaderViewModel? = nil, fromReadingList: Bool = false,
-        pauseBook: PhoneSettingsVoicePreview.PauseBook? = nil,
+        pauseBook: VoicePreview.PauseBook? = nil,
         catalog: VoiceCatalog = .shared, voiceLookup: VoiceLookup = .standard
     ) {
         openedBook = book
@@ -102,9 +102,9 @@ final class BookSettingsModel: ObservableObject {
         )
         self.closedBook = closedBook
         #if os(iOS)
-        preview = PhoneSettingsVoicePreview(pauseBook: pauseBook, audioMayStart: { PhoneAudioSession.shared.audioMayStart() })
+        preview = VoicePreview(pauseBook: pauseBook, audioMayStart: { PhoneAudioSession.shared.audioMayStart() })
         #else
-        preview = PhoneSettingsVoicePreview(pauseBook: pauseBook)
+        preview = VoicePreview(pauseBook: pauseBook)
         #endif
         voices = VoiceOption.offered(by: catalog)
         let openReader = reader ?? library.openReaders.reader(of: book.id)
