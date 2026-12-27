@@ -144,11 +144,12 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
   - Build/Intermediates.noindex/ExplicitPrecompiledModules and PrecompiledHeaders;
   - and Build/Intermediates.noindex/SwiftExplicitPrecompiledModules, the Swift driver's modules for the SDK, the toolchain, and the repository.
   The compiled objects, the build database, and the package checkouts stay, so this is no clean build.
-- A build that still fails with the stale error is tried once more, after emptying the same folders, in what is left of its time limit.
+- A build that still fails on a stale module, a missing module, or a missing dependency scan gets one more try in what is left of its time limit.
   The iPhone build needs 1 minute left, and a Mac shard 5 minutes and no test suite started.
-- The "module file ... not found" and missing-scan errors are not cured by emptying those folders, because the build database still claims what was removed.
-  On a runner, the iPhone build's retry for any cache failure starts from an empty derived-data folder, as the device build does, and writes the stamp again; off a runner it only empties the caches.
-  A Mac shard looks only for the stale error.
+- On a runner both builds start that retry from an empty derived-data folder and write the stamp again.
+  Emptying only the caches would leave the build database claiming scans that were gone.
+  The runner keeps the first result if the folder is linked or outside the checkout.
+  Off a runner only the module caches are emptied.
 - The iPhone build's `ios-summary.txt` then has a `Retried:` line, and a Mac shard's `summary.md` a `Module caches:` line.
   The standalone suite identifies an iPhone build whose only errors are cache failures and lists any other errors by file.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.

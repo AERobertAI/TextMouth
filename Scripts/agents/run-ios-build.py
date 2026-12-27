@@ -221,8 +221,7 @@ def run_build(command, log, limit_minutes, append=False):
 
 
 def needs_retry(status, timed_out, log_text):
-    """Whether a build failed (not by its time limit) with a module-cache error (the stale module, or a precompiled
-    module that is not there), which emptying the module caches cures. A real compile error never qualifies."""
+    """Only a build failure that names the cache can get a second try. A timeout ends the run."""
     return status != 0 and not timed_out and runner_module_cache.cache_failure(log_text) is not None
 
 
@@ -311,21 +310,9 @@ def device_build_command(derived_data):
     return load_app_size().build_command(derived_data)
 
 
-def start_device_folder_over(derived_data, names=(DEVICE_FOLDER,)):
-    """Removes the whole build folder `derived_data`, so that the build after it starts from nothing, and returns
-    whether it did. It acts only on a GitHub Actions runner and only on a folder whose name is one of `names` (the
-    device build's, DEVICE_FOLDER, unless the caller names another: the Simulator build's retry names its own derived-data
-    folder), never on the repository's root and never through a link, and says nothing is done anywhere else. Emptying only the module
-    caches is not enough here: Xcode's build database in the folder still claims the precompiled modules it made, and
-    the build then fails with "module file ... not found" (hand runs 44025566537 and 44039539045, November 17, 2026)."""
-    path = Path(derived_data)
-    if not runner_module_cache.on_github_runner(os.environ) or path.name not in names or path.is_symlink() \
-            or path.resolve() == ROOT.resolve():
-        return False
-    if not path.is_dir():
-        return False
-    shutil.rmtree(path)
-    return True
+def start_device_folder_over(derived_data):
+    """A device build may discard only its own subfolder, never the Simulator build beside it."""
+    return Path(derived_data).name == DEVICE_FOLDER and runner_module_cache.start_folder_over(derived_data, ROOT)
 
 
 def size_limit(simulator_limit_minutes, simulator_minutes):
@@ -477,7 +464,7 @@ def run_size_only(out, args):
     lines = []
     if size_requested(ROOT / args.request):
         limit = args.size_limit_minutes if args.size_limit_minutes is not None else SIZE_ONLY_LIMIT_MINUTES
-        lines = device_size_lines((ROOT / args.derived_data).resolve() / DEVICE_FOLDER, out, limit)
+        lines = device_size_lines(ROOT.resolve() / args.derived_data / DEVICE_FOLDER, out, limit)
     (out / SIZE_SUMMARY_FILE).write_text("".join(line + "\n" for line in lines), encoding="utf-8")
     print((out / SIZE_SUMMARY_FILE).read_text(), end="")
     return 0
@@ -505,7 +492,8 @@ def main(argv):
         return 2
     if args.size_only:
         return run_size_only(out, args)
-    derived = (ROOT / args.derived_data).resolve()
+    # Keep links below the checkout visible to the retry's folder guard.
+    derived = ROOT.resolve() / args.derived_data
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
     runner_module_cache.prepare(derived)
     command = build_command(derived)
@@ -522,26 +510,14 @@ def main(argv):
             # What failed the build is cleared and the build runs again in what is left of the limit. Its output is added
             # to the same log, and only that part is read for the result.
             failure = runner_module_cache.cache_failure(log_text)
-            # Every cache failure starts from an empty folder, on a runner only, and the toolchain's stamp is written
-            # again. A file the build database claims and the folder lacks is not cured by emptying the caches: the
-            # database still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219
-            # failed so with ExplicitPrecompiledModules/*.pcm "not found"). Under Xcode 27's explicit modules, emptying
-            # the caches makes that very state out of a stale module: it removes ExplicitPrecompiledModules' dependency
-            # scans (.scan files), which the database counts as done, so the retry of train 1130-1802 (a session header
-            # changed) failed with "Failed to query serialized dependencies". Only an empty folder rebuilds them all.
-            # Off a runner the folder is never removed, and the caches alone are emptied.
-            started_over = start_device_folder_over(derived, names=(derived.name,))
-            if started_over:
-                print(f"run-ios-build: {failure}; starting from an empty derived-data folder and building once more",
-                      flush=True)
-                runner_module_cache.prepare(derived)
-            else:
-                print(f"run-ios-build: {failure}; emptying the module caches and building once more", flush=True)
-                runner_module_cache.empty_module_caches(derived)
-            first_size = log.stat().st_size
-            status, timed_out = run_build(command, log, left, append=True)
-            log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
-            retried = retry_note(first_seconds / 60, failure, started_over)
+            started_over = runner_module_cache.reset_for_retry(derived, ROOT)
+            if started_over is not None:
+                action = "starting from an empty derived-data folder" if started_over else "emptying the module caches"
+                print(f"run-ios-build: {failure}; {action} and building once more", flush=True)
+                first_size = log.stat().st_size
+                status, timed_out = run_build(command, log, left, append=True)
+                log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
+                retried = retry_note(first_seconds / 60, failure, started_over)
     simulator_seconds = time.monotonic() - started
     write_results(out, parse_errors(log_text), log_text, status, timed_out, simulator_seconds, args.limit_minutes, retried)
     if size_requested(ROOT / args.request) and not args.no_size:

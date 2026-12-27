@@ -20,16 +20,14 @@ run-on-runner.py):
                              folder, and when the folder holds no stamp or a different one, empties the module caches
                              first. Everything else the build can reuse stays: the compiled objects, the build
                              database, the package checkouts. This is not a clean build.
-  empty_module_caches(...)   what the Mac tests' retry does when a build still fails with the error above. The iPhone
-                             build's retry on a runner starts from an empty derived-data folder instead (run-ios-build.py):
-                             under Xcode 27 emptying the caches leaves the build database claiming the scans it removed.
+  reset_for_retry(...)       after a cache failure on a runner, both platforms rebuild from an empty derived-data
+                             folder. Under Xcode 27 emptying the caches alone leaves the database claiming lost scans.
 
 The stamp lives inside the derived-data folder, so it is saved and restored with the cache and describes the toolchain
 that built what is in the folder.
 
-Everything here deletes only inside the derived-data folder it is given, and only the folders named in CACHE_FOLDERS.
-`prepare` does nothing anywhere but on a GitHub Actions runner (GITHUB_ACTIONS is "true" there and nowhere else),
-as runner_settings.py does.
+Only a GitHub Actions runner can start a whole build folder over or write a stamp (GITHUB_ACTIONS is "true" there).
+Off a runner the retry empties only CACHE_FOLDERS.
 
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
@@ -229,6 +227,34 @@ def prepare(derived, environment=None, run=subprocess.run, say=print):
     return "emptied"
 
 
+def start_folder_over(derived, root):
+    """Remove a runner's disposable build folder only inside its checkout, never the checkout or a linked folder."""
+    path = Path(derived)
+    if not on_github_runner(os.environ) or not path.is_dir():
+        return False
+    # Resolve the checkout itself first (a temporary checkout can be under /var). A link below it is unsafe.
+    root = Path(root).resolve()
+    if root not in path.parents or path.resolve() != path:
+        return False
+    shutil.rmtree(path)
+    return True
+
+
+def reset_for_retry(derived, root):
+    """Return True for a fresh stamped build, False for just the caches, or None if the retry is unsafe."""
+    # Xcode 27 counts the explicit modules' .scan files as done in XCBuildData. Removing just those modules
+    # turned a stale header into "Failed to query serialized dependencies" on the next build (1130-1802).
+    if not on_github_runner(os.environ):
+        empty_module_caches(derived)
+        return False
+    if not start_folder_over(derived, root):
+        # Clearing caches here instead could follow the very link that kept us from starting over.
+        print(f"module cache: cannot safely start {derived} over, keeping the first result")
+        return None
+    prepare(derived)
+    return True
+
+
 def is_stale_module_error(text):
     """Whether a build's log holds Clang's error for a module built before a file changed."""
     return STALE_MARKER in text
@@ -238,8 +264,7 @@ def cache_failure(text):
     """The words naming how a restored module cache failed the build whose log (or error line) is `text`: STALE_MARKER for
     a module built before a file changed, OUT_OF_DATE_MARKER for one Clang says is out of date and needs to be rebuilt,
     MISSING_MARKER for a precompiled module that is not there, MISSING_SCAN_MARKER for a dependency scan that is not there,
-    or None when the text holds none of them (a real compile error). The one test of a log that the iPhone build's retry
-    and summary share (run-on-runner.py still looks only for the stale kind)."""
+    or None when the text holds none of them. Both the Mac and iPhone jobs use this to name the failure and retry."""
     if is_stale_module_error(text):
         return STALE_MARKER
     if OUT_OF_DATE_MODULE.search(text):

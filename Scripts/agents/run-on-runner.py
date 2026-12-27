@@ -31,9 +31,8 @@ And one may ask for a size trial (runner_size_trial.py, which names its key too)
 and runs no test.
 
 Before the build the derived-data folder's module caches are emptied when they were made on another runner image or
-toolchain (runner_module_cache.py); a run whose build still fails with "has been modified since the module file", before
-any test started, empties them and runs once more in what is left of the time limit, and says so in the summary's
-"Module caches" line.
+toolchain (runner_module_cache.py). A runner whose build still fails on a stale or missing module or dependency scan
+before any test starts rebuilds once from an empty folder in the remaining time. The summary names the cache failure.
 
 It exits 0 when the tests passed and 1 when they did not. Every wait has a
 limit: the whole run (--limit-minutes), and a test host that writes nothing
@@ -271,17 +270,16 @@ def sliced(request, number, count):
 MINIMUM_RETRY_MINUTES = 5.0
 # The summary's line about a retry (it starts the output, and summary.md shows it). It says nothing of "Executed", which
 # the summaries are searched for.
-RETRY_NOTE = ("Module caches: the first try ended before any test with \"{marker}\", so the module caches were emptied "
-              "and the run went again")
+RETRY_NOTE = 'Module caches: the first try ended before any test with "{marker}", so {action} and the run went again'
 
 
-def stopped_by_stale_cache(log, timed_out):
-    """Whether a run's build failed for a module cache made on another runner image: its log holds the error and no test
-    suite ever started (an error after the tests began is not the cache's), and the time limit did not stop it."""
-    if timed_out or not log.exists():
-        return False
-    text = log.read_text(encoding="utf-8", errors="replace")
-    return runner_module_cache.is_stale_module_error(text) and "\nTest Suite " not in "\n" + text
+def cache_failure_before_tests(text, errors):
+    """A cache error may explain the build only before a test starts and in the absence of other errors."""
+    if errors and not runner_module_cache.stale_cache_only(errors):
+        return None
+    if re.search(r"^Test (?:Suite|Case) ", text, re.MULTILINE):
+        return None
+    return runner_module_cache.cache_failure(text)
 
 
 # What the first try's result bundle is called once the retry has taken its place (a number follows if that name is taken).
@@ -373,10 +371,10 @@ def execute(derived, command, sink_log, request, log, limit_minutes):
 def run_tests(request, out, limit_minutes):
     """Runs the request's tests; returns (the printed result, whether the time
     limit stopped the run). The result is run-area.py's own output, or, for the
-    full suite, run-area.py's reading of the log the suite wrote. A run whose build fails
-    for a stale module cache is run once more with the caches emptied (see stopped_by_stale_cache)."""
+    full suite, run-area.py's reading of the log the suite wrote. A cache failure before the tests can retry once."""
     started = time.monotonic()
-    derived = (ROOT / "build" / "remote-DerivedData").resolve()
+    # Resolve only the checkout. A link below it must stay visible to the retry's folder guard.
+    derived = ROOT.resolve() / "build" / "remote-DerivedData"
     log = out / "run.log"
     if not request["full"] and not request["classes"] and (request.get("shard") or not request["areas"]):
         # A shard dealt no classes (more shards than classes) has nothing to run, nor has a request that names only
@@ -409,15 +407,21 @@ def run_tests(request, out, limit_minutes):
     runner_module_cache.prepare(derived)
     output, timed_out = execute(derived, command, request["full"], request, log, limit_minutes)
     left = limit_minutes - (time.monotonic() - started) / 60
-    if stopped_by_stale_cache(log, timed_out) and left >= MINIMUM_RETRY_MINUTES:
-        # The cache that failed the build is emptied and the run goes again in what is left of the limit.
-        print(f"run-on-runner: {runner_module_cache.STALE_MARKER}; emptying the module caches and running once more",
-              flush=True)
-        runner_module_cache.empty_module_caches(derived)
+    verdict, _, failures, errors, crashed = test_results.summarize(output)
+    if timed_out or left < MINIMUM_RETRY_MINUTES or not log.exists() or verdict == "PASSED" or failures or crashed:
+        return output, timed_out
+    failure = cache_failure_before_tests(log.read_text(encoding="utf-8", errors="replace"), errors)
+    if failure:
+        started_over = runner_module_cache.reset_for_retry(derived, ROOT)
+        if started_over is None:
+            return output, timed_out
+        action = "the runner started from an empty derived-data folder" if started_over else "the module caches were emptied"
+        note = RETRY_NOTE.format(marker=failure, action=action)
+        print(f"run-on-runner: {note}", flush=True)
         # The retry's command names the same result bundle, which xcodebuild refuses to write over.
         set_first_try_bundle_aside(out / "result.xcresult")
         output, timed_out = execute(derived, command, request["full"], request, log, left)
-        output = RETRY_NOTE.format(marker=runner_module_cache.STALE_MARKER) + "\n" + output
+        output = note + "\n" + output
     return output, timed_out
 
 
@@ -443,12 +447,16 @@ def unexplained_failure(output, log):
     _, _, failures, errors, crashed = test_results.summarize(output)
     if failures:
         return "the tests did not pass"
+    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    # Xcode can name no source file for a missing scan. Keep the cause visible even on the final try.
+    failure = cache_failure_before_tests(text, errors)
+    if failure and not crashed:
+        return f"the module cache failed the build ({failure})"
     if errors:
         return f"no test failed, but the log holds an error: {errors[0][:240]}"
     if crashed:
         line = next((l.strip() for l in output.splitlines() if l.strip().startswith("CRASH")), "CRASH")
         return f"no test failed, but {line[:240]}"
-    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
     if "** TEST EXECUTE FAILED **" in text:
         return "no test failed, but xcodebuild printed ** TEST EXECUTE FAILED ** in the log"
     if text and "** TEST SUCCEEDED **" not in text and "** TEST EXECUTE SUCCEEDED **" not in text:

@@ -482,11 +482,6 @@ class RetryTests(unittest.TestCase):
         self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
         self.assertIn(f"{ios.runner_module_cache.MISSING_SCAN_MARKER}; starting from an empty derived-data folder", printed)
 
-    def test_the_folder_started_over_is_never_the_repositorys_root(self):
-        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(ios, "ROOT", self.folder):
-            self.assertFalse(ios.start_device_folder_over(self.folder, names=(self.folder.name,)))
-        self.assertTrue(self.folder.is_dir())
-
     def test_a_module_file_not_found_that_fails_again_is_named_not_reported_as_no_error_line(self):
         _, files, _ = self.run_main(self.fake_build(MISSING_ERROR, MISSING_ERROR))
         self.assertEqual(len(self.limits), 2, "one retry, never more")
@@ -798,10 +793,11 @@ class SizeTests(unittest.TestCase):
     def test_only_a_folder_named_device_is_ever_removed(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        other = Path(folder.name) / "remote-DerivedData-ios"
+        root = Path(folder.name).resolve()
+        other = root / "remote-DerivedData-ios"
         device = other / "device"
         device.mkdir(parents=True)
-        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}):
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(ios, "ROOT", root):
             self.assertFalse(ios.start_device_folder_over(other), "the Simulator build's folder is never removed")
             self.assertTrue(other.is_dir() and device.is_dir())
             self.assertTrue(ios.start_device_folder_over(device))

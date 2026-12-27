@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import runner_module_cache as cache  # noqa: E402
@@ -195,6 +196,22 @@ class PrepareTests(CacheTestCase):
 
 class EmptyingTests(CacheTestCase):
     """Emptying removes the named folders inside the derived-data folder and nothing outside it."""
+
+    def test_a_runner_never_discards_the_checkout_or_follows_a_link_to_start_over(self):
+        """A restored link at the build folder or above it must never authorize deleting its target."""
+        self.fill_caches()
+        root = (self.folder / "work").resolve()
+        (root / "link").symlink_to(self.derived.parent)
+        (root / "direct").symlink_to(self.derived)
+        with mock.patch.dict(os.environ, RUNNER), mock.patch.object(cache, "prepare") as prepare, \
+                mock.patch("builtins.print"):
+            for unsafe in (root, self.developer.resolve(), root / "direct", root / "link" / self.derived.name):
+                with self.subTest(unsafe=unsafe):
+                    self.assertIsNone(cache.reset_for_retry(unsafe, root))
+                    self.assertTrue(self.present("ModuleCache.noindex"))
+        prepare.assert_not_called()
+        self.assertTrue(self.present("Build/Products"))
+        self.assertTrue(self.developer.is_dir())
 
     def test_only_the_named_folders_are_removed_and_they_are_listed(self):
         self.fill_caches()

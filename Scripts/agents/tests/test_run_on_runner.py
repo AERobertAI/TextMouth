@@ -416,6 +416,8 @@ STALE_LOG = ("CompileC ...\nerror: Clang dependency scanner failure: fatal error
              "Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang/include/module.modulemap' has been "
              "modified since the module file '.../ModuleCache.noindex/1TV4X376J16CB/_Builtin_stdbool-FTUUUU4ZHFEK.pcm' was "
              "built: mtime changed (was 1793595417, now 1794497068)\n** TEST FAILED **\n")
+SCAN_LOG = ("error: Failed to query serialized dependencies at 'ExplicitPrecompiledModules/example.scan' "
+            "with timestamp <unknown>; No such file or directory (2)\n")
 
 
 class StaleCacheTests(RunnerTestCase):
@@ -434,6 +436,78 @@ class StaleCacheTests(RunnerTestCase):
             patcher = mock.patch.object(runner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # Exercise the off-runner path even on CI. Only the tests below that fake the runner may discard a build.
+        environment = mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "false"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def build_summary(self, text):
+        """Read the failure as run-area.py would, including errors that name no source file."""
+        return "\n".join(runner.testkit.format_summary(runner.testkit.summarize_log(text, self.folder))) + "\n"
+
+    def run_with_restored_build(self, *, missing_scan):
+        """Model Xcode 27's database. It skips an already recorded scan, even if the cache no longer holds it."""
+        intermediates = self.derived / "Build" / "Intermediates.noindex"
+        database = intermediates / "XCBuildData" / "build.db"
+        scan = intermediates / "ExplicitPrecompiledModules" / "example.scan"
+        database.parent.mkdir(parents=True)
+        database.write_text("scan complete")
+        if not missing_scan:
+            scan.parent.mkdir()
+            scan.write_text("dependencies")
+
+        def build(derived, command, full, request, log, minutes):
+            """The first build trips over a stale module or an absent scan. Only a clean database can recover."""
+            if database.exists():
+                text = STALE_LOG if scan.exists() else SCAN_LOG
+                log.write_text(text)
+                return self.build_summary(text), False
+            log.write_text(LOG_PASSED)
+            return SUMMARY_PASSED, False
+
+        # No runner settings, toolchain, sound log or real builds on the machine running this test.
+        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(runner.runner_settings, "apply"), \
+                mock.patch.object(runner, "check_alert_sounds", lambda text, passed, *args: (text, passed)), \
+                mock.patch.object(runner, "execute", side_effect=build) as execute:
+            status, _ = self.run_main()
+        self.assertEqual(status, 0, (self.out / "run.log").read_text())
+        self.assertEqual(execute.call_count, 2)
+        self.assertEqual(self.prepared, [self.derived.resolve()] * 2, "stamp the new folder again")
+        self.assertFalse(scan.exists() or database.exists() or (self.derived / "Build" / "kept.o").exists())
+        return (self.out / "summary.md").read_text()
+
+    def test_a_stale_mac_module_starts_over_without_leaving_a_database_that_claims_the_scan(self):
+        """Deleting the scans alone would make the retry fail with a missing dependency."""
+        summary = self.run_with_restored_build(missing_scan=False)
+        self.assertIn(runner.runner_module_cache.STALE_MARKER, summary)
+        self.assertIn("empty derived-data folder", summary)
+
+    def test_a_missing_scan_in_the_restored_mac_build_is_named_and_retried(self):
+        """A cache saved after a failed build can already have the mismatch on the first try."""
+        summary = self.run_with_restored_build(missing_scan=True)
+        self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+        self.assertIn("empty derived-data folder", summary)
+
+    def test_a_scan_missing_on_the_second_try_is_named_instead_of_a_third_try(self):
+        """Off a runner the database survives. Report the failed retry even when no Swift file was named."""
+        with mock.patch.object(test_command, "area_command", self.stale_then(SCAN_LOG, self.build_summary(SCAN_LOG))):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertEqual(self.run_count(), 2)
+        summary = (self.out / "summary.md").read_text()
+        self.assertIn("- Reason: the module cache", summary)
+        self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+
+    def test_a_missing_scan_cannot_hide_a_compile_error_in_the_branch(self):
+        """A source error survives even when the log also names a lost scan."""
+        text = "/src/Reader.swift:3:1: error: expected declaration\n" + SCAN_LOG
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(text), text, status=1)):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        summary = (self.out / "summary.md").read_text()
+        self.assertIn("Reader.swift:3: expected declaration", summary)
+        self.assertNotIn("Module caches:", summary)
 
     def stale_then(self, second_log, second_printed):
         """A command whose first run fails with the stale-module error (and prints a failed summary) and whose later runs
@@ -456,7 +530,7 @@ class StaleCacheTests(RunnerTestCase):
                    "    open(os.path.join(bundle, 'Info.plist'), 'w').write('retry' if again else 'first')\n"
                    f"open(log, 'w').write(({second_log!r} if again else {STALE_LOG!r}) + "
                    "('CACHE ' + ('present' if os.path.exists(cache) else 'gone') + '\\n'))\n"
-                   f"sys.stdout.write({second_printed!r} if again else {SUMMARY_FAILED!r})\n"
+                   f"sys.stdout.write({second_printed!r} if again else {self.build_summary(STALE_LOG)!r})\n"
                    "sys.exit(0 if again else 1)\n")
 
         return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [
@@ -493,7 +567,7 @@ class StaleCacheTests(RunnerTestCase):
 
     def test_a_run_that_needed_no_retry_leaves_one_bundle_and_no_first_try_bundle(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)), \
-                mock.patch.object(runner, "stopped_by_stale_cache", lambda log, timed_out: False):
+                mock.patch.object(runner, "cache_failure_before_tests", return_value=None):
             self.run_main()
         self.assertEqual((self.out / "result.xcresult" / "Info.plist").read_text(), "first")
         self.assertFalse((self.out / runner.FIRST_TRY_BUNDLE).exists())
@@ -525,8 +599,9 @@ class StaleCacheTests(RunnerTestCase):
         self.assertEqual(self.run_count(), 2, "one retry, never more")
 
     def test_a_failure_with_tests_started_is_not_the_caches_and_is_not_retried(self):
+        """Even without a test result yet, a suite start rules out a build retry."""
         started = "Test Suite 'Selected tests' started at 2026-11-16 10:00:00.000\n" + STALE_LOG
-        with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, started, status=1)):
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(started), started, status=1)):
             status, _ = self.run_main()
         self.assertEqual(status, 1)
         self.assertNotIn("Module caches:", (self.out / "summary.md").read_text())
@@ -564,7 +639,7 @@ class StaleCacheTests(RunnerTestCase):
                 return real_run(command, **keywords)
             text = Path(command[-1]).read_text()
             summaries.append(text)
-            return mock.Mock(stdout=SUMMARY_PASSED if "TEST SUCCEEDED" in text else SUMMARY_FAILED, stderr="")
+            return mock.Mock(stdout=SUMMARY_PASSED if "TEST SUCCEEDED" in text else self.build_summary(text), stderr="")
 
         with mock.patch.object(test_command, "full_suite_command",
                                lambda *a, **k: [sys.executable, "-I", "-B", "-c", program]), \
