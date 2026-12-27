@@ -47,9 +47,7 @@ struct BookExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.title)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.title).sectionHeading(.title2)
 
             if model.offersSharing {
                 BookExportModePicker(model: model)
