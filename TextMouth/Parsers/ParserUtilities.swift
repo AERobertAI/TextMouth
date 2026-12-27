@@ -26,6 +26,12 @@ extension AVSpeechSynthesisVoice {
 }
 
 extension StringProtocol {
+    /// Only ASCII letters. Language-tag readers check the allowed lengths separately.
+    package var isASCIILetters: Bool { utf8.allSatisfy(Ascii.isLetter) }
+
+    /// Only ASCII letters and digits, including in an extension or private subtag.
+    package var isASCIIAlphanumerics: Bool { utf8.allSatisfy(Ascii.isLetterOrDigit) }
+
     /// Trim both ends and make each run of whitespace one ordinary space.
     @inlinable
     package var whitespaceCollapsed: String {
