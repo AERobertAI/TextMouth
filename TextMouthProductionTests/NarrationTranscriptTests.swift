@@ -6,9 +6,121 @@ import XCTest
 /// (`NarrationTranscript.sentences`, FMT46): how the phrases the narration
 /// times, words, sentences, or whole paragraphs, become the sentences a
 /// transcript holds. `MediaOverlayImportTests` checks the transcript a
-/// book's import writes. No file is read. Shared with the iPhone's unit
-/// bundle.
+/// book's import writes. Also checks when a track can keep its timed text.
+/// Shared with the iPhone's unit bundle.
 final class NarrationTranscriptTests: XCTestCase {
+    /// One MPEG-1 layer III frame at 128 kb/s, 44.1 kHz, no padding.
+    /// Only the header is read. No decoder opens these files.
+    private func frame(filledWith byte: UInt8 = 0) -> Data {
+        Data([0xFF, 0xFB, 0x90, 0]) + Data(repeating: byte, count: 413)
+    }
+
+    /// An ID3v1 title starts after the last frame. The same letters in
+    /// the last frame belong to the sound, even at the same distance
+    /// from the end. Split the real tag across two reads as well.
+    func testOnlyATagAfterTheMP3FramesCanChangeFreely() throws {
+        let url = try makeSandboxDirectory("Trailing MP3 Tag").appendingPathComponent("Reading.mp3")
+        let firstRead = OwnAudioTagReader.maximumTagBytes + AudioContentSniffer.frameSearchLength
+        let sound = frame() + frame()
+        // Filling the middle leaves the same two complete final frames.
+        let long = sound + Data(repeating: 0, count: firstRead - sound.count * 2 - 64) + sound
+        func fingerprint(_ bytes: Data, title: String) throws -> FileFingerprint {
+            let tag = Data(("TAG" + title).utf8)
+            try (bytes + tag + Data(repeating: 0, count: 128 - tag.count)).write(to: url)
+            return try XCTUnwrap(FileFingerprint(of: url, hasher: .md5, forTranscript: true))
+        }
+        let original = try fingerprint(long, title: "One")
+        XCTAssertTrue(try fingerprint(long, title: "Two").fitsTranscript(of: original))
+        let inside = try fingerprint(sound.dropLast(128), title: "One")
+        XCTAssertFalse(try fingerprint(sound.dropLast(128), title: "Two").fitsTranscript(of: inside))
+    }
+
+    /// The app writes series and narrator as named text frames. Ignore
+    /// those corrections, while still counting an unfamiliar frame of
+    /// exactly the same form and size (FU108).
+    func testMP3BookDetailsCanChangeButOtherCustomTagsStillCount() throws {
+        let url = try makeSandboxDirectory("MP3 details").appendingPathComponent("Talk.MP3")
+        let sound = frame() + frame()
+        // Keep the timestamp and tag length fixed, as a tag editor can.
+        func saved(_ series: String, _ number: String, _ narrator: String, custom: Bool = false) throws -> FileFingerprint {
+            let details = NamedDetails(series: series, number: number, narrators: [narrator])
+            var tag = MP3Tag(details: details).encoded()
+            if custom {
+                let name = try XCTUnwrap("NARRATOR".data(using: .utf16LittleEndian))
+                let range = try XCTUnwrap(tag.range(of: name))
+                tag.replaceSubrange(range, with: try XCTUnwrap("DURATION".data(using: .utf16LittleEndian)))
+            }
+            try (tag + sound).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: url.path)
+            return try XCTUnwrap(FileFingerprint(of: url, hasher: .md5, forTranscript: true))
+        }
+        let original = try saved("Unit 3", "1", "Renée")
+        let corrected = try saved("Unit 4", "2", "Agnès")
+        XCTAssertEqual(original.stamp, corrected.stamp)
+        XCTAssertNotEqual(original.digest, corrected.digest)
+        XCTAssertTrue(corrected.fitsTranscript(of: original))
+        let custom = try saved("Unit 3", "1", "10000", custom: true)
+        XCTAssertFalse(try saved("Unit 3", "1", "15000", custom: true).fitsTranscript(of: custom))
+    }
+
+    /// Correcting an MP3 title in place leaves the sentences where they
+    /// were. A different delay moves them, even with identical sound bytes.
+    func testCorrectingAnMP3TitleKeepsTheTranscriptButChangingTheTimingOrSoundDoesNot() throws {
+        let folder = try makeSandboxDirectory("Transcript MP3")
+        let url = folder.appendingPathComponent("Reading.mp3")
+        let book = Book(title: "Reading", format: .audio, filePath: url.path, md5Hash: "test",
+                        tmbDirectoryName: folder.lastPathComponent + ".tmb")
+        let index = BookContentIndex.build(fromChapters: [], format: .audio)
+        let plan = TranscriptionPlan(files: [.init(path: url.lastPathComponent, url: url, duration: 1)])
+
+        // An atomic write changes the file's identity even on a fast disk.
+        func write(_ title: String, delay: Int = 576, byte: UInt8 = 0) throws {
+            let gapless = MP3GaplessInfo(priming: delay, padding: 96, sampleCount: 44_100)
+            let tag = MP3Tag(title: title, gapless: gapless).encoded()
+            let audio = frame(filledWith: byte)
+            try (tag + audio + audio).write(to: url, options: .atomic)
+            let date = Date(timeIntervalSince1970: 1_000)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        }
+        try write("Part one")
+        let words = TranscriptSentence(text: "Tickets, please.", startMilliseconds: 0, endMilliseconds: 900, words: [])
+        let made = try OutsideTranscript.transcript(
+            sentencesByFile: [url.lastPathComponent: [words]], plan: plan,
+            source: TranscriptSource(origin: .attached, format: .webVTT)
+        )
+        let saved = try JSONDecoder().decode(Transcript.self, from: JSONEncoder().encode(made))
+        let secondLook = TranscriptAudioSecondLook(for: book, audioChecks: folder)
+        // Use the reader's check again after the finding has been cached.
+        func fits(_ transcript: Transcript) -> Bool {
+            if case .current = TranscriptTextLoader.audioCheck(
+                of: transcript.audioFiles, for: book, audioIndex: index, isDataless: { _ in false },
+                hasher: .md5, secondLook: secondLook
+            ) { return true }
+            return false
+        }
+        XCTAssertTrue(fits(saved))
+        try write("Part two")
+        let old = try XCTUnwrap(saved.files.first?.fingerprint)
+        let new = try XCTUnwrap(FileFingerprint(of: url, hasher: .md5))
+        XCTAssertEqual(old.stamp, new.stamp)
+        XCTAssertNotEqual(old.digest, new.digest)
+        XCTAssertTrue(fits(saved))
+        XCTAssertTrue(fits(saved))
+        // With no evidence of the old sound, even a cached new digest
+        // cannot vouch for a transcript made by an older version.
+        var legacy = saved
+        legacy.files = saved.files.map { file in
+            var copy = file
+            copy.fingerprint.mp3PlaybackDigest = nil
+            return copy
+        }
+        XCTAssertFalse(fits(legacy))
+        try write("Part two", delay: 1152)
+        XCTAssertFalse(fits(saved))
+        try write("Part two", byte: 1)
+        XCTAssertFalse(fits(saved))
+    }
+
     /// The phrase heard from `start` to `end` that reads `texts`, each with
     /// its paragraph's number.
     private func phrase(_ start: Double, _ end: Double, _ texts: (paragraph: Int, text: String)...) -> EPUBNarration.Phrase {

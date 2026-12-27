@@ -205,9 +205,9 @@ extension LibraryViewModel {
     ///
     /// A `.scheduled` reload (FR69) is discretionary: on a network with
     /// data limits, or offline, it is only put off (`.kept("")`, nothing
-    /// recorded); so is one the library's own work refuses, or whose book
-    /// the listener took up while it was fetched (`scheduledReloadWaits`);
-    /// it never asks, a doubtful copy being kept with its reason recorded;
+    /// recorded). It also waits if Cancel Import stops it, the library
+    /// refuses it or the listener takes up the book (`scheduledReloadWaits`).
+    /// It never asks, a doubtful copy being kept with its reason recorded,
     /// and each failure is counted for the book's row
     /// (`WebSource.failedReloads`).
     ///
@@ -473,6 +473,9 @@ extension LibraryViewModel {
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
             copy = imported
+        case .failure(let error) where origin == .scheduled && error is ImportCancelled:
+            // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
+            return .kept("")
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }

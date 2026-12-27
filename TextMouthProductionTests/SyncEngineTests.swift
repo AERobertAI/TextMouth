@@ -847,6 +847,92 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(contents[book], content)
     }
 
+    /// Older devices project the content entry through their own list
+    /// of fields. An extra one would be stripped and sent back as a new
+    /// file. Check both the old wire value and a new device's import (FU126).
+    func testAnEditedAudioBackupStillHasTheOlderContentFields() async throws {
+        let sandbox = try makeSandboxDirectory("sync-edited-import")
+        let (_, folder) = makeDrive(sandbox)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("Phone", install: "other"))
+        var row = SyncTestFixtures.book(format: .audio, md5: "import")
+        row.takeEditedAudioHash("cut")
+        let library = Library(books: [row])
+        try await mac.record(library: library)
+        let version = SyncContent(manifest: "recording", of: row)
+        try await mac.recordContent(version, for: row.id)
+        let sent = await mac.entry(for: .book(row.id, .content))
+        var legacy = version
+        legacy.audioImportHash = nil
+        XCTAssertEqual(sent?.value, SyncValueCoding.json(legacy))
+        try await phone.record(library: Library())
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let landed = await phone.application(for: Library(), voices: nil)
+        let received = try XCTUnwrap(landed.booksToAdd.first)
+        XCTAssertEqual(received.content, version)
+        XCTAssertEqual(received.book.audioImportHash, "import")
+        try await phone.didApply(landed, keys: landed.appliedKeys)
+        let other = Library(books: [received.book])
+        try await phone.settleLaunch(library: other)
+        let again = try await phone.record(library: other)
+        XCTAssertEqual(again.recorded, 0)
+        // A legacy update to the transcript carries only the old fields.
+        legacy.manifest = "transcript"
+        try await mac.recordContent(legacy, for: row.id)
+        let updated = await mac.contents()
+        XCTAssertEqual(updated[row.id]?.audioImportHash, "import")
+        // Another recording must not inherit the first one's import.
+        legacy.manifest = "replacement"
+        legacy.md5Hash = "other"
+        try await mac.recordContent(legacy, for: row.id)
+        let replaced = await mac.contents()
+        XCTAssertNil(replaced[row.id]?.audioImportHash)
+    }
+
+    /// An old backup hides the edited copy on the device with the archive.
+    /// A correction may change neither its age nor its files (FU126).
+    func testAnOlderBackupCanIdentifyItsEditedTracksWithoutAnotherSave() async throws {
+        let sandbox = try makeSandboxDirectory("sync-archive-correction")
+        let (_, folder) = makeDrive(sandbox)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("Phone", install: "other"))
+        let original = SyncTestFixtures.book(format: .audio, md5: "archive")
+        var edited = original.withID(UUID())
+        let here = Library(books: [original])
+        let old = SyncContent(manifest: "old edit", of: edited)
+        try await mac.record(library: Library(books: [edited]))
+        try await mac.recordContent(old, for: edited.id)
+        let key = SyncKey.book(edited.id, .content)
+        let before = await mac.entry(for: key)
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let missed = await phone.application(for: here, voices: nil)
+        XCTAssertTrue(missed.booksToAdd.isEmpty)
+
+        edited.md5Hash = "cut"
+        try await mac.correctAudioChecksum(of: edited, in: old)
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let result = await phone.application(for: here, voices: nil)
+        let offered = try XCTUnwrap(result.booksToAdd.first)
+        XCTAssertEqual(offered.book.id, edited.id)
+        XCTAssertEqual(offered.book.md5Hash, "cut")
+        XCTAssertEqual(offered.book.audioImportHash, "archive")
+        let after = await phone.entry(for: key)
+        XCTAssertEqual(before, after)
+        let hint = await phone.entry(for: .audioChecksums(edited.id))
+        XCTAssertEqual(hint?.stamp, before?.stamp)
+        // A different backup can have the old archive's checksum again.
+        // Neither the hint nor a correction still in flight applies to it.
+        var replaced = old
+        replaced.manifest = "later"
+        try await mac.recordContent(replaced, for: edited.id)
+        try await mac.correctAudioChecksum(of: edited, in: old)
+        let current = await mac.contents()
+        XCTAssertEqual(current[edited.id], replaced)
+    }
+
     /// Another device removed one of two books. Its content stays in the registers, but it is none of the contents that
     /// the library brings lost packages back from (B173): a placeholder would give the removed book a file again.
     func testTheContentOfARemovedBookBringsNoPackageBack() async throws {

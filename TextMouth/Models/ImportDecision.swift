@@ -626,6 +626,14 @@ struct ImportDecisionWording: Equatable {
 /// cannot keep a copy. Every sentence names the book, so several in a row
 /// are told apart, and none names a file the listener has never seen.
 enum DuplicateCopyWording {
+    /// A recording has room for just one original take. Both can stay in
+    /// the library if the listener keeps the two books separately.
+    static func differentTakes(bookTitle: String) -> String {
+        let keepBoth = ImportDecisionChoiceWording.keepBoth.title
+        // Translators: Replace Existing stopped. %1$@ is the book title. The original takes are the recordings before editing. %2$@ is the Keep Both button.
+        return InterfaceText.line("duplicateCopy.differentTakes", "The two copies of “\(bookTitle)” have different original takes. Choose \(keepBoth) to keep both books.")
+    }
+
     /// What Keep Both and Replace Existing say, keeping the question, while
     /// the library can't be reached (its drive dropped off while the question
     /// waited): "The library can't be reached right now, so TextMouth can't

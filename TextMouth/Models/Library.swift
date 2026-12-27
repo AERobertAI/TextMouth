@@ -262,6 +262,21 @@ struct KeptRowPackages: Equatable, Sendable {
     }
 }
 
+/// A package as a row names it, without inspecting the disk. A removal
+/// must also resolve aliases, and an edit must check the file inside it.
+struct LibraryPackageKey: Hashable {
+    let folder: String
+    let name: String
+
+    /// An episode's folder is outside the library. A legacy row without
+    /// a package must never claim every book of its folder.
+    init?(_ book: Book) {
+        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return nil }
+        folder = book.folderPath
+        name = book.tmbDirectoryName
+    }
+}
+
 /// The library model: its books, folders, sort settings, reading list, feed
 /// shelf, and the rows of library.json this TextMouth could not read, kept
 /// as they are.
@@ -624,17 +639,19 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
-        anchor: TextAnchor? = nil
+        anchor: TextAnchor? = nil,
+        audioPlace: AudioEditPlaces.Mark? = nil
     ) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
         let nextNumber = (books[index].bookmarks.map { $0.number }.max() ?? 0) + 1
-        let bookmark = Bookmark(
+        var bookmark = Bookmark(
             number: nextNumber,
             chapterIndex: chapterIndex,
             characterOffset: characterOffset,
             label: label,
             anchor: anchor
         )
+        bookmark.audioPlace = audioPlace
         books[index].bookmarks.append(bookmark)
     }
 

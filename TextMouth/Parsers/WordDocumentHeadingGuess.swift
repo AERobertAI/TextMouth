@@ -3,31 +3,38 @@ import Foundation
 // MARK: - A Count of Characters by Size and Weight
 
 /// How many characters of a stretch of text are at each font size, and how
-/// many of those are bold. The sizes are in half-points, as Word stores them.
-package struct WordCharacterCensus {
+/// many of those are bold. Shared by the Word (half-points), rich text
+/// (half-points), and textutil HTML (half-pixels) heading guessers.
+package struct SizeCensus<Size: Hashable & Comparable> {
     /// The characters other than white space, by size.
-    package private(set) var charactersBySize: [Int: Int] = [:]
+    package private(set) var charactersBySize: [Size: Int] = [:]
     /// The bold characters other than white space, by size.
-    package private(set) var boldBySize: [Int: Int] = [:]
+    package private(set) var boldBySize: [Size: Int] = [:]
 
-    /// Counts one character.
-    package mutating func add(size: Int, isBold: Bool) {
-        charactersBySize[size, default: 0] += 1
-        if isBold { boldBySize[size, default: 0] += 1 }
+    /// Whether no character was counted.
+    package var isEmpty: Bool { charactersBySize.isEmpty }
+
+    /// Counts `count` non-whitespace characters at `size` (ignoring non-positive counts).
+    package mutating func add(size: Size, count: Int = 1, isBold: Bool) {
+        guard count > 0 else { return }
+        charactersBySize[size, default: 0] += count
+        if isBold { boldBySize[size, default: 0] += count }
     }
 
     /// Counts everything `other` counted.
-    package mutating func merge(_ other: WordCharacterCensus) {
+    package mutating func merge(_ other: Self) {
         for (size, count) in other.charactersBySize { charactersBySize[size, default: 0] += count }
         for (size, count) in other.boldBySize { boldBySize[size, default: 0] += count }
     }
 
     /// The sizes present.
-    package var sizes: Set<Int> { Set(charactersBySize.keys) }
+    package var sizes: Set<Size> { Set(charactersBySize.keys) }
 
     /// The size holding the most characters; a tie goes to the smaller.
-    package var bodySize: Int? {
-        charactersBySize.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
+    package var bodySize: Size? {
+        charactersBySize.max {
+            $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key
+        }?.key
     }
 
     /// Whether every character counted is bold.
@@ -62,11 +69,14 @@ package enum WordHeadingGuess {
     ///   - candidates: the census of each paragraph that is short enough to be
     ///     a heading and not in a table.
     ///   - document: the census of the whole document.
-    package static func levels(of candidates: [WordCharacterCensus], in document: WordCharacterCensus) -> [Int?] {
+    package static func levels<Size: Hashable & Comparable>(
+        of candidates: [SizeCensus<Size>],
+        in document: SizeCensus<Size>
+    ) -> [Int?] {
         guard let bodySize = document.bodySize else { return candidates.map { _ in nil } }
         let boldAllowed = !document.isMostlyBold
         // A paragraph set in a larger size than the body is a heading by size.
-        let larger = candidates.map { census -> Int? in
+        let larger = candidates.map { census -> Size? in
             guard let size = census.bodySize, size > bodySize else { return nil }
             return size
         }

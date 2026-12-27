@@ -403,6 +403,20 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    /// A DAISY 3 talking-book archive that also holds a file whose name only
+    /// ends in `ncc.html` (such as `xncc.html`) is still imported as DAISY 3,
+    /// not routed through DAISY 2.02 (R28).
+    func testDAISY3TalkingBookWithFileEndingInNCCHtmlStillImportsAsDAISY3() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["xncc.html"] = Data("<html><body>Not an NCC file.</body></html>".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertEqual(imported.book.format, .audio)
+        XCTAssertEqual(imported.book.title, "Ferry Timetables of the Outer Sound")
+    }
+
     /// An archive holding a DAISY book with text beside two other books (an
     /// EPUB and a PDF) keeps its archive, and the sentence names the book,
     /// the archive and the books that were not imported, and says that

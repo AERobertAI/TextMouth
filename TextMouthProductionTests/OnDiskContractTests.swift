@@ -347,6 +347,8 @@ final class OnDiskContractTests: XCTestCase {
         let row = try XCTUnwrap(rows.first)
         let expected: Set<String> = [
             "id", "title", "author", "format", "filePath", "md5Hash", "folderPath", "dateAdded", "lastOpened",
+            // FU126. Older apps preserve this optional key beside the edited file's hash.
+            "audioImportHash",
             "readingPosition", "bookmarks", "totalWordCount", "totalCharacterCount", "tmbDirectoryName",
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
             "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
@@ -418,6 +420,7 @@ final class OnDiskContractTests: XCTestCase {
         let metadata = try XCTUnwrap(record["metadata"] as? [String: Any])
         let expectedMetadata: Set<String> = [
             "title", "author", "format", "md5Hash", "dateAdded", "lastOpened", "originalFileName", "folderPath",
+            "audioImportHash",
             "bookID", "sourceFilePath", "publisher", "publicationDate", "isbn", "language", "epubIdentifier",
             "epubVersion", "audioAlbum", "audioGenre", "audioYear", "metadataReaderVersion", "handEdits",
             "feedLink", "brailleTable", "brailleTableVersion",
@@ -1003,6 +1006,7 @@ final class OnDiskContractTests: XCTestCase {
             format: .epub,
             filePath: "/library/book.epub",
             md5Hash: "hash",
+            audioImportHash: "import",
             folderPath: "Folder",
             dateAdded: date,
             lastOpened: date.addingTimeInterval(1),

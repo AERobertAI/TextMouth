@@ -177,7 +177,7 @@ A file only in the cloud proves nothing, and a transcript of a later layout goes
 `OldPackage.originals(in:for:)` lists what is copied: `.convertedOriginals`, `audioEdits/originals` and `original-take.caf`.
 - The old copy's `edits.json` never comes along, so no edit history names these files and `AudioOriginalSweep` leaves them.
 - Where the new copy holds the same files by path and digest, nothing is copied; where it holds others, the old ones go into a subfolder named by a UUID, which Export walks.
-- A package has one place for an original take, so a different take stops the replacement (FU77).
+- A package has one place for an original take, so a different take stops the replacement and the question offers Keep Both.
 - A link, an unreadable folder or a file only in the cloud stops it before the old package is touched.
 
 The originals are copied first, off the main thread, and each is noted in `originalAdditions` before its copy begins, so a copy that stops partway is undone with the rest.
@@ -273,9 +273,19 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 
 - A row's checksum says which books may be the same, never that they are: `LibraryViewModel.lookForFile(withChecksum:)` reads the book's own files (`BookFileReading`) and answers `.held`, `.none` or `.unproven`.
   A row whose checksum is certainly another file's gets its own (`correctChecksum(of:to:)`, log tag `CHECKSUM_CORRECTED`).
+- The first save that changes an audiobook's checksum keeps the import's in `Book.audioImportHash`, in its row and package record (FU126).
+  Sync sends the pair as `audioChecksums`, a `bookValue` with the backup's stamp.
+  An older reader would drop an extra field in the content entry and send the result back.
+  `duplicateMatch(for:)` asks about the original even from a different folder, giving a copy with matching current bytes precedence.
+  This extra checksum can never justify skipping a file or deleting an original.
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
-- Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
-  An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
+- A track save combines the archive's checksum with the names and checksums of the tracks that hold edits, in name order.
+  The editor already read those tracks, so it need not read a whole book again or open an unrelated file such as a cover.
+  When an earlier edit has no recorded checksum and its file can't be read, the row keeps its last checksum for the sync check.
+  Sync can then offer the edited copy on the device with the original at the first backup (FU126).
+  Saving after undoing all the edits restores the archive's checksum.
+  For older saves the sync check still counts saved edits (`countsAudioEdits`) and keeps the archive's checksum for the import question.
+  A device that already backed up the edited tracks under the archive's checksum can send a correction for that manifest alone, dated with the old backup.
 - `ImportRequest.importing(_:)` stamps the original as its import begins: the numbers of its volume and file, its size, and its time (`OriginalFileStamp`, B265).
   `deleteOriginalFile(at:unchangedSince:and:using:)` deletes nothing whose stamp differs or can't be read, at a retry either.
   It looks at every volume of an archive before the first goes, and all stay when one has changed, is locked, or is missing (FU122).

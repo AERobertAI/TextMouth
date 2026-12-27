@@ -617,10 +617,10 @@ enum BookContentAnalysisService {
     }
 
     /// The index saved in `book`'s package, when it passes validation. A
-    /// saved index that fails is reported and ignored, so the caller
-    /// analyzes the book afresh and its usual save replaces the bad index.
+    /// saved index that fails is reported and ignored. The reader can
+    /// rebuild it. Sync leaves the place alone until then.
     /// `audioBaseURL` is as for `BookContentIndex.validationFailure`.
-    private static func trustedSavedIndex(for book: Book, audioBaseURL: URL?) -> BookContentIndex? {
+    static func trustedSavedIndex(for book: Book, audioBaseURL: URL?) -> BookContentIndex? {
         guard let saved = book.storedBookInfo()?.contentIndex else { return nil }
         return trusted(saved, for: book, audioBaseURL: audioBaseURL)
     }

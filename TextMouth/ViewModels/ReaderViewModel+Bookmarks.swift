@@ -170,7 +170,8 @@ extension ReaderViewModel {
             chapterIndex: currentChapterIndex,
             characterOffset: offset,
             label: label,
-            anchor: anchorToSave(at: TextPlace(chapter: currentChapterIndex, offset: offset))
+            anchor: anchorToSave(at: TextPlace(chapter: currentChapterIndex, offset: offset)),
+            audioPlace: audioEdition?.mark(at: .init(chapter: currentChapterIndex, offset: offset))
         )
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         let added = bookmarks.first { !existingIDs.contains($0.id) }

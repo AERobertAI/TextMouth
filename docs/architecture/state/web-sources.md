@@ -76,6 +76,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   A book is due a whole interval after its last check or failure, kept in the record, so a failure is not retried at the next launch (`WebSource.isDue(at:)`).
   A book that is open, edited, exported, or transcribed waits for a later look (`isBookBusyForSync`); offline or a network with data limits puts a turn off with nothing recorded.
   The reload asks no question and says nothing aloud (`WebReloadOrigin.scheduled`): a doubtful copy is kept with its reason in `lastProblem`, and three failures in a row mark the book's row (`couldNotBeReloaded`).
+  Cancel Import also puts off the turn (`WebReloadOutcome.kept("")`) and leaves earlier failures and the retry time alone.
 - A web address already held by a book counts as a duplicate when added again, whether by the sheet or by a file (`duplicateMatch(for:)`, FU24).
 
 ## Reader mode

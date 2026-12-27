@@ -1597,6 +1597,7 @@ final class DuplicateReplacementTests: XCTestCase {
             format: .epub,
             filePath: "/library/Folder/Package.tmb/book.epub",
             md5Hash: "hash",
+            audioImportHash: "import",
             folderPath: "Folder",
             dateAdded: date,
             lastOpened: date.addingTimeInterval(1),

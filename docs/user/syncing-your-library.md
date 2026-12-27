@@ -69,13 +69,24 @@ With version 0.6.12 or earlier on either device, a device that had already sent 
 A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
+### Your place when a recording changes
+<!-- id: sync-places-recording; keys: recording, bookmarks, Replace Existing, track order, B213, B250; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/NarratedPlaces.swift -->
+
+If you keep listening while another device cuts part of a recording or changes the order of its tracks, your place and new bookmarks follow the sound.
+A place in a part you cut goes to the join.
+Use version 0.6.16 or later on both devices for this.
+
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
 What you save in the book then goes to the other devices together with the new file.
 On a device that still has the text, you can read on until the recording comes: your place and bookmarks go to where the recording reads their words.
 A device with version 0.6.12 or earlier may not find them.
-A place in a recording can't be found in a text: when a text comes in the recording's place, a reading position or bookmark that you had just saved on another device can be at the wrong place.
+If you replace the same book on two devices and the text wins, your place and bookmarks that went from the text to the recording can go back to their words.
+A new place or bookmark you saved while listening to the recording has no words to find in the text and may be in the wrong place.
 
 Replace Existing also works with sync off, for a book that isn't downloaded there too: the new copy goes to the other devices once sync is on again.
+
+### How each device reads a book
+<!-- id: sync-reading-choices; keys: encoding choice, braille table, original audio, reload from web; src: TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 How a book is read travels as your choice.
 A book new to a device is read there as you chose, and a book that device has read is read again with your choice.
@@ -206,6 +217,7 @@ With no network, or with the folder missing, your changes stay on this Mac and g
 
 A book that another device added, and this one hasn't fetched, is a row like any cloud book: it shows and speaks In Cloud, and its context menu and VoiceOver actions offer Download Now.
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
+If TextMouth cannot read a file already on this device, it names the file and stops the download to protect your changes.
 Each file is checked after it arrives, so a book is never half there.
 A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
 If you delete a book's package in Finder, or any of its files inside it, such as one track of an audiobook or its transcript, that does what Remove Download does, once the book's copy is in the sync folder.
@@ -271,7 +283,7 @@ The status line counts books kept for want of a proven copy, and books not downl
 Among the second are books of which another device has a newer file: this device keeps the old one until there is room.
 
 ## A text book without its file
-<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
 
 TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
 So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
@@ -283,7 +295,7 @@ When only some of a book's files are missing, they begin "Part of Moby-Dick isn'
 With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
 
 A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
-With sync off, a file you put back in Finder takes them away only when you open the book again (FU90).
+If you put the file back in Finder or Files, the message goes away when you return to TextMouth, even after a failed download.
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when
@@ -396,4 +408,5 @@ After you go back to an older version, sync can drop the book from the Reading L
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
 - Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
-- So a book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+- A book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+  If you edit the sound in one copy and save it, both devices can then have the original and the edited copy.

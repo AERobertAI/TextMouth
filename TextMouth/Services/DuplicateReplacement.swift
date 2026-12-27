@@ -99,6 +99,8 @@ enum DuplicateReplacement {
         /// A file the replacement carries over, or the package that lists
         /// them, is only in the cloud.
         case filesInCloud(title: String)
+        /// A single book cannot keep two different original recordings.
+        case differentTakes(title: String)
         /// Another operation holds the library's storage work, as a folder
         /// edit moving its books' packages does: the replacement would move
         /// and remove packages under it (ST04 review, finding 5).
@@ -122,6 +124,8 @@ enum DuplicateReplacement {
             switch self {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
+            case .differentTakes(let title):
+                return DuplicateCopyWording.differentTakes(bookTitle: title)
             case .inUse(let use, let title):
                 return use.refusal(
                     of: RemovalText.quoted(title),
@@ -355,8 +359,31 @@ enum DuplicateReplacement {
         let saved = existing.relocatablePlaces
         guard areSameKind(existing, copy) else { return saved }
         if copy.format.isAudio {
-            guard let old = oldIndex(), let new = newIndex() else { return saved }
-            return movedAudioPlaces(saved, from: old, to: new)
+            let old = oldIndex()
+            guard let new = newIndex() else { return saved }
+            var moved = old.map { movedAudioPlaces(saved, from: $0, to: new) } ?? saved
+            // Replace Existing gives the carried times to this recording,
+            // even when no number changed. A later rename or edit must
+            // never wait for the file the listener just discarded (B213).
+            guard saved.position?.audioPlace != nil || saved.bookmarks.contains(where: { $0.audioPlace != nil }),
+                  let edition = AudioEditHistoryStore.importedEdition(of: copy, index: new) else { return moved }
+            // A mark an older app left behind at another time is stale.
+            func carried(
+                _ mark: AudioEditPlaces.Mark?, from before: AudioEditPlaces.Place, to after: AudioEditPlaces.Place
+            ) -> AudioEditPlaces.Mark? {
+                guard let mark, mark.at == before else { return nil }
+                return edition.mark(at: after, from: mark.text)
+            }
+            if let before = saved.position, let after = moved.position {
+                moved.position?.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+            }
+            // Both kinds of layout change keep the bookmarks in order.
+            moved.bookmarks = zip(saved.bookmarks, moved.bookmarks).map { before, after in
+                var bookmark = after
+                bookmark.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+                return bookmark
+            }
+            return moved
         }
         guard existing.holdsPlacesToMove, let newText = newText() else {
             return saved
@@ -994,7 +1021,7 @@ enum DuplicateReplacement {
                 if covered { continue }
                 // A recording has exactly one original-take slot. Refuse
                 // conflicting takes so the listener can keep both books.
-                guard !isTake else { throw CocoaError(.fileWriteFileExists) }
+                guard !isTake else { throw Refusal.differentTakes(title: book.title) }
                 copies.append((path, path + "/" + UUID().uuidString))
             }
             return copies

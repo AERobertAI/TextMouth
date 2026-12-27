@@ -106,7 +106,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
   For a batch that failed in part, was cancelled, is incomplete, or has something to tell (`ZipImportResult.hasSummary`), `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
   Of `ZipImportResult.notices`, what the books' imports had to tell, only those of the `acceptedBooks` are told.
-  The alert and speech count rejected insertions as skipped duplicates.
+  `completeZIPImport` checks the current IDs and non-feed checksums once (`archiveMatches`), adds the accepted rows together and counts refusals as skipped duplicates in the alert and speech.
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
   - someFilesNotImportedTitle ("Some Files Not Imported") when books came in but a file failed or the batch was cancelled, and
@@ -130,6 +130,8 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   An immediate one still goes out.
   Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
+  For a ZIP, the archive, its volumes and every item in the staged package must still match when the batch ends.
+  The archive check includes the status-change time, since a rewrite can restore the file's modification date.
 
 ## Files chosen together on the iPhone
 <!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/ImportFailure.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
@@ -170,6 +172,13 @@ Import Folder… copies every file of the folder to scratch before the shared im
 An entry in `PhoneImport/importing.json` can hold `finished` with counts for `imported`, `skipped` and `failed`.
 If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
 Older records omit the field.
+`PhoneImportHolding.readLastRun` waits for protected data and a successful read or a missing file before letting the copier replace or sweep the record.
+Activation and the library becoming available retry a blocked read.
+The last run's report stays at the start of the record, ahead of new imports.
+An idle sweep leaves it there until the retry alert shows or the announcement finishes, even across another close.
+Adding a file again answers one interrupted import with the same full file name and origin (picked or sent).
+Before a pick has a scratch path, `pickedFile` holds just its name with the extension.
+Older entries with only the spoken title stay in the report.
 
 ## Files sent to the iPhone
 <!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, wholeIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -189,10 +198,11 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
   There is no other list, and it shows hidden files too, so no file can be there unseen.
 - Remove in the alert says what it deleted, once the alert has closed (`removeSentFiles`, `PhoneImportWording.deleted`).
   A row in Settings goes with its file, after Remove and Try Again: the copier then runs what the row left it (`rowAsks(about:leave:)`), which sends VoiceOver to the next row, or after the last to the heading under them.
-- `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
+- `presentAlert(_:title:keeping:shown:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
   Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
 - `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.
   At the next launch, once the library has started, a file goes only if the library lists those books.
+  If a new import uses the same Inbox name, the earlier report leaves the whole set of volumes alone.
   One whose import was stopped is offered in the alert, once.
 
 ## Packages and originals
@@ -203,6 +213,9 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 - importFiles sends a package to openTMBPackage(from:) as importAndOpenFiles does, handing it the window's folder and reading-list request, with only the first of several packages opening a reader (LibraryViewModel.importFiles(urls:toFolder:...)).
 - importCandidates lists a .tmb folder in a ZIP as one book and never walks into it.
   The batch identifies it once (identifyTMBPackage) and imports it as a package opened from Finder is, or takes back the package Remove from Library Only retained, and one whose book the library lists, by ID or checksum, is skipped, importZip taking existingBookIDs.
+  A duplicate that arrives before insertion keeps the archive.
+  The batch discards its own unlisted package only if the directory still belongs to the import and every archive volume is unchanged.
+  A package reinstated in place gets its removal marker back.
 - bookToReinstate(at:folderPath:for:isSource:), which takes a retained package back as a book, uses the check the source was identified with and does not make it a second time (`source.inspection`, made against the package's whole content).
   Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
   Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.

@@ -151,11 +151,12 @@ struct RemovalPackages {
             }
             return equivalence.comparisonKey(for: path.path)
         }
-        for book in library.books where !book.isFeedItem && !book.tmbDirectoryName.isEmpty {
-            let path = key(book.folderPath, book.tmbDirectoryName)
+        for book in library.books {
+            guard let package = LibraryPackageKey(book) else { continue }
+            let path = key(package.folder, package.name)
             keys[book.id] = path
             owners[path, default: []].append(book.id)
-            if kept.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName) { protected.insert(path) }
+            if kept.owns(folderPath: package.folder, tmbDirectoryName: package.name) { protected.insert(path) }
         }
         for row in library.unreadableRows {
             guard let folder = row.folderPath, let name = row.tmbDirectoryName, !name.isEmpty else { continue }
@@ -220,11 +221,8 @@ extension Library {
     /// such books, and looks at no file. Empty where the library has no such book.
     func booksInPackage(of id: UUID) -> [Book] {
         guard let book = books.first(where: { $0.id == id }) else { return [] }
-        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return [book] }
-        return [book] + books.filter { other in
-            other.tmbDirectoryName == book.tmbDirectoryName && other.folderPath == book.folderPath
-                && other.id != id && !other.isFeedItem
-        }
+        guard let package = LibraryPackageKey(book) else { return [book] }
+        return [book] + books.filter { $0.id != id && LibraryPackageKey($0) == package }
     }
 }
 
@@ -321,7 +319,7 @@ extension LibraryViewModel {
         for row in rowsSharingContent(of: book) {
             library.books[row].filePath = path
             if let editedHash {
-                library.books[row].md5Hash = editedHash
+                library.books[row].takeEditedAudioHash(editedHash)
                 ReadingTextCache.shared.remove(bookID: library.books[row].id)
             }
             library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil)
@@ -332,16 +330,16 @@ extension LibraryViewModel {
     /// the relative names under the volume's rule, even after a sync has
     /// already taken the old file away.
     func rowsSharingContent(of book: Book) -> [Int] {
-        guard FileImportService.namesManagedPackage(book), !book.isFeedItem else { return [] }
+        guard FileImportService.namesManagedPackage(book), let key = LibraryPackageKey(book) else { return [] }
         let rule = FolderPathEquivalence.library
         let file = book.fileInPackage, leaf = (book.filePath as NSString).lastPathComponent
         let package = book.tmbDirectory
         return library.books.indices.filter { row in
             let other = library.books[row]
-            guard other.id != book.id, !other.isFeedItem, !other.tmbDirectoryName.isEmpty,
+            guard other.id != book.id, let otherKey = LibraryPackageKey(other),
                   rule.areEquivalent((other.filePath as NSString).lastPathComponent, leaf) else { return false }
             if other.filePath == book.filePath && !book.filePath.isEmpty { return true }
-            return FileImportService.isSameItem(other.tmbDirectory, package)
+            return (otherKey == key || FileImportService.isSameItem(other.tmbDirectory, package))
                 && (rule.areEquivalent(other.fileInPackage, file) || FileImportService.isSameItem(other.bookFileURL, book.bookFileURL))
         }
     }

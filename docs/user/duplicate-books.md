@@ -10,8 +10,9 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
-- TextMouth looks at the book in your library to be sure that it still has that file.
-  If it has another one, the new book is added without a question.
+- TextMouth checks the file in your library.
+  If you edited a recording in version 0.6.16 or later and add the original again from another folder, TextMouth asks about it too.
+  The original still counts as a separate file when TextMouth checks whether it can skip a copy in a ZIP.
 - It asks the same when a book was added from the very file you chose, though the file has changed since, or from the same web address.
 - A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
   That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
@@ -92,8 +93,8 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - Export copies them out (see [Exporting books](exporting-books.md)).
   - They stay as long as the book: the setting Original audio doesn't delete them.
   - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
-  - When the two copies hold different original takes, nothing is replaced, and the reason says only that a file of that name already exists.
-    Choose Keep Both to keep the two recordings.
+  - If the copies have different original takes, TextMouth stops and tells you why.
+    Choose Keep Both to keep both books with their own takes.
 
 ### Places in a text book
 <!-- id: replace-keeps-places-text; keys: bookmarks, reading position, skipped headings, PlaceRelocator, words moved; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/DuplicateReplacement.swift -->

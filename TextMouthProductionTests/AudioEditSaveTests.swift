@@ -197,6 +197,7 @@ final class AudioEditSaveTests: XCTestCase {
             XCTAssertEqual(saved.title, original.title)
             XCTAssertEqual(saved.bookFileURL, outcome.book.bookFileURL)
             XCTAssertEqual(saved.md5Hash, hash)
+            XCTAssertEqual(saved.audioImportHash, original.md5Hash)
             XCTAssertEqual(try XCTUnwrap(saved.audioDuration), 2, accuracy: 0.03)
         }
     }
@@ -223,6 +224,12 @@ final class AudioEditSaveTests: XCTestCase {
                 "manifest: \(manifest)"
             )
             XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("audio/2.flac").path))
+            // The old FLAC is still present when the save names its new
+            // sound. Neither it nor the manifest may count (FU126).
+            let rendered = try FileDigest.sha256(of: package.appendingPathComponent(outcome.audioFile))
+            let expected = ContentChecksum.folderHash(ofDigests: [("", book.md5Hash), (outcome.audioFile, rendered)])
+            XCTAssertEqual(outcome.book.md5Hash, expected)
+            XCTAssertEqual(outcome.book.audioImportHash, book.md5Hash)
         }
     }
 

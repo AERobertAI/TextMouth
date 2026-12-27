@@ -137,7 +137,11 @@ Matching an older blob in the store alone cannot prove that a file is safe to ov
 An ambiguous match is copied and both digests checked before replacement.
 The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
-Installation checks ownership again and cannot recreate a package removed during the fetch.
+To compare a leftover file, `StoreFetch.destination` restores owner read access only on a regular file of this user with one name and no link through the package.
+If it still cannot read the file, the download stops and the file stays.
+The download checks every folder from the package down for symbolic links before comparing a file and again before installing it.
+For a file with another hard link, the replacement takes its tags and creation date from a private copy of the metadata, so the other name keeps its permissions.
+Installation cannot recreate a package removed during the fetch.
 
 ### Files that a power cut damaged
 <!-- id: store-damaged-files; keys: power cut, forced restart, empty file, only zeros, isEmptied, canBeRemnant, restoreRemnants, B174; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Base/SavedFile.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/StoreFetchTests.swift -->
@@ -220,7 +224,7 @@ When two devices record versions before either sees the other's, the registers k
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### A stop between two steps
-<!-- id: library-sync-after-a-stop; keys: B236, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+<!-- id: library-sync-after-a-stop; keys: B236, FU126, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 `StoreFetch.update` first puts the pointer right after a stop (`afterStop`), so TextMouth's own files don't pass for a person's change (B236):
 - `recording` names the version made here that is about to be recorded.
@@ -230,6 +234,9 @@ When two devices record versions before either sees the other's, the registers k
 - `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
 An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
+
+A stop after a download can leave the library row with the old checksum.
+For a folder of edited tracks, `SyncCenter.isBehind` checks the files against the pointer and the checksum against the saved edits before updating that row (FU126).
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

@@ -346,4 +346,55 @@ final class DAISYAudioFileTests: XCTestCase {
             """]
         }
     }
+
+    // MARK: - Package File Finders
+
+    /// The NCC, OPF, and NCX finders match case-insensitively, keep the
+    /// listing's order when two exist, and refuse names that only end in
+    /// `ncc.html` (R28).
+    func testPackageFileFindersMatchWholeNCCNameAndKeepOrder() {
+        XCTAssertNil(DAISYParser.nccPath(in: []))
+        XCTAssertNil(DAISYParser.nccPath(in: ["xncc.html", "book/appendix_ncc.htm", "ncc.html.bak"]))
+        XCTAssertEqual(DAISYParser.nccPath(in: ["xncc.html", "book/NCC.HTM", "ncc.html"]), "book/NCC.HTM")
+        XCTAssertEqual(DAISYParser.opfPath(in: ["notes.txt", "first.OPF", "second.opf"]), "first.OPF")
+        XCTAssertNil(DAISYParser.opfPath(in: ["notes.txt"]))
+        XCTAssertEqual(DAISYParser.ncxPath(in: ["notes.txt", "first.NCX", "second.ncx"]), "first.NCX")
+        XCTAssertNil(DAISYParser.ncxPath(in: ["notes.txt"]))
+    }
+
+    /// A file such as `xncc.html` listed before the real `ncc.html` must not
+    /// be read as the book's navigation file by text extraction, metadata
+    /// reading, or audio conversion (R28).
+    func testFileEndingInNCCHtmlIsNotTakenForTheNavigationFile() throws {
+        struct OrderedProvider: DAISYFileProvider {
+            let paths: [String]
+            let files: [String: Data]
+            func listFiles() -> [String] { paths }
+            func readFile(at path: String) throws -> Data {
+                guard let data = files[path] else { throw DAISYParserError.fileNotFound(path) }
+                return data
+            }
+            func copyFile(at path: String, to destination: URL) throws { try readFile(at: path).write(to: destination) }
+        }
+
+        let files: [String: String] = [
+            "xncc.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta name=\"dc:title\" content=\"Decoy\"/></head><body><p>Not the index.</p></body></html>",
+            "ncc.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta name=\"dc:title\" content=\"Le carnet\"/></head><body><h1><a href=\"livre.smil#p1\">Plier</a></h1></body></html>",
+            "livre.smil": "<smil><body><seq><par id=\"p1\"><text src=\"content.html#t1\"/><audio src=\"a.mp3\" clip-begin=\"npt=0s\" clip-end=\"npt=4s\"/></par></seq></body></smil>",
+            "content.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p id=\"t1\">Fold along the seam.</p></body></html>",
+            "a.mp3": "audio"
+        ]
+        let provider = OrderedProvider(
+            paths: ["xncc.html", "ncc.html", "livre.smil", "content.html", "a.mp3"],
+            files: files.mapValues { Data($0.utf8) }
+        )
+
+        let markdown = try DAISYParser.extractDAISY202Markdown(from: provider)
+        XCTAssertTrue(markdown.contains("Fold along the seam."), markdown)
+        XCTAssertEqual(try DAISYParser.readMetadata(in: provider)?.title, "Le carnet")
+
+        let folder = try makeSandboxDirectory("DAISYAudioFiles-xncc")
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: folder)
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Plier"])
+    }
 }

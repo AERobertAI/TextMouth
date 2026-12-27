@@ -528,10 +528,10 @@ package enum DAISYAudioConverter {
         ))
         let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
         let files = provider.listFiles()
-        let hasNCC = files.contains { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let hasNCC = DAISYParser.nccPath(in: files) != nil
         // A segmented ZIP need not be DAISY. Finish its one check even
         // when it contains only a manifest and tracks.
-        guard hasNCC || files.contains(where: { $0.lowercased().hasSuffix(".ncx") }) else { return [] }
+        guard hasNCC || DAISYParser.ncxPath(in: files) != nil else { return [] }
         let result = try convert(from: provider, version: hasNCC ? .daisy202 : .daisy3, toDirectory: nil)
         return result.manifest.segments ?? []
     }
@@ -554,13 +554,13 @@ package enum DAISYAudioConverter {
         let allFiles = provider.listFiles()
 
         // Parse OPF for metadata and the reading order
-        guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
+        guard let opfPath = DAISYParser.opfPath(in: allFiles) else {
             throw DAISYParserError.missingContent("No OPF file found")
         }
         let opfResult = try DAISYOPFParser(path: opfPath, in: provider).parse()
 
         // Parse NCX for heading structure
-        guard let ncxPath = allFiles.first(where: { $0.lowercased().hasSuffix(".ncx") }) else {
+        guard let ncxPath = DAISYParser.ncxPath(in: allFiles) else {
             throw DAISYParserError.missingContent("No NCX file found")
         }
         let ncx = try DAISYNCXParser(path: ncxPath, in: provider)
@@ -608,9 +608,7 @@ package enum DAISYAudioConverter {
         let allFiles = provider.listFiles()
 
         // Find and parse ncc.html
-        guard let nccPath = allFiles.first(where: {
-            $0.lowercased().hasSuffix("ncc.html") || $0.lowercased().hasSuffix("ncc.htm")
-        }) else {
+        guard let nccPath = DAISYParser.nccPath(in: allFiles) else {
             throw DAISYParserError.missingContent("No ncc.html found")
         }
         let nccResult = try DAISY202NCCParser(path: nccPath, in: provider).parse()

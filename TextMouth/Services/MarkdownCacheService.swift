@@ -524,7 +524,7 @@ enum MarkdownCacheService {
             for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
             leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )
-        if pageRunFailed {
+        if pageRunFailed || PageReaderVersions.notesFailure(pageReaderVersion) {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
                 title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))

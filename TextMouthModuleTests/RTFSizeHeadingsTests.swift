@@ -275,4 +275,34 @@ final class RTFSizeHeadingsTests: XCTestCase {
         ]
         XCTAssertEqual(levels(blocks), [0, 1, 1])
     }
+
+    /// `SizeCensus` breaks ties toward the smaller size without negating,
+    /// ignores non-positive counts, and works for both `Int` and `Double` sizes (R39).
+    func testSizeCensusTieBreakAndOddCases() {
+        var empty = SizeCensus<Int>()
+        XCTAssertTrue(empty.isEmpty)
+        XCTAssertNil(empty.bodySize)
+        empty.add(size: 24, count: 0, isBold: true)
+        empty.add(size: 24, count: -3, isBold: true)
+        XCTAssertTrue(empty.isEmpty)
+
+        var tiedInt = SizeCensus<Int>()
+        tiedInt.add(size: 28, count: 10, isBold: false)
+        tiedInt.add(size: 24, count: 10, isBold: false)
+        XCTAssertEqual(tiedInt.bodySize, 24)
+
+        var minSafe = SizeCensus<Int>()
+        minSafe.add(size: Int.min, count: 5, isBold: false)
+        minSafe.add(size: 0, count: 5, isBold: false)
+        XCTAssertEqual(minSafe.bodySize, Int.min)
+
+        var body = SizeCensus<Double>()
+        body.add(size: 12.0, count: 40, isBold: false)
+        body.add(size: 16.5, count: 10, isBold: false)
+        var bigger = SizeCensus<Double>()
+        bigger.add(size: 16.5, count: 8, isBold: false)
+        var boldAtBody = SizeCensus<Double>()
+        boldAtBody.add(size: 12.0, count: 8, isBold: true)
+        XCTAssertEqual(WordHeadingGuess.levels(of: [bigger, boldAtBody, SizeCensus<Double>()], in: body), [1, 2, nil])
+    }
 }

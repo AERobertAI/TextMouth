@@ -45,7 +45,7 @@ package enum TextutilHTMLStructure {
     package static func restore(in document: Document, beforeFieldRemoval: (Document) throws -> Void = { _ in }) throws {
         try removePictures(from: document)
         let rules = try classRules(in: document)
-        let bodyCensus = Census(
+        let bodyCensus = census(
             measuring: textNodes(under: document.body() ?? document),
             with: StyleResolver(rules: rules)
         )
@@ -64,9 +64,6 @@ package enum TextutilHTMLStructure {
 
     /// The longest paragraph, in characters, that can be a heading.
     private static let longestHeading = 120
-
-    /// The deepest heading level; smaller sizes share it.
-    private static let deepestLevel = 6
 
     /// The characters that begin a bullet paragraph when a tab follows.
     package static let bulletCharacters: Set<Character> = [
@@ -248,38 +245,23 @@ package enum TextutilHTMLStructure {
     private static func convertHeadingParagraphs(
         in document: Document,
         rules: [String: ClassRule],
-        bodyCensus: Census?
+        bodyCensus: SizeCensus<Double>
     ) throws {
+        guard !bodyCensus.isEmpty else { return }
         let body = document.body() ?? document
         let styles = StyleResolver(rules: rules)
 
-        guard let bodySize = bodyCensus?.bodySize else { return }
-        let boldAllowed = !(bodyCensus?.isMostlyBold ?? false)
-
         // Find the candidates before renaming any: a renamed paragraph no
         // longer matches its class rule.
-        var larger: [(paragraph: Element, size: Double)] = []
-        var bold: [Element] = []
+        var candidates: [(paragraph: Element, census: SizeCensus<Double>)] = []
         for paragraph in try body.select("p").array() where !isInsideContainer(paragraph) {
-            let nodes = textNodes(under: paragraph)
-            guard let own = Census(measuring: nodes, with: styles),
-                  isHeadingLength(of: paragraph) else { continue }
-            if let size = own.bodySize, size > bodySize {
-                larger.append((paragraph, size))
-            } else if boldAllowed, own.isEveryCharacterBold, own.sizes == [bodySize] {
-                bold.append(paragraph)
-            }
+            guard isHeadingLength(of: paragraph) else { continue }
+            let own = census(measuring: textNodes(under: paragraph), with: styles)
+            if !own.isEmpty { candidates.append((paragraph, own)) }
         }
-
-        // The larger sizes, largest first, give levels 1, 2, 3, and so on;
-        // bold candidates take the next level after them.
-        let sizes = Set(larger.map { $0.size }).sortedStably(by: >)
-        for (paragraph, size) in larger {
-            let rank = sizes.firstIndex(of: size) ?? 0
-            try paragraph.tagName("h\(min(rank + 1, deepestLevel))")
-        }
-        for paragraph in bold {
-            try paragraph.tagName("h\(min(sizes.count + 1, deepestLevel))")
+        let levels = WordHeadingGuess.levels(of: candidates.map(\.census), in: bodyCensus)
+        for (candidate, level) in zip(candidates, levels) {
+            if let level { try candidate.paragraph.tagName("h\(level)") }
         }
     }
 
@@ -304,45 +286,17 @@ package enum TextutilHTMLStructure {
 
     // MARK: - Counting characters by size and weight
 
-    /// What a set of text nodes holds: how many characters at each size
-    /// (rounded to the half pixel), and how many of them are bold.
-    private struct Census {
-        /// Characters other than white space, by size.
-        private(set) var charactersBySize: [Double: Int] = [:]
-        /// Bold characters other than white space, by size.
-        private(set) var boldBySize: [Double: Int] = [:]
-
-        /// Count `nodes`, or nil when they hold no character other than white space.
-        init?(measuring nodes: [TextNode], with styles: StyleResolver) {
-            for node in nodes {
-                let count = node.getWholeText().reduce(0) { $0 + ($1.isWhitespace ? 0 : 1) }
-                guard count > 0 else { continue }
-                let (size, isBold) = styles.sizeAndWeight(of: node)
-                charactersBySize[size, default: 0] += count
-                if isBold { boldBySize[size, default: 0] += count }
-            }
-            if charactersBySize.isEmpty { return nil }
+    /// Counts the non-whitespace characters of `nodes` by size (rounded to the
+    /// half pixel) and weight.
+    private static func census(measuring nodes: [TextNode], with styles: StyleResolver) -> SizeCensus<Double> {
+        var result = SizeCensus<Double>()
+        for node in nodes {
+            let count = RTFSizeHeadings.nonWhitespaceCharacterCount(of: node.getWholeText())
+            guard count > 0 else { continue }
+            let (size, isBold) = styles.sizeAndWeight(of: node)
+            result.add(size: size, count: count, isBold: isBold)
         }
-
-        /// The sizes present.
-        var sizes: Set<Double> { Set(charactersBySize.keys) }
-
-        /// The size holding the most characters; a tie goes to the smaller.
-        var bodySize: Double? {
-            charactersBySize.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
-        }
-
-        /// Whether every character counted is bold.
-        var isEveryCharacterBold: Bool {
-            charactersBySize.allSatisfy { boldBySize[$0.key] == $0.value }
-        }
-
-        /// Whether more than half the characters at the body size are bold:
-        /// a document in bold throughout has no headings from bold.
-        var isMostlyBold: Bool {
-            guard let size = bodySize else { return false }
-            return (boldBySize[size] ?? 0) * 2 > (charactersBySize[size] ?? 0)
-        }
+        return result
     }
 
     /// Every text node under `root`, in document order.
