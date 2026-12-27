@@ -22,6 +22,7 @@ An import in progress.
   A TextMouth package is staged as every import is (REV13).
   ImportStaging.makeEmpty makes the staged package, then the .copying step copies the source package's items into it (copyContents(of:)), so the import overlay names the copy, and a package whose own folder is read-only imports, since the staged folder is TextMouth's own.
   A failure removes whatever was staged and throws an ImportFailure naming the file and the step, and the original file is never touched after a failure.
+  Each new package gets its ID and its date once, in `FileImportService.beginStaging`, and its caller discards it on every way out before it is published, Cancel included, wherever it was built.
   A ZIP is inspected and extracted within an ArchiveBudget into an Archive Extraction folder on the same condition, this Mac's or the data directory's (ArchiveExtraction), and every format reader takes entries out of archives through ArchiveEntryReader, which holds each entry to its limits.
   A reader that looks up more than a member or two, as the EPUB, Word, and DAISY readers do, finds them in an IndexedArchive, the archive's entries read into an index by path once, since ZIPFoundation finds each by reading the archive's central directory from its start.
   The index answers exactly as the archive would, the first entry at a path winning.
@@ -44,7 +45,7 @@ An import in progress.
   Only the import checks; every later read is lenient (AudioManifest.read(inAudioFolder:)).
 
 ## Import progress
-<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift -->
 
 Import progress (FR10): what the import overlay shows, and what VoiceOver hears of an import.
 
@@ -55,6 +56,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   Whether the overlay shows at all is still the model's isImporting.
 - Who may write it: the imports, on the main queue.
   ArchiveExtractor reports an archive's extraction as an ArchiveExtractionProgress, its entries and the bytes they declare, both totals from the archive's central directory, which the budget reads anyway.
+  If a later entry would overwrite a file or use it as a folder, FileImportError.archiveNameTaken names that file.
   It reports at the start, and whenever the whole percentage of either changes, between the chunks of a large entry as well as between entries.
   A ZIP batch reports ZipImportProgress.extracting, then .importingBook as each book begins and as each step of it begins (through the importer's ImportStepObserver), and .importing(done:total:skippedDuplicate:) as each book is imported, fails, or is skipped as a duplicate.
   A batch also reports .foundBooks(sizes:) once, before its first book, each size from FileImportService.timedSize(of:).
@@ -71,17 +73,17 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
   Cancel calls `cancel()`.
   `endHoldingAnnouncement(_:chapterNaming:)` clears the progress and returns `ImportEndWords` for the caller to deliver or hold with a duplicate.
-  What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
-  - `.atNextStep`, before any book is under way: "Cancelling...";
-  - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
-  - `.afterThisBook`, otherwise: "Cancelling after this book...".
+  The overlay and VoiceOver use `ImportProgressWording.cancelling(_:)` with the same `ImportProgressState.cancelEffect` (B60).
+  - `.atNextStep` says "Cancelling..." before a book starts, during a package check or until an EPUB's kind is known.
+  - `.stopsNow` says "Cancelling now..." when `BookUnderWay.cancelStopsIt` is true.
+  - `.afterThisBook` says "Cancelling after this book..." otherwise.
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
-  Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
-  Judging by the file's name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
+  The queue binds `ImportRun.recognizedFormat` so that each book uses its reader's `stopsAtCancelWhileReadingText` once the kind is known.
+  Until then the overlay uses `BookFormat.readingStopsAtCancel(fileNamed:)` for unambiguous names, including compressed files and PDFs.
   `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
-  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
-  A cancel there throws before the book's package is staged, so nothing is left to discard.
+  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before staging a package.
+
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Services/FileImportService.swift -->
 
@@ -104,7 +106,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
   For a batch that failed in part, was cancelled, is incomplete, or has something to tell (`ZipImportResult.hasSummary`), `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
   Of `ZipImportResult.notices`, what the books' imports had to tell, only those of the `acceptedBooks` are told.
-  The alert and speech count rejected insertions as skipped duplicates.
+  `completeZIPImport` checks the current IDs and non-feed checksums once (`archiveMatches`), adds the accepted rows together and counts refusals as skipped duplicates in the alert and speech.
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
   - someFilesNotImportedTitle ("Some Files Not Imported") when books came in but a file failed or the batch was cancelled, and
@@ -128,6 +130,8 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   An immediate one still goes out.
   Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
+  For a ZIP, the archive, its volumes and every item in the staged package must still match when the batch ends.
+  The archive check includes the status-change time, since a rewrite can restore the file's modification date.
 
 ## Files chosen together on the iPhone
 <!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/ImportFailure.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
@@ -168,6 +172,13 @@ Import Folder… copies every file of the folder to scratch before the shared im
 An entry in `PhoneImport/importing.json` can hold `finished` with counts for `imported`, `skipped` and `failed`.
 If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
 Older records omit the field.
+`PhoneImportHolding.readLastRun` waits for protected data and a successful read or a missing file before letting the copier replace or sweep the record.
+Activation and the library becoming available retry a blocked read.
+The last run's report stays at the start of the record, ahead of new imports.
+An idle sweep leaves it there until the retry alert shows or the announcement finishes, even across another close.
+Adding a file again answers one interrupted import with the same full file name and origin (picked or sent).
+Before a pick has a scratch path, `pickedFile` holds just its name with the extension.
+Older entries with only the spoken title stay in the report.
 
 ## Files sent to the iPhone
 <!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, wholeIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -187,10 +198,11 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
   There is no other list, and it shows hidden files too, so no file can be there unseen.
 - Remove in the alert says what it deleted, once the alert has closed (`removeSentFiles`, `PhoneImportWording.deleted`).
   A row in Settings goes with its file, after Remove and Try Again: the copier then runs what the row left it (`rowAsks(about:leave:)`), which sends VoiceOver to the next row, or after the last to the heading under them.
-- `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
+- `presentAlert(_:title:keeping:shown:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
   Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
 - `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.
   At the next launch, once the library has started, a file goes only if the library lists those books.
+  If a new import uses the same Inbox name, the earlier report leaves the whole set of volumes alone.
   One whose import was stopped is offered in the alert, once.
 
 ## Packages and originals
@@ -201,10 +213,17 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 - importFiles sends a package to openTMBPackage(from:) as importAndOpenFiles does, handing it the window's folder and reading-list request, with only the first of several packages opening a reader (LibraryViewModel.importFiles(urls:toFolder:...)).
 - importCandidates lists a .tmb folder in a ZIP as one book and never walks into it.
   The batch identifies it once (identifyTMBPackage) and imports it as a package opened from Finder is, or takes back the package Remove from Library Only retained, and one whose book the library lists, by ID or checksum, is skipped, importZip taking existingBookIDs.
+  A duplicate that arrives before insertion keeps the archive.
+  The batch discards its own unlisted package only if the directory still belongs to the import and every archive volume is unchanged.
+  A package reinstated in place gets its removal marker back.
 - bookToReinstate(at:folderPath:for:isSource:), which takes a retained package back as a book, uses the check the source was identified with and does not make it a second time (`source.inspection`, made against the package's whole content).
   Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
   Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.
   A check stopped by Cancel is no failed check: read as one, it rebuilt the book from its removal marker, and the book lost its place and bookmarks.
+- The removal marker keeps the book's checksum in its optional `md5Hash` field.
+  Identification and reconstruction use a folder's checksum only when the packed entries still give that value.
+  To take back a retained folder book under a different ID by that checksum, the packed entries must match and both copies must hold the same content.md.
+  With an older marker or changed entries they use the file's checksum.
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.

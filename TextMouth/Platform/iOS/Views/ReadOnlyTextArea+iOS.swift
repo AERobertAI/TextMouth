@@ -7,7 +7,7 @@ import SwiftUI
 import UIKit
 
 /// A read-only text VoiceOver reads as a text area (iOS twin of the Mac's
-/// `ReadOnlyTextArea`). Used by Feed Info's description, Show Description…,
+/// `ReadOnlyTextArea`). Used by Feed Settings' description, Show Description…,
 /// and the reader's speech refusal report.
 struct ReadOnlyTextArea: UIViewRepresentable {
     /// The text.

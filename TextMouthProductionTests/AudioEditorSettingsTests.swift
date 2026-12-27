@@ -240,6 +240,8 @@ final class AudioEditorSettingsTests: XCTestCase {
         let library = AudioFilterPresetLibrary(url: url, reader: SavedFile.readWithoutDownloading)
         let mine = try library.add(name: "Telephone", chain: "highpass=f=300")
         let view = AudioFilterPresetsView(library: library, close: {})
+        let heard = AnnouncementCapture()
+        defer { heard.stop() }
 
         let isShown: (NSView) -> Bool = { !self.accessibilityElements(labelled: "Reset All to Defaults", in: $0).isEmpty }
         try withHostedView(view, size: NSSize(width: 600, height: 520), until: isShown) { hosting in
@@ -251,6 +253,12 @@ final class AudioEditorSettingsTests: XCTestCase {
             }
         }
         XCTAssertEqual(library.presets.map(\.id), AudioFilterPresetLibrary.standard.map(\.id))
+
+        // The listener closed the window as soon as Reset acted. A later
+        // result proves we waited through the reset's own delay (B320).
+        VoiceOverAnnouncer.announceAfterSheetCloses("Another result", from: nil)
+        XCTAssertTrue(waitUntil { heard.messages.contains("Another result") })
+        XCTAssertFalse(heard.messages.contains(AudioFilterPresetsWording.resetAll))
     }
 
     /// Reset, the moves, and Delete are carried out in one place, for the

@@ -1,7 +1,7 @@
 import XCTest
 @testable import TextMouthParsers
 
-/// A book read in the encoding the listener chose in Book Information
+/// A book read in the encoding the listener chose in Book Settings
 /// (encodingchoice): every byte in that encoding, whatever the bytes say of
 /// themselves, and strictly: a file whose bytes are not valid in it is
 /// refused by name, with nothing dropped or replaced. Fixtures are written as
@@ -220,7 +220,7 @@ final class TextEncodingChoiceDecoderTests: XCTestCase {
         XCTAssertEqual(
             TextEncodingError.unknownChosenEncoding(file: "Ledger.txt", identifier: "x-cp1999").errorDescription,
             "The file “Ledger.txt” is set to be read as “x-cp1999”, a text encoding this version of TextMouth can't read. "
-                + "Choose another in Book Information."
+                + "Choose another in Book Settings."
         )
     }
 

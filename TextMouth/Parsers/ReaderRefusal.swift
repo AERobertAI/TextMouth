@@ -11,6 +11,8 @@ package enum ReaderRefusal {
     /// when opening fails. An unrelated failure such as a Cancel never proves an absence.
     package static func canMeanMissing(_ error: any Error) -> Bool {
         switch error {
+        case SevenZipError.readFailed(let failure):
+            return canMeanMissing(failure)
         case CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile, POSIXError.ENOENT,
              EPUBParserError.fileNotFound, DOCXParserError.fileNotFound, PDFParserError.fileNotFound,
              DAISYParserError.fileNotFound, DAISYParserError.missingContent, Archive.ArchiveError.unreadableArchive:
@@ -51,7 +53,7 @@ package enum ReaderRefusal {
              Archive.ArchiveError.missingEndOfCentralDirectoryRecord, Archive.ArchiveError.uncontainedSymlink:
             return true
         case let archive as any OwnArchiveError:
-            return archive.refusal != .missingVolume
+            return archive.refusal != .missingVolume && archive.refusal != .readFailed
         case ArchiveBudgetError.expandsPastLimit, ArchiveBudgetError.tooManyEntries, ArchiveBudgetError.extractedPastDeclaredSize:
             return true
         case BrailleFileError.notBrailleASCII, BrailleFileError.notInFileCode, BrailleFileError.eightBitBraille,
@@ -62,10 +64,11 @@ package enum ReaderRefusal {
         // version now, the tables may only have been out of reach.
         case BrailleTranslation.Failure.changedTable(_, then: _, now: .some):
             return true
-        case DAISYParserError.invalidArchive, DAISYParserError.notDAISYBook, DAISYParserError.parseError,
-             DAISYParserError.malformedXML, DAISYParserError.unsafeXML:
+        case DAISYParserError.invalidArchive, DAISYParserError.notDAISYBook, DAISYParserError.malformedXML,
+             DAISYParserError.unsafeXML:
             return true
-        case DOCXParserError.invalidArchive, DOCXParserError.missingEntry, DOCXParserError.malformedXML, DOCXParserError.unsafeXML:
+        case DOCXParserError.invalidArchive, DOCXParserError.missingEntry, DOCXParserError.malformedXML,
+             DOCXParserError.wrongChecksum, DOCXParserError.unsafeXML:
             return true
         case EBrailleRefusal.notAZIPArchive, EBrailleRefusal.missingPackageDocument, EBrailleRefusal.noBraille:
             return true
@@ -82,8 +85,8 @@ package enum ReaderRefusal {
              PageImageError.splitArchive, PageImageError.noPictures, PageImageError.noText:
             return true
         #if os(iOS)
-        // The iPhone reads no Word older than Word 6, which the Mac leaves to textutil.
-        case PhoneImportRefusal.wordOlderThanSix:
+        // Only the Mac can try these documents with textutil.
+        case PhoneImportRefusal.wordOlderThanSix, PhoneImportRefusal.conflictingWordVersions:
             return true
         #endif
         case TextEncodingError.unsupportedDeclaredEncoding, TextEncodingError.invalidForDeclaredEncoding,

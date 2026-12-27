@@ -98,6 +98,11 @@ final class DOCXHiddenTextTests: XCTestCase {
 
     // MARK: - Styles
 
+    /// Only styles that hide their text, omitting explicit resets.
+    private func hiddenStyles(_ hiding: [String: Bool]) -> Set<String> {
+        Set(hiding.filter(\.value).keys)
+    }
+
     /// A character style that hides text hides the runs that name it, also
     /// when it is based on one that does; a style based on a hiding one that
     /// turns the property off shows the text.
@@ -152,8 +157,8 @@ final class DOCXHiddenTextTests: XCTestCase {
         let parsed = try DOCXParser.readStyles(from: docx)
         // (Neither the table style's conditional formatting nor the same inside a
         // paragraph style, "Odd", makes a style hide.)
-        XCTAssertEqual(parsed.hiddenParagraphStyles, ["Secret", "SecretChild"])
-        XCTAssertEqual(parsed.hiddenCharacterStyles, ["Hide", "HideChild"])
+        XCTAssertEqual(hiddenStyles(parsed.paragraphHiding), ["Secret", "SecretChild"])
+        XCTAssertEqual(hiddenStyles(parsed.characterHiding), ["Hide", "HideChild"])
         XCTAssertEqual(parsed.defaultParagraphStyle, "Normal")
     }
 
@@ -324,9 +329,9 @@ final class DOCXHiddenTextTests: XCTestCase {
     func testABasedOnOfAnotherKindIsIgnored() throws {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("x"))), styles: tableStyles)
         let parsed = try DOCXParser.readStyles(from: docx)
-        XCTAssertEqual(parsed.hiddenParagraphStyles, ["Secret", "SecretChild"])
-        XCTAssertEqual(parsed.hiddenCharacterStyles, ["Hide"])
-        XCTAssertEqual(parsed.hiddenTableStyles, ["Ghost", "GhostChild"])
+        XCTAssertEqual(hiddenStyles(parsed.paragraphHiding), ["Secret", "SecretChild"])
+        XCTAssertEqual(hiddenStyles(parsed.characterHiding), ["Hide"])
+        XCTAssertEqual(hiddenStyles(parsed.tableHiding), ["Ghost", "GhostChild"])
         XCTAssertNil(parsed.tableHiding["TableOnChar"])
         XCTAssertNil(parsed.tableHiding["TableOnPara"])
         XCTAssertNil(parsed.paragraphHiding["ParaOnTable"])
@@ -490,23 +495,22 @@ final class DOCXHiddenTextTests: XCTestCase {
     func testTheStylesPartNamesTheHidingTableStylesAndDefaults() throws {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("x"))), styles: tableStyles)
         let parsed = try DOCXParser.readStyles(from: docx)
-        XCTAssertEqual(parsed.hiddenTableStyles, ["Ghost", "GhostChild"])
+        XCTAssertEqual(hiddenStyles(parsed.tableHiding), ["Ghost", "GhostChild"])
         XCTAssertEqual(parsed.defaultTableStyle, "TableNormal")
-        XCTAssertFalse(parsed.documentDefaultsHide)
         XCTAssertNil(parsed.documentDefaultsHiding)
-        XCTAssertEqual(parsed.hiddenParagraphStyles, ["Secret", "SecretChild"])
+        XCTAssertEqual(hiddenStyles(parsed.paragraphHiding), ["Secret", "SecretChild"])
 
         let hiding = tableStyles.replacingOccurrences(
             of: "<w:style w:type=\"paragraph\" w:default",
             with: "<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default")
         let hidingDocx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("x"))), styles: hiding)
-        XCTAssertTrue(try DOCXParser.readStyles(from: hidingDocx).documentDefaultsHide)
+        XCTAssertEqual(try DOCXParser.readStyles(from: hidingDocx).documentDefaultsHiding, true)
         // A `w:vanish` in the defaults' paragraph properties' run mark is not the defaults' run properties.
         let paragraphDefaults = tableStyles.replacingOccurrences(
             of: "<w:style w:type=\"paragraph\" w:default",
             with: "<w:docDefaults><w:pPrDefault><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default")
         let paragraphDocx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("x"))), styles: paragraphDefaults)
-        XCTAssertFalse(try DOCXParser.readStyles(from: paragraphDocx).documentDefaultsHide)
+        XCTAssertNotEqual(try DOCXParser.readStyles(from: paragraphDocx).documentDefaultsHiding, true)
     }
 
     // MARK: - Headings and paragraphs

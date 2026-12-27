@@ -31,7 +31,7 @@ final class ReaderUITests: TextMouthUITestCase {
     static let goneControls = ["Previous Heading", "Next Heading", "Previous in Reading List", "Next in Reading List"]
 
     /// The items of the Book Actions menu, in its order (FR51, FR54).
-    static let bookActionItems = ["Search in Book", "Sleep Timer", "Voice", "Book Info", "Export this book"]
+    static let bookActionItems = ["Search in Book", "Sleep Timer", "Book Settings", "Export this book"]
 
     /// The reader opens on the book, titled with it, with Back first and its
     /// controls in the spec's order after the title.
@@ -104,6 +104,72 @@ final class ReaderUITests: TextMouthUITestCase {
         let play = try XCTUnwrap(elements.first { $0.label == "Play" })
         XCTAssertGreaterThan(elements[index].frame.height, play.frame.height, "Book content is smaller than Play")
         handBack(app, on: .reader)
+    }
+
+    // MARK: - Printed Pages in an Audiobook (PG14)
+
+    /// A DAISY 2.02 audiobook sent to the app as a ZIP. The phone must
+    /// offer the publisher's page label alongside the recording's time.
+    /// Take the starting page by its button so no typing or sound is needed.
+    func testGoToPageInADaisyAudiobook() throws {
+        // An archive may hold several books, so its import ends in the Library. The book opens from its row.
+        let app = try launch(sendingBookAt: printedPagesBook())
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bookbinding")).firstMatch
+        XCTAssertTrue(row.appears(within: Self.patience), "The book never came into the Library:\n\(app.debugDescription)")
+        row.tap()
+        waitForTheReader(in: app)
+        _ = try openReaderSheet("Go To", titled: "Go To", waitingFor: "Cancel", in: app)
+        let page = app.textFields["Page"]
+        let jump = app.buttons["Jump to page"]
+        XCTAssertTrue(app.textFields["Time in the recording"].appears(within: Self.patience))
+        // The keyboard is in Time, the last field in an audiobook.
+        // Scroll to the first field if the keyboard has put it above us.
+        if !page.exists || !page.isHittable { app.swipeDown() }
+        XCTAssertTrue(page.appears(within: Self.patience), "No Page field in Go To:\n\(app.debugDescription)")
+        XCTAssertEqual(page.value as? String, "iv")
+        guard jump.becomesHittable(within: Self.patience) else {
+            return XCTFail("No Jump to page:\n\(app.debugDescription)")
+        }
+        jump.tap()
+        XCTAssertTrue(app.navigationBars["Go To"].disappears(within: Self.patience))
+        // The button tells VoiceOver both the Roman numeral and the
+        // highest printed number, even though there are only two marks.
+        let goTo = app.buttons["Go To"]
+        XCTAssertTrue(goTo.becomesHittable(within: Self.patience))
+        let place = try XCTUnwrap(goTo.value as? String)
+        XCTAssertTrue(place.hasPrefix("Page iv of 84"), place)
+    }
+
+    /// Make the book from a silent WAV, its navigation and two phrases.
+    /// Foundation gives the accessor a temporary ZIP of the folder for
+    /// .forUploading. Keep its bytes before the accessor returns.
+    private func printedPagesBook() throws -> String {
+        let track = try writeSilentWAV(named: "reading.wav", seconds: 8)
+        let folder = URL(fileURLWithPath: track).deletingLastPathComponent()
+        let ncc = """
+        <html><head><title>Bookbinding</title><meta name="dc:title" content="Bookbinding"/>
+        <meta name="ncc:multimediaType" content="audioNcc"/></head><body>
+        <h1><a href="reading.smil#start">Binding</a></h1>
+        <span class="page-front"><a href="reading.smil#start">iv</a></span>
+        <span class="page-normal"><a href="reading.smil#p84">84</a></span>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="start"><audio src="reading.wav" clip-begin="npt=0s" clip-end="npt=4s"/></par>
+        <par id="p84"><audio src="reading.wav" clip-begin="npt=4s" clip-end="npt=8s"/></par>
+        </seq></body></smil>
+        """
+        try Data(ncc.utf8).write(to: folder.appendingPathComponent("ncc.html"))
+        try Data(smil.utf8).write(to: folder.appendingPathComponent("reading.smil"))
+        var archive: Result<Data, Error>?
+        var problem: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: folder, options: .forUploading, error: &problem) { zip in
+            archive = Result { try Data(contentsOf: zip) }
+        }
+        if let problem { throw problem }
+        return try writeFileToSend(named: "Bookbinding.zip", data: XCTUnwrap(archive).get())
     }
 
     // MARK: - Show Text By (FR95)
@@ -284,17 +350,17 @@ final class ReaderUITests: TextMouthUITestCase {
         return found
     }
 
-    /// Book Actions opens a menu of Search in Book, Sleep Timer, Voice, Book
-    /// Info, and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
-    /// order. None of the reader's commands is on the reader by itself, and Book Info in the menu opens the Book
-    /// Information sheet (FR51).
+    /// Book Actions opens a menu of Search in Book, Sleep Timer, Book Settings,
+    /// and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
+    /// order. None of the reader's commands is on the reader by itself, and Book Settings in the menu opens its
+    /// sheet (FR51, FR112).
     func testBookActionsOpensItsMenu() throws {
         let app = try appToRead(on: .reader)
         let before = try elementsInOrder(of: app)
         for item in Self.bookActionItems + SpeakInfoUITests.commands {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
-        tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions")
+        tap(app.buttons["Book Actions"], until: app.buttons["Book Settings"], in: app, what: "Book Actions")
         // A text label alone would satisfy the order check. Both commands
         // must be buttons, though pressing either would speak aloud.
         for command in SpeakInfoUITests.commands {
@@ -302,12 +368,12 @@ final class ReaderUITests: TextMouthUITestCase {
         }
         assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
-        app.buttons["Book Info"].tap()
+        app.buttons["Book Settings"].tap()
         XCTAssertTrue(
-            app.navigationBars["Book Information"].appears(within: Self.patience),
-            "Book Info in the menu opened no sheet:\n\(app.debugDescription)"
+            app.navigationBars["Book Settings"].appears(within: Self.patience),
+            "Book Settings in the menu opened no sheet:\n\(app.debugDescription)"
         )
-        closeSheet(titled: "Book Information", with: "Cancel", in: app)
+        closeSheet(titled: "Book Settings", with: "Done", in: app)
         handBack(app, on: .reader)
     }
 

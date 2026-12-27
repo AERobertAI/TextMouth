@@ -61,10 +61,10 @@ package enum OfficeCryptoDecryptor {
     /// The plain package held by `package` (the `EncryptedPackage` stream),
     /// described by `info` (the `EncryptionInfo` stream).
     package static func decrypt(info: [UInt8], package: [UInt8], password: Secret) throws -> Data {
-        guard info.count >= 8, package.count >= 8 else { throw Failure.damaged }
-        let major = info.u16(0)
-        let minor = info.u16(2)
-        let size = Int(clamping: package.u64(0))
+        guard info.count >= 8, let major = info.littleEndian(UInt16.self, at: 0),
+              let minor = info.littleEndian(UInt16.self, at: 2),
+              let declaredSize = package.littleEndian(UInt64.self, at: 0) else { throw Failure.damaged }
+        let size = Int(clamping: declaredSize)
         let encrypted = Array(package[8...])
         let candidates = PasswordEncoding.candidates(for: password, scheme: .utf16LittleEndian)
         switch (major, minor) {
@@ -146,10 +146,7 @@ package enum OfficeCryptoDecryptor {
     private static func parseAgile(_ info: [UInt8]) throws -> AgileDescriptor {
         guard info.count > 8 else { throw Failure.damaged }
         let collector = AttributeCollector()
-        let parser = XMLParser(data: Data(info[8...]))
-        parser.delegate = collector
-        // No external entities: the descriptor is untrusted.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(Data(info[8...]), delegate: collector)
         guard parser.parse() else { throw Failure.damaged }
         guard let data = collector.elements["keyData"], let key = collector.elements["encryptedKey"] else { throw Failure.damaged }
         func bytes(_ element: [String: String], _ name: String) throws -> [UInt8] {
@@ -248,22 +245,21 @@ package enum OfficeCryptoDecryptor {
     /// Standard decryption: the key is the verifier-checked SHA-1 derivation, the data AES-ECB.
     private static func decryptStandard(info: [UInt8], encrypted: [UInt8], size: Int, passwords: [[UInt8]]) throws -> Data {
         // flags (4), header size (4), then the header and the verifier.
-        guard info.count >= 12 else { throw Failure.damaged }
-        let flags = info.u32(4)
+        guard let flags = info.littleEndian(UInt32.self, at: 4),
+              let sizeField = info.littleEndian(UInt32.self, at: 8) else { throw Failure.damaged }
         // Bit 0x20 says AES; a file without it uses another cipher.
         guard flags & 0x20 != 0 else { throw Failure.unsupported }
-        let headerSize = Int(info.u32(8))
-        guard headerSize >= 32, 12 + headerSize + 4 + 16 + 16 + 4 + 32 <= info.count else { throw Failure.damaged }
-        let algorithm = info.u32(12 + 8)
-        let keyBits = Int(info.u32(12 + 16))
+        let headerSize = Int(sizeField)
+        guard headerSize >= 32, 12 + headerSize + 4 + 16 + 16 + 4 + 32 <= info.count,
+              let algorithm = info.littleEndian(UInt32.self, at: 12 + 8),
+              let bits = info.littleEndian(UInt32.self, at: 12 + 16) else { throw Failure.damaged }
+        let keyBits = Int(bits)
         guard [0x660E, 0x660F, 0x6610].contains(Int(algorithm)), [128, 192, 256].contains(keyBits) else { throw Failure.unsupported }
         let verifier = 12 + headerSize
-        let saltSize = Int(info.u32(verifier))
-        guard saltSize == 16 else { throw Failure.damaged }
+        guard info.littleEndian(UInt32.self, at: verifier) == 16 else { throw Failure.damaged }
         let salt = Array(info[(verifier + 4)..<(verifier + 20)])
         let encryptedVerifier = Array(info[(verifier + 20)..<(verifier + 36)])
-        let hashSize = Int(info.u32(verifier + 36))
-        guard hashSize == 20 else { throw Failure.damaged }
+        guard info.littleEndian(UInt32.self, at: verifier + 36) == 20 else { throw Failure.damaged }
         let encryptedHash = Array(info[(verifier + 40)..<(verifier + 72)])
         for password in passwords {
             let key = standardKey(password, salt: salt, keyBits: keyBits)

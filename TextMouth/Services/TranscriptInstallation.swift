@@ -498,7 +498,7 @@ struct PackageFileBeforeInstall {
                 guard let path else { return false }
                 return utimensat(AT_FDCWD, path, times, 0) == 0
             }
-            guard dated else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard dated else { throw POSIXError(errno: errno) }
         case .unkept:
             break
         }

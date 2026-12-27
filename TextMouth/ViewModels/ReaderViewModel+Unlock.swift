@@ -53,10 +53,13 @@ extension ReaderViewModel {
     /// - Returns: Whether the book is now unlocked for this reader, holding it once.
     nonisolated static func openWithRememberedPassword(_ book: Book) -> Bool {
         let typed = CredentialStores.takeTyped(forBook: book.md5Hash).map { [$0] } ?? []
+        let remembered = ArchiveKeyBudget.forAttempt()
         for var candidate in typed + CredentialStores.current.candidates(forBook: book.md5Hash) {
             defer { candidate.wipe() }
             do {
-                try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)
+                try remembered.sharing {
+                    try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)
+                }
                 return true
             } catch UnlockFailure.wrongPassword, UnlockFailure.wrongPasswordOrDamaged {
                 continue
@@ -222,6 +225,10 @@ extension UnlockFailure {
         case .unsupported: ProtectionWording.unsupported
         // The generic size refusal is shared by compressed formats.
         case .tooLarge: TarWording.tooLarge
+        // Collections ask separately. Here a RAR is always a comic.
+        case .missingVolume: PageImageWording.splitArchive
+        case .unusableName: ArchiveStandInWording.unusableName
+        case .readFailed: SevenZipWording.readFailed
         case .damaged, .notProtected: ProtectionWording.damaged
         }
     }

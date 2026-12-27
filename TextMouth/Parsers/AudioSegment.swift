@@ -58,6 +58,18 @@ package struct AudioSegment: Hashable, Sendable {
     /// navigation made for another recording
     /// (`AudioParseError.sectionStartsBeforeEarlierSection`).
     package var goesBack = false
+    /// The printed pages that begin in this section. A clip and a time in
+    /// its file survive track renaming and let an open-ended earlier clip
+    /// take its measured length before the reader counts tenths (PG14).
+    package var pages: [Page] = []
+
+    /// A DAISY page as the manifest keeps it. A repeated stretch of the
+    /// same file can occur at different places, so keep the clip's index.
+    package struct Page: Codable, Hashable, Sendable {
+        package var label: String
+        package var clipIndex: Int
+        package var startTime: TimeInterval
+    }
 
     /// The levels a heading may have: those HTML and Markdown define, which
     /// the book's content index accepts (`BookContentIndex.headingLevels`).
@@ -115,6 +127,33 @@ package struct AudioSegment: Hashable, Sendable {
         mapped.clips = try clips.map(transform)
         return mapped
     }
+
+    /// Count the time the listener actually hears before a page, using the
+    /// clips after their ends have been fitted to their files. For each
+    /// clip, remember its start once, even when thousands of pages share it.
+    package func pageBreaks(characterCount: Int, duration: TimeInterval, limit: Int) -> [PageBreak] {
+        guard !pages.isEmpty, limit > 0, characterCount > 0 else { return [] }
+        var elapsed: TimeInterval = 0
+        let starts = clips.map { clip in
+            defer { elapsed += clip.endTime - clip.startTime }
+            return elapsed
+        }
+        var breaks: [PageBreak] = []
+        for page in pages {
+            guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
+            let clip = clips[page.clipIndex]
+            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { continue }
+            let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
+            guard time >= 0, time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
+            else { continue }
+            // Compensate for floating-point subtraction at an exact tenth.
+            // A final partial tenth belongs to the last reachable position.
+            let offset = min(characterCount - 1, AudioBookParser.characterOffset(forTime: time + 1e-9))
+            breaks.append(PageBreak(label: page.label, characterOffset: offset))
+            if breaks.count == limit { break }
+        }
+        return breaks
+    }
 }
 
 /// A heading that begins where a section of a segmented audiobook begins,
@@ -148,7 +187,7 @@ package struct AudioSectionHeading: Hashable, Sendable {
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
-        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack
+        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack, pages
     }
 
     /// Read a section as manifest.json stores it. `clips`, when present
@@ -177,6 +216,7 @@ extension AudioSegment: Codable {
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
         goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
+        pages = container.readableAudioPages(Page.self, forKey: .pages)
     }
 
     /// Write a section for manifest.json: its first clip as `file`,
@@ -206,6 +246,9 @@ extension AudioSegment: Codable {
         if goesBack {
             try container.encode(goesBack, forKey: .goesBack)
         }
+        if !pages.isEmpty {
+            try container.encode(pages, forKey: .pages)
+        }
     }
 }
 
@@ -233,6 +276,21 @@ extension AudioSectionHeading: Codable {
         try container.encode(title, forKey: .title)
         try container.encodeHeadingLevel(level, forKey: .level)
         try container.encodeIfPresent(nameClip, forKey: .nameClip)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Read page targets in a manifest or breaks in a saved chapter.
+    /// Advance before decoding each entry so a bad page loses only
+    /// itself and cannot trap the decoder at that entry.
+    func readableAudioPages<Page: Decodable>(_ type: Page.Type, forKey key: Key) -> [Page] {
+        guard var entries = try? nestedUnkeyedContainer(forKey: key) else { return [] }
+        var pages: [Page] = []
+        while !entries.isAtEnd, entries.currentIndex < MarkdownPageMarker.maximumPagesPerBook {
+            guard let entry = try? entries.superDecoder() else { break }
+            if let page = try? type.init(from: entry) { pages.append(page) }
+        }
+        return pages
     }
 }
 

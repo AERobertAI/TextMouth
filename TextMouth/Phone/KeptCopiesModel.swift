@@ -18,7 +18,7 @@ final class KeptCopiesModel: ObservableObject {
         /// What follows from the answer.
         var message: String { isDeleting ? Words.noUndo : Words.replace }
         /// The button that does it.
-        var answer: String { isDeleting ? LibraryViewsSettingsWording.deleteButton : Words.putBack }
+        var answer: String { isDeleting ? CommonWording.delete : Words.putBack }
     }
 
     /// The book whose copies these are.
@@ -87,7 +87,7 @@ final class KeptCopiesModel: ObservableObject {
                 let outcome = await PhoneBookTextEditing.shared.putBack(copy, for: current, in: library)
                 if wasEditing { await editor.resumeEditing(of: library.bookByID(book.id) ?? current) }
                 switch outcome {
-                case .saved(let announcement): said = announcement
+                case .saved(let announcement, _): said = announcement
                 case .refused(let refusal): throw Refusal(message: refusal)
                 }
             }

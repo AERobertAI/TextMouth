@@ -35,6 +35,7 @@ struct PhoneTextRulesView: View {
     @State private var editing: PhoneTextRuleEdit?
     /// Whether Reset to Defaults is asking before it replaces the rules.
     @State private var isAskingToReset = false
+    @State private var confirmations = SheetConfirmations()
     /// What the last import or export says, while its alert is open.
     @State private var outcome: LexiconFileOutcome?
     /// Whether the system's file picker is up, for Import Rules….
@@ -92,6 +93,7 @@ struct PhoneTextRulesView: View {
             }
         }
         .navigationTitle(SettingsWording.textTab)
+        .onDisappear(perform: confirmations.close)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: editorClosed) { edit in
             PhoneTextRuleEditorView(edit) { save($0, isNew: edit.isNew) }
@@ -99,7 +101,7 @@ struct PhoneTextRulesView: View {
         // Asks first, naming what it replaces, as the Mac does. iOS puts Cancel first where the two buttons stand side by
         // side, and last where they are stacked.
         .phoneAlert(SubstitutionsSettingsView.resetConfirmationTitle, isPresented: closing($isAskingToReset)) {
-            Button(Words.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(Words.resetButton, role: .destructive, action: reset)
         } message: {
             Text(SubstitutionsSettingsView.resetConfirmationMessage(
@@ -110,7 +112,7 @@ struct PhoneTextRulesView: View {
         }
         // The result of an import or an export, which VoiceOver reads as the alert appears.
         .phoneAlert(outcome?.title ?? "", isPresented: closing(isShowingOutcome)) {
-            Button(Words.okTitle) {}
+            Button(CommonWording.ok) {}
         } message: {
             Text(outcome?.message ?? "")
         }
@@ -272,7 +274,7 @@ struct PhoneTextRulesView: View {
     /// opened it, and what the editor left to say follows.
     private func editorClosed() {
         returnFocusToPressed()
-        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor, service: service)
+        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor, service: service, confirmingIn: confirmations)
         wordsAfterEditor = []
     }
 
@@ -280,7 +282,8 @@ struct PhoneTextRulesView: View {
     /// there now are once the question has closed and focus is back on the
     /// button (the question's closing asks it back, `closing`).
     private func reset() {
-        PhoneTextRulesModel.sayOnceFocusIsBack([PhoneTextRulesModel.resetToDefaults(service)], service: service)
+        let count = PhoneTextRulesModel.resetToDefaults(service)
+        PhoneTextRulesModel.sayOnceFocusIsBack([count], service: service, confirmingIn: confirmations)
     }
 
     /// Import Rules…: opens the system's file picker on lexicon files.

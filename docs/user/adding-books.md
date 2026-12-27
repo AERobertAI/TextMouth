@@ -8,7 +8,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; -->
 
 - Add to Library, the plus button in the Library toolbar, opens the sheet.
 - At the Reading List, books from Open Book…, Import Folder…, New from Text… and Add from URL… join its end, and a recording from New Recording… doesn't.
@@ -145,7 +145,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
 
 ## A book's index file
-<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FU48 -->
+<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
   The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
@@ -172,9 +172,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   It ends "To add the book, choose its folder with Import Folder… instead."
   A DAISY 2.02 book's ncc.html or ncc.htm chosen alone gets the same advice.
   For either version of DAISY, choose the whole folder or add the book's ZIP.
-- Only a file you choose by itself is asked whether it is an index file.
-  A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
-- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
+- Only an index file you choose by itself can stand for its folder.
+  If a folder holds several loose .opf files, TextMouth still imports the DAISY books there.
+  It tells you once about any EPUB files it cannot group into books.
+  Put each book's files in a separate folder, then import that folder.
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: WebVTT, SubRip, TTML, LRC, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
@@ -238,7 +239,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   If space runs out, you hear "There isn't enough free storage for this file."
   When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
 - A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
-  See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
+  See Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
   A web page you replace the book with is read as that book is.
 - On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in.
@@ -247,7 +248,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A site on the internet that sends TextMouth to an address on your own network is not followed.
 - A ZIP or other archive of several books imports each book for itself, and none of them can be reloaded.
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
-- A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
+- A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
 - A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
   Without one, TextMouth goes by the element it begins with, which tells a TTML, SSML, DTBook, Word 2003 XML, or PEF file; a FictionBook or .fodt file is then refused.
@@ -270,6 +271,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- If unpacking two files would give them the same name in the same folder, TextMouth stops and tells you the name.
 - When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
   This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
 - If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.
@@ -277,7 +279,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
 - If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
 - If you remove a book from the library while an archive that holds it too is being imported, the archive stays.
-- A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
+- A playlist, cue sheet (.cue) or cover picture left out of a batch also keeps the archive.
+  To read the tracks in playlist order, unpack the archive and [open the playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists).
   TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
   Other pictures and system files don't keep it.
 - A book in a format TextMouth can't read, such as a protected Audible file (.aax) or a DjVu document, keeps the archive too.

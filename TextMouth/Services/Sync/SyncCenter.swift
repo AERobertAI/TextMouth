@@ -135,6 +135,8 @@ struct SyncCenterEnvironment {
     private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
+    /// Whether the recorder has arranged another attempt, separately from the sync timer.
+    var isRecordingScheduled: Bool { recorder?.isWaiting == true }
     /// Keep on All Devices changes no row. The next send waits for these commands in the order they came.
     private var keepTask: Task<Void, Never>?
     /// A change taken off the timer that has yet to reach the sync folder, even if a run has tried to send it.
@@ -403,8 +405,7 @@ struct SyncCenterEnvironment {
     /// Whether `url` is, or is inside, the folder the test seam names.
     nonisolated static func isSeamFolder(_ url: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         guard let seam = seamFolder(environment: environment) else { return false }
-        let path = url.standardizedFileURL.path
-        return path == seam.path || path.hasPrefix(seam.path + "/")
+        return Library.isPath(url.standardizedFileURL.path, inTreeAt: seam.path)
     }
 
     /// Refuses what R6 refuses: a library kept in a cloud location or on another volume.
@@ -756,29 +757,29 @@ struct SyncCenterEnvironment {
         return true
     }
 
+    /// A merge, storage hold or recovery tells the recorder when it can try again.
+    private func mayRecord(_ host: any SyncLibraryHost) -> Bool {
+        if recorder?.isApplying == true {
+            recordWantedAfterApply = true
+            return false
+        }
+        // A storage operation may finish on another thread just after
+        // the host sees it. Count releases before asking the host.
+        let seen = StorageBoundary.shared.releases
+        guard host.maySyncNow else {
+            recorder?.retryAfterHold(after: seen)
+            return false
+        }
+        return true
+    }
+
     /// Records this device's changes now, unless a merge is being applied (those values are not this
     /// device's changes) or the library may not sync (index recovery has emptied it): then it waits.
     func recordNow() async {
-        guard let host, status.isOn else { return }
-        if recorder?.isApplying == true {
-            recordWantedAfterApply = true
-            return
-        }
-        guard host.maySyncNow else {
-            // Not now: look again soon, so a library that is whole again is recorded.
-            recorder?.noteChange()
-            return
-        }
+        guard let host, status.isOn, mayRecord(host) else { return }
         guard let engine = await readyEngine() else { return }
         // The engine may have taken a while to open: look again, so nothing recorded meanwhile is a merge's.
-        if recorder?.isApplying == true {
-            recordWantedAfterApply = true
-            return
-        }
-        guard host.maySyncNow else {
-            recorder?.noteChange()
-            return
-        }
+        guard mayRecord(host) else { return }
         // The library is read after the flags are looked at, and nothing awaits in between.
         let library = host.library
         let feeds = host.syncFeeds, rules = host.syncRules
@@ -1451,6 +1452,11 @@ struct SyncCenterEnvironment {
                         rowIsAudio: row.changesKind ? row.book.format.isAudio : nil
                     ) {
                     case .unchanged:
+                        if let content = contents[row.bookID],
+                           StoreBackup.needsAudioCorrection(content, of: row.book, held: row.held, storeID: storeID) {
+                            // A failed write leaves the next scan the same mismatch.
+                            try? await engine.correctAudioChecksum(of: row.book, in: content)
+                        }
                         continue
                     case .namesAnotherBook(let former):
                         guard await self.mayTakeOver(row.bookID, from: former) else { continue }
@@ -1750,11 +1756,28 @@ struct SyncCenterEnvironment {
         return !owners.contains { $0.id == former } && owners.filter { !$0.staysOffSyncBackup }.heir?.id == id
     }
 
-    /// Whether the file of a row that still has an older checksum is the one that `content` tells of.
-    /// A folder has no checksum of its own, and counts as no such file.
-    private nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
+    /// A stop after the final pointer was written can leave the library
+    /// naming the previous recording. Verify the download before fixing it.
+    nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
         let file = book.bookFileURL
-        return await OffMainWork.run { (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
+        return await OffMainWork.run {
+            guard FolderContents.isFolder(file) else { return (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
+            // A folder of tracks has an import checksum plus its saved
+            // renders (FU126). The history alone cannot vouch for a local
+            // edit, missing track or replacement made after the download.
+            let package = book.tmbDirectory
+            guard book.format.isAudio, content.format.isAudio, content.audioImportHash == book.audioTrackSourceHash,
+                  let pointer = StoreFetch.pointer(in: package), pointer.bookID == book.id,
+                  pointer.manifest == content.manifest, pointer.keptBothUsingOwnFile != true,
+                  let files = try? StoreBackup.files(of: package, source: book.fileInPackage) else { return false }
+            let folder = book.fileInPackage + "/"
+            let local = Set(files.lazy.map(\.path).filter { $0.hasPrefix(folder) })
+            let downloaded = pointer.files.filter { $0.path.hasPrefix(folder) }
+            guard !local.isEmpty, local == Set(downloaded.map(\.path)), downloaded.allSatisfy(\.onThisDevice),
+                  let changed = try? StoreFetch.changedBookFiles(pointer, in: package), changed.isEmpty,
+                  let edits = BookFileReading.editedTracks(in: book), edits.allSatisfy({ local.contains($0.path) }) else { return false }
+            return BookFileReading.checksum(of: edits, in: book) == content.md5Hash
+        }
     }
 
     // MARK: Another device's choice of how a book is read (FU25)

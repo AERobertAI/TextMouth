@@ -44,6 +44,16 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertEqual(BookExportPreferences.mode.read(from: defaults), .saveToFolder)
     }
 
+    /// Naming a folder at launch overrides a saved choice only for the sheet that opens.
+    func testAStartingChoiceAppliesToThisScreenOnly() {
+        let defaults = makeDefaults("Launch choice")
+        BookExportPreferences.mode.write(.share, to: defaults)
+        var launch = sharing(defaults)
+        launch.initialMode = .saveToFolder
+        XCTAssertEqual(BookExportModel(books: [], sharing: launch).mode, .saveToFolder)
+        XCTAssertEqual(BookExportModel(books: [], sharing: sharing(defaults)).mode, .share)
+    }
+
     /// A model made without what sharing needs offers only saving, as every model did before.
     func testAModelWithoutSharingOnlySaves() {
         let model = BookExportModel(books: [])

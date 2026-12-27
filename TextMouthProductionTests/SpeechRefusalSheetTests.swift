@@ -144,7 +144,7 @@ final class SpeechRefusalSheetTests: XCTestCase {
     /// to `isShowingAny` fails here.
     func testTheReportWaitsWhileAnyPanelShows() {
         XCTAssertFalse(ReaderPanels().isShowingAny)
-        let eachPanel: [WritableKeyPath<ReaderPanels, Bool>] = [\.headings, \.bookmarks, \.sleepTimer, \.bookInfo, \.voice, \.search]
+        let eachPanel: [WritableKeyPath<ReaderPanels, Bool>] = [\.headings, \.bookmarks, \.sleepTimer, \.bookSettings, \.search]
         for panel in eachPanel {
             var panels = ReaderPanels()
             panels[keyPath: panel] = true

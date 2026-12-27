@@ -107,5 +107,6 @@ Both passes can reach the same workbook.
 - `IWorkLabels` carries every word the reader adds (the cut-table sentences, checkbox values, the locale); the app supplies `IWorkWording.labels`, and tests supply their own, so the reader names no interface text.
 - `IWorkLimits.current` (a `@TaskLocal`) holds the limits: 1,000 columns, 100,000 rows, and 64,000,000 bytes of output.
 - A file that cannot be read throws `IWorkUnreadableError`, and `RefusedFormatAdvice` keeps the Pages, Keynote, and Numbers sentences for it.
+  A failed ZIP checksum on import names the damaged part and the failed check, as for a Word document.
 - An iWork '09 Pages file with a PDF is read by the PDF reader instead.
 - Pages, Numbers, and the other spreadsheets write no pages, and have a version in `PageReaderVersions` only so that their books are read again when a reader changes.

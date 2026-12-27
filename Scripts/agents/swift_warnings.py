@@ -9,9 +9,9 @@ about its own settings, "<unknown>:0: warning: ...", whatever it is about. These
 - another tool's warning, such as the linker's ("ld: warning: ...");
 - anything a test prints.
 Each warning counts once, in the order the build first reported it: a Release build compiles every file once for each
-architecture, and a train's log joins one build for each shard of its run.
+architecture, and a joined log contains one build per shard.
 
-Who reads logs with it: make check's gate (Scripts/check.sh) runs this file as a command; build-train.py and
+Who reads logs with it: make check's gate (Scripts/check.sh) runs this file as a command; run_suite.py and
 run-on-runner.py import it. On December 10, 2026 make check refused two warnings that two trains had built and passed,
 since the train counted no warnings. One Python module is the plainest way to keep every reader on one rule: the gate
 already runs Python, and a file of patterns would share only the two patterns, leaving the rest of the rule (which
@@ -22,7 +22,7 @@ A log is split at its newlines only, as grep splits it, so every reader sees the
 separator that a test prints inside a line does not end that line, and what follows it is no line of its own.
 
 xcodebuild prints a file's warnings only when it compiles that file, so a log names only the warnings of the files its
-build compiled. make check builds from nothing, and so sees every warning; a train's build is incremental.
+build compiled. make check builds from nothing, and so sees every warning; a cached build on GitHub is incremental.
 
 Usage: python3 -I -B Scripts/agents/swift_warnings.py [--root DIR] [--runtime] LOG
   Prints each Swift warning in LOG once, one a line, with DIR/ left off its path; with --runtime, each of XCTest's

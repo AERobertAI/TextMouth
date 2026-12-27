@@ -34,7 +34,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(waitingQuestions(of: scene.model), ["duplicate: Atlas of Tides", "duplicate: Bestiary of Knots"])
         XCTAssertEqual(scene.model.importDecisions.current?.duplicate?.existing.id, atlas.existing.id)
@@ -77,7 +77,7 @@ final class ImportDecisionFlowTests: XCTestCase {
             useAfterImportingBehavior(.keepOriginal)
 
             scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-            drainImports(of: scene.model)
+            waitForQueuedImports(in: scene.model)
 
             XCTAssertFalse(waitingQuestions(of: scene.model).contains { $0.hasPrefix("duplicate") }, "as an archive: \(asArchive)")
             XCTAssertTrue(scene.model.library.books.contains { $0.title == name }, "as an archive: \(asArchive)")
@@ -103,7 +103,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.deleteAfterImport)
 
         scene.model.importFiles(urls: [archive], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(scene.model.library.books.map(\.title).sorted(), ["Atlas of Tides", "Primer of Sails"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "the archive went")
@@ -126,7 +126,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.askEachTime)
 
         scene.model.importFiles(urls: volumes, toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
         XCTAssertEqual(asked.request.laterVolumes.map(\.lastPathComponent), ["Tides.part2.rar"])
@@ -146,10 +146,10 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
         scene.model.importFiles(urls: [bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(scene.model.importDecisions.current?.id, asked.id, "the question changed while it was being read")
         XCTAssertTrue(scene.model.answerImportDecision(asked.id, with: .replaceExisting).succeeded)
@@ -180,7 +180,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         try record.save(to: moved.existing.tmbDirectory)
 
         scene.model.importFiles(urls: [moved.copy, plain.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
 
@@ -204,7 +204,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.askEachTime)
 
         scene.model.importFiles(urls: [atlas, bestiary], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(
             waitingQuestions(of: scene.model),
@@ -227,7 +227,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importFiles(urls: [first, second], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: First Shelf.zip", "folder: Second Shelf.zip"])
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder(named: "First Shelf")).succeeded)
@@ -249,7 +249,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         // The path an item opened from Finder takes (`importAndOpenFiles`).
         scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path, openAfterImport: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         XCTAssertEqual(scene.opened.ids, [], "the book opened before its question was answered")
         scene.model.answerCurrentImportDecision(.keepBoth)
@@ -278,7 +278,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nThe slip is clear.\n".utf8).write(to: captions)
 
         scene.model.importAndOpenFiles(urls: [captions, audio])
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertFalse(scene.model.showError, "the transcript was refused as a book: \(scene.model.errorMessage ?? "-")")
         let books = scene.model.library.books
@@ -288,7 +288,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         // Explicitly opened alone, even beside audio, the captions are a book.
         scene.model.importAndOpenFiles(urls: [captions])
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertFalse(scene.model.showError)
         XCTAssertEqual(scene.model.library.books.count, 2)
         let text = try XCTUnwrap(scene.model.library.books.first { $0.format == .webVTT })
@@ -312,7 +312,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.askEachTime)
 
         scene.model.importFiles(urls: [atlas.copy, bestiary, shelf], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(waitingQuestions(of: scene.model), [
             "duplicate: Atlas of Tides",
@@ -360,7 +360,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.deleteAfterImport)
 
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let cancelled = try XCTUnwrap(scene.model.importDecisions.current?.duplicate)
 
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.cancel).succeeded)
@@ -389,7 +389,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path, openAfterImport: true)
         scene.model.importSingleFileAsync(from: bestiary, toFolder: scene.folder.path, openAfterImport: true)
         scene.model.importFiles(urls: [shelf], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertEqual(scene.model.importDecisions.waiting.count, 4)
         let discarded = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
 
@@ -429,7 +429,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         addTeardownBlock { queue.stepObserver = nil }
 
         model.importSingleFileAsync(from: almanac.copy, toFolder: scene.folder.path)
-        drainImports(of: model)
+        waitForQueuedImports(in: model)
 
         XCTAssertEqual(debugLogLines(containing: "IMPORT_CANCELLED: \(almanac.copy.lastPathComponent)"), [], "Cancel stopped the import")
         XCTAssertTrue(model.importDecisions.isEmpty, "the stopped batch's question was asked")
@@ -450,7 +450,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         scene.model.cancelImports()
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(waitingQuestions(of: scene.model), ["duplicate: Atlas of Tides"])
     }
@@ -470,7 +470,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path)
         scene.model.importSingleFileAsync(from: bestiary, toFolder: scene.folder.path, openAfterImport: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let opened = try XCTUnwrap(scene.model.library.books.first { $0.title == "Bestiary of Knots" })
         XCTAssertEqual(
             waitingQuestions(of: scene.model),
@@ -498,7 +498,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path, openAfterImport: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         scene.model.answerCurrentImportDecision(.cancel)
 
         XCTAssertEqual(scene.opened.ids, [])
@@ -512,7 +512,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.askEachTime)
 
         scene.model.importSingleFileAsync(from: bestiary, toFolder: scene.folder.path, openAfterImport: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let book = try XCTUnwrap(scene.model.library.books.first)
         scene.model.library.removeBook(id: book.id)
         scene.model.answerCurrentImportDecision(.cancel)
@@ -533,7 +533,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing, bestiary.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let first = try XCTUnwrap(scene.model.importDecisions.current)
         scene.model.answerImportDecision(first.id, with: .keepBoth)
         let second = try XCTUnwrap(scene.model.importDecisions.current)
@@ -582,7 +582,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         let shelf = try writeArchive("Chart Shelf", titles: ["Charts of Shoals", "Dredging Logs"], in: scene)
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [shelf], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         let refused = scene.model.answerCurrentImportDecision(.createFolder(named: "Charts.tmb"))
 
@@ -607,7 +607,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy, again], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         scene.model.answerCurrentImportDecision(.replaceExisting)
         let message = try XCTUnwrap(scene.model.currentImportDecisionWording?.message)
@@ -635,7 +635,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.askEachTime)
         scene.model.importFiles(urls: [atlas.copy, shelf], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let books = scene.model.library.books.map(\.id)
         let packages = try scene.folder.entries()
 
@@ -692,7 +692,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.createBookFromText(
             title: "Deck Notes", author: "", text: notes, toFolder: scene.folder.path, from: window
         )
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(scene.model.importDecisions.waiting.map(\.request.origin), [window, window])
     }
@@ -719,7 +719,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.keepBoth).succeeded)
         LibraryPersistenceService.flushPendingSave()
@@ -766,7 +766,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         try Data(Self.secondEdition.utf8).write(to: source)
         scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
         LibraryPersistenceService.flushPendingSave()
@@ -800,7 +800,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
         let copy = try XCTUnwrap(asked.duplicate?.book)
         scene.model.openBookIDs = [atlas.existing.id]
@@ -831,7 +831,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let id = atlas.existing.id
         scene.model.openBookIDs = [id]
         var toldToClose: [UUID] = []
@@ -877,7 +877,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let id = atlas.existing.id
         scene.model.openBookIDs = [id]
         scene.model.playingBookID = { id }
@@ -901,7 +901,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         scene.model.closesReaders = true
         /// The hints of the question's choices while the book `playing` plays.
         func hints(playing: UUID?) throws -> [String] {
@@ -927,7 +927,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
 
         TranscribedBooks.shared.setTranscribing(atlas.existing.id)
@@ -961,7 +961,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
 
         BookExportModel.noteExportStarted([atlas.existing.id])
@@ -997,7 +997,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let asked = try XCTUnwrap(scene.model.importDecisions.current)
         let copy = try XCTUnwrap(asked.duplicate?.book)
 
@@ -1041,7 +1041,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         let baseline = BookTextBaseline(source: nil, cache: TranscriptFixtures.fingerprint())
         sessions.begin(atlas.existing.id, BookTextEditSessions.Session(baseline: baseline, report: { _, _ in }))
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
@@ -1072,7 +1072,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         let refusal = CocoaError(.fileWriteNoPermission)
         scene.model.removesReplacedPackage = { _, _ in throw refusal }
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
 
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
@@ -1099,7 +1099,7 @@ final class ImportDecisionFlowTests: XCTestCase {
     }
 
     /// Two books of an old library can share one package, which the launch
-    /// leaves shared once the text of one of them was edited
+    /// leaves shared when it cannot tell whose edited text it holds
     /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
     /// copy's package and leaves the shared one, the other book's only file,
     /// where it is; the replacement went well, so no alert tells of it. The
@@ -1111,7 +1111,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing, neighbor])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         for books in [[atlas.existing], [atlas.existing, neighbor]] {
             scene.model.library = Library(books: books)
@@ -1152,7 +1152,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         scene.model.closesBriefly(in: self)
 
@@ -1169,7 +1169,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replaced.tmbDirectory.appendingPathComponent(kept)), edited)
         XCTAssertEqual(
             recorder.announcements.map(\.message),
-            ["Replaced “Earlier Atlas of Tides”. A copy of the text was saved in Book Information under Kept Copies. "
+            ["Replaced “Earlier Atlas of Tides”. A copy of the text was saved in Book Settings under Kept Copies. "
                 + "Finished importing “Atlas of Tides.txt”."]
         )
     }
@@ -1188,7 +1188,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         let published = try FileManager.default.contentsOfDirectory(atPath: copy.tmbDirectory.path).sorted()
         try scene.index.stage(.truncated, at: scene.index.indexURL)
@@ -1229,7 +1229,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         addTeardownBlock { await MainActor.run { TranscribedBooks.shared.record(bookID, isTranscribed: false) } }
 
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
 
         let replaced = try XCTUnwrap(scene.model.bookByID(existing.id))
@@ -1258,9 +1258,9 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [atlas], toFolder: scene.folder.path, addingToReadingList: true)
-            drainImports(of: scene.model)
+            waitForQueuedImports(in: scene.model)
             scene.model.importFiles(urls: [bestiary], toFolder: scene.folder.path)
-            drainImports(of: scene.model)
+            waitForQueuedImports(in: scene.model)
         }
 
         let imported = try XCTUnwrap(scene.model.library.books.first { $0.title == "Atlas of Tides" })
@@ -1286,7 +1286,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
-            drainImports(of: scene.model)
+            waitForQueuedImports(in: scene.model)
             XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
             XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
             waitForWordsAfterAnswers(in: scene.model)
@@ -1311,7 +1311,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
         let archive = try writeArchive("Reports", titles: ["January", "February"], in: scene)
         scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
         scene.model.closesBriefly(in: self)
         let recorder = recordingAnnouncements {
@@ -1338,7 +1338,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
 
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path, addingToReadingList: true)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiary.existing.id], "a copy joined before it was kept")
         scene.model.closesBriefly(in: self)
 
@@ -1370,7 +1370,7 @@ final class ImportDecisionFlowTests: XCTestCase {
                 toFolder: scene.folder.path,
                 addingToReadingList: true
             )
-            drainImports(of: scene.model)
+            waitForQueuedImports(in: scene.model)
         }
 
         let book = try XCTUnwrap(scene.model.library.books.first)
@@ -1400,7 +1400,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing, bestiary.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy, bestiary.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         let copies = scene.model.importDecisions.waiting.compactMap { $0.duplicate?.book }
         XCTAssertEqual(copies.map(\.title), ["Atlas of Tides", "Bestiary of Knots"])
@@ -1436,7 +1436,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         try scene.index.stage(.truncated, at: scene.index.indexURL)
         _ = LibraryPersistenceService.load()
@@ -1461,7 +1461,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [copySource], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         XCTAssertTrue(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory), "the waiting copy is not marked")
 
@@ -1490,7 +1490,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         let trash = try TrashStandIn(in: makeSandboxDirectory("Unanswered Trash"))
 
@@ -1543,7 +1543,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         let trash = try TrashStandIn(in: makeSandboxDirectory("Fresh Question Trash"))
 
@@ -1581,7 +1581,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
 
         XCTAssertEqual(scene.model.adoptOrphanedPackages(libraryDirectory: scene.folder.url), 0)
@@ -1607,7 +1607,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         XCTAssertNotEqual(copy.md5Hash, existing.md5Hash)
 
@@ -1632,7 +1632,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.deleteAfterImport)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         try FileManager.default.removeItem(at: copy.tmbDirectory)
         let gone = "The files of the new copy of “Atlas of Tides” are no longer in the library, so it can't be kept. "
@@ -1662,7 +1662,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         // The drive drops off: the copy cannot be found where it was.
         scene.model.noteDataDirectoryUnavailable(.driveNotConnected(volume: "Spare Disk", folder: "/Volumes/Spare Disk/TextMouth"))
@@ -1688,7 +1688,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.library = Library(books: [atlas.existing])
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
         // A package that can't be written to keeps its marker from coming off.
         let package = copy.tmbDirectory
@@ -1825,17 +1825,6 @@ final class ImportDecisionFlowTests: XCTestCase {
         let archive = scene.sources.appendingPathComponent("\(name).zip")
         try FileManager.default.moveItem(at: made, to: archive)
         return archive
-    }
-
-    /// Waits until every import `model` has queued so far has run, then
-    /// until the main queue has run the work those imports sent it.
-    private func drainImports(of model: LibraryViewModel) {
-        let imported = expectation(description: "the import queue ran everything queued before")
-        model.importOperationQueue.enqueue { imported.fulfill() }
-        wait(for: [imported], timeout: 60)
-        let mainQueue = expectation(description: "the main queue ran what the imports sent it")
-        DispatchQueue.main.async { mainQueue.fulfill() }
-        wait(for: [mainQueue], timeout: 10)
     }
 
     /// The questions `model` is waiting to ask, in order, each named by its

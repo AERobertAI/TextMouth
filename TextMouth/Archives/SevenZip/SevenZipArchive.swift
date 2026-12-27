@@ -48,7 +48,7 @@ package final class SevenZipArchive {
 
     /// Opens the archive in the file at `url`, and lists it.
     package convenience init(fileAt url: URL, password: String? = nil) throws {
-        try self.init(volume: ArchiveFileVolume(url: url), password: password)
+        try self.init(volume: Self.reading { try ArchiveFileVolume(url: url) }, password: password)
     }
 
     /// Opens the archive in `volume`, and lists it.
@@ -110,13 +110,13 @@ package final class SevenZipArchive {
         headersAreEncrypted = wasEncrypted
     }
 
-    /// Runs `body`, which reads the file, and reports a read that fails as
-    /// a file cut short.
-    private static func reading<Value>(_ body: () throws -> Value) throws -> Value {
+    /// Only wrap the file's own reads, never the consumer's writes. A
+    /// short read returns fewer bytes and the caller reports truncation.
+    static func reading<Value>(_ body: () throws -> Value) throws -> Value {
         do {
             return try body()
-        } catch {
-            throw SevenZipError.truncated
+        } catch where error is CocoaError || error is POSIXError {
+            throw SevenZipError.readFailed(error as NSError)
         }
     }
 
@@ -413,25 +413,29 @@ package final class SevenZipKeys {
     /// the highest power, or 128 at 7-Zip's own. A hostile archive that
     /// names a new salt for each of many folders is refused here instead of
     /// hashing for hours.
-    package static let standardRoundBudget: Int64 = 1 << 26
+    package static let standardRoundBudget = ArchiveKeyBudget.standardRounds
 
     /// The password as 7z hashes it, in UTF-16LE; nil when none was given.
-    private let password: [UInt8]?
+    private var password: Secret?
     /// Keys by cost and salt.
     private var cache: [[UInt8]: [UInt8]] = [:]
     /// The rounds this archive's keys may still cost.
-    private var roundsLeft: Int64
+    private let budget: ArchiveKeyBudget
 
     /// The keys for `password`, which may cost `roundBudget` hash rounds in
     /// all (tests give a small one).
     package init(password: String?, roundBudget: Int64 = SevenZipKeys.standardRoundBudget) {
-        self.password = password.map { $0.utf16.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] } }
-        roundsLeft = roundBudget
+        self.password = password.map { Secret(bytes: PasswordEncoding.utf16LittleEndian($0)) }
+        budget = ArchiveKeyBudget.forAttempt(rounds: roundBudget)
     }
 
-    /// Overwrites every derived key before the keys are freed, as `RARKeys`
-    /// does, and with the same limits.
-    deinit {
+    deinit { wipe() }
+
+    /// Overwrite the reader's own UTF-16 bytes and cached keys. Copies
+    /// held elsewhere have their own lifetime, as for `RARKeys`.
+    func wipe() {
+        password?.wipe()
+        password = nil
         while var (_, key) = cache.popFirst() { RARKeys.wipe(&key) }
     }
 
@@ -441,7 +445,7 @@ package final class SevenZipKeys {
     ///   `damaged(.coderProperties)`; `tooLarge(.keyDerivations)` for a cost
     ///   over the cap, or more hashing than one archive may ask for.
     package func cipher(forProperties properties: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
-        guard let password else { throw SevenZipError.passwordRequired }
+        guard let password = password?.bytes else { throw SevenZipError.passwordRequired }
         guard let first = properties.first else { throw SevenZipError.damaged(.coderProperties) }
         let power = Int(first & 0x3F)
         var salt: ArraySlice<UInt8> = []
@@ -462,10 +466,9 @@ package final class SevenZipKeys {
         if power == Self.unhashedPower {
             key = Array((salt + password + [UInt8](repeating: 0, count: kCCKeySizeAES256)).prefix(kCCKeySizeAES256))
         } else {
-            guard power <= Self.maxCyclesPower, 1 << Int64(power) <= roundsLeft else {
+            guard power <= Self.maxCyclesPower, budget.spend(1 << power) else {
                 throw SevenZipError.tooLarge(.keyDerivations)
             }
-            roundsLeft -= 1 << Int64(power)
             key = Self.hashedKey(salt: Array(salt), password: password, rounds: 1 << power)
         }
         cache[name] = key
@@ -475,7 +478,8 @@ package final class SevenZipKeys {
     /// SHA-256 over `rounds` repetitions of the salt, the password, and an
     /// 8-byte counter of the repetitions so far.
     private static func hashedKey(salt: [UInt8], password: [UInt8], rounds: Int) -> [UInt8] {
-        let unit = salt + password + [UInt8](repeating: 0, count: 8)
+        var unit = salt + password + [UInt8](repeating: 0, count: 8)
+        defer { RARKeys.wipe(&unit) }
         // Many repetitions are hashed in one call, about a megabyte at a time.
         let batch = max(1, min(rounds, (1 << 20) / unit.count))
         var buffer = [UInt8]()

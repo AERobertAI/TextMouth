@@ -2,9 +2,9 @@ import SwiftUI
 import TextMouthBase
 
 /// The controls of the voice, speed, and pitch that a feed, a folder, or the
-/// Reading List has of its own (FR23), in Feed Info, Folder Settings, and the
-/// Reading List's settings. One view for all three on both apps, so they say
-/// the same things in the same order; only the look of a row is each app's.
+/// Reading List has of its own (FR23), in Feed Settings, Folder Settings, and
+/// the Reading List's settings. One view for all three on both apps, so they
+/// say the same things in the same order.
 ///
 /// Each kind of playback has a switch, and its settings follow the switch
 /// while it is on. Then, while some books keep settings of their own, a line
@@ -72,18 +72,10 @@ struct PlaybackScopeControls: View {
 
     /// The switch that gives the place settings of its own for `kind`.
     private func ownSwitch(_ kind: PlaybackKind) -> some View {
-        let label = PlaybackScopeWording.ownSwitch(model.place, kind)
-        let hint = PlaybackScopeWording.ownHint(model.place)
-        let isOn = Binding(get: { model.isOn(kind) }, set: { model.setOn(kind, $0) })
-        #if os(iOS)
-        return PhoneSwitchRow(item: PhoneSettingsSwitch(title: label, hint: hint), isOn: isOn)
-        #else
-        return Toggle(label, isOn: isOn)
-            .checkboxToggleStyle()
-            .help(hint)
-            .accessibilityLabel(label)
-            .accessibilityHint(hint)
-        #endif
+        PlaybackSwitch(
+            label: PlaybackScopeWording.ownSwitch(model.place, kind), hint: PlaybackScopeWording.ownHint(model.place),
+            isOn: Binding(get: { model.isOn(kind) }, set: { model.setOn(kind, $0) })
+        )
     }
 
     /// The language the voices are listed for, then the voice.
@@ -95,28 +87,12 @@ struct PlaybackScopeControls: View {
             .popUpButton(ReaderViewWording.voiceTitle)
     }
 
-    /// One speed or pitch. VoiceOver hears its value once, from the slider;
-    /// the line above it is for the eye.
+    /// One speed or pitch of the place's.
     private func slider(_ slider: PlaybackScopeSlider) -> some View {
-        let words = model.words(of: slider)
-        let value = Binding(get: { model.value(of: slider) }, set: { model.set(slider, to: $0) })
-        #if os(iOS)
-        return PhoneSliderRow(
-            adjustment: PhoneSettingsAdjustment(
-                label: slider.label, hint: slider.hint, range: slider.rule.range, step: slider.step, words: { _ in words }
-            ),
-            value: value
+        PlaybackSlider(
+            slider, words: model.words(of: slider), hint: slider.hint,
+            value: Binding(get: { model.value(of: slider) }, set: { model.set(slider, to: $0) })
         )
-        #else
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(SentenceWording.labelled(slider.label, words))
-                .accessibilityHidden(true)
-            HintedSlider(
-                value: value, range: slider.rule.range, step: slider.step,
-                label: slider.label, spokenValue: words, hint: slider.hint
-            )
-        }
-        #endif
     }
 
     // MARK: - Books With Settings of Their Own
@@ -145,36 +121,9 @@ struct PlaybackScopeControls: View {
             Button(PlaybackScopeWording.removeConfirmation, role: .destructive) {
                 model.removeOwnSettings(of: exceptions)
             }
-            Button(FeedWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { exceptions in
             Text(PlaybackScopeWording.removeMessage(exceptions.count))
         }
-    }
-}
-
-private extension View {
-    /// Plain words in a row of the iPhone's, in its text color and as tall as
-    /// they need at any text size.
-    @ViewBuilder
-    func rowText() -> some View {
-        #if os(iOS)
-        phonePrimaryText().phoneWholeWords()
-        #else
-        self
-        #endif
-    }
-
-    /// On the Mac a pop-up button no wider than its choice, named `label`,
-    /// since such a button takes no name from its picker. The iPhone's row
-    /// names itself.
-    @ViewBuilder
-    func popUpButton(_ label: String) -> some View {
-        #if os(iOS)
-        self
-        #else
-        pickerStyle(.menu)
-            .fixedSize()
-            .accessibilityLabel(label)
-        #endif
     }
 }

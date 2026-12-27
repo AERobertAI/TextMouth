@@ -123,7 +123,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case addFromURL = "Add from URL…" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Reloads the selected book of the key Library window, or the key
     /// reader's book, from the web address it was added from (FR69): the
-    /// Book menu, a library row's menu, and Book Information offer it. It
+    /// Book menu, a library row's menu, and Book Settings offer it. It
     /// has no key until the user gives it one in Settings.
     case reloadFromWeb = "Reload from Web" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case selectAll = "Select All" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -137,7 +137,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// until the user gives it one in Settings.
     case removeFromReadingList = "Remove from Reading List" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Opens the settings of the folder the Library window shows (FR19): Feed
-    /// Info in a feed's folder, Folder Settings in a plain folder, as the
+    /// Settings in a feed's folder, Folder Settings in a plain folder, as the
     /// toolbar's Feed Settings or Folder Settings button does. It has no key
     /// until the user gives it one in Settings.
     case folderOrFeedSettings = "Folder or Feed Settings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -353,8 +353,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .speakDownloadProgress: return InterfaceText.line("shortcutAction.title.speakDownloadProgress", "Speak Download Progress")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the selected book in a reader.
         case .openSelectedBook: return InterfaceText.line("shortcutAction.title.openSelectedBook", "Open Selected Book")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the selected book's information, such as title and author. Also the title of the menu command of the same name.
-        case .showBookInfo: return InterfaceText.line("common.bookInfo", "Book Info")
+        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens everything about the selected book in one sheet: its voice and speed, its details, and its file. Also the title of the menu command of the same name. Title case.
+        case .showBookInfo: return InterfaceText.line("bookSettings.name", "Book Settings")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Removes the selected books from the library.
         case .removeFromLibrary: return InterfaceText.line("shortcutAction.title.removeFromLibrary", "Remove from Library")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Makes a new folder in the library. Also the title of the menu command of the same name.
@@ -365,7 +365,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .moveToLibrary: return InterfaceText.line("shortcutAction.title.moveToLibrary", "Move to Library…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens a sheet that adds a book or a web page from its web address. Also the title of the menu command and of the choice of the Add to Library sheet. Ends with an ellipsis; URL stays as it is.
         case .addFromURL: return InterfaceText.line("shortcutAction.title.addFromURL", "Add from URL…")
-        // The command's one name, which Book Information's button has too (FR69).
+        // The command's one name, which Book Settings' button has too (FR69).
         case .reloadFromWeb: return WebSourceWording.reloadButton
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Selects every row of the library list.
         case .selectAll: return InterfaceText.line("common.selectAll", "Select All")
@@ -416,15 +416,13 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .recordingRecord: return InterfaceText.line("common.record", "Record")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Pauses the recording, or resumes a paused one.
         case .recordingPauseOrResume: return InterfaceText.line("shortcutAction.title.recordingPauseOrResume", "Pause or Resume")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Stops the recording.
-        case .recordingStop: return InterfaceText.line("common.stop", "Stop")
+        case .recordingStop: return CommonWording.stop
         // Named as the audio editor's command of the same name is, in that command's own catalog line, so the two
         // never drift apart; the Shortcuts tab tells them apart by their groups (FR60).
         case .recordingAddMarker: return ShortcutAction.editorAddMarker.title
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts or pauses playback in the audio editor.
         case .editorPlayPause: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Stops playback in the audio editor.
-        case .editorStop: return InterfaceText.line("common.stop", "Stop")
+        case .editorStop: return CommonWording.stop
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back one second.
         case .editorSkipBack: return InterfaceText.line("shortcutAction.title.editorSkipBack", "Back One Second")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward one second.
@@ -495,8 +493,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .editorApplyFilter: return InterfaceText.line("shortcutAction.title.editorApplyFilter", "Apply Filter…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Records new audio over the selection.
         case .editorPunchIn: return InterfaceText.line("shortcutAction.title.editorPunchIn", "Punch In")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Saves the edited audio.
-        case .editorSave: return InterfaceText.line("common.save", "Save")
+        case .editorSave: return CommonWording.save
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Exports the audio to a file.
         case .editorExport: return InterfaceText.line("common.export", "Export…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Throws away all edits and goes back to the original audio.
@@ -598,6 +595,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         // Headings alone has the button (FR119), so C stays free elsewhere.
         .goToCurrentHeading: .headings,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
+
+    /// The user-info flag for Shift beyond the binding's own modifiers.
+    static let shiftHeldKey = "shiftHeld"
 
     /// The notification to post when this action is triggered. A key
     /// equivalent's action (`isKeyEquivalent`) is never posted by the
@@ -891,7 +891,7 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// and without "the" before it or "window" or "windows" after it. No two
     /// scopes' names compare alike (a test checks).
     private static func comparableName(_ name: String) -> String {
-        var compared = name.lowercased().filter { !$0.isWhitespace }
+        var compared = name.compactShortcutName
         if compared.hasPrefix("the") { // l10n: no (config.json's word)
             compared.removeFirst("the".count) // l10n: no (config.json's word)
         }
@@ -1233,8 +1233,7 @@ extension KeyBinding {
         case "Select All": return InterfaceText.line("common.selectAll", "Select All") // l10n: no (English id)
         // Translators: Name of the application menu's Quit command, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Quit TextMouth": return InterfaceText.line("common.quitTextmouth", "Quit TextMouth") // l10n: no (English id)
-        // Translators: Name of the File menu's Close command, which closes the window, in a sentence saying why a keyboard shortcut cannot take its key.
-        case "Close": return InterfaceText.line("common.close", "Close") // l10n: no (English id)
+        case "Close": return CommonWording.close // l10n: no (English id)
         // Translators: Name of the File menu's Close All command, which closes every window, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Close All": return InterfaceText.line("keyBinding.localizedSystemCommand.close", "Close All") // l10n: no (English id)
         // Translators: Name of the application menu's Settings command, in a sentence saying why a keyboard shortcut cannot take its key.
@@ -1732,8 +1731,7 @@ extension KeyBinding {
         case "Break": return InterfaceText.line("keyBinding.localizedKeyWords.break", "Break") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Reset".
         case "Reset": return InterfaceText.line("keyBinding.localizedKeyWords.reset", "Reset") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Stop".
-        case "Stop": return InterfaceText.line("common.stop", "Stop") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
+        case "Stop": return CommonWording.stop // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Menu".
         case "Menu": return InterfaceText.line("keyBinding.localizedKeyWords.menu", "Menu") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + User".
@@ -2220,13 +2218,14 @@ enum ShortcutListing: Codable, Equatable, Sendable, ExpressibleByArrayLiteral, E
     /// null; each field named in any letter case, with spaces or without, as
     /// "Works In". An object without keys cannot be read.
     private static func object(from decoder: Decoder) throws -> ShortcutListing {
-        let object = try decoder.container(keyedBy: ShortcutJSONKey.self)
+        let object = try decoder.container(keyedBy: AnyCodingKey.self)
         // The object's own spelling of `field`, if it has the field.
-        func spelling(of field: ShortcutJSONKey) -> ShortcutJSONKey? {
-            object.allKeys.first { $0.comparableName == field.comparableName }
+        func spelling(of field: AnyCodingKey) -> AnyCodingKey? {
+            let wanted = field.stringValue.compactShortcutName
+            return object.allKeys.first { $0.stringValue.compactShortcutName == wanted }
         }
         guard let keysField = spelling(of: .keys) else {
-            throw DecodingError.keyNotFound(ShortcutJSONKey.keys, DecodingError.Context(
+            throw DecodingError.keyNotFound(AnyCodingKey.keys, DecodingError.Context(
                 codingPath: decoder.codingPath,
                 debugDescription: "An entry written as an object lists its keys" // l10n: no (a decoding error for the log)
             ))
@@ -2252,11 +2251,16 @@ enum ShortcutListing: Codable, Equatable, Sendable, ExpressibleByArrayLiteral, E
             var container = encoder.singleValueContainer()
             try container.encode(words)
         case .object(let shortcuts, let worksIn):
-            var container = encoder.container(keyedBy: ShortcutJSONKey.self)
+            var container = encoder.container(keyedBy: AnyCodingKey.self)
             try container.encode(shortcuts, forKey: .keys)
             try container.encodeIfPresent(worksIn, forKey: .worksIn)
         }
     }
+}
+
+private extension String {
+    /// Config ignores case and whitespace in scope and field names such as "Works In".
+    var compactShortcutName: String { lowercased().filter { !$0.isWhitespace } }
 }
 
 extension ShortcutAction {
@@ -2457,7 +2461,7 @@ extension ShortcutAction {
                 // Shift-Command-I, as the user chose on October 17: a
                 // letter pressed alone belongs to the Library list's
                 // letter navigation (it jumps to the first book of that
-                // letter), so Speak Info needs a modified key. Book Info
+                // letter), so Speak Info needs a modified key. Book Settings
                 // keeps Command-I, and the audio editor's Mark In has I
                 // in its own scope.
                 KeyBinding(key: "i", command: true, shift: true)

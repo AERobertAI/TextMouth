@@ -475,7 +475,7 @@ final class BookGlobalDefaultsTests: XCTestCase {
         defer { reader.close() }
         let label = BookSettingsWording.saveLabel(isAudioBook: true)
 
-        try withHostedView(BookVoicePickerView(viewModel: reader), until: { !self.clientControls(in: $0).isEmpty }) { hosting in
+        try withHostedView(ReaderBookSettingsSheet(viewModel: reader), until: { !self.clientControls(in: $0).isEmpty }) { hosting in
             XCTAssertTrue(
                 waitUntil(timeout: 10) { self.clientControls(in: hosting).contains { $0.label == label } },
                 "no control is named \(label): \(self.clientControls(in: hosting).map(\.summary))"

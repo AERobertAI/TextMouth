@@ -24,6 +24,16 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     /// `SettingsViewModel`, keeps its `selectedVoiceID` under.
     static let globalVoiceKey = "selectedVoiceID"
 
+    /// Take the preferences before leaving the main actor. Only these values
+    /// cross to the queue that waits for the voice service.
+    static func global(in defaults: UserDefaults) -> Self {
+        Self(
+            voiceIdentifier: defaults.string(forKey: globalVoiceKey),
+            wordsPerMinute: SettingsPolicy.wordsPerMinute.storedValue(in: defaults),
+            pitch: SettingsPolicy.pitchMultiplier.storedValue(in: defaults)
+        )
+    }
+
     /// The voice, speed, and pitch `book` is read with, as a reader applies
     /// them:
     /// - the voice: the first installed of the book's own, those of the
@@ -45,8 +55,7 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     ///   - book: The book.
     ///   - layers: The places around it with settings of their own, nearest
     ///     first (`PlaybackPlaces.layers(around:fromReadingList:)`).
-    ///   - defaults: The preferences holding the global voice, speed, and
-    ///     pitch.
+    ///   - global: The global voice, speed, and pitch from preferences.
     ///   - isInstalled: Whether a voice with an identifier is installed;
     ///     tests pass their own.
     ///   - fallback: The identifier of the voice that speaks when neither
@@ -55,43 +64,38 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     static func of(
         _ book: Book,
         around layers: [PlaybackLayer] = [],
-        defaults: UserDefaults,
+        global: Self,
         isInstalled: (String) -> Bool = SpeechExportVoiceInfo.isInstalled,
         fallback: () -> String? = SpeechExportVoiceInfo.fallbackIdentifier
     ) -> SpeechExportVoiceSettings {
         // The book's voice comes first and the global one last; the first
         // of them installed speaks.
-        let chosenVoices = ([book.localVoiceID] + layers.map(\.choices.voiceID) + [defaults.string(forKey: globalVoiceKey)])
-            .compactMap { $0 }
+        let chosenVoices = layers.voiceIDs(for: book, global: global.voiceIdentifier)
         let speeds = SettingsPolicy.wordsPerMinute.range
         return SpeechExportVoiceSettings(
             voiceIdentifier: chosenVoices.first(where: isInstalled) ?? fallback(),
             wordsPerMinute: setting(
                 book.format.isAudio ? [] : [book.localWPM, layers.nearest(\.speed)?.value],
                 heldBy: { min(max($0, speeds.lowerBound), speeds.upperBound) },
-                otherwise: SettingsPolicy.wordsPerMinute,
-                in: defaults
+                otherwise: global.wordsPerMinute
             ),
             pitch: setting(
                 book.format.isAudio ? [] : [book.localPitch, layers.nearest(\.pitch)?.value],
                 heldBy: SpeechService.clampedPitch,
-                otherwise: SettingsPolicy.pitchMultiplier,
-                in: defaults
+                otherwise: global.pitch
             )
         )
     }
 
     /// The first of `chosen`, a book's own value and the nearest place's,
     /// that is a finite number, held by `hold`; otherwise the global
-    /// preference `rule` reads from `defaults` (its default when nothing
-    /// usable is stored).
+    /// preference (its default when nothing usable is stored).
     private static func setting(
         _ chosen: [Double?],
         heldBy hold: (Double) -> Double,
-        otherwise rule: NumericSettingRule,
-        in defaults: UserDefaults
+        otherwise global: Double
     ) -> Double {
-        guard let value = chosen.compactMap({ $0 }).first(where: \.isFinite) else { return rule.storedValue(in: defaults) }
+        guard let value = chosen.compactMap({ $0 }).first(where: \.isFinite) else { return global }
         return hold(value)
     }
 }
@@ -106,7 +110,7 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
 struct SpeechExportVoiceInfo: Equatable, Sendable {
     /// The voice's identifier.
     let identifier: String
-    /// The voice's name, as Settings and the reader's Voice button show it.
+    /// The voice's name, as Settings and Book Settings show it.
     let name: String
     /// Whether the voice is a Personal Voice, one the user made of their own
     /// voice.

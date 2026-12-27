@@ -5,7 +5,7 @@ import UIKit
 /// the placement is decided, so changing it back is one line.
 ///
 /// **Why not `.cancellationAction` and `.confirmationAction`.** In the iOS
-/// simulator's tests (iPhone 17, iOS 26), Book Information's and the choice
+/// simulator's tests (iPhone 17, iOS 26), Book Settings' and the choice
 /// sheet's Cancel were reported missing, where Go To's Cancel, in
 /// `.topBarTrailing`, was found. A probe test put every button back in
 /// `.cancellationAction` and read the sheet's tree on November 8, 2026 (the
@@ -15,7 +15,7 @@ import UIKit
 /// identifier, drawn as text pills (66 and 51 points wide, 36 tall) and not as
 /// an xmark, and not "Close". **What was wrong was their place in the order:**
 /// they come *before* the title, in the tree as in the bar ("Cancel, Save,
-/// Book Information"), because those placements are the bar's leading side.
+/// Book Settings"), because those placements are the bar's leading side.
 /// The spec's order is the title, then Cancel, then the confirm button, and the
 /// tests read a sheet from its title on, so they found no Cancel after it.
 /// `.topBarTrailing` puts the title first, as the other sheets already did.
@@ -93,7 +93,7 @@ final class PhoneButtonPlace {
 
 /// A reader button whose key belongs to the sheet above it while covered
 /// (FU89). SwiftUI can still call the button underneath, as for Save in
-/// Book Information. Put the key on the visible button alone (FR123).
+/// Book Settings. Put the key on the visible button alone (FR123).
 struct PhoneReaderKeyButton: View {
     let title: String
     let shortcut: KeyboardShortcut

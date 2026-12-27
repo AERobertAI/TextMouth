@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Kinds of XML File
 
@@ -58,10 +59,7 @@ package enum XMLDocumentSniffer {
     /// The kind of the file at `url`, from its first `scanLength` bytes.
     /// A missing file, a folder, and a file that cannot be read are `.other`.
     package static func rootKind(ofFileAt url: URL) -> XMLRootKind {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              !isFolder.boolValue,
-              let handle = try? FileHandle(forReadingFrom: url) else { return .other }
+        guard url.isExistingFile, let handle = try? FileHandle(forReadingFrom: url) else { return .other }
         defer { try? handle.close() }
         // Reading only the start keeps a huge file from filling memory.
         guard let prefix = try? handle.read(upToCount: scanLength) else { return .other }
@@ -76,10 +74,7 @@ package enum XMLDocumentSniffer {
     /// called blank, and a missing file, a folder, and a file that cannot
     /// be read are not blank either.
     package static func holdsNoText(fileAt url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              !isFolder.boolValue,
-              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        guard url.isExistingFile, let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         // One byte more than the scan: a file that fills it is longer.
         // `read` answers nil, not empty data, at the end of an empty file; a
@@ -93,7 +88,7 @@ package enum XMLDocumentSniffer {
         guard bytes.count <= scanLength else { return false }
         let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
         let body = bytes.starts(with: byteOrderMark) ? bytes.dropFirst(byteOrderMark.count) : bytes[...]
-        return body.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) }
+        return body.allSatisfy(XMLEscaping.isWhitespace)
     }
 
     /// The kind of an XML document that begins with `prefix`. The prefix may
@@ -101,13 +96,8 @@ package enum XMLDocumentSniffer {
     package static func rootKind(of prefix: Data) -> XMLRootKind {
         guard !prefix.isEmpty else { return .other }
         // Whatever the caller passes, only the first `scanLength` bytes count.
-        let parser = XMLParser(data: prefix.prefix(scanLength))
         let finder = RootElementFinder()
-        parser.delegate = finder
-        parser.shouldProcessNamespaces = true
-        // The DOCTYPE of a DTBook names its DTD by an http URL. Never fetch
-        // it or any other external entity.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(prefix.prefix(scanLength), delegate: finder, namespaces: true)
         // The parse ends in an error, either the abort in the finder or the
         // cut that ends the prefix: once the root is known, the error is moot.
         _ = parser.parse()

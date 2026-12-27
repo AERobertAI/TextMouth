@@ -38,7 +38,7 @@ Part of [TextMouth's documentation](../../README.md).
       Only the top bar of a sheet counts (Cancel, Close, Done, Save, Back to Book, and Headings' Current Heading), and each sheet's test names its own buttons.
       The Library's bottom bar has none to accept: its four buttons are `Label`s with an icon each, drawn by UIKit, which the audit does not flag, where words were SwiftUI text that failed Dynamic Type and, on iOS 27, contrast (B41).
     - `navigationTitle(title)`: the clipped-text finding on a screen's title, because iOS truncates a long title at large sizes, and VoiceOver and braille read it whole.
-      It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, "Voice & Speed for This Book", Book Information, and "Navigation unit".
+      It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, Book Settings, Edit Details, and "Navigation unit".
   - **A false positive, proven:** `firstHeader(title)` is the contrast finding on the first section header under a bar, "Voice" on Settings and "New Timer" on Sleep Timer.
     The screenshots kept with the results showed black text, (0, 0, 0), on (235 to 242, 235 to 242, 240 to 247), in a frame 370 by 40 points at (16, 116) or (16, 132): about 17 to 1.
     Nothing switched off cleared it.
@@ -48,6 +48,7 @@ Part of [TextMouth's documentation](../../README.md).
   - **Large text, by element:** `librarySummary` is the Dynamic Type finding ("partially unsupported") on the Library's summary row, matched by the first words of its label, "1 book."
     The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots), and the cause is unknown.
     The same finding is accepted on Add to Library's later rows and their summaries (`addFeedRow` and the others), and on the choice in force in List and download, whose words `PhoneValueRowTests` measures growing (FU61).
+    At the largest size, `PhoneWholeWordsTests` measures Transcribe Audio’s caption and Download button alone and `testTranscribeAudioHoldsBothRowsAtTheLargestText` measures and audits them together without those exceptions (`TRANSCRIBE_SIZE`).
   - **Large text, with no element**, used only on the audits of `LargeTextUITests`, and matched by an empty label, the kind, and Apple's exact words:
     - `unnamedUnsupported`: "Dynamic Type font sizes are unsupported".
       Probably the system stepper's minus and plus, which iOS does not grow, but this is unproven.
@@ -67,6 +68,7 @@ Part of [TextMouth's documentation](../../README.md).
 ### Measured text and repeated attempts
 <!-- id: measured-text-attempts; keys: acceptingMeasuredText, measuredTextReason, attempts, findingKey, phoneCaption, flaky audit; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
 
+- For Dynamic Type and clipped text the runner prints `AUDIT_SIZE` with the screen, attempt, finding and frame, so a repeated warning can be identified from the log alone.
 - `testSettingsHoldsAtTheLargestText` uses these two `audit` options: its clipped-text and Dynamic Type findings named a different caption or switch label in each failing train, on texts the screenshots show whole.
   The Headings sheet's audit uses the second alone: one run named all four rows of its list, which every run before had passed.
 - **`acceptingMeasuredText`** accepts such a finding on a static text when `measuredTextReason` measures its frame right against its words, at the frame's width.
@@ -82,7 +84,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, TextMouthProductionTests/PhoneFontPolicyTests.swift -->
 
 - `Accepted.swiftUITextField(label)` is the Dynamic Type finding "partially unsupported" on a phone `TextField`.
-  It is used for Go To's Page, Percent, and Time, Sleep Timer's custom minutes, Book Information's four fields, and Search's field.
+  It is used for Go To's Page, Percent, and Time, Sleep Timer's custom minutes, Edit Details' fields, and Search's field.
 - **Why it is accepted.**
   The text grows, and the audit reads a flag SwiftUI does not set.
   - `PhoneTextFieldScalingTests` hosts each of those sheets and checks that every input's font has a text style and is at least twice as big at the largest size.
@@ -91,35 +93,41 @@ Part of [TextMouth's documentation](../../README.md).
     A GitHub run logged it off, in the body text style, for a bare field, one with `selection:`, a number-pad field, and a vertical one.
   - An Apple DTS engineer says SwiftUI "does not always pass along that specific UIKit-level flag", and that with system fonts "you are doing everything right" (developer.apple.com/forums/thread/828525).
 - **What still fails.**
-  The value matches the kind, the exact label (a start, for Time and for Book Information's hand-edited labels), and the words "partially unsupported".
+  The value matches the kind, the exact label (a start, for Time and for Edit Details' hand-edited labels), and the words "partially unsupported".
   A fixed font, which the audit words "unsupported", fails the audit, and `PhoneFontPolicyTests` refuses `.system(size:` and `.custom(_:fixedSize:` in the phone's source.
 - **When to remove it.**
   `PhoneTextFieldScalingTests.testSwiftUIStillLeavesTheDynamicTypeSwitchOff` fails once SwiftUI turns the switch on.
-  Then delete the `Accepted` values, their uses in `ScreenOrderUITests` and `SearchUITests`, and the canary.
+  Then delete the `Accepted` values, their uses in `ScreenOrderUITests`, `BookSettingsUITests` and `SearchUITests`, and the canary.
 - The finding came and went from one launch to the next (A11Y-GOTO), so `testTheGoToSheetHasTheSpecsOrder` audits Go To once, and the old test that audited it on five launches in a row is gone.
 
 ## Audits that report without failing
-<!-- id: audits-that-report-without-failing; keys: soft audit, report only, XCTAttachment, warning; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
+<!-- id: audits-that-report-without-failing; keys: soft audit, report only, XCTAttachment, warning, FU61, TEXTMOUTH_UI_SIZE_SAMPLE; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift -->
 
 - `audit(_:screen:types:informing:accepting:)` takes `informing`, a kind of finding that is kept with the results and does not fail the test.
   The note is an attachment named "SCREEN: findings reported, not failed".
 - It is for a kind that another test checks, or whose cause is not known.
-  Five audits use it, all for Dynamic Type at the normal text size:
+  Examples for Dynamic Type at the normal text size include the following.
   - the Library with a book (`testTheLibraryWithABookPassesTheAudit`), for its summary row;
   - Settings (`testSettingsPassesTheAudit`), for the lower rows: a slider's value and caption, and the switch;
   - Sleep Timer, for its stepper's label, a system control's;
-  - Book Information, for the read-only rows at the bottom;
+  - Book Settings, for its read-only rows;
   - the Search in Book sheet with results (`testTheSearchSheetPassesTheAudit`), for the status line, the "Search results" heading, the regular-expression switch, and the field; `LargeTextUITests` measures that these grow (see SearchUITests, below).
 - `LargeTextUITests` does not use it: it fails on what it finds, except the accepted findings above.
 - A test that reports is not proof that the screen passes.
   `LargeTextUITests` audits the same screens at the largest size.
 - Every other kind of finding on those screens still fails.
+- `testTheSizeAuditOnPlainSwiftUIRows` compares the real sheets with three plain controls in Transcribe Audio at the default and largest sizes (FU61).
+  Only a debug build in a sandbox with a scripted missing model and a `TEXTMOUTH_UI_SIZE_SAMPLE` button title shows the sample.
+  It keeps all Dynamic Type and clipping findings for comparison.
+  A short Title field, caption or Download button fails on its measurements alone.
+  Compare `AUDIT_SIZE` with `TITLE_SIZE` and `TRANSCRIBE_SIZE` for each screen and size.
+  A warning that also names a plain control with room for its words can occur without the app's styling.
+  A warning on the real sheet alone still needs investigation.
 
 ## LargeTextUITests
-<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth; src: TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
+<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth, TITLE_SIZE; src: TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/NewFromTextUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
 
-- It audits for Dynamic Type and clipped text only (`sizeFindings`), at the largest size iOS offers, Accessibility Extra Extra Extra Large.
-  A bigger size does not exist.
+- It audits Dynamic Type and clipped text (`sizeFindings`) at the largest size iOS offers, Accessibility Extra Extra Extra Large.
 - The size is set at launch with `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL` (`TextMouthUITestCase.largestText`), as the Larger Text setting would.
   Nothing changes the simulator's own settings.
 - **Dynamic Type and clipped text fail** (0.4.3).
@@ -136,15 +144,15 @@ Part of [TextMouth's documentation](../../README.md).
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
   - `testTheSleepTimerSwitchLabelIsNeverShorterThanItsWords` measures one label of Settings against its words, and `testLargeArchiveQuestionScrollsAtTheLargestText` scrolls to each answer of the Large Archive question.
-  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands; iOS 27 moves a bar button that does not fit into a "More" menu (B41).
-    It accepts its title and Cancel, and nothing else.
-  - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
-    - the field,
-    - the status line,
-    - the switch, and
-    - the "Search results" heading.
-
-    Each must have grown by at least its own bound (`minimumGrowth`: the field 2.4, the status line 1.55, the switch 2.5, the heading 1.75, as height at the largest size over height at the default).
+  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands.
+    iOS 27 moves a bar button that does not fit into a "More" menu (B41).
+    The audit accepts the sheet's title and Cancel alone.
+  - `testTheTitleFieldsHaveRoomAtTheLargestText` opens New Book from Text and New Recording and checks each Title field for the complete suggested name and date and room for a full line.
+    It closes both without making a book.
+    At the default size both screens' audits check the title's width too before accepting "Text clipped" on that field (`measuredTitleField`, `TITLE_SIZE`, FU61).
+  - `testTheSearchSheetHoldsAtTheLargestText` types a search in Search in Book at the default size and again at the largest, so it runs only where sound is allowed.
+    It divides each row's height in points at the largest size by its height at the default.
+    The minimum ratios (`minimumGrowth`) are 2.4 for the field, 1.55 for the status line, 2.5 for the switch and 1.75 for the "Search results" heading.
     Each bound lies about halfway between what the sheet measures with every part capped at Accessibility 2 and what it measures as it is (run 43374972739 on a proof branch that capped it, never merged, and run 43066870675).
     So a cap at Accessibility 2 or any smaller size fails, naming every part that fell short, and the sheet as it is passes.
     Text in a fixed font would not grow at all.
@@ -152,7 +160,8 @@ Part of [TextMouth's documentation](../../README.md).
     The sheet's elements come from `openSearchSheet`, `waitForStatus` and `waitForResults`, which moved from `SearchUITests` to `TextMouthUITestCase` for it.
     It then audits clipped text only at the largest size (Dynamic Type is the measurement's), accepting the title, Back to Book and `scrolledPastTheEdge`.
     It passed in run 43041108180 (the sheet's text grows), in 58 seconds.
-- Nothing is pressed but a book's Back, Settings, Add to Library, Search in Book, and the archive question's One Audiobook, and nothing is typed but the one search of the Search test.
+- Only the Search test types anything.
+  The Title checks leave the suggested text alone.
 
 ### Taps that are tried again
 <!-- id: ui-test-tap-retry; keys: retry tap, first tap after launch, tap until, openReaderSheet; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
@@ -236,12 +245,10 @@ Part of [TextMouth's documentation](../../README.md).
 - The audit passed once on the iPhone 17, in a run that passed all 26 tests; whether it is stable across launches is untested.
 - Not verified: anything that needs VoiceOver or sound, the Return place after a jump, and the sheet's focus into its field.
 
-## Book Information's test expects "Author"
-<!-- id: book-information-test-expects-author; keys: field label, PhoneLibraryVocabulary, authorFieldLabel; src: TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouth/Phone/PhoneLibraryVocabulary.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift -->
+## Edit Details names an EPUB's author "Author"
+<!-- id: book-information-test-expects-author; keys: field label, PhoneLibraryVocabulary, authorFieldLabel; src: TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouth/Phone/PhoneLibraryVocabulary.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift -->
 
-- `testTheBookInformationSheetHasTheSpecsOrder` expects the order "Book Information", "Cancel", "Save", "Book title", "Author", "Publisher", "Publication date", "Format", "Added", "Last Opened", "Word Count".
-- The book is an EPUB.
-  Its form uses the Mac's metadata editor's words, so its author field is "Author".
+- `testAnEPUBsEditDetailsOffersToWriteTheFileToo` expects "Author" among the fields of an EPUB, whose form uses the words of the Mac's editor.
   A book with no more than a title and author has "Book author".
 
 ## What is still open
@@ -250,11 +257,11 @@ Part of [TextMouth's documentation](../../README.md).
 These are findings with no known cause, and things not verified.
 The last passes fail on none of them.
 
-- **Dynamic Type at the normal size** on Settings, Sleep Timer, Book Information, and the Library's summary is reported and not failed (see Audits that report without failing, above).
+- **Dynamic Type at the normal size** on Settings, Sleep Timer, Book Settings, and the Library's summary is reported and not failed (see Audits that report without failing, above).
   Plain text nodes are named:
   - Settings: "Auto-play after navigation", its caption, and the pitch caption;
   - Sleep Timer: "Adjust minutes";
-  - Book Information: "Last Opened", "Word Count", and their values.
+  - Book Settings: "Last Opened", "Word Count", and their values.
   - The cause is not found.
     Identical rows differ: the speed caption is never flagged, and the pitch caption only sometimes.
     A result repeats within a launch (3 of 3) and differs between launches.
@@ -267,7 +274,7 @@ The last passes fail on none of them.
 - **Not verified:**
   - the disabled controls' text contrast (`PhoneTextColor.disabled` keeps the system gray);
   - `PhoneValueRowTests` against a row that is not stacked;
-  - the Return key in Book Information's multi-line fields (a Return is dropped, so the value stays on one line);
+  - the Return key in Edit Details' multi-line fields (a Return is dropped, so the value stays on one line);
   - anything that needs VoiceOver.
 - **Contrast:** Apple's audit says iOS's secondary gray only nearly passes contrast, so the phone draws all its text at full contrast (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
   That follows the recommended answer to question 2 of section 6 in `humanQuestions/2026-11-08.md`, which the user has not answered.

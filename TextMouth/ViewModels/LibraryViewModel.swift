@@ -24,7 +24,7 @@ enum LibrarySortField: String, CaseIterable, Codable {
         case .title: return InterfaceText.line("common.title", "Title")
         // Translators: Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .author: return InterfaceText.line("common.author", "Author")
-        // The word Book Information labels the series with.
+        // The word Book Settings labels the series with.
         case .series: return BookDetailsWording.seriesField
         // Translators: Name of a way to sort the books: by the date the book was added. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .dateAdded: return InterfaceText.line("common.dateAdded", "Date Added")
@@ -212,7 +212,7 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:keeping:)` sets it and
+    /// What the library alert says. Only `presentAlert(_:title:keeping:shown:)` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
@@ -248,7 +248,7 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:keeping:)`). Only the visible alert needs publishing.
+    /// (`presentAlert(_:title:keeping:shown:)`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -266,6 +266,8 @@ final class LibraryViewModel: ObservableObject {
     /// `unregisterOpenBook`: a book stays in `openBookIDs` until its last reader
     /// closes, since two windows may show one book.
     var openReaderCounts: [UUID: Int] = [:]
+    /// The readers themselves, for Book Settings in the Library (FR112).
+    let openReaders = OpenReaders()
     /// The books whose registration changed since `openBookIDs` last
     /// followed: it is published on the main queue's next turn, never while
     /// a reader is built inside SwiftUI's update (B22). Empty when none waits.
@@ -341,6 +343,9 @@ final class LibraryViewModel: ObservableObject {
     var importResults = VoiceOverAnnouncer.results
     /// Hold later imports for a single summary until the active one ends.
     private var sayingImport: String?
+    /// The phone keeps the last launch's import report until its turn
+    /// with VoiceOver ends, even when several results are read together.
+    var launchImportReport: (sentence: String, finished: AnnouncementResults.Work)?
 
     /// The phone records what an archive brought in as its books are in,
     /// before any question about them, and retires the report (nil) once
@@ -366,7 +371,7 @@ final class LibraryViewModel: ObservableObject {
     /// `books`, including books skipped as duplicates. Pass nil if anything
     /// is unaccounted for.
     /// - Returns: The files that stay on this device, for the alert that tells
-    ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
+    ///   of the end to offer again (`presentAlert(_:title:keeping:shown:)`).
     @discardableResult
     func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
         importEnded?(sources, books) ?? []
@@ -497,6 +502,9 @@ final class LibraryViewModel: ObservableObject {
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).
     private(set) lazy var webReloads = WebReloadScheduler(environment: feeds.environment)
+    /// Only the address request is cancellable. Drop its handle before a
+    /// finished download can ask a question or start replacing a book.
+    @Published var webDownloads: [UUID: Task<WebFetchResult, Error>] = [:]
     /// The books whose traveling edit this TextMouth could not take as their text in this run of
     /// the app (FU26, `syncReconcileEditedTexts`), so no sync writes their text again for nothing.
     var editedTextsRefused: Set<UUID> = []
@@ -508,7 +516,7 @@ final class LibraryViewModel: ObservableObject {
     /// braillecodes), kept in
     /// `textRereads`. What would rewrite such a book's text meanwhile waits
     /// for it, each asking `readingAgainRefusal(of:)`: a second re-read of
-    /// it, from either Book Information, Edit Text, Redo Text Extraction
+    /// it, from either Book Settings, Edit Text, Redo Text Extraction
     /// (review of October 24, finding 3), and Replace Existing.
     var booksBeingReadAgain: Set<UUID> {
         get { textRereads.bookIDs }
@@ -663,6 +671,8 @@ final class LibraryViewModel: ObservableObject {
     /// engine's counts and states find rows through
     /// (`feedItemRows(of:)`, `feedBook(withID:)`).
     let feedItemRowLookup = FeedItemRowLookup()
+    /// Existing folder spellings while an OPML list adds subscriptions.
+    let feedFolderLookup = FeedFolderLookup()
 
     /// How many readers rest on each book they read from the reading list
     /// and have finished: a book so held does not leave the list when it is
@@ -866,6 +876,8 @@ final class LibraryViewModel: ObservableObject {
         var notice: ImportedBookNotice?
         /// The files `message` tells of that stay on the iPhone (B274).
         var keeping: [URL] = []
+        /// An interrupted import stays in the launch record while the alert waits.
+        var shown: AnnouncementResults.Work?
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -912,11 +924,11 @@ final class LibraryViewModel: ObservableObject {
     ///
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
-    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = []) {
+    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = [], shown: AnnouncementResults.Work? = nil) {
         let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
             && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
         let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
-        queue(WaitingAlert(message: message, title: title, keeping: files))
+        queue(WaitingAlert(message: message, title: title, keeping: files, shown: shown))
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
@@ -1077,6 +1089,7 @@ final class LibraryViewModel: ObservableObject {
         errorMessage = lines.joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
         showError = true
+        for alert in together { alert.shown?() }
     }
 
     /// Brings what waits once no sheet or editor covers the iPhone's screen:
@@ -1194,6 +1207,10 @@ final class LibraryViewModel: ObservableObject {
             finished: { [weak self] in
                 guard let self else { return }
                 sayingImport = nil
+                if let report = launchImportReport, words == report.sentence || told.contains(where: { $0.sentence == report.sentence }) {
+                    launchImportReport = nil
+                    report.finished()
+                }
                 if !importWordsToTell.isEmpty { bringWhatWaitsOnceClosed() }
             },
             post: ImportProgress.announceUnasked
@@ -1545,7 +1562,7 @@ extension LibraryViewModel {
         guard let available = availableDataDirectory else { return }
         let volumePath = volume.standardizedFileURL.path
         let isOnVolume = [available.named.path, available.real.path].contains {
-            $0 == volumePath || $0.hasPrefix(volumePath + "/")
+            Library.isPath($0, inTreeAt: volumePath)
         }
         guard isOnVolume else { return }
         DiagnosticLog.event(

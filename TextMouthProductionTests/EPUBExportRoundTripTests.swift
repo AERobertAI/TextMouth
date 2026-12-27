@@ -264,7 +264,7 @@ final class EPUBExportRoundTripTests: XCTestCase {
 
     /// A book whose language is unknown is exported with the language "und"
     /// (undetermined), which the reader takes as no language, not as one to
-    /// show in Book Info; a book with a language keeps it.
+    /// show in Book Settings; a book with a language keeps it.
     func testAnUndeterminedLanguageReadsBackAsNone() throws {
         let folder = try makeSandboxDirectory("EPUB Round Trip Language")
         let unknown = try EPUBRoundTrip.export("# One\n\nWords.", title: title, in: folder, writer: EPUBExportWriterTests.writer(), language: nil)

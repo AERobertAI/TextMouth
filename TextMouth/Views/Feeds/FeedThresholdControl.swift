@@ -45,7 +45,7 @@ struct FeedThresholdControl: View {
     let wording: FeedThresholdWording
     /// The value, the off value included.
     @Binding var value: Int
-    /// Whether the controls are unavailable, as while Feed Info follows the
+    /// Whether the controls are unavailable, as while Feed Settings follows the
     /// global setting.
     var isDisabled = false
 
@@ -197,14 +197,7 @@ struct FeedNumberField: View {
             .frame(width: 60)
             .accessibilityLabel(label)
             .accessibilityHint(hint)
-        // The stepper's own label is empty: a hidden label would be spoken
-        // before the accessibility label.
-        Stepper(value: number, in: range) {
-            EmptyView()
-        }
-        .accessibilityLabel(label)
-        .accessibilityValue(spokenValue)
-        .accessibilityHint(hint)
+        UnlabeledStepper(value: number, in: range, label: label, spokenValue: spokenValue, hint: hint)
     }
 }
 

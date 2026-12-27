@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 // MARK: - Gapless Playback
@@ -38,8 +40,7 @@ struct MP3GaplessInfo: Equatable, Sendable {
 
     /// `value` in upper-case hexadecimal, zero-padded to `digits` digits.
     private static func hex(_ value: Int64, digits: Int) -> String {
-        let text = String(UInt64(clamping: value), radix: 16, uppercase: true)
-        return String(repeating: "0", count: max(0, digits - text.count)) + text
+        UInt64(clamping: value).zeroPadded(toDigits: digits, hexadecimal: true)
     }
 
     /// Nothing yet: what the tag holds until the encoder knows the numbers.
@@ -78,6 +79,8 @@ struct MP3Tag: Equatable, Sendable {
     var chapters: [AudioRenderChapter] = []
     /// The gapless numbers, or nil to write none.
     var gapless: MP3GaplessInfo?
+    /// A JPEG or PNG front cover, if the book has one.
+    var cover: AudioExportCover?
 
     /// The most chapters an MP3 holds: as many as one table of contents can
     /// list.
@@ -99,6 +102,13 @@ struct MP3Tag: Equatable, Sendable {
         frames += chapterFrames()
         if let gapless {
             frames += Self.commentFrame(description: "iTunSMPB", text: gapless.commentText)
+        }
+        if let cover {
+            // ID3v2.3 APIC: Latin-1, terminated MIME type, front cover (3),
+            // empty description and the original file. Keep the large frame
+            // after the words for readers with a limit on how far they look.
+            let header = Data([0]) + Self.latin1(cover.kind.mediaType) + Data([0, 3, 0])
+            frames += Self.frame("APIC", header + cover.bytes)
         }
         // "ID3", version 2.3.0, no flags, then the size of everything after
         // the header as a synchsafe integer: seven bits in each byte.

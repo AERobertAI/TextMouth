@@ -156,8 +156,8 @@ struct RecentlyDeleted: Sendable {
     /// Exclusive same-volume rename. Never replace another copy, and never
     /// fall back to a recursive copy and unlink across file systems.
     private func move(_ source: URL, _ destination: URL) throws {
-        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        guard SavedFile.renameWithoutReplacing(source.path, destination.path) == 0 else {
+            throw POSIXError(errno: errno)
         }
     }
 
@@ -211,7 +211,7 @@ struct RecentlyDeleted: Sendable {
         let draft = directory.appendingPathComponent(id.uuidString + ".json")
         try write(JSONEncoder().encode(record), draft)
         guard rename(draft.path, folder(id).appendingPathComponent(Self.saved).path) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError(errno: errno)
         }
     }
 

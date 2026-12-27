@@ -3,7 +3,7 @@ import UIKit
 
 /// What each reader sheet shows: the reader's panels, each rebuilt for the
 /// phone over the reader's own functions and the Mac's words (the iPhone
-/// interface spec, from "The Bookmarks sheet" to "The Book Info sheet").
+/// interface spec, from "The Bookmarks sheet" to "The Book Settings sheet").
 ///
 /// It takes the reader as a plain value, never observed, so no sheet redraws
 /// as the book plays. The reader's screen presents it through
@@ -21,11 +21,11 @@ struct PhoneReaderSheetContent: View {
     /// Plays the reader's book for a sleep timer, once it has loaded
     /// (`PhoneReaderModel.playScreenBookUnlessUnderWay(ifItIs:)`).
     let playBook: @MainActor () -> Void
-    /// The library Book Info saves to.
+    /// The library whose book Export takes.
     let library: LibraryViewModel
-    /// Pauses the book that plays for the Voice sheet's Preview Voice
+    /// Pauses the book that plays for Book Settings' Preview Voice
     /// (`PhoneSession.pauseBookForPreview`).
-    let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
+    let pauseBookForPreview: VoicePreview.PauseBook?
     /// Begins a hold that keeps the app running while an export does, and
     /// returns what ends it (`PhoneSession.beginHold`).
     let beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void)
@@ -63,11 +63,8 @@ struct PhoneReaderSheetContent: View {
             PhoneBookmarksSheet(reader: reader, farewell: farewell, noteJumped: noteJumped)
         case .sleepTimer:
             PhoneSleepTimerSheet(reader: reader, farewell: farewell, playBook: playBook)
-        case .voice:
-            PhoneVoiceSheet(reader: reader, farewell: farewell, pauseBookForPreview: pauseBookForPreview)
         case .bookInfo:
-            // The Library's Book Info sheet, for the reader's book.
-            PhoneReaderBookInfo(reader: reader, library: library)
+            ReaderBookSettingsSheet(viewModel: reader, pauseBook: pauseBookForPreview)
         case .export:
             // The Library's Export sheet, for the reader's book as the
             // library's row holds it now (a rename or an edit keeps it
@@ -187,7 +184,7 @@ private struct PhoneUnbuiltSheet: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                    PhoneSheetButton(title: CommonWording.close) { dismiss() }
                 }
         }
     }

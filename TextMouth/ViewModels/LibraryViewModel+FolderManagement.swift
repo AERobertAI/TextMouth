@@ -14,6 +14,13 @@ extension LibraryViewModel {
 
     // MARK: - Folder Operations
 
+    /// A sheet can outlive the parent it offered. A directory left on disk
+    /// cannot stand in for a folder the library no longer lists.
+    private func refusalForMissingParent(_ path: String) -> OperationOutcome? {
+        guard !path.isEmpty, library.existingFolder(equivalentTo: path) == nil else { return nil }
+        return .failure(MoveToLibraryError.folderMissing.localizedDescription)
+    }
+
     /// Create a folder. A refused name (reserved, or equivalent to a folder
     /// already at that location on this volume) is explained with a message
     /// that names the conflict.
@@ -26,6 +33,7 @@ extension LibraryViewModel {
     /// directory that cannot be created fails with the file system's reason;
     /// either way the library is unchanged.
     func createFolderReturningOutcome(name: String, parentPath: String) -> OperationOutcome {
+        if let refusal = refusalForMissingParent(parentPath) { return refusal }
         do {
             try createFolderReturningFolder(name: name, parentPath: parentPath)
             return .success(nil)
@@ -61,8 +69,6 @@ extension LibraryViewModel {
     /// - Throws: `FolderCreationFailure`; the library is then unchanged.
     @discardableResult
     func createFolderReturningFolder(name: String, parentPath: String) throws(FolderCreationFailure) -> BookFolder {
-        // Publish the folder only after its directory exists, matching book
-        // moves and renames when storage is unavailable or a file collides.
         var proposed = library
         let folder: BookFolder
         do {
@@ -70,14 +76,23 @@ extension LibraryViewModel {
         } catch {
             throw .refused(error)
         }
+        try publishFolder(folder, in: proposed)
+        return folder
+    }
+
+    /// Publish a new folder and any new parents together, only after its
+    /// directory exists. An OPML subscription can add several levels at
+    /// once. A disk error must leave the library as it was.
+    func publishFolder(
+        _ folder: BookFolder, in proposed: Library, followingLinks: Bool = true
+    ) throws(FolderCreationFailure) {
         do {
-            try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath)
+            try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath, followingLinks: followingLinks)
         } catch {
             throw .directory(error)
         }
         library = proposed
         save()
-        return folder
     }
 
     /// Remove a folder, moving its contents to the given destination path.
@@ -374,6 +389,7 @@ extension LibraryViewModel {
     /// all move is rolled back. The packages move off the main actor
     /// (`performLibraryTransition`, PERF14).
     func moveFolderReturningOutcome(_ folder: BookFolder, toParent newParentPath: String) async -> OperationOutcome {
+        if let refusal = refusalForMissingParent(newParentPath) { return refusal }
         var proposed = library
         do {
             try proposed.moveFolderThrowing(id: folder.id, toParentPath: newParentPath)
@@ -477,7 +493,7 @@ extension LibraryViewModel {
     /// command that deletes it, as the listener asked on October 10 ("make
     /// sure its not duplicating another delete action or anything", FR14).
     /// A feed's folder that also holds books of the library's own, or
-    /// folders, as when Feed Info pointed the feed at a folder in use,
+    /// folders, as when Feed Settings pointed the feed at a folder in use,
     /// offers it too (REV14 feeds 7): its question names the feed, which
     /// stays, without a folder, whichever way the folder goes
     /// (`feedTitles(of:)`).

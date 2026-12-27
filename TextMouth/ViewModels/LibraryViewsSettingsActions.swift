@@ -279,13 +279,15 @@ struct LibraryViewsSettingsActions {
     /// under its key, so a sort chosen for the former No Folder cannot come
     /// back in its place (finding 9); any other view's saved sort is
     /// removed, which shows its shipped one.
-    func restoreDefault(_ view: LibraryViewDefinition) -> String? {
+    func restoreDefault(_ view: LibraryViewDefinition) -> OperationOutcome? {
         guard LibraryViewsSettingsCommand.canRestore(view, sortDiffers: sortDiffers(for: view)),
               let shipped = LibraryViewDefinition.shipped(view.id) else {
             return nil
         }
         if store.list.isNameTaken(shipped.name, except: view.id) {
-            return LibraryViewsSettingsWording.restoreNameTaken(name: shipped.name)
+            // Another view may have taken the name while the question
+            // was open. This refusal must outlive the window.
+            return .failure(LibraryViewsSettingsWording.restoreNameTaken(name: shipped.name))
         }
         store.update { $0.restoreDefault(view.id) }
         if let key = view.sortSettingsKey {
@@ -296,6 +298,6 @@ struct LibraryViewsSettingsActions {
             }
         }
         let name = store.list.view(view.id)?.name ?? view.name
-        return LibraryViewsSettingsWording.restored(name: name)
+        return .success(LibraryViewsSettingsWording.restored(name: name))
     }
 }

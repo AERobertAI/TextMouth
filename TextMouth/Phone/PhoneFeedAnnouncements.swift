@@ -17,7 +17,7 @@ import TextMouthParsers
 ///
 /// A change of the "List and download" choice is said as it takes effect, in
 /// the Mac's sentence (FR53, phase F2), since the note under the choice, in
-/// Settings and in Feed Info, promises that VoiceOver announces it then.
+/// Settings and in Feed Settings, promises that VoiceOver announces it then.
 ///
 /// A download the listener asks for on cellular data, with Download on
 /// cellular off, is handed to the system, which holds it until Wi-Fi (FR53,

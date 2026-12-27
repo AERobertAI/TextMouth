@@ -266,6 +266,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testASheetTakesTheKeysItNames() throws {
         try requireSound("Sending two sheets' keyboard shortcuts")
         let app = try launchIntoTheReader(environment: ShortcutKeyNamesUITests.keyboard)
+        pressFirstCommandKey(in: app)
         let elements = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
         XCTAssertTrue(
             elements.contains { $0.label.contains("Command + B adds a bookmark at the current position.") },
@@ -273,7 +274,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
         try waitUntilStill(app)
-        typeCommandKey("b", in: app)
+        app.typeKey("b", modifierFlags: .command)
         XCTAssertTrue(
             button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
         )
@@ -421,7 +422,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         }
         try press("/")
         assertStaysOpen(shortcuts, in: app)
-        for (name, key) in [("Settings", "Comma"), ("Search Library: Stop", "Period"), ("Book Information: Save", "Return")] {
+        for (name, key) in [("Settings", "Comma"), ("Search Library: Stop", "Period"), ("Edit Details: Save", "Return")] {
             let row = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Command + \(key)")).firstMatch
             XCTAssertTrue(row.exists, "The Library's list has no \(name):\n\(app.debugDescription)")
@@ -582,16 +583,14 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "A search stopped by its key")
     }
 
-    /// Command-Return saves Book Information while a field is being typed in.
-    /// Behind a sheet, and while Save is dimmed for want of a title, it does
-    /// nothing (FR123).
-    func testCommandReturnSavesBookInformation() throws {
+    /// Command-Return saves Edit Details while a field is being typed in.
+    /// While Save is dimmed for want of a title it does nothing (FR123).
+    func testCommandReturnSavesEditDetails() throws {
         try requireSound("Typing a title")
         let file = try writeFileToSend(named: "Harbour Notes.txt", data: Data("The ferry leaves the north pier at seven.\n".utf8))
         let notes = try noteFolder()
         var read = Set<URL>()
         let app = try launchIntoTheReader(sendingBookAt: file, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
-        let sheet = app.navigationBars["Book Information"]
         /// The title's field, a text view or a text field, edited by hand or not.
         func title() -> XCUIElement {
             let named = NSPredicate(format: "label BEGINSWITH 'Book title'")
@@ -613,29 +612,22 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             #endif
         }
 
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        let encoding = app.buttons["Text Encoding"], encodings = app.navigationBars["Text Encoding"]
-        try waitForValue("UTF-8", of: encoding, in: app)
-        tap(encoding, until: encodings, in: app, what: "the Text Encoding row")
-        try pressSave()
-        assertStaysOpen(encodings, in: app)
-        encodings.buttons["Cancel"].tap()
-        XCTAssertTrue(encodings.waitForNonExistence(timeout: Self.patience), "Cancel left the encodings open")
-        XCTAssertTrue(sheet.exists, "Command-Return saved behind a sheet:\n\(app.debugDescription)")
-
-        let field = title(), save = sheet.buttons["Save"]
+        try openBookSettings(in: app)
+        let editor = try openEditDetails(in: app)
+        let field = title(), save = editor.buttons["Save"]
         // Save is dimmed once the title is empty.
         try emptyText(of: field, named: "book's title", until: !save.isEnabled, in: app)
         try pressSave()
-        assertStaysOpen(sheet, in: app)
+        assertStaysOpen(editor, in: app)
         try type("Pier Notes", into: field, named: "book's title", in: app)
         try waitForValue("Pier Notes", of: field, in: app)
         XCTAssertTrue(save.isEnabled, "Save stayed dimmed with a title:\n\(app.debugDescription)")
         try pressSave()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Command-Return left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Command-Return left Edit Details open:\n\(app.debugDescription)")
 
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        try waitForValue("Pier Notes", of: title(), in: app)
+        // Book Settings stands as it was, and names the book anew.
+        XCTAssertTrue(app.navigationBars["Book Settings"].exists, "Command-Return closed Book Settings too:\n\(app.debugDescription)")
+        XCTAssertTrue(fact("Title, Pier Notes", in: app).appears(within: Self.patience), "The title wasn't saved:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "A title saved by its key")
     }
 
@@ -644,6 +636,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandBInASheetAsksBeforeRemovingANote() throws {
         try requireSound("Typing a bookmark's note")
         let app = try launchIntoTheReader()
+        pressFirstCommandKey(in: app)
         _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
         tap(app.navigationBars["Bookmarks"].buttons["Add Bookmark"], until: app.textFields["Bookmark note"], in: app, what: "Add Bookmark")
         try type("Ask Tomasz", into: app.textFields["Bookmark note"], named: "note", in: app)
@@ -652,7 +645,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(row.appears(within: Self.patience), "No bookmark was added:\n\(app.debugDescription)")
 
         try waitUntilStill(app)
-        typeCommandKey("b", in: app)
+        app.typeKey("b", modifierFlags: .command)
         let question = app.alerts["Remove Bookmark 1?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Command-B asked nothing:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "Removing a bookmark with a note by its key")

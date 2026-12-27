@@ -2,11 +2,11 @@ import XCTest
 @testable import TextMouth
 
 /// Delete Feed… as the listener meets it (FR14): last among a feed's
-/// commands, in its menus, its VoiceOver actions, and Feed Info; a question
+/// commands, in its menus, its VoiceOver actions, and Feed Settings; a question
 /// first, saying what goes and pointing to Move to Library…; once
-/// confirmed, the feed deleted, Feed Info closed, and VoiceOver told only
+/// confirmed, the feed deleted, Feed Settings closed, and VoiceOver told only
 /// once the question's alert has closed (REV13 item 1); a refusal said in
-/// an alert. Feed Info's subscription button is one button whose title,
+/// an alert. Feed Settings' subscription button is one button whose title,
 /// role, and hint follow the feed's state (REV13 item 2). Against a stub
 /// server; nothing is played, and nothing goes to the Trash.
 @MainActor
@@ -176,9 +176,9 @@ final class FeedUIDeleteFeedTests: XCTestCase {
         XCTAssertNil(FeedWording.KeptParts([]).keptSentence)
     }
 
-    // MARK: - Feed Info's Buttons
+    // MARK: - Feed Settings' Buttons
 
-    /// Feed Info's subscription button is Unsubscribe…, destructive, for a
+    /// Feed Settings' subscription button is Unsubscribe…, destructive, for a
     /// subscribed feed, and Resubscribe for an unsubscribed one, each with
     /// its hint: one button whose words follow the state (REV13 item 2).
     /// Delete Feed… beside it has a hint of its own.
@@ -241,7 +241,7 @@ final class FeedUIDeleteFeedTests: XCTestCase {
         XCTAssertEqual(harness.world.library.everyRow(ofFeed: harness.feed.id), [])
     }
 
-    /// Delete Feed… from Feed Info closes Feed Info, and the feed goes.
+    /// Delete Feed… from Feed Settings closes Feed Settings, and the feed goes.
     func testDeleteFeedFromFeedInfoClosesIt() async throws {
         let harness = try await Harness(self, label: "FeedUIDeleteFeedInfo")
         let info = try XCTUnwrap(FeedAction.actions(for: harness.feed.id, in: harness.world.center).first { $0.command == .feedInfo })
@@ -252,7 +252,7 @@ final class FeedUIDeleteFeedTests: XCTestCase {
 
         let deletion = harness.presenter.deleteFeed(harness.feed.id, in: harness.context)
 
-        XCTAssertNil(harness.presenter.feedInfo, "Feed Info stayed open on a deleted feed")
+        XCTAssertNil(harness.presenter.feedInfo, "Feed Settings stayed open on a deleted feed")
         await deletion?.value
         XCTAssertNil(harness.world.center.store.record(of: harness.feed.id))
         XCTAssertNil(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context), "a deleted feed was asked about")

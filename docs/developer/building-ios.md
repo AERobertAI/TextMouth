@@ -49,7 +49,7 @@ Commit first and rerun after a later commit because `typecheck.py` takes a `git 
   `Scripts/agents/project_sources.py` reads which files a target compiles from outside its folder, listed alone, by `path:`, or in a listed folder (TL61), and stops the check with the line number on a form it cannot read.
   It compiles the app and the tests, links each test bundle (`swift build --target` does on Xcode 27.2), and runs no test; each build must end `Build complete!` on its own, so a bundle that does not link, or a build stopped by an error it cannot place in a file, fails the run.
   An error in a listed file is reported under the file's repository path.
-  `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
+  `REF=<commit>` checks that commit (default HEAD) from any worktree.
   It uses `build/typecheck/macos-tests/` and takes the heavy-work lock itself, so never wrap it in `run_locked.py`.
   After the wait, allow about four minutes when most tests recompile, six from a cold start and seconds when nothing changed.
 - **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS (read through `project_sources.py`, as the no-sound check reads them), and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
@@ -67,11 +67,11 @@ While waiting for disk under [the heavy-work lock](heavy-work-lock.md), `typeche
 A run exits with status 0 when every build succeeded, 1 when any failed, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
-<!-- id: builds-github-actions; keys: TestBuild, test-build.yml, tests.yml, run-on-runner.py, github_run.py, shards, actions/cache, setup-xcode; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/runner-skips.conf -->
+<!-- id: builds-github-actions; keys: TestBuild, test-build.yml, tests.yml, run-on-runner.py, github_run.py, shards, actions/cache, setup-xcode; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/github_run.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/runner-skips.conf -->
 
 **Builds on GitHub Actions.**
-The compiling and testing run on GitHub Actions, which spares this Mac's CPU.
-The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted runners are used.
+Agents' tests and the merged suite run on the [shared list](testing-github-list.md).
+The standalone jobs below also serve checks on main and requests that ask for a size measurement.
 - **What runs there.**
   `.github/workflows/test-build.yml` runs for a push to the branch `TestBuild`, and for nothing else: not a pull request, not a fork.
   It only calls `.github/workflows/tests.yml`, which holds the jobs and which `check.yml` calls too (so the repository has one way to run its suite on GitHub), and the local action `.github/actions/setup-xcode` holds the toolchain pins once.
@@ -81,10 +81,11 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
   - runs `make generate`;
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
 
-  Both commands come from `Scripts/agents/test_command.py`, the one place the local train, `run_suite.py`, and the runner take them from.
+  `Scripts/agents/test_command.py` supplies both commands and the one `run_suite.py` uses.
   The app is not signed (`CODE_SIGNING_ALLOWED=NO`), as in every test run, since a runner has no signing identity.
-  The job has a token that may only read, no secrets, GitHub's own actions pinned to full commit hashes, a limit of 100 minutes for each job (the runner script stops the tests at 80, so their results are still written), and one run at a time: a newer push cancels the older run.
-  The shared workflow has four jobs: a Linux job that plans the shards, one macOS job per shard, a macOS job that builds the iPhone app and runs its interface tests, and a Linux job that joins the results.
+  Each standalone test job has 100 minutes, of which the Mac runner allows 80 for tests so it can still write the results.
+  Linux plans the [standalone jobs](testing-github.md#how-a-run-goes) and joins their results.
+  Macs run the shards, build and test the iPhone app, and measure sizes when asked.
   The iPhone job (`Scripts/agents/run-ios-build.py`) runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, which compiles the app and both of its test bundles (`TextMouthiOSTests` and `TextMouthiOSUITests`) without signing or running a test.
 It names the runner's own architecture (`ARCHS=arm64`), since both would compile every file twice.
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
@@ -96,18 +97,18 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
   A failed or missing iPhone test fails the iPhone job and never the Mac tests' verdict (see [Tests on GitHub Actions](testing-github.md)).
 ### The Mac's push, the caches, and what to keep
-<!-- id: github-mac-push-caches-keep; keys: github_run.py, TestBuild push, refspec, actions/cache, restore_mtimes.py, shards; src: Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, .github/workflows/tests.yml, .github/workflows/test-build.yml; status: incomplete; issues: TL09 -->
+<!-- id: github-mac-push-caches-keep; keys: github_run.py, TestBuild push, refspec, actions/cache, restore_mtimes.py, shards; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, .github/workflows/tests.yml, .github/workflows/test-build.yml; status: incomplete; issues: TL09 -->
 
 - **What the Mac does.**
-  `build-train.py run --remote` (and `loop --remote`) merges the requests here, pushes the merged tree plus the request to `TestBuild` with `--force`, waits for that commit's run, and reads the result; `run_suite.py --remote COMMIT NAME LOG` does it for the full suite.
+  The [shared list](testing-github-list.md) and standalone runs use [one push queue](testing-github.md#what-runs-where).
   `Scripts/agents/github_run.py` is the Mac's side:
   - it makes the commit with git's plumbing in a temporary index (no checkout is touched);
   - refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`;
   - waits (up to 390 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
-  - and fails with a sentence naming that run, having pushed nothing, if it is still there then (the train puts its requests back, like any failed push);
+  - stops and names that run if the wait expires before pushing,
   - pushes only `<commit>:refs/heads/TestBuild`;
   - finds the run by its SHA;
-  - and downloads the artifact `test-build-results`.
+  - and downloads the parts of a list or the standalone artifact `test-build-results`.
 
   Nothing but `TestBuild` is ever pushed, and the commit holds only what git tracks.
 - **Why a run is quick.**
@@ -126,10 +127,11 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   Deleting the Mac caches with `gh api -X DELETE repos/AERobertAI/TextMouth/actions/caches?key=<key>` fixed it.
 - **What the user must keep.**
   Actions stays enabled for the repository; the workflow's token needs no setting.
-  The workflow lives on `TestBuild` as pushed, so it works before it is merged into main; `gh run list --workflow` looks a file up on the default branch, which is why `github_run.py` finds the run by workflow name and commit instead.
+  A new run on `TestBuild` needs the workflow files and local actions [already on GitHub's main branch](testing-github-safety.md#safety).
+  `gh run list --workflow` looks up a file on the default branch, so `github_run.py` finds the run by workflow name and commit.
 
 ### A cache made on another runner image
-<!-- id: runner-module-cache-stamp; keys: module cache, toolchain stamp, stale module, module file not found, module.modulemap, ModuleCache.noindex, retry, ImageVersion; src: Scripts/agents/runner_module_cache.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-on-runner.py, Scripts/agents/build-train.py, Scripts/agents/tests/test_bytecode_policy.py -->
+<!-- id: runner-module-cache-stamp; keys: module cache, toolchain stamp, stale module, module file not found, module.modulemap, ModuleCache.noindex, retry, ImageVersion; src: Scripts/agents/runner_module_cache.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-on-runner.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_bytecode_policy.py -->
 
 GitHub rolls a new macOS image out over days, so a job can restore a build cache that the other image made.
 Clang's module caches in it record the time of the toolchain's `module.modulemap`, and the build fails with "has been modified since the module file", an error that names no file of the repository.
@@ -139,18 +141,22 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
 
 - Before a build, `prepare` compares the stamp `toolchain-stamp.json` with this runner's.
   The stamp is kept in the derived-data folder, so it is saved with the cache, and holds the image's version (GitHub's ImageVersion variable), `xcodebuild -version`, and the time of that `module.modulemap`.
+  Preparation leaves the caches and stamp alone if the folder lies outside the checkout or a symbolic link leads to it.
+  An existing stamp must be a regular file with no other name, so updating it cannot overwrite another file through a symbolic or hard link.
 - A missing stamp, a different one, or none of this runner's facts being known empties five folders and writes the new stamp:
   - ModuleCache.noindex and SDKStatCaches.noindex;
   - Build/Intermediates.noindex/ExplicitPrecompiledModules and PrecompiledHeaders;
   - and Build/Intermediates.noindex/SwiftExplicitPrecompiledModules, the Swift driver's modules for the SDK, the toolchain, and the repository.
   The compiled objects, the build database, and the package checkouts stay, so this is no clean build.
-- A build that still fails with the stale error is tried once more, after emptying the same folders, in what is left of its time limit.
+- A build that still fails on a stale module, a missing module, or a missing dependency scan gets one more try in what is left of its time limit.
   The iPhone build needs 1 minute left, and a Mac shard 5 minutes and no test suite started.
-- The "module file ... not found" and missing-scan errors are not cured by emptying those folders, because the build database still claims what was removed.
-  On a runner, the iPhone build's retry for any cache failure starts from an empty derived-data folder, as the device build does, and writes the stamp again; off a runner it only empties the caches.
-  A Mac shard looks only for the stale error.
+- On a runner both builds start that retry from an empty derived-data folder and write the stamp again.
+  Emptying only the caches would leave the build database claiming scans that were gone.
+  Keep `--out` outside the folder that a retry can clear or the script refuses the run.
+  The Mac and Simulator builds keep their first result if the folder is linked or lies outside the checkout's `build/` folder.
+  Off a runner only the module caches are emptied.
 - The iPhone build's `ios-summary.txt` then has a `Retried:` line, and a Mac shard's `summary.md` a `Module caches:` line.
-  When the build's only errors are cache failures of any kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
+  The standalone suite identifies an iPhone build whose only errors are cache failures and lists any other errors by file.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.
 - The iPhone build reads the Swift frontend's `<unknown>:0: error:` lines as errors, so a stale module that fails that way is counted as the stale cache's only error.
 - The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found` or `module file ... is out of date and needs to be rebuilt`.
@@ -160,7 +166,7 @@ A script that puts its own folder on `sys.path` sets `sys.dont_write_bytecode = 
 `Scripts/agents/tests/test_bytecode_policy.py` fails for any script under `Scripts/` outside a `tests` folder that does not.
 
 ### The iPhone app's size
-<!-- id: iphone-app-size; keys: ios-size, app-size.py, ios_size, size per module, IPA, App Store download, device build, TL44; src: Scripts/ios/app-size.py, Scripts/size_settings.py, Scripts/agents/run-ios-build.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/merge_ios_shards.py, Makefile, Scripts/check.sh -->
+<!-- id: iphone-app-size; keys: ios-size, app-size.py, ios_size, size per module, IPA, App Store download, device build, TL44; src: Scripts/ios/app-size.py, Scripts/size_settings.py, Scripts/agents/run-ios-build.py, Scripts/agents/run_suite.py, Scripts/agents/merge_ios_shards.py, Makefile, Scripts/check.sh -->
 
 The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see [Building TextMouth](building.md)).
 
@@ -173,16 +179,17 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
 - **On GitHub,** a request with `ios_size` gives the run its size job ([How a run goes](testing-github.md#how-a-run-goes)), where `run-ios-build.py --size-only` builds the device app alone, with 35 minutes, and writes `Size:` and `Size detail:` lines.
-  The join adds them to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
-  `build-train.py request --ios-size` sets it, and so does `run_suite.py --remote` without `--no-ios-size`.
+  The join adds them to `ios-summary.txt`, which `run_suite.py --remote` reads.
+  It asks for the measurement unless given `--no-ios-size`.
   The device build took 12 to 18 minutes; the iPhone jobs build for the Simulator only (`--no-size`).
   A device build that fails or runs late says `Size: not measured` and changes nothing else.
   Its executable, link map, and whole log go to the run's artifact `size-files`, kept three days ([The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
-- The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
-  That is every setting on GitHub Actions, where the trains measure the iPhone app, and the light ones on a Mac.
-  A Simulator build, and the tests, do not.
-  `make ios-size` measures the result.
+- The device build takes `-Osize` and defaults to the [Release size settings](building-release.md#the-release-size-settings) of the full profile on GitHub and the light profile on a Mac.
+  `make ios-size SIZE_PROFILE=full` also selects the full profile on a Mac.
+  The size lines name the profile the tool passed to `xcodebuild`.
+  The ordinary Debug Simulator build omits the size settings.
+  The [release candidate](building-release.md#the-release-candidate-on-github) runs the unit tests with the full profile in Release and the interface tests in Debug.
 - `make check` builds the iPhone app for a device too and holds it to 30 MB (a warning) and 40 MB (a failure), even under `--without-tests` (see [Building TextMouth](building.md)).
   `app-size.py` reads the limits from `Scripts/check.sh`, and its default derived-data folder, `build/ios-size-DerivedData`, is absolute.
   Only a GitHub runner skips the step, with a line saying so.
@@ -266,7 +273,7 @@ This is how the iPhone team builds and runs the app there.
   - The disk is tight, so these two costs count against the free space before a run.
 
 ### Running under the lock, and no clean builds
-<!-- id: running-under-lock-no-clean; keys: run_locked.py, run_suite.py --remote, exit status 3, xcodebuild clean, TestBuild, heavy-work lock; src: Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py -->
+<!-- id: running-under-lock-no-clean; keys: run_locked.py, run_suite.py --remote, exit status 4, xcodebuild clean, TestBuild, heavy-work lock; src: Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py -->
 
 - **The heavy-work lock.**
   - Every simulator build or test run goes through `Scripts/agents/run_locked.py`.
@@ -282,7 +289,7 @@ This is how the iPhone team builds and runs the app there.
     It takes no heavy-work lock, since it loads this Mac with a push only.
     It writes the run's log to LOG and judges it the same way; status 4 means the push or the run failed, which says nothing about the tests.
     It also prints what the run's iPhone build made: its verdict, its error count, and the files the errors are in with how many each holds (the details are in `ios-errors.txt` in the folder `LOG.remote-N`); that never changes the exit status.
-    It waits its turn twice: for a train of this Mac's to end (the train's lock), and then, in `github_run.py`, for any run still on `TestBuild`.
+    It joins [the same queue](testing-github.md#what-runs-where) as every other push to `TestBuild`.
   - Never wrap `make typecheck-ios`, `make typecheck-mac`, or `make typecheck-tests` in it.
     They take the same lock themselves, and would wait on their own parent.
 - **No clean builds.**

@@ -245,6 +245,9 @@ struct BookExportOutcome: Equatable, Sendable {
     /// The files of `exported`, converted audio, that hold not every chapter
     /// they were to have (FMT30), in the order written.
     var chapterLosses: [BookExportChapterLoss] = []
+    /// Books whose delivered text includes a chapter exported as
+    /// written (FR30), each once in the order of the files.
+    var booksWithPlainChapters: [BookExportBookName] = []
     /// Whether the export stopped early because it was cancelled.
     var wasCancelled = false
 
@@ -607,9 +610,10 @@ enum BookExportService {
     private static func audioItem(
         at file: URL, of book: Book, stem: String, isHere: Bool, access: MaintenanceFileAccess
     ) -> BookExportItem? {
-        if isHere, !isFolder(file) {
+        if isHere, !file.isFolder {
             let folder = file.deletingLastPathComponent()
-            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent, title: book.title)
+            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent,
+                                                title: book.title, coverFiles: AudioExportCover.files(in: folder))
             let audio = audioCopy(track, in: folder)
             return standaloneItem(.audio, files: [audio], access: access)
         }
@@ -668,7 +672,7 @@ enum BookExportService {
         return ordered.enumerated().map { number, entry in
             let base = (entry.path as NSString).lastPathComponent
             let title = entry.title?.nonBlank ?? (base as NSString).deletingPathExtension
-            let numberText = String(repeating: "0", count: max(0, width - String(number + 1).count)) + String(number + 1)
+            let numberText = (number + 1).zeroPadded(toDigits: width)
             let name = "\(numberText) - \(safeFileName(title, fallback: numberText))"
             let ext = (entry.path as NSString).pathExtension
             return (path: entry.path, name: ext.isEmpty ? name : "\(name).\(ext)", title: title)
@@ -698,7 +702,7 @@ enum BookExportService {
     private static func regularFiles(in folder: URL) throws -> [String] {
         try FileManager.default.subpathsOfDirectory(atPath: folder.path)
             .filter { path in
-                !path.split(separator: "/").contains { $0.hasPrefix(".") } && !isFolder(folder.appendingPathComponent(path))
+                !path.split(separator: "/").contains { $0.hasPrefix(".") } && !folder.appendingPathComponent(path).isFolder
             }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
     }
@@ -979,7 +983,7 @@ enum BookExportService {
             return nil
         }
         guard !listed.isEmpty else { return nil }
-        if listed.count == 1, let only = listed.first, !isFolder(book.bookFileURL) {
+        if listed.count == 1, let only = listed.first, !book.bookFileURL.isFolder {
             let ext = (only as NSString).pathExtension
             let file = copy(folder.appendingPathComponent(only), as: ext.isEmpty ? name : "\(name).\(ext)")
             return standaloneItem(.originalAudio, files: [file], access: access)
@@ -1038,7 +1042,7 @@ enum BookExportService {
         // A book of one file keeps one original, which is exported alone.
         // A book of tracks is exported as a folder, even for a single kept
         // original, so the folder tells which tracks it belongs to.
-        if listed.count == 1, let only = listed.first, !isFolder(book.bookFileURL) {
+        if listed.count == 1, let only = listed.first, !book.bookFileURL.isFolder {
             return standaloneItem(.originalFile, files: [copy(folder.appendingPathComponent(only), as: only)], access: access)
         }
         let files = listed.map { copy(folder.appendingPathComponent($0), as: $0) }
@@ -1100,7 +1104,7 @@ enum BookExportService {
             .filter { path in
                 DAISYPackageInventory.isBookPath(path)
                     && !ownFiles.contains(path)
-                    && !isFolder(package.appendingPathComponent(path))
+                    && !package.appendingPathComponent(path).isFolder
             }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
             .map { copy(package.appendingPathComponent($0), as: $0) }
@@ -1639,6 +1643,7 @@ enum BookExportService {
         // export never removes anything from it.
         var missingPictures: BookExportPictureLoss.Missing?
         var missingChapters: BookExportChapterLoss?
+        var wrotePlainChapter = false
         do {
             switch planned.file.source {
             case .copy(let url):
@@ -1657,7 +1662,11 @@ enum BookExportService {
                 try memoryGuard?(plainTextGuardID, planned.file.byteCount)
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     let bytes = try access.read(markdown) { try Data(contentsOf: markdown) }
-                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables)
+                    // Plain Text keeps overly deep chapters without asking.
+                    let content = try readingContent(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables) {
+                        wrotePlainChapter = true
+                    }
+                    let text = plainText(of: content.chapters)
                     try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
                 }
             case .spoken:
@@ -1683,6 +1692,17 @@ enum BookExportService {
                 let pictures = conversion.keepsPictures
                     ? planned.pictureSource.map { BookExportPictures(of: $0, access: access, cancellation: cancellation) }
                     : nil
+                // Notice the walk's decision, including an earlier answer
+                // for every such chapter. A later cancellation or a failed
+                // delivery must not put this file in the finish sentence.
+                let asWritten = OSAllocatedUnfairLock(initialState: false)
+                let deciding = deepChapters.map { decide -> ExportDeepChapterDecider in
+                    { chapter in
+                        let answer = decide(chapter)
+                        if answer == .writeAsWritten { asWritten.withLock { $0 = true } }
+                        return answer
+                    }
+                }
                 try writeConverted(
                     url,
                     book: book,
@@ -1695,14 +1715,18 @@ enum BookExportService {
                     delivery: delivery,
                     memoryGuard: memoryGuard,
                     textBytes: planned.file.byteCount,
-                    deepChapters: deepChapters,
+                    deepChapters: deciding,
                     chapterReached: chapterReached,
                     accompanyingTracks: planned.accompanyingTracks,
                     audio: audio
                 )
                 missingPictures = pictures?.missing
+                wrotePlainChapter = asWritten.withLock { $0 }
             }
             outcome.exported.append(planned.target)
+            if wrotePlainChapter, !outcome.booksWithPlainChapters.contains(where: { $0.id == planned.book.id }) {
+                outcome.booksWithPlainChapters.append(planned.book)
+            }
             if let reference = planned.audioReference { audio.record(reference, at: planned.target) }
             if let missingPictures {
                 outcome.pictureLosses.append(
@@ -1889,7 +1913,7 @@ enum BookExportService {
         _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
-        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw posixError(errno) }
+        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw POSIXError(errno: errno) }
         defer { removeItem(at: scratchFolder, ifStill: made) }
         let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
         try body(scratch) {
@@ -1920,7 +1944,7 @@ enum BookExportService {
     static func moveExclusively(
         _ source: URL,
         to target: URL,
-        rename: (_ source: URL, _ target: URL) -> Int32 = renameWithoutReplacing
+        rename: (_ source: URL, _ target: URL) -> Int32 = { SavedFile.renameWithoutReplacing($0.path, $1.path) }
     ) throws {
         let original = ItemIdentity(ofItemAt: source)
         guard rename(source, target) != 0 else { return }
@@ -1942,14 +1966,8 @@ enum BookExportService {
                 try FileManager.default.removeItem(at: source)
             }
         default:
-            throw posixError(code)
+            throw POSIXError(errno: code)
         }
-    }
-
-    /// Renames `source` to `target` unless something is already there
-    /// (`RENAME_EXCL`), atomically. 0 when done, else -1 with `errno` set.
-    private static func renameWithoutReplacing(_ source: URL, _ target: URL) -> Int32 {
-        renamex_np(source.path, target.path, UInt32(RENAME_EXCL))
     }
 
     /// Run the copy between any checks needed for the source and target.
@@ -1985,7 +2003,7 @@ enum BookExportService {
         copyContents: CopyContents = { _, _, copy in try copy() },
         closeFile: @escaping (_ descriptor: Int32) -> Int32 = { close($0) }
     ) throws {
-        guard isFolder(source) else {
+        guard source.isFolder else {
             _ = try makeFileCopy(from: source, at: target, closeFile: closeFile, copyContents: copyContents)
             return
         }
@@ -2004,7 +2022,7 @@ enum BookExportService {
             let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_NOFOLLOW)
             for folder in made.reversed() where folder.identity.kind == S_IFDIR {
                 try verifyIdentity(at: folder.target, made: folder.identity)
-                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw posixError(errno) }
+                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
             }
         } catch {
             for item in made.reversed() where ItemIdentity(ofItemAt: item.target) == item.identity {
@@ -2048,7 +2066,7 @@ enum BookExportService {
         guard closeFile(descriptor) == 0 else {
             let code = errno
             removeItem(at: target, ifStill: made)
-            throw posixError(code)
+            throw POSIXError(errno: code)
         }
         return try verifyIdentity(at: target, made: made)
     }
@@ -2057,7 +2075,7 @@ enum BookExportService {
     /// the file away or takes its name. The same can happen to a folder.
     @discardableResult
     private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
-        guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let found = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }
         return made
@@ -2069,10 +2087,10 @@ enum BookExportService {
     /// - Throws: the system's error, as a `POSIXError`.
     private static func copyFileContents(_ source: URL, into targetDescriptor: Int32) throws {
         let sourceDescriptor = open(source.path, O_RDONLY | O_CLOEXEC)
-        guard sourceDescriptor >= 0 else { throw posixError(errno) }
+        guard sourceDescriptor >= 0 else { throw POSIXError(errno: errno) }
         defer { close(sourceDescriptor) }
         guard fcopyfile(sourceDescriptor, targetDescriptor, nil, copyfile_flags_t(COPYFILE_ALL)) == 0 else {
-            throw posixError(errno)
+            throw POSIXError(errno: errno)
         }
     }
 
@@ -2083,7 +2101,7 @@ enum BookExportService {
     /// file inside has reached disk.
     private static func makeFolderCopy(_ source: URL, at target: URL) throws -> CopiedItem {
         guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
-        guard let made = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let made = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard made.kind == S_IFDIR else { throw targetExistsError(target) }
         return (source, target, made)
     }
@@ -2102,7 +2120,7 @@ enum BookExportService {
             for name in try manager.contentsOfDirectory(atPath: folder.source.path) {
                 let from = folder.source.appendingPathComponent(name)
                 let to = folder.target.appendingPathComponent(name)
-                guard let original = ItemIdentity(ofItemAt: from) else { throw posixError(errno) }
+                guard let original = ItemIdentity(ofItemAt: from) else { throw POSIXError(errno: errno) }
                 switch original.kind {
                 case S_IFDIR:
                     made.append(try makeFolderCopy(from, at: to))
@@ -2112,7 +2130,7 @@ enum BookExportService {
                 case S_IFLNK:
                     let link = try manager.destinationOfSymbolicLink(atPath: from.path)
                     try manager.createSymbolicLink(atPath: to.path, withDestinationPath: link)
-                    guard let id = ItemIdentity(ofItemAt: to) else { throw posixError(errno) }
+                    guard let id = ItemIdentity(ofItemAt: to) else { throw POSIXError(errno: errno) }
                     made.append((from, to, id))
                 default:
                     throw POSIXError(.ENOTSUP)
@@ -2124,23 +2142,20 @@ enum BookExportService {
     /// What identifies the item this copy made and distinguishes it
     /// from a later save, even an edit to the same file in place.
     struct ItemIdentity: Equatable {
-        /// The volume (`st_dev`).
-        let device: dev_t
-        /// The file number on that volume (`st_ino`).
-        let fileNumber: ino_t
+        /// The volume and file number, even when the item is a link.
+        let file: FileIdentity
         /// The item itself, so cleanup never follows a link or removes a
         /// nonempty folder.
         let kind: mode_t
         /// The length and status-change time catch an in-place save that
         /// keeps the file number and can even restore the modification date.
         /// A folder changes as we fill it, so check only its identity.
-        private let stamp: FileStamp?
+        let stamp: FileStamp?
         private let statusChange: Int64?
 
         /// Use the same fields for an open file and the item at its name.
         private init(_ info: stat) {
-            device = info.st_dev
-            fileNumber = info.st_ino
+            file = FileIdentity(info)
             kind = info.st_mode & S_IFMT
             if kind == S_IFREG {
                 stamp = FileStamp(
@@ -2182,13 +2197,7 @@ enum BookExportService {
     /// The error of a failed exclusive creation at `target`, whose `errno`
     /// was `code`: the name is taken (`EEXIST`), or the system's error.
     private static func creationError(_ code: Int32, target: URL) -> Error {
-        code == EEXIST ? targetExistsError(target) : posixError(code)
-    }
-
-    /// `code`, an `errno` value, as a `POSIXError`; `EIO` for a value the
-    /// type does not know.
-    private static func posixError(_ code: Int32) -> POSIXError {
-        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        code == EEXIST ? targetExistsError(target) : POSIXError(errno: code)
     }
 
     /// The error for a move or copy onto a name that is taken.
@@ -2260,23 +2269,15 @@ enum BookExportService {
     /// a book without chapter markers being one chapter named after the
     /// book. The plain text export reads the book through it, and so does a
     /// speech export (FMT43), so that it speaks the reader's text and finds
-    /// the headings the reader shows.
+    /// the headings the reader shows. `keptRaw` reports a chapter kept
+    /// as written, once per text.
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
     static func readingContent(
-        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?
+        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?, keptRaw: () -> Void = {}
     ) throws -> DocumentContent {
         let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: tables)
-        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "")
-    }
-
-    /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url` (`readingContent(fromMarkdown:at:title:tables:)`), as plain
-    /// text (`plainText(of:)`).
-    /// - Throws: the error reading content.md as text throws, for bytes
-    ///   that are not UTF-8.
-    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?) throws -> String {
-        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title, tables: tables).chapters)
+        return ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "", keptRaw: keptRaw)
     }
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's
@@ -2374,12 +2375,6 @@ enum BookExportService {
         }
         let cut = visible.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
-    }
-
-    /// Whether `url` is a folder, following a symbolic link to one.
-    static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }
 

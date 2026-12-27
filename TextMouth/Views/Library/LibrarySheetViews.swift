@@ -5,47 +5,35 @@ import TextMouthParsers
 // MARK: - Wording
 
 /// Every word the Library's sheets say that no other wording enum owns
-/// (FR34): Book Information's rows, the New Folder, Move, Rename, and Move
+/// (FR34): Book Settings' rows, the New Folder, Move, Rename, and Move
 /// Contents sheets, and their announcements. Shared words come from
 /// `LibraryWindowWording` (Cancel, Save) and `MetadataEditorWording` (the book's
 /// fields), one definition for each.
 enum LibrarySheetWording {
-    // MARK: Book Information
-
-    /// The heading of the Book Information sheet.
-    static var bookInformation: String {
-        // Translators: Heading of the sheet that shows and edits a book's title and author, and lists its other details.
-        InterfaceText.line("common.bookInformation", "Book Information")
-    }
+    // MARK: Book Settings
 
     /// What VoiceOver says for the author field, before "edited by hand".
     static var bookAuthorLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for the book's author.
+        // Translators: What VoiceOver says for Edit Details' field for the book's author.
         InterfaceText.line("librarySheet.bookAuthorLabel", "Book author")
     }
 
     /// The row that shows when the book was added.
     static var addedRow: String {
-        // Translators: Name of the book information sheet's row that shows the date the book was added to the library.
+        // Translators: Name of Book Settings' row that shows the date the book was added to the library.
         InterfaceText.line("librarySheet.addedRow", "Added")
     }
 
     /// The row that shows when the book was last opened.
     static var lastOpenedRow: String {
-        // Translators: Name of the book information sheet's row that shows the date the book was last opened.
+        // Translators: Name of Book Settings' row that shows the date the book was last opened.
         InterfaceText.line("common.lastOpened", "Last Opened")
     }
 
     /// The row that shows how many words the book has.
     static var wordCountRow: String {
-        // Translators: Name of the book information sheet's row that shows how many words the book has.
+        // Translators: Name of Book Settings' row that shows how many words the book has.
         InterfaceText.line("librarySheet.wordCountRow", "Word Count")
-    }
-
-    /// The window title of the Book Information sheet.
-    static func infoTitle(_ bookTitle: String) -> String {
-        // Translators: Window title of the sheet that shows a book's information. %@ is the book's title.
-        InterfaceText.line("common.infoValue", "Info: \(bookTitle)")
     }
 
     // MARK: Folder fields
@@ -168,12 +156,6 @@ enum LibrarySheetWording {
         InterfaceText.line("librarySheet.renameFolderTitle", "Rename Folder")
     }
 
-    /// The button that renames the folder.
-    static var rename: String {
-        // Translators: Button that gives the folder the new name.
-        InterfaceText.line("common.rename", "Rename")
-    }
-
     /// What the sheet says while the folder is renamed.
     static var renamingTheFolder: String {
         // Translators: Status shown and spoken in the Rename Folder sheet while the folder's books' packages move to the new name. The three dots mean it is in progress.
@@ -225,287 +207,9 @@ enum LibrarySheetWording {
     }
 }
 
-// MARK: - Book Info Sheet
-
-/// Book info editor accessible from the library context menu, and the
-/// reader's Book Info for a book without the metadata editor.
-struct LibraryBookInfoSheet: View {
-    let book: Book
-    let libraryViewModel: LibraryViewModel
-    @State private var title: String
-    @State private var author: String
-    /// The book's series, its number there, and its narrator (FR110, FR114).
-    @State private var details: NamedDetails
-    /// The title, author, and details the sheet opened with, as Save stores
-    /// them (`values(title:author:details:)`), kept for as long as it is
-    /// open: Save compares what is typed with them (`Book.MetadataEdit`), so
-    /// only what the user changed here is saved and recorded as edited by
-    /// hand. The book shown may change meanwhile, since a reader's sheet
-    /// shows the reader's copy, which takes every change the library makes;
-    /// this does not.
-    @State private var opened: Book.MetadataValues
-    /// The sheet's re-read rows, one model for the Mac's sheet and the
-    /// iPhone's (`BookInfoRereadModel`): the Braille Code pop-up of a braille
-    /// book (FMT21), the Braille File Characters pop-up of a BRF or BRL book
-    /// (braillecodes), and the Text Encoding pop-up of a text book from the
-    /// listener's own file (encodingchoice). Made for every book the sheet
-    /// shows, cheaply, and each pop-up shown only for a book that offers its
-    /// choice. A book offers the encoding's pop-up or the braille ones, never
-    /// the encoding's and one of the braille pop-ups.
-    @StateObject private var reread: BookInfoRereadModel
-    /// Whether the web rows are reading the book again or reloading it
-    /// (`BookWebRows`, FR67), which keeps the sheet open as a re-read does.
-    @State private var webRowsAreBusy = false
-    @Environment(\.dismiss) private var dismiss
-    /// Whether sync is on, which shows the Kept on all devices checkbox (FR43).
-    @ObservedObject private var cloudStates = BookCloudStates.shared
-    /// The books kept on all devices, which the checkbox shows and changes.
-    @ObservedObject private var keptBooks = KeptBooks.shared
-    /// The book's kept copies, whose row stands last (FU104).
-    @Environment(\.keptCopies) private var keptCopies
-
-    init(book: Book, libraryViewModel: LibraryViewModel) {
-        self.book = book
-        self.libraryViewModel = libraryViewModel
-        let details = book.namedDetails
-        self._title = State(initialValue: book.title)
-        self._author = State(initialValue: book.author)
-        self._details = State(initialValue: details)
-        self._opened = State(initialValue: Self.values(title: book.title, author: book.author, details: details))
-        self._reread = StateObject(wrappedValue: BookInfoRereadModel(book: book, library: libraryViewModel))
-    }
-
-    /// Whether the book offers a re-read pop-up: the Text Encoding pop-up,
-    /// the Braille File Characters pop-up, or the Braille Code pop-up.
-    private var offersRereadChoice: Bool {
-        book.offersTextEncodingChoice || book.offersBrailleFileCodeChoice || book.offersBrailleTableChoice
-            || BookWebRows.hasRows(for: book)
-    }
-
-    /// The Braille Code pop-up's model, for the notes and the button under it.
-    private var brailleCode: BrailleCodeChoiceModel {
-        reread.brailleCode
-    }
-
-    /// Whether the book is being read again from any pop-up, which shows
-    /// the work indicator and keeps the sheet open until it ends.
-    private var isReadingAgain: Bool {
-        reread.isReadingAgain || webRowsAreBusy
-    }
-
-    /// The lines of the book's series and narrator (FR110, FR114), drawn as
-    /// the title's and the author's are.
-    private var detailsFields: BookDetailsFields<some View> {
-        let typed = book.fieldsEditedByHand
-        return BookDetailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio, editedByHand: typed) { name, field, text in
-            TextField(name, text: text)
-                .accessibilityLabel(MetadataEditorWording.fieldLabel(name, for: field, in: typed))
-        }
-    }
-
-    /// What Save gives the library, or nil while the title is blank.
-    private var edit: Book.MetadataEdit? {
-        Self.edit(from: opened, title: title, author: author, details: details)
-    }
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text(LibrarySheetWording.bookInformation)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            Form {
-                // Each label says "edited by hand" when the user typed the
-                // value (`Book.fieldsEditedByHand`).
-                TextField(MetadataEditorWording.titleField, text: $title)
-                    .accessibilityLabel(MetadataEditorWording.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title, in: book.fieldsEditedByHand))
-                TextField(MetadataEditorWording.authorField, text: $author)
-                    .accessibilityLabel(MetadataEditorWording.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author, in: book.fieldsEditedByHand))
-                detailsFields
-
-                LabeledContent(MetadataEditorWording.formatRow) {
-                    Text(book.format.displayName)
-                }
-                // Keep on All Devices (FR43), only while sync is on. It acts
-                // at once, as the menu command does, not with Save.
-                if cloudStates.syncIsOn {
-                    Toggle(SyncWording.keptState, isOn: Binding(
-                        get: { keptBooks.isKeptOnAllDevices(book.id) },
-                        set: { // VoiceOver reads the checkbox's new value: no announcement besides.
-                        LibraryCloudCommands.shared.setKeptOnAllDevices($0, [book], from: nil, announcing: false) }
-                    ))
-                    .accessibilityHint(SyncWording.keepHint)
-                    // Remove Download for a book whole on this device (FR46), as a row's menu offers it.
-                    SyncRemoveDownloadRow(book: book, library: libraryViewModel)
-                }
-                // A braille book names its code (FMT21) and offers others:
-                // VoiceOver reads "Unified English Braille, contracted
-                // (Grade 2), Braille Code, pop-up button". A braille book
-                // that offers no choice (a feed's item) keeps the plain row,
-                // which VoiceOver reads as "Braille Code, Unified English
-                // Braille, contracted (Grade 2)".
-                if book.offersBrailleTableChoice {
-                    BookRereadPopUp(model: brailleCode, label: BrailleCodeWording.bookInfoLabel, hint: BrailleCodeWording.popUpHint)
-                    // A book read as UEB whose braille is English Braille,
-                    // American Edition's: say so, in words VoiceOver reads
-                    // as the next item after the pop-up. The table is never
-                    // changed by itself.
-                    if let suggestion = brailleCode.suggestion {
-                        Text(suggestion)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    // A guessed code says where it came from and how to
-                    // correct or keep it, as the next item after the pop-up.
-                    if let guessNote = brailleCode.guessNote {
-                        Text(guessNote)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        // A menu pop-up gives no choice for the item already
-                        // selected, so keeping the guess is a button.
-                        Button(BrailleCodeWording.keepGuessLabel) { brailleCode.keepGuessedTable() }
-                            .accessibilityHint(BrailleCodeWording.keepGuessHint)
-                            .disabled(!brailleCode.isEnabled)
-                    }
-                } else if let row = book.bookInfoBrailleCodeRow {
-                    LabeledContent(row.label) {
-                        Text(row.value)
-                    }
-                }
-                // A BRF or BRL braille book names the braille file characters
-                // its file is read with, and offers others (braillecodes):
-                // VoiceOver reads "North American Braille ASCII, Braille File
-                // Characters, pop-up button".
-                if book.offersBrailleFileCodeChoice {
-                    BookRereadPopUp(model: reread.fileCode, label: BrailleFileCodeWording.bookInfoLabel, hint: BrailleFileCodeWording.popUpHint)
-                }
-                // A text book from the listener's own file names the encoding
-                // its file is read in, and offers another (FMT16,
-                // encodingchoice): VoiceOver reads "Windows-1251 (Cyrillic),
-                // guessed, Text Encoding, pop-up button".
-                if book.offersTextEncodingChoice {
-                    BookRereadPopUp(model: reread.encoding, label: TextEncodingWording.bookInfoLabel, hint: TextEncodingWording.popUpHint)
-                }
-                // An HTML book's Reading pop-up, and the web address and
-                // Reload from Web of a book added from one (FR67).
-                if BookWebRows.hasRows(for: book) {
-                    BookWebRows(book: book, library: libraryViewModel, isBusy: $webRowsAreBusy)
-                }
-                LabeledContent(LibrarySheetWording.addedRow) {
-                    Text(book.dateAdded, style: .date)
-                }
-                if let lastOpened = book.lastOpened {
-                    LabeledContent(LibrarySheetWording.lastOpenedRow) {
-                        Text(lastOpened, style: .date)
-                    }
-                }
-                if let words = book.totalWordCount {
-                    LabeledContent(LibrarySheetWording.wordCountRow) {
-                        Text(words.interfaceFormatted())
-                    }
-                }
-                BookPictureCountRow()
-                KeptCopiesRow()
-                    .disabled(isReadingAgain)
-            }
-
-            // Why the last choice of an encoding, or of braille file
-            // characters, or of a braille code, changed nothing, and the
-            // re-read under way (encodingchoice, braillecodes). Only the
-            // pop-up that was used last has a message to show, its own: a
-            // new choice or re-read in either braille pop-up clears the
-            // other's older one.
-            OperationFailureNotice(message: reread.failureMessage)
-            // The web rows show their own work beside themselves.
-            if isReadingAgain, !webRowsAreBusy {
-                SheetWorkIndicator(label: TextEncodingWording.workingLabel)
-            }
-
-            HStack {
-                Button(LibraryWindowWording.cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.escape, modifiers: [])
-                // The sheet stays open until a re-read in another encoding,
-                // or with other braille file characters, ends.
-                .disabled(isReadingAgain)
-
-                Spacer()
-
-                Button(LibraryWindowWording.save) {
-                    // Capture state before dismissing
-                    guard let edit else { return }
-                    let vm = libraryViewModel
-                    let bookID = book.id
-
-                    // Dismiss first so shared state updates don't steal focus
-                    dismiss()
-
-                    DispatchQueue.main.async {
-                        // Saves what the user changed here, and only that,
-                        // to the row as it is by then.
-                        vm.updateBookMetadata(edit, of: bookID)
-                    }
-                }
-                .keyboardShortcut(.return, modifiers: [])
-                .disabled(isReadingAgain || edit == nil)
-            }
-        }
-        .padding()
-        // Taller with either re-read pop-up, the Text Encoding or the Braille
-        // File Characters one, and room for a refusal of a few lines below
-        // the form; and with a Narrator line, or room for Pictures.
-        .frame(
-            width: 400,
-            height: (offersRereadChoice ? 530 : 410) + (detailsFields.showsNarrator ? 30 : 0)
-                + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0) + keptCopies.height
-                + (BookPictureCount.formats.contains(book.format) ? 30 : 0)
-        )
-        .countingPictures(of: book, isReadingAgain: isReadingAgain)
-        // Reading the book again can keep a copy of its text.
-        .onChange(of: isReadingAgain) { _, isReading in
-            if !isReading { keptCopies.refresh() }
-        }
-        .navigationTitle(LibrarySheetWording.infoTitle(book.title))
-        // The dimmed Cancel keeps the sheet open at Escape in a field too.
-        .escapeInFieldsPressesCancel()
-        .task {
-            // What each pop-up shown needs, read off the main actor, so the
-            // sheet never waits on a large file (`BookInfoRereadModel.load()`).
-            await reread.load()
-        }
-    }
-
-    /// `title`, `author`, and `details` as Save stores them: each less the
-    /// spaces around it.
-    nonisolated static func values(title: String, author: String, details: NamedDetails = NamedDetails()) -> Book.MetadataValues {
-        var values = Book.MetadataField.values(in: details)
-        values[.title] = title
-        values[.author] = author
-        return values.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-    }
-
-    /// What Save gives the library for the `title`, `author`, and `details`
-    /// typed in a sheet that opened with `opened`
-    /// (`values(title:author:details:)`): what was typed, less the spaces
-    /// around it, beside what the sheet opened with; or nil when the title is
-    /// blank: a book keeps a title, since the library shows and sorts it by
-    /// that, so Save is unavailable until one is typed. A title whose only
-    /// change is the spaces Save trims, as one taken from a file named
-    /// "Notes .txt" has, is no change, since what the sheet opened with is
-    /// trimmed the same way.
-    nonisolated static func edit(
-        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails()
-    ) -> Book.MetadataEdit? {
-        let saved = values(title: title, author: author, details: details)
-        guard let savedTitle = saved[.title], !savedTitle.isEmpty else { return nil }
-        return Book.MetadataEdit(opened: opened, saved: saved)
-    }
-}
-
 // MARK: - Re-read Pop-ups (encodingchoice, braillecodes)
 
-/// One of Book Information's rows that names what a book's file is read
+/// One of Book Settings' rows that names what a book's file is read
 /// with and reads it again with another choice: a pop-up button of
 /// `model`'s items, with what the book is read with now selected and named,
 /// so the button shows, and VoiceOver reads, the value before `label`:
@@ -555,7 +259,7 @@ struct BookRereadPopUp<Model: BookRereadChoosing>: View {
 
 extension View {
     /// The confirmation asked before a book is read again with a choice of
-    /// one of Book Information's re-read rows, on the Mac and the iPhone
+    /// one of Book Settings' re-read rows, on the Mac and the iPhone
     /// alike: an alert while `model` holds a choice not yet confirmed
     /// (`BookRereadChoosing.pending`). Its title names the book and the
     /// choice ("Read “Ledger” again as Shift JIS (Japanese)?"), its message
@@ -573,7 +277,7 @@ extension View {
             Button(TextEncodingWording.confirmButton) {
                 Task { await model.confirm(confirmation.option) }
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 model.cancel()
             }
         } message: { confirmation in
@@ -752,9 +456,7 @@ struct NewFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.newFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.newFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $folderName)
                 .textFieldStyle(.roundedBorder)
@@ -773,7 +475,7 @@ struct NewFolderSheet: View {
             OperationFailureNotice(message: failureMessage)
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(LibrarySheetWording.create) {
@@ -812,8 +514,25 @@ struct LibraryFolderOption: Hashable {
         where includes: (BookFolder) -> Bool = { _ in true }
     ) -> [LibraryFolderOption] {
         let root = includingRoot ? [LibraryFolderOption(label: rootLabel, path: "")] : []
-        return root + library.folders.sortedTreeOrder().filter(includes).map {
-            LibraryFolderOption(label: $0.fullPath, path: $0.fullPath)
+        return root + library.folders.sortedTreeOrder().compactMap { folder in
+            guard includes(folder) else { return nil }
+            let path = folder.fullPath
+            return LibraryFolderOption(label: path, path: path)
+        }
+    }
+
+    /// Offer destinations outside the moving tree that can hold its deepest
+    /// subfolder. Move Contents leaves out the level of the folder deleted.
+    static func destinations(in library: Library, moving path: String, contentsOnly: Bool) -> [LibraryFolderOption] {
+        let depth = FolderSubtree.components(of: path).count
+        var deepest = depth
+        for folder in library.folders where Library.isPath(folder.fullPath, inTreeAt: path) {
+            deepest = max(deepest, folder.depth)
+        }
+        let height = deepest - depth + (contentsOnly ? 0 : 1)
+        let parentLimit = BookFolder.maxDepth - height
+        return options(in: library, includingRoot: parentLimit >= 0) {
+            !Library.isPath($0.fullPath, inTreeAt: path) && $0.depth <= parentLimit
         }
     }
 }
@@ -1146,9 +865,7 @@ struct MoveFolderSheet: View {
     var body: some View {
         let _ = ViewBodyCounter.record("MoveFolderSheet")
         VStack(spacing: 16) {
-            Text(headerTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(headerTitle).sectionHeading()
 
             // What moving does, as Move to Library… says it (FR11, branch
             // D), read in order after the heading.
@@ -1179,7 +896,7 @@ struct MoveFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     // Escape closes the sheet, except while the new
                     // folder's fields are shown, when it closes them first
                     // (their Cancel New Folder) and a second Escape closes
@@ -1300,9 +1017,7 @@ struct RenameFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.renameFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.renameFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $newName)
                 .textFieldStyle(.roundedBorder)
@@ -1316,10 +1031,10 @@ struct RenameFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.rename) {
+                Button(CommonWording.rename) {
                     OperationFailureNotice.run(onRename, isWorking: $isWorking, failureMessage: $failureMessage)
                 }
                 .keyboardShortcut(.return, modifiers: [])
@@ -1335,7 +1050,7 @@ struct RenameFolderSheet: View {
     }
 }
 
-// MARK: - Move Folder to Parent Sheet
+// MARK: - Folder destinations
 
 /// Sheet for moving a folder to a new parent folder
 struct MoveFolderToParentSheet: View {
@@ -1348,76 +1063,12 @@ struct MoveFolderToParentSheet: View {
     let onMove: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedParent = ""
-    /// Why the last Move failed, until the user picks another parent.
-    @State private var failureMessage: String?
-    /// Whether the folder is moving now.
-    @State private var isWorking = false
-
-    /// Valid destinations: all folders except the folder itself, its descendants, and its current parent
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            // Exclude: the folder itself, its descendants, and check depth limit
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            // Check that moving here wouldn't exceed max depth
-            let newDepth = (f.fullPath.isEmpty ? 0 : f.fullPath.components(separatedBy: "/").count) + 1
-            if newDepth > BookFolder.maxDepth { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
-        VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveTitle(folderName: folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            Picker(LibrarySheetWording.newParentFolder, selection: $selectedParent) {
-                ForEach(validDestinations, id: \.path) { option in
-                    Text(option.label).tag(option.path)
-                }
-            }
-            .accessibilityLabel(LibrarySheetWording.destinationParentFolder)
-            .disabled(isWorking)
-
-            OperationFailureNotice(message: failureMessage)
-
-            if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFolder)
-            }
-
-            HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
-                    .keyboardShortcut(.escape, modifiers: [])
-                Spacer()
-                Button(LibrarySheetWording.move) {
-                    OperationFailureNotice.run(
-                        { await onMove(selectedParent) },
-                        isWorking: $isWorking,
-                        failureMessage: $failureMessage
-                    )
-                }
-                .keyboardShortcut(.return, modifiers: [])
-                .disabled(selectedParent == folder.parentPath)
-            }
-            .disabled(isWorking)
-        }
-        .padding()
-        .frame(width: 400)
-        .navigationTitle(LibrarySheetWording.moveFolderNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedParent)
-        .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            selectedParent = folder.parentPath
-        }
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: false, onConfirm: onMove, onCancel: onCancel
+        )
     }
 }
-
-// MARK: - Delete Folder Move Contents Sheet
 
 /// Sheet for choosing where to move folder contents when deleting a folder
 struct DeleteFolderMoveContentsSheet: View {
@@ -1430,71 +1081,76 @@ struct DeleteFolderMoveContentsSheet: View {
     let onConfirm: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedDestination = ""
-    /// Why the last attempt failed, until the user picks another destination.
+    var body: some View {
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: true, onConfirm: onConfirm, onCancel: onCancel
+        )
+    }
+}
+
+/// Both commands start at the current parent and keep the choice after
+/// an error. Only Move Contents can move there and remove the old folder.
+private struct FolderDestinationSheet: View {
+    private typealias Wording = LibrarySheetWording
+
+    let folder: BookFolder
+    let library: Library
+    let contentsOnly: Bool
+    let onConfirm: @MainActor (String) async -> OperationOutcome
+    let onCancel: () -> Void
+
+    @State private var destination = ""
     @State private var failureMessage: String?
-    /// Whether the contents are moving now.
     @State private var isWorking = false
 
-    /// Valid destinations: all folders except the folder being deleted and its descendants
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
+        let choices = LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: contentsOnly)
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveContentsTitle(folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(contentsOnly ? Wording.moveContentsTitle(folder.name) : Wording.moveTitle(folderName: folder.name))
+                .sectionHeading()
 
-            Text(LibrarySheetWording.moveContentsExplanation(folder.name))
-                .font(.callout)
-                .foregroundColor(.secondary)
+            if contentsOnly {
+                Text(Wording.moveContentsExplanation(folder.name))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
 
-            Picker(LibrarySheetWording.moveContentsTo, selection: $selectedDestination) {
-                ForEach(validDestinations, id: \.path) { option in
+            Picker(contentsOnly ? Wording.moveContentsTo : Wording.newParentFolder, selection: $destination) {
+                ForEach(choices, id: \.path) { option in
                     Text(option.label).tag(option.path)
                 }
             }
-            .accessibilityLabel(LibrarySheetWording.destinationForContents)
+            .accessibilityLabel(contentsOnly ? Wording.destinationForContents : Wording.destinationParentFolder)
             .disabled(isWorking)
 
             OperationFailureNotice(message: failureMessage)
 
             if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFoldersContents)
+                SheetWorkIndicator(label: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder)
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.moveContentsAndDelete) {
+                Button(contentsOnly ? Wording.moveContentsAndDelete : Wording.move) {
                     OperationFailureNotice.run(
-                        { await onConfirm(selectedDestination) },
+                        { await onConfirm(destination) },
                         isWorking: $isWorking,
                         failureMessage: $failureMessage
                     )
                 }
                 .keyboardShortcut(.return, modifiers: [])
+                .disabled(!contentsOnly && destination == folder.parentPath)
             }
             .disabled(isWorking)
         }
         .padding()
-        .frame(width: 450)
-        .navigationTitle(LibrarySheetWording.moveContentsNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedDestination)
+        .frame(width: contentsOnly ? 450 : 400)
+        .navigationTitle(contentsOnly ? Wording.moveContentsNavigationTitle(folder.name)
+                                      : Wording.moveFolderNavigationTitle(folder.name))
+        .clearingFailure($failureMessage, whenChanged: destination)
         .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            // Default to the parent of the folder being deleted
-            selectedDestination = folder.parentPath
-        }
+        .onAppear { destination = folder.parentPath }
     }
 }

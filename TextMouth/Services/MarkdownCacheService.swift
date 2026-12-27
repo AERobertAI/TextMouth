@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftSoup
 import TextMouthBase
 import TextMouthParsers
@@ -101,7 +102,7 @@ enum MarkdownCacheService {
         var tableReading: TableReading? = nil
     }
 
-    /// A batch or a Book Information re-read owns one write until the package record accepts the new analysis.
+    /// A batch or a Book Settings re-read owns one write until the package record accepts the new analysis.
     /// Take the backup only after extraction, just before the write, so a refused file
     /// costs no backup and a save made during a long extraction is kept.
     final class BatchWrite {
@@ -113,7 +114,7 @@ enum MarkdownCacheService {
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
 
-        /// Book Information must keep both files or refuse the re-read.
+        /// Book Settings must keep both files or refuse the re-read.
         private let requiresJournal: Bool
         /// A change of a library switch must leave a hand edit in place,
         /// including one saved during extraction. It never drops a synced edit.
@@ -150,7 +151,7 @@ enum MarkdownCacheService {
             do {
                 journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
             } catch where requiresJournal {
-                // Book Information gives a refusal without a path. Batches report
+                // Book Settings gives a refusal without a path. Batches report
                 // the original error themselves through TEXT_CACHE_FAILED.
                 let failure = error as NSError
                 DiagnosticLog.event(
@@ -225,13 +226,6 @@ enum MarkdownCacheService {
 
     // MARK: - Cache Generation
 
-    /// Generate and write the content.md cache file for a book.
-    /// Returns true if the cache was successfully created.
-    @discardableResult
-    static func generateCache(for book: Book) -> Bool {
-        generateCacheContent(for: book) != nil
-    }
-
     /// Generate the cache and its reading content together, with the book's
     /// places moved to the new text, treating any failure as no cache.
     /// Chapters the source could not supply are still recorded in the debug
@@ -297,7 +291,7 @@ enum MarkdownCacheService {
     ///
     /// With `decidingEncoding`, the read decides the book's encoding, as an
     /// import of a file the user chose and a re-read in another encoding
-    /// from Book Information do (encodingchoice): the book is read as its
+    /// from Book Settings do (encodingchoice): the book is read as its
     /// own row says, whatever its package record holds, and a plain-text,
     /// Markdown, or HTML file of a row that records nothing (an import, or
     /// Automatic), whose bytes name no encoding, is read in the encoding
@@ -338,6 +332,9 @@ enum MarkdownCacheService {
     enum TextSource: Sendable {
         /// The book's file, a scan's poorer pages keeping the text they have.
         case file
+        /// An eBraille grade guess already walked the book's documents.
+        /// Only the identical staged file can use those cells and pages.
+        case gradedBraille(EBrailleReader.Structure, sourceDigest: String)
         /// The book's file, for the listener's own Redo Text Extraction: a scan
         /// some of whose pages have less text than before is not written, but
         /// thrown for the listener to decide (`PagesCameBackWithLess`, B225).
@@ -362,7 +359,7 @@ enum MarkdownCacheService {
     /// code's id (braillecodes). A read `decidingEncoding` reads the code the
     /// book's row names, as the row says it: an import of a file the user
     /// chose sets it before the read, and so will a re-read in other braille
-    /// file characters from Book Information. Any other read takes the code
+    /// file characters from Book Settings. Any other read takes the code
     /// that stands between the row and the package record, the record's for
     /// a row that lags behind a re-read or lost its own, and, for a BRF or
     /// BRL that records none, Unicode braille patterns when its bytes say so
@@ -408,11 +405,16 @@ enum MarkdownCacheService {
                 tableReading: TableReading.recorded(in: markdown)
             )
         } else {
+            var graded: EBrailleReader.Structure?
+            if case .gradedBraille(let structure, let digest) = source {
+                guard sourceFingerprint?.digest == digest else { throw OriginalFileChanged() }
+                graded = structure
+            }
             let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
             do {
                 extracted = try extractCache(
                     for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
-                    keeping: earlierText?.markdown
+                    keeping: earlierText?.markdown, gradedBraille: graded
                 )
             } catch EPUBParserError.noReadableChapters(let report) {
                 // Nothing can be cached, but which chapters could not be read is
@@ -522,7 +524,7 @@ enum MarkdownCacheService {
             for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
             leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )
-        if pageRunFailed {
+        if pageRunFailed || PageReaderVersions.notesFailure(pageReaderVersion) {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
                 title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))
@@ -552,7 +554,7 @@ enum MarkdownCacheService {
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
         adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil,
-        keeping earlierRecognizedText: String? = nil
+        keeping earlierRecognizedText: String? = nil, gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
         // The book's own reading (B26) decides first: its row and record
         // keep it when content.md is lost, emptied, or only in the cloud,
@@ -576,7 +578,7 @@ enum MarkdownCacheService {
                     encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
                     includesPages: includesPages, kindleHalf: kindleHalf,
                     pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
-                    earlierRecognizedText: earlierRecognizedText
+                    earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
                 )
             }
         }
@@ -743,11 +745,6 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The Markdown of `extractedText(for:includesPages:)`.
-    static func extractedMarkdown(for book: Book, includesPages: Bool) throws -> String? {
-        try extractedText(for: book, includesPages: includesPages)?.markdown
-    }
-
     /// Copies the book's old content.md aside with its saved places, before
     /// a rebuild replaces it (T06's branch D), so the places can be moved to
     /// the new text. Nil, with nothing copied, unless all of these hold,
@@ -868,27 +865,7 @@ enum MarkdownCacheService {
         )
     }
 
-    /// Generate a cache and advance the stored format version, with the
-    /// statistics and fingerprints recorded alongside it, only after the
-    /// cache file has been written successfully.
-    @discardableResult
-    static func generateCacheAndStampVersion(for book: inout Book) -> Bool {
-        generateCacheAnalyzeAndStamp(for: &book) != nil
-    }
-
-    /// Variant that also computes the persisted navigation index while
-    /// already executing on a background queue, treating any failure as no
-    /// cache. Cache rebuilds use it: they log omissions but never alert.
-    static func generateCacheAnalyzeAndStamp(for book: inout Book) -> BookContentIndex? {
-        do {
-            return try generateReportedCacheAnalyzeAndStamp(for: &book)?.content.contentIndex
-        } catch {
-            logGenerationFailure(error, for: book)
-            return nil
-        }
-    }
-
-    /// Import-time variant: write the cache, stamp `book` with the cache
+    /// Write the cache, stamp `book` with the cache
     /// version and its index summary, and return the content with the report
     /// of chapters the source could not supply.
     /// With `adoptingDocumentNames`, `book` also takes the title and author
@@ -974,23 +951,12 @@ enum MarkdownCacheService {
     /// content.md goes and before it reads the source, on the thread doing
     /// the work; nil in the app. Tests set it to hold a rebuild there.
     static var extractionObserver: (@Sendable (Book) -> Void)? {
-        get {
-            extractionObserverLock.lock()
-            defer { extractionObserverLock.unlock() }
-            return storedExtractionObserver
-        }
-        set {
-            extractionObserverLock.lock()
-            storedExtractionObserver = newValue
-            extractionObserverLock.unlock()
-        }
+        get { storedExtractionObserver.withLock { $0 } }
+        set { storedExtractionObserver.withLock { $0 = newValue } }
     }
 
-    /// Guards `storedExtractionObserver`, which any cache generation reads.
-    private static let extractionObserverLock = NSLock()
-    // Access is confined by extractionObserverLock. `nonisolated(unsafe)`
-    // documents that contract to Swift's global-state checker.
-    nonisolated(unsafe) private static var storedExtractionObserver: (@Sendable (Book) -> Void)?
+    /// A generation takes a copy under the lock and calls it after unlocking.
+    private static let storedExtractionObserver = OSAllocatedUnfairLock<(@Sendable (Book) -> Void)?>(initialState: nil)
 
     // MARK: - Generation Diagnostics
 
@@ -1073,12 +1039,6 @@ enum MarkdownCacheService {
         return FileManager.default.fileExists(atPath: cacheURL(for: book).path)
     }
 
-    /// Delete the cached content.md for a book (used before re-extraction).
-    static func deleteCache(for book: Book) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        try? FileManager.default.removeItem(at: cacheURL(for: book))
-    }
-
     // MARK: - Cache Loading
 
     /// Load DocumentContent from the cached content.md file.
@@ -1142,7 +1102,8 @@ enum MarkdownCacheService {
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
         kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil,
-        htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil
+        htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil,
+        gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
         let markdown: String
         var guessedEncoding: String?
@@ -1189,10 +1150,17 @@ enum MarkdownCacheService {
                 pageRunFailed: extraction.pageRunFailed
             )
         case .braille:
-            markdown = try BrailleBookReader.markdown(
-                of: url, table: brailleTable ?? BrailleTableCatalog.defaultTableID, recordedVersion: brailleTableVersion,
-                fileCode: brailleFileCode, includesPages: includesPages
-            )
+            let table = brailleTable ?? BrailleTableCatalog.defaultTableID
+            if let gradedBraille {
+                // Keep the same page, table version and platform checks.
+                markdown = try EBrailleReader.markdown(
+                    of: gradedBraille, table: table, recordedVersion: brailleTableVersion, includesPages: includesPages, workingBeside: url
+                )
+            } else {
+                markdown = try BrailleBookReader.markdown(
+                    of: url, table: table, recordedVersion: brailleTableVersion, fileCode: brailleFileCode, includesPages: includesPages
+                )
+            }
         case .daisy:
             markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
         case .mobi:

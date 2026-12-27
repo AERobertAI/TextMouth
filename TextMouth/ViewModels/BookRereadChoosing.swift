@@ -1,9 +1,9 @@
 import Combine
 import Foundation
 
-// MARK: - What Book Information's Re-read Pop-ups Share (encodingchoice, braillecodes)
+// MARK: - What Book Settings' Re-read Pop-ups Share (encodingchoice, braillecodes)
 
-/// A choice the listener made in one of Book Information's re-read pop-ups
+/// A choice the listener made in one of Book Settings' re-read pop-ups
 /// and has not confirmed yet, with what its confirmation says of the book
 /// besides the new reading: the Text Encoding pop-up's option
 /// (`TextEncodingChoiceModel.Confirmation`, encodingchoice) or the Braille
@@ -33,7 +33,7 @@ enum RereadPreflight: Equatable, Sendable {
 }
 
 extension LibraryViewModel {
-    /// The checks both of Book Information's re-read pop-ups make before
+    /// The checks both of Book Settings' re-read pop-ups make before
     /// they ask the listener to confirm a choice for the book `bookID`, in
     /// one place: a book gone from the library
     /// (`TextEncodingWording.bookGoneRefusal`) or busy
@@ -59,7 +59,7 @@ extension LibraryViewModel {
 
 // MARK: - A Re-read Pop-up's Model
 
-/// What one of Book Information's re-read pop-ups (`BookRereadPopUp`) needs
+/// What one of Book Settings' re-read pop-ups (`BookRereadPopUp`) needs
 /// of its model, which the Text Encoding pop-up's (`TextEncodingChoiceModel`,
 /// encodingchoice) and the Braille File Characters pop-up's
 /// (`BrailleFileCodeChoiceModel`, braillecodes) both have: the items, with
@@ -109,7 +109,7 @@ protocol BookRereadChoosing: ObservableObject, Sendable {
 
 // MARK: - The Choice and the Re-read, for Both Pop-ups (review of October 30, finding 8)
 
-/// The steps from a choice in one of Book Information's re-read pop-ups to
+/// The steps from a choice in one of Book Settings' re-read pop-ups to
 /// the book read again, and their state, in one place for both pop-ups'
 /// models: the Text Encoding pop-up's (`TextEncodingChoiceModel`,
 /// encodingchoice) and the Braille File Characters pop-up's
@@ -254,7 +254,7 @@ enum RereadSettle {
 
 // MARK: - Which Pop-up's Refusal the Sheet Shows
 
-/// The order in which Book Information's re-read pop-ups spoke about their
+/// The order in which Book Settings' re-read pop-ups spoke about their
 /// failures, so the sheet, which has one line for a refusal under all of its
 /// pop-ups (a BRF book's has two: Braille Code and Braille File Characters),
 /// shows the message of the one used last and only that one's. Each flow

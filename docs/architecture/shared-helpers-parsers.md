@@ -186,7 +186,14 @@ The census gives the count the Character split gives; the word count does so onl
 `FileHandle.exactBytes(at:count:)` (Parsers/BigEndianBytes.swift) reads exactly the bytes asked for at an offset, or gives nil, and `BigEndianBytes.uint16(_:at:)`, `uint32(_:at:)`, and `uint64(_:at:)` read a big-endian whole number out of them.
 The readers that walk a file's own boxes or chunks on a FileHandle share both: NeroChapterReader (MPEG-4 boxes), FLACCueSheetReader (FLAC metadata blocks), and CAFMarkerReader (CAF chunks).
 Each checks the bounds before it reads a number, since `BigEndianBytes`, like an array index, traps on an offset past the bytes.
-FLACCueSheetReader keeps its own `littleEndian32` for a VORBIS_COMMENT block, whose numbers are little-endian.
+
+Bytes held as `[UInt8]` have three checked readers in the same file, which the audio, Ogg, and Office readers use:
+
+- `bigEndian(_:at:)` and `littleEndian(_:at:)` give nil when the field runs past the bytes;
+- `holds(_:at:)` compares a file signature in place, without a copy.
+
+`StringProtocol.whitespaceCollapsed` (Parsers/ParserUtilities.swift) trims a text and makes each run of white space one space.
+A reader whose rule for white space differs passes its own to `collapsingWhitespace(minimumPrefix:where:)`.
 
 ## PlainTextLines
 <!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
@@ -210,7 +217,7 @@ An index is a picture of the tree when it was made, so it is made again after an
 ## EPUBPackageEditor
 <!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
 
-Book Info's "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
+Book Settings' "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
 The Mac's is `.rebuildingTree`: Foundation's tree is changed and its pretty printer writes the whole document.
 The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that writes and other reading apps depend on a package's namespaces, comments, entities, and spacing:
 

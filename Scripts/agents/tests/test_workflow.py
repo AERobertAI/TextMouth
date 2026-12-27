@@ -520,6 +520,12 @@ class SharedListTests(unittest.TestCase):
         cls.job = cls.jobs["list"]
         cls.steps = yaml.safe_load(NEXT_PART.read_text(encoding="utf-8"))["runs"]["steps"]
 
+    def test_a_shared_list_keeps_its_build_products_on_its_own_mac(self):
+        """A new cache of the simulator build at every commit filled the repository's cache (TL09)."""
+        for step in [*self.job["steps"], *self.steps]:
+            if step.get("uses", "").startswith("actions/cache"):
+                self.assertNotIn("remote-DerivedData", step["with"]["path"], step["name"])
+
     def test_a_request_runs_either_the_list_or_the_other_jobs(self):
         self.assertEqual(self.job["if"], "${{ needs.plan.outputs.list == 'true' }}")
         self.assertEqual(self.jobs["test"]["if"], "${{ needs.plan.outputs.list != 'true' }}")
@@ -704,7 +710,7 @@ class ParsedWorkflowTests(unittest.TestCase):
         spec.loader.exec_module(ios_build)
         folder = run_argument(step_named(self.size, "Build the Mac app as it ships and measure it")["run"], "--out")
         step = step_named(self.size, "Upload the size builds' files")
-        self.assertIs(self.size["steps"][-1], step, "after the results the trains read, and their retry")
+        self.assertIs(self.size["steps"][-1], step, "after the summary results, and their retry")
         self.assertEqual(step["with"]["name"], "size-files")
         self.assertEqual(step["with"]["path"].split(),
                          [f"{folder}/{ios_build.FILES_FOLDER}/", f"{folder}/{mac_size.FILES_FOLDER}/"])
@@ -716,7 +722,7 @@ class ParsedWorkflowTests(unittest.TestCase):
         downloaded = [step["with"].get("name") for job in self.jobs.values() for step in job["steps"]
                       if step.get("uses", "").startswith("actions/download-artifact@")]
         self.assertNotIn("size-files", downloaded, "the join does not take them")
-        self.assertNotEqual(github_run.ARTIFACT, "size-files", "nor do the trains")
+        self.assertNotEqual(github_run.ARTIFACT, "size-files", "nor does the sender")
 
     def test_the_join_takes_the_size_folder_it_downloaded_and_hands_the_macs_files_on(self):
         import mac_size

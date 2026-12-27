@@ -78,3 +78,15 @@ protocol FolderPanelConfigurable: AnyObject {
 }
 
 extension NSOpenPanel: FolderPanelConfigurable {}
+
+extension NSSavePanel {
+    /// Present a save or open panel as a sheet, or on its own when its
+    /// caller has no window. Both paths deliver the response asynchronously.
+    func present(on window: NSWindow?, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        if let window {
+            beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            begin(completionHandler: completion)
+        }
+    }
+}

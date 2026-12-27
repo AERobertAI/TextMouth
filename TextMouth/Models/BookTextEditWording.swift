@@ -66,10 +66,6 @@ enum BookTextEditWording {
         // Translators: Button of the Edit Text explanation alert that goes on to open the text in the editor. Return presses it.
         InterfaceText.line("common.continue", "Continue")
     }
-    static var cancelTitle: String {
-        // Translators: Button of the Edit Text explanation alert that stops without opening the editor. Escape presses it.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
 
     // MARK: Choosing the App
 
@@ -128,7 +124,7 @@ enum BookTextEditWording {
     }
 
     /// A session ended because the listener had its book's file read again
-    /// in another encoding from Book Information (encodingchoice): the new
+    /// in another encoding from Book Settings (encodingchoice): the new
     /// reading replaced the text being edited, which was kept beside it.
     /// Said once the re-read is done, as the last part of what VoiceOver
     /// hears of it (`TextEncodingWording.readAgainAnnouncement`), with what
@@ -146,7 +142,7 @@ enum BookTextEditWording {
     /// it, then where the edited text was kept (`kept(_:)`), as in "Text not
     /// updated: the edited text of Harbour Pilots isn't UTF-8 text. Save it
     /// as UTF-8; the book keeps its old text until then.
-    /// A copy of the text was saved in Book Information under Kept Copies."
+    /// A copy of the text was saved in Book Settings under Kept Copies."
     static func notTaken(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([refused(refusal, bookTitle: bookTitle), kept(keptCopy)])
     }
@@ -211,7 +207,7 @@ enum BookTextEditWording {
     /// book's edited text cannot be taken (`BookTextEditPending`), as in
     /// "Harbour Pilots can't open while its edited text can't be used: it
     /// isn't UTF-8 text. Save it as UTF-8, and the book
-    /// opens. A copy of the text was saved in Book Information under Kept
+    /// opens. A copy of the text was saved in Book Settings under Kept
     /// Copies." The reader opens the book once an edit is taken.
     static func held(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([
@@ -277,7 +273,7 @@ enum BookTextEditWording {
     /// A rebuild read the book's text from its own file again, over other
     /// text in content.md, which was kept first: "The text of Harbour Pilots
     /// was read again from its own file. A copy of the text was saved in Book
-    /// Information under Kept Copies." That text is most often what the user
+    /// Settings under Kept Copies." That text is most often what the user
     /// saved, but may be an earlier reading of the file, so it is not called
     /// theirs.
     static func replaced(bookTitle: String) -> String {
@@ -306,9 +302,14 @@ enum BookTextEditWording {
         SentenceWording.joined([
             // Translators: First sentence of the message when an automatic rebuild left a book's edited text alone. %@ is the book's title.
             InterfaceText.line("bookTextEdit.keptOnReRead.changed", "TextMouth kept the text you changed in \(bookTitle)."),
-            // Translators: Second sentence of that message. Redo Text Extraction is the name of a menu command.
-            InterfaceText.line("bookTextEdit.keptOnReRead.extraction", "Choose Redo Text Extraction to read the book's file again."),
+            redoExtraction,
         ])
+    }
+
+    /// How to try again when an automatic reading left the text as it was.
+    static var redoExtraction: String {
+        // Translators: Second sentence of that message. Redo Text Extraction is the name of a menu command.
+        InterfaceText.line("bookTextEdit.keptOnReRead.extraction", "Choose Redo Text Extraction to read the book's file again.")
     }
 
     /// Why an edit could not be committed while the book's record could

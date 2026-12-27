@@ -59,14 +59,14 @@ struct PhoneFolderSettingsSheet: View {
             .navigationTitle(FolderSettingsWording.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FolderSettingsWording.done) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .phoneSheetEscape { dismiss() }
     }
 }
 
-/// The same rows in Folder Settings and Feed Info. Each sheet observes the
+/// The same rows in Folder Settings and Feed Settings. Each sheet observes the
 /// source of its choices and writes just the changed value through its model.
 struct PhoneListeningOptions: View {
     /// Books for a folder, or the name the feed gives its items.

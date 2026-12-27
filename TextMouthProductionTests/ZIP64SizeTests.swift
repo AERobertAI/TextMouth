@@ -65,11 +65,11 @@ final class ZIP64SizeTests: XCTestCase {
         return ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
     }
 
-    /// A temporary path for a copy, removed after the test.
-    private func copyDestination() -> URL {
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).xhtml")
-        addTeardownBlock { try? FileManager.default.removeItem(at: copy) }
-        return copy
+    /// A temporary path for an archive or a copy, removed after the test.
+    private func temporaryFile(_ suffix: String) -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).\(suffix)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
     }
 
     /// Checks that reading and copying `member` from `provider` are both
@@ -93,7 +93,7 @@ final class ZIP64SizeTests: XCTestCase {
             XCTAssertEqual(path, member, label, file: file, line: line)
             XCTAssertEqual(why, reason, label, file: file, line: line)
         }
-        let copy = copyDestination()
+        let copy = temporaryFile("xhtml")
         XCTAssertThrowsError(try provider.copyFile(at: member, to: copy), label, file: file, line: line) { error in
             // The sentence of a damaged file of a book, as a read of it gives.
             XCTAssertEqual(
@@ -114,6 +114,53 @@ final class ZIP64SizeTests: XCTestCase {
         func listFiles() -> [String] { Array(sizes.keys) }
         func readFile(at path: String) throws -> Data { throw DAISYParserError.missingContent(path) }
         func byteCount(of path: String) -> Int64? { sizes[path] }
+    }
+
+    // MARK: - Making the ZIP64 Fixtures
+
+    /// The last header lacks one byte of its fixed fields, name, extra
+    /// field, or comment. It may never borrow that byte from the end record.
+    func testShortDirectoryHeadersAreRefusedWithoutRewritingTheArchive() throws {
+        try TestMachine.skipUnlessGitHubRunner("A slice past a short header could trap the host")
+        let zip = temporaryFile("zip")
+        for lengthField in [0, 28, 30, 32] {
+            // Zero selects a short fixed header. Otherwise record a length
+            // of one at the chosen offset and leave out the byte it promises.
+            let count = lengthField == 0 ? 45 : 46
+            let header = ZIPHeaderKind.central.signature + (4..<count).map { UInt8($0 == lengthField ? 1 : 0) }
+            let size = try XCTUnwrap(UInt8(exactly: header.count))
+            let end: [UInt8] = [0x50, 0x4B, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, size, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            let original = Data(header + end)
+            try original.write(to: zip)
+            XCTAssertThrowsError(try setRecordedZIP64Values(in: zip), "field \(lengthField)") {
+                XCTAssertEqual(($0 as? CocoaError)?.code, .fileReadCorruptFile)
+            }
+            XCTAssertEqual(try Data(contentsOf: zip), original)
+        }
+    }
+
+    /// The two sizes and their four-byte prefix may fill the last 20
+    /// bytes of the extra field exactly. One more would wrap its length.
+    func testZIP64ExtraFieldMustFitInTheRecordedLength() throws {
+        let space = Int(UInt16.max) - 20
+        for count in [space, space + 1] {
+            let zip = try craftedArchive(of: [TestZIPEntry(member, Data())])
+            try rewriteNames(in: zip) { name in
+                StoredZIPName(bytes: Array(name.utf8), extra: Array(repeating: 0, count: count))
+            }
+            let original = try Data(contentsOf: zip)
+            if count == space {
+                try setRecordedZIP64Values(sizes: [member: 10], in: zip)
+                XCTAssertEqual(try Data(contentsOf: zip).count, original.count + 20)
+                // The recorded length must still lead to the end record.
+                XCTAssertNoThrow(try setRecordedZIP64Values(in: zip))
+            } else {
+                XCTAssertThrowsError(try setRecordedZIP64Values(sizes: [member: 10], in: zip)) {
+                    XCTAssertEqual(($0 as? CocoaError)?.code, .fileReadCorruptFile)
+                }
+                XCTAssertEqual(try Data(contentsOf: zip), original)
+            }
+        }
     }
 
     // MARK: - The Size of One Entry
@@ -144,6 +191,7 @@ final class ZIP64SizeTests: XCTestCase {
     /// or copied, in the sentence a damaged file gets: named, with the limit it
     /// passes when it is read, and nothing is left behind by the copy.
     func testAFileDeclaringMoreThanAnInt64HoldsIsRefusedAsDamaged() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unchecked size conversion during the read or copy would trap the host")
         let provider = try archiveProvider(declaring: [member: 1 << 63])
         let reason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
         assertMemberRefusedAsDamaged(
@@ -232,7 +280,7 @@ final class ZIP64SizeTests: XCTestCase {
         }
     }
 
-    /// `Archive.remove` (which Edit Book Info's save into an EPUB ends in)
+    /// `Archive.remove` (which Edit Details' save into an EPUB ends in)
     /// copies each member it keeps by its recorded size: one recording 2^63
     /// bytes or more is refused with ZIPFoundation's own error, never a trap
     /// (`Int64(localSize)` did), and the archive stays as it was. The test

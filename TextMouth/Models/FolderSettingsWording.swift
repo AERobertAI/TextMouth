@@ -54,12 +54,6 @@ enum FolderSettingsWording {
         InterfaceText.line("folderSettings.listeningHeading", "Listening")
     }
 
-    /// The title of the button that closes the sheet.
-    static var done: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The title of the button that closes the sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// What the sheet says in place of the folder, when the folder was
     /// deleted in another window while the sheet was open.
     static var folderGone: String {

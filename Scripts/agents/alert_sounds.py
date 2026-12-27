@@ -27,6 +27,9 @@ BOUNDARY_MARGIN_SECONDS = 0.15
 # How long after its test a sound may still be logged. The sound service is started for a run's first sound: on GitHub's Mac that
 # one came more than 0.4 seconds after the beep, when the run's only test had ended.
 LATE_SECONDS = 2.0
+# How long before its test a sound may be logged. The sound service's log and the test log take their times from two clocks: on
+# GitHub's Macs the first sound of one and the same test stood from 0.37 seconds after the test's start to 0.34 before it.
+EARLY_SECONDS = 0.6
 
 _SOUND_LINE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\b.*?"
@@ -109,10 +112,11 @@ def test_at(log_text, when, *, margin=BOUNDARY_MARGIN_SECONDS):
     return tuple(name for _, name in sorted(picked))
 
 
-def tests_before(log_text, when, *, late=LATE_SECONDS):
-    """Pure: the tests, in order, that ran at `when` or in the `late` seconds before it: one of them made a sound logged then."""
+def tests_before(log_text, when, *, early=BOUNDARY_MARGIN_SECONDS, late=LATE_SECONDS):
+    """Pure: the tests, in order, that ran at `when` or in the `late` seconds before it: one of them made a sound logged then.
+    With `early` = `EARLY_SECONDS` also those that the two logs' clocks may have set after it."""
     return tuple(dict.fromkeys(name for start, end, name in _test_intervals(log_text)
-                               if start - BOUNDARY_MARGIN_SECONDS <= when <= end + late))
+                               if start - early <= when <= end + late))
 
 
 def github_only_tests(log_text):

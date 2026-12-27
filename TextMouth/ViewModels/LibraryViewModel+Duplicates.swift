@@ -90,7 +90,12 @@ extension LibraryViewModel {
         // Only the library's own books: a feed's item may carry the same file
         // as a book, as two shows can carry one file (FR11).
         let others = library.libraryBooks.lazy.filter { $0.id != book.id }
-        return others.first { $0.md5Hash == book.md5Hash } ?? others.first(where: isFromSameSource)
+        // An edited recording can still be this import's earlier copy.
+        // Only the question uses this evidence, never lookForFile or Delete.
+        if let exact = others.first(where: { $0.md5Hash == book.md5Hash }) { return exact }
+        if book.format.isAudio, !book.md5Hash.isEmpty,
+           let edited = others.first(where: { $0.format.isAudio && $0.audioImportHash == book.md5Hash }) { return edited }
+        return others.first(where: isFromSameSource)
             ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
     }
 
@@ -125,7 +130,7 @@ extension LibraryViewModel {
             guard case .read(let reading) = outcome else { return nil }
             let verdict = reading.verdict(on: book, countsAudioEdits: countsAudioEdits)
             if verdict == .isAnothers {
-                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum, countsAudioEdits: countsAudioEdits) }
             }
             return verdict
         }
@@ -158,9 +163,14 @@ extension LibraryViewModel {
 
     /// Gives the row of `book` the checksum of the file it holds, which a reading found to be another than the row's
     /// (B254). A row that changed since the reading keeps its own.
-    func correctChecksum(of book: Book, to checksum: String) {
+    func correctChecksum(of book: Book, to checksum: String, countsAudioEdits: Bool = false) {
         guard let row = bookByID(book.id), row.md5Hash == book.md5Hash, row.filePath == book.filePath else { return }
-        updateBook(id: book.id) { $0.md5Hash = checksum }
+        updateBook(id: book.id) { row in
+            // A legacy edit can still have its archive's checksum (B269).
+            // Keep it for the import question and for unedited tracks.
+            if countsAudioEdits && row.format.isAudio { row.takeEditedAudioHash(checksum) }
+            else { row.md5Hash = checksum }
+        }
         DiagnosticLog.event(.storage, "CHECKSUM_CORRECTED: a book's row had another file's checksum, and has its own file's now")
     }
 
@@ -200,7 +210,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
-                narratesExisting: NarratedPlaces.canFollow(from: existing, to: book),
+                isNarratedPair: NarratedPlaces.canFollow(from: existing, to: book),
                 finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
@@ -628,10 +638,7 @@ extension LibraryViewModel {
         guard dataDirectoryUnavailability == nil else {
             return .failure(DuplicateCopyWording.libraryUnreachable(bookTitle: title))
         }
-        var isFolder: ObjCBool = false
-        let isThere = FileManager.default.fileExists(atPath: duplicate.book.tmbDirectory.path, isDirectory: &isFolder)
-            && isFolder.boolValue
-        return isThere ? nil : .failure(DuplicateCopyWording.copyGone(bookTitle: title))
+        return duplicate.book.tmbDirectory.isFolder ? nil : .failure(DuplicateCopyWording.copyGone(bookTitle: title))
     }
 
     /// Finishes keeping `book`, the book a duplicate's answer left in the
@@ -947,6 +954,12 @@ extension LibraryViewModel {
         case .failure(let error):
             return .failure(Self.replaceFailureContext, error)
         }
+        // Losing the timed words after the question must not turn a
+        // promise to keep notes into a replacement that discards them.
+        if duplicate.isNarratedPair, !preparation.keepsPlaces {
+            preparation.undo()
+            return .failure(DuplicateCopyWording.changedWhileReplacing(bookTitle: existing.title))
+        }
         do {
             try commitReplacement(of: existing, by: &preparation)
         } catch {
@@ -1249,6 +1262,39 @@ extension LibraryViewModel {
             finishFolderQuestion(batch, for: decision)
         case .originalFile, .transcriptionOffer, .textDrafts:
             break
+        }
+    }
+
+    /// A late match leaves the archive intact. Undo publication only while
+    /// the archive and all its volumes still hold the files we read (FU75).
+    /// A reinstated package always stays, marked as removed again (B85).
+    func putBackRefusedPackages(_ refused: [ImportedBook], originals: [ImportedOriginal] = []) {
+        guard !refused.isEmpty else { return }
+        let canDiscard = originals.allSatisfy { original in
+            guard let before = original.stamp, let now = OriginalFileStamp(of: original.url) else { return false }
+            return now.stillHoldsArchive(before)
+        }
+        // A repair may have listed one under another ID, or a sync may
+        // have listed a different revision of this ID. Check ownership
+        // once for the batch, with fresh IDs as in isPackageNamed(like:).
+        var snapshot = library
+        let probes = refused.map { $0.book.withID(UUID()) }
+        snapshot.books.append(contentsOf: probes)
+        let owners = RemovalPackages(snapshot)
+        for (imported, probe) in zip(refused, probes) {
+            let book = imported.book
+            guard FileImportService.namesManagedPackage(book), !book.isFeedItem, !owners.wasShared(probe),
+                  let identity = imported.packageIdentity, !FileImportService.isSymbolicLink(book.tmbDirectory),
+                  FileIdentity(of: book.tmbDirectory) == identity else { continue }
+            if imported.packageIsOwnCopy {
+                if canDiscard { discardCopy(book) }
+            } else {
+                do {
+                    try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
+                } catch {
+                    RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
+                }
+            }
         }
     }
 

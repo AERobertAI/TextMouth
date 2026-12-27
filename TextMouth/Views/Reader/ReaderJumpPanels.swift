@@ -129,12 +129,6 @@ enum JumpInputValidator {
         InterfaceText.line("jumpInputValidator.jumpTitle", "Jump")
     }
 
-    /// The cancel button's title.
-    static var cancelTitle: String {
-        // Translators: Button of a jump panel (Go to Percent, Time or Page) that closes it without jumping.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// What VoiceOver says for a refusal shown under a jump field.
     static func errorSpoken(_ message: String) -> String {
         // Translators: What VoiceOver says for the refusal shown under a jump panel's field. %@ is the refusal's sentence.
@@ -330,6 +324,10 @@ struct JumpToPagePanel: View {
 /// overridden value, so VoiceOver reads it as the edit text it is, its
 /// value whatever is typed. Validation runs once, on submit.
 struct JumpFieldPanel: View {
+    /// The accessibility identifier of everything in a panel, by which
+    /// VoiceOver is known to be in it.
+    nonisolated static let accessibilityID = "jump-panel"
+
     /// The field's name, shown before it and spoken as its label.
     let label: String
     /// What the field takes, spoken as its hint.
@@ -380,8 +378,7 @@ struct JumpFieldPanel: View {
                 // The field's name, for the eye; VoiceOver hears it once,
                 // as the field's own label.
                 Text(label)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                     .accessibilityHidden(true)
                 TextField(label, text: $text)
                     .frame(width: fieldWidth)
@@ -396,7 +393,7 @@ struct JumpFieldPanel: View {
                     .accessibilityHint(hint)
                 Button(JumpInputValidator.jumpTitle, action: take)
                     .keyboardShortcut(.defaultAction)
-                Button(JumpInputValidator.cancelTitle, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
             }
@@ -410,6 +407,7 @@ struct JumpFieldPanel: View {
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.05))
+        .accessibilityIdentifier(Self.accessibilityID)
         .keepsWindowKeys(KeyBinding.buttonKeys)
         // The keyboard is in the field from the start.
         .escapeInFieldsPressesCancel()

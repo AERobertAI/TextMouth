@@ -164,7 +164,7 @@ The microphone.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
 ## Speech a hosted test makes
-<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SpeechPreparationCacheTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift, TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/SpeechEngineQueueTests.swift, TextMouthProductionTests/SpeechEngineTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU70 -->
+<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SpeechPreparationCacheTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift, TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/SpeechEngineQueueTests.swift, TextMouthProductionTests/SpeechEngineTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Services/VoicePreview.swift -->
 
 A stop sent before speech starts can be refused, and even a [second stop at the start](media-playback-speech-stops.md) may let the first sound through.
 A hosted test must silence speech before it hands over any text.
@@ -175,8 +175,7 @@ A hosted test must silence speech before it hands over any text.
   A recorder the test set already is kept.
 - Every real speech service a test makes, itself or through a reader, is silenced in the function that makes it, or the test runs on GitHub only (`TestMachine.skipUnlessGitHubRunner`).
   `world.openReader` (`IntegrationTestSupport.swift`) silences the readers it makes, and the iPhone sessions' tests use it as their reader maker.
-  The reader helpers in `SpeechPreparationCacheTests` and `PreRenderedSpeechInvalidationTests` silence only direct speech.
-  Their callers supply the Where Am I? recorder (FU70).
+  The reader helpers in `SpeechPreparationCacheTests` and `PreRenderedSpeechInvalidationTests` silence book speech and Where Am I? before handing the reader to a test.
   `trap-lint.py`'s `real-speech` rule fails a line that makes one otherwise (see [Check the lines a branch adds](../../developer/testing-tools.md#check-the-lines-a-branch-adds)).
 - GitHub alone measures real speech in `SpeechStopSameTurnProbeTests` (SPEECHSTOP lines) and `StoppableSynthesizerSpeechTests` (STOPPABLE lines).
   The first class's probes of the synthesizer alone run only for a request with `"speech_stop_probes": true`.
@@ -195,7 +194,7 @@ A hosted test must silence speech before it hands over any text.
   Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
   A tool that stops a run at any use of the output device would stop it early.
 - Where Am I?, spoken summaries and voice previews use a `StoppableSynthesizer`, which sends another stop if speech starts after the first stop.
-  The real-synthesizer rule in `trap-lint.py` rejects a `StoppableSynthesizer`, `LibraryInfoSpeaker`, `PhoneSpeakInfo` or `PhoneSettingsVoicePreview` made without a test synthesizer outside GitHub-only tests.
+  The real-synthesizer rule in `trap-lint.py` rejects a `StoppableSynthesizer`, `LibraryInfoSpeaker`, `PhoneSpeakInfo` or `VoicePreview` made without a test synthesizer outside GitHub-only tests.
   A test that reaches one through a view still gets the real synthesizer.
 
 ## Reader windows a test leaves open
@@ -216,20 +215,19 @@ A data directory a test leaves elsewhere.
   The check notes the data directory as each test starts, and once the test and its teardown blocks have run, puts back any other and fails the test, naming where it was left.
 
 ## Build slots
-<!-- id: build-slots; keys: mkdir lock, concurrent builds, parallel agents, machine-wide lock, slot reclaim, pid file; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, .claude/skills/agent-bbs/scripts/build-slot-rules.sh, Scripts/agents/hold-build-slots.sh, Scripts/check.sh, Scripts/test/run-area.py -->
+<!-- id: build-slots; keys: mkdir lock, concurrent builds, parallel agents, machine-wide lock, slot reclaim, pid file; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, .claude/skills/agent-bbs/scripts/build-slot-rules.sh, Scripts/check.sh, Scripts/test/run-area.py -->
 
 Build slots.
 
 - Owner: the build-slot wrapper, .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, which runs each build while holding one of three machine-wide slots: directories made atomically with mkdir, each with its holder's pid file, and released on exit.
   The wrapper takes a slot back when its holder has ended, when it has no pid and is older than five minutes (a holder writes its pid well within a millisecond of its mkdir), and when its holder still runs but has held it for over 40 minutes.
-  Those rules are build-slot-rules.sh, beside the wrapper; Scripts/agents/hold-build-slots.sh, which holds every slot while the build train runs, follows the first two.
-  Each minute it touches its slots' folders and pid files, so that they never look held too long and macOS's daily /tmp cleaner, which deletes files untouched for three days, never takes a pid file.
-  It writes again a pid file it finds gone or empty, and leaves a slot whose pid file names another holder to that holder.
-  The wrapper likewise removes its slot on exit only while the slot's pid file still names it, since a slot taken back from it as hung may be another holder's by then.
+  The wrapper reads those rules from `build-slot-rules.sh` beside it.
+  It removes its slot on exit only while the pid file still names it, since another holder may have taken back a hung slot.
   BUILD_SLOT_ROOT moves the slots elsewhere.
   Scripts/test/run-area.py uses such a wrapper unless given --no-slot (the test kit, below).
   Scripts/check.sh takes no slot and builds directly, under the heavy-work lock its caller holds.
-  In a slot the gate would wait with no limit while hold-build-slots.sh holds them all, a test step that ran past 40 minutes would have its slot taken back as hung, and with BBS_AGENT set the wrapper's board messages would reach the test log the gate reads for warnings.
+  A test step longer than 40 minutes could lose its slot.
+  With `BBS_AGENT` set, board messages could reach the log the gate reads for warnings.
 
 ## The test kit
 <!-- id: test-kit; keys: lint scripts, golden files, fuzzing, sparse image, test scripts, xcodebuild wrapper, test areas; src: TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/VoiceSweepTests.swift, TextMouthProductionTests/ImportFuzzTests.swift, TextMouthProductionTests/StorageDrillTests.swift, TextMouthProductionTests/CorpusReportTests.swift, Scripts/test/testkit.py, Scripts/test/difflint.py, Scripts/test/run-area.py, Scripts/test/areas.conf, Scripts/test/trap-lint.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/test-diff.py, Scripts/test/test-logs.py, Scripts/test/make-corpus.py, Scripts/test/update-goldens.sh, Scripts/test/corpus-report.sh, Scripts/test/voice-sweep.sh, Scripts/test/import-fuzz.sh, Scripts/test/storage-drill.sh, Scripts/test/storage-drill-selftest.sh, TextMouthProductionTests/DiskImageDrill.swift, Makefile -->

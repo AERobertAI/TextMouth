@@ -59,7 +59,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutAction.recordingStop.rawValue, "New Recording: Stop", "config.json tells it from the editor's Stop")
         XCTAssertEqual(ShortcutAction.recordingWindowCategory, RecordingWording.windowTitle, "the group is named as VoiceOver names the window")
         XCTAssertEqual(ShortcutAction.recordingRecord.title, RecordingWording.recordTitle)
-        XCTAssertEqual(ShortcutAction.recordingStop.title, RecordingWording.stopTitle)
+        XCTAssertEqual(ShortcutAction.recordingStop.title, CommonWording.stop)
         // Add Marker (FR60) is the button's own title and the audio editor's command's, and config.json tells the
         // two apart by their groups.
         XCTAssertEqual(ShortcutAction.recordingAddMarker.title, RecordingWording.addMarkerTitle)
@@ -211,7 +211,7 @@ final class MenuKeyShortcutTests: XCTestCase {
     /// The Shortcuts tab says, for an action following its defaults, which
     /// action has a default key it goes without: no default does with
     /// nothing edited, now New from Text and Show Sleep Timer each have
-    /// Shift-Command-T in its own kind of window; Book Info's row says Where
+    /// Shift-Command-T in its own kind of window; Book Settings' row says Where
     /// Am I? has Command-I once given it, as Open Book's names the action
     /// whose double press keeps Command-O from its menu item; an edited
     /// action says nothing of the kind.
@@ -230,7 +230,7 @@ final class MenuKeyShortcutTests: XCTestCase {
                 isEdited: false,
                 defaultsHeldElsewhere: manager.defaultKeysHeldElsewhere(for: .showBookInfo)
             ),
-            "Book Info: No shortcut. Where Am I? has its default, Command + I."
+            "Book Settings: No shortcut. Where Am I? has its default, Command + I."
         )
         XCTAssertEqual(manager.defaultKeysHeldElsewhere(for: .showBookInfo), [DefaultKeyHeldElsewhere(key: commandI, holder: .whereAmI)])
         XCTAssertEqual(manager.defaultKeysHeldElsewhere(for: .openBook), [DefaultKeyHeldElsewhere(key: commandO, holder: .goToLibrary)])
@@ -288,8 +288,8 @@ final class MenuKeyShortcutTests: XCTestCase {
 
     /// A double press of a key equivalent's key takes the key from it, since
     /// the double press's first press would never reach the menu: Command-O
-    /// twice for Book Info leaves Open Book… with no key, still TextMouth's,
-    /// says so as the key it lost, and gives it back once Book Info is reset.
+    /// twice for Book Settings leaves Open Book… with no key, still TextMouth's,
+    /// says so as the key it lost, and gives it back once Book Settings is reset.
     func testADoublePressOfAKeyEquivalentsKeyTakesItFromTheMenu() {
         let manager = makeManager("double-takes-key-equivalent")
         let before = manager.bindings
@@ -302,7 +302,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertEqual(manager.actions(thatLostKeysSince: before, besides: .showBookInfo), [.openBook])
         XCTAssertEqual(
             ShortcutsSettingsWording.recorded(commandO.asDoublePress(true), for: .showBookInfo, takenFrom: [.openBook]),
-            "Command + O twice, recorded for Book Info. Taken from Open Book…"
+            "Command + O twice, recorded for Book Settings. Taken from Open Book…"
         )
 
         manager.resetToDefault(.showBookInfo)
@@ -358,7 +358,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         let edits = ShortcutEdits([.showBookInfo: [commandO.asDoublePress(true)], .openBook: [commandO]])
 
         let neither = edits.resolvingSharedKeys(favoring: [])
-        XCTAssertEqual(neither.edits.keys(of: .showBookInfo), [commandO.asDoublePress(true)], "Book Info is listed first")
+        XCTAssertEqual(neither.edits.keys(of: .showBookInfo), [commandO.asDoublePress(true)], "Book Settings is listed first")
         XCTAssertEqual(neither.edits.keys(of: .openBook), [])
         XCTAssertEqual(neither.sharedKeys, [
             ShortcutEdits.SharedKey(key: commandO, keeper: .showBookInfo, loser: .openBook, keepersKey: commandO.asDoublePress(true)),

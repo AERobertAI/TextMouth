@@ -163,7 +163,7 @@ struct PlaceSnapshot: Equatable, Sendable {
         let busy = inUse.withLock { $0 }
         var finished: [PlaceSnapshot] = []
         for entry in entries {
-            guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            guard FolderContents.isFolder(entry) else { continue }
             // A copy this run is still using is no leftover, finished or not.
             guard !busy.contains(entry.lastPathComponent) else { continue }
             // Named from `folder` rather than taken as listed, which may

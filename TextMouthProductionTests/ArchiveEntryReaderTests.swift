@@ -56,8 +56,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     }
 
     /// An entry that declares more than the limit is refused before any of
-    /// it is read, and named with the limit in the sentence every format's
-    /// damage report uses.
+    /// it is read. A second copy would have the same size.
     func testEntryDeclaringMoreThanTheLimitIsRefused() throws {
         let archive = try openArchive(["Spokes/lacing.xhtml": Data(repeating: 0x41, count: 2_000)])
         let entry = try XCTUnwrap(archive.file(at: "Spokes/lacing.xhtml"))
@@ -66,9 +65,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
             XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "Spokes/lacing.xhtml", limit: 1_000))
             XCTAssertEqual(
                 error.localizedDescription,
-                "The file “Spokes/lacing.xhtml” in this archive is damaged or incomplete: it holds more than "
-                    + "\(ArchiveFigures.size(1_000)), the most TextMouth reads from one file. "
-                    + "Get a fresh copy of the archive, then import it again."
+                "“Spokes/lacing.xhtml” is too large. TextMouth reads up to \(ArchiveFigures.size(1_000)) per file."
             )
         }
     }
@@ -303,8 +300,8 @@ final class ArchiveEntryReaderTests: XCTestCase {
     // MARK: - DAISY
 
     /// A DAISY book whose navigation file holds more than the text limit
-    /// fails, naming the file and the limit in the DAISY damage sentence.
-    func testDAISYFilePastTheTextLimitIsNamedAsDamaged() throws {
+    /// fails, naming the file and the limit without claiming it is damaged.
+    func testDAISYFilePastTheTextLimitIsNamedAsTooLarge() throws {
         let book = try requireFile("daisy202_test.zip")
         let archive = try Archive(url: book, accessMode: .read)
         let ncc = try XCTUnwrap(archive.file(at: "ncc.html"))
@@ -315,9 +312,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
             XCTAssertThrowsError(try DAISYParser.extractMarkdown(from: book)) { error in
                 XCTAssertEqual(
                     error.localizedDescription,
-                    "The file “ncc.html” in this book is damaged or incomplete: it holds more than "
-                        + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
-                        + "Get a fresh copy of the book, then import it again."
+                    "“ncc.html” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file."
                 )
             }
         }
@@ -329,7 +324,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// the book's files that an import makes first. A file exactly at the
     /// limit reads, and audio, which is copied and never read, is held to
     /// none (B86).
-    func testALooseDAISYFilePastTheTextLimitIsNamedAsDamaged() throws {
+    func testALooseDAISYFilePastTheTextLimitIsNamedAsTooLarge() throws {
         let folder = try makeSandboxDirectory("LooseDAISYLimits")
         for (index, path) in ["ncc.html", "smil/part1.smil", "text/splices.html"].enumerated() {
             // Padded until every other file of the book is smaller.
@@ -352,9 +347,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
                         XCTAssertThrowsError(try read(), "\(name): \(path)") { error in
                             XCTAssertEqual(
                                 error.localizedDescription,
-                                "The file “\(path)” in this book is damaged or incomplete: it holds more than "
-                                    + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
-                                    + "Get a fresh copy of the book, then import it again.",
+                                "“\(path)” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file.",
                                 name
                             )
                         }
@@ -374,18 +367,14 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// An audio file holding more than the audio limit is refused by name,
     /// while the book's text still reads, a file is still found without
     /// regard to case, and a missing one is still reported as missing.
-    func testDAISYAudioPastTheAudioLimitIsNamedAsDamaged() throws {
+    func testDAISYAudioPastTheAudioLimitIsNamedAsTooLarge() throws {
         let navigation = Data("<html xmlns=\"http://www.w3.org/1999/xhtml\"/>".utf8)
         let archive = try openArchive(["Harbor/ncc.html": navigation, "Harbor/part1.mp3": Data(count: 5_000)])
         let provider = ArchiveFileProvider(archive: archive)
 
         try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 4_000, text: 4_000)) {
             XCTAssertThrowsError(try provider.readFile(at: "Harbor/part1.mp3")) { error in
-                guard case let .malformedXML(file, reason)? = error as? DAISYParserError else {
-                    return XCTFail("Expected a damaged file, got \(error)")
-                }
-                XCTAssertEqual(file, "Harbor/part1.mp3")
-                XCTAssertEqual(reason, ArchiveEntryOverflow.pastLimit(path: file, limit: 4_000).reason)
+                XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "Harbor/part1.mp3", limit: 4_000))
             }
             XCTAssertEqual(try provider.readFile(at: "harbor/NCC.HTML"), navigation)
             XCTAssertThrowsError(try provider.readFile(at: "Harbor/part2.mp3")) { error in

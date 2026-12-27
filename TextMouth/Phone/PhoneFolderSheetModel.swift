@@ -254,7 +254,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var confirmTitle: String {
         switch task {
         case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.create
-        case .renameFolder: return PhoneFolderVocabulary.rename
+        case .renameFolder: return CommonWording.rename
         case .moveFolder, .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.move
         case .deleteFolder: return PhoneFolderVocabulary.moveContentsAndDelete
         }
@@ -338,7 +338,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// named apart from the Move sheet's own Cancel.
     var cancelTitle: String {
         if case .newFolderForMove = task { return LibraryFolderPicker.cancelNewFolderTitle }
-        return PhoneAppWording.cancel
+        return CommonWording.cancel
     }
 
     /// What that button does, where the Mac says it: Cancel New Folder's
@@ -364,13 +364,13 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// (`PhoneFolderSheetResult.createdFolder`), and it says the Mac's
     /// "Folder Q3 created. Destination folder: Reports/Q3." once it has
     /// closed.
-    func newFolderModel() -> PhoneFolderSheetModel {
+    func newFolderModel(confirmingIn screen: SheetConfirmations? = nil) -> PhoneFolderSheetModel {
         PhoneFolderSheetModel(
             task: .newFolderForMove,
             library: library,
             operations: operations,
             announce: announce,
-            announceAfterClosing: announceAfterClosing
+            announceAfterClosing: screen?.say ?? announceAfterClosing
         )
     }
 
@@ -420,10 +420,9 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// The folders the sheet's folder row offers, "Library Root" first, in the
     /// library's tree order, by the Mac's sheet's rules:
     /// - New Folder: a folder a new one may go in, one above the deepest level.
-    /// - Move Folder: the same, less the folder itself and the folders inside
-    ///   it, which can't hold it.
+    /// - Move Folder: outside the tree, with room for every level moving.
     /// - Move to Folder, and Move to Library…: every folder.
-    /// - Delete Folder: every folder but the one deleted and those inside it.
+    /// - Delete Folder: outside the tree, with room for the subfolders.
     /// - Rename Folder: none.
     var destinationOptions: [LibraryFolderOption] {
         let folders = library.library
@@ -433,15 +432,11 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .renameFolder:
             return []
         case .moveFolder(let folder):
-            let moving = currentPath(of: folder)
-            return LibraryFolderOption.options(in: folders) {
-                $0.depth < BookFolder.maxDepth && !Self.isFolder($0.fullPath, atOrInside: moving)
-            }
+            return LibraryFolderOption.destinations(in: folders, moving: currentPath(of: folder), contentsOnly: false)
         case .moveBooks, .moveToLibrary:
             return LibraryFolderOption.options(in: folders)
         case .deleteFolder(let folder):
-            let deleting = currentPath(of: folder)
-            return LibraryFolderOption.options(in: folders) { !Self.isFolder($0.fullPath, atOrInside: deleting) }
+            return LibraryFolderOption.destinations(in: folders, moving: currentPath(of: folder), contentsOnly: true)
         }
     }
 
@@ -632,11 +627,6 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// changed since the sheet opened; the sheet's copy's when it's gone.
     private func currentPath(of folder: BookFolder) -> String {
         library.library.folders.first { $0.id == folder.id }?.fullPath ?? folder.fullPath
-    }
-
-    /// Whether the folder at `path` is the folder at `other`, or inside it.
-    private nonisolated static func isFolder(_ path: String, atOrInside other: String) -> Bool {
-        path == other || path.hasPrefix(other + "/")
     }
 
     /// The name a sheet starts with: Rename Folder's folder's own, so a small

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -122,6 +123,32 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(PhoneImportCopyPlan.isInside(URL(fileURLWithPath: "/tmp/Documents/Inbox/Dune.epub"), folder: inbox))
         XCTAssertFalse(PhoneImportCopyPlan.isInside(inbox, folder: inbox))
         XCTAssertFalse(PhoneImportCopyPlan.isInside(URL(fileURLWithPath: "/tmp/Documents/Inbox2/Dune.epub"), folder: inbox))
+    }
+
+    /// The root has children but is never one of its own children. A web
+    /// address with the right path is still not a file in the Inbox.
+    func testOnlyFilesStrictlyBelowTheFolderCount() throws {
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
+        let web = try XCTUnwrap(URL(string: "https://example.invalid/Inbox/book.txt"))
+        XCTAssertTrue(MaintenanceFileAccess.isItem(inbox, inside: root))
+        XCTAssertTrue(PhoneImportCopyPlan.isInside(inbox, folder: root))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(root, inside: root))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(root, folder: root))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(web, inside: inbox))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(web, folder: inbox))
+        // Keep the boundary at a whole slash, including when the next
+        // character starts with a combining mark. Decode percent signs once.
+        for suffix in ["../other.txt", "%2E%2E/other.txt", "%CC%81x"] {
+            let outside = try XCTUnwrap(URL(string: "file:///Inbox/" + suffix))
+            XCTAssertFalse(MaintenanceFileAccess.isItem(outside, inside: inbox), suffix)
+            XCTAssertFalse(PhoneImportCopyPlan.isInside(outside, folder: inbox), suffix)
+        }
+        let encodedSlash = try XCTUnwrap(URL(string: "file:///Inbox%2Fbook.txt"))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(encodedSlash, inside: inbox))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(encodedSlash, folder: inbox))
+        let literal = inbox.appendingPathComponent("%2E%2E")
+        XCTAssertTrue(PhoneImportCopyPlan.isInside(literal, folder: inbox))
     }
 
     // MARK: - The Stall Limit
@@ -299,6 +326,11 @@ final class PhoneImportCopyTests: XCTestCase {
         try Data("bonus".utf8).write(to: sandbox.appendingPathComponent("Bonus.mp3"))
         try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/02.mp3")
         try files.createSymbolicLink(atPath: "\(book.path)/Disc 2/02.mp3", withDestinationPath: "../../Bonus.mp3")
+
+        // The link belongs to the folder. Its destination must never be taken for a file sent in the Inbox.
+        let link = book.appendingPathComponent("Disc 2/02.mp3")
+        XCTAssertTrue(MaintenanceFileAccess.isItem(link, inside: book))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(link, folder: book))
 
         let planned = try PhoneImportCopyItem.plan(for: book).files
 
@@ -535,6 +567,86 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
 
+    /// The second volume sent again replaces only its scratch name.
+    /// Settlement must still know which of the two Inbox files was read.
+    func testResentVolumeIsReadAndAccountedForUnderItsOwnInboxName() throws {
+        try checkResentVolume(first: "Records.part1.rar", second: "Records.part2.rar", retry: "Records.part2-1.rar")
+        try checkResentVolume(first: "Records 1.rar", second: "Records 2.rar", retry: "Records 2-1.rar")
+    }
+
+    /// Exercise both the ordinary opening and Try Again with numeric names.
+    private func checkResentVolume(first firstName: String, second: String, retry retryName: String) throws {
+        let inbox = try makeSandboxDirectory("Inbox")
+        let first = inbox.appendingPathComponent(firstName)
+        let old = inbox.appendingPathComponent(second)
+        let retry = inbox.appendingPathComponent(retryName)
+        let volumes = RAR5Builder.volumes("Entries.txt", data: Array("Posted on Friday.\n".utf8), count: 2)
+        try Data(try XCTUnwrap(volumes.first)).write(to: first)
+        try Data(try XCTUnwrap(volumes.last)).write(to: retry)
+        try Data().write(to: old)
+        let byParts = RARVolumeNames.isPartName(firstName)
+        let selection = byParts ? PhoneSentFiles.volumeSelection([retry], in: inbox)
+            : PhoneSentFiles.withCompanions([retry], in: inbox)
+        let run = PhoneImportCopyRun(
+            sources: selection.files, temporaryDirectory: try makeSandboxDirectory("copies"), availableBytes: { _ in .max })
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run, volumeNames: selection.names)) else {
+            return XCTFail("The volume set was not copied")
+        }
+        let sources = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(sources.books.count, 1)
+        let book = try XCTUnwrap(sources.books.first)
+        let later = try OwnArchives.open(at: book).laterFiles
+        let scratchName = try XCTUnwrap(byParts ? second : RARVolumeNames.nextOld(after: firstName))
+        XCTAssertEqual(later.map(\.lastPathComponent), [scratchName])
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(selection.files, copiedTo: run.copies, books: copies, cancellation: ImportCancellation())
+        let ids = [UUID()]
+        for copy in [book] + later { _ = sent.ended(copy, wholeIn: ids) }
+        let result = try XCTUnwrap(sent.settle(stillListed: { ids.contains($0) }, importedPaths: [], saving: { true }))
+        XCTAssertEqual(Set(result.whole.map(\.lastPathComponent)), [first.lastPathComponent, retry.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: old), Data())
+    }
+
+    /// A number alone proves nothing. Only the set marked as volumes
+    /// joins, even when the picker gives its last volume first.
+    func testNumberedRARFilesJoinOnlyWhenTheirHeadersAgree() throws {
+        let folder = try makeSandboxDirectory("Numbered")
+        let volumes = RAR5Builder.volumes("Accounts.txt", data: Array("A short list of purchases.".utf8), count: 3)
+        let whole = RAR5Builder.archive([])
+        let names = ["Accounts 01.rar", "Accounts 02.rar", "Accounts 03.rar", "Accounts 04.rar", "Notes 1.rar", "Notes 2.rar"]
+        let files = try zip(names, volumes + [whole, whole, whole]).map { name, bytes in
+            let file = folder.appendingPathComponent(name)
+            try Data(bytes).write(to: file)
+            return file
+        }
+        let run = PhoneImportCopyRun(
+            sources: Array(files.reversed()), temporaryDirectory: try makeSandboxDirectory("copies"), availableBytes: { _ in .max })
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else {
+            return XCTFail("The selected files were not copied")
+        }
+        let sources = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(Set(sources.books.map(\.lastPathComponent)), ["Accounts 01.rar", "Accounts 04.rar", "Notes 1.rar", "Notes 2.rar"])
+        let first = try XCTUnwrap(sources.books.first { $0.lastPathComponent == "Accounts 01.rar" })
+        let read = try OwnArchives.open(at: first).laterFiles
+        XCTAssertEqual(read.count, 2)
+        XCTAssertEqual(Set(read), Set(sources.laterVolumes[first] ?? []))
+        XCTAssertEqual(copies, run.copies, "Every file is still accounted for in selection order")
+        for (file, copy) in zip(files.reversed(), run.copies) {
+            XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: copy))
+        }
+    }
+
+    /// Checking a large selection also hears Cancel before any move.
+    func testCancelWhileCheckingNumberedVolumes() throws {
+        let folder = try makeSandboxDirectory("Numbered")
+        let files = ["Text 1.rar", "Text 2.rar"].map { folder.appendingPathComponent($0) }
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try PhoneImportCopyPlan.joiningNumberedVolumes(files, from: files)
+        }) { XCTAssertTrue($0 is ImportCancelled) }
+    }
+
     /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
     /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
     /// plain ".rar" numbered like a volume stays where it is.
@@ -633,11 +745,13 @@ final class PhoneImportCopyTests: XCTestCase {
 
     /// Starts `run`, cancelling it at once when asked, and waits up to the
     /// download stall limit for its one outcome; nil if none came.
-    private func waitForOutcome(of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false) -> PhoneImportCopyRun.Outcome? {
+    private func waitForOutcome(
+        of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false, volumeNames: [URL: String] = [:]
+    ) -> PhoneImportCopyRun.Outcome? {
         let ended = expectation(description: "The run ends")
         ended.assertForOverFulfill = true
         var outcome: PhoneImportCopyRun.Outcome?
-        run.start { result in
+        run.start(volumeNames: volumeNames) { result in
             guard outcome == nil else { return XCTFail("A copy finished twice") }
             outcome = result
             ended.fulfill()

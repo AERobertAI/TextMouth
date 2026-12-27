@@ -20,6 +20,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
     It never asks about one with a password, or one whose text you edited.
   - The question can come even for a book that 0.6.13 read with the same text recognition.
 - When some pages come back with clearly fewer words than before, TextMouth asks which text the book is to have, as [Redo Text Extraction](settings-storage.md#redo-text-extraction) does.
+  If the book is playing, the question waits until you next open it.
+  On the Mac, if the question opens behind another window, VoiceOver tells you which book to return to.
   A book with a page that can't be read keeps the text it had.
 
 ## When text recognition stops working
@@ -31,6 +33,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When there is little free space, it adds that this can be why.
 - A scanned PDF or comic you are adding is added with the pages read before that, and TextMouth reads the others the next time it starts.
   Until then its reader says "Some pages of this book haven't been read yet, because text recognition stopped working.", once as the book opens and on the screen.
+  If recognition works again but still misses a page on the next try, the reader keeps the warning and tells you about Redo Text Extraction.
+  If only the last page fails again, TextMouth checks one earlier page to tell whether recognition still works.
+  If you edit the text first, TextMouth keeps your changes and leaves another try to Redo Text Extraction in Storage settings.
   A book with no page read is not added, nor is a Pages, Keynote, or Numbers document of iWork '09, whose pages no later start would read.
 - A book already in the library keeps its words, and gains those of the pages that could be read.
 
@@ -83,15 +88,21 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - A .rar is imported as a ZIP of the same files is: each book in it is added, and the Library window's alert says what was found.
   A .cbr is read as a .cbz is, a chapter for each page.
 - If you quit while TextMouth still has a temporary ZIP for a RAR, 7z or tar archive or comic, it removes that copy the next time you open the app.
+  If a file name is empty or too long for the temporary ZIP, TextMouth tells you why it can't use the name.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
+  If you send a volume again and the iPhone adds “-1” to its name, TextMouth uses the new copy with the other volumes and leaves the earlier copy alone.
+  If you renamed the parts to numbers such as Book 1.rar and Book 2.rar, choose them together, or use Try Again after sending all of them.
+  If you sent Book 2.rar again, use Try Again on the new copy.
+  If a password hides the part numbers, give the files their original names first.
   When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   When the volumes' names don't match their order, as after one was renamed, it says so, and tells you to give them their original names first.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.
 - A file that is named like a volume of an archive but isn't part of it is imported by itself.
   If it can't be, the alert names it and says that the archive is complete without it.
 - A comic (.cbr) split into several files isn't read: TextMouth says that it can only read a comic kept in one file.
+  If TextMouth learns this only after you enter the password, the Unlock panel tells you then.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   A RAR 3 or 4 archive cannot tell a wrong password from damage, and says "Wrong password, or the archive is damaged."
   One that holds several books or tracks asks for its password once, as a protected ZIP archive does, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
@@ -122,6 +133,7 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
   Deflate64 is among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
   An archive laid out in another way is refused with "The 7z archive is packed in a way TextMouth can't read."
 - An archive that is damaged or cut short is refused with "The 7z archive is damaged or incomplete."
+  If the device can't read the file, TextMouth says it couldn't read the 7z archive and you can try again.
   A file whose bytes fail the archive's own checksum is not shown, and a Zstandard member whose frame fails its own checksum is damage too.
   A Zstandard member that needs a dictionary, or was packed by Zstandard 0.7 or older, is refused in the sentences of [tar's Zstandard files](#tar-archives-and-compressed-files).
 - An archive too large is refused with "The 7z archive is too large for TextMouth to open."
@@ -190,7 +202,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - Since 0.6.14 it can recognize Chinese, Japanese, or Korean UTF-16 from 4 characters up, even without spaces.
   Punctuation such as “。” can help, as can spaces, digits, and line ends.
   Some short files still look like Shift JIS, GBK, or EUC text.
-- If you hear the wrong letters, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" under [Text Encoding in Book Information](book-information.md#the-text-encoding-items).
+- If you hear the wrong letters, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" under [Text Encoding in Book Settings](book-information.md#the-text-encoding-items).
   These choices also work for books you added before 0.6.14.
   For UTF-32, save the file as UTF-8 and add it again.
 - A book that recorded its encoding when you added it is read again in that encoding, and only UTF-16 in Latin letters can overrule it.
@@ -211,10 +223,10 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: encodings-textmouth-guesses-among; keys: code pages, Shift JIS, KOI8-R, TextEncodingCatalog, Mac Roman, Speak Full Info; src: TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 - TextMouth guesses among the encodings below.
-- Book Information and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [Book Information](book-information.md)).
+- Book Settings and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [Book Settings](book-information.md)).
 - Windows-1252 is not among them: a file is read as Windows-1252 when no guess can be trusted, though you can choose it.
 - The two DOS code pages and Mac Central European, added in version 0.4.7, are taken only when macOS's own guess names one of them.
-  TextMouth does not try them itself, so a book already in the library is not read differently; the Text Encoding pop-up in Book Information offers all three for you to choose.
+  TextMouth does not try them itself, so a book already in the library is not read differently; the Text Encoding pop-up in Book Settings offers all three for you to choose.
 - The encodings, by script:
   - Western European: "Mac Roman (Western European)", "ISO 8859-15 (Western European)", "CP437 (US DOS)", and "CP850 (Western European DOS)".
   - Central European: "Windows-1250 (Central European)", "ISO 8859-2 (Central European)", and "Mac Central European".
@@ -266,7 +278,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: guess-can-be-wrong; keys: wrong letters, Book Information, Text Encoding pop-up, program code; src: TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
 - A guess can still be wrong, most often for a text of only a few lines, and, rarely, for a Windows-1252 file of program code with several accented capitals inside its names, which can be read as Mac Roman.
-- Book Information names the encoding a book was read in, so a book whose letters read oddly can be checked there, and set right there with its Text Encoding pop-up (see Choosing the encoding, below).
+- Book Settings names the encoding a book was read in, so a book whose letters read oddly can be checked there, and set right there with its Text Encoding pop-up (see Choosing the encoding, below).
 
 ### Books already in your library
 <!-- id: books-already-your-library; keys: TextEncodingRecord, record, re-read, Redo Text Extraction, no record; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/MarkdownCacheService.swift -->
@@ -278,9 +290,9 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ### Choosing the encoding
 <!-- id: choosing-text-encoding; keys: Text Encoding pop-up, Automatic, strict decoding, JIS X 0212, Big5-HKSCS, GB 18030, refusal; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
-- The Text Encoding pop-up in Book Information reads a book's file again in the encoding you choose, or, with Automatic, as TextMouth reads a file you add.
+- The Text Encoding pop-up in Book Settings reads a book's file again in the encoding you choose, or, with Automatic, as TextMouth reads a file you add.
 - Use it for a book whose letters read oddly, whether the guess was wrong or missed.
-- Its items, and every sentence it says, are under Text Encoding in [Book Information](book-information.md).
+- Its items, and every sentence it says, are under Text Encoding in [Book Settings](book-information.md).
 - A book you added from a file has it.
   Text you typed in with New from Text, a feed's article, and a book of another format do not.
 - A chosen encoding is read whatever the file's bytes say of themselves: a byte-order mark, bytes that are valid UTF-8, and an HTML file's own declaration do not overrule it, since you choose it for a file that read wrong.
@@ -288,7 +300,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   UTF-8 refuses a file that is not valid UTF-8, and an encoding of one byte to a character refuses a byte it leaves undefined, such as 0x98 in Windows-1251.
   Windows-1252 gives every byte a character, so it refuses nothing.
 - A file that is not valid in the encoding chosen is refused, and nothing changes: not the book's text, its saved places, nor its record.
-  The sentence names the book and the encoding (see Text Encoding in [Book Information](book-information.md)).
+  The sentence names the book and the encoding (see Text Encoding in [Book Settings](book-information.md)).
 - Limits, since macOS's own readers decide which characters an encoding defines:
   - Characters of JIS X 0212 in EUC-JP, which it writes with the byte 0x8F before two bytes, are refused, because macOS reads them as other characters.
   - The euro sign in Big5 and in EUC-KR is refused.
@@ -297,7 +309,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   - In Big5 as Windows writes it, the two bytes 0xA2 0xCC are read as 十 followed by a character from a private-use area, which a braille display shows.
 - A book recorded as read in an encoding this TextMouth does not know, as a choice made on a Mac that knows more encodings, or in a later TextMouth, can be, is refused when its text is read.
   "The file “Moby-Dick.txt” is set to be read as “x-cp1999”, a text encoding this version of TextMouth can't read.
-  Choose another in Book Information."
+  Choose another in Book Settings."
 
 ## Caption files as books
 <!-- id: caption-files-as-books; keys: WebVTT, SubRip, LRC, TTML, lyrics, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
@@ -313,7 +325,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   A title of up to 256 characters replaces the title taken from the file name.
   For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
 - An LRC file's title and artist tags, and a TTML file's title and language, describe the book in the same way.
-- The Text Encoding pop-up in Book Information works as for other text files.
+- The Text Encoding pop-up in Book Settings works as for other text files.
   A TTML book has none, since the file names its own encoding.
 - A file without a single time is refused, as in "The LRC file holds no timed text TextMouth can use."
   A damaged TTML file is refused with "The file isn't a TTML transcript TextMouth can read."

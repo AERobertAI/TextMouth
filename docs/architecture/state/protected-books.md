@@ -33,7 +33,7 @@ A book whose own file has a password opens through the person's password, from m
 ## Unlocking
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
-- A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
+- A reader of a locked book tries remembered passwords (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
   On the iPhone the panel scrolls in [PhoneFieldScrollView](../platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
 - A wrong password is spoken and shown, and the field takes focus again, emptied.
   Every outcome has its own sentence, and the attempt is announced as it begins.
@@ -51,6 +51,9 @@ A book whose own file has a password opens through the person's password, from m
   Its stored value is still "rar", the one the files already on disk (`ProtectionLooks.json`) hold, though the scheme now stands for every archive of TextMouth's own reader; a tar archive keeps no password, so none has this scheme.
   `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
   RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
+  For a comic, the Unlock panel reports a size limit as such and a missing volume as a split comic, since the library keeps only single-file comics.
+  For a RAR or 7z collection or comic, `ArchiveKeyBudget` counts password work across all the files opened to try remembered passwords and the extraction that follows.
+  The limit ends automatic attempts and each password the listener types gets its own allowance.
   Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
 - Passwords are `Secret`s: they print "redacted", are never logged or written to a file or record, and are wiped where they are held.
   A copy of a `Secret` keeps its own bytes until it is wiped too.
@@ -83,6 +86,7 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - A protected ZIP is tried against every remembered password first (`CredentialStore.candidates`), then asked for in one panel that stays up between attempts.
   A password typed with Remember on is kept under the archive's checksum.
   The plain copy is written to an extraction directory by `ZipDecryptor.writePlainArchive`, an entry at a time, through an `ArchiveOutput` (the same writers fill memory or a file).
+  Both the password check and the copy report a file over 256 MB as too large because each file must fit in memory.
   It holds at most `ZipDecryptor.largestFileArchive`, 4 GB (no ZIP64) and 10,000 entries; a larger protected ZIP is not opened, and extracting it straight to disk is the follow-up (FR66 comments).
 - A protected RAR or 7z goes the same way, through the stand-in's writer in place of the plain copy.
 - A RAR, 7z, or tar archive that does not fit a stand-in (`ArchiveStandIn.fits`: past 4 GB or 65,535 members) is never copied.
@@ -105,7 +109,7 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 ## Removing a password
 <!-- id: protected-books-removal; keys: Remove the password, ProtectionRemoval, unprotecting; src: TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift -->
 
-- The panel's checkbox, the Mac's Book menu, and the iPhone's Book Information over the reader all call `LibraryViewModel.removePassword(of:then:)`.
+- The panel's checkbox, the Mac's Book menu, and the iPhone's Book Settings over the reader all call `LibraryViewModel.removePassword(of:then:)`.
   The last two ask first (`removePasswordQuestion(of:isAsked:)`); the checkbox is an answer of its own.
 - The book's own file is rewritten, never into a second copy: a hidden copy beside it, then one rename.
   A failed write deletes its copy, and the launch deletes one a crash left.

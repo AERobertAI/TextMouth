@@ -53,7 +53,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedChapterWriter.write` is the plain route: paragraphs, headings, pictures, and page breaks, for a chapter shown without its structure (see Reading the structure).
 
 ## The book's structure
-<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift; status: incomplete; issues: FU45 -->
+<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
 
 - The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and each run of the book's text with its offsets in the reading text.
   The observer only listens, so the reading text, headings, pages, and pictures are the same with one as without (`parseChapterWithStructure`; a test holds it on every book of `TestData/`).
@@ -71,16 +71,17 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   Markdown gives a list its first number alone, so one that counts backwards or jumps is stored in parts.
   The writer joins them (`NumberedListParts`), so that VoiceOver should not name a list before each item (not yet heard).
   An item says its number (`value`) only where the page would give it another: after a start other than 1, a jump, or an item left out.
-- A task item gets a disabled checkbox, checked or not, which nobody can change and which has no name, so VoiceOver should say its state and then the item's words once, as their paragraph; that is not yet heard (FU45).
+- A task item gets a disabled checkbox, checked or not, which nobody can change and which has no name, so VoiceOver says the item's words once, and its state after them.
   Named by the words, the box made VoiceOver say them twice.
-  By the check's reading of the style sheet, the box stands on its own line above the words and the bullet stays, which is visual only (FU45).
+  The box stands beside the words (`float: inline-start`), and the item keeps its bullet: WebKit doesn't tell VoiceOver of a list without marks.
 - Not shown:
   - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
   - raw HTML, which the reading text leaves out too;
   - a link that is no web link, which is its text (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
     A book's own document keeps its links within the book ([Links within the book](formatted-text-links.md#links-within-the-book)).
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
-- A window that cuts a table loses its header row, since the map forbids words outside the window (FU45).
+- A window that cuts a table begins the table with its header row all the same, so that VoiceOver still knows the columns' names.
+  The header cells that lie outside the window are written with their words but without a block's id: the map, the speech and the highlights pass over them.
   A paragraph that a heading names is a heading only when the window shows it whole.
 - `write` answers nil for a structure that does not fit the chapter (text outside every block, runs out of order or past the end, an element left open), a bug of the observer, which the caller logs and shows plain.
 - `MarkdownNode` gained `isCheckedTask` and `tableCellSpan` for the elements (see [swift-cmark](../developer/third-party-code.md#swift-cmark-the-markdown-parser)).
@@ -108,18 +109,18 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Each Mac reader window and each iPhone reader has its own coordinator, so each reads for itself.
 
 ## What VoiceOver says in the structure
-<!-- id: formatted-text-structure-voiceover; keys: List start, List end, Table start, Column header, Row header, VOPROBE formatted-structure, corner cell, XCUIVoiceOverService; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift; status: incomplete; issues: FU45 -->
+<!-- id: formatted-text-structure-voiceover; keys: List start, List end, Table start, Column header, Row header, VOPROBE formatted-structure, corner cell, XCUIVoiceOverService; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift -->
 
-- GitHub's iPhone simulator ran the check's hand test (`testVoiceOverReadsTheBooksListsAndTable`, run 48226300051, iPhone 17, iOS 27.2) through a sample book with "next element" (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)).
+- GitHub's iPhone simulator ran the check's hand test (`testVoiceOverReadsTheBooksListsAndTable`, run 52087074811, iPhone 17, iOS 27.2) through a sample book with "next element" (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)).
   Xcode's VoiceOver service has no rotor, so VoiceOver's own list and table commands were not tried.
 - A bulleted list: "• List start", "Apples in a bowl", "•", "Pears on a shelf List end".
   A list numbered from 3: "3 List start", "Third step", "4", "Fourth step List end".
   The bullet or number is a stop of its own before each item's words.
 - A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", "Port Column header Column 2", "Ada Row 2 Column 1", "Port 22 Column 2".
-  The corner cell says "Row header Column header" with its name, which is WebKit's reading of `th scope="col"`; no other cell gets extra words (FU45).
+  The corner cell says "Row header Column header" with its name; no other cell gets extra words.
+  Six other ways to mark that cell or the whole header row had VoiceOver say the same: it is the system's own reading of a table's first cell.
+- A checklist: "• List start", "Pack the tent dimmed Checkbox checked 1 of 2", "•", "Buy the stove dimmed Checkbox unchecked 2 of 2".
 - A quotation and code say only their words: "A quoted line.", "let a = 1".
-- The run came before the box lost its name, and its checklist lines said each item's words twice.
-  The fixed box is described from the code: the next hand run should hear each item once (FU45).
 - The run played no book, so it made no sound and said no "Current location" (B58).
 
 ## The lockdown
@@ -217,6 +218,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedTextCoordinator.Reader.pages` gives the book's page breaks while the listener has pages shown one at a time, and nil otherwise.
   With nil, every rule is the chapter's.
   With breaks, `FormattedTextFollowPolicy.window`, `part`, and `step` run on the page in place of the chapter, and a page longer than `maximumWindowLength` has parts that end where it does.
+- In either view a braille page break keeps both its names when it has a print number (FR68).
+  `FormattedTextScript`'s `namePages` changes the visible number and the accessible name in place, without loading the text again or moving focus.
 - A page is a stretch of the reading text from its break to the next, never past its chapter.
   The chapter's structure is read once and kept (`readStructure`), and the writers cut a paragraph, a list, or a table at the window's edge as they do for a part.
   Writing a page takes 0.3 ms in a chapter of 200,000 characters and 1.6 ms in one of 3.4 million, on a Mac.

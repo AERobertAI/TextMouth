@@ -225,7 +225,7 @@ final class BookCloudStorageService: BookCloudStorage {
     /// when it starts and one when it ends, and only trace lines between.
     private func runDownload(of package: BookPackage, report: (BookDownloadProgress) -> Void) async throws {
         let name = Self.logName(of: package)
-        let bookID = Self.traceName(of: package)
+        let bookID = package.bookID.logTag
         let clock = ContinuousClock()
         let started = clock.now
         // The progress last reported, for the line a cancellation writes.
@@ -759,12 +759,6 @@ final class BookCloudStorageService: BookCloudStorage {
     /// no title of its own.)
     private static func logName(of package: BookPackage) -> String {
         DiagnosticLog.loggablePath(package.url)
-    }
-
-    /// How a trace line names the book of `package`: the first eight
-    /// characters of its ID, as the log policy asks.
-    private static func traceName(of package: BookPackage) -> String {
-        String(package.bookID.uuidString.prefix(8))
     }
 }
 

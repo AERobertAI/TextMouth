@@ -67,7 +67,7 @@ struct PhoneSystemRecordingSession: PhoneRecordingSessioning {
         do {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
-            DiagnosticLog.event(.playback, "RECORDING_SESSION: the session was not let go (\(RecordingCaptureFormat.describe(error)))")
+            DiagnosticLog.event(.playback, "RECORDING_SESSION: the session was not let go (\(error.logSummary))")
         }
     }
 }
@@ -118,7 +118,7 @@ final class PhoneInputEngine: PhoneRecordingEngine {
         }
         if let startFailure {
             input.removeTap(onBus: 0)
-            throw RecordingCaptureError.didNotStart(RecordingCaptureFormat.describe(startFailure))
+            throw RecordingCaptureError.didNotStart(startFailure.logSummary)
         }
         // The engine stops itself when the hardware's format changes, as it
         // does when headphones arrive or leave: the Record screen hears of

@@ -250,6 +250,13 @@ enum FormattedChapterWriter {
             XMLEscaping.lengthKeepingHTML(String(decoding: units[local(range)], as: UTF16.self))
         }
 
+        /// The reading text at `range`, anywhere in the chapter, escaped
+        /// alike: a column's name that a later part of its table repeats.
+        func escapedAnywhere(_ range: Range<Int>) -> String {
+            let units = chapter.text.utf16.dropFirst(range.lowerBound).prefix(range.count)
+            return XMLEscaping.lengthKeepingHTML(String(decoding: Array(units), as: UTF16.self))
+        }
+
         /// `range`, in the chapter's offsets and inside the window, in the
         /// offsets of `units`.
         func local(_ range: Range<Int>) -> Range<Int> {
@@ -447,8 +454,15 @@ enum FormattedChapterWriter {
     /// child hidden from assistive technology, which the script's map skips.
     /// `lang` is its language attribute (`lang(_:)`), or empty.
     fileprivate static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String) -> String {
-        let label = chapter.pages[index].label
-        return "<span id=\"\(pageID(index))\"\(lang) role=\"doc-pagebreak\"" // l10n: no (markup)
+        let page = chapter.pages[index]
+        let label = page.label
+        // The script can switch just these labels, keeping the same element.
+        let names = page.printLabel.map { printed in
+            " data-braille=\"\(XMLEscaping.attribute(label))\" data-print=\"\(XMLEscaping.attribute(printed))\"" // l10n: no (markup)
+                + " data-braille-name=\"\(XMLEscaping.attribute(labels.pageName(label)))\"" // l10n: no (markup)
+                + " data-print-name=\"\(XMLEscaping.attribute(labels.pageName(printed)))\"" // l10n: no (markup)
+        } ?? ""
+        return "<span id=\"\(pageID(index))\"\(lang) role=\"doc-pagebreak\"\(names)" // l10n: no (markup)
             + " aria-roledescription=\"\(XMLEscaping.attribute(labels.pageBreak))\"" // l10n: no (markup)
             + " aria-label=\"\(XMLEscaping.attribute(labels.pageName(label)))\">" // l10n: no (markup)
             + "<span aria-hidden=\"true\">\(XMLEscaping.text(label))</span></span>" // l10n: no (markup)

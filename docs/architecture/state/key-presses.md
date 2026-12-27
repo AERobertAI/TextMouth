@@ -56,7 +56,7 @@ While a text field or text view has the keyboard (isTextInput(_:): any text view
   - and Control, without Command, with the letters AppKit's standard key bindings give a command.
 
 For those the manager posts nothing and returns the event, so the Edit menu and then the field get it.
-Every other Command or Control binding acts from a field too, as Command-I's Book Info does, and Shift-Command-T, which closes the sleep timer's panel from its own minutes field.
+Every other Command or Control binding acts from a field too, as Command-I's Book Settings does, and Shift-Command-T, which closes the sleep timer's panel from its own minutes field.
 One Space is the Library list's, not Play / Pause's ([Letter navigation in the Library list](windows.md#letter-navigation-in-the-library-list)).
 With an NSTableView as the first responder and TitleTypingSpaceClaim.shared.takesSpace(in:) true for the key window, handleKeyEvent returns false before the dispatcher sees the press.
 One Return is the formatted text's, not Open Selected Book's: with its Previous part, Next part, or a web link focused (FormattedTextView.takesReturn), handleKeyEvent returns false and WebKit presses it; a Space stays Play / Pause's.

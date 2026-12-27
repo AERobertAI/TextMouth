@@ -141,10 +141,4 @@ enum LibraryFileWaitWording {
             return InterfaceText.line("libraryFileWait.confirmTitle.identityNotKnown", "Give a New Identity")
         }
     }
-
-    /// The question's button that leaves everything as it is.
-    static var cancel: String {
-        // Translators: Button that closes a question and changes nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
 }

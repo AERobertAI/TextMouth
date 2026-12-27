@@ -471,72 +471,63 @@ private final class PersistenceFailureLedger: @unchecked Sendable {
     /// Whether a publish to the main actor is already on its way.
     private var publishIsScheduled = false
 
-    /// Stores the failure `make` builds from the next ID, replacing the one
-    /// outstanding for the same key. Returns it, and whether its key had an
-    /// outstanding failure already.
+    /// Assign the next ID and replace the outstanding failure of this key
+    /// together. The caller logs and publishes the result after unlocking.
     func record(
-        _ make: (PersistenceFailure.ID) -> PersistenceFailure
+        _ subject: PersistenceFailure.Subject, path: String, error: any Error,
+        waitsForStorageWork: Bool, retry: PersistenceFailure.Retry?
     ) -> (failure: PersistenceFailure, replaced: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        lastID += 1
-        let failure = make(lastID)
-        let replaced = failures.updateValue(failure, forKey: failure.key) != nil
-        return (failure, replaced)
+        lock.withLock {
+            lastID += 1
+            let failure = PersistenceFailure(
+                id: lastID, subject: subject, path: path, error: error, date: Date(),
+                retry: retry, waitsForStorageWork: waitsForStorageWork
+            )
+            let replaced = failures.updateValue(failure, forKey: failure.key) != nil
+            return (failure, replaced)
+        }
     }
 
     /// Removes the failure outstanding for `key`, returning it, if any.
     func remove(_ key: PersistenceFailure.Key) -> PersistenceFailure? {
-        lock.lock()
-        defer { lock.unlock() }
-        return failures.removeValue(forKey: key)
+        lock.withLock { failures.removeValue(forKey: key) }
     }
 
     /// Removes every outstanding failure.
     func removeAll() {
-        lock.lock()
-        defer { lock.unlock() }
-        failures.removeAll()
+        lock.withLock { failures.removeAll() }
     }
 
     /// Every outstanding failure, oldest first.
     func snapshot() -> [PersistenceFailure] {
-        lock.lock()
-        defer { lock.unlock() }
-        return failures.values.sortedStably { $0.id < $1.id }
+        lock.withLock { failures.values.sortedStably { $0.id < $1.id } }
     }
 
     /// Whether the failure `id` is still outstanding: no later outcome has
     /// been reported for its key.
     func isOutstanding(_ id: PersistenceFailure.ID) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return failures.values.contains { $0.id == id }
+        lock.withLock { failures.values.contains { $0.id == id } }
     }
 
-    /// Whether any outstanding failure satisfies `predicate`.
-    func contains(where predicate: (PersistenceFailure) -> Bool) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return failures.values.contains(where: predicate)
+    /// Whether any failed write still leaves a change in memory only.
+    var hasUnsavedChanges: Bool {
+        lock.withLock { failures.values.contains { $0.subsystem.holdsUnsavedChanges } }
     }
 
     /// Claims the next publish: true when none was on its way, so the caller
     /// must schedule one; false when one already is and will see this change.
     func claimPublish() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !publishIsScheduled else { return false }
-        publishIsScheduled = true
-        return true
+        lock.withLock {
+            guard !publishIsScheduled else { return false }
+            publishIsScheduled = true
+            return true
+        }
     }
 
     /// Ends the claim as a publish starts, so a report arriving while it
     /// reads the failures schedules another.
     func releasePublishClaim() {
-        lock.lock()
-        defer { lock.unlock() }
-        publishIsScheduled = false
+        lock.withLock { publishIsScheduled = false }
     }
 }
 
@@ -635,17 +626,9 @@ final class PersistenceFailureCenter: ObservableObject {
         waitsForStorageWork: Bool = false,
         retry: PersistenceFailure.Retry? = nil
     ) {
-        let (failure, replaced) = ledger.record { id in
-            PersistenceFailure(
-                id: id,
-                subject: subject,
-                path: path,
-                error: error,
-                date: Date(),
-                retry: retry,
-                waitsForStorageWork: waitsForStorageWork
-            )
-        }
+        let (failure, replaced) = ledger.record(
+            subject, path: path, error: error, waitsForStorageWork: waitsForStorageWork, retry: retry
+        )
         if !replaced {
             Self.log("PERSISTENCE_FAILURE: \(failure.sentence) Path: \(DiagnosticLog.loggablePath(path))")
         }
@@ -692,7 +675,7 @@ final class PersistenceFailureCenter: ObservableObject {
     /// Whether any outstanding failure leaves changes only in memory: what
     /// quitting checks, and what keeps a status from saying "saved".
     nonisolated var hasUnsavedChanges: Bool {
-        ledger.contains { $0.subsystem.holdsUnsavedChanges }
+        ledger.hasUnsavedChanges
     }
 
     /// Every outstanding failure, oldest first, as of this moment.

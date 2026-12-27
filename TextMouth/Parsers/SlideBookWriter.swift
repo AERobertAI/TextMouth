@@ -157,6 +157,6 @@ package enum SlideBookWriter {
     /// vertical tab PowerPoint keeps for a line break within a title) made
     /// one space, and none at its ends.
     package static func tidied(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 }

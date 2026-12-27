@@ -37,11 +37,12 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     /// reader's two refusals, and in no more than
     /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
-        do { _ = try LegacyExcelWorkbook.read(data) } catch {
-            XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            do { _ = try LegacyExcelWorkbook.read(data) } catch {
+                XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
+            }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
+        XCTAssertLessThan(elapsed, LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.
@@ -141,13 +142,13 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     func testAnEmbeddedChartsRecordsAreNotTheSheetsCells() throws {
         // A chart on a sheet is a substream inside the sheet's: a BOF, the
         // chart's records (here one that looks like a number cell), an EOF.
-        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
             LegacyOfficeBytes.u16(7), LegacyOfficeBytes.u16(7), [0, 0], LegacyOfficeBytes.double(99)
         ))
-        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
             LegacyOfficeBytes.u16(2), LegacyOfficeBytes.u16(0), [0, 0], LegacyOfficeBytes.double(5)
         ))
-        let chart = LegacyOfficeBytes.joined(
+        let chart = joinedBytes(
             BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020), chartNumber,
             BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream), afterChart
         )
@@ -271,7 +272,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         builder.cellFormats = [0, 164]
         // "Прилив" in Windows-1251, as a LABEL record's bytes.
         let cyrillic: [UInt8] = [0xCF, 0xF0, 0xE8, 0xEB, 0xE8, 0xE2]
-        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, LegacyOfficeBytes.joined(
+        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, joinedBytes(
             LegacyOfficeBytes.u16(2), [0, 0, 0, 0], LegacyOfficeBytes.u16(cyrillic.count), cyrillic
         ))
         builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Feuille", cells: [
@@ -484,7 +485,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         }
         var cellBytes = 0
         for row in 0..<cellCount {
-            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
                 LegacyOfficeBytes.u16(row), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.double(Double(row))
             ))
             cellBytes += cell.count

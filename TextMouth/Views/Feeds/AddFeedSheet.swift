@@ -265,9 +265,7 @@ struct AddFeedSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(FeedWording.addFeedTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.addFeedTitle).sectionHeading()
 
             if model.isChoosing {
                 choiceStep
@@ -312,10 +310,7 @@ struct AddFeedSheet: View {
                 .accessibilityLabel(FeedWording.addressLabel)
                 .accessibilityHint(FeedWording.addressHint)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { addressFocused = true }))
-            Text(FeedWording.addressHelp)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(FeedWording.addressHelp).secondaryCaption(wraps: true, hierarchical: true)
 
             searchSection
 
@@ -338,9 +333,7 @@ struct AddFeedSheet: View {
             // all: its fields are gone, so Subscribe takes Return back.
             .onDisappear { isMakingFolder = false }
             Text(FeedWording.folderHelp(parentPath: model.parentPath))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .secondaryCaption(wraps: true, hierarchical: true)
         }
     }
 
@@ -424,9 +417,7 @@ struct AddFeedSheet: View {
                     .fontWeight(.semibold)
                     .fixedSize(horizontal: false, vertical: true)
                 if let details = FeedWording.searchResultDetails(result) {
-                    Text(details)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(details).secondaryCaption(hierarchical: true)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -446,7 +437,7 @@ struct AddFeedSheet: View {
     /// are shown.
     private var buttons: some View {
         HStack {
-            Button(FeedWording.cancelTitle) {
+            Button(CommonWording.cancel) {
                 model.cancel()
                 onCancel()
             }

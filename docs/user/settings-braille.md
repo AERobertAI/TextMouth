@@ -7,7 +7,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: braille-tab; keys: brailleTable, brailleFileCode, UEB, English Braille American Edition, grade 2, contracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 The Braille tab, between Text and Sounds, chooses the braille code TextMouth reads braille files with and writes braille in (see [What TextMouth reads](reads-daisy-and-braille.md) and [Exporting braille files](exporting-braille.md)).
-Its one group is headed "Braille", and holds three pop-up buttons, a sentence, and a caption.
+Its one group is headed "Braille" and holds the code and file character choices, two switches and their explanations.
 Export's braille options draw the same three pop-ups.
 The iPhone has a Braille section in its Settings instead (see The iPhone's Braille section, below).
 
@@ -54,8 +54,8 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   VoiceOver says its value first, as in "North American Braille ASCII, Braille file characters, pop-up button".
 - Its own caption, under it, reads "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself.
   The Export dialog starts a BRF with them.
-  A book keeps its import characters, which Book Information can change."
-  Unicode braille patterns, the third code, is not an item here, since TextMouth recognizes a file of them by its bytes; the Export dialog and Book Information list all three.
+  A book keeps its import characters, which Book Settings can change."
+  Unicode braille patterns, the third code, is not an item here, since TextMouth recognizes a file of them by its bytes; the Export dialog and Book Settings list all three.
   A book keeps the characters it was imported with, whatever this setting says later.
 - config.json holds the choice as brailleFileCode (see [Editing settings in config.json](config-json.md)).
 
@@ -66,7 +66,7 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   It is left out, as the pop-ups are, when TextMouth finds no braille tables.
   Its hint is "When on, a braille file read as contracted Unified English Braille that is clearly English Braille, American Edition is read as that instead."
 - Its caption, under it, reads "Only a book that clearly shows English Braille, American Edition changes, when added.
-  Book Information says the code was guessed and can choose another."
+  Book Settings says the code was guessed and can choose another."
   - The switch changes only the books you add from then on.
     A book already in the library is not guessed again, whichever way the switch is set, and turning it off changes no book.
   - It acts only when the code above is a contracted Unified English Braille table, which it is until you choose another.
@@ -74,6 +74,21 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   - It applies to a BRF or BRL file; a PEF file is never guessed.
     See [What TextMouth reads](reads-daisy-and-braille.md) for what counts as clearly.
   - config.json does not hold this switch.
+
+### Use print page numbers in braille books
+<!-- id: braille-print-page-numbers; keys: FR68, BRF, PEF, Go to Page, Next Page, Where Am I, usesPrintPageNumbers; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+
+On either device, "Use print page numbers in braille books" follows the guess switch and starts off.
+Turn it on to follow someone reading a printed copy.
+Go to Page and Next Page use print page numbers.
+You also hear them in Where Am I?
+Formatted Text uses the same names for its page breaks.
+A braille page without a print number keeps its braille number.
+
+The page still starts at the same word.
+If print page 47 continues on the next braille page as a47, type a47 to go straight there.
+Switching names leaves your place and bookmarks alone, even in an open book.
+An older book may first need [one reading at launch](book-packages.md#braille-books-read-again).
 
 ### Built-in tables and where the choice is kept
 <!-- id: built-tables-where-choice-kept; keys: en-ueb-g1.ctb, en-ueb-g2.ctb, en_US.tbl, en-us-g1.ctb, brailleTable, BrailleTables.pack; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTablePack.swift, Scripts/packs/braille_tables_mac.txt -->
@@ -105,6 +120,7 @@ It holds, in order:
 - The switch "Guess the braille code of new books".
   Its hint, "When on, a braille file read as contracted Unified English Braille that is clearly English Braille, American Edition is read as that instead.", is also written under it as a caption.
   It does what the Mac's switch does (see Guess the braille code of new books, above).
+- The switch [Use print page numbers in braille books](#use-print-page-numbers-in-braille-books), with its explanation below it.
 
 ### The iPhone's list of braille codes
 <!-- id: iphone-braille-list; keys: Braille code list, language headings, selected row, Cancel, VoiceOver headings rotor; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->
@@ -144,7 +160,7 @@ This Mac's braille tables, in the Braille tab and in Export's braille options, a
   TextMouth reads them where they are and never copies, changes, or downloads them, so the app does not grow.
   The Mac app carries only its four English tables, since VoiceOver's folder holds the others.
   A Mac without that folder offers TextMouth's own tables alone, with no error.
-- When they are read: TextMouth reads the tables' headers once, at launch, in the background, so the pop-ups, Export, and Book Info find them ready.
+- When they are read: TextMouth reads the tables' headers once, at launch, in the background, so the pop-ups, Export, and Book Settings find them ready.
 - Which are offered for reading: literary tables only.
   Never one that states it is eight-dot (one that states nothing is offered, and its check, below, decides), never a table that only includes another table offered in the same language, and never a table that only writes braille (see Tables that only write braille, below).
   Where this Mac has a file named like one of TextMouth's four, only TextMouth's is listed.
@@ -179,7 +195,7 @@ Some of liblouis's tables write braille from print and cannot read a braille fil
 They are marked "direction: forward" in the table; German, Czech, Latvian, Slovenian, Chinese, Korean, Thai, Vietnamese, Hebrew, and Persian have such tables.
 
 - Exporting braille offers them (see [Exporting braille files](exporting-braille.md)).
-  Reading never does: not the Braille tab, not Book Information's Braille Code pop-up, not Replace Existing, and not an import.
+  Reading never does: not the Braille tab, not Book Settings' Braille Code pop-up, not Replace Existing, and not an import.
   On the iPhone, the Export sheet's braille code list offers them (see [Exporting books on the iPhone](exporting-on-iphone.md)), and its pack carries them.
 - The Mac judges each of VoiceOver's tables by the newer liblouis.
   When VoiceOver's liblouis is older than TextMouth's, 3.39.0, or names no version, or a version that is not a number, a table is print-only when either marks it so.

@@ -2,11 +2,11 @@ import Foundation
 
 // MARK: - File Identity
 
-/// The device and inode of the file a URL leads to once symbolic links are
-/// followed. Two URLs with the same identity name one file, however they
-/// spell it: through a link, a hard link, or a difference in case on a
-/// case-insensitive volume. A file must not be removed while another
-/// record still reads it, or when it is the copy that replaces it.
+/// The device and inode of a file. Two hard links to the same file share
+/// its identity. A symbolic link has an identity of its own (`itemAt:`)
+/// and leads to a file with another (`of:`).
+/// A file must not be removed while another record still reads it, or
+/// when it is the copy that replaces it.
 package struct FileIdentity: Codable, Hashable, Sendable {
     /// The device holding the file.
     let device: UInt64
@@ -19,8 +19,17 @@ package struct FileIdentity: Codable, Hashable, Sendable {
         self.init(status)
     }
 
-    /// The file and volume numbers from one look at the file.
-    fileprivate init(_ status: stat) {
+    /// The item at this name, even a dangling link. Quarantine compares
+    /// hard links to the index itself without opening it or following it.
+    package init?(itemAt url: URL) {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return nil }
+        self.init(status)
+    }
+
+    /// The file and volume numbers from the same lookup as a caller's
+    /// other checks, including an export's `fstat` of an open file.
+    package init(_ status: stat) {
         device = UInt64(truncatingIfNeeded: status.st_dev)
         inode = UInt64(status.st_ino)
     }
@@ -54,11 +63,21 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package let identity: FileIdentity
     /// Its size and modification time at that moment.
     package let stamp: FileStamp
+    /// A write can restore the modification time. Keep the status-change
+    /// time for the current import only, out of saved conversion journals.
+    private var statusChange: Int64?
+    private enum CodingKeys: String, CodingKey { case identity, stamp }
+
+    /// A saved stamp still compares equal to the one it was made from.
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.identity == rhs.identity && lhs.stamp == rhs.stamp
+    }
 
     /// A regular file only. An import never removes a folder.
     package init?(of url: URL) {
         guard let status = FileIdentity.status(of: url), status.st_mode & S_IFMT == S_IFREG else { return nil }
         identity = FileIdentity(status)
+        statusChange = FileStamp.nanoseconds(since1970: status.st_ctimespec)
         stamp = FileStamp(
             byteCount: Int64(status.st_size),
             modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
@@ -70,6 +89,12 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package func matches(_ other: OriginalFileStamp) -> Bool {
         identity == other.identity && stamp.byteCount == other.stamp.byteCount
             && stamp.hasSameModificationTime(as: other.stamp)
+    }
+
+    /// A refused package can be the only copy of the old words. Discard
+    /// it only if even the archive's status is unchanged since extraction.
+    package func stillHoldsArchive(_ other: OriginalFileStamp) -> Bool {
+        self == other && statusChange != nil && statusChange == other.statusChange
     }
 
     /// Whether this file, seen now, is the one `noted` in a file that may

@@ -890,7 +890,7 @@ enum PerformanceClock {
     /// the main thread, how long it was kept busy, which neither waiting
     /// nor other processes add to.
     static func threadCPUNanoseconds() -> UInt64 {
-        clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        ThreadCPUClock.nanoseconds()
     }
 
     /// The processor time every thread of this process has used, in

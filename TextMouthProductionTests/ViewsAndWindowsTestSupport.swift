@@ -196,22 +196,29 @@ extension XCTestCase {
         view?.layoutSubtreeIfNeeded()
     }
 
+    /// Wait for this view's own draws, excluding those of earlier tests in the process.
+    @MainActor
+    func waitForDraw(
+        of name: String, in view: NSView, after before: Int, atLeast count: Int = 1,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let drawn = waitUntil {
+            view.layoutSubtreeIfNeeded()
+            return ViewBodyCounter.count(of: name) - before >= count
+        }
+        XCTAssertTrue(drawn, "\(name) drew \(ViewBodyCounter.count(of: name) - before) times, expected at least \(count)", file: file, line: line)
+    }
+
     /// How many times the body of each view in `names` ran while `publish`
-    /// was called `count` times, each followed by a flush of `view`, after
-    /// `warmUps` publishes that are not counted; by view name. A change made
-    /// once, such as a move into another heading, counts with no warm-up.
+    /// was called `count` times, each followed by a flush of `view`. Count
+    /// from the first call. Wait for quiet or steady draws separately.
     @MainActor
     func bodyRuns(
         of names: [String],
         in view: NSView?,
         publishing count: Int = 10,
-        warmUps: Int = 3,
         _ publish: (Int) -> Void
     ) -> [String: Int] {
-        for warmUp in 0..<warmUps {
-            publish(-1 - warmUp)
-            flush(view)
-        }
         let before = names.map { ViewBodyCounter.count(of: $0) }
         for index in 0..<count {
             publish(index)
@@ -315,7 +322,7 @@ extension XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var steadyInARow = 0
         while steadyInARow < inARow, Date() < deadline {
-            let runs = bodyRuns(of: names, in: view, publishing: 1, warmUps: 0) { _ in publish() }
+            let runs = bodyRuns(of: names, in: view, publishing: 1) { _ in publish() }
             steadyInARow = isSteady(runs) ? steadyInARow + 1 : 0
         }
         return steadyInARow >= inARow
@@ -395,6 +402,10 @@ extension XCTestCase {
 
 /// Libraries and texts for the views and windows tests.
 enum ViewsAndWindowsFixtures {
+    /// Allow for the Library list's own opening work. This was the delay
+    /// before its first focus request, which now starts a turn after appearance.
+    static let listOwnDelay: TimeInterval = 1.2
+
     /// Markdown source of `chapters` chapters: a level-1 heading each, then
     /// `sectionsPerChapter` level-2 headings, and plain paragraphs of one
     /// repeated sentence, about `charactersPerChapter` characters a chapter.

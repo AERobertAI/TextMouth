@@ -61,7 +61,7 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
     ///
     /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
-    /// time. When the first touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
+    /// time. When an early touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
     /// to settle (TL93). Use `openBookActions` for the reader's menu. A class whose
     /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
     /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
@@ -78,6 +78,10 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the shared tap helper has already sent a touch in this launch. Once it has, even an animated
     /// reader needs no tap on its title before Book Actions.
     private var hasTappedSinceLaunch = false
+
+    /// Only the five tests that saw the minute wait after the title need a held press (TL93).
+    /// This belongs to the test case, so a VoiceOver probe using the same setup keeps its own touches.
+    var holdFirstBookMenu = false
 
     /// The `PhoneSettingsSection` case names these tests use. The interface bundle cannot import the app.
     enum SettingsSection: String {
@@ -200,6 +204,12 @@ class TextMouthUITestCase: XCTestCase {
             sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment,
             settingsAt: section
         )
+        waitForTheReader(in: app, playLabel: playLabel, loadingValue: loadingValue)
+        return app
+    }
+
+    /// Waits for the reader with its book loaded: Play is there, and its value no longer says "Loading".
+    func waitForTheReader(in app: XCUIApplication, playLabel: String = "Play", loadingValue: String = "Loading") {
         let play = app.buttons[playLabel]
         XCTAssertTrue(play.appears(within: Self.patience), "The reader never opened:\n\(app.debugDescription)")
         // Not the test case's own expectation, so nothing is left unwaited.
@@ -207,7 +217,6 @@ class TextMouthUITestCase: XCTestCase {
             predicate: NSPredicate(format: "value == nil OR value != %@", loadingValue), object: play
         )
         XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The book never finished loading")
-        return app
     }
 
     // MARK: - One Launch for Tests That Only Read (TL93)
@@ -531,16 +540,22 @@ class TextMouthUITestCase: XCTestCase {
         XCTAssertTrue(isEmptied, "Command-A and Delete, pressed \(presses) times, left text in the \(name):\n\(app.debugDescription)")
     }
 
-    /// Presses `key` with Command, where it may be the launch's first Command key and the system has it too, as it has
-    /// Command-B (Bold). Command-Y, which neither the app nor the system uses, goes first.
+    /// Presses a launch's first Command key: Command-Y, which neither the app nor the system uses. A test that will press
+    /// a key the system has too, as it has Command-B (Bold), calls this right after its launch and opens its screens then.
     ///
     /// UIKit may tell the system an app's key commands only when Command first goes down. Until then a key that is also a
-    /// command of the system's own goes there, and the app never hears of it. XCTest presses the letter 1 ms after Command,
-    /// and the commands came 3 ms after the letter: in merged-iphone-1 (December 25, 2026) the simulator's log shows
-    /// two tests' Command-B go to SpringBoard. Fingers are far slower than that. Launches before the simulator's first
-    /// Command key had told theirs at once, so whether such a test passed hung on the tests before it.
-    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+    /// command of the system's own goes there, and the app never hears of it: in merged-iphone-1 (December 25, 2026) the
+    /// simulator's log shows two tests' Command-B go to SpringBoard. It mostly takes 5 to 20 ms, but one launch of night2's
+    /// w16b-iphone-1 took 828 ms, and Command-B, pressed 479 ms after Command-Y, was lost again. Launches before the
+    /// simulator's first Command key had told theirs at once, so whether such a test passed hung on the tests before it.
+    func pressFirstCommandKey(in app: XCUIApplication) {
         app.typeKey("y", modifierFlags: .command)
+    }
+
+    /// Presses `key` with Command, where it may be the launch's first Command key. Only for a key that the system doesn't
+    /// have: one that it has needs `pressFirstCommandKey(in:)` some seconds earlier.
+    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+        pressFirstCommandKey(in: app)
         app.typeKey(key, modifierFlags: .command)
     }
 
@@ -692,7 +707,7 @@ class TextMouthUITestCase: XCTestCase {
     /// The failure names both queries, since reading a missing element's label fails on its own.
     ///
     /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
-    /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
+    /// hittable and a tap does nothing (run 50984201056: Feed Settings' folder row, tapped three times).
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
         /// Where the room for the rows begins: at the bottom of the front screen's bar, the last one in the tree, or at the top
         /// of the window when no screen has one.
@@ -777,18 +792,23 @@ class TextMouthUITestCase: XCTestCase {
     /// one tap is not trusted there. `what` names the tap in the failure,
     /// which carries the screen's tree.
     func tap(_ element: XCUIElement, until expected: XCUIElement, in app: XCUIApplication, what: String) {
+        touch(element, until: expected, in: app, what: what, hold: false)
+    }
+
+    /// Retry a held menu press under the same conditions as a tap.
+    private func touch(_ element: XCUIElement, until expected: XCUIElement, in app: XCUIApplication, what: String, hold: Bool) {
         for _ in 0..<3 {
-            // A tap whose screen took longer than the wait to come has worked.
+            // A touch whose screen took longer than the wait to come has worked.
             if expected.exists { return }
             guard element.appears(within: Self.patience) else {
-                XCTFail("No \(what) to tap:\n\(app.debugDescription)")
+                XCTFail("No \(what) to press:\n\(app.debugDescription)")
                 return
             }
             hasTappedSinceLaunch = true
-            element.tap()
+            if hold { element.press(forDuration: 1.5) } else { element.tap() }
             if expected.appears(within: 5) { return }
         }
-        XCTFail("Tapping \(what) three times did not bring up what it should:\n\(app.debugDescription)")
+        XCTFail("Pressing \(what) three times did not bring up what it should:\n\(app.debugDescription)")
     }
 
     /// Checks that the list showing starts on `current`, the choice in force, or marks none when that is nil (FR109).
@@ -910,15 +930,16 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Opens the reader's menu, whose name a translated test supplies. With animations, give the first tap
-    /// to the middle of the reader's inline navigation bar. Its title has no action and is below the status
-    /// bar, where a tap would scroll. In five suites a menu opened first cost a minute 36 times, a later
-    /// one never (TL93). Leave VoiceOver's own touches alone, including setup before it starts.
+    /// to the title, below the status bar where a tap would scroll. Book Actions opens on touch-down,
+    /// so a test that needs the transition can hold through the opening animation, as for a row's menu.
+    /// Leave VoiceOver's own touches alone, including setup before it starts.
     func openBookActions(_ menu: String = "Book Actions", until item: XCUIElement, in app: XCUIApplication) {
-        if !hasTappedSinceLaunch, app.launchEnvironment[Self.stillVariable] == "0",
-           ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1" {
+        let tapTitle = !hasTappedSinceLaunch && app.launchEnvironment[Self.stillVariable] == "0"
+            && ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1"
+        if tapTitle {
             app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        tap(app.buttons[menu], until: item, in: app, what: "the \(menu) menu")
+        touch(app.buttons[menu], until: item, in: app, what: "the \(menu) menu", hold: tapTitle && holdFirstBookMenu)
     }
 
     /// Opens the reader's sheet from its control, waits for the sheet's
@@ -951,16 +972,44 @@ class TextMouthUITestCase: XCTestCase {
     /// The screen under a sheet may still be in the tree before it, and a
     /// control there can share the sheet's name ("Bookmarks", "Navigation
     /// unit"), but that is a button: the last titled element that isn't one
-    /// is where the sheet begins. A sheet longer than the screen is read to
-    /// its end with `scrolling` (`elementsScrolling`), which leaves it there:
-    /// a list makes no row that is far below the screen.
-    func elementsOfSheet(titled title: String, scrolling: Bool = false, in app: XCUIApplication) throws -> [Element] {
-        let elements = try scrolling ? elementsScrolling(in: app) : elementsInOrder(of: app)
+    /// is where the sheet begins. A list makes no row that is far below the
+    /// screen: a longer sheet is read to its end by `elementsOfLongSheet`.
+    func elementsOfSheet(titled title: String, in app: XCUIApplication) throws -> [Element] {
+        let elements = try elementsInOrder(of: app)
         guard let start = elements.lastIndex(where: { $0.label == title && $0.type != .button }) else {
             XCTFail("No navigation bar titled \"\(title)\" in: \(elements.map(\.label).joined(separator: " | "))")
             return []
         }
         return Array(elements[start...])
+    }
+
+    /// Every element of a sheet longer than the display, one read of which `read` gives: the sheet as it stands, then moved
+    /// on a quarter of the screen at a time until a move moves nothing, which is the sheet's end, at most `limit`
+    /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
+    /// joins at the end, so the whole is in the order the sheet was met.
+    ///
+    /// Each move is a drag that carries no momentum (the press before it keeps it from flinging the form on, as in
+    /// `scrollToTheRun`), and shorter than the screen, so no row passes between two reads unread. A swipe's momentum
+    /// ends in a different place from run to run, and can carry a row past the screen before it is ever read, which
+    /// the order would then report as missing. The end is known by the screen standing still, never by a read that
+    /// adds nothing: a move across a tall row, the description, adds nothing and is not the end.
+    func elementsOfLongSheet(in app: XCUIApplication, limit: Int = 40, read: () throws -> [Element]) throws -> [Element] {
+        /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
+        func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
+        var all = try read()
+        var met = Set(all.map(key))
+        // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        var still = try waitUntilStill(app)
+        for _ in 0..<limit {
+            from.press(forDuration: 0.1, thenDragTo: to)
+            let moved = try waitUntilStill(app)
+            if moved == still { break }
+            still = moved
+            all.append(contentsOf: try read().filter { met.insert(key($0)).inserted })
+        }
+        return all
     }
 
     // MARK: - The Search in Book Sheet
@@ -1205,10 +1254,10 @@ class TextMouthUITestCase: XCTestCase {
         /// The Sleep Timer sheet's custom minutes field.
         static let sleepTimerField = swiftUITextField("Custom minutes")
 
-        /// Book Information's fields: title, author, series, its number,
+        /// The fields of Edit Details: title, author, series, its number,
         /// publisher, and date (a hand-edited field's label goes on, so each
         /// is matched by its start).
-        static let bookInformationFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
+        static let editDetailsFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
 
         /// The Search in Book sheet's field.
@@ -1362,6 +1411,11 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
+                    // The plain runner log otherwise names the attachment
+                    // without saying which size finding came back (FU61).
+                    if kind == .dynamicType || kind == .textClipped {
+                        print("AUDIT_SIZE \(screen) attempt \(attempt) \(key) frame \(String(describing: snapshot?.frame))")
+                    }
                     if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
@@ -1433,7 +1487,19 @@ class TextMouthUITestCase: XCTestCase {
 
     /// How far a frame in the accessibility tree may be from the laid-out text, in points: frames come rounded to the
     /// screen's pixels (a third of a point on the iPhone the tests run on).
-    private static let frameRounding: CGFloat = 0.5
+    static let frameRounding: CGFloat = 0.5
+
+    /// The height of the words as drawn, including the font's leading.
+    /// Measure a real row at its own width, even when the audit is silent.
+    static func wrappedHeight(
+        of words: String, style: UIFont.TextStyle, width: CGFloat, at size: UIContentSizeCategory
+    ) -> CGFloat {
+        let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+        return (words as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+        ).height
+    }
 
     /// Why a clipped-text or Dynamic Type finding on a static text is false, proven by measuring its words, or none. Apple's
     /// two checks named a different caption or switch label in each of the trains that failed
@@ -1460,21 +1526,13 @@ class TextMouthUITestCase: XCTestCase {
         let height = snapshot.frame.height
         // Wider by the rounding, so that a frame rounded down a fraction of a point does not wrap a line the app did not wrap.
         let width = snapshot.frame.width + frameRounding
-        /// The height the words need at `width` in the row's font at `category`.
-        func needed(at category: UIContentSizeCategory) -> CGFloat {
-            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-            return (snapshot.label as NSString).boundingRect(
-                with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
-            ).height
-        }
         if kind == .textClipped {
-            let largest = needed(at: .accessibilityExtraExtraExtraLarge)
+            let largest = wrappedHeight(of: snapshot.label, style: style, width: width, at: .accessibilityExtraExtraExtraLarge)
             guard height + frameRounding >= largest else { return nil }
             return "the frame (\(height) points) holds its words measured in the \(fontName) font at the largest size (\(largest) points), so nothing is cut"
         }
         if kind == .dynamicType {
-            let normal = needed(at: .large)
+            let normal = wrappedHeight(of: snapshot.label, style: style, width: width, at: .large)
             guard height >= 2 * normal else { return nil }
             return "the frame (\(height) points) is at least twice the words' height in the \(fontName) font at the default size (\(normal) points), so the text grew"
         }

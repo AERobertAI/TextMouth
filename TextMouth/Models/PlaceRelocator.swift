@@ -118,9 +118,9 @@ import TextMouthParsers
 /// against the program's 161 and 432, with no case worse. Where a rule here
 /// differs from the program, the comment at the rule says why.
 ///
-/// The relocator is built once per rebuild of a book's text, off the main
-/// thread: it reads both texts' words, lines them up, and indexes each
-/// text's words. In optimized code that took about 20 ms for a novel of
+/// The relocator reads and lines up both texts' words once per rebuild,
+/// off the main thread. Only a saved-words search needs a position index.
+/// With both indexes, the optimized code took about 20 ms for a novel of
 /// 750,000 UTF-16 units and 100 to 130 ms for a book of 3.8 million, holding
 /// 25 to 130 MB with the texts; moving a place then takes a few
 /// microseconds. Most rebuilt books' places still stand, so a caller moving a
@@ -275,8 +275,8 @@ struct PlaceRelocator: Sendable {
 
     /// A relocator from the book `old` reads, whose headings are
     /// `oldHeadings`, to the book `new` reads, whose headings are
-    /// `newHeadings`: it lines the two up by the diff once, and indexes each
-    /// one's words for the saved-words search. The two lists of headings go
+    /// `newHeadings`. The diff lines the two up once. Each finder indexes
+    /// its words on the first search. The two lists of headings go
     /// together: a skipped heading is found in the old text's, and judged
     /// another section by them, before it may name one of the new text's.
     init(old: BookWords, new: BookWords, oldHeadings: [Heading], newHeadings: [Heading]) {
@@ -1186,11 +1186,9 @@ extension PlaceRelocator {
     /// places stand: each is checked directly against the new text (rule 1:
     /// the end of the book stays the end, and saved words that stand around
     /// their numbers stay), and the old text is not even read (`old` is not
-    /// called). A relocator reads both texts' fine words, lines them up with
-    /// a patience diff, and indexes both texts: about 20 ms for a novel and
-    /// 100 to 130 ms for a long book (the type's last paragraph), which this
-    /// saves when every place stands; the new text's words are read once
-    /// either way. When some place does not stand, `old` is called once and
+    /// called). This saves the patience diff and any saved-words searches.
+    /// The new text's words are read once either way.
+    /// When some place does not stand, `old` is called once and
     /// the relocator moves all the places (`relocate(_:)`).
     ///
     /// A place stands when its saved words are there and settle it as rule 1

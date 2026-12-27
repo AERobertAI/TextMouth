@@ -176,15 +176,20 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         let row = try findButton(current, in: app)
         tap(row, until: app.navigationBars[current.row], in: app, what: "the \"\(current.row)\" row")
         let choice = try findButton(language, in: app, sheet: current.row)
+        // Exclude launch and scrolling. The switch can finish while XCTest is still waiting for the tap.
+        let began = ContinuousClock.now
         choice.tap()
-        return try waitForSwitch(in: app, from: current, to: language)
+        return try waitForSwitch(in: app, from: current, to: language, since: began)
     }
 
     /// The app applies the choice in onDismiss. A snapshot can still show the old bar, a sheet
     /// whose title changed, or just the new title. Require one coherent screen, without waiting
-    /// a separate minute for each piece. Allow two of the shared tap helper's five-second waits.
-    private func waitForSwitch(in app: XCUIApplication, from current: Language, to wanted: Language) throws -> [Element] {
-        let deadline = Date().addingTimeInterval(10)
+    /// a separate minute for each piece. All 40 choices in ten GitHub logs took at most 3.74 seconds
+    /// including the tap. Allow one of the shared tap helper's five-second waits (Q69).
+    private func waitForSwitch(
+        in app: XCUIApplication, from current: Language, to wanted: Language, since began: ContinuousClock.Instant
+    ) throws -> [Element] {
+        let limit: Duration = .seconds(5)
         repeat {
             let root = try app.snapshot()
             var bars: [String] = []
@@ -205,9 +210,15 @@ final class LanguagePickerUITests: TextMouthUITestCase {
             }
             let row = elements.first { $0.type == .button && $0.label == wanted.row }
             let closed = !bars.contains(current.row) && !bars.contains(wanted.row)
-            if closed, hasTitle, row?.value == wanted.value { return elements }
-            if Date() >= deadline {
-                XCTFail("Expected \(current.row) and \(wanted.row) sheets closed, title \(wanted.title), "
+            let elapsed = began.duration(to: .now)
+            if closed, hasTitle, row?.value == wanted.value {
+                // A late first snapshot can already show the right words. Check its time too.
+                print("Interface language \(current.value) to \(wanted.value) in \(elapsed)")
+                XCTAssertLessThanOrEqual(elapsed, limit, "Slow switch from \(current.value) to \(wanted.value)")
+                return elements
+            }
+            if elapsed >= limit {
+                XCTFail("After \(elapsed) expected \(current.row) and \(wanted.row) sheets closed, title \(wanted.title), "
                         + "button \(wanted.row) saying \(wanted.value). Saw bars \(bars), "
                         + "button value \(row?.value ?? "<missing>"), elements \(Self.describe(elements))")
                 return elements

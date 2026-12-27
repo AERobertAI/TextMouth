@@ -34,12 +34,11 @@ struct PlainSyncFolderAccess: SyncFolderAccess {
         return (url, stale)
     }
 
+    /// Runs the operation only if the bookmark still leads to a folder.
     func withFolder<T: Sendable>(_ body: @Sendable (URL) async throws -> T) async throws -> T {
         guard let folder = Self.resolve(bookmark)?.url, !SyncFolderIO.isDeleted(folder) else { throw SyncProblem.folderMissing }
         // A folder named as a folder: no stat of an item above it may download it.
-        var isDirectory: ObjCBool = false
-        let exists = DatalessFiles.withoutDownloading { FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) }
-        guard exists, isDirectory.boolValue else { throw SyncProblem.folderMissing }
+        guard DatalessFiles.withoutDownloading({ folder.isFolder }) else { throw SyncProblem.folderMissing }
         return try await body(folder)
     }
 

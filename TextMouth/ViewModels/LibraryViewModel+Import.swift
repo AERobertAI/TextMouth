@@ -34,16 +34,8 @@ final class SerialImportQueue: @unchecked Sendable {
     /// time that number changes. It may be set at any time, from any thread:
     /// the import queue reads it as each import finishes.
     var onActivityChanged: (@MainActor @Sendable (Int) -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return storedActivityObserver
-        }
-        set {
-            stateLock.lock()
-            storedActivityObserver = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { storedActivityObserver } }
+        set { stateLock.withLock { storedActivityObserver = newValue } }
     }
 
     /// A queue whose imports run as storage work of `boundary`: the app's,
@@ -59,34 +51,24 @@ final class SerialImportQueue: @unchecked Sendable {
     /// enqueueing to hold an import at a step of their choosing. A ZIP batch
     /// of books does not report its steps here.
     var stepObserver: (@Sendable (ImportStep, URL) throws -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return storedStepObserver
-        }
-        set {
-            stateLock.lock()
-            storedStepObserver = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { storedStepObserver } }
+        set { stateLock.withLock { storedStepObserver = newValue } }
     }
 
     /// The cancellation an import enqueued now shares with every import
     /// already waiting or running: `cancelEnqueued()` cancels it.
     var currentCancellation: ImportCancellation {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return cancellation
+        stateLock.withLock { cancellation }
     }
 
     /// Cancels every import enqueued so far, running or waiting, and gives
     /// the imports enqueued afterwards a cancellation of their own, which
     /// this cancel never reaches (TODO I05).
     func cancelEnqueued() {
-        stateLock.lock()
-        let cancelled = cancellation
-        cancellation = ImportCancellation()
-        stateLock.unlock()
+        let cancelled = stateLock.withLock {
+            defer { cancellation = ImportCancellation() }
+            return cancellation
+        }
         cancelled.cancel()
     }
 
@@ -114,13 +96,11 @@ final class SerialImportQueue: @unchecked Sendable {
     /// Changes the number of imports queued or running by `delta`, and tells
     /// the activity observer the new number on the main queue.
     private func updateCount(by delta: Int) {
-        stateLock.lock()
-        activeCount += delta
-        let count = activeCount
-        // The stored observer, not `onActivityChanged`, whose getter takes
-        // this same lock, which is already held.
-        let callback = storedActivityObserver
-        stateLock.unlock()
+        let (count, callback) = stateLock.withLock {
+            activeCount += delta
+            // The public getter would take this same lock again.
+            return (activeCount, storedActivityObserver)
+        }
         DispatchQueue.main.async { callback?(count) }
     }
 }
@@ -162,7 +142,7 @@ extension LibraryViewModel {
                     asksAboutLockedBooks: asks
                 )
             } else {
-                importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true, asksAboutLockedBooks: asks)
+                importSingleFileAsync(from: url, toFolder: "", openAfterImport: true, origin: origin, asksAboutLockedBooks: asks)
             }
         }
     }
@@ -227,9 +207,8 @@ extension LibraryViewModel {
             if !mailboxes.isEmpty { return (FileImportService.isFolderOfTracks(url) ? [url] : []) + mailboxes }
         }
         // An unpacked book is one book, however many package files it has.
-        // Its marker files are read only when there are several, since this
-        // runs on the main thread, where a marker only in iCloud would be
-        // downloaded while the window waits; the names alone answer the rest.
+        // Only several entry points need a marker read on the import
+        // queue to tell one book from a folder of them.
         guard packageFiles.count > 1, PublicationFolder.detect(at: url) == nil else { return [url] }
         return packageFiles
     }
@@ -243,38 +222,9 @@ extension LibraryViewModel {
     /// folder to choose a folder (B60).
     nonisolated static func importPlan(for url: URL) -> [(source: URL, asksIfIndexFile: Bool)] {
         let sources = importSources(for: url)
-        let isChosenByItself = sources == [url]
-        return sources.map { (source: $0, asksIfIndexFile: isChosenByItself) }
-    }
-
-    /// Imports `item`, one item chosen or opened in the Library window
-    /// `origin`, as the book or books it holds (`importSources(for:)`), each
-    /// on the import queue; with `addingToReadingList`, each joins the end
-    /// of the reading list once it is in the library (FR09). With
-    /// `applyingAfterImportingBehavior` false, a working copy TextMouth made
-    /// itself is never offered for deletion or deleted by "After Importing a
-    /// Book" (B43).
-    private func importBooks(
-        in item: URL,
-        toFolder folderPath: String,
-        origin: ImportOrigin?,
-        openAfterImport: Bool = false,
-        addingToReadingList: Bool = false,
-        applyingAfterImportingBehavior: Bool = true,
-        asksAboutLockedBooks: Bool = true
-    ) {
-        for (source, asksIfIndexFile) in Self.importPlan(for: item) {
-            importSingleFileAsync(
-                from: source,
-                toFolder: folderPath,
-                openAfterImport: openAfterImport,
-                origin: origin,
-                addingToReadingList: addingToReadingList,
-                asksIfIndexFile: asksIfIndexFile,
-                applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                asksAboutLockedBooks: asksAboutLockedBooks
-            )
-        }
+        guard sources == [url] else { return sources.map { ($0, false) } }
+        let captions = TranscriptPairing.standaloneBooks(in: url)
+        return captions.isEmpty ? [(url, true)] : captions.map { ($0, false) }
     }
 
     /// What the import overlay says while a data-directory move holds an
@@ -290,12 +240,19 @@ extension LibraryViewModel {
     /// private, so a recording's save queues the same way
     /// (LibraryViewModel+Recording).
     func enqueueImport(_ operation: @escaping @Sendable () -> Void) {
+        let progress = importProgress
         importOperationQueue.enqueue(whileHeld: { [weak self] in
             guard let self else { return }
             DispatchQueue.main.async {
                 self.importProgress.show(Self.importWaitingForMoveMessage)
             }
-        }, operation)
+        }) {
+            // Keep the format in step order on the same queue as the
+            // book's start and its progress, including inside a batch.
+            ImportRun.$recognizedFormat.withValue({ format in
+                DispatchQueue.main.async { progress.recognized(format) }
+            }, operation: operation)
+        }
     }
 
     /// A recording or typed book has no other source to import again.
@@ -372,7 +329,7 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false
     ) {
         for folder in folders {
-            importBooks(in: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
+            importSingleFileAsync(from: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
         }
     }
 
@@ -388,8 +345,9 @@ extension LibraryViewModel {
     /// A package the library does not list takes the place the listener
     /// chose, as a file imported there does: it is moved to `folderPath`
     /// once imported, and with `addingToReadingList` it joins the end of the
-    /// reading list (FR09), VoiceOver hearing both. A package the library
-    /// lists opens where it is. Several packages chosen at once open one
+    /// reading list (FR09), VoiceOver hearing both. A book already in the
+    /// library can join the reading list too, without moving to another
+    /// folder. Several packages chosen at once open one
     /// reader, for the first, so `opensReader` is false for the others, as
     /// for every package picked on the iPhone: they are imported and not
     /// opened, and the library's alert names each book it already has (B85).
@@ -421,14 +379,10 @@ extension LibraryViewModel {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
                         self.endImport(of: [url], wholeIn: [listedBookID])
-                        // Nothing is imported: the book opens instead, or
-                        // the alert says why nothing was.
                         progress.clear()
-                        if opensReader {
-                            self.openReader(afterImportOf: listedBookID)
-                        } else {
-                            self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
-                        }
+                        self.finishListedPackage(
+                            source.title, listed: self.bookByID(listedBookID), opensReader: opensReader, request: request
+                        )
                     }
                 }
                 guard !isListed else { return }
@@ -482,7 +436,7 @@ extension LibraryViewModel {
                         let pathExists = FileManager.default.fileExists(atPath: repaired.filePath)
                         DiagnosticLog.event(
                             .import,
-                            "TMB_RECONCILE: book=\(existing.id.uuidString.prefix(8)) "
+                            "TMB_RECONCILE: book=\(existing.id.logTag) "
                                 + "folder='\(existing.folderPath)'→'\(repaired.folderPath)' pathExists=\(pathExists)"
                         )
                     }
@@ -542,7 +496,7 @@ extension LibraryViewModel {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
         guard listImportedBook(imported.book) else {
-            endRefusedPackageImport(imported)
+            endRefusedPackageImport(imported, request: request)
             return
         }
         let end = importProgress.endHoldingAnnouncement(.book)
@@ -583,39 +537,25 @@ extension LibraryViewModel {
     /// - a package Remove from Library Only kept, which the import took back
     ///   where it lies, stays. Its removal marker is put back, or the launch
     ///   after the matching book is removed would list this one again.
-    private func endRefusedPackageImport(_ imported: ImportedBook) {
+    private func endRefusedPackageImport(_ imported: ImportedBook, request: ImportRequest) {
         importProgress.clear()
         let book = imported.book
-        presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
-        // The published name may now belong to a different package, or
-        // a repair may have listed this directory under a different ID.
-        guard FileImportService.namesManagedPackage(book),
-              let identity = imported.packageIdentity,
-              !FileImportService.isSymbolicLink(book.tmbDirectory),
-              FileIdentity(of: book.tmbDirectory) == identity,
-              !library.books.contains(where: {
-                  $0.tmbDirectoryName == book.tmbDirectoryName &&
-                      FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory)
-              }) else { return }
-        if imported.packageIsOwnCopy {
-            discardCopy(book)
-        } else {
-            do {
-                try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
-            } catch {
-                RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
-            }
-        }
+        finishListedPackage(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book), opensReader: false, request: request)
+        putBackRefusedPackages([imported])
     }
 
-    /// Says in the library's alert that a package brought nothing in: the
-    /// library has its book, which the package calls `title`, as `listed`.
-    /// It is an alert, as for a ZIP archive whose books the library has, so a
-    /// listener can read it again. One in another window hears it in words.
-    private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
-        let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
-        presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
-        tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+    /// Open the library's copy or explain the match in an alert the listener can read again.
+    /// A pick at the Reading List adds that copy even if it arrived during the import (FU75).
+    /// The list's words wait for the alert, and name the book's actual folder.
+    private func finishListedPackage(_ title: String, listed: Book?, opensReader: Bool, request: ImportRequest) {
+        if opensReader, let listed {
+            openReader(afterImportOf: listed.id)
+        } else {
+            let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
+            presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
+            tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+        }
+        if let listed { addImportedBooksToReadingList([listed], request: request) }
     }
 
     /// The end of a package's import, once the book is where it belongs:
@@ -903,15 +843,7 @@ extension LibraryViewModel {
                     chosen: url,
                     toFolder: folderPath,
                     observers: observers,
-                    existingBooks: {
-                        DispatchQueue.main.sync {
-                            // The library's own books: a feed's item never
-                            // keeps a book of the same file out (FR11). Every
-                            // row, feed items too: a package in the archive
-                            // naming a listed book never becomes a second row of it.
-                            (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
-                        }
-                    },
+                    existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                     match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
                     chapterNames: chapterNames
@@ -960,15 +892,13 @@ extension LibraryViewModel {
         }
     }
 
-    /// Imports one file on the import queue, as the Library window `origin`
+    /// Imports one chosen item on the import queue, as the Library window `origin`
     /// asked, and with `openAfterImport` opens its book once the book is in
     /// the library and its questions are answered (TODO I01). Other files
     /// import meanwhile; their questions wait their turn. With
     /// `addingToReadingList`, as at the Reading List, the book joins the
-    /// end of the reading list (FR09). `asksIfIndexFile` is whether `url`,
-    /// chosen by itself, is asked to be a book's index file
-    /// (`FileImportService.importChosenFile`); false for a file found inside
-    /// a folder, which is imported as the file it is. With
+    /// end of the reading list (FR09). Only an item chosen by itself can
+    /// stand for its folder (`importPlan(for:)`). With
     /// `applyingAfterImportingBehavior` false, `url` is a working copy
     /// TextMouth made itself and skips "After Importing a Book" (B43).
     func importSingleFileAsync(
@@ -977,7 +907,6 @@ extension LibraryViewModel {
         openAfterImport: Bool = false,
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        asksIfIndexFile: Bool = true,
         applyingAfterImportingBehavior: Bool = true,
         asksAboutLockedBooks: Bool = true
     ) {
@@ -994,21 +923,29 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            // Expand a caption folder here, off the main thread. Finish
-            // every child before releasing access or sweeping phone copies.
-            let captions = TranscriptPairing.standaloneBooks(in: url)
-            for source in captions.isEmpty ? [url] : captions {
+            // Inspect a folder's books together off the main thread, keeping
+            // the folder's access until every child has had its turn.
+            let plan = Self.importPlan(for: url)
+            var looseIndexes = 0
+            for (source, asksIfIndexFile) in plan {
                 guard self.mayStart(source.lastPathComponent) else { return }
+                // A loose EPUB index looks like a DAISY package by name.
+                // Neither pack unrelated files nor send the listener back
+                // to Import Folder for every one (B60, FU48).
+                if !asksIfIndexFile, PublicationIndexFile.role(ofFileAt: source) == .packageDocument {
+                    looseIndexes += 1
+                    continue
+                }
                 let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
-                    if asksIfIndexFile && captions.isEmpty {
+                    if asksIfIndexFile {
                         imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer)
                     } else {
                         var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
                         // A folder import never offers to remove any of its files.
-                        if !captions.isEmpty { result.isFromFolder = true }
+                        result.isFromFolder = true
                         imported = result
                     }
                     self.lookForFile(withChecksum: imported.book.md5Hash)
@@ -1017,6 +954,15 @@ extension LibraryViewModel {
                     }
                 } catch {
                     DispatchQueue.main.async { self.presentImportError(error, importing: [source]) }
+                }
+            }
+            if looseIndexes > 0 {
+                let allLoose = looseIndexes == plan.count
+                DispatchQueue.main.async {
+                    self.presentImportFailure(
+                        IndexFileWording.loosePackages(in: url.lastPathComponent), importing: [url],
+                        title: allLoose ? ImportProgressWording.nothingImportedTitle : ImportProgressWording.someFilesNotImportedTitle
+                    )
                 }
             }
         }
@@ -1070,12 +1016,14 @@ extension LibraryViewModel {
             defer { WebFetcher.discard(download) }
             guard let self, self.mayStart(download.file.lastPathComponent) else { return }
             do {
+                let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
+                let fetched = download.readingPage(as: reading)
                 let imported = try FileImportService.importFileWithReport(
                     from: download.file,
                     checksum: nil,
                     toFolder: folderPath,
-                    observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
-                    web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: reading), reading: reading)
+                    observer: observer,
+                    web: WebImportOrigin(source: fetched.source, reading: reading, page: fetched.page)
                 )
                 self.lookForFile(withChecksum: imported.book.md5Hash)
                 DispatchQueue.main.sync {
@@ -1214,6 +1162,12 @@ extension LibraryViewModel {
         request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
+    /// Both at the start of an archive and when it finishes, check every ID but only the library's own
+    /// checksums. A feed item can share a file with a book, as in `Library.addBook` (FR11).
+    private var archiveMatches: (hashes: Set<String>, ids: Set<UUID>) {
+        (Set(library.books.lazy.filter { !$0.isFeedItem }.map(\.md5Hash)), Set(library.books.lazy.map(\.id)))
+    }
+
     /// Publish a batch result while retaining an archive that still contains
     /// failed or unimported content, a book imported without all it
     /// holds, or books a cancel left unimported (`ZipImportResult
@@ -1236,15 +1190,17 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        // A duplicate can arrive after the archive took its snapshot. Count
-        // each insertion once, without searching the library again for it.
-        var listedIDs = Set(library.books.map(\.id))
+        // Matches can arrive during the import. Check the current rows once, then publish the new books
+        // together so neither the duplicate check nor the library's observers rescan the list per book.
+        var listed = archiveMatches
         var acceptedBooks: [Book] = []
         for book in result.books {
-            guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
-            listedIDs.insert(book.id)
+            guard !listed.ids.contains(book.id), !listed.hashes.contains(book.md5Hash) else { continue }
+            listed.ids.insert(book.id)
+            if !book.isFeedItem { listed.hashes.insert(book.md5Hash) }
             acceptedBooks.append(book)
         }
+        if !acceptedBooks.isEmpty { library.books.append(contentsOf: acceptedBooks) }
         if request.asksAboutLockedBooks && !request.isCancelled {
             lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)
         }
@@ -1254,6 +1210,10 @@ extension LibraryViewModel {
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
+        if lateDuplicates > 0 {
+            let refused = result.refusedPackages(excluding: acceptedIDs)
+            putBackRefusedPackages(refused, originals: [(originalURL, request.originalStamp)] + request.laterOriginals)
+        }
         // A skipped book may have gone since verification. The same row
         // must still be there at insertion and at the iPhone's Inbox check.
         var missing = result.skippedLibraryHashes
@@ -1341,12 +1301,17 @@ extension LibraryViewModel {
             endCancelledImport()
             return
         }
+        presentImportFailure(error.localizedDescription, importing: sources)
+    }
+
+    /// A failure may cover one file or several files of a folder at once.
+    private func presentImportFailure(_ message: String, importing sources: [URL], title: String? = nil) {
         let kept = sources.isEmpty ? [] : endImport(of: sources, wholeIn: nil)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
+        presentAlert(message, title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)
         #else
-        presentAlert(error.localizedDescription, keeping: kept)
+        presentAlert(message, title: title, keeping: kept)
         #endif
         tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }
@@ -1509,8 +1474,8 @@ extension LibraryViewModel {
                     asksAboutLockedBooks: asks
                 )
             } else {
-                importBooks(
-                    in: url,
+                importSingleFileAsync(
+                    from: url,
                     toFolder: folderPath,
                     origin: origin,
                     addingToReadingList: addingToReadingList,

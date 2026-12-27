@@ -55,26 +55,19 @@ final class AudioEditorLevelsTests: XCTestCase {
     func testHeldMeasurementsLeaveTheCooperativePoolFree() throws {
         let url = try makePhrasesFile()
         let count = ProcessInfo.processInfo.activeProcessorCount + 2
-        let holds = DispatchSemaphore(value: 0)
-        let started = OSAllocatedUnfairLock(initialState: 0)
-        observeReading(of: Self.phrasesFrames) {
-            started.withLock { $0 += 1 }
-            _ = holds.wait(timeout: .now() + Self.longestHold)
-        }
-        // Whatever a failure leaves held is released as the test ends.
-        addTeardownBlock { for _ in 0..<count { holds.signal() } }
+        let holds = holdReadings(of: Self.phrasesFrames, count: count)
 
         let measurements = (0..<count).map { _ in startMeasurement(of: url, frames: Self.phrasesFrames, repeats: 1) }
         addTeardownBlock { for measurement in measurements { measurement.task.cancel() } }
-        let allHeld = spinUntil(timeout: 10) { started.withLock { $0 } == count }
-        XCTAssertTrue(allHeld, "only \(started.withLock { $0 }) of \(count) measurements reached their reader: the rest could not get a thread")
+        let allHeld = spinUntil(timeout: 10) { holds.arrived == count }
+        XCTAssertTrue(allHeld, "only \(holds.arrived) of \(count) measurements reached their reader: the rest could not get a thread")
 
         let probeRan = OSAllocatedUnfairLock(initialState: false)
         Task.detached(priority: .userInitiated) { probeRan.withLock { $0 = true } }
         let ran = spinUntil(timeout: 1) { probeRan.withLock { $0 } }
         XCTAssertTrue(ran, "a task could not run on the cooperative pool while the measurements were held")
 
-        for _ in 0..<count { holds.signal() }
+        holds.release(count)
         let allEnded = spinUntil(timeout: 20) { measurements.allSatisfy { $0.result != nil } }
         XCTAssertTrue(allEnded, "a released measurement never ended")
         for measurement in measurements {
@@ -125,17 +118,11 @@ final class AudioEditorLevelsTests: XCTestCase {
     func testANewMeasurementWaitsForTheOldOneToStop() throws {
         let harness = try openRampForSpinning(seconds: 6)
         let model = harness.model
-        let holds = DispatchSemaphore(value: 0)
-        let started = OSAllocatedUnfairLock(initialState: 0)
-        observeReading(of: 48_000) {
-            started.withLock { $0 += 1 }
-            _ = holds.wait(timeout: .now() + Self.longestHold)
-        }
-        addTeardownBlock { holds.signal(); holds.signal() }
+        let holds = holdReadings(of: 48_000, count: 2)
 
         model.measureLevels()
         let older = try XCTUnwrap(model.measuring)
-        let olderHeld = spinUntil(timeout: 10) { started.withLock { $0 } == 1 }
+        let olderHeld = spinUntil(timeout: 10) { holds.arrived == 1 }
         XCTAssertTrue(olderHeld, "the first measurement never reached its reader")
 
         model.measureLevels()
@@ -144,13 +131,13 @@ final class AudioEditorLevelsTests: XCTestCase {
         XCTAssertTrue(older.isCancelled)
         XCTAssertEqual(model.pauseSearch, .finding)
         spin(for: 0.3)
-        XCTAssertEqual(started.withLock { $0 }, 1, "the newer measurement started reading before the older one stopped")
+        XCTAssertEqual(holds.arrived, 1, "the newer measurement started reading before the older one stopped")
 
-        holds.signal()
+        holds.release()
         XCTAssertTrue(endsInTime(older, within: 5), "the older measurement never ended once released")
-        let newerReads = spinUntil(timeout: 10) { started.withLock { $0 } == 2 }
+        let newerReads = spinUntil(timeout: 10) { holds.arrived == 2 }
         XCTAssertTrue(newerReads, "the newer measurement never read once the older had stopped")
-        holds.signal()
+        holds.release()
         let found = spinUntil(timeout: 10) { model.pauseSearch == .found }
         XCTAssertTrue(found, "the pauses were never found: \(model.pauseSearch)")
         XCTAssertEqual(model.levels?.decibels.count, 600)
@@ -182,9 +169,14 @@ final class AudioEditorLevelsTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// How long a held measurement waits before going on by itself, so a
-    /// failure never holds a thread for good; read on the reading thread.
-    private nonisolated static let longestHold: DispatchTimeInterval = .seconds(20)
+    /// Hold the readers of this length. A test that ends early lets every
+    /// worker go in teardown, with a time limit on the worker itself too.
+    private func holdReadings(of frames: Int64, count: Int) -> HeldThreads {
+        let holds = HeldThreads()
+        observeReading(of: frames) { holds.hold(forAtMost: 20) }
+        addTeardownBlock { holds.release(count) }
+        return holds
+    }
 
     /// The phrases file: a second of a 440 hertz sine at a peak of 0.3,
     /// half a second of silence, and a second of a steady 0.3, at 8,000

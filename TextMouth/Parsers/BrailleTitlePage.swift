@@ -159,7 +159,7 @@ package enum BrailleTitlePage {
     /// and trimmed; nil when it is empty, has no letter or digit, or is too
     /// long to be one.
     private static func cleaned(_ text: String) -> String? {
-        let trimmed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let trimmed = text.whitespaceCollapsed
         guard !trimmed.isEmpty, trimmed.count <= maxPrintLength,
               trimmed.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
         return trimmed

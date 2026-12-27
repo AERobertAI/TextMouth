@@ -210,12 +210,6 @@ enum LibrarySubviewWording {
         InterfaceText.line("common.open", "Open")
     }
 
-    /// The row's menu item that shows the book's information.
-    static var bookInfo: String {
-        // Translators: Menu item of a book's row that opens the sheet with the book's information.
-        InterfaceText.line("common.bookInfo", "Book Info")
-    }
-
     /// The row's menu item that starts edit mode with the book selected.
     static var select: String {
         // Translators: Menu item of a book's row that starts edit mode with the book selected.
@@ -403,23 +397,17 @@ struct TimeRemainingBar: View {
                 .font(.caption)
 
                 if sum.unknown > 0 {
-                    Text(LibrarySubviewWording.notYetOpened(count: sum.unknown))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(LibrarySubviewWording.notYetOpened(count: sum.unknown)).secondaryCaption()
                 }
 
                 Spacer()
 
                 if booksInCloud > 0 {
-                    Text(Self.cloudCountText(booksInCloud))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.cloudCountText(booksInCloud)).secondaryCaption()
                 }
 
                 if booksKept > 0 {
-                    Text(Self.keptCountText(booksKept))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.keptCountText(booksKept)).secondaryCaption()
                 }
 
                 if let feedSummary {
@@ -428,9 +416,7 @@ struct TimeRemainingBar: View {
                         .foregroundColor(feedSummary.check.failed ? .red : .secondary)
                 }
 
-                Text(counted)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(counted).secondaryCaption()
             }
             .padding(.horizontal)
             .padding(.vertical, 6)
@@ -564,8 +550,7 @@ struct FolderRow: View {
             }
             Spacer()
             Text(Self.countText(bookCount: bookCount, feedCounts: feedCounts, feedsBelow: feedsBelow))
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .secondaryCaption()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.accessibilityLabel(name: folder.name, bookCount: bookCount, feedCounts: feedCounts, feedsBelow: feedsBelow))
@@ -774,15 +759,11 @@ struct BookRow: View {
                     Spacer()
 
                     if let progress = Self.progressText(for: shownBook) {
-                        Text(progress.visible)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(progress.visible).secondaryCaption()
                     }
 
                     if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
-                        Text(Self.remainingText(remaining).visible)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(Self.remainingText(remaining).visible).secondaryCaption()
                     }
 
                     if let formatSymbol {
@@ -1023,7 +1004,7 @@ struct LibraryManualMoves: Equatable {
 struct LibraryBookRowActions {
     /// Opens a book in its reader.
     let open: (Book) -> Void
-    /// Shows a book's Book Info.
+    /// Shows a book's Book Settings.
     let showInfo: (Book) -> Void
     /// Enters edit mode with a book selected.
     let select: (Book) -> Void
@@ -1234,7 +1215,7 @@ struct LibraryBookListRow: View, Equatable {
                 actions.open(book)
             }
             .menuKey(.openSelectedBook)
-            Button(LibrarySubviewWording.bookInfo) {
+            Button(BookSettingsWording.name) {
                 actions.showInfo(book)
             }
             .menuKey(.showBookInfo)

@@ -1,5 +1,15 @@
 import Foundation
 
+extension URL {
+    /// Whether the path leads to a folder, following symbolic links. To
+    /// test a directory entry itself, use `FolderContents.isFolder(_:)`.
+    package nonisolated var isFolder: Bool { FolderContents.exists(atPath: path, asFolder: true) }
+
+    /// Whether the path leads to an existing item other than a folder.
+    /// This follows links and does not require a regular file.
+    package nonisolated var isExistingFile: Bool { FolderContents.exists(atPath: path, asFolder: false) }
+}
+
 /// What the file system says of an item without reading its content: whether it
 /// is a folder, whether it is an RTFD, and which regular files a folder holds.
 /// A file's stamp (`FileStamp`) and an import's checksum
@@ -7,8 +17,15 @@ import Foundation
 /// they ask them here, below both (FR76); `FileImportService` passes its own
 /// calls on to these.
 package enum FolderContents {
+    /// Follows links for `URL.isFolder` and `URL.isExistingFile`. An empty
+    /// path stays empty, and a missing item or dangling link matches neither.
+    package nonisolated static func exists(atPath path: String, asFolder expected: Bool) -> Bool {
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue == expected
+    }
+
     /// Whether the item at `url` is a folder (a package such as an .rtfd
-    /// included).
+    /// included), without following a symbolic link at that name.
     package static func isFolder(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
@@ -54,9 +71,11 @@ package enum FolderContents {
     /// can't be read now would match one that never had it (B254), and an
     /// unpacked book would be imported short (B341). A hidden folder that
     /// `keepsHidden` passes over, such as a USB stick's `.Trashes`, is never
-    /// opened (FU39).
+    /// opened (FU39). A caller with limits can check each regular file
+    /// against the attributes already read and stop the walk early.
     package static func allRegularFilePaths(
-        in folder: URL, keepsHidden: (String) -> Bool = { _ in false }
+        in folder: URL, keepsHidden: (String) -> Bool = { _ in false },
+        checkingFile: ([FileAttributeKey: Any]) throws -> Void = { _ in }
     ) throws -> [String] {
         var paths: [String] = []
         var pending: [(url: URL, prefix: String)] = [(folder, "")]
@@ -66,8 +85,10 @@ package enum FolderContents {
                 let relative = current.prefix.isEmpty ? name : "\(current.prefix)/\(name)"
                 if name.hasPrefix("."), !keepsHidden(relative) { continue }
                 let child = current.url.appendingPathComponent(name)
-                let type = try FileManager.default.attributesOfItem(atPath: child.path)[.type] as? FileAttributeType
+                let attributes = try FileManager.default.attributesOfItem(atPath: child.path)
+                let type = attributes[.type] as? FileAttributeType
                 if type == .typeRegular {
+                    try checkingFile(attributes)
                     paths.append(relative)
                 } else if type == .typeDirectory {
                     pending.append((child, relative))

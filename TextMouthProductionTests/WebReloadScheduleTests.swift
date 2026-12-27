@@ -84,7 +84,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         ))
     }
 
-    /// Sets `book` to reload on `choice`, as Book Information's Reload pop-up does.
+    /// Sets `book` to reload on `choice`, as Book Settings' Reload pop-up does.
     private func schedule(_ book: Book, every choice: WebReloadChoice, in model: LibraryViewModel) {
         WebReloadModel(book: book, library: model, network: network, announce: { _ in }).setReloadChoice(choice)
     }
@@ -388,7 +388,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     }
 
     /// A scheduled reload that brings a doubtful copy keeps the book
-    /// without asking, and Book Information says why.
+    /// without asking, and Book Settings says why.
     func testAScheduledReloadNeverAsks() async throws {
         let signIn = "<html><head><title>Sign in</title></head><body><h1>Sign in</h1><p>Enter your password to go on reading.</p></body></html>"
         server.serve("/harbour", page(WebTestPages.article()), page(signIn))
@@ -428,7 +428,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let heard = await spoken { await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) }
 
         _ = try theKeptCopy(of: book, in: model)
-        XCTAssertEqual(heard, ["Checking the address…", Self.updatedKeepingACopy])
+        XCTAssertEqual(heard, [WebSourceWording.menuWorking, Self.updatedKeepingACopy])
     }
 
     /// A library with the page of "/harbour", its text edited since; a
@@ -455,11 +455,11 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     /// What a reload of `libraryWithAnEditedPage` says: that the book was
     /// updated, and where the edit is.
     private static let updatedKeepingACopy = "“The Morning Ferry - Harbour Gazette” was updated from the web. "
-        + "A copy of the text was saved in Book Information under Kept Copies."
+        + "A copy of the text was saved in Book Settings under Kept Copies."
 
     // MARK: - The Reload Pop-Up
 
-    /// Book Information's Reload pop-up offers the user's six choices
+    /// Book Settings' Reload pop-up offers the user's six choices
     /// (question 13 of November 29), in this order, Only when I ask first
     /// and the default; each stores its hours, none for the first; and an
     /// interval none of them is, as a record edited by hand may hold, shows
@@ -850,13 +850,13 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         var heard: [String] = []
 
         await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }
-        XCTAssertEqual(heard, ["Checking the address…", "“The Morning Ferry - Harbour Gazette” hasn't changed."])
+        XCTAssertEqual(heard, [WebSourceWording.menuWorking, "“The Morning Ferry - Harbour Gazette” hasn't changed."])
 
         heard = []
         await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }
         XCTAssertEqual(heard.last, "“The Morning Ferry - Harbour Gazette” stays as it was. "
             + "The page now holds far less text than your copy, or looks like a sign-in or error page. "
-            + "To replace it anyway, use Reload from Web in Book Information.")
+            + "To replace it anyway, use Reload from Web in Book Settings.")
         XCTAssertTrue(try String(contentsOf: try current(book, in: model).bookFileURL, encoding: .utf8).contains("Most read"))
 
         let plain = try commitCache(of: try makePackagedBook())

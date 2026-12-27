@@ -8,9 +8,9 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-// MARK: - Feed Info (FR03)
+// MARK: - Feed Settings (FR03)
 
-/// What Feed Info… shows and changes for one feed (FR03): what the feed says
+/// What Feed Settings… shows and changes for one feed (FR03): what the feed says
 /// of itself, where its downloads go, its items and last check, and its two
 /// exceptions to the feed settings, each following the global setting until
 /// the listener gives the feed its own.
@@ -29,7 +29,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     /// synchronously, including before the main queue receives the change.
     @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
 
-    /// Feed Info for the feed `feedID` of `center`, in `library`; `defaults`
+    /// Feed Settings for the feed `feedID` of `center`, in `library`; `defaults`
     /// is where the global "When book ends" setting is read from (FR19).
     init(feedID: UUID, center: FeedCenter, library: LibraryViewModel, defaults: UserDefaults = .standard) {
         self.feedID = feedID
@@ -90,6 +90,14 @@ final class FeedInfoModel: ObservableObject, Identifiable {
         set { center.setDeleteDownloadsDaysAfterPlayed(newValue, of: feedID) }
     }
 
+    /// Closing Feed Settings must never give a feed its own days again after
+    /// the listener or sync put it back on the global setting.
+    var ownDays: Binding<Int> {
+        Binding(get: { self.deleteDaysAfterPlaying }, set: { days in
+            if !self.deletesAfterGlobalDays { self.deleteDaysAfterPlaying = days }
+        })
+    }
+
     // MARK: The Feed's Listening Options (FR19)
 
     /// The feed's listening options as its record holds them: the standard
@@ -144,7 +152,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     /// Whether listening would go on from one of the feed's episodes to
     /// another, which is when downloading the next one can matter.
     var continuesToAnotherEpisode: Bool {
-        listeningOptions.goesOn(under: globalEndOfBookBehavior)
+        NextBookWindowRule.choiceIsAvailable(options: listeningOptions, globalEndOfBook: globalEndOfBookBehavior)
     }
 
     // MARK: The Feed's Folder
@@ -171,7 +179,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     }
 }
 
-/// The Feed Info sheet (FR03): the feed's title as its heading; its
+/// The Feed Settings sheet (FR03): the feed's title as its heading; its
 /// address, web site, author, items, last check, and subscription date,
 /// each a labelled value VoiceOver reads as one; the folder its downloads
 /// go to, which can be changed; its description, under a Description
@@ -215,6 +223,8 @@ struct FeedInfoSheet: View {
     @State private var confirmation: FeedConfirmation?
     /// Why the last folder could not be made.
     @State private var folderFailure: String?
+    /// No other device should see an interval passed on the way.
+    @StateObject private var deletionDays = DownloadDaysDraft()
     /// Whether the folder picker's New Folder fields are shown, while
     /// Escape closes them, through their Cancel New Folder, rather than
     /// pressing Done (REV13 app 5).
@@ -252,9 +262,7 @@ struct FeedInfoSheet: View {
                 // Counted once, for the items' line and for the words of
                 // the feed's own settings, which name its items.
                 let counts = center.counts(of: feed.id)
-                Text(feed.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(feed.title).sectionHeading()
                 ScrollView { // lint-ok: the Mac's sheet; the iPhone shows PhoneFeedInfoSheet (B145)
                     VStack(alignment: .leading, spacing: 12) {
                         details(of: feed, counts: counts)
@@ -292,13 +300,13 @@ struct FeedInfoSheet: View {
                 .accessibilityHint(FeedWording.deleteFeedHint)
                 .disabled(model.feed == nil)
                 Spacer()
-                // Escape presses Done: every change is kept as it is made,
+                // Escape presses Done: every change is kept when we leave,
                 // and Return stays with the number fields, which it enters,
                 // or with the picker's Create while its fields are shown.
                 // While they are shown, Done gives Escape up, so only their
                 // Cancel New Folder takes it, as the Move sheet's Cancel
                 // does, and a second Escape presses Done (REV13 app 5).
-                Button(FeedWording.doneTitle, action: onDone)
+                Button(CommonWording.done, action: onDone)
                     // A removed feed takes its picker with it. Done must
                     // still work even if New Folder was open at the time.
                     .keyboardShortcut(isMakingFolder && model.feed != nil ? nil : KeyboardShortcut.cancelAction)
@@ -306,6 +314,7 @@ struct FeedInfoSheet: View {
         }
         .padding()
         .frame(width: 520, height: 600)
+        .savingDownloadDays(deletionDays, in: model.ownDays, followsGlobal: model.deletesAfterGlobalDays)
         .navigationTitle(FeedWording.feedInfoTitle)
         // From a number field too, it closes the New Folder fields first.
         .escapeInFieldsPressesCancel()
@@ -313,14 +322,14 @@ struct FeedInfoSheet: View {
             Button(confirmation.confirmTitle, role: .destructive) {
                 confirmed(confirmation)
             }
-            Button(FeedWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
         }
     }
 
     /// Does what the question `confirmation` asked about, once confirmed:
-    /// Unsubscribe, or Delete Feed… (FR14). Feed Info asks about no item.
+    /// Unsubscribe, or Delete Feed… (FR14). Feed Settings asks about no item.
     private func confirmed(_ confirmation: FeedConfirmation) {
         switch confirmation.kind {
         case .unsubscribe:
@@ -375,15 +384,10 @@ struct FeedInfoSheet: View {
             failureMessage: $folderFailure,
             isMakingFolder: $isMakingFolder
         )
-        Text(FeedWording.folderInfoHelp)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(FeedWording.folderInfoHelp).secondaryCaption(wraps: true, hierarchical: true)
 
         if let notes = feed.descriptionNotes {
-            Text(FeedWording.descriptionLabel)
-                .font(.subheadline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.descriptionLabel).sectionHeading(.subheadline)
             // The description with its structure and its web links, as
             // formatted text (FR78's phase 4). It is named with the feed's
             // title, as Show Description names its text with the item's:
@@ -400,16 +404,14 @@ struct FeedInfoSheet: View {
     /// Settings words it, and its days before deleting played downloads.
     private func ownSettings(noun: FeedWording.ItemNoun) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(FeedWording.ownSettingsHeading)
-                .font(.subheadline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.ownSettingsHeading).sectionHeading(.subheadline)
             Toggle(
                 FeedWording.useGlobal(FeedWording.itemPolicyTitle(model.globalSettings.itemPolicy, noun: nil)),
-                isOn: Binding(get: { model.usesGlobalItemPolicy }, set: { model.usesGlobalItemPolicy = $0 })
+                isOn: $model.usesGlobalItemPolicy
             )
             .accessibilityHint(FeedWording.useGlobalHint)
             FeedItemPolicyControls(
-                policy: Binding(get: { model.itemPolicy }, set: { model.itemPolicy = $0 }),
+                policy: $model.itemPolicy,
                 noun: noun,
                 isDisabled: model.usesGlobalItemPolicy
             )
@@ -420,13 +422,13 @@ struct FeedInfoSheet: View {
                         rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed
                     )
                 ),
-                isOn: Binding(get: { model.deletesAfterGlobalDays }, set: { model.deletesAfterGlobalDays = $0 })
+                isOn: $model.deletesAfterGlobalDays
             )
             .accessibilityHint(FeedWording.useGlobalHint)
             FeedThresholdControl(
                 rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
                 wording: .deleteDownloadsAfterPlaying,
-                value: Binding(get: { model.deleteDaysAfterPlaying }, set: { model.deleteDaysAfterPlaying = $0 }),
+                value: deletionDays.editing(model.ownDays),
                 isDisabled: model.deletesAfterGlobalDays
             )
             listeningControls(noun: ListeningOptionsWording.Noun(noun))
@@ -437,59 +439,27 @@ struct FeedInfoSheet: View {
         }
     }
 
-    /// The feed's three listening controls (FR19), worded with `noun`: what
-    /// happens when one of its items ends, whether listening passes over the
-    /// finished ones, and whether the next one is downloaded before the
-    /// playing one ends. Built as the Reading List's options bar builds its
-    /// pop-up button and checkbox, so the keyboard and VoiceOver reach them
-    /// as they reach any other; each choice is saved as it is made.
+    /// Each listening option is saved as it is chosen. When the feed stops
+    /// after one item, keep the window and download choices but dim both.
     @ViewBuilder
     private func listeningControls(noun: ListeningOptionsWording.Noun) -> some View {
-        // The label is spoken from the control itself: a pop-up button takes
-        // no label from the picker's title.
-        let endLabel = ListeningOptionsWording.continuationLabel(noun)
-        let endHint = ListeningOptionsWording.continuationHint(noun)
-        Picker(endLabel, selection: Binding(get: { model.episodeEnd }, set: { model.episodeEnd = $0 })) {
-            ForEach(ListeningOptions.continuationChoices, id: \.self) { choice in
-                Text(ListeningOptionsWording.continuationTitle(choice, noun: noun, global: model.globalEndOfBookBehavior))
-                    .tag(choice)
-            }
-        }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .help(endHint)
-        .accessibilityLabel(endLabel)
-        .accessibilityHint(endHint)
-
-        // Where the next item opens (0.2.5), dimmed while listening does not
-        // go on from one item to another.
-        NextBookWindowPicker(
-            noun: noun,
-            selection: Binding(get: { model.nextEpisodeWindow }, set: { model.nextEpisodeWindow = $0 }),
-            global: model.globalNextBookWindow,
-            isAvailable: model.continuesToAnotherEpisode
-        )
-
-        let skipLabel = ListeningOptionsWording.skipFinishedLabel(noun)
-        let skipHint = ListeningOptionsWording.skipFinishedHint(noun)
-        Toggle(skipLabel, isOn: Binding(get: { model.skipsFinishedEpisodes }, set: { model.skipsFinishedEpisodes = $0 }))
-            .checkboxToggleStyle()
-            .help(skipHint)
-            .accessibilityLabel(skipLabel)
-            .accessibilityHint(skipHint)
-
-        // Dimmed while listening would stop at the end of an item, since
-        // there is then no next one to download; the hint says so, and the
-        // choice is kept for when listening goes on again.
         let goesOn = model.continuesToAnotherEpisode
-        let downloadLabel = ListeningOptionsWording.predownloadLabel(noun)
-        let downloadHint = ListeningOptionsWording.predownloadHint(noun, enabled: goesOn)
-        Toggle(downloadLabel, isOn: Binding(get: { model.predownloadsNextEpisode }, set: { model.predownloadsNextEpisode = $0 }))
-            .checkboxToggleStyle()
-            .disabled(!goesOn)
-            .help(downloadHint)
-            .accessibilityLabel(downloadLabel)
-            .accessibilityHint(downloadHint)
+        ContinuationPicker(noun: noun, selection: $model.episodeEnd, global: model.globalEndOfBookBehavior)
+        NextBookWindowPicker(
+            noun: noun, selection: $model.nextEpisodeWindow, global: model.globalNextBookWindow,
+            isAvailable: goesOn
+        )
+        SpokenCheckbox(
+            label: ListeningOptionsWording.skipFinishedLabel(noun),
+            hint: ListeningOptionsWording.skipFinishedHint(noun),
+            isOn: $model.skipsFinishedEpisodes
+        )
+        SpokenCheckbox(
+            label: ListeningOptionsWording.predownloadLabel(noun),
+            hint: ListeningOptionsWording.predownloadHint(noun, enabled: goesOn),
+            isOn: $model.predownloadsNextEpisode,
+            isDisabled: !goesOn
+        )
     }
 
     /// Whether a question shows; dismissing it forgets it.
@@ -503,7 +473,7 @@ struct FeedInfoSheet: View {
     }
 }
 
-/// Feed Info's one subscription button, as the feed's state makes it
+/// Feed Settings' one subscription button, as the feed's state makes it
 /// (FR11, branch D; REV13 item 2): Unsubscribe for a feed the listener is
 /// subscribed to, "Unsubscribe…", destructive and asking first, when it
 /// would delete the places kept for removed downloads (FR14), or
@@ -534,8 +504,8 @@ struct FeedSubscriptionToggle: Equatable {
     }
 }
 
-/// One labelled value of Feed Info, and of a feed item's read-only Book
-/// Info (FR11), which VoiceOver reads as one element, "Address, https://…",
+/// One labelled value of Feed Settings, and of a feed item's read-only Book
+/// Settings (FR11), which VoiceOver reads as one element, "Address, https://…",
 /// and whose value can be selected and copied.
 struct FeedInfoValue: View {
     /// What the value is.
@@ -615,7 +585,7 @@ struct FeedItemDescription: Identifiable, Equatable {
 }
 
 extension Feed {
-    /// The feed's description as Feed Info shows it on both apps, as
+    /// The feed's description as Feed Settings shows it on both apps, as
     /// formatted text (FR78's phase 4), named for VoiceOver with the feed's
     /// title; nil for a feed that describes itself with nothing.
     var descriptionNotes: FormattedNotes.Source? {
@@ -639,9 +609,7 @@ struct FeedItemDescriptionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(description.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(description.title).sectionHeading()
             Text(description.details)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -655,7 +623,7 @@ struct FeedItemDescriptionSheet: View {
                 // Return presses Close: nothing in the sheet takes typing.
                 // A button carries one shortcut, so Escape closes through
                 // the key equivalent below instead.
-                Button(FeedWording.closeTitle, action: onClose)
+                Button(CommonWording.close, action: onClose)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -672,129 +640,109 @@ struct FeedItemDescriptionSheet: View {
 // MARK: - Words
 
 extension FeedWording {
-    /// Feed Info's line for a feed whose record went while it was open:
+    /// Feed Settings' line for a feed whose record went while it was open:
     /// unsubscribing keeps a feed (FR11, branch D), and Delete Feed… closes
-    /// its own Feed Info (FR14), so only Delete Feed… in another window, or
+    /// its own Feed Settings (FR14), so only Delete Feed… in another window, or
     /// a record lost outside TextMouth, does.
     static var feedGone: String {
-        // Translators: Feed Info's line for a feed whose record went while the sheet was open.
+        // Translators: Feed Settings' line for a feed whose record went while the sheet was open.
         InterfaceText.line("feed.feedGone", "This feed is no longer in your library.")
     }
-    /// The unsubscription date's label in Feed Info (FR11, branch D).
+    /// The unsubscription date's label in Feed Settings (FR11, branch D).
     static var unsubscribedLabel: String { unsubscribedNote }
 
-    /// The Done button of a sheet that keeps every change as it is made.
-    static var doneTitle: String {
-        // Translators: Title of the button that closes a sheet whose changes were already kept, such as Feed Info. Title case.
-        InterfaceText.line("common.done", "Done")
-    }
-    /// The OK button of an alert that only informs.
-    static var okTitle: String {
-        // Translators: Button that closes an alert that only informs. Title case.
-        InterfaceText.line("common.ok", "OK")
-    }
-    /// The Cancel button of a confirmation.
-    static var cancelTitle: String {
-        // Translators: Button that closes a sheet or dialog without doing what it offered.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The Close button of a sheet that only shows something.
-    static var closeTitle: String {
-        // Translators: Button that closes a sheet, such as the sleep timer sheet over a book's reader.
-        InterfaceText.line("common.close", "Close")
-    }
-    /// Unsubscribe's spoken hint in Feed Info (FR11, branch D): it asks
+    /// Unsubscribe's spoken hint in Feed Settings (FR11, branch D): it asks
     /// first only when it would delete the places kept for removed
     /// downloads (FR14).
     static func unsubscribeHint(asksFirst: Bool) -> String {
         asksFirst
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Info when it asks a question first.
+            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it asks a question first.
             ? InterfaceText.line("feed.unsubscribeHint.first", "Asks first, then stops checking; the feed and its downloads stay")
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Info when it acts at once.
+            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it acts at once.
             : InterfaceText.line("feed.unsubscribeHint.downloads", "Stops checking; the feed and its downloads stay")
     }
-    /// Resubscribe's spoken hint in Feed Info (FR11, branch D).
+    /// Resubscribe's spoken hint in Feed Settings (FR11, branch D).
     static var resubscribeHint: String {
-        // Translators: VoiceOver hint of the Resubscribe button in Feed Info.
+        // Translators: VoiceOver hint of the Resubscribe button in Feed Settings.
         InterfaceText.line("feed.resubscribeHint", "Checks this feed again from now on, and at once")
     }
-    /// The address's label in Feed Info.
+    /// The address's label in Feed Settings.
     static var addressLabelInInfo: String {
-        // Translators: Label of the feed's address in Feed Info. Title case.
+        // Translators: Label of the feed's address in Feed Settings. Title case.
         InterfaceText.line("feed.addressLabelInInfo", "Address")
     }
     /// The web site's label.
     static var siteLabel: String {
-        // Translators: Label of the feed's web site in Feed Info.
+        // Translators: Label of the feed's web site in Feed Settings.
         InterfaceText.line("feed.siteLabel", "Web site")
     }
     /// The author's label.
     static var authorLabel: String {
-        // Translators: Label of the feed's publisher in Feed Info.
+        // Translators: Label of the feed's publisher in Feed Settings.
         InterfaceText.line("feed.authorLabel", "Published by")
     }
     /// The items' label: "Episodes".
     static func itemsLabel(_ noun: ItemNoun) -> String {
         noun.choose(
-            // Translators: Label of the count of a feed's episodes in Feed Info. Title case.
+            // Translators: Label of the count of a feed's episodes in Feed Settings. Title case.
             episode: InterfaceText.line("common.episodes", "Episodes"),
-            // Translators: Label of the count of a feed's articles in Feed Info. Title case.
+            // Translators: Label of the count of a feed's articles in Feed Settings. Title case.
             article: InterfaceText.line("common.articles", "Articles"),
-            // Translators: Label of the count of a feed's items, episodes and articles, in Feed Info. Title case.
+            // Translators: Label of the count of a feed's items, episodes and articles, in Feed Settings. Title case.
             item: InterfaceText.line("feed.itemsLabel", "Items"))
     }
     /// The last check's label.
     static var lastCheckLabel: String {
-        // Translators: Label of when the feed was last checked, in Feed Info.
+        // Translators: Label of when the feed was last checked, in Feed Settings.
         InterfaceText.line("feed.lastCheckLabel", "Last check")
     }
     /// The subscription date's label.
     static var subscribedLabel: String {
-        // Translators: Label of when the listener subscribed to the feed, in Feed Info.
+        // Translators: Label of when the listener subscribed to the feed, in Feed Settings.
         InterfaceText.line("feed.subscribedLabel", "Subscribed")
     }
     /// The plain-http note's label.
     static var securityLabel: String {
-        // Translators: Label of the note about a feed that uses plain http, in Feed Info.
+        // Translators: Label of the note about a feed that uses plain http, in Feed Settings.
         InterfaceText.line("feed.securityLabel", "Security")
     }
-    /// The plain-http note in Feed Info.
+    /// The plain-http note in Feed Settings.
     static var insecureNote: String {
-        // Translators: The note in Feed Info about a feed whose address uses plain http, which is not encrypted. Plain http is a term; keep it.
+        // Translators: The note in Feed Settings about a feed whose address uses plain http, which is not encrypted. Plain http is a term; keep it.
         InterfaceText.line("feed.insecureNote", "Plain http: others can read or change what this feed sends.")
     }
-    /// The folder picker's caption in Feed Info.
+    /// The folder picker's caption in Feed Settings.
     static var folderInfoCaption: String {
-        // Translators: Caption of the folder picker in Feed Info: the library folder the feed's downloads are listed in.
+        // Translators: Caption of the folder picker in Feed Settings: the library folder the feed's downloads are listed in.
         InterfaceText.line("feed.folderInfoCaption", "Downloads go to")
     }
-    /// The folder picker's spoken label in Feed Info.
+    /// The folder picker's spoken label in Feed Settings.
     static var folderInfoLabel: String {
-        // Translators: VoiceOver label of the folder picker in Feed Info.
+        // Translators: VoiceOver label of the folder picker in Feed Settings.
         InterfaceText.line("feed.folderInfoLabel", "Folder the feed's downloads go to")
     }
-    /// The line under Feed Info's folder picker. A feed's downloads stay in
+    /// The line under Feed Settings' folder picker. A feed's downloads stay in
     /// the feed's own folder in the data directory, and the library folder
     /// only lists them (FR11), so all of them follow the choice.
     static var folderInfoHelp: String {
-        // Translators: The line under the folder picker in Feed Info.
+        // Translators: The line under the folder picker in Feed Settings.
         InterfaceText.line("feed.folderInfoHelp", "Choosing another folder lists the feed's episodes and articles there instead, those already downloaded too.")
     }
-    /// The stand-in Feed Info's folder picker shows while the feed's folder is gone.
+    /// The stand-in Feed Settings' folder picker shows while the feed's folder is gone.
     static var chooseFolderOption: String {
-        // Translators: What Feed Info's folder picker shows while the feed's folder was removed from the library.
+        // Translators: What Feed Settings' folder picker shows while the feed's folder was removed from the library.
         InterfaceText.line("feed.chooseFolderOption", "Choose a folder")
     }
-    /// The Description heading in Feed Info; the text area under it is
+    /// The Description heading in Feed Settings; the text area under it is
     /// labelled `descriptionTextLabel(title:)`, so VoiceOver does not say
     /// Description twice.
     static var descriptionLabel: String {
-        // Translators: Heading of the feed's or the item's description, in Feed Info and Show Description.
+        // Translators: Heading of the feed's or the item's description, in Feed Settings and Show Description.
         InterfaceText.line("feed.descriptionLabel", "Description")
     }
     /// The heading of the feed's own settings.
     static var ownSettingsHeading: String {
-        // Translators: Heading of the group of settings a feed can have of its own, in Feed Info. Title case.
+        // Translators: Heading of the group of settings a feed can have of its own, in Feed Settings. Title case.
         InterfaceText.line("feed.ownSettingsHeading", "This Feed's Settings")
     }
     /// A "Use the global setting" checkbox's title, naming the global value:
@@ -814,7 +762,7 @@ extension FeedWording {
         InterfaceText.line("feed.webPageLabel", "Web page")
     }
     /// The spoken label of a description's text area, naming whose it is:
-    /// Feed Info's, with the feed's title, and Show Description's, with the
+    /// Feed Settings', with the feed's title, and Show Description's, with the
     /// item's.
     static func descriptionTextLabel(title: String) -> String {
         // Translators: VoiceOver label of the text area that shows a description. %@ is the feed's or the item's title.

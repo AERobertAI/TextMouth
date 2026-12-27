@@ -494,7 +494,7 @@ final class SpeechChapterRendererTests: XCTestCase {
             (.formatChanged(title), "The voice changed its kind of audio partway through “The Weighbridge”."),
             (
                 .unusableVoice,
-                "The book's voice can't be recorded to a file. Choose another voice with the Voice button in "
+                "The book's voice can't be recorded to a file. Choose another voice with the Book Settings button in "
                     + "the reader, then export again."
             ),
         ]

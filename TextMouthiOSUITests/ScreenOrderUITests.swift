@@ -3,7 +3,7 @@ import XCTest
 /// What the screens besides the reader and the Library's top read, in the
 /// order the spec gives them, and Apple's accessibility audit of each: the
 /// Add to Library sheet, Settings, and the reader's sheets (Bookmarks,
-/// Headings, Go To, Sleep Timer, Voice & Speed, Book Information, and the
+/// Headings, Go To, Sleep Timer, and the
 /// Navigation unit's choice).
 ///
 /// A screen's order is the order of the accessibility tree read depth first
@@ -92,6 +92,32 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Transcribe Audio
 
+    /// At both sizes a silent book with a missing speech model offers Download.
+    private func transcriptionActions(textSize: String? = nil, sample: Bool = false) throws -> XCUIApplication {
+        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
+        var environment = ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"]
+        if sample { environment["TEXTMOUTH_UI_SIZE_SAMPLE"] = "Download the English model, about 140 MB" }
+        let app = try launchIntoTheReader(sendingBookAt: book, textSize: textSize, environment: environment)
+        let command = app.buttons["Transcribe Audio…"]
+        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
+        let actions = app.buttons["Book Actions"]
+        // At the largest text the button stands two screens down. XCUITest scrolls
+        // to it by itself, but touched while the reader still moved: the touch
+        // meant for Book Actions fell on Audio speed (December 27, 2026).
+        if textSize != nil { try swipe(to: actions, towardTheEnd: true, in: app) }
+        tap(actions, until: app.buttons["Search in Book"], in: app, what: "Book Actions")
+        // At that size the menu is three screens long, and makes a row only as it scrolls to it. Waiting for this one, seven rows
+        // down, looked like a button that opened nothing.
+        if textSize != nil { try swipe(to: command, towardTheEnd: true, in: app) }
+        XCTAssertTrue(command.appears(within: Self.patience), "Book Actions has no Transcribe Audio…:\n\(app.debugDescription)")
+        return app
+    }
+
+    /// The download goes on to name the model's language and size.
+    private static let downloadStart = "Download the"
+    private static let languageCaption = "Choose the language in Settings, Transcription."
+    private static let transcribeTitle = "Transcribe Harbour Survey"
+
     /// An audiobook's Book Actions offer Transcribe Audio… and Attach Transcript… after Edit Audio… (DR27), in the
     /// Mac's Book menu's order. The Transcribe Audio sheet, on a phone whose speech model is not downloaded (the
     /// launch scripts that, so the test reads the same sheet on any device), reads its title, Cancel and Transcribe,
@@ -99,27 +125,20 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// the Download button, and passes the audit but for Apple's two findings on its caption and Download button (below).
     /// Nothing is pressed but Cancel: nothing downloads, and nothing is transcribed or played.
     func testTheTranscribeAudioSheetHasItsOrder() throws {
-        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
-
-        let command = app.buttons["Transcribe Audio…"]
-        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        let app = try transcriptionActions()
         assertOrder(
             ["Export this book", "Edit Audio…", "Transcribe Audio…", "Attach Transcript…"],
             in: try elementsInOrder(of: app)
         )
         XCTAssertFalse(app.buttons["Delete Transcript…"].exists, "a book with no transcript is offered its deletion")
-        command.tap()
+        app.buttons["Transcribe Audio…"].tap()
 
-        let title = "Transcribe Harbour Survey"
-        // Where the language is chosen, and the beginning of the Download button's words, which go on to name the model's
-        // language and size ("Download the English model, about 140 MB").
-        let caption = "Choose the language in Settings, Transcription."
-        let downloadStart = "Download the"
+        let title = Self.transcribeTitle
+        let caption = Self.languageCaption
+        let downloadStart = Self.downloadStart
         XCTAssertTrue(app.navigationBars[title].appears(within: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
         // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
-        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", downloadStart)).firstMatch
+        let download = button(beginning: downloadStart, in: app)
         XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["Transcribe"].isEnabled, "Transcribe can be pressed with no speech model")
 
@@ -149,8 +168,67 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             ),
         ])
 
+        // Keep the original order and audit above, before any scrolling.
+        try measureTranscriptionRows(in: app, on: "Transcribe Audio sheet", at: .large)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
+    }
+
+    /// Compare the isolated rows in PhoneWholeWordsTests with the real
+    /// sheet at the largest size. Bring both clear of the scroll's edges
+    /// before measuring and auditing them. Neither row has an exception here.
+    func testTranscribeAudioHoldsBothRowsAtTheLargestText() throws {
+        let app = try transcriptionActions(textSize: Self.largestText)
+        let title = Self.transcribeTitle
+        tap(app.buttons["Transcribe Audio…"], until: app.navigationBars[title], in: app, what: "Transcribe Audio…")
+        // The bar appears while the model is still being checked. Only
+        // the ready sheet has Transcribe and the two rows under test.
+        XCTAssertTrue(app.buttons["Transcribe"].appears(within: Self.patience), "The sheet never became ready")
+        try measureTranscriptionRows(in: app, on: "Transcribe Audio at the largest text", at: .accessibilityExtraExtraExtraLarge)
+        try audit(
+            app, screen: "Transcribe Audio at the largest text", types: [.dynamicType, .textClipped],
+            accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")],
+            acceptingTextCutByTheScroll: true
+        )
+        closeSheet(titled: title, with: "Cancel", in: app)
+    }
+
+    /// Measure the same words and ask the same audit on plain controls
+    /// without TextMouth's styles or any rows above them to push them
+    /// offscreen (FU61). Keep every finding for comparison. A short
+    /// field or row fails even if the audit reports nothing.
+    func testTheSizeAuditOnPlainSwiftUIRows() throws {
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            let app = try transcriptionActions(textSize: size.rawValue, sample: true)
+            let screen = "Plain SwiftUI rows \(size.rawValue)"
+            let field = app.textFields["Title"]
+            tap(app.buttons["Transcribe Audio…"], until: field, in: app, what: "Transcribe Audio…")
+            try measureTranscriptionRows(in: app, on: screen, at: size)
+            XCTAssertGreaterThanOrEqual(field.frame.minY + Self.frameRounding, app.navigationBars[Self.transcribeTitle].frame.maxY)
+            try checkTitleField(in: app, on: screen, at: size)
+            let kinds: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
+            try audit(app, screen: screen, types: kinds, informing: kinds)
+            closeSheet(titled: Self.transcribeTitle, with: "Cancel", in: app)
+            app.terminate()
+        }
+    }
+
+    /// Require both rows to be entirely on screen before comparing the
+    /// audit to the height of their words at their actual widths.
+    private func measureTranscriptionRows(in app: XCUIApplication, on screen: String, at size: UIContentSizeCategory) throws {
+        let caption = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.languageCaption)).firstMatch
+        let download = button(beginning: Self.downloadStart, in: app)
+        try scrollToTheRun(from: caption, through: download, in: app)
+        try waitUntilStill(app)
+        XCTAssertGreaterThanOrEqual(caption.frame.minY + Self.frameRounding, app.navigationBars[Self.transcribeTitle].frame.maxY)
+        XCTAssertLessThanOrEqual(download.frame.maxY, app.frame.maxY + Self.frameRounding)
+        for (row, style) in [(caption, UIFont.TextStyle.caption1), (download, .body)] {
+            let frame = row.frame
+            let needed = Self.wrappedHeight(of: row.label, style: style, width: frame.width + Self.frameRounding, at: size)
+            print("TRANSCRIBE_SIZE \(screen) \(style.rawValue) frame \(frame), needs \(needed)")
+            XCTAssertGreaterThanOrEqual(frame.height + Self.frameRounding, needed, row.label)
+        }
+        XCTAssertLessThanOrEqual(caption.frame.maxY, download.frame.minY + Self.frameRounding)
     }
 
     // MARK: - Settings
@@ -180,6 +258,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            "Use print page numbers in braille books",
             // The Documents section, after Pages (DR16, DR15), then Spreadsheets, before Pictures (FR58).
             "Read headers and footers", "Read comments", "Read slide numbers",
             "Say column names before cells",
@@ -212,8 +291,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Delete downloads after playing", "Never delete played downloads", "Download on cellular",
             "Confirm before removing a book",
         ], in: elements)
-        // Each Feeds stepper is one element that says its value, the defaults here (`SteppedAdjustment`): a stepper read
-        // as its words and two buttons, as SwiftUI's own is, would say none.
+        // `adjustableElement` lets each Feeds stepper say its default value as one element.
+        // With SwiftUI's separate buttons the row itself would have no value.
         let steppers = [("Refresh feeds every", "1 hour"), ("How many of the newest", "5 items"), ("Delete downloads after playing", "1 day")]
         for (label, value) in steppers {
             let stepper = elements.first { $0.label == label }
@@ -476,100 +555,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // (`Accepted.firstHeader`).
         try audit(app, screen: "Sleep Timer sheet", informing: .dynamicType, accepting: [.navigationTitle("Sleep Timer"), .barItem("Close"), .firstHeader("New Timer"), .sleepTimerField])
         closeSheet(titled: "Sleep Timer", with: "Close", in: app)
-        handBack(app, on: .reader)
-    }
-
-    /// Voice & Speed for a text book: the title, Close, Language, Voice,
-    /// Preview Voice, Speed, Pitch, When this book ends, then Save to Global
-    /// Settings and Reset to Global Settings (the spec, under "The Voice &
-    /// Speed sheet"). Where the simulator has no voices, the three voice rows
-    /// give way to the sentence that says so. Preview Voice is never pressed.
-    func testTheVoiceSheetHasTheSpecsOrder() throws {
-        let app = try appToRead(on: .reader)
-        let elements = try openReaderSheet("Voice", titled: "Voice & Speed for This Book", waitingFor: "Close", in: app)
-        // Voices load a moment after the sheet opens: Speed is always there.
-        if !app.sliders["Speed"].waitForExistence(timeout: Self.patience) {
-            // What the sheet showed in its place: every slider by label,
-            // identifier, and value, and the whole order with each type.
-            let sliders = app.sliders.allElementsBoundByIndex.map {
-                "label \"\($0.label)\" id \"\($0.identifier)\" value \"\(String(describing: $0.value))\""
-            }
-            let order = try elementsInOrder(of: app).map { "\($0.type.rawValue):\($0.label)" }
-            XCTFail("The sheet never showed Speed. Sliders: \(sliders). Order (type:label): \(order.joined(separator: " | "))")
-            return
-        }
-        let settled = try elementsOfSheet(titled: "Voice & Speed for This Book", in: app)
-        let hasVoices = !settled.contains { $0.label.hasPrefix("No voices are installed") }
-        let voiceRows = hasVoices ? ["Voice language filter", "Select voice for this book", "Preview selected voice"] : []
-        assertOrder(
-            ["Voice & Speed for This Book", "Close"] + voiceRows + [
-                "Speed", "Pitch", "End of book behavior for this book",
-                "Save this book's voice, speed, and pitch as the global defaults",
-                "Reset this book's voice, speed, and pitch to the global defaults",
-            ],
-            in: settled.isEmpty ? elements : settled
-        )
-        try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
-        closeSheet(titled: "Voice & Speed for This Book", with: "Close", in: app)
-        handBack(app, on: .reader)
-    }
-
-    /// An EPUB's Book Information ends with the Mac's choice to write the
-    /// details into the file too (FR90): one switch named "Also write to the
-    /// library's copy of the EPUB file", off when the sheet opens. Turned on,
-    /// it reads on and the Mac's warning shows under it; Save then closes the
-    /// sheet, which a refused write would keep open. Nothing is typed, so the
-    /// book keeps its details.
-    func testAnEPUBsBookInformationOffersToWriteTheFileToo() throws {
-        let app = try launchIntoTheReader()
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        let choice = app.switches["Also write to the library's copy of the EPUB file"]
-        try scrollToTheRun(from: choice, through: choice, in: app)
-        XCTAssertEqual(choice.value as? String, "0", "The choice should be off when the sheet opens")
-        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Warning: This will rewrite the library's copy")).firstMatch
-        XCTAssertFalse(warning.exists, "The warning shows while the choice is off")
-
-        // The switch itself is inside the row; a tap on the row's middle
-        // lands on its words, which a switch's row does not answer to.
-        let knob = choice.switches.firstMatch
-        (knob.exists ? knob : choice).tap()
-        if choice.value as? String != "1" {
-            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        }
-        XCTAssertEqual(choice.value as? String, "1", "The choice did not turn on:\n\(app.debugDescription)")
-        // The choice is the sheet's last row, so the warning comes in under
-        // the bottom of the screen, where a list has made no row yet (train
-        // 1213-0129): the list is moved up until both show.
-        try scrollToTheRun(from: choice, through: warning, in: app)
-        XCTAssertTrue(warning.appears(within: Self.patience), "No warning under the choice once it is on:\n\(app.debugDescription)")
-
-        app.buttons["Save"].tap()
-        XCTAssertTrue(
-            app.navigationBars["Book Information"].disappears(within: Self.patience),
-            "Save left the sheet open:\n\(app.debugDescription)"
-        )
-    }
-
-    /// Book Information, from the reader: the title, Cancel and Save in the
-    /// toolbar, "Book title", the author and the series, then the read-only
-    /// rows (the spec, under "The Book Info sheet"). The book is an EPUB, whose form
-    /// uses the Mac's metadata editor's words: its author field is "Author",
-    /// where a book with no more than a title and author has "Book author".
-    func testTheBookInformationSheetHasTheSpecsOrder() throws {
-        let app = try appToRead(on: .reader)
-        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        assertOrder(
-            ["Book Information", "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date",
-             "Format", "Added", "Last Opened", "Word Count"],
-            in: elements
-        )
-        // Dynamic Type is reported and not failed: the audit flags the
-        // read-only rows at the bottom, "Last Opened" and "Word Count" and
-        // their values (see Settings). The sheet is longer than the screen,
-        // whose end cuts a row of the ISBN's section.
-        let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
-        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted, acceptingTextCutByTheScroll: true)
-        closeSheet(titled: "Book Information", with: "Cancel", in: app)
         handBack(app, on: .reader)
     }
 

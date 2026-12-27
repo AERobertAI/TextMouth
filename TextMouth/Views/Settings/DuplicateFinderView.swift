@@ -438,6 +438,12 @@ enum DuplicateFinderWording {
         InterfaceText.line("common.valueByValue", "\(title) by \(author)")
     }
 
+    /// Removing the selection would leave only rows whose files are gone.
+    static func noFilesToKeep(in group: String) -> String {
+        // Translators: Find Duplicate Books refused a removal. %@ is the group's name, such as a title, author or ISBN.
+        InterfaceText.line("duplicateFinder.noFilesToKeep", "Nothing was removed. In the group “\(group)”, keep a copy whose files are here or can be downloaded.")
+    }
+
     /// What the removal's question says first when nothing stays of a group,
     /// or of several; nil when every group keeps a book.
     static func emptiedGroups(_ groups: [DuplicateGroup]) -> String? {
@@ -609,12 +615,6 @@ enum DuplicateFinderWording {
         InterfaceText.line("duplicateFinder.navigationTitle", "Find Duplicates")
     }
 
-    /// The button that closes the sheet.
-    static var doneTitle: String {
-        // Translators: Title of the button that closes the Find Duplicate Books sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// The line over the match criteria's checkboxes.
     static var criteriaHeading: String {
         // Translators: The line over the checkboxes of Find Duplicate Books that choose how books are matched. Checked criteria must all match together.
@@ -637,12 +637,6 @@ enum DuplicateFinderWording {
     static var scanHint: String {
         // Translators: VoiceOver hint of the Scan for Duplicates button of Find Duplicate Books.
         InterfaceText.line("duplicateFinder.scanHint", "Searches the entire library for books matching the selected criteria")
-    }
-
-    /// The button of the removal's confirmation that keeps the books.
-    static var cancelTitle: String {
-        // Translators: Title of the button that cancels the removal of the duplicate books selected, in its confirmation.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 }
 
@@ -688,21 +682,19 @@ struct DuplicateFinderView: View {
     /// so the button and its confirmation say what removal will do.
     @State private var removalPreferences = RemovalPreferences(ConfigService.shared.config)
 
-    /// The finder over `libraryViewModel`'s books.
-    init(libraryViewModel: LibraryViewModel) {
+    /// A test can show the sheet during a comparison it controls.
+    init(libraryViewModel: LibraryViewModel, finder: DuplicateFinderModel? = nil) {
         self.libraryViewModel = libraryViewModel
-        _finder = StateObject(wrappedValue: DuplicateFinderModel(library: libraryViewModel))
+        _finder = StateObject(wrappedValue: finder ?? DuplicateFinderModel(library: libraryViewModel))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text(DuplicateFinderWording.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(DuplicateFinderWording.sheetTitle).sectionHeading()
                 Spacer()
-                Button(DuplicateFinderWording.doneTitle) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
             .padding()
@@ -719,9 +711,7 @@ struct DuplicateFinderView: View {
                     Toggle(isOn: binding(for: filter)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(filter.title)
-                            Text(filter.hint)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(filter.hint).secondaryCaption()
                         }
                     }
                     .checkboxToggleStyle()
@@ -813,7 +803,7 @@ struct DuplicateFinderView: View {
             Button(removal.wording.buttonTitle, role: .destructive) {
                 finder.confirm(removal)
             }
-            Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { removal in
             Text(removal.question)
         }
@@ -952,9 +942,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(book.author)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(book.author).secondaryCaption()
 
                     Text(book.format.displayName)
                         .font(.caption2)
@@ -964,8 +952,7 @@ struct DuplicateBookLabel: View {
                         .cornerRadius(3)
 
                     Text(book.folderPath.isEmpty ? DuplicateFinderWording.libraryRoot : book.folderPath)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .secondaryCaption()
 
                     let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
                     let extras = ownWork + notes

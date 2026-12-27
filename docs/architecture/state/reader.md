@@ -34,14 +34,12 @@ A reader's state: its content, cursor (chapter and character offset), headings, 
   It answers the switching key, View > Show Text As, Control-Tab, and Go to Spoken Passage, each only for the reader whose window it came from (ReaderViewModel.acceptsCommand).
   ReaderViewModel.spokenPlace sends the formatted text the place at every refresh, moved or not, since the shown-state announcement fires only when the window's text changes.
   ReaderViewModel.formattedText, weak, is the coordinator showing this book, so the switch back to plain text can ask whether focus was in it.
-  BookSettingsWording (Views/Reader/ReaderView.swift), which holds every word for a book's own settings, names their sheet (BookVoicePickerView) and the toolbar button that opens it: a text book's Voice ("Change voice for this book" to VoiceOver) and Voice & Speed.
-  An audiobook's Audio Settings, the same on screen and to VoiceOver.
-  And audioSpeedLabel and audioPitchLabel, for the audiobook sheet's two controls, a slider each (FR81).
+  The toolbar's Book Settings button opens [Book Settings](book-settings.md), whose own words are BookSettingsWording's (Models/BookSettingsWording.swift).
 
 ### Sheets, clocks, and what the library sees
 <!-- id: reader-state-sheets-clocks; keys: ReaderSnapshot, Headings sheet, Go to Percent, Go to Time, PlaceClock, Search in Book, Find Duplicate Books, checkpoint; src: TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/ReaderViewModel+Jump.swift -->
 
-The Headings, Voice, and Bookmarks sheets observe a ReaderSnapshot of what they show instead, which reads the reader on the main queue's turn after each change and republishes only a value that differs.
+The Headings and Bookmarks sheets observe a ReaderSnapshot of what they show instead, which reads the reader on the main queue's turn after each change and republishes only a value that differs.
 As SheetOverOneReader views they compare equal while they show the same reader, so a playing reader's publishes redraw none of them.
 When playback crosses into another heading, two of the Headings sheet's rows redraw.
 SleepTimerView compares its reader and its auto-close setting.
@@ -83,7 +81,7 @@ A reader's copy of its book.
 
 - Owner: ReaderViewModel.book, a copy of the library's row taken when the reader opens.
   Its library fields (Book.LibraryFields: where the book's files are, its editable metadata with the record of hand edits, the content analysis fields, and the encoding its text file is read in with who decided it) follow the library.
-  Because the encoding record (encodingchoice, a TextEncodingRecord) follows the library, the reader's Book Information shows a new choice and any reading of the file the reader makes uses it.
+  Because the encoding record (encodingchoice, a TextEncodingRecord) follows the library, the reader's Book Settings shows a new choice and any reading of the file the reader makes uses it.
   The rest (the position, bookmarks, voice, speed, and other per-book settings) is the reader's own, and the reader writes each change of it through to the library.
 - Who may write it: the reader, for its own fields and for the metadata its editor saves through the library.
   Otherwise the library fields change only through LibraryViewModel.bookUpdates (LibraryBookUpdates).
@@ -152,6 +150,8 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
 <!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, readerHasPages; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
 - How others observe it: BookInfoBar draws the page button from displayPagePosition, the throttled mirror of the cursor, while SettingsViewModel.showsPageInReader is on and the book has pages.
+  `ReaderViewModel.bookPages` uses `DocumentContent.printPages` for a braille book when available and `SettingsViewModel.usesPrintPageNumbers` is on (FR68).
+  Both lists are built at load in the same order with identical offsets, so the setting changes only the names and the total, including in Search in Book on both devices.
   Where Am I? puts currentPagePosition.label after the heading number while saysPageInWhereAmI is on (whereAmIPageLabel).
   And the Navigate menu's Go to Page… is enabled by the scene value FocusedValues.readerHasPages, which BookReaderWindowView publishes.
   Its default is ShortcutAction's (Option-Command-G).
@@ -216,12 +216,12 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   An open audiobook that became one ([its package was deleted](library-sync-devices.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
 
 ## Reading the saved text without the book's file
-<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
+<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
 
 A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
 What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
 
-- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here and its pages read (`.pageTexts`, B252).
+- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here and its pages read (`.pageTexts` during retries, `.pagesNeedRedo` afterwards).
 - Who may write it: `noteMissingFiles(_:)`, after every load and when the files arrive.
   When an opening's download fails, `openSavedText(insteadOf:)` reads content.md through `readContent` with `fromSavedText` and `BookContentAnalysisService.loadSavedText(of:)`.
   That load rebuilds nothing, whatever the text's version and fingerprints say, since the files that are here could write a text with holes over the whole one, and it saves no index.
@@ -231,7 +231,8 @@ What the person hears is in [A text book without its file](../../user/syncing-yo
   A reading position that only a guess would place throws `SavedTextRefusal.placeNotFound`, and the book stays closed.
 - How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
   A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
-  For `.file` nothing watches, so a file put back by hand is noticed at the next opening (FU90).
+  For `.file` and `.undownloadedFile`, `lookForRestoredFile()` checks the package off the main thread without downloading it when TextMouth becomes active.
+  The note stays while the source is an empty file or a link whose target is missing.
 - A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy

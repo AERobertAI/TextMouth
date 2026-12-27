@@ -282,7 +282,7 @@ enum TextPipelineFixtures {
     /// holds (`dataArchiveIfPresent(_:)`).
     /// - Throws: `TestError.fileNotFound` when one of `testDataBookNames`
     ///   is missing.
-    static func testDataBooks() throws -> [(name: String, url: URL)] {
+    static func booksInTestData() throws -> [(name: String, url: URL)] {
         let required = try testDataBookNames.map { (name: $0, url: try requireFile($0)) }
         let optional = optionalTestDataBookNames.compactMap { name -> (name: String, url: URL)? in
             dataArchiveIfPresent(name).map { (name, $0) }
@@ -939,9 +939,8 @@ enum TextPipelineFixtures {
     static func fastestTime(of runs: Int, _ body: () throws -> Void) rethrows -> Double {
         var fastest = Double.infinity
         for _ in 0..<max(1, runs) {
-            let start = DispatchTime.now().uptimeNanoseconds
-            try body()
-            fastest = min(fastest, Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000)
+            let (_, elapsed) = try ThreadCPUClock.measure(body)
+            fastest = min(fastest, elapsed)
         }
         return fastest
     }

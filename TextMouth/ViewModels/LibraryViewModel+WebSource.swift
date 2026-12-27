@@ -7,7 +7,7 @@ import TextMouthParsers
 
 /// Who asked for a reload of a book from its web address (FR69).
 enum WebReloadOrigin: Equatable, Sendable {
-    /// The listener: Reload from Web, in Book Information, a menu, or by
+    /// The listener: Reload from Web, in Book Settings, a menu, or by
     /// its key, or the opening of a book this device has yet to fetch.
     case listener
     /// TextMouth, on the book's own interval (`WebSource.reloadHours`):
@@ -19,7 +19,7 @@ enum WebReloadOrigin: Equatable, Sendable {
 
 /// What a reload of a book from its web address came to
 /// (`LibraryViewModel.reloadFromWeb(bookID:network:now:)`). Each message is
-/// a whole sentence, which Book Information shows and VoiceOver hears.
+/// a whole sentence, which Book Settings shows and VoiceOver hears.
 enum WebReloadOutcome: Equatable, Sendable {
     /// The web copy is the one the book holds.
     case unchanged(String)
@@ -27,6 +27,9 @@ enum WebReloadOutcome: Equatable, Sendable {
     case updated(String)
     /// The book stays as it was, for the reason the message gives.
     case kept(String)
+    /// A stopped request leaves no problem to record. The control that
+    /// stopped it tells the listener once.
+    case cancelled
     /// The copy fetched may not be the real page; the listener is asked
     /// before it replaces the book (`finishReload(_:replacing:)`).
     case asks(WebReloadQuestion)
@@ -72,9 +75,9 @@ extension LibraryViewModel {
     /// Runs Reload from Web for the book `bookID` as every menu runs it
     /// (the Book menu, a library row's menu, the iPhone's Book Actions, and
     /// the command's key): says that the address is being asked, reloads
-    /// the book as Book Information's button does, and says what it came
+    /// the book as Book Settings' button does, and says what it came
     /// to, once. A menu shows no question: a doubtful copy is given up, the
-    /// book stays, and the listener hears why and that Book Information's
+    /// book stays, and the listener hears why and that Book Settings'
     /// button asks. A book the command is not offered for
     /// (`Book.offersWebReload`), as when its key is pressed over one, says
     /// so and asks nothing of the network.
@@ -94,9 +97,15 @@ extension LibraryViewModel {
             say(WebSourceWording.notFromWeb)
             return WebSourceWording.notFromWeb
         }
-        say(WebSourceWording.working)
+        if let stopped = cancelWebDownload(for: bookID) {
+            say(stopped)
+            return stopped
+        }
+        say(WebSourceWording.menuWorking)
         let said: String
         switch await reloadFromWeb(bookID: bookID, network: network) {
+        case .cancelled:
+            return ""
         case .unchanged(let sentence), .updated(let sentence), .kept(let sentence):
             said = sentence
         case .asks(let question):
@@ -127,6 +136,15 @@ extension LibraryViewModel {
     }
 
     // MARK: Reload
+
+    /// Stop only this book's download, including one started in another
+    /// window. Removing the handle first disowns a reply already in flight.
+    func cancelWebDownload(for bookID: UUID) -> String? {
+        guard let transfer = webDownloads[bookID] else { return nil }
+        webDownloads[bookID] = nil
+        transfer.cancel()
+        return WebFetchError.fetch(.cancelled).message(about: bookByID(bookID)?.title ?? "")
+    }
 
     /// Why `book` can't be reloaded from the web now, in full, or nil when
     /// it can: what would refuse Replace Existing of it
@@ -178,7 +196,7 @@ extension LibraryViewModel {
     /// page that holds a quarter of the book's words or less, or whose
     /// title reads as an error page's while the book's does not, replaces
     /// it only once the listener says so (`.asks`). The reason the copy was
-    /// kept is recorded for Book Information (`WebSource.lastProblem`).
+    /// kept is recorded for Book Settings (`WebSource.lastProblem`).
     ///
     /// A replacement is Replace Existing's (`replaceBook(_:with:whileOpenInReader:prepare:)`):
     /// the places move to the new text, an Edit Text change is kept beside
@@ -187,9 +205,9 @@ extension LibraryViewModel {
     ///
     /// A `.scheduled` reload (FR69) is discretionary: on a network with
     /// data limits, or offline, it is only put off (`.kept("")`, nothing
-    /// recorded); so is one the library's own work refuses, or whose book
-    /// the listener took up while it was fetched (`scheduledReloadWaits`);
-    /// it never asks, a doubtful copy being kept with its reason recorded;
+    /// recorded). It also waits if Cancel Import stops it, the library
+    /// refuses it or the listener takes up the book (`scheduledReloadWaits`).
+    /// It never asks, a doubtful copy being kept with its reason recorded,
     /// and each failure is counted for the book's row
     /// (`WebSource.failedReloads`).
     ///
@@ -219,12 +237,32 @@ extension LibraryViewModel {
             return .kept(TextEncodingWording.bookGoneRefusal)
         }
         let host = FeedHost.logName(source.address)
-        let result: WebFetchResult
-        do {
+        // A second automatic fetch must not take an active request's
+        // handle. A listener can stop it from the button or command.
+        guard webDownloads[bookID] == nil else { return waiting(WebSourceWording.working) }
+        let transfer = Task {
             // A book not fetched here yet holds no copy for a validator to stand for.
-            result = try await WebFetcher.fetch(
+            try await WebFetcher.fetch(
                 source, conditional: !book.awaitsFirstWebLoad, discretionary: origin == .scheduled, network: network, now: now
             )
+        }
+        webDownloads[bookID] = transfer
+        let answer = await withTaskCancellationHandler {
+            await transfer.result
+        } onCancel: {
+            transfer.cancel()
+        }
+        // Cancel can win after the server finishes but before this actor
+        // takes the answer. Leave a newer request for the same book alone.
+        let current = webDownloads[bookID] == transfer
+        if current { webDownloads[bookID] = nil }
+        guard current, !Task.isCancelled else {
+            if case .success(.download(let copy)) = answer { WebFetcher.discard(copy) }
+            return .cancelled
+        }
+        let result: WebFetchResult
+        do {
+            result = try answer.get()
         } catch {
             let failure = error as? WebFetchError ?? .fetch(.from(error, host: FeedHost.of(source.address)))
             if origin == .scheduled, failure.postponesScheduledWork {
@@ -252,6 +290,8 @@ extension LibraryViewModel {
     ///   fetched, in sentences.
     func loadWebBook(_ id: UUID, network: FeedNetwork = .app) async throws {
         switch await reloadFromWeb(bookID: id, network: network) {
+        case .cancelled:
+            throw CancellationError()
         case .unchanged, .updated:
             return
         case .kept(let said):
@@ -324,17 +364,15 @@ extension LibraryViewModel {
         // reader, the same page would read as changed; the record's digest serves only when the book's own copy
         // can't be read here.
         let reading = webReading(of: book)
-        var page: WebPageText.Reading?
         var ownDigest: String?
         var fetched = download
         if download.isPage {
             let own = book.bookFileURL
             let address = download.source.address
-            (page, ownDigest) = await OffMainWork.run {
-                (try? WebPageText.read(pageAt: download.file, reading: reading, sourceURL: address),
+            (fetched, ownDigest) = await OffMainWork.run {
+                (download.readingPage(as: reading),
                  isFirstLoad ? nil : try? WebPageText.read(pageAt: own, reading: reading, sourceURL: address).digest)
             }
-            fetched.source.digest = page?.digest
         }
         if !isFirstLoad, let digest = fetched.source.digest, digest == (ownDigest ?? book.webSource?.digest) {
             WebFetcher.discard(download)
@@ -349,8 +387,8 @@ extension LibraryViewModel {
             return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
         }
         // A page that may not be the book's is asked about first.
-        if download.isPage, let doubt = Self.doubt(about: page, replacing: book) {
-            // TextMouth's own reload asks nothing: the copy stays, and Book Information says why.
+        if download.isPage, let doubt = Self.doubt(about: fetched.page, replacing: book) {
+            // TextMouth's own reload asks nothing: the copy stays, and Book Settings says why.
             guard origin == .listener else {
                 WebFetcher.discard(download)
                 return keepCopy(
@@ -365,7 +403,7 @@ extension LibraryViewModel {
                 title: WebSourceWording.confirmTitle(bookTitle: book.title),
                 message: doubt,
                 // A book whose package is gone has no copy to keep.
-                safeAnswer: book.awaitsFirstWebLoad ? LibraryWindowWording.cancel : WebSourceWording.keepButton
+                safeAnswer: book.awaitsFirstWebLoad ? CommonWording.cancel : WebSourceWording.keepButton
             ))
         }
         return await replace(book, with: fetched, now: now, host: host, origin: origin)
@@ -428,11 +466,14 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio)
+        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page)
         let copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
             copy = imported
+        case .failure(let error) where origin == .scheduled && error is ImportCancelled:
+            // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
+            return .kept("")
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }
@@ -512,7 +553,7 @@ extension LibraryViewModel {
     }
 
     /// Records that `book`'s copy was kept for `reason`, a sentence, in its
-    /// web record, for Book Information, and in the debug log, as
+    /// web record, for Book Settings, and in the debug log, as
     /// `logReason` in English; returns the outcome that says so, or the
     /// reason alone for a book with no copy here. A scheduled reload's
     /// failure is counted too, for the book's row

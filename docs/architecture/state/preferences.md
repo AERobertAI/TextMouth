@@ -84,9 +84,11 @@ The preferences store.
   The feed engine reads them, the Feeds tab of Settings (FeedSettingsView) changes them through SettingsViewModel.feedSettings, and config.json mirrors them.
   The two settings the choice retired, feedKeepEntries and feedAutoDownload, stay in the store as they were, read only by the move to the choice (FeedSettings.moveToItemPolicyIfNeeded(in:)).
   They are listed as retired (FeedSettings.retiredPreferenceKeys, in the config.json mirror's retiredStoreKeys).
-  FeedItemPolicyControls (Views/Feeds/FeedItemPolicyControls.swift) draws the List and download choice here and in Feed Info: a menu-style Picker labelled "List and download", whose titles and hints come from FeedWording.itemPolicyTitle and itemPolicyHint, with the feed's ItemNoun in Feed Info.
+  FeedItemPolicyControls (Views/Feeds/FeedItemPolicyControls.swift) draws the List and download choice here and in Feed Settings: a menu-style Picker labelled "List and download".
+  Its titles and hints come from FeedWording.itemPolicyTitle and itemPolicyHint, with the feed's ItemNoun in Feed Settings.
   Its number goes through FeedNumberField, the field and stepper every feed number shares, disabled while the choice downloads by hand.
-  FeedThresholdControl draws the two that can be off, refreshing only at launch and when asked and never deleting a played download, the second in Feed Info too, each a FeedNumberField with a checkbox for its off value.
+  FeedThresholdControl draws the two that can be off, refreshing only at launch and when asked and never deleting a played download, the second in Feed Settings too, each a FeedNumberField with a checkbox for its off value.
+  Both apps keep a [shorter wait](library-sync-devices.md#freeing-a-synced-book) in the view until the person leaves Settings or Feed Settings, so neither a sweep nor another device acts on a number passed on the way.
 - `PlaybackFeedPlaces`: which feeds have a voice, speed, and pitch of their own, and each feed's folder, under feedPlaybackPlaces (FR23).
   It is a copy for what plays before the feeds' records are read, kept only while some place has [settings of its own](voices.md#a-places-own-voice-speed-and-pitch), and it stays out of config.json (localStoreKeys).
 - TranscriptionLanguage: the language transcription uses, under transcriptionLocale (TranscriptionLanguage.preference), which reads a value that can't be a language identifier, or none, as this Mac's English.

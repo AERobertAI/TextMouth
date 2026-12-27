@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The Text Encoding Pop-up's Model (encodingchoice)
 
-/// What Book Information's Text Encoding pop-up shows and does for one book
+/// What Book Settings' Text Encoding pop-up shows and does for one book
 /// (encodingchoice): what the book is read in now, worked out without making
 /// the sheet wait on a large file; the options, with that encoding selected;
 /// the confirmation a new option asks for; and the re-read, whose refusal

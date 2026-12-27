@@ -97,13 +97,32 @@ Making up for it is not built (FU47): about 25 lines in `AudioPlaybackService` t
 Only the tail's fix can be tested on GitHub.
 Not checked: a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs).
 
+## Between two files, and at a change of speed
+<!-- id: audio-pitch-gaps; keys: FU50, noteTones, clockGapMs, speedBreakMs, next file, speed change; src: TextMouthProductionTests/AudioPitchPlaybackTests.swift, TextMouthProductionTests/AudioPitchTapTests.swift, TextMouth/Services/AudioPitchTap.swift -->
+
+- The offline reader of `AudioPitchTapTests` checks three seconds of 440, 660 and 880 Hz tones in MP3 and M4B at 44.1 kHz.
+  It measures each tone and counts the quiet frames at both ends together, first without a mix and then at pitch 1.5.
+- On GitHub's Mac, `AudioPitchPlaybackTests` queues two copies of each recording at pitch 1, at 1.5, and at 1.5 with the second mix due to join 0.4 seconds late.
+  The player is muted at volume zero before it starts.
+  The Debug tap counts quiet frames in the input and output, then returns silence.
+  The `FU50` log gives the time the mix joined, the first fetch, resets and quiet intervals of each tap.
+  It subtracts the playing time from the elapsed time across the change of file and again when the test doubles the speed during the second file's middle tone.
+  The time each buffer covers in the recording tells whether the tap saw both speeds.
+  The test counts the longest break that ends at double speed separately, so an earlier pause cannot hide it.
+- What it measured (run 52087074811, MP3 and M4B alike):
+  - From one file to the next, the clock waits 0.25 s at 1.5, and up to 0.02 s at pitch 1.
+    With the mix 0.4 s late it waits 0.41 s.
+    The late tap then misses 5 ms of the next file at most, which play at the file's own pitch.
+  - A change of speed leaves 0.11 s of quiet in what the tap gives, where the recording has 0.02 s.
+
 ## How it is tested
 <!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files, iPhone unit tests; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouth/Services/AudioPitchTap.swift -->
 
 - `AudioPitchTapTests` measure the pitch offline, through an `AVAssetReaderAudioMixOutput` with the player's own mix: a 440 Hz tone comes out at 880 Hz at 2, 220 at 0.5, 660 at 1.5, and 550 at 1.25, with its length kept and every frame rendered once.
   The files are at 44.1 kHz: mono and stereo WAVE, and the AAC `RecordingEncoder` writes.
   A seek resets the unit once.
-  The iPhone's unit tests share the file, which may therefore name no audio framework: `ToneWriting` writes the tones, and the read is the tests' own `samples(readingFileAt:sampleRate:ranges:framesRead:)` in `AudioPitchTapReading.swift`, which the no-sound check lets name the asset reader (FU49).
+  The iPhone's unit tests share the file, which may therefore name no audio framework.
+  `ToneWriting` writes the WAVE tones and `AudioPitchTapReading.swift` reads them into memory with the asset reader (FU49).
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.

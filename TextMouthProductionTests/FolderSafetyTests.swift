@@ -101,6 +101,32 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "keep")
     }
 
+    /// The destination chosen in either sheet has disappeared from the
+    /// index during sync. Even its directory on disk cannot stand in for it.
+    func testNewAndMovedFoldersRefuseAParentTakenAwaySinceTheChoice() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let model = LibraryViewModel(initializeServices: false)
+        let parent = BookFolder(name: "Removed-\(UUID().uuidString)")
+        let source = BookFolder(name: "Source-\(UUID().uuidString)")
+        let target = TextMouthPaths.libraryDir.appendingPathComponent(parent.fullPath)
+        let original = TextMouthPaths.libraryDir.appendingPathComponent(source.fullPath)
+        defer { removeLibraryFolders([parent.fullPath, source.fullPath]) }
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        model.library = Library(folders: [parent, source])
+        let choice = parent.fullPath
+        model.library.folders.removeAll { $0.id == parent.id }
+
+        let expected = OperationOutcome.failure(MoveToLibraryError.folderMissing.localizedDescription)
+        XCTAssertEqual(model.createFolderReturningOutcome(name: "New", parentPath: choice), expected)
+        let moved = await model.moveFolderReturningOutcome(source, toParent: choice)
+        XCTAssertEqual(moved, expected)
+        XCTAssertEqual(model.library.folders, [source])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+    }
+
     /// Renaming a tree must create empty descendants as well as book packages.
     func testRenamingEmptyFolderTreeCreatesDestinationDirectories() async throws {
         let name = "EmptyTree-\(UUID().uuidString)"
@@ -612,6 +638,39 @@ final class FolderSafetyTests: XCTestCase {
         let shelf = library.appendingPathComponent("Shelf", isDirectory: true)
         try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
         return (library, shelf)
+    }
+
+    /// A selected path can lead to a folder through a link. An import
+    /// walking the folder's contents must skip the link itself (R42).
+    func testFolderChecksDistinguishALinkFromItsDestination() throws {
+        let (library, shelf) = try makeUntrackedShelf()
+        let link = library.appendingPathComponent("Étage")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: shelf)
+        XCTAssertTrue(link.isFolder)
+        XCTAssertFalse(link.isExistingFile)
+        XCTAssertFalse(FolderContents.isFolder(link))
+        XCTAssertTrue(FolderContents.isFolder(shelf))
+        try FileManager.default.removeItem(at: shelf)
+        XCTAssertFalse(link.isFolder)
+        XCTAssertFalse(link.isExistingFile)
+        XCTAssertFalse(shelf.isFolder)
+        XCTAssertFalse(shelf.isExistingFile)
+        XCTAssertFalse(FolderContents.exists(atPath: "", asFolder: true))
+        XCTAssertFalse(FolderContents.exists(atPath: "", asFolder: false))
+        XCTAssertFalse(FolderContents.isFolder(library.appendingPathComponent("Missing")))
+    }
+
+    /// A link to a file counts as a file when looking up a manifest or
+    /// companion. Only the link's destination determines its kind.
+    func testAnExistingFileCanBeReachedThroughALink() throws {
+        let folder = try makeSandboxDirectory("files")
+        let file = folder.appendingPathComponent("Mémo")
+        let link = folder.appendingPathComponent("Reference")
+        try Data().write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertTrue(file.isExistingFile)
+        XCTAssertTrue(link.isExistingFile)
+        XCTAssertFalse(link.isFolder)
     }
 
     /// A folder that can't be listed is not an empty one: it stays, with the book in it (B253).

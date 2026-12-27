@@ -103,7 +103,7 @@ final class AudioFileInfoTests: XCTestCase {
         // The 'desc' chunk: rate (Float64), format, flags (little-endian
         // samples), bytes and frames a packet, channels, bits a channel.
         bytes += Array("desc".utf8) + big(Int64(32)) + big(Double(8_000).bitPattern)
-        bytes += Array("lpcm".utf8) + big(UInt32(2)) + big(UInt32(2)) + big(UInt32(1))
+        bytes += joinedBytes(Array("lpcm".utf8), big(UInt32(2)), big(UInt32(2)), big(UInt32(1)))
         bytes += big(UInt32(1)) + big(UInt32(16))
         // The 'data' chunk: a 4-byte edit count, then the samples.
         bytes += Array("data".utf8) + big(claimedDataBytes ?? Int64(4 + samples.count)) + big(UInt32(0))

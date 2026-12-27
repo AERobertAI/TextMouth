@@ -695,7 +695,7 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         }
         XCTAssertEqual(posted.names, [])
 
-        // Shift-Command-I is Speak Info's own key, not Book Info's with Shift
+        // Shift-Command-I is Speak Info's own key, not Book Settings' with Shift
         // along: it acts in a Library window.
         let speakInfoKey = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "i", command: true, shift: true), at: 20)
         XCTAssertTrue(manager.handleKeyEvent(speakInfoKey, keyWindow: library, firstResponder: nil))

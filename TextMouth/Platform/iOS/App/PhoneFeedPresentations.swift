@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the feed reader presents over every iPhone screen (FR53, phases F1
-/// and F4): the Add Feed sheet, Feed Info, an item's description, Move to
+/// and F4): the Add Feed sheet, Feed Settings, an item's description, Move to
 /// Library…, the question asked before a command that can't be undone, and
 /// the notice after a command.
 /// The Mac's Library window shows the same on itself
@@ -37,7 +37,7 @@ struct PhoneFeedPresentations: ViewModifier {
 
     // MARK: - Sheets
 
-    /// Add Feed, Feed Info, and Show Description…, each over the Mac's model and in a phone sheet.
+    /// Add Feed, Feed Settings, and Show Description…, each over the Mac's model and in a phone sheet.
     private func withSheets(_ view: some View) -> some View {
         view
             .sheet(item: $presenter.addFeed, onDismiss: {
@@ -47,11 +47,13 @@ struct PhoneFeedPresentations: ViewModifier {
                     model: addFeed,
                     library: library.library,
                     feedFolders: LibraryFeedFolders.shared,
-                    onSubscribed: { feed in presenter.addFeedSubscribed(feed) },
+                    onSubscribed: { feed in
+                        presenter.addFeedSubscribed(feed, canConfirm: model.screenConfirmations.stillOpen)
+                    },
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })
-            // Once Feed Info has gone, however it was closed, the hub tells the Library screen that opened it, which sends
+            // Once Feed Settings has gone, however it was closed, the hub tells the Library screen that opened it, which sends
             // VoiceOver's focus back to what did.
             .sheet(item: $presenter.feedInfo, onDismiss: {
                 PhoneFeedsHub.shared.feedInfoClosings.send()
@@ -60,7 +62,7 @@ struct PhoneFeedPresentations: ViewModifier {
                     model: info,
                     feedFolders: LibraryFeedFolders.shared,
                     requestUnsubscribe: { presenter.requestUnsubscribe(info.feedID, in: context) },
-                    // Confirmed in Feed Info's own alert: deletes only what that question named.
+                    // Confirmed in Feed Settings' own alert: deletes only what that question named.
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(info.feedID, in: context) },
                     deleteFeedConfirmation: { presenter.deleteFeedConfirmation(for: info.feedID, in: context) },
@@ -92,7 +94,7 @@ struct PhoneFeedPresentations: ViewModifier {
     private func withAlerts(_ view: some View) -> some View {
         view
             .phoneAlert(presenter.notice?.title ?? "", isPresented: isShowingNotice, presenting: presenter.notice) { _ in
-                Button(FeedWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { notice in
                 Text(notice.message)
             }
@@ -101,7 +103,7 @@ struct PhoneFeedPresentations: ViewModifier {
                 Button(asked.confirmTitle, role: .destructive) {
                     presenter.confirm(asked, in: context)
                 }
-                Button(FeedWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { asked in
                 Text(asked.message)
             }

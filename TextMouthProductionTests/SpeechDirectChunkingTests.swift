@@ -130,6 +130,89 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
     // MARK: - Queueing
 
+    /// A background callback can release the last reference. The start
+    /// watchdog used to be cancelled and the keeper stopped on that thread.
+    func testSpeechReleasedOffMainEndsItsWatchdogOnMain() async throws {
+        let timers = ManualWatchdogTimers()
+        // A lookup of its own, which has answered: the shared one tells every speech service of a late voice, whichever test asked for it.
+        let lookup = VoiceLookup(deadline: 5) { _ in nil }
+        let holder = autoreleasepool {
+            let (speech, _) = makeDirectSpeech(watchdogTimers: timers, lookup: lookup)
+            speech.speak(Self.longText)
+            return OSAllocatedUnfairLock<SpeechService?>(initialState: speech)
+        }
+        let timer = try XCTUnwrap(timers.running.first)
+        // What the start has left on the main queue holds speech while it runs, and would be its last holder.
+        await waitForMainQueueTurnAsync()
+        let releasedOffMain = await OffMainWork.run {
+            holder.withLock { value in
+                // A strong capture here would move the final release.
+                let released = { [weak speech = value] in speech == nil }
+                value = nil
+                return released() && !Thread.isMainThread
+            }
+        }
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(releasedOffMain, "The test did not free speech on the worker")
+        XCTAssertEqual(timer.cancelledOnMainThread, true)
+    }
+
+    /// A voice that arrives while the system voice speaks must get the next
+    /// words. There used to be another 5,000 units already in the queue.
+    func testALateVoiceTakesOverAtTheEndOfTheShortPassageWithoutLosingAWord() throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let service = GatedVoiceService(naming: voice)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("LateSavedVoice")
+        defaults.set(voice.identifier, forKey: "selectedVoiceID")
+        let (speech, recorder) = makeDirectSpeech(defaults: defaults, lookup: lookup)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        report(start: first, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 1, "A long passage was queued in the system voice")
+        XCTAssertLessThan(first.speechString.utf16.count, 250, "The temporary voice took a full first passage")
+
+        service.answer()
+        XCTAssertTrue(eventually(within: 5) { speech.currentVoice === voice })
+        report(finish: first, to: speech)
+        let second = try handedOver(1, by: recorder)
+        XCTAssertEqual(second.voice?.identifier, voice.identifier)
+        let both = first.speechString + second.speechString
+        XCTAssertEqual(both, String(Self.longText.prefix(both.count)))
+        report(start: second, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 3, "The ordinary queue did not resume")
+    }
+
+    /// Two late answers of "none" send no notification. The next passage
+    /// must still regain its usual length and queue a successor (FU32).
+    func testTwoMissingVoicesEndTheWaitAndRestoreTheOrdinaryQueue() throws {
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("AbsentVoices")
+        defaults.set("missing.voice", forKey: "selectedVoiceID")
+        let (speech, recorder) = makeDirectSpeech(defaults: defaults, lookup: lookup)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        report(start: first, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 1)
+
+        service.answer()
+        XCTAssertTrue(eventually(within: 5) {
+            service.questions.count == 2 && speech.openingChunkSize == SpeechService.directModeFirstChunkSize
+        })
+        report(finish: first, to: speech)
+        let second = try handedOver(1, by: recorder)
+        let next = chunk(at: first.speechString.utf16.count, size: SpeechService.directModeFirstChunkSize)
+        XCTAssertEqual(second.speechString, next.words(of: Self.longText))
+        report(start: second, to: speech)
+        let third = try handedOver(2, by: recorder)
+        XCTAssertEqual(third.speechString, chunk(at: next.end, size: SpeechService.directModeChunkSize).words(of: Self.longText))
+    }
+
     /// Speech hands over the short first chunk, and the next chunk as soon
     /// as the first starts, once however often its start is reported.
     func testTheNextChunkIsQueuedWhenTheFirstStarts() throws {
@@ -558,6 +641,32 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertFalse(speech.isPaused)
     }
 
+    /// The synthesizer refuses both the initial stop and the one at
+    /// the late start. The new passage must not wait behind the old one
+    /// or play twice when the next word finally takes the stop.
+    func testRefusedStopAtALateStartMovesLiveSpeechToAFreshSynthesizer() throws {
+        let (speech, recorder) = makeDirectSpeech(lookup: VoiceLookup { _ in nil })
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let old = try synthesizer(0, by: recorder)
+        let stale = try handedOver(0, by: recorder)
+        speech._directStopRefusedForTesting = true
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let requested = try handedOver(1, by: recorder)
+        XCTAssertNotEqual(requested.speechString, stale.speechString)
+
+        report(start: stale, to: speech)
+
+        let fresh = try synthesizer(2, by: recorder)
+        XCTAssertFalse(fresh === old, "The next passage was queued behind the refused stop")
+        XCTAssertTrue(speech._reportsToSpeechForTesting(fresh))
+        XCTAssertFalse(speech._reportsToSpeechForTesting(old))
+        XCTAssertNotNil(old.delegate, "A word of the stopped passage must still be stopped")
+        XCTAssertEqual(recorder.utterances.count, 3)
+        XCTAssertEqual(recorder.utterances.last?.speechString, requested.speechString)
+        XCTAssertTrue(speech.isSpeaking)
+    }
+
     /// A start of stopped speech's utterance, whose stop the synthesizer
     /// refuses all the same: the line says the synthesizer stopped nothing,
     /// so a train's log shows the speech B53 left going on. Before, the
@@ -567,11 +676,15 @@ final class SpeechDirectChunkingTests: XCTestCase {
         defer { speech.stop() }
         speech.speak(Self.longText)
         let first = try handedOver(0, by: recorder)
+        let old = speech._directSynthesizerForTesting
         speech.stop()
         speech._directStopRefusedForTesting = true
 
         report(start: first, to: speech)
 
+        XCTAssertFalse(speech._directSynthesizerForTesting === old, "Play would wait behind a refused stop")
+        XCTAssertNotNil(old.delegate, "Nobody would stop the old voice at its next word")
+        XCTAssertFalse(speech.isSpeaking)
         let lines = speech.recentTransitionLines.lines.map(\.message)
         let stopped = lines.filter { $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 ") }
         XCTAssertEqual(stopped.count, 1, "\(lines)")
@@ -620,6 +733,24 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(recorder.utterances.count, 2, "Play handed the synthesizer nothing")
         let again = try handedOver(1, by: recorder)
         XCTAssertEqual(again.speechString, first.speechString, "Play did not speak the stopped utterance from its start")
+    }
+
+    /// A refused stop while paused must neither resume the book nor
+    /// let the next Play wait behind the old speech.
+    func testARefusedStopAtAPausedStartKeepsThePassageForPlay() throws {
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        speech.pause()
+        let first = try handedOver(0, by: recorder)
+        let old = try synthesizer(0, by: recorder)
+        speech._directStopRefusedForTesting = true
+        report(start: first, to: speech)
+        XCTAssertTrue(speech.isPaused)
+        XCTAssertEqual(recorder.utterances.count, 1)
+        XCTAssertTrue(speech.resume())
+        XCTAssertFalse(try synthesizer(1, by: recorder) === old)
+        XCTAssertEqual(try handedOver(1, by: recorder).speechString, first.speechString)
     }
 
     // MARK: - Markup
@@ -2406,8 +2537,10 @@ final class SpeechDirectChunkingTests: XCTestCase {
     /// Its watchdogs tick on `watchdogTimers`, which the test ticks by hand;
     /// without them they never tick, as for any speech handing its
     /// utterances to a recorder.
-    private func makeDirectSpeech(watchdogTimers: ManualWatchdogTimers? = nil) -> (SpeechService, UtteranceRecorder) {
-        let speech = SpeechService(userDefaults: makeSandboxedPreferences("direct-chunking"))
+    private func makeDirectSpeech(
+        watchdogTimers: ManualWatchdogTimers? = nil, defaults: UserDefaults? = nil, lookup: VoiceLookup = .standard
+    ) -> (SpeechService, UtteranceRecorder) {
+        let speech = SpeechService(userDefaults: defaults ?? makeSandboxedPreferences("direct-chunking"), voiceLookup: lookup)
         let recorder = UtteranceRecorder()
         // Weak: speech holds this closure.
         speech._directUtteranceRecorderForTesting = { [weak speech] utterance in
@@ -2577,14 +2710,15 @@ final class ManualWatchdogTimers {
         /// What the timer calls at each tick.
         let tick: @Sendable () -> Void
         /// Whether the watchdog cancelled it.
-        private(set) var isCancelled = false
+        private(set) var cancelledOnMainThread: Bool?
+        var isCancelled: Bool { cancelledOnMainThread != nil }
 
         init(tick: @escaping @Sendable () -> Void) {
             self.tick = tick
         }
 
         func cancel() {
-            isCancelled = true
+            cancelledOnMainThread = Thread.isMainThread
         }
     }
 

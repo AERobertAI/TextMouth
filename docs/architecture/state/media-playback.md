@@ -19,6 +19,9 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
   Speech never hands over from direct mode to rendered audio while it runs uninterrupted, because the synthesizer's word callbacks run ahead of the sound by an amount that cannot be known.
   - Direct speech starts with a chunk of at most SpeechService.directModeFirstChunkSize (1,000) UTF-16 units, since the synthesizer reads a whole utterance before its first word.
     It hands the synthesizer each later chunk of at most directModeChunkSize (5,000) as the one before it starts (queueNextDirectChunk()), so speech goes on after the synthesizer's own pause without waiting for the main thread.
+    While a voice with higher priority is pending, it hands over about 200 units at a time, ending at a word or phrase boundary, and queues nothing ahead.
+    The next passage can then take the late voice without stopping or repeating the current one.
+    If both the saved voice and US English are missing, the system voice goes back to ordinary chunks and queues ahead.
     A chunk that begins with a description that a sound comes before isn't queued ahead: the end of the chunk before it starts the sound, and the utterance waits `PictureNoteSound.longestLead` (0.15 s) before its words begin.
     See [The picture marker and Chapter.pictures](picture-descriptions.md#the-picture-marker-and-chapterpictures).
     A queued chunk becomes the one speaking when the one before it ends or when it starts, whichever the main queue hears first.
@@ -202,7 +205,7 @@ Now Playing and media keys.
   Each command's acceptance (acceptRemoteCommand(_:)) is logged in textmouth_transition.log as REMOTE_COMMAND_RECEIVED.
   Its performance on the main queue (performRemoteCommand(_:)) is logged as REMOTE_COMMAND_PERFORMED, with how long it waited and took, so a command that never ended shows (B48).
   Everything the system's Now Playing center is told goes through one writer (writeSystemNowPlaying), which a test can replace to see it.
-  The skip and track commands go to the active owner (dispatchSkipCommandToActiveOwner), whose session's handlers call the reader's skipBackward() and skipForward(), as its keyboard shortcuts and playback bar do.
+  For skip and track commands, `targetOwner(for:)` chooses the active reader when the command runs, so a preceding Play can change which book `skipBackward()` or `skipForward()` moves in.
   The reader's performSkip(unit:forward:) plays a finished book again from where a backward skip lands, as a skip during playback plays on, with Play's own start sound after the skip's, but only while its reader is the active owner (NowPlayingSession.isActiveOwner).
   While another reader is, as the one playing is, a backward skip moves the finished book's cursor only, as any stopped reader's skip does, and the book rests finished no longer.
   A forward skip by time at the end, or any skip that could not move, leaves the book finished and silent, while a forward skip that moves, by sentence, paragraph, heading, or bookmark, goes through navigateTo and leaves an ordinary stopped reader.

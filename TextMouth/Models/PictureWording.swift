@@ -35,11 +35,11 @@ enum PictureWording {
         return InterfaceText.line("picture.noDescriptions", "\(number: count) images, no descriptions.")
     }
 
-    // MARK: - The Count in Book Information
+    // MARK: - The Count in Book Settings
 
     /// The name of the row that says how many pictures the book has.
     static var countRow: String {
-        // Translators: Name of a row in Book Information that says how many pictures the book has, and how many of them have no description, as in "Pictures: 12, 3 without a description".
+        // Translators: Name of a row in Book Settings that says how many pictures the book has, and how many of them have no description, as in "Pictures: 12, 3 without a description".
         InterfaceText.line("bookInfo.picturesRow", "Pictures")
     }
 
@@ -48,9 +48,9 @@ enum PictureWording {
     static func count(all: Int, undescribed: Int) -> String? {
         guard all > 0 else { return nil }
         let lacking = undescribed == 0
-            // Translators: Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma, when each has a description: "12, none without a description".
+            // Translators: Second part of the Pictures row's value in Book Settings, after the number of the book's pictures and a comma, when each has a description: "12, none without a description".
             ? InterfaceText.line("bookInfo.pictures.noneWithoutDescription", "none without a description")
-            // Translators: Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma. %@ is how many of them have no description: "12, 3 without a description".
+            // Translators: Second part of the Pictures row's value in Book Settings, after the number of the book's pictures and a comma. %@ is how many of them have no description: "12, 3 without a description".
             : InterfaceText.line("bookInfo.pictures.withoutDescription", "\(undescribed.interfaceFormatted()) without a description")
         return SentenceWording.commaJoined([all.interfaceFormatted(), lacking])
     }

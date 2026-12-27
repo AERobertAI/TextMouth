@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import split_logs  # noqa: E402
 import test_command  # noqa: E402
 
@@ -52,6 +53,7 @@ def setUpModule():
     test runs with a wait that returns at once, unless it puts a recording one in its place (wait_to_the_limit). Nor does any test
     wait for a crash report, or read this Mac's own: the runner's crash folder is an empty throwaway one, unless a test
     puts its own in its place (TheSecondTryTests)."""
+    read_checkout_once(uitests.ios_ui_tests)
     patcher = mock.patch.object(uitests, "wait_until_calm", lambda limit, floor=0.0: uitests.Settled(0.0, True, 5.0))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
@@ -555,9 +557,6 @@ class TheTwoBundlesTests(unittest.TestCase):
         self.assertEqual(failures, [
             "FAILED PhoneValueRowTests.testAtEveryOrdinarySizeTheValueStaysBesideTheName (TextMouthiOSTests) at "
             "TextMouthiOSTests/PhoneValueRowTests.swift:90: XCTAssertTrue failed - beside"])
-        # The build train reads the class from the first word after FAILED.
-        train = uitests.ios_ui_tests  # the module the script shares with the train
-        self.assertTrue(train)
         self.assertRegex(failures[0], r"^FAILED\s+PhoneValueRowTests\.")
 
     def test_a_class_in_neither_bundle_has_no_bundle_in_its_failure(self):
@@ -980,7 +979,7 @@ class TheSoundRuleTests(unittest.TestCase):
 class TheVoiceOverProbeRuleTests(unittest.TestCase):
     """The VoiceOver probe (TL50, runner_voiceover_probe.py) turns VoiceOver on, so its variable reaches a test run only for a
     request sent by hand that asks for it, no tracked file but the probe's own names its request key or its variable (no
-    train, suite, scheme, or Makefile can set either), and its skip never reads as a skip for sound."""
+    list, suite, scheme, or Makefile can set either), and its skip never reads as a skip for sound."""
 
     # The names the rule is about: the request key, and the variable (found inside TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE too).
     NAMES = ("voiceover_probe", "TEXTMOUTH_VOICEOVER_PROBE")
@@ -1030,7 +1029,7 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
                 '<EnvironmentVariable key = "TEXTMOUTH_VOICEOVER_PROBE" value = "1" isEnabled = "YES">\n',
             "TextMouthiOS.xctestplan": '{"environmentVariableEntries": [{"key": "TEXTMOUTH_VOICEOVER_PROBE", "value": "1"}]}\n',
             ".github/workflows/tests.yml": "    env:\n      TEXTMOUTH_VOICEOVER_PROBE: 1\n",
-            "Scripts/agents/build-train.py": 'request["voiceover_probe"] = True\n',
+            "Scripts/agents/mac-list.py": 'request["voiceover_probe"] = True\n',
             "Scripts/agents/run_suite.py": "    request = {'full': True, 'voiceover_probe': True}\n",
             "TextMouthiOSUITests/PlaybackUITests.swift": 'setenv("TEXTMOUTH_VOICEOVER_PROBE", "1", 1)\n',
         }
@@ -1058,7 +1057,7 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
 
 class TheKeyboardProbeRuleTests(unittest.TestCase):
     """The keyboard probe (B145) may freeze the test host and takes minutes, so its variable reaches a run only for a request
-    sent by hand that asks for it: no other script names the key, so no train or suite can ask."""
+    sent by hand that asks for it: no other script names the key, so no ordinary suite asks."""
 
     # The probe's Swift tests.
     PROBE = ROOT / "TextMouthiOSTests" / "KeyboardFreezeProbeTests.swift"
@@ -1682,8 +1681,10 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         log = io.StringIO()
         waited = []
         with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "end_simulator_service") as restart, \
                 mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
             udid, sentence = uitests.ready_simulator(log, quiet=True)
+        restart.assert_not_called()
         self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
@@ -1715,6 +1716,35 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
             with self.assertRaises(uitests.SimulatorFailure) as caught:
                 uitests.ready_simulator(io.StringIO())
         self.assertIn("did not finish in 300 seconds", str(caught.exception))
+
+    def test_a_shutdown_timeout_cannot_prevent_the_second_boot(self):
+        """TL25, run 50190488793. The first boot hung, then shutdown printed nothing for its whole minute.
+        Exercise the real timeout handling for both paths to a second boot, with no simulator or services."""
+        import subprocess
+
+        def run(command, **kwargs):
+            """Only simctl shutdown times out. A new device, if requested, gets a different ID."""
+            if command[2] == "shutdown":
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            return subprocess.CompletedProcess(command, 0, stdout="NEWUDID\n" if command[2] == "create" else "", stderr="")
+
+        for failure, second in [(uitests.BootTimedOut("Waiting on BackBoard"), "NEWUDID"),
+                                (uitests.SimulatorFailure("Device boot failed"), "OLDUDID")]:
+            with self.subTest(second=second):
+                log = io.StringIO()
+                listing = [{"runtimes": [self.RUNTIME]},
+                           {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID"}]}}]
+                with mock.patch.object(uitests.subprocess, "run", side_effect=run), \
+                        mock.patch.object(uitests, "simctl_json", side_effect=listing), \
+                        mock.patch.object(uitests, "wait_for_boot", side_effect=[failure, None]) as boots, \
+                        mock.patch.object(uitests, "end_simulator_service") as restart:
+                    udid, _ = uitests.ready_simulator(log)
+                self.assertEqual(udid, second)
+                self.assertEqual(boots.call_args_list, [mock.call("OLDUDID", uitests.FIRST_BOOT_SECONDS, log),
+                                                        mock.call(second, uitests.BOOT_SECONDS, log)])
+                restart.assert_called_once_with(log)
+                self.assertIn(str(failure), log.getvalue())
+                self.assertIn(f"simctl shutdown did not finish in {uitests.SIMCTL_SECONDS} seconds", log.getvalue())
 
     def test_a_device_that_cannot_be_made_is_a_failure_that_says_so(self):
         failure, _, _ = self.run_setup(devices={}, create=("", 1))
@@ -2055,6 +2085,16 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
         self.assertEqual(uitests.only_testing([]), ["-only-testing:TextMouthiOSTests", "-only-testing:TextMouthiOSUITests"])
 
+    def test_a_candidate_class_absent_in_debug_is_still_named_in_the_unit_bundle(self):
+        """The command must use the candidate's bundle even when a class is fenced by !DEBUG."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(uitests, "ROOT", Path(folder)):
+            units = Path(folder) / self.UNIT
+            units.mkdir()
+            (units / "Release.swift").write_text("#if !DEBUG\nclass ReleaseTests: XCTestCase {\n"
+                                                  "    func testBook() {}\n}\n#endif\n")
+            names = uitests.ios_ui_tests.wanted({"candidate": "unit"}, Path(folder))
+            self.assertEqual(uitests.only_testing(names, (self.UNIT,)), ["-only-testing:TextMouthiOSTests/ReleaseTests"])
+
     def test_the_settle_line_says_how_long_the_wait_was_and_why_it_ended(self):
         limit = uitests.SettleLimit(780.0, "23 minutes after the boot is the longest wait")
         self.assertEqual(uitests.settle_line(uitests.Settled(240.0, True, 12.44), limit, 840.0, 2100.0),
@@ -2212,6 +2252,23 @@ class RunningTheScriptTests(unittest.TestCase):
         for environment in ({}, {"GITHUB_ACTIONS": ""}, {"GITHUB_ACTIONS": "false"}, {"GITHUB_ACTIONS": "TRUE"},
                             {"GITHUB_ACTIONS": "1"}, {"CI": "true"}):
             self.assertFalse(uitests.on_github_runner(environment), environment)
+
+    def test_candidate_units_run_in_release_and_require_every_compiled_method(self):
+        """One Debug-only method is absent by design. Removing the other would otherwise give a false pass."""
+        units = self.root / "TextMouthiOSTests"
+        units.mkdir()
+        (units / "Item.swift").write_text("final class ItemTests: XCTestCase {\n    func testBook() {}\n"
+                                          "    #if DEBUG\n    func testProbe() {}\n    #endif\n}\n")
+        self.request({"candidate": "unit"})
+        passed = "Test Case '-[TextMouthiOSTests.ItemTests testBook]' passed (0.1 seconds).\n** TEST EXECUTE SUCCEEDED **"
+        status, summary, output = self.run_main(f"print({passed!r})")
+        self.assertEqual(status, 0, summary)
+        self.assertIn("-configuration Release", output)
+        self.assertIn("Unit tests (TextMouthiOSTests): 1 ran", summary)
+        self.assertIn("Interface tests (TextMouthiOSUITests): not asked", summary)
+        status, summary, _ = self.run_main()
+        self.assertEqual(status, 1, summary)
+        self.assertIn("FAILED", summary)
 
     def test_anywhere_but_a_github_runner_it_refuses_before_reading_writing_or_starting_anything(self):
         # The development Mac stays quiet: run there, the tests would boot a simulator and press Play aloud (the check
@@ -2725,11 +2782,11 @@ class ShardedRunTests(unittest.TestCase):
         events, runs = [], {}
         real = uitests.ios_ui_tests._counts_of
 
-        def counts_of(files, base):
+        def counts_of(files, base, *, release=False):
             """Notes a reading of Swift files."""
             files = list(files)
             events.append(("read", tuple(sorted(path.name for path in files)), base))
-            return real(files, base)
+            return real(files, base, release=release)
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests.ios_ui_tests, "_counts_of", counts_of), \
                 mock.patch.object(uitests, "ready_simulator", lambda log, quiet: events.append("boot") or ("U", "sim")), \
@@ -3175,7 +3232,7 @@ class TheHandoffTests(unittest.TestCase):
 
 class TheResultBundlesTests(unittest.TestCase):
     """The unit tests' two bundles (the early run's and the voice tests') are merged into the one the workflow uploads
-    (TL51). `xcresulttool` is stood in for; its real answers are the train's to show."""
+    (TL51). `xcresulttool` is stood in for; only a hosted run sees its real answers."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

@@ -602,7 +602,7 @@ def main(rules: List[Rule], default_paths: List[str], argv: Optional[List[str]] 
 
     Options: --base REF (default main), --paths P ... (override the default
     paths), --all (audit every line, always exit 0), --counts (with --all:
-    only the per-rule counts), --rule NAME (show only that rule; repeatable),
+    only the per-rule counts), --rule NAME (run only that rule, repeatable),
     --strict (REVIEW hits fail too), --selftest. Returns the exit status:
     0 clean, 1 findings, 2 usage or git problem.
     """
@@ -618,7 +618,7 @@ def main(rules: List[Rule], default_paths: List[str], argv: Optional[List[str]] 
     parser.add_argument("--counts", action="store_true",
                         help="with --all: print only the per-rule counts, not each hit")
     parser.add_argument("--rule", action="append", default=[], metavar="NAME",
-                        help="show only hits of this rule (repeatable)")
+                        help="run only this rule (repeatable)")
     parser.add_argument("--strict", action="store_true",
                         help="REVIEW hits also make the run fail")
     parser.add_argument("--selftest", action="store_true",
@@ -649,17 +649,17 @@ def main(rules: List[Rule], default_paths: List[str], argv: Optional[List[str]] 
         print(f"error: {error}", file=sys.stderr)
         return 2
 
+    # Some rules scan the whole file for context. Select before scanning, even for --all.
+    selected = [rule for rule in rules if not args.rule or rule.name in args.rule]
     hits: List[Hit] = []
     for path in sorted(only):
         with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
             text = handle.read()
-        hits.extend(lint_file(path, text, rules, only[path]))
-    if args.rule:
-        hits = [h for h in hits if h.rule in args.rule]
+        hits.extend(lint_file(path, text, selected, only[path]))
 
     errors, review, _ = report(hits, show_hits=not (args.all and args.counts))
     if args.all:
-        print_rule_counts(hits, rules)
+        print_rule_counts(hits, selected)
         return 0
     if errors or (args.strict and review):
         return 1
@@ -873,6 +873,20 @@ def _selftest() -> bool:
     check("report first line", printed[0].startswith("t.swift:1: ERROR bang: a force unwrap"))
     check("report indents source", printed[1] == "    let a = x!")
     check("report summary", printed[-2] == "%d errors, %d to review, %d suppressed" % counts)
+
+    # An audit of byte fixtures should never run unrelated whole-file checks (Q22).
+    from contextlib import redirect_stdout
+    from tempfile import TemporaryDirectory
+    from unittest.mock import Mock, patch
+    unrelated = Mock(return_value=False)
+    extra = Rule("unrelated", ERROR, "let", "other check", unless=unrelated)
+    with TemporaryDirectory() as root, patch.dict(globals(), repo_root=lambda: root), redirect_stdout(io.StringIO()) as log:
+        with open(os.path.join(root, "t.swift"), "w", encoding="utf-8") as fixture:
+            fixture.write(text)
+        result = main([*rules, extra], ["t.swift"], ["--all", "--rule", "bang", "--rule", "zero"])
+    check("both requested rules still run", result == 0 and "3 errors, 1 to review, 1 suppressed" in log.getvalue())
+    check("unrequested rules do no work", not unrelated.called)
+    check("no counts for checks we did not run", "unrelated:" not in log.getvalue())
 
     for name in failures:
         print(f"selftest FAILED: {name}")

@@ -262,6 +262,21 @@ struct KeptRowPackages: Equatable, Sendable {
     }
 }
 
+/// A package as a row names it, without inspecting the disk. A removal
+/// must also resolve aliases, and an edit must check the file inside it.
+struct LibraryPackageKey: Hashable {
+    let folder: String
+    let name: String
+
+    /// An episode's folder is outside the library. A legacy row without
+    /// a package must never claim every book of its folder.
+    init?(_ book: Book) {
+        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return nil }
+        folder = book.folderPath
+        name = book.tmbDirectoryName
+    }
+}
+
 /// The library model: its books, folders, sort settings, reading list, feed
 /// shelf, and the rows of library.json this TextMouth could not read, kept
 /// as they are.
@@ -463,6 +478,28 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         books.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
     }
 
+    /// Each book's place in `books`. A repeated ID keeps its first place,
+    /// as a search from the start of the list would find it.
+    var firstIndexByID: [UUID: Int] {
+        Dictionary(books.indices.lazy.map { (books[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Takes only the new locations of the packages that moved. A move
+    /// into a feed names it on the new row. Move to Library removes the
+    /// link, so keep the old feed's index even when it will be written empty.
+    /// Returning downloads of a gone feed leaves its index alone.
+    mutating func adoptFileLocations(of rows: [Book], keepingFeedIndexes: Bool = true) {
+        let positions = rows.count > 1 ? firstIndexByID : [:]
+        for row in rows {
+            let position = rows.count == 1 ? books.firstIndex { $0.id == row.id } : positions[row.id]
+            guard let index = position else { continue }
+            if keepingFeedIndexes, let feedID = row.feedLink?.feedID ?? books[index].feedLink?.feedID {
+                feedShelf.keepIndex(of: feedID)
+            }
+            books[index].fileLocation = row.fileLocation
+        }
+    }
+
     /// Moves every feed item's row from `books` to the shelf (FR11), as the
     /// startup repair does before it reconciles the library's own books with
     /// the Library folder, which a feed item's package is never in.
@@ -524,11 +561,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         folderSortSettings[folderPath] = applied
         for folder in folders {
             let path = folder.fullPath
-            if path == folderPath || path.hasPrefix(folderPath.isEmpty ? "" : folderPath + "/") {
-                // For root (empty folderPath), apply to all folders
-                if folderPath.isEmpty || path != folderPath {
-                    folderSortSettings[path] = applied
-                }
+            // The root reaches every folder. The selected folder is set above.
+            if folderPath.isEmpty || (Self.isPath(path, inTreeAt: folderPath) && path != folderPath) {
+                folderSortSettings[path] = applied
             }
         }
     }
@@ -604,17 +639,19 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
-        anchor: TextAnchor? = nil
+        anchor: TextAnchor? = nil,
+        audioPlace: AudioEditPlaces.Mark? = nil
     ) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
         let nextNumber = (books[index].bookmarks.map { $0.number }.max() ?? 0) + 1
-        let bookmark = Bookmark(
+        var bookmark = Bookmark(
             number: nextNumber,
             chapterIndex: chapterIndex,
             characterOffset: characterOffset,
             label: label,
             anchor: anchor
         )
+        bookmark.audioPlace = audioPlace
         books[index].bookmarks.append(bookmark)
     }
 
@@ -646,6 +683,19 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
 
     // MARK: - Folder Operations
 
+    /// Validate one new folder before checking whether its name is taken.
+    /// A caller walking an indexed path can supply the stored parent
+    /// directly. Other callers resolve its spelling after validation.
+    static func folderForCreation(
+        name: String, parentPath: String, resolveParent: (String) -> String = { $0 }
+    ) throws(FolderOperationConflict) -> BookFolder {
+        guard let name = BookFolder.normalizedName(name) else { throw .invalidName }
+        guard BookFolder.isValidLibraryPath(parentPath) else { throw .invalidPath(parentPath) }
+        let folder = BookFolder(name: name, parentPath: resolveParent(parentPath))
+        guard folder.depth <= BookFolder.maxDepth else { throw .tooDeep(folder.fullPath) }
+        return folder
+    }
+
     /// Creates a folder, or throws the conflict that prevents it. A parent
     /// path given in another spelling adopts the stored spelling of the
     /// existing folder it names, and a name equivalent to a folder already at
@@ -656,13 +706,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         parentPath: String = "",
         equivalence: FolderPathEquivalence = .library
     ) throws(FolderOperationConflict) -> BookFolder {
-        guard let name = BookFolder.normalizedName(name) else { throw .invalidName }
-        guard BookFolder.isValidLibraryPath(parentPath) else { throw .invalidPath(parentPath) }
-        let folder = BookFolder(
-            name: name,
-            parentPath: storedSpelling(of: parentPath, equivalence: equivalence)
-        )
-        guard folder.depth <= BookFolder.maxDepth else { throw .tooDeep(folder.fullPath) }
+        let folder = try Self.folderForCreation(name: name, parentPath: parentPath) {
+            storedSpelling(of: $0, equivalence: equivalence)
+        }
         if let existing = existingFolder(equivalentTo: folder.fullPath, equivalence: equivalence) {
             throw .nameInUse(proposedPath: folder.fullPath, existingPath: existing.fullPath)
         }

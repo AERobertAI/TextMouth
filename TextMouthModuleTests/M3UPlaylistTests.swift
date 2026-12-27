@@ -373,6 +373,18 @@ final class M3UPlaylistTests: XCTestCase {
         XCTAssertEqual(resolution.skipped.map(\.reason.words), ["listed before"])
     }
 
+    /// A package treats one letter as a scheme. A playlist leaves the
+    /// drive letter alone but reads the colon even with a combining mark.
+    func testPackageAndPlaylistSchemeBoundaries() {
+        XCTAssertEqual(ParserUtilities.urlScheme(of: "C:\\x"), "c")
+        XCTAssertNil(ParserUtilities.urlScheme(of: "C:\\x", minimumLength: 2))
+        XCTAssertEqual(ParserUtilities.urlScheme(of: "A+b:c"), "a+b")
+        XCTAssertNil(ParserUtilities.urlScheme(of: "1abc:"))
+        XCTAssertNil(ParserUtilities.urlScheme(of: "abé:"))
+        XCTAssertNil(ParserUtilities.urlScheme(of: "urn:\u{301}x"))
+        XCTAssertTrue(M3UPlaylist.parse("urn:\u{301}x").listsOnlyWebAddresses)
+    }
+
     /// A Windows drive path is outside the folder, never looked for.
     func testWindowsDrivePath() {
         let resolution = resolve(["C:\\Music\\x.mp3", "d:/x.mp3"])
@@ -459,10 +471,10 @@ final class M3UPlaylistTests: XCTestCase {
             lines.append(["tone1.wav", "missing\(index).wav", "http://a.invalid/\(index).mp3"][index % 3])
         }
         let text = lines.joined(separator: "\r\n")
-        let start = Date()
-        let playlist = M3UPlaylist.parse(text)
-        let resolution = playlist.resolve(inFolder: folder)
-        let elapsed = Date().timeIntervalSince(start)
+        let ((playlist, resolution), elapsed) = ThreadCPUClock.measure {
+            let playlist = M3UPlaylist.parse(text)
+            return (playlist, playlist.resolve(inFolder: folder))
+        }
         XCTAssertEqual(playlist.entries.count, 5_000)
         XCTAssertEqual(resolution.tracks.count, 1)
         XCTAssertEqual(resolution.skipped.count, 4_999)

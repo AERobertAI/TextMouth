@@ -14,7 +14,7 @@ import Foundation
 /// as long as its caller keeps it, and Swift cannot wipe one, so nothing
 /// keeps a password as a `String` longer than a sheet or an unlock needs.
 package struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
-    /// The password's UTF-8 bytes, as typed.
+    /// The password's bytes, UTF-8 when made from typed text.
     package private(set) var bytes: [UInt8]
 
     /// A secret holding `text`, as typed.
@@ -74,6 +74,11 @@ package enum PasswordEncoding {
         case utf16LittleEndian
     }
 
+    /// The UTF-16LE bytes of exactly this form, without a byte order mark.
+    static func utf16LittleEndian(_ text: String) -> [UInt8] {
+        text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+    }
+
     /// The byte strings to try for `secret` under `scheme`, most likely
     /// first, without repeats.
     package static func candidates(for secret: Secret, scheme: Scheme) -> [[UInt8]] {
@@ -97,7 +102,7 @@ package enum PasswordEncoding {
                 if let dos = form.data(using: .dosLatinUS) { add([UInt8](dos)) }
             }
         case .utf16LittleEndian:
-            forms.forEach { form in add(form.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }) }
+            forms.forEach { add(utf16LittleEndian($0)) }
         }
         return found
     }

@@ -140,7 +140,7 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
           describedAlt: byId('described').getAttribute('alt'),
           noteLabel: byId('ref1').getAttribute('aria-label'),
           nextLabel: byId('next').getAttribute('aria-label'),
-          waits: document.querySelectorAll('#tm-wait').length,
+          waits: Array.from(document.querySelectorAll('style')).filter(s => s.textContent === 'html{visibility:hidden!important}').length,
           viewports: Array.from(document.querySelectorAll('meta[name=viewport]')).map((m) => m.getAttribute('content'))
         };
         """) as? [String: Any] ?? [:]
@@ -320,6 +320,26 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(host.played.isEmpty)
     }
 
+    /// A link to a place another chapter lacks shows that chapter from its
+    /// start, as a browser does, with focus there and nothing said.
+    func testALinkToAMissingPlaceOfAnotherChapterGoesToItsStart() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            host.coordinator.linkPressed(URL(string: "textmouth-page://book/own/OEBPS/ch2.xhtml#missing"))
+            let moved = await host.wait { host.settled.count == 2 }
+            XCTAssertTrue(moved, "the link's chapter did not load")
+            let onStart = await pageComesTo(host, "return document.activeElement === document.querySelector('[tabindex]')")
+            XCTAssertTrue(onStart, "focus did not come to the chapter's start")
+        }
+        XCTAssertEqual(heard.announcements, [])
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 0)
+    }
+
     /// A footnote's link, pressed in the page, moves focus to the note in
     /// the same document without loading anything, and Go Back puts focus
     /// on the link again.
@@ -350,21 +370,27 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(shown.switches.linkReturns, [true, false])
     }
 
-    /// A link to a file of the book that is no chapter's, and a link out
-    /// of the book's folder, go nowhere; a web link still asks first.
+    /// A link to a file of the book that is no chapter's goes nowhere, and
+    /// VoiceOver says so (B351); so does a link out of the book's folder,
+    /// with nothing said; a web link still asks first.
     func testOtherLinksGoNowhereAndAWebLinkStillAsks() async throws {
         let shown = try makeShown()
         let host = shown.host
         defer { host.takeDown() }
         guard await host.load(place(0)) else { return }
 
-        for address in [
-            "textmouth-page://book/own/OEBPS/images/dot.png", "textmouth-page://book/own/OEBPS/cover.xhtml",
-            "textmouth-page://book/own/OEBPS/missing.xhtml#x", "textmouth-page://book/secret", "file:///etc/hosts",
-        ] {
-            host.coordinator.linkPressed(URL(string: address))
+        let inTheBook = ["OEBPS/images/dot.png", "OEBPS/cover.xhtml", "OEBPS/missing.xhtml#x"]
+        let heard = await recordingAnnouncementsAsHeardWhileAwaiting { recorder in
+            // The two outside the book come first: a word about them would
+            // be heard before the last of the others.
+            for address in ["textmouth-page://book/secret", "file:///etc/hosts"] + inTheBook.map({ "textmouth-page://book/own/\($0)" }) {
+                host.coordinator.linkPressed(URL(string: address))
+            }
+            _ = await host.wait { recorder.announcements.count >= inTheBook.count }
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(
+            heard.announcements.map(\.message), inTheBook.map { _ in BookContentWording.linkLeadsNowhere }
+        )
         XCTAssertEqual(host.settled.count, 1)
         XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
         XCTAssertNil(host.coordinator.linkReturn)
@@ -693,6 +719,164 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(window, met..<text.utf16Length)
         window = await follow("back")
         XCTAssertEqual(window, nobody..<met)
+    }
+
+    // MARK: - Links between the Chapters of One Document (B351)
+
+    /// A made-up book in one document, as an HTML book is: its contents, a
+    /// chapter whose mark stands before its heading, and the notes, whose
+    /// last lines point to a place the book lacks and to the document itself.
+    private func makeOneDocumentBook() throws -> FormattedTextHost {
+        try makeFolderBook(
+            content: """
+            <html><body><h1>Contents</h1><p>Read <a id="entry" href="#ferry">The Ferry</a> first.</p>
+            <a id="ferry"></a><h1>The Ferry</h1><p>It left without us<a id="ref" href="content.html#note">*</a> at noon.</p>
+            <h1>Notes</h1><p>What the harbour master wrote.</p><p id="note">By the harbour clock, which ran late.</p>
+            <p>See <a id="lost" href="#nowhere">the map</a> or <a id="top" href="content.html">begin again</a>.</p></body></html>
+            """,
+            chapters: [
+                Chapter(title: "Contents", text: "Contents\n\nRead The Ferry first."),
+                Chapter(title: "The Ferry", text: "The Ferry\n\nIt left without us* at noon."),
+                Chapter(
+                    title: "Notes",
+                    text: "Notes\n\nWhat the harbour master wrote.\n\nBy the harbour clock, which ran late.\n\n"
+                        + "See the map or begin again."
+                ),
+            ]
+        )
+    }
+
+    /// Presses the link `id` and waits for the page it loads.
+    private func press(_ id: String, in host: FormattedTextHost, file: StaticString = #filePath, line: UInt = #line) async {
+        let before = host.settled.count
+        await host.script("document.getElementById(id).click(); return true", ["id": id])
+        let loaded = await host.wait { host.settled.count > before }
+        XCTAssertTrue(loaded, "the link \(id) loaded nothing", file: file, line: line)
+    }
+
+    /// Whether focus comes to the paragraph or heading that begins with
+    /// `words`. A page with no focus names its whole body.
+    private func focusComes(to words: String, in host: FormattedTextHost) async -> Bool {
+        await pageComesTo(host, """
+        const active = document.activeElement;
+        return !!active && active !== document.body && active.textContent.startsWith('\(words)');
+        """)
+    }
+
+    /// A contents entry shows the chapter its mark stands before, and a
+    /// note's number the chapter that ends the document, each with focus on
+    /// the place, as a link to another document does; no speech moves, and
+    /// Go Back returns to the link itself. A link to the document alone goes
+    /// to its first chapter.
+    func testALinkToAnotherChapterOfTheSameDocumentShowsThatChapter() async throws {
+        let host = try makeOneDocumentBook()
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        await press("entry", in: host)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 0)
+        let onHeading = await focusComes(to: "The Ferry", in: host)
+        XCTAssertTrue(onHeading, "focus did not come to the chapter's heading")
+
+        await press("ref", in: host)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 2)
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 1)
+        let onNote = await focusComes(to: "By the harbour clock", in: host)
+        XCTAssertTrue(onNote, "focus did not come to the note")
+
+        var loads = host.settled.count
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let back = await host.wait { host.settled.count > loads }
+        XCTAssertTrue(back, "Go Back did not load the link's chapter")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        let onLink = await pageComesTo(host, "return !!document.activeElement && document.activeElement.id === 'ref'")
+        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+
+        await press("ref", in: host)
+        await press("top", in: host)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0, "the document's start is in its first chapter")
+        let onStart = await focusComes(to: "Contents", in: host)
+        XCTAssertTrue(onStart, "focus did not come to the document's start")
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 2)
+        XCTAssertTrue(host.played.isEmpty, "a link moved speech")
+
+        // From the start, the same link has nowhere else to go.
+        loads = host.settled.count
+        host.coordinator.linkPressed(URL(string: "textmouth-page://book/own/content.html"))
+        let kept = await host.wait { host.coordinator.linkReturn?.chapterIndex == 0 }
+        XCTAssertTrue(kept, "the link to the start was not followed")
+        XCTAssertEqual(host.settled.count, loads)
+    }
+
+    /// Several chapters of a document may each number their notes from 1. A
+    /// link then means its own chapter's note, and in a chapter that has none
+    /// the document's first.
+    func testALinkMeansItsOwnChaptersNoteWhereANameRepeats() async throws {
+        let names = ["One", "Two", "Three"]
+        let parts = names.map { name in
+            "<h1>\(name)</h1><p>The road to \(name) was shut<a id=\"ref\(name)\" href=\"#note1\">*</a> all week.</p>"
+                + (name == "Three" ? "" : "<p id=\"note1\">Note of chapter \(name), by the driver.</p>")
+        }
+        let chapters = names.map { name in
+            let note = name == "Three" ? "" : "\n\nNote of chapter \(name), by the driver."
+            return Chapter(title: name, text: "\(name)\n\nThe road to \(name) was shut* all week." + note)
+        }
+        for (index, expected) in [(1, 1), (2, 0)] {
+            let host = try makeFolderBook(content: "<html><body>\(parts.joined())</body></html>", chapters: chapters)
+            defer { host.takeDown() }
+            guard await host.load(place(0, chapter: index)) else { return }
+            await host.script("document.getElementById(id).click(); return true", ["id": "ref\(names[index])"])
+            let followed = await host.wait { host.coordinator.linkReturn != nil }
+            XCTAssertTrue(followed, "chapter \(names[index])'s link was not followed")
+            let onNote = await focusComes(to: "Note of chapter \(names[expected])", in: host)
+            XCTAssertTrue(onNote, "chapter \(names[index])'s link did not lead to chapter \(names[expected])'s note")
+            XCTAssertEqual(host.coordinator.shown?.chapterIndex, expected)
+        }
+    }
+
+    /// A link to a place the document lacks changes nothing, and VoiceOver
+    /// says so once: nothing else tells that the press was heard.
+    func testALinkToAMissingPlaceSaysSo() async throws {
+        let host = try makeOneDocumentBook()
+        defer { host.takeDown() }
+        guard await host.load(place(0, chapter: 2)) else { return }
+        let heard = await recordingAnnouncementsAsHeardWhileAwaiting { recorder in
+            await host.script("document.getElementById('lost').click(); return true")
+            _ = await host.wait { !recorder.announcements.isEmpty }
+            // Anything the page still had to answer comes before this.
+            _ = await answer(host, "return document.title")
+        }
+        XCTAssertEqual(heard.announcements.map(\.message), [BookContentWording.linkLeadsNowhere])
+        XCTAssertEqual(host.settled.count, 1)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 2)
+        XCTAssertNil(host.coordinator.linkReturn)
+    }
+
+    /// One page at a time, a link to a place on a later page of another
+    /// chapter shows that chapter's page with the place, not its first.
+    func testALinkToAnotherChapterShowsThePageWithThePlace() async throws {
+        let host = try makeOneDocumentBook()
+        defer { host.takeDown() }
+        let notes = host.chapters[2].text
+        let clock = offset(of: "By the harbour", in: notes)
+        let map = offset(of: "See the map", in: notes)
+        host.pages = BookPages(breaks: [
+            PageBreak(label: "1", characterOffset: 0), PageBreak(label: "2", chapterIndex: 1, characterOffset: 0),
+            PageBreak(label: "3", chapterIndex: 2, characterOffset: 0),
+            PageBreak(label: "4", chapterIndex: 2, characterOffset: clock),
+            PageBreak(label: "5", chapterIndex: 2, characterOffset: map),
+        ])
+        guard await host.load(place(0, chapter: 1)) else { return }
+        await press("ref", in: host)
+        let turned = await host.wait { host.coordinator.shown?.window == clock..<map }
+        XCTAssertTrue(turned, "the link shows \(String(describing: host.coordinator.shown)) instead of page 4")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 2)
+        let onNote = await focusComes(to: "By the harbour clock", in: host)
+        XCTAssertTrue(onNote, "focus did not come to the note")
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 1)
+        XCTAssertTrue(host.played.isEmpty)
     }
 
     /// A link pressed while the chapter showed whole, with pages chosen since:

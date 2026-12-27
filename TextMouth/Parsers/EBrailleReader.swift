@@ -69,7 +69,7 @@ package enum EBrailleReader {
     }
 
     /// The book's braille, as the walk of its content documents finds it.
-    struct Structure {
+    package struct Structure: Sendable {
         /// The headings, paragraphs, and list items, in order; each text is
         /// braille cells with one blank cell between words.
         var blocks: [BrailleBlock]
@@ -115,7 +115,7 @@ package enum EBrailleReader {
 
     /// The table an import reads the eBraille book at `url` with, from its
     /// package's braille systems (`EBrailleTableChoice`), and `.guessed` as
-    /// its origin when the braille itself decided it, which Book Information
+    /// its origin when the braille itself decided it, which Book Settings
     /// says. The book is walked only when a guess needs it.
     /// - Parameter settingTable: The Braille setting's table, for a package
     ///   that names no system.
@@ -124,10 +124,18 @@ package enum EBrailleReader {
     ///   `EBrailleRefusal.unknownBrailleCode` naming the first.
     package static func importTable(
         ofBookAt url: URL, settingTable: String
-    ) throws -> (table: String, origin: BrailleTableOrigin?) {
+    ) throws -> (table: String, origin: BrailleTableOrigin?, structure: Structure?) {
         let package = try EBraillePackage.open(at: url)
-        let choice = try tableChoice(of: package, settingTable: settingTable) { try structure(of: package).blocks }
-        return (choice.table, choice.origin)
+        // Only guessing the grade needs the cells. Pass those checked
+        // cells and pages on without keeping the source archive open.
+        var walked: Structure?
+        let choice = try tableChoice(of: package, settingTable: settingTable) {
+            if let walked { return walked.blocks }
+            let contents = try structure(of: package)
+            walked = contents
+            return contents.blocks
+        }
+        return (choice.table, choice.origin, walked)
     }
 
     // MARK: - Reading
@@ -158,10 +166,10 @@ package enum EBrailleReader {
     ///   - includesPages: Whether page markers are written, true for the cache.
     /// - Throws: as `read(at:)` and `markdown(of:table:recordedVersion:includesPages:)` throw.
     package static func markdown(of url: URL, table: String, recordedVersion: String? = nil, includesPages: Bool = false) throws -> String {
-        try markdown(of: read(at: url), table: table, recordedVersion: recordedVersion, includesPages: includesPages, workingBeside: url)
+        try markdown(of: read(at: url).structure, table: table, recordedVersion: recordedVersion, includesPages: includesPages, workingBeside: url)
     }
 
-    /// The Markdown of `reading`, translated to print with `table`.
+    /// The Markdown of the checked cells, translated to print with `table`.
     /// - Parameter url: The book, whose folder or the staged package's the
     ///   translation works beside (`TextutilDocumentReader.withWorkingFolder(for:)`).
     /// - Throws: `PhoneImportRefusal.macBrailleTable` on an iPhone for one of a
@@ -169,9 +177,12 @@ package enum EBrailleReader {
     ///   has changed (`BrailleBookReader.requireUnchangedTable(_:recordedVersion:)`),
     ///   or a translation that fails, and `FileImportError.noTextToRead` when
     ///   nothing is left to read in print.
-    static func markdown(
-        of reading: Reading, table: String, recordedVersion: String? = nil, includesPages: Bool = false, workingBeside url: URL
+    package static func markdown(
+        of structure: Structure, table: String, recordedVersion: String? = nil, includesPages: Bool = false, workingBeside url: URL
     ) throws -> String {
+        // A grade guess can have walked an all-print book.
+        guard !structure.blocks.isEmpty else { throw EBrailleRefusal.noBraille }
+        try ImportCancellation.throwIfCancelled()
         #if os(iOS)
         // One of a Mac's own tables is refused first, in the phone's words, as
         // a BRF book's is.
@@ -183,7 +194,7 @@ package enum EBrailleReader {
         // Every block whole, and with pages the pieces that find where each
         // page begins in its block's print.
         let translation = BrailleBookReader.PagedTranslation(
-            blocks: reading.structure.blocks, starts: includesPages ? reading.structure.pages : [], volumeStarts: [],
+            blocks: structure.blocks, starts: includesPages ? structure.pages : [], volumeStarts: [],
             code: BrailleTableCatalog.table(withID: table)?.englishCode
         )
         let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in

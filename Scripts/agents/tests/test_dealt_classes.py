@@ -150,7 +150,8 @@ class IphoneFitTests(unittest.TestCase):
                       few=["iphone-tests", {"ios_ui_classes": ["ReaderUITests"]}, 1, 1])
         for name in ("two_1", "two_2"):
             self.assertIn("refused", found[name])
-            self.assertIn("at least 4 pieces", found[name]["refused"])
+            # How many it takes changes with the measured class times.
+            self.assertRegex(found[name]["refused"], r"so use at least [3-9] pieces")
         self.assertIsInstance(found["four_1"], list)
         self.assertIsInstance(found["four_4"], list)
         self.assertEqual(found["few"], ["ReaderUITests"])

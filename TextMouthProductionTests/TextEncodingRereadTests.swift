@@ -5,7 +5,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// A book read again in the encoding the listener chose in Book Information,
+/// A book read again in the encoding the listener chose in Book Settings,
 /// or automatically (encodingchoice): the text, the record, and the row
 /// after it; the places, which move with their words; text changed with Edit
 /// Text, kept beside the new reading; an open reader, which shows the new
@@ -616,7 +616,7 @@ final class TextEncodingRereadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(
             outcome,
             .success("“\(title)” is now read as KOI8-R (Russian), chosen. "
-                + "A copy of the text was saved in Book Information under Kept Copies.")
+                + "A copy of the text was saved in Book Settings under Kept Copies.")
         )
     }
 
@@ -712,7 +712,7 @@ final class TextEncodingRereadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(keptCopies(of: book).count, 1, "one copy, not one for each step")
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), edited)
         let said = "“\(title)” is now read as KOI8-R (Russian), chosen. "
-            + "A copy of the text was saved in Book Information under Kept Copies."
+            + "A copy of the text was saved in Book Settings under Kept Copies."
         XCTAssertEqual(outcome, .success(said))
         XCTAssertEqual(announced, [said])
         XCTAssertNil(model.bookByID(book.id)?.editedText, "content.md is no longer the edit")
@@ -753,7 +753,7 @@ final class TextEncodingRereadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(keptCopies(of: book).count, 1)
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), edited)
         let said = "“\(title)” is now read as KOI8-R (Russian), chosen. "
-            + "A copy of the text was saved in Book Information under Kept Copies. "
+            + "A copy of the text was saved in Book Settings under Kept Copies. "
             + "Edit Text has stopped for \(title), since its file was read again. Choose Edit Text again to edit the new text."
         XCTAssertEqual(outcome, .success(said))
         XCTAssertEqual(announced, [said])

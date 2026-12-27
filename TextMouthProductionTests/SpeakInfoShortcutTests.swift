@@ -6,7 +6,7 @@ import XCTest
 /// Shift-Command-I on October 17, 2026, so that a letter alone jumps to
 /// books in a Library window): the action, its default key, its
 /// notification, the menu item, and that the key clashes with nothing else
-/// in the app's scope while Book Info keeps Command-I.
+/// in the app's scope while Book Settings keeps Command-I.
 @MainActor
 final class SpeakInfoShortcutTests: XCTestCase {
 
@@ -41,7 +41,7 @@ final class SpeakInfoShortcutTests: XCTestCase {
 
     /// No other action outside the audio editor has a plain I by default
     /// (a letter alone belongs to the Library list's letter navigation), no
-    /// action but Speak Info has Shift-Command-I, and Book Info keeps
+    /// action but Speak Info has Shift-Command-I, and Book Settings keeps
     /// Command-I. The audio editor's Mark In has I too, in its own scope,
     /// where the app's shortcuts never match.
     func testNoAppShortcutIsAPlainIAndBookInfoKeepsCommandI() {

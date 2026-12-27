@@ -65,7 +65,7 @@ struct ListeningOptions: Codable, Equatable, Hashable, Sendable {
     static let predownloadLeadTime: TimeInterval = 10 * 60
 
     /// The choices of "When an item ends", in the order the pop-up buttons
-    /// of Feed Info and Folder Settings list them: "Use the global setting"
+    /// of Feed Settings and Folder Settings list them: "Use the global setting"
     /// (nil) first, then each of the reading list's continuations.
     static let continuationChoices: [ReadingList.Continuation?] =
         [nil] + ReadingList.Continuation.allCases.map { Optional($0) }

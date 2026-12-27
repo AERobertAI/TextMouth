@@ -10,6 +10,9 @@ The file that holds the markers, content.md, is in [Text caches and content inde
 Pictures and comic book archives write a marker for every picture and TIFF page (PageImageText, page reader 1.1.0).
 Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment that names a page of the book and adds no reading text, so writing, moving, or deleting one moves no saved place.
 - Owner: content.md, in the one form of MarkdownPageMarker (Parsers/MarkdownPageMarker.swift).
+  A braille page can have a second comment immediately after it, as in `<!-- page: 12 --><!-- print page: a7 -->` (FR68).
+  `MarkdownMarker.printPage` adds a name at the same offset, never another page.
+  `MarkdownMarker.leading(of:)` skips an invalid second name so the page and the words after it survive in the reader and the export.
   Its label is the page's name as its source gives it, trimmed, with each inner run of white space made one space and cut to maximumLabelLength (32) Characters.
   A leading word "Page" is taken off when a name follows it (MarkdownPageMarker.withoutPagePrefix: "Page 12", "page xii", "PAGE: 3", and "Page12" are the pages 12, xii, 3, and 12, since the reader says "Page" itself; "Pages 4" and "Pageant" stay).
   It is taken off in decode as in the writer, so a content.md written with "Page 12" reads as page 12.
@@ -63,7 +66,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   - PDFTextParser,
   - DOCXParser (DOCXPageTracker),
   - DAISYParser,
-  - TextutilDocumentReader (a second textutil run, TextutilPageBreaks, now only for a compound-file Word document older than Word 6, the one thing textutil still reads),
+  - TextutilDocumentReader (TextutilPageBreaks runs textutil again for [the Word files left to it](imports-textutil.md)),
   - RTFDocumentReader and WordDocumentReader (the page-break spans of their own HTML; see Own readers of rich text and Word 97-2003, in [Imports](imports-rtf-and-word.md)),
   - BrailleBookReader (the braille pages of a file that marks them, a PEF's or a BRF's, BrailleBookReader+Pages.swift, PG12: Braille files, in [Imports](imports-braille.md)), and
   - PlainTextParser (the pages of form feeds, PG13).
@@ -93,7 +96,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
 ## The page reader's version
-<!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
+<!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 The page reader's version (PG09): which page reader wrote a book's content.md.
 - Owner: the package record and the library row, as Book.pageReaderVersion (BookInfo.state.pageReaderVersion), an analysis-owned field (Book.ContentAnalysisFields, in [Package records](package-records.md)) that is nil until a generation stamps it.
@@ -101,7 +104,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.5" and HTML at "1.0.7".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX is at "1.6.0", braille at "1.5.1" ([only for three tables](imports-braille.md#the-reader-version)), RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
+  DOCX and [braille](imports-braille.md#the-reader-version) are at "1.6.0", RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
   RTF's, RTFD's and ODT's newest keep links, tables and list numbers (FR125), so all are read again once; DOCX's (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
   MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
@@ -112,22 +115,22 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
   A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have ("1.1.0").
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
-  A braille book with no pages (a BRL's) and a plain text book with no form feed between words, most of them, are read again once, their content.md byte for byte as before, and stamped.
-  A web archive's text page writes no pages (WebArchiveReader.MainPage.markdown() asks PlainTextParser for none).
-  That is because a web archive has no page reader line of its own (PageReaderVersions.current(for:) is nil for it) and no book of it is read again for pages, so its books would differ by when they were read.
+  A braille book due only for print names keeps its text when it has no pages or is eBraille.
+  A plain text book with no form feed between words is read again once with identical text.
+  WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
 - Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
   When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
-  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
+  This can happen to [a Word file read by textutil](imports-textutil.md), a scanned PDF or a book of pictures (B56, B225).
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
-  With text, the stamp keeps the failed source's fingerprint.
-  Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
+  With text, the stamp keeps the failed source's fingerprint (even for DAISY, DOCX and iWork ZIP checksum errors), and without text it depends on cache and page reader versions, source absence or size and modification time, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
   Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.
   `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
   When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
-  Where text recognition stopped (B252, `TextRecognitionStops`), every page it left unread keeps what content.md has of it, and "1.1.0+pages-unread" notes a text that lacks pages, which the reader says (`MissingBookFiles.pageTexts`).
-  Such a book is read again at every launch until its pages are read; one in which words were read after that (`TextRecognitionStop.worksAgain`) is tried once more only, since the fault may be a page's own.
+  Each page left unread when recognition stops (B252) keeps any words it had, and "+pages-unread" warns the reader and schedules another try each launch.
+  Fresh words after a stop (`TextRecognitionStop.worksAgain`), even from checking an earlier page when only the last failed (`PDFExtractionDiagnostics.checkLastPageStop`), limit retries to one.
+  After an edit or a retry that still misses a page, even for a different reason, "+unread-kept" keeps the warning and the reader names Redo Text Extraction (`MissingBookFiles.pagesNeedRedo`).
   A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction writes nothing when a page would keep its text: the listener chooses the text where every page was read (B225), and otherwise the book is named among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.

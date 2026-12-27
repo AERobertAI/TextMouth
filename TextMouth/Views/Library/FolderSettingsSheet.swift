@@ -132,7 +132,7 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
     /// Whether listening would go on from one of the folder's books to
     /// another, which is when the choice of window can matter.
     var continuesToAnotherBook: Bool {
-        options.goesOn(under: globalEndOfBookBehavior)
+        NextBookWindowRule.choiceIsAvailable(options: options, globalEndOfBook: globalEndOfBookBehavior)
     }
 }
 
@@ -183,52 +183,22 @@ struct FolderSettingsSheet: View {
         }
     }
 
-    /// The "Listening" heading and the two options, each saved as it is
+    /// The "Listening" heading and the three options, each saved as it is
     /// chosen.
     private var listeningOptions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(FolderSettingsWording.listeningHeading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            let label = ListeningOptionsWording.continuationLabel(noun)
-            let hint = ListeningOptionsWording.continuationHint(noun)
-            // The label is spoken from the control itself, as in the
-            // Reading List's options bar: a pop-up button takes no label
-            // from the picker's title.
-            Picker(label, selection: Binding(
-                get: { model.continuation },
-                set: { model.continuation = $0 }
-            )) {
-                ForEach(ListeningOptions.continuationChoices, id: \.self) { choice in
-                    Text(ListeningOptionsWording.continuationTitle(choice, noun: noun, global: model.globalEndOfBookBehavior))
-                        .tag(choice)
-                }
-            }
-            .pickerStyle(.menu)
-            .fixedSize()
-            .help(hint)
-            .accessibilityLabel(label)
-            .accessibilityHint(hint)
+            Text(FolderSettingsWording.listeningHeading).sectionHeading()
 
-            // Where the next book opens (0.2.5), dimmed while listening does
-            // not go on from one book to another.
+            ContinuationPicker(noun: noun, selection: $model.continuation, global: model.globalEndOfBookBehavior)
             NextBookWindowPicker(
-                noun: noun,
-                selection: Binding(get: { model.nextBookWindow }, set: { model.nextBookWindow = $0 }),
-                global: model.globalNextBookWindow,
+                noun: noun, selection: $model.nextBookWindow, global: model.globalNextBookWindow,
                 isAvailable: model.continuesToAnotherBook
             )
-
-            let skipLabel = ListeningOptionsWording.skipFinishedLabel(noun)
-            let skipHint = ListeningOptionsWording.skipFinishedHint(noun)
-            Toggle(skipLabel, isOn: Binding(
-                get: { model.skipsFinished },
-                set: { model.skipsFinished = $0 }
-            ))
-            .checkboxToggleStyle()
-            .help(skipHint)
-            .accessibilityLabel(skipLabel)
-            .accessibilityHint(skipHint)
+            SpokenCheckbox(
+                label: ListeningOptionsWording.skipFinishedLabel(noun),
+                hint: ListeningOptionsWording.skipFinishedHint(noun),
+                isOn: $model.skipsFinished
+            )
         }
     }
 }
@@ -253,14 +223,19 @@ struct ReadingListSettingsSheet: View {
     }
 }
 
-/// What Folder Settings and Reading List Settings are drawn in on the Mac: the
-/// heading, the settings, and Done. Return and Escape both press Done: nothing
-/// in these sheets takes typing, and every choice is already saved.
+/// What Folder Settings, Reading List Settings, and Book Settings are drawn in
+/// on the Mac: the heading, the settings, and Done. Return and Escape both
+/// press Done: nothing in these sheets takes typing, and every choice is
+/// already saved.
 struct PlaceSettingsFrame<Content: View>: View {
     /// The sheet's title.
     let title: String
     /// What the settings are of, said as a heading; nil once that is gone.
     let heading: String?
+    /// How tall the sheet is; the settings scroll in it.
+    var height: CGFloat = 420
+    /// Whether work is under way that the sheet stays open for.
+    var isBusy = false
     /// Closes the sheet.
     let onDone: () -> Void
     /// The settings.
@@ -269,9 +244,7 @@ struct PlaceSettingsFrame<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let heading {
-                Text(heading)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(heading).sectionHeading()
             }
             // A fixed frame with a scrolling body: a sheet that outgrows its
             // window would crash a hosted test.
@@ -285,13 +258,14 @@ struct PlaceSettingsFrame<Content: View>: View {
                 Spacer()
                 // Return presses Done; Escape reaches it through the key
                 // equivalent below, since a button carries one shortcut.
-                Button(FolderSettingsWording.done, action: onDone)
+                Button(CommonWording.done, action: onDone)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(isBusy)
             }
         }
         .padding()
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: height)
         .navigationTitle(title)
-        .background(SilentKeyEquivalent(key: .escape, action: onDone))
+        .background(SilentKeyEquivalent(key: .escape, action: { if !isBusy { onDone() } }))
     }
 }

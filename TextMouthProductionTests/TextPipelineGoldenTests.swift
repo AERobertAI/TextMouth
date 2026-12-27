@@ -22,12 +22,12 @@ final class TextPipelineGoldenTests: XCTestCase {
     // MARK: - Every Book Fixture
 
     /// The books whose caches and readings are recorded: TestData's books
-    /// (`TextPipelineFixtures.testDataBooks()`), the review's synthetic books
+    /// (`TextPipelineFixtures.booksInTestData()`), the review's synthetic books
     /// at sizes a Debug build reads quickly, and the generated EPUBs, by the
     /// name each is recorded under.
     private func goldenBooks() throws -> [(name: String, url: URL)] {
         typealias Fixtures = TextPipelineFixtures
-        var books = try Fixtures.testDataBooks()
+        var books = try Fixtures.booksInTestData()
         books += [
             ("synthetic-256k.txt", try Fixtures.writeText(Fixtures.plainText(bytes: 262_144), named: "Synthetic Prose.txt", for: self)),
             ("synthetic-256k.md", try Fixtures.writeText(Fixtures.markdownWithTables(bytes: 262_144), named: "Synthetic Tables.md", for: self)),

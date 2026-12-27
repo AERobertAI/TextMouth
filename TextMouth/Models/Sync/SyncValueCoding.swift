@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// How a value of the library becomes a `JSONValue` in a sync entry, and
 /// back (FR43). One place holds it, so the projection, the applier, and the
@@ -8,37 +9,36 @@ import TextMouthBase
 enum SyncValueCoding {
     /// An encoder with the formats' fixed settings: sorted keys, dates to the second.
     static func makeEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
+        StoredJSON.encoder([.sortedKeys, .withoutEscapingSlashes], isoDates: true)
     }
 
     /// A decoder that reads what `makeEncoder()` wrote.
     static func makeDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+        StoredJSON.decoder(isoDates: true)
     }
 
+    // Keep the per-value coders private so no file reader can change their options.
+    // JSONValue reads a date as text. Only decoding a typed Date uses the ISO strategy.
+    private static let encoder = makeEncoder()
+    private static let decoder = makeDecoder()
+
     /// The value of `thing`, or `.null` when it cannot be encoded (which a
-    /// value of the library's own types never fails to be). A caller that makes
-    /// many values passes one `encoder` for all.
-    static func json<Thing: Encodable>(_ thing: Thing, using encoder: JSONEncoder? = nil) -> JSONValue {
-        guard let data = try? (encoder ?? makeEncoder()).encode(thing),
-              let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return .null }
+    /// value of the library's own types never fails to be).
+    static func json<Thing: Encodable>(_ thing: Thing) -> JSONValue {
+        guard let data = try? encoder.encode(thing),
+              let value = try? decoder.decode(JSONValue.self, from: data) else { return .null }
         return value
     }
 
     /// The `Thing` that `value` holds, or nil when it holds none.
     static func decode<Thing: Decodable>(_ type: Thing.Type, from value: JSONValue) -> Thing? {
-        guard let data = try? makeEncoder().encode(value) else { return nil }
-        return try? makeDecoder().decode(type, from: data)
+        guard let data = try? encoder.encode(value) else { return nil }
+        return try? decoder.decode(type, from: data)
     }
 
     /// A date as the text a value holds it in, to the second.
-    static func json(date: Date?, using encoder: JSONEncoder? = nil) -> JSONValue {
-        date.map { json($0, using: encoder) } ?? .null
+    static func json(date: Date?) -> JSONValue {
+        date.map { json($0) } ?? .null
     }
 
     /// The date a value holds, or nil for `.null` or text that is no date.
@@ -81,7 +81,7 @@ enum SyncValueCoding {
     /// `value` as JSON text with sorted keys: the same text for equal
     /// values on every device, which breaks a tie between two entries.
     static func canonicalText(of value: JSONValue) -> String {
-        guard let data = try? makeEncoder().encode(value) else { return "" }
+        guard let data = try? encoder.encode(value) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
 }
@@ -94,6 +94,8 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
+    /// Internal to the projection. SyncEngine splits it off before writing any change file.
+    var audioPlace: AudioEditPlaces.Mark?
 
     /// The value of `bookmark`.
     init(_ bookmark: Bookmark) {
@@ -102,14 +104,63 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
         label = bookmark.label
         dateCreated = bookmark.dateCreated
         anchor = bookmark.anchor
+        audioPlace = bookmark.audioPlace?.at == bookmark.place ? bookmark.audioPlace : nil
     }
 
     /// The bookmark this value makes, numbered `number`.
     func bookmark(id: UUID, number: Int) -> Bookmark {
-        Bookmark(
+        var mark = Bookmark(
             id: id, number: number, chapterIndex: chapterIndex, characterOffset: characterOffset,
             label: label, dateCreated: dateCreated, anchor: anchor
         )
+        mark.audioPlace = audioPlace
+        return mark
+    }
+}
+
+extension SyncKey {
+    /// 0.6.11 compares every bookmark member except the text anchor. Use
+    /// a value it preserves without applying or answering it. File it under
+    /// the bookmark's own ID. A later deletion leaves a book value behind
+    /// on older devices, where it could otherwise bring a removed book back.
+    var audioPlaceKey: SyncKey? {
+        guard case .bookmark(let book, let id) = self else { return nil }
+        return .bookValue(id, name: "audioPlace" + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+    }
+
+    /// An older version projects content through the fields it knows, so
+    /// any extra field there would be lost and sent back as a new backup.
+    static func audioChecksums(_ id: UUID) -> SyncKey {
+        .bookValue(id, name: "audioChecksums")
+    }
+
+    /// Keep the old wire fields even in the baseline.
+    func wireValue(_ value: JSONValue) -> JSONValue {
+        let name: String
+        switch self {
+        case .bookmark: name = "audioPlace"
+        case .book(_, .content): name = "audioImportHash"
+        default: return value
+        }
+        guard case .object(var fields) = value, fields[name] != nil else { return value }
+        fields[name] = nil
+        return .object(fields)
+    }
+}
+
+extension SyncContent {
+    /// Read the import checksum only for the corresponding recording.
+    /// An older device can upload a new transcript or cover without
+    /// repeating the companion. A replacement changes the audio checksum.
+    static func read(_ value: JSONValue, checksums: JSONValue?) -> SyncContent? {
+        guard var content = SyncValueCoding.decode(Self.self, from: value) else { return nil }
+        guard content.format.isAudio, let original = checksums?["audioImportHash"]?.stringValue, !original.isEmpty,
+              let file = checksums?["md5Hash"]?.stringValue, !file.isEmpty else { return content }
+        // A repair to an older backup names that manifest alone. An
+        // ordinary pair is good while this is still the same recording.
+        if original == content.md5Hash, checksums?["manifest"]?.stringValue == content.manifest { content.md5Hash = file }
+        if file == content.md5Hash { content.audioImportHash = original }
+        return content
     }
 }
 
@@ -192,7 +243,7 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     /// The words of the headings skipped, in an order of their own and each once, by which a recording's heading is found
     /// for a text's (`NarratedPlaces`).
     var labels: [String] {
-        Set(choices.map { $0.label.split(whereSeparator: \.isWhitespace).joined(separator: " ") }).sorted()
+        Set(choices.map { $0.label.whitespaceCollapsed }).sorted()
     }
 
     /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.

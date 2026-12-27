@@ -45,16 +45,6 @@ enum LibraryViewEditorWording {
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. Its hint for Folders and the Reading List, when it is dimmed.
         InterfaceText.line("libraryViewEditor.editDisabledHint", "Folders and the Reading List list what they always have. You can move them, and hide the Reading List.")
     }
-    /// The button that closes the sheet, changing nothing.
-    static var cancel: String {
-        // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. The button that closes the sheet, changing nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The button that saves the view.
-    static var save: String {
-        // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. The button that saves the view.
-        InterfaceText.line("common.save", "Save")
-    }
 
     // MARK: - Name and Kinds
 
@@ -132,7 +122,7 @@ enum LibraryViewEditorWording {
         case .openedWithin: return InterfaceText.line("libraryViewEditor.testName.openedWithin", "Date Opened")
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .titleOrAuthorContains.
         case .titleOrAuthorContains: return InterfaceText.line("libraryViewEditor.testName.titleOrAuthorContains", "Title or Author")
-        // The words Book Information labels the two with.
+        // The words Book Settings labels the two with.
         case .seriesContains: return BookDetailsWording.seriesField
         case .narratorContains: return BookDetailsWording.narratorField
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .hasNewItems.

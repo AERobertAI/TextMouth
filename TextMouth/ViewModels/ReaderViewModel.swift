@@ -249,7 +249,7 @@ final class ReaderViewModel: ObservableObject {
     @Published var audioMetadata: AudioMetadata?
     /// Reads an EPUB's package metadata from its file, off the main thread,
     /// for a book whose row does not keep it (`showEPUBMetadata()`): the
-    /// read Book Info makes, which never downloads a file that is only in
+    /// read Book Settings makes, which never downloads a file that is only in
     /// the cloud (FR02). Tests replace it before the book loads, to count
     /// the reads or to hold one back.
     var readEPUBMetadata: @Sendable (URL) throws -> EPUBMetadata = LibraryBookInfoReader.system.readEPUBMetadata
@@ -291,7 +291,7 @@ final class ReaderViewModel: ObservableObject {
     /// windows happen to show the same book.
     lazy var nowPlayingService = NowPlayingSession(
         ownerID: readerID,
-        diagnosticLabel: "book-\(book.id.uuidString.prefix(8))",
+        diagnosticLabel: "book-\(book.id.logTag)",
         coordinator: nowPlayingCoordinator
     )
     /// The Now Playing coordinator this reader's media session joins, which
@@ -427,6 +427,8 @@ final class ReaderViewModel: ObservableObject {
 
     /// For multi-file audio books (ZIP import): file paths for each chapter
     var audioChapterFiles: [String] = []
+    /// Names the files under the reader's cursor without reading the disk on a checkpoint.
+    var audioEdition: AudioEditPlaces.Edition?
 
     /// For segmented audio (DAISY): the clips each chapter plays. When
     /// non-empty, chapter i plays `audioSegments[i].clips` one after
@@ -1005,6 +1007,7 @@ final class ReaderViewModel: ObservableObject {
         // on every way it can fail, for as long as it is open: the library's
         // registry says so (`bookIsOpenCheck`).
         libraryViewModel.registerOpenBook(book.id)
+        libraryViewModel.openReaders.add(self)
 
         // Restore reading position
         if let pos = book.readingPosition {
@@ -1263,7 +1266,10 @@ final class ReaderViewModel: ObservableObject {
 
     // MARK: - Setup
 
+    /// Connect playback to the book and its cursor for this reader.
     private func setupCallbacks() {
+        speechService.localVoiceIDs = { [weak self] in self?.localVoiceIDs ?? [] }
+        speechService.onLateVoice = { [weak self] in self?.prepareCurrentVoice() }
         speechService.onWordSpoken = { [weak self] range, _ in
             guard let self = self else { return }
             if self.isAudioBook {
@@ -1311,6 +1317,7 @@ final class ReaderViewModel: ObservableObject {
         // most recently started a timer, since the service is shared.
 
         nowPlayingService.setup(
+            prepareForRemotePlay: { [weak self] in self?.pauseOtherReadersForPlayback() },
             onPlay: { [weak self] in self?.playOrResume() },
             onPause: { [weak self] in self?.pause() },
             onAudioRouteInvalidated: {
@@ -1413,11 +1420,11 @@ final class ReaderViewModel: ObservableObject {
     ///   the focused reader, in the key or main window, or a reader with no
     ///   window.
     private func acceptsSleepTimerRestart(_ notification: Notification) -> Bool {
-        let bookToken = String(book.id.uuidString.prefix(8))
-        let readerToken = String(readerID.uuidString.prefix(8))
+        let bookToken = book.id.logTag
+        let readerToken = readerID.logTag
         let hasSourceWindow = notification.userInfo?["sourceWindow"] != nil
         let mediaOwner = notification.userInfo?[NowPlayingService.restartGestureOwnerKey] as? UUID
-        let mediaOwnerToken = mediaOwner.map { String($0.uuidString.prefix(8)) } ?? "none"
+        let mediaOwnerToken = mediaOwner.logTag
         SleepTimerService.log(
             .event,
             "RESTART_ROUTE_RECEIVED book=\(bookToken) reader=\(readerToken) "
@@ -1440,13 +1447,18 @@ final class ReaderViewModel: ObservableObject {
         return true
     }
 
+    /// Listen for commands and for changes made while another app was active.
     private func setupNotifications() {
         let nc = notificationCenter
 
-        // TextMouth becoming active looks for an edit of an open
-        // audiobook's manifest made meanwhile outside Edit Manifest (FR18).
+        // Finder or Files may also have put back the missing original.
         nc.publisher(for: PlatformApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.lookForOutsideManifestEdit() }
+            .sink { [weak self] _ in
+                guard let self, !hasClosed else { return }
+                lookForOutsideManifestEdit()
+                guard missingFiles != nil else { return }
+                Task { [weak self] in await self?.lookForRestoredFile() }
+            }
             .store(in: &cancellables)
 
         // The window commands, each taken only by the reader it is for
@@ -1529,13 +1541,6 @@ final class ReaderViewModel: ObservableObject {
                     self.objectWillChange.send()
                 }
             }
-            .store(in: &cancellables)
-
-        // The speech service named a voice after its lookup stopped waiting for it: the book's own, it may be, which
-        // takes priority again over the global voice speech took on the same notice. Posted on the app's center,
-        // where the lookup posts it, whichever center this reader was given.
-        NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: speechService.voiceLookup)
-            .sink { [weak self] _ in self?.applyLocalSpeechOverrides() }
             .store(in: &cancellables)
 
         // Observe Bluetooth settings and forward to NowPlayingService at runtime
@@ -1623,6 +1628,8 @@ final class ReaderViewModel: ObservableObject {
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
         var recordedState: Book.ReadingState? = nil
+        /// The saved routes, loaded with the recording on the background queue.
+        var audioEdition: AudioEditPlaces.Edition?
         /// What a text book was read without, from the text TextMouth saved
         /// from its file (FR115); nil when its files are here.
         var missingFiles: MissingBookFiles? = nil
@@ -1776,7 +1783,8 @@ final class ReaderViewModel: ObservableObject {
             : BookContentAnalysisService.load(
                 book: book,
                 regenerateTextCache: cacheOutdated,
-                readingTexts: readingTexts
+                readingTexts: readingTexts,
+                audioPages: .reading
             )
         // A saved text without a word in it is no text to read.
         guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }
@@ -1862,9 +1870,8 @@ final class ReaderViewModel: ObservableObject {
             // the book's file, which may not be the text the record describes (FR115).
             shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
-                || book.contentIndexVersion != BookContentIndex.currentVersion
-                || (!format.isAudio
-                    && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
+                || book.contentIndexVersion != index.version
+                || (!format.isAudio && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
             cacheFormatVersion: analysis.cacheFormatVersion,
             movedPlaces: movedPlaces,
             // The manifest is read afresh, so a load from the saved index
@@ -1873,6 +1880,7 @@ final class ReaderViewModel: ObservableObject {
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
             recordedState: recordedState,
+            audioEdition: AudioEditHistoryStore.edition(of: book, index: index),
             missingFiles: missingFiles(of: book)
         )
     }
@@ -1882,7 +1890,7 @@ final class ReaderViewModel: ObservableObject {
     private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
         guard !book.format.isAudio else { return nil }
         guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
-        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
+        return MissingBookFiles.pageNote(for: book)
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it
@@ -1948,6 +1956,7 @@ final class ReaderViewModel: ObservableObject {
         if case .adopted(let edit)? = loaded.manifestLook {
             takeMovedTrackPlaces(edit.movedPlaces)
         }
+        takeAudioEdition(loaded.audioEdition)
 
         // Bring the saved place into the book as loaded: its chapters and
         // their lengths can change when the book is imported again or its
@@ -2095,7 +2104,7 @@ final class ReaderViewModel: ObservableObject {
     /// (TODO P10). Nothing is shown when the reader has closed, when it
     /// shows metadata by then (its metadata editor saved an edit), or when
     /// the file cannot be read: the metadata editor then opens the library's
-    /// Book Info, as for any book without metadata of its own. A file only
+    /// Book Settings, as for any book without metadata of its own. A file only
     /// in the cloud is never downloaded for this: its read is refused at
     /// once, so nothing is shown or kept for it.
     private func readEPUBMetadataInBackground() {
@@ -2243,18 +2252,8 @@ final class ReaderViewModel: ObservableObject {
         // However the refresh ends, the views hear of a change in what they
         // show, once, with every mirror in place.
         defer { announceShownStateIfChanged() }
-        guard let content = content,
-              !content.chapters.isEmpty else {
-            if displayChapterIndex != 0 { displayChapterIndex = 0 }
-            if displayCharacterOffset != 0 { displayCharacterOffset = 0 }
-            if !displayVisibleTextWindow.isEmpty { displayVisibleTextWindow = "" }
-            visibleTextWindowState = nil
-            return
-        }
-
         let resolvedChapterIndex = chapterIndex ?? currentChapterIndex
-        guard resolvedChapterIndex >= 0,
-              resolvedChapterIndex < content.chapters.count else {
+        guard let content, content.chapters.indices.contains(resolvedChapterIndex) else {
             if displayChapterIndex != 0 { displayChapterIndex = 0 }
             if displayCharacterOffset != 0 { displayCharacterOffset = 0 }
             if !displayVisibleTextWindow.isEmpty { displayVisibleTextWindow = "" }
@@ -2595,8 +2594,15 @@ final class ReaderViewModel: ObservableObject {
     /// saved before is dated now.
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
+        position.audioPlace = audioEdition?.mark(at: position.place)
         if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
+            // Opening a narration and closing it again is still the same
+            // reading. Once the listener plays or moves, the old words go.
+            if let saved = book.readingPosition, saved.lastUpdated == savedDate,
+               let mark = saved.audioPlace, mark.at == position.place, mark.text != nil {
+                position.audioPlace = mark
+            }
         } else {
             // A moved place is dated by the clock, but never earlier than a
             // second after the place it moves on from: the files keep dates
@@ -2735,6 +2741,7 @@ final class ReaderViewModel: ObservableObject {
         removeWorkingCopy()
         libraryViewModel.bookUpdates.unwatch(book.id)
         libraryViewModel.unregisterOpenBook(book.id)
+        libraryViewModel.openReaders.remove(self)
         // A finished book the reading list is to drop, which this reader held
         // on the list, leaves it now.
         releaseFinishedBookOnReadingList()
@@ -2833,9 +2840,7 @@ final class WhereAmIDelegateHelper: NSObject, AVSpeechSynthesizerDelegate, @unch
 private extension Notification {
     /// Whether the key that posted this command was pressed with Shift held
     /// (the skip commands then use their Shift unit).
-    var shiftHeld: Bool {
-        userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
-    }
+    var shiftHeld: Bool { userInfo?[ShortcutAction.shiftHeldKey] as? Bool ?? false }
 
     /// Whether a key held down posted this command again, by its automatic
     /// repeat.

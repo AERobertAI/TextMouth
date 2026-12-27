@@ -10,8 +10,9 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
-- TextMouth looks at the book in your library to be sure that it still has that file.
-  If it has another one, the new book is added without a question.
+- TextMouth checks the file in your library.
+  If you edited a recording in version 0.6.16 or later and add the original again from another folder, TextMouth asks about it too.
+  The original still counts as a separate file when TextMouth checks whether it can skip a copy in a ZIP.
 - It asks the same when a book was added from the very file you chose, though the file has changed since, or from the same web address.
 - A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
   That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
@@ -29,7 +30,7 @@ How books are added is in [Adding books](adding-books.md).
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:
   - For a text book: "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.
-    TextMouth saves the edited text in Book Information under Kept Copies.
+    TextMouth saves the edited text in Book Settings under Kept Copies.
     It won’t apply those edits to the new text."
   - For an audiobook: "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list, and its transcript when the audio is the same.
     Edits of its audio or of its manifest are not kept."
@@ -43,7 +44,11 @@ How books are added is in [Adding books](adding-books.md).
     Replacing the text copy moves your reading position and bookmarks to matching words or estimated times.
     You keep your bookmark notes, folder and place on the reading list.
     Settings for this book don't carry over."
-  - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book without timed words is.
+  - In the other direction, "The text replaces the recording.
+    You keep your bookmark notes, folder and place on the reading list.
+    Settings for this book don't carry over.
+    Your reading position and bookmarks move to matching words or estimated places in the text."
+  - For any other pair of a recording and a text, you hear this warning.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
   - Look for replaced edits in [Kept Copies](kept-copies.md).
   - One more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of the Mac's Settings.
@@ -51,8 +56,10 @@ How books are added is in [Adding books](adding-books.md).
     When [another book uses the same files](removing-books.md#two-books-that-use-the-same-files), it is "The existing copy's files stay because another book in your library uses them."
   - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
-  And, for a recording and a text, "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list."
-  For a recording in place of its text, "Moves your reading position and bookmarks into the recording, estimating times if needed."
+  For a recording in place of its text, it says "Replaces the copy in your library with the recording.
+  Your reading position and bookmarks move to matching words or estimated times."
+  For text in place of its recording, the hint repeats the sentence about matching words or estimated places in the text.
+  For any other recording and text, it promises only the folder and place on the reading list.
 
 ## What Replace Existing keeps
 <!-- id: what-replace-existing-keeps; keys: same ID, carried over, new copy, replaced book; src: TextMouth/Services/DuplicateReplacement.swift -->
@@ -78,15 +85,16 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 <!-- id: replace-keeps-details; keys: date added, manual order, last opened, Book Info edits, voice, speed, pitch; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Book+OwnSettings.swift -->
 
 Replace Existing makes the new copy the same book as the existing one, under the same ID, so it keeps more than the question names:
-- It keeps the existing copy's date added, its place among the books of its folder when you ordered them by hand, when it was last opened and played, the details you edited by hand in Book Info, and its own voice, speed, pitch, end-of-book choice, and skip units.
+- It keeps the existing copy's date added, manual order in its folder, last opening and the details you edited by hand in Book Settings.
+  Two recordings or two text books also keep the book's own voice, speed, pitch, end-of-book choice and skip units.
   - A book that shows its formatted text [one page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text) goes on doing so, and one from a web address reloads as often as before.
   - Everything else is the new copy's: its file and text, and its title and author where you edited neither.
 - It keeps the original audio TextMouth kept for the existing copy, though its audio edits are not kept: the files as they were before their import converted them, the audio as it was before its first edit, and a recording's original take.
   - Export copies them out (see [Exporting books](exporting-books.md)).
   - They stay as long as the book: the setting Original audio doesn't delete them.
   - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
-  - When the two copies hold different original takes, nothing is replaced, and the reason says only that a file of that name already exists.
-    Choose Keep Both to keep the two recordings.
+  - If the copies have different original takes, TextMouth stops and tells you why.
+    Choose Keep Both to keep both books with their own takes.
 
 ### Places in a text book
 <!-- id: replace-keeps-places-text; keys: bookmarks, reading position, skipped headings, PlaceRelocator, words moved; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/DuplicateReplacement.swift -->
@@ -112,10 +120,22 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - VoiceOver names the bookmarks whose words weren't found, as in "2 bookmarks moved to estimated times in the recording.
   Bookmark 2 and Bookmark 5."
   For your place it says "Your reading position in the recording is approximate."
-  A heading you chose to skip that it can't find is named too, as in "TextMouth couldn't find where to skip “Notes” in the recording."
+  If a heading you chose to skip can't be found, you hear "TextMouth will play any recorded parts of “Notes”.
+  It couldn't find where to skip them."
 - When TextMouth can't work out where the places are, it replaces nothing and says "TextMouth couldn't find your saved places in the recording.
   Both copies are unchanged."
-- The other way round, a text that replaces a recording keeps neither your place nor your bookmarks, and the question says so.
+
+### Places moved from a recording into its text
+<!-- id: replace-recording-with-text; keys: recorded words, estimated places, bookmark notes, skipped headings; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthProductionTests/NarratedPlacesTests.swift -->
+
+- When you replace a narrated EPUB or DAISY book with its text, TextMouth looks for the words saved with each place or the sentence you heard there.
+  Your bookmarks keep their numbers and notes.
+  A book you finished stays finished.
+- If TextMouth can only estimate your place from the time, you hear "Your reading position in the text is approximate."
+  You also hear which bookmarks moved to estimated places.
+- A skipped heading stays skipped if TextMouth finds one matching heading.
+  You hear which headings it couldn't match, and those sections play again.
+- If TextMouth can't move your places, it leaves both copies unchanged.
 
 ### Copies of edited text
 <!-- id: replace-keeps-edited-text; keys: content.md.edited, Edit Text, saved edit, kept copy; src: TextMouth/Services/DuplicateReplacement.swift -->
@@ -123,7 +143,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - The copies of edited text that Edit Text kept for the existing copy go with it into the new copy's package.
   And so does the existing copy's own text, kept as a content.md.edited- copy beside the new text, when it holds an edit you made or a save that no edit took (see [A book's package](book-packages.md)).
   - When such a copy is kept, VoiceOver says, after the answer, "Replaced “X”.
-    A copy of the text was saved in Book Information under Kept Copies.", with X the book's title.
+    A copy of the text was saved in Book Settings under Kept Copies.", with X the book's title.
 
 ### An audiobook's transcript
 <!-- id: replace-keeps-audio-transcript; keys: same audio, proven the same, path size date, cloud only, offer to transcribe; src: TextMouth/Services/DuplicateReplacement.swift -->
@@ -139,7 +159,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 ### Braille file characters
 <!-- id: replace-keeps-braille-characters; keys: BRF, BRL, Eurobraille, six-dot, braille ASCII, Book Information; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Parsers/BrailleFileCode.swift -->
 
-- A BRF or BRL book keeps the braille file characters it is read with (see [Book Information](book-information.md)).
+- A BRF or BRL book keeps the braille file characters it is read with (see [Book Settings](book-information.md)).
   - When the new copy is the very same file, TextMouth reads it again in those characters if the copy was read in others and its bytes are not certainly Unicode braille patterns.
   - When the copy can't be read so, nothing is replaced, and the question stays, with the reason, as in "“Ledger” can't be read as Eurobraille, six-dot (German-speaking countries): Line 3 holds “é”, which is not Eurobraille.
     Nothing was changed."
@@ -150,16 +170,16 @@ Replace Existing makes the new copy the same book as the existing one, under the
 
 - A braille book keeps the braille code its existing copy is read with: when the new copy is the very same file and was translated with another code, TextMouth reads it again with the existing copy's.
   A BRF or BRL book whose characters and code both differ is read again once, with both.
-  A book's code does not record whether you chose it in Book Information's Braille Code pop-up or it was only the Braille setting when the book was added, so after changing the setting, importing the same file again and choosing Replace Existing keeps the old code.
-  Choose the new one in Book Information afterwards.
+  A book's code does not record whether you chose it in Book Settings' Braille Code pop-up or it was only the Braille setting when the book was added, so after changing the setting, importing the same file again and choosing Replace Existing keeps the old code.
+  Choose the new one in Book Settings afterwards.
   A code this Mac no longer offers, as one of VoiceOver's tables a macOS update removed, stops the replacement by name, so the code is never lost without a word.
-  Nothing is replaced and the question stays, and choosing another code for the existing copy in Book Information, or Keep Both, is the way on.
+  Nothing is replaced and the question stays, and choosing another code for the existing copy in Book Settings, or Keep Both, is the way on.
   A copy with other bytes, such as a second edition, keeps the code its import read it with.
 
 ### Text encoding
 <!-- id: replace-keeps-text-encoding; keys: Text Encoding pop-up, charset, byte order mark, Shift JIS, guessed encoding; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Parsers/TextEncodingGuesser.swift -->
 
-- A book with a [Text Encoding](book-information.md#text-encoding) choice in Book Information keeps the encoding you chose there, when the new copy is of the same format and both of these hold:
+- A book with a [Text Encoding](book-information.md#text-encoding) choice in Book Settings keeps the encoding you chose there, when the new copy is of the same format and both of these hold:
   - The choice was yours.
     Automatic, and an encoding TextMouth guessed, are what the new copy's own import does, so there is nothing to carry.
   - The choice is about this file: the new copy is the very same file, or its bytes name no encoding of their own (no byte order mark, no valid UTF-8, no declaration) and every byte reads in the encoding you chose.
@@ -192,7 +212,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 
 - Replace Existing waits
   - while the existing copy is in use,
-  - while its text is being read again in another encoding or with another braille code (see [Book Information](book-information.md)),
+  - while its text is being read again in another encoding or with another braille code (see [Book Settings](book-information.md)),
   - while something it would keep is only in the cloud, where nothing is downloaded for it,
   - with sync on, while a file besides the book itself is only in the sync folder or TextMouth can't tell which files need downloading,
   - and while TextMouth moves books between folders or rebuilds its data directory.
@@ -210,15 +230,15 @@ Replace Existing makes the new copy the same book as the existing one, under the
     Wait until the export ends, then choose Replace Existing again."
   - Its audio being edited in the audio editor, or saved from it: "The audio of “X” is being edited.
     Close the audio editor or wait for it to save, then choose Replace Existing again."
-  - Its text being read again in another encoding, from the Text Encoding pop-up in Book Information: "TextMouth is reading “X” again in another encoding.
+  - Its text being read again in another encoding, from the Text Encoding pop-up in Book Settings: "TextMouth is reading “X” again in another encoding.
     Try again when that finishes."
-  - Its text being read again with other braille file characters, from the Braille File Characters pop-up in Book Information: "TextMouth is reading “X” again with other braille file characters.
+  - Its text being read again with other braille file characters, from the Braille File Characters pop-up in Book Settings: "TextMouth is reading “X” again with other braille file characters.
     Try again when that finishes."
-  - Its text being read again with another braille code, from the Braille Code pop-up in Book Information: "TextMouth is reading “X” again with another braille code.
+  - Its text being read again with another braille code, from the Braille Code pop-up in Book Settings: "TextMouth is reading “X” again with another braille code.
     Try again when that finishes."
   - Being replaced already: "TextMouth is replacing “X” with the new copy.
     Try again when that finishes."
-    Edit Text, Redo Text Extraction, a re-read from Book Information, and a reader opening the book say it too, until the replacement ends.
+    Edit Text, Redo Text Extraction, a re-read from Book Settings, and a reader opening the book say it too, until the replacement ends.
   - Files only in the cloud: "Some files of “X” are only in the cloud, and replacing it now would leave them behind.
     Download the book, then choose Replace Existing again."
   - Books moving between folders: "TextMouth is moving books between folders.

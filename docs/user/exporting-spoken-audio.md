@@ -39,6 +39,8 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 - The options have no group of their own.
   VoiceOver reaches them one after another, right after the checkbox, as it does the braille options (see [Exporting braille files](exporting-braille.md)).
 - The voice, speed, and pitch start from what the book is read with: its own, [its feed's or its folder's](own-voice-and-speed.md), or the global ones.
+  While the system finds the voice, you can still choose which files to export.
+  Export waits for the voice unless you uncheck "Text as spoken audio".
 
 ## MP3 and chapters
 <!-- id: export-spoken-audio-mp3-chapters; keys: 255 chapters, ID3 chapters, M4B; src: TextMouth/Models/SpeechExportWording.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift -->
@@ -79,7 +81,7 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 
 - Each reason is said before anything is spoken, with what to do:
   - A Personal Voice: "“Ana” is a Personal Voice, which macOS can't record to a file.
-    Choose another voice with the Voice button in the reader, then export again."
+    Choose another voice with the Book Settings button in the reader, then export again."
   - No voice: "No voice is installed.
     Add one in System Settings, Accessibility, Spoken Content, then export again."
   - Too little disk: "The disk lacks room: this needs about 400 MB, and TextMouth keeps 1 GB free.

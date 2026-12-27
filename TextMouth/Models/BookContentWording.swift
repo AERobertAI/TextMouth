@@ -293,8 +293,14 @@ enum BookContentWording {
         InterfaceText.line("bookContent.link.open", "Open")
     }
 
-    /// The button that leaves the link unopened: the app's Cancel.
-    static var cancelLinkTitle: String { AddToLibraryWording.cancel }
+    // MARK: - Links within the Book
+
+    /// What VoiceOver says when a link pressed in the book's own page leads
+    /// to a place the book's text doesn't have (B351).
+    static var linkLeadsNowhere: String {
+        // Translators: Announced by VoiceOver when a link pressed in a book's text, such as a footnote's number or an entry of the contents page, points to a place that the book doesn't have, so nothing happens.
+        InterfaceText.line("bookContent.link.leadsNowhere", "This link's destination isn't in the book's text.")
+    }
 
     // MARK: - What the Commands Say
 

@@ -13,7 +13,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 - **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
   Package resolution takes about 20 seconds, a rebuild with no change 8 to 11, and a one-file edit 40 to 45.
   The runner has 3 cores (M1) and 7 GB, and a free account runs 5 macOS jobs at once.
-- **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a train of a few classes is 3 to 4 minutes on a warm one.
+- **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a request for a few classes takes 3 to 4 minutes on a warm one.
 - **The full suite:** 12,468 tests took 26.3 minutes from the push to the downloaded results (run 43696270961, no failure): 3 Mac shards of 12.9, 13.8, and 14.9 minutes, and the iPhone job of 25.4.
   A train of 3 classes took 8.9 minutes (the Mac 3.6, the iPhone job 7.8).
   - A machine is ready 2 to 5 seconds after the job is queued, and setup (Xcode, XcodeGen, the cache) takes about 30 seconds.
@@ -38,8 +38,8 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
   - **Two cuts that were tried.**
     Looking with `exists` before a wait (`XCUIElement.appears(within:)`), the keyboard's one-time page checked with `exists`, and the timer test waiting for its value to change cost nothing and saved time.
     Starting the simulator while the app builds was tried and taken out: the runs that did it found `bootstatus` still waiting after 300 seconds, so did one with the change undone, and the next booted in 2.5 minutes; the cause is not known.
-    A boot that never finishes stopped the interface tests of four runs (42976557216, 42979000712, 42982618359 and 43005173856), `bootstatus` printing "Waiting on BackBoard" for the whole 300 seconds.
-    So the first boot is waited for 180 seconds; a device that has not booted by then is shut down, a new one is made and booted (300 seconds); and a boot that still does not finish is a failure whose message holds what `simctl` had printed and the booted devices.
+    After 180 seconds without a boot (as with “Waiting on BackBoard”), the runner asks the device to shut down and gives a new one 300 seconds to boot.
+    If shutdown itself times out, the runner logs it and restarts CoreSimulatorService before the second try, whose failure still stops the tests.
   - **So a request for the phone area or a full suite waits for the iPhone job**, not for the shards.
     A request that names no interface test class and no phone area pays nothing.
 - **What this Mac spends:** a merge, a push, and a wait.

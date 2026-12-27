@@ -365,7 +365,7 @@ final class BrailleHelperProtocolTests: XCTestCase {
     /// A single ambiguous italic sign makes the entire paragraph plain,
     /// including a safe capital. The following record still gets its bold.
     func testEBAEWritesOnlySignsThatKeepTheWords() throws {
-        let unsafe = emphasized("March cat", [(0..<9, .italic)])
+        let unsafe = emphasized("March doc", [(0..<9, .italic)])
         let safe = emphasized("a cat sat", [(2..<5, .bold)])
         for table in ebae {
             let braille = try BrailleTranslator.translate([unsafe, safe], table: table, direction: .printToBraille, workingIn: work)

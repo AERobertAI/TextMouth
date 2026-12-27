@@ -772,13 +772,6 @@ final class ReadingStatsService: ObservableObject {
         qos: .utility
     )
 
-    /// The key of the local day in `timeZone` containing `date`: Gregorian
-    /// "yyyy-MM-dd" in ASCII digits, whatever the user's calendar and
-    /// locale (`ListeningDays`).
-    nonisolated static func dateKey(_ date: Date, in timeZone: TimeZone = .current) -> String {
-        ListeningDays(timeZone: timeZone).key(for: date)
-    }
-
     /// Persist stats to disk on a background queue. Safe to call
     /// from the main thread — the actual encoding and file write
     /// are dispatched asynchronously. Nothing is written while the file
@@ -854,7 +847,6 @@ final class ReadingStatsService: ObservableObject {
                 PersistenceFailureCenter.shared.recordSuccess(.statistics)
             }
         } catch {
-            print("Failed to save reading stats: \(error)")
             PersistenceFailureCenter.shared.recordFailure(
                 .statistics,
                 path: url.path,
@@ -953,19 +945,14 @@ struct ReadingStats: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// The statistics reading_stats.json's bytes hold, with the keys this
     /// TextMouth does not know.
     static func decodeFile(_ data: Data) throws -> ReadingStats {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(WithUnknownKeys<ReadingStats>.self, from: data).value
+        try StoredJSON.decoder(isoDates: true).decode(WithUnknownKeys<ReadingStats>.self, from: data).value
     }
 
     /// The bytes reading_stats.json holds for these statistics: readable,
     /// with sorted keys and ISO 8601 dates, the unknown keys among its own.
     /// Statistics without any are the same bytes as before V04.
     func fileData() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(WithUnknownKeys(self))
+        try StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true).encode(WithUnknownKeys(self))
     }
 
     /// Adds `seconds` of listening to `bookID` on the day `dayKey` names,

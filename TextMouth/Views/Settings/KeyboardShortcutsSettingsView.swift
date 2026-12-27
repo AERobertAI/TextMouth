@@ -12,6 +12,7 @@ import TextMouthParsers
 struct KeyboardShortcutsSettingsView: View {
     @EnvironmentObject var shortcutManager: KeyboardShortcutManager
     @State private var showResetConfirmation = false
+    @State private var confirmations = SheetConfirmations()
 
     var body: some View {
         Form {
@@ -53,11 +54,12 @@ struct KeyboardShortcutsSettingsView: View {
             }
         }
         .padding()
+        .background(confirmations.windowObserver)
         .alert(ShortcutsSettingsWording.resetAllAlertTitle, isPresented: $showResetConfirmation) {
             Button(ShortcutsSettingsWording.resetAllConfirm, role: .destructive) {
-                Self.resetEveryShortcut(shortcutManager)
+                Self.resetEveryShortcut(shortcutManager, announce: confirmations.say)
             }
-            Button(ShortcutsSettingsWording.resetAllCancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(ShortcutsSettingsWording.resetAllAlertMessage)
         }
@@ -71,7 +73,7 @@ struct KeyboardShortcutsSettingsView: View {
     /// without waiting out the delay.
     static func resetEveryShortcut(
         _ manager: KeyboardShortcutManager,
-        announce: (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
+        announce: (String) -> Void
     ) {
         manager.resetToDefaults()
         announce(ShortcutsSettingsWording.resetDone)
@@ -115,26 +117,20 @@ struct DoublePressTimeStepper: View {
                 // from the stepper itself, so they are not read twice.
                 Text(ShortcutsSettingsWording.labeled(ShortcutsSettingsWording.doublePressTimeLabel, spokenTime))
                     .accessibilityHidden(true)
-                Stepper(
+                UnlabeledStepper(
                     value: Binding(
                         get: { shortcutManager.doublePressTime },
                         set: { shortcutManager.setDoublePressTime($0) }
                     ),
                     in: SettingsPolicy.shortcutDoublePressSeconds.range,
-                    step: 1 / SettingsPolicy.shortcutDoublePressTenthsPerSecond
-                ) {
-                    EmptyView()
-                }
-                .accessibilityLabel(ShortcutsSettingsWording.doublePressTimeLabel)
-                .accessibilityValue(spokenTime)
-                .accessibilityHint(ShortcutsSettingsWording.doublePressTimeHint)
+                    step: 1 / SettingsPolicy.shortcutDoublePressTenthsPerSecond,
+                    label: ShortcutsSettingsWording.doublePressTimeLabel, spokenValue: spokenTime,
+                    hint: ShortcutsSettingsWording.doublePressTimeHint
+                )
             }
 
             // The hint for the eye; VoiceOver hears it as the stepper's hint.
-            Text(ShortcutsSettingsWording.doublePressTimeHint)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
+            SettingHint(ShortcutsSettingsWording.doublePressTimeHint)
         }
     }
 
@@ -292,9 +288,7 @@ struct ShortcutBindingRow: View {
             // action has (FR12's branch D), as New from Text's
             // Shift-Command-T is Show Sleep Timer's.
             if !defaultsHeldElsewhere.isEmpty {
-                Text(ShortcutsSettingsWording.defaultsHeldElsewhere(defaultsHeldElsewhere))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(ShortcutsSettingsWording.defaultsHeldElsewhere(defaultsHeldElsewhere)).secondaryCaption()
             }
 
             // An action the user edited says so, after its keys, and can go
@@ -302,9 +296,7 @@ struct ShortcutBindingRow: View {
             if isEdited {
                 HStack(spacing: 8) {
                     Spacer()
-                    Text(ShortcutsSettingsWording.edited)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(ShortcutsSettingsWording.edited).secondaryCaption()
                     Button(ShortcutsSettingsWording.resetToDefaultTitle, action: resetToDefault)
                         .accessibilityLabel(ShortcutsSettingsWording.resetToDefaultLabel(for: action))
                         .accessibilityHint(ShortcutsSettingsWording.resetToDefaultHint)
@@ -526,12 +518,6 @@ enum ShortcutsSettingsWording {
         InterfaceText.line("common.reset", "Reset")
     }
 
-    /// The alert's button that leaves the shortcuts as they are.
-    static var resetAllCancel: String {
-        // Translators: Button that closes a sheet or answers a question without doing or changing anything.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// The alert's message: what is lost.
     static var resetAllAlertMessage: String {
         // Translators: Message of the alert that asks the listener to confirm resetting every keyboard shortcut to its default: the shortcuts they changed are lost.
@@ -571,15 +557,6 @@ enum ShortcutsSettingsWording {
     static func labeled(_ label: String, _ value: String) -> String {
         // Translators: A name, a colon, and its value, such as a keyboard shortcut action's name and its keys, or a control's label and its value. %1$@ is the name and %2$@ is the value.
         InterfaceText.line("common.valueColonValue", "\(label): \(value)")
-    }
-
-    /// `text` ended as a sentence: with a full stop, unless it ends in a
-    /// question mark, a period, or an ellipsis already, as "Where Am I?"
-    /// does.
-    static func sentence(_ text: String) -> String {
-        guard let last = text.last, !"?.…。？！".contains(last) else { return text } // l10n: no (the marks that end a sentence already)
-        // Translators: Ends a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.
-        return InterfaceText.line("common.valuePeriod", "\(text).")
     }
 
     // MARK: The Recorder
@@ -664,7 +641,7 @@ enum ShortcutsSettingsWording {
     /// Command or Control."
     static func refused(_ refusal: ShortcutRefusal, for action: ShortcutAction) -> String {
         // Translators: Announced by VoiceOver when a key cannot become a keyboard shortcut. %1$@ is the key in words, %2$@ is the action's name, and %3$@ is the reason, which starts in lower case.
-        sentence(InterfaceText.line("shortcutsSettings.refused", "\(refusal.key.accessibleDisplayString) not recorded for \(action.fullTitle): \(refusal.reason)"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.refused", "\(refusal.key.accessibleDisplayString) not recorded for \(action.fullTitle): \(refusal.reason)"))
     }
 
     // MARK: The Double-Press Time
@@ -770,11 +747,11 @@ enum ShortcutsSettingsWording {
             more.append(worksInSentence(scope))
         }
         if isEdited {
-            more.append(sentence(edited))
+            more.append(SentenceWording.endingSentence(edited))
         } else if !held.isEmpty {
             more.append(defaultsHeldElsewhere(held))
         }
-        return more.isEmpty ? label : SentenceWording.joined([sentence(label)] + more)
+        return more.isEmpty ? label : SentenceWording.joined([SentenceWording.endingSentence(label)] + more)
     }
 
     /// Whether a row says where `action` works, in `scope`: when the user
@@ -787,7 +764,7 @@ enum ShortcutsSettingsWording {
     /// The sentence saying where a shortcut works: "Works in reader windows."
     static func worksInSentence(_ scope: ShortcutScope) -> String {
         // Translators: Says where a keyboard shortcut works, in a row of the Shortcuts tab or an announcement. %@ names the windows, such as "every window", "Library windows", or "the audio editor".
-        sentence(InterfaceText.line("shortcutsSettings.worksInSentence", "Works in \(scope.inSentence)"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.worksInSentence", "Works in \(scope.inSentence)"))
     }
 
     /// The Works in pop-up's label (FR12's branch E).
@@ -819,7 +796,7 @@ enum ShortcutsSettingsWording {
     /// to the one just recorded or moved.
     private static func takenFromSentence(_ previousOwners: [ShortcutAction]) -> String {
         // Translators: Announced by VoiceOver after a key was given to a keyboard shortcut action that another action had. %@ names the action or actions that lost the key, such as "Play / Pause and Where Am I?".
-        sentence(InterfaceText.line("shortcutsSettings.takenFromSentence", "Taken from \(CountWording.list(previousOwners.map(\.fullTitle)))"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.takenFromSentence", "Taken from \(CountWording.list(previousOwners.map(\.fullTitle)))"))
     }
 
     /// What a row says, on screen and to VoiceOver, of the default keys its
@@ -828,7 +805,7 @@ enum ShortcutsSettingsWording {
     static func defaultsHeldElsewhere(_ held: [DefaultKeyHeldElsewhere]) -> String {
         SentenceWording.joined(held.map {
             // Translators: Said in the row of a keyboard shortcut action that has lost its default key to another action. %1$@ is the name of the action that now has the key, and %2$@ is the key in words, such as "Shift + Command + T".
-            sentence(InterfaceText.line("shortcutsSettings.defaultsHeldElsewhere", "\($0.holder.fullTitle) has its default, \($0.key.accessibleDisplayString)"))
+            SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.defaultsHeldElsewhere", "\($0.holder.fullTitle) has its default, \($0.key.accessibleDisplayString)"))
         })
     }
 
@@ -855,7 +832,7 @@ enum ShortcutsSettingsWording {
 
     /// `recorded(_:for:takenFrom:nowWaitsBefore:)` for a key taken from
     /// any number of actions, every one named: "Command + O twice, recorded
-    /// for Book Info. Taken from Open Book…", or "… Taken from Play / Pause
+    /// for Book Settings. Taken from Open Book…", or "… Taken from Play / Pause
     /// and Where Am I?" when two actions lost a key to it.
     static func recorded(
         _ key: KeyBinding,
@@ -864,7 +841,7 @@ enum ShortcutsSettingsWording {
         nowWaitsBefore waitingAction: ShortcutAction? = nil
     ) -> String {
         // Translators: Announced by VoiceOver after a key became a keyboard shortcut. %1$@ is the key in words, such as "Shift + R" or "W twice", and %2$@ is the action's name.
-        var sentences = [sentence(InterfaceText.line("shortcutsSettings.sentences", "\(key.accessibleDisplayString), recorded for \(action.fullTitle)"))]
+        var sentences = [SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.sentences", "\(key.accessibleDisplayString), recorded for \(action.fullTitle)"))]
         if !previousOwners.isEmpty {
             sentences.append(takenFromSentence(previousOwners))
         }
@@ -889,7 +866,7 @@ enum ShortcutsSettingsWording {
     /// Library windows."
     static func resetAnnouncement(for action: ShortcutAction, keys: [KeyBinding], worksIn scope: ShortcutScope? = nil) -> String {
         // Translators: Announced by VoiceOver after a keyboard shortcut action was given its default keys again. %1$@ is the action's name and %2$@ is its keys in words, such as "Option + Shift + Command + B", or "No shortcut".
-        let reset = sentence(InterfaceText.line("shortcutsSettings.resetAnnouncement", "\(action.fullTitle) reset to default: \(KeyBinding.accessibleDisplayString(for: keys))"))
+        let reset = SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.resetAnnouncement", "\(action.fullTitle) reset to default: \(KeyBinding.accessibleDisplayString(for: keys))"))
         return scope.map { SentenceWording.joined([reset, worksInSentence($0)]) } ?? reset
     }
 }

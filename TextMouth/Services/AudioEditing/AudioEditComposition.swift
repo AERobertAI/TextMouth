@@ -182,8 +182,7 @@ struct AudioEditComposition {
         do {
             try track.insertTimeRange(range, of: source, at: at)
         } catch {
-            let failure = error as NSError
-            throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
+            throw AudioEditError.renderFailed(error.logSummary)
         }
     }
 }
@@ -353,10 +352,10 @@ enum AudioEditScratch {
     /// once a use of the book has begun (`AudioEditActivity`).
     static func folder(for bookID: UUID) throws -> URL {
         let folder = root.appendingPathComponent(bookID.uuidString, isDirectory: true)
-        lock.lock()
-        defer { lock.unlock() }
-        try make(folder)
-        return folder
+        return try lock.withLock {
+            try make(folder)
+            return folder
+        }
     }
 
     /// Moves `folder`, a book's scratch folder, aside to be removed, beside
@@ -365,16 +364,16 @@ enum AudioEditScratch {
     /// being made for a use: so a use that begins now makes a new folder.
     /// Returns where the folder went, or nil when it stays.
     static func setAside(_ folder: URL, unless isInUse: () -> Bool) -> URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !isInUse() else { return nil }
-        let aside = folder.deletingLastPathComponent()
-            .appendingPathComponent(AudioEditCaches.setAsidePrefix + UUID().uuidString, isDirectory: true)
-        do {
-            try FileManager.default.moveItem(at: folder, to: aside)
-            return aside
-        } catch {
-            return nil
+        lock.withLock {
+            guard !isInUse() else { return nil }
+            let aside = folder.deletingLastPathComponent()
+                .appendingPathComponent(AudioEditCaches.setAsidePrefix + UUID().uuidString, isDirectory: true)
+            do {
+                try FileManager.default.moveItem(at: folder, to: aside)
+                return aside
+            } catch {
+                return nil
+            }
         }
     }
 

@@ -15,6 +15,7 @@ Every version's decoder is built on the same five types:
 - `RARWindow` is the sliding dictionary and the queue of filters over its output;
 - `RARDecoder` is the protocol one version's decoder meets, and `RARDecoderVersion` names the version a member's header asks for;
 - `RARUnpacker` drives one decoder over one window and passes the bytes on in order.
+  A member of unknown size that reaches its limit may still end with filters that produce no more bytes.
 
 One unpacker serves one solid run: the tables and the dictionary carry from a member to the next, so a solid member is decoded to its end even when it is skipped.
 The decoders are `RAR15Decoder` (RAR 1.5), `RAR20Decoder` (2.0 and 2.6, with its sound mode), `RAR29Decoder` (RAR 3 and 4, with PPMd and the virtual machine), and `RAR5Decoder` (RAR 5 and 7).
@@ -34,6 +35,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   - one `RARVMBudget` bounds all the runs of the whole archive, which `RARArchive` shares among its decoders: one full run to start, plus 512 commands (`commandsPerByte`) for each byte the archive really unpacks, since a stream may queue thousands of runs and an archive thousands of members;
   - the programs a stream holds come to at most 256 KB of code (`RAR29Decoder.maxHeldProgramCode`, past which `tooLarge(.filters)`), and 1,024 programs;
   - at most `maxQueuedFilters` (8,192) filters wait in the window, and at most `maxFiltersPerStretch` (16) are applied over one stretch of output (`tooLarge(.filters)`);
+  - the global data of all waiting RAR 3 programs together may take another dictionary window at most, up to 4 MB, and standard filters keep none of it;
   - a RAR 5 filter covers at most 4 MB (`RAR5Decoder.maxFilterLength`, libarchive's cap), since its stretch is held whole beside the window and a delta filter copies it;
   - a program a stream forgets still counts toward that code while a queued filter may hold it (`machineProgramCode`, counted from the run's start), so forgetting and defining again cannot parse gigabytes.
 - RAR 5 and 7 filters (delta, E8, E8E9, ARM) are Swift too; the ones more than one version uses are in `RARDecoder.swift`.
@@ -46,7 +48,14 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   A member is checked against its CRC32 or BLAKE2sp.
 - Volumes are named `.part1.rar`, `.part01.rar`, or `.rar` with `.r00`, `.r01` (`RARVolumeNames`), and volumes chosen together are one archive.
   Names alone only group the files: `RARArchive.laterFiles` are the volumes it was read from, and any other file of the group is imported by itself afterwards (`LibraryViewModel.importZipAsync`).
+  On the iPhone, `PhoneSentFiles.volumeSelection` restores a resent volume's name in the scratch folder when its earlier copy is still in the Inbox with a partner.
+  A complete set with its own numbered names takes precedence, and the record of files read always uses the actual Inbox names.
+  For numbered files without `.part`, the phone checks the archive headers off the main thread, after copying or on Try Again in the Inbox.
+  Try Again can also use a resent numbered part if its own header confirms its place and the listener left the earlier copy unselected.
+  Only later parts with matching headers take temporary `.r00`, `.r01` names beside the first, so the shared import still accounts for each one.
+  RAR 5 omits the number on a first or sole volume, so `RARHeaders5` returns zero for it and the reader refuses it as a continuation.
   A later volume is never an archive of its own: RAR 5 numbers it, and RAR 3 marks the first (`RARHeaders4`).
+  When a RAR 4 file has no end block, only a volume set looks for a file beside it, and a whole archive or a new first volume cannot continue that set.
   A volume's file is open only while it is read, so a thousand volumes hold no thousand files.
   A missing volume is `missingVolumeNamed`, or `missingVolume` when the names don't match the volumes' order, so that none can be named (`RARFileVolumes.missingName`).
 - A RAR 5 member's packed bytes stream from its volumes through `RARPackedInput`, so a large member is never held whole.
@@ -77,8 +86,10 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
 - `UnlockedSources.openArchive` gives a ZIP reader the stand-in of any file that starts with a RAR signature, whatever its name; `.cbr` is `BookFormat.comic`, and a `.rar` is imported as a ZIP of the same files is (`ArchiveStandIn.Batch`).
 - Each file is checked against the archive's CRC32 or BLAKE2sp as it is written.
   A file that fails, or does not unpack, becomes an empty entry with a checksum no empty file has, so each reader refuses it in its own words and none of it is shown.
-  What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive in one of six sentences (`RARWording`, translated into every language).
+  What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive (`RARWording`).
+  An empty file or folder name, or one longer than 65,535 UTF-8 bytes, also refuses it with the same explanation for every format (`ArchiveStandInWording`).
 - The stand-in holds at most `0xFFFF0000` bytes and `0xFFFF` entries, since it has no ZIP64.
+  The estimate counts the end record and both copies of each name, including the slash that marks a folder.
   It also counts every byte unpacked for it, kept or dropped, against the same limit, so files that each unpack to the limit and then fail cannot go on file after file.
   A batch past that is not refused: it is extracted straight into the library after the Large Archive question (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
   Links are left out.
@@ -90,6 +101,7 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
   ARCHIVE_STAND_IN_REMOVED logs each temporary name and size.
   If Cancel stops the writer, it removes the partial file and leaves no entry in `RecentStandIn`.
   A protected archive's stand-in is made in memory, as a protected ZIP's is.
+  A protected comic's whole ZIP, including its directory, must fit within both 512,000,000 bytes and the device's dictionary limit (`ArchiveStandIn.largestInMemory`).
 - The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.
 - A RAR archive found inside a ZIP batch is unpacked as a ZIP inside is.
 

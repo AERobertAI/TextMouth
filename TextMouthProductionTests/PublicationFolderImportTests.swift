@@ -2,6 +2,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A book kept unpacked in a folder imports as the book it is (FR79): the
@@ -141,6 +142,79 @@ final class PublicationFolderImportTests: XCTestCase {
     }
 
     // MARK: - Refusals
+
+    /// The ZIP reader's guard used to come after hashing and packing the
+    /// whole folder. Both bounds must hold even for a checksum alone.
+    func testFolderLimitsApplyBeforeHashingAndBeforeCreatingTheArchive() throws {
+        let files = Fixtures.epub()
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Book", in: sources)
+        let publication = try XCTUnwrap(PublicationFolder.detect(at: folder))
+        let packed = sources.appendingPathComponent("Book.epub")
+        let bytes = files.values.reduce(Int64(0)) { $0 + Int64($1.utf8.count) }
+        let exact = PackageLimits(maximumEntries: files.count, maximumInflatedBytes: bytes)
+        // A hidden file and a link contribute neither entries nor bytes.
+        try Data([1]).write(to: folder.appendingPathComponent(".ignored"))
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("link"), withDestinationURL: folder.appendingPathComponent("mimetype")
+        )
+        try PackageLimits.$current.withValue(exact) {
+            XCTAssertEqual(try PublicationFolder.contentHash(of: folder), try FileImportService.importHash(of: folder))
+        }
+        let cases: [(PackageLimits, PackageGuardRefusal)] = [
+            (PackageLimits(maximumEntries: files.count - 1, maximumInflatedBytes: bytes), .tooManyEntries(limit: files.count - 1)),
+            (PackageLimits(maximumEntries: files.count, maximumInflatedBytes: bytes - 1), .expandsPastLimit(limit: bytes - 1))
+        ]
+        for (limits, refusal) in cases {
+            try PackageLimits.$current.withValue(limits) {
+                XCTAssertThrowsError(try FileImportService.importHash(of: folder)) { error in
+                    XCTAssertEqual(error as? PackageGuardRefusal, refusal)
+                }
+                XCTAssertThrowsError(try publication.pack(folder, into: packed)) { error in
+                    XCTAssertEqual(error as? PackageGuardRefusal, refusal)
+                }
+                XCTAssertFalse(FileManager.default.fileExists(atPath: packed.path))
+                XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+                    let failure = error as? ImportFailure
+                    XCTAssertEqual(failure?.step, .readingSource)
+                    XCTAssertEqual(failure?.underlying as? PackageGuardRefusal, refusal)
+                }
+            }
+        }
+    }
+
+    /// The two EPUB indexes in each folder used to give two DAISY errors.
+    /// Refuse them once, still importing a real DAISY book beside them.
+    @MainActor
+    func testLooseEPUBPackagesGiveOneFolderExplanationAndLeaveDAISYAlone() throws {
+        for hasDAISY in [false, true] {
+            var files = hasDAISY ? DAISYPackageFixtures.packageBook : [:]
+            files["a.opf"] = Fixtures.epubPackageDocument()
+            files["other.OPF"] = Fixtures.epubPackageDocument()
+            files["page.html"] = "<p>This page belongs to neither book.</p>"
+            let name = hasDAISY ? "Mixed books" : "Loose books"
+            let folder = try DAISYPackageFixtures.writeFolder(files, named: name, in: sources)
+            let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library()
+            model.listenerPlace = { .library }
+            model.isScreenCovered = { false }
+            var refused: [[URL]] = []
+            model.importEnded = { sources, books in
+                if books == nil { refused.append(sources) }
+                return []
+            }
+
+            model.importDAISYFolders([folder], toFolder: folderPath)
+            waitForQueuedImports(in: model)
+
+            XCTAssertEqual(refused, [[folder]])
+            XCTAssertTrue(model.showError)
+            XCTAssertEqual(model.errorMessage, "TextMouth can't tell which files go with each .opf file in “\(name)”. "
+                + "Put each book's files in a separate folder, then import that folder.")
+            XCTAssertEqual(model.library.books.map(\.format), hasDAISY ? [.daisy] : [])
+            XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
+        }
+    }
 
     /// A folder that holds no unpacked book fails while its format is checked,
     /// saying in words what is wrong, and leaves nothing behind.
@@ -346,6 +420,77 @@ final class PublicationFolderImportTests: XCTestCase {
     }
 
     // MARK: - Duplicates and the Original
+
+    /// Remove from Library Only deletes the record. Identification and
+    /// rebuilding from the marker must both recover the folder checksum,
+    /// including when another copy is selected from a different path.
+    @MainActor
+    func testRestoredPublicationStillRecognizesItsFolder() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let other = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Copy", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        model.removeBooksFromLibraryOnly([book])
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: book.tmbDirectory).path))
+        let identified = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+        XCTAssertEqual(identified.md5Hash, book.md5Hash)
+        let restored = try FileImportService.importTMBPackage(identified)
+        XCTAssertEqual(restored.book.md5Hash, try FileImportService.importHash(of: other))
+        model.library = Library(books: [restored.book])
+        let copy = try FileImportService.importFileWithReport(from: other, toFolder: folderPath)
+        XCTAssertEqual(model.duplicateMatch(for: copy.book)?.id, book.id)
+    }
+
+    /// A marker is no proof. A replacement file must not pass for the
+    /// previous folder, and a ZIP imported as one file keeps its own hash.
+    func testRemovalChecksumHasToMatchTheRetainedContent() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let file = book.bookFileURL
+        let packed = try FileImportService.md5Hash(of: file)
+        XCTAssertNotEqual(packed, book.md5Hash)
+        XCTAssertEqual(try FileImportService.contentHash(of: file, bookID: book.id), packed, "Legacy marker")
+        XCTAssertEqual(try FileImportService.contentHash(of: file, bookID: book.id, recorded: packed), packed)
+        try replaceEntry("OEBPS/ch1.xhtml", ofFileAt: file, with: Data("A different chapter".utf8))
+        let actual = try FileImportService.contentHash(of: file, bookID: book.id, recorded: book.md5Hash)
+        XCTAssertEqual(actual, try FileImportService.md5Hash(of: file))
+        XCTAssertNotEqual(actual, book.md5Hash)
+    }
+
+    /// A second package can be the same publication under a different ID.
+    /// Never take over a package whose text or packed entries have changed.
+    @MainActor
+    func testAnotherPackageFindsTheRetainedFolderOnlyWhileItStillMatches() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let second = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let source = try FileImportService.identifyTMBPackage(at: copyOfPackage(second, into: "Other"))
+        XCTAssertNotEqual(book.id, source.bookID)
+        let retired = try LibraryPersistenceService.retirePackage(of: book)
+        XCTAssertNil(retired.recordDeletionError)
+        XCTAssertTrue(retired.isPackageMarked)
+
+        /// Limit matching to this test's library folder.
+        func match() throws -> URL? {
+            try FileImportService.retainedPackage(matching: source, libraryDirectory: book.tmbDirectory.deletingLastPathComponent())
+        }
+        XCTAssertEqual(try match()?.standardizedFileURL.path, book.tmbDirectory.standardizedFileURL.path)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try match() }) {
+            XCTAssertTrue($0 is ImportCancelled)
+        }
+
+        let cache = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+        let saved = try Data(contentsOf: cache)
+        try Data("A note in the retained copy.".utf8).write(to: cache)
+        XCTAssertNil(try match())
+        try saved.write(to: cache)
+        try replaceEntry("OEBPS/ch1.xhtml", ofFileAt: book.bookFileURL, with: Data("Another chapter".utf8))
+        XCTAssertNil(try match())
+    }
 
     /// The same folder again, here from a copy elsewhere, has the same
     /// checksum, which `importHash(of:)` computes before anything is copied:

@@ -24,10 +24,10 @@ final class MOBIHostileFileTests: XCTestCase {
     private func read(
         _ bytes: [UInt8], _ what: String, file: StaticString = #filePath, line: UInt = #line
     ) -> Error? {
-        let start = Date()
-        var failure: Error?
-        do { _ = try MOBIBook(bytes: bytes) } catch { failure = error }
-        XCTAssertLessThan(Date().timeIntervalSince(start), timeLimit, what, file: file, line: line)
+        let (failure, elapsed) = ThreadCPUClock.measure { () -> Error? in
+            do { _ = try MOBIBook(bytes: bytes); return nil } catch { return error }
+        }
+        XCTAssertLessThan(elapsed, timeLimit, what, file: file, line: line)
         return failure
     }
 
@@ -381,17 +381,17 @@ final class MOBIHostileFileTests: XCTestCase {
     /// outcome and how long the import took, or nil when it did not end.
     private func imported(_ url: URL) -> (outcome: ImportOutcome, seconds: TimeInterval)? {
         onWorkerSizedStack(timeout: 30) {
-            let start = Date()
-            let outcome: ImportOutcome
-            do {
-                let book = try MOBIParser.prepareBook(url: url)
-                outcome = .read(chapters: book.chapters.count, firstChapterText: book.chapters.first?.chapter.text ?? "")
-            } catch let refusal as MarkupRefusal {
-                outcome = .refused(refusal)
-            } catch {
-                outcome = .failed("\(error)")
+            let measured = ThreadCPUClock.measure { () -> ImportOutcome in
+                do {
+                    let book = try MOBIParser.prepareBook(url: url)
+                    return .read(chapters: book.chapters.count, firstChapterText: book.chapters.first?.chapter.text ?? "")
+                } catch let refusal as MarkupRefusal {
+                    return .refused(refusal)
+                } catch {
+                    return .failed("\(error)")
+                }
             }
-            return (outcome, Date().timeIntervalSince(start))
+            return (measured.result, measured.seconds)
         }
     }
 
@@ -479,9 +479,8 @@ final class MOBIHostileFileTests: XCTestCase {
     func testAHundredThousandFileposLinksReadQuicklyAndEachGetsItsDestination() throws {
         var fixture = MOBIFixture()
         fixture.html = "<html><body>" + (0..<100_000).map { "<a filepos=\($0 * 9 % 1_000_000)>x</a>" }.joined() + "</body></html>"
-        let start = Date()
-        let book = try MOBIBook(bytes: fixture.data())
-        XCTAssertLessThan(Date().timeIntervalSince(start), timeLimit)
+        let (book, elapsed) = try ThreadCPUClock.measure { try MOBIBook(bytes: fixture.data()) }
+        XCTAssertLessThan(elapsed, timeLimit)
         XCTAssertEqual(book.sections.count, 1)
         XCTAssertTrue(book.sections[0].html.contains("<a id=\"filepos-"))
     }
@@ -520,10 +519,10 @@ final class MOBIHostileFileTests: XCTestCase {
         let bytes = [UInt8](try Data(contentsOf: formatSampleURL("mobi/ferry-notes-ncx.mobi")))
         for round in 0..<40 {
             let url = try writeMOBI(flipped(bytes, flips: 1 + round % 6, using: &generator), named: "flipped\(round).mobi")
-            let start = Date()
+            let (book, elapsed) = ThreadCPUClock.measure { try? MOBIParser.prepareBook(url: url) }
             // A book that reads must read to chapters; one that does not, to an error.
-            if let book = try? MOBIParser.prepareBook(url: url) { XCTAssertFalse(book.chapters.isEmpty) }
-            XCTAssertLessThan(Date().timeIntervalSince(start), timeLimit, "round \(round)")
+            if let book { XCTAssertFalse(book.chapters.isEmpty) }
+            XCTAssertLessThan(elapsed, timeLimit, "round \(round)")
         }
     }
 }

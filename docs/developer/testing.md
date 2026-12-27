@@ -113,7 +113,7 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 - The opt-in benchmarks of the performance work (below).
 - `LibraryTypeSelectProbeTests`, which types into hosted lists to find out what AppKit's type select does (for the Leading articles setting), runs only on request and only on GitHub's runner.
   It skips unless the test host has both `TEXTMOUTH_TEST_TIME_SCALE`, which marks the runner, and `TEXTMOUTH_TYPE_SELECT_PROBE`, since a key AppKit turned down would make the Mac beep, and no test may make a sound.
-  No train or suite runs it: it takes about 72 seconds of a runner's time, and its findings are settled.
+  Ordinary suites skip it because it takes about 72 seconds of a runner's time, and its findings are settled.
   To run it, send a request by hand through `github_run.run_remotely` with `"classes": ["LibraryTypeSelectProbeTests"]` and `"type_select_probe": true`.
   `Scripts/agents/run-on-runner.py` hands that flag to the test host as `TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1` (a Python test pins it, and a request without the flag, or with it false, sets nothing), and each finding is a line beginning `TYPE-SELECT-PROBE:` in the run's `run.log`.
   The probe asserts only what must hold for it to mean anything (a list was drawn, its table took the keyboard), never a finding, so a finding cannot fail a run.
@@ -165,7 +165,8 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   The helper ends itself with _exit on a fatal signal, which should leave no crash report, but that is only tried on a runner.
   The type-select probe uses it too, though for a beep and not a crash.
   StackProbe (TextMouthProductionTests/StackProbe.swift) measures a walk's stack use instead of surviving an overflow: it runs the code on a thread of 8 MiB whose unused stack it filled with a pattern, and says how far the code wrote past a margin.
-  A fix for a crash is shown by a break proof on GitHub: a scratch branch with the fix removed, sent by hand, never run on the Mac.
+  Prove a crash fix on GitHub with [two parts of the same list](testing-github-list.md#what-to-put-on-a-list-and-in-which-order), one with the fix and one with it removed.
+  Never run the crash test on this Mac.
 - **No test may let a real liblouis call be abandoned.**
   An abandoned call can overlap the next test's call, and liblouis is unsafe to run concurrently.
   `BrailleBatchLimitsTests` substitutes `Tool.libraryCall` on a private engine, stalls only the second batch and releases the stand-in after checking the whole translation's time limit.
@@ -236,7 +237,7 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   Read the system log for `terminate:`, and run the class alone before calling it a fault; a run cut short by an ordinary quit the host received while frontmost is settled the same way.
 
 ### Tests in Spanish
-<!-- id: tests-in-spanish; keys: SpanishLocalizationTests, SpanishUITests, Strings.pack, AppleLanguages, localization test, FR34; status: incomplete; issues: FR34, TL14; src: TextMouthProductionTests/SpanishLocalizationTests.swift, TextMouthiOSUITests/SpanishUITests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/RunLoopWaiting.swift -->
+<!-- id: tests-in-spanish; keys: SpanishLocalizationTests, SpanishUITests, Strings.pack, AppleLanguages, localization test, FR34; status: incomplete; issues: FR34; src: TextMouthProductionTests/SpanishLocalizationTests.swift, TextMouthiOSUITests/SpanishUITests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/RunLoopWaiting.swift -->
 
 - The suite runs in English.
   `SpanishLocalizationTests` (the Mac app) reads the Spanish entries of the app's own `Strings.pack` by ID, and asks the engine for a line in Spanish (`InterfaceText.line(_:_:language:)`).

@@ -464,10 +464,7 @@ final class TranscriptionSheetTests: XCTestCase {
         XCTAssertFalse(model.canTranscribe)
         XCTAssertEqual(model.focusTarget, .download)
         XCTAssertEqual(model.modelLanguageName, TranscriptionWording.modelLanguageName(of: "en-US"))
-        XCTAssertEqual(
-            TranscriptionWording.downloadTitle(languageName: "English"),
-            "Download the English model, about 140 MB"
-        )
+        XCTAssertEqual(model.downloadTitle, "Download the English model, about 140 MB")
         XCTAssertEqual(installer.requestedLanguages, [], "a model downloaded unasked")
     }
 

@@ -221,11 +221,7 @@ package enum TextutilSourceCheck {
         // is not read, and is taken for one with no encryption data.
         guard XMLInputGuard.problem(with: manifest) == nil else { return false }
         let finder = EncryptionDataFinder()
-        let parser = XMLParser(data: manifest)
-        parser.delegate = finder
-        parser.shouldProcessNamespaces = true
-        // A manifest names no outside entity, and none is ever loaded.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(manifest, delegate: finder, namespaces: true)
         parser.parse()
         return finder.found
     }

@@ -50,18 +50,41 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 (see Feeds in the library, below), or, for a feed that uses plain http, an alert warns once, saying the subscription was made.
 
 ### Importing and exporting OPML
-<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export, nested folders; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says how many were subscribed already, which failed and why, and which use plain http.
+In the Library menu, Import OPML… subscribes to the feeds in another feed reader's export.
+Pick a folder to hold the folders in the file, or choose the top of the library to leave the most room for folders inside folders.
+Each new feed gets a folder of its own inside them.
+If you pick Podcasts and the file lists Weekly in the French folder under News, open Podcasts, then News, then French to find Weekly.
+If the same address appears twice, the first entry decides where it goes.
+A feed you already subscribe to stays where it is.
+
+Folders with the same name inside the same parent share a library folder.
+TextMouth keeps the spelling of a folder you already have.
+On a disk that ignores capitals, CAFÉ and Café share a folder, and Cafe has its own.
+If a feed already has that folder to itself, the new folder gets a number after its name.
+TextMouth also adds a number to a group name reserved for the library or ending in .tmb.
+If a group or feed name starts with a period, TextMouth puts an underscore before it to keep the folder visible.
+If a symbolic link stands in the way of a new folder, the import leaves that feed out and reports the failure.
+TextMouth skips empty folders and only makes a folder when it can subscribe to a feed there.
+The library allows four levels, counting the feed's own folder.
+TextMouth joins any extra names with a dash in the deepest folder that fits, after the feed's name if there's only room for the feed.
+It shortens names to 80 characters or fewer to fit on the disk before adding any number.
+
+For a web page that names several feeds, the import takes the first.
+It says how many feeds you subscribed to, how many you had already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
-Choose Resubscribe on its row, or in its Feed Info, to check it again."
+Choose Resubscribe on its row, or in its Feed Settings, to check it again."
 Cancel stops it after the feed under way.
 On the Mac, Return presses Import and Escape presses Cancel.
 While you can edit the New Folder fields, Return presses Create and Escape closes the fields first.
 Once the import starts, Escape presses Cancel even if the fields are still open.
 Once the import ends, either key presses Done.
+
 Export OPML… saves every feed you subscribe to as OPML 2.0, leaving out those you unsubscribed from and saying how many, as in "Exported 3 subscriptions to TextMouth Subscriptions.opml.
 1 feed you unsubscribed from was left out.", or says there is none to export.
+It writes the folders that hold each feed, including any you've moved or renamed.
+The feed itself appears once, with no extra folder for its own name.
 On the iPhone both commands are in Settings under Feeds ([Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions)).
 
 ## Feeds in the library
@@ -76,7 +99,7 @@ Where there are feeds, a Feeds section follows the folders:
 - Recently Opened and the Reading List list none.
 
 Each row says, in one sentence, the feed's title, Feed, its episodes counted, and its last check, or why it failed, as in "Planet Money, Feed, 381 episodes, 5 downloaded, 1 downloading, 2 new, 370 unplayed, checked today at 3:05 PM".
-Opening the row opens the feed's folder; when that folder is gone, VoiceOver says so and Feed Info opens, where you can choose another.
+Opening the row opens the feed's folder; when that folder is gone, VoiceOver says so and Feed Settings opens, where you can choose another.
 A feed you unsubscribed from says so after Feed, and since when it hasn't been checked, as in "Finish It!, Feed, unsubscribed, 10 of 381 episodes listed, 2 downloaded, not checked since", then the date and time of the last check.
 Its row and its folder's row show an Unsubscribed badge, and entering its folder says "unsubscribed" after Feed too.
 
@@ -93,7 +116,7 @@ A view of your own can list feeds too: one set to list Feeds with the condition 
 ### How a feed's episodes are counted
 <!-- id: feeds-episode-counts; keys: episode count, 10 of 381, unplayed, 2000 entries, Speak Info, Folders rotor, summary bar; src: TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift, TextMouth/Models/FeedItemPolicy.swift -->
 
-A feed's episodes are counted the same way wherever TextMouth counts them: on its row, on its folder's summary bar, entering its folder, in VoiceOver's Folders rotor, in Feed Info, and in Speak Info.
+A feed's episodes are counted the same way wherever TextMouth counts them: on its row, on its folder's summary bar, entering its folder, in VoiceOver's Folders rotor, in Feed Settings, and in Speak Info.
 The count begins with how many of the feed's entries TextMouth lists, of how many the feed lists, as in "10 of 381 episodes listed": under the first two List and download choices, every entry you haven't deleted.
 Under Only the newest 10 listed, the newest 10, less those played whose download isn't here, beside every one downloaded, downloading, or waiting to download, wherever it falls (see [Listing and downloading](feed-downloads.md)).
 Then come the episodes downloaded, downloading, and new, and last those not yet played, each left out when it is 0; one waiting to download counts as neither downloaded nor downloading.
@@ -109,10 +132,10 @@ In Folders, a feed's folder has no row of its own, since the feed's row in the F
 A feed's folder holding only its items offers no Delete Folder…: Delete Feed… (see [Commands](feed-commands.md)) deletes the feed, and its folder when nothing else is in it, so a feed has one command that deletes it.
 A feed's folder that also holds books or folders of your own does offer Delete Folder…; its first question ends
 "It is the folder of the feed “Finish It!”.
-Either way, the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it.", and its second names the feed as staying without a folder.
+Either way, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.", and its second names the feed as staying without a folder.
 Delete Folder… on a folder holding feeds' folders, at any depth, asks first and never deletes a feed: its first question ends, as in "It holds the folder of the feed “Planet Money”.
 With Move Contents Out, the feed's folder moves with the rest.
-With Move Everything to Trash, the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it.", and its second, "The feed “Planet Money” stays, with its downloads, without a folder until Feed Info gives it another."
+With Move Everything to Trash, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.", and its second, "The feed “Planet Money” stays, with its downloads, without a folder until Feed Settings gives it another."
 VoiceOver's Folders rotor still lists the feed, as in "Planet Money, Feed, 381 episodes, 5 downloaded", and moves to its row.
 Entering the folder says its name, Feed, and its episodes counted.
 It lists the episodes newest first, under a heading that counts them, as in "Episodes (12)", or "Episodes (10 of 381 listed)" when the feed lists more than TextMouth does, and "Episodes (2)" while a search narrows them:

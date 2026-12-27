@@ -7,7 +7,7 @@ Every Mac build and test names the scheme TextMouth. project.yml's `schemes:` bl
 host-free bundle, TextMouthModuleTests, after the hosted one; without the block xcodebuild makes a scheme of its own
 that tests only the bundles the app hosts, and the host-free bundle's classes would never run. These tests read the
 committed project, so a regeneration that lost the block, reordered the bundles, or gave the host-free bundle a test
-host fails here, before a train.
+host fails here, before the run on GitHub.
 
 xcodebuild's own scheme also built only the run destination's architecture, arm64, where the committed scheme builds
 the targets' own; so the project names the Mac's architecture itself, and a regeneration that lost it, which would
@@ -102,6 +102,17 @@ class TheMacSchemeTests(unittest.TestCase):
         self.assertIn('BlueprintName = "TextMouth"', entry)
         for action in ("Testing", "Running", "Profiling", "Archiving", "Analyzing"):
             self.assertIn(f'buildFor{action} = "YES"', entry, action)
+
+    def test_both_schemes_pin_english_and_the_united_states_for_tests_only(self):
+        # Tests stay in en_US regardless of the test Mac's locale (TL14), while LaunchAction stays unpinned.
+        for name in ("TextMouth", "TextMouthiOS"):
+            scheme = (ROOT / "TextMouth.xcodeproj" / "xcshareddata" / "xcschemes" / f"{name}.xcscheme").read_text(encoding="utf-8")
+            test_action = section(scheme, "TestAction")
+            launch_action = section(scheme, "LaunchAction")
+            self.assertIn('language = "en"', test_action, name)
+            self.assertIn('region = "US"', test_action, name)
+            self.assertNotIn("language =", launch_action, name)
+            self.assertNotIn("region =", launch_action, name)
 
 
 class TheHostFreeBundleTests(unittest.TestCase):

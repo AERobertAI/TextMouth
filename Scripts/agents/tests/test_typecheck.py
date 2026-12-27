@@ -741,13 +741,13 @@ class SummaryTests(TypecheckTestsCase):
         self.assertEqual((self.folder / "out" / "warnings.txt").read_text(),
                          f"{typecheck.MODULE_TEST_TARGET}/HostFreeTests.swift:7:3: warning: w\n")
 
-    def test_a_mac_check_that_lists_a_warning_says_any_swift_warning_fails_make_check_and_the_train(self):
-        # TL56: make check and the build train fail on any Swift warning, so the summary says so above the list.
+    def test_a_mac_check_that_lists_a_warning_says_any_swift_warning_fails_make_check(self):
+        # TL56: make check fails on any Swift warning, so the summary says so above the list.
         log = self.line("TextMouthProductionTests/FirstTests.swift", "warning", "variable 'x' was never mutated") + "\n"
         summary, *_ = typecheck.summarize(log, self.src, "# header", self.folder / "out", True, platform="macos")
         self.assertIn(f"## Warnings\n\n{typecheck.MAC_WARNINGS_FAIL}\n\n"
                       "- TextMouthProductionTests/FirstTests.swift:7: variable 'x' was never mutated\n", summary)
-        self.assertIn("Any Swift warning fails make check and the build train", summary)
+        self.assertIn("Any Swift warning fails make check.", summary)
 
     def test_an_iphone_checks_warnings_and_a_mac_check_without_one_do_not_say_it(self):
         # Neither gate reads the iPhone build's warnings; a Mac check with no warning lists none to speak of.
@@ -1009,7 +1009,7 @@ class MainTests(TypecheckTestsCase):
             self.assertEqual(self.main("--platform", "macos"), 4)
         self.assertFalse(heavy_lock.LOCK.exists(), "the lock was left held")
 
-    def test_make_typecheck_tests_summary_says_a_warning_fails_make_check_and_the_train(self):
+    def test_make_typecheck_tests_summary_says_a_warning_fails_make_check(self):
         # make typecheck-tests runs `--platform macos --tests`; its summary reaches the agent's terminal and summary.md.
         log = (f"{typecheck.WORK_ROOT}/macos-tests/src/{typecheck.TEST_TARGET}/FirstTests.swift:7:3: warning: "
                "variable 'x' was never mutated\nBuild complete! (0.1s)\n")

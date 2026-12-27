@@ -5,7 +5,7 @@ import TextMouthParsers
 
 // MARK: - The Reading Pop-up's Model (FR67)
 
-/// What Book Information's Reading pop-up shows and does for one HTML book
+/// What Book Settings' Reading pop-up shows and does for one HTML book
 /// or web archive (FR67): how its page is read now, reader mode's article
 /// alone or the whole page; the confirmation another reading asks for; and
 /// the re-read. It shares the Text Encoding pop-up's view, alert, and checks
@@ -147,7 +147,7 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
 
 // MARK: - Reload's Model (FR67)
 
-/// What Book Information's Reload from Web button does for one book added
+/// What Book Settings' Reload from Web button does for one book added
 /// from a web address (FR67): the reload, what it came to, said and shown,
 /// and the question a doubtful copy asks before it replaces the book.
 @MainActor
@@ -156,7 +156,7 @@ final class WebReloadModel: ObservableObject {
     /// holds it now; nil for a book added any other way.
     var source: WebSource? {
         #if os(iOS)
-        // Book Information observes the library on the phone. Use the
+        // Book Settings observes the library on the phone. Use the
         // same current interval for the checkmark and the no-change test.
         library.bookByID(bookID)?.webSource
         #else
@@ -167,6 +167,8 @@ final class WebReloadModel: ObservableObject {
     @Published private var lastSource: WebSource?
     /// Whether a reload is under way.
     @Published private(set) var isWorking = false
+    /// This book has an address request, even if a menu started it.
+    @Published private(set) var canCancel = false
     /// What the last reload came to, in a sentence; nil before one.
     @Published private(set) var message: String?
     /// Whether `message` says the book's copy was kept for a problem.
@@ -197,6 +199,14 @@ final class WebReloadModel: ObservableObject {
         self.network = network
         self.announce = announce
         lastSource = book.webSource
+        library.$webDownloads.map { [id = book.id] active in active[id] != nil }
+            .removeDuplicates().assign(to: &$canCancel)
+    }
+
+    /// The same button can stop the download until the reply is taken.
+    /// If the reply won the race, never start a new reload here.
+    func cancelDownload() {
+        if let words = library.cancelWebDownload(for: bookID) { show(words, isFailure: false) }
     }
 
     /// Reloads the book from its address, saying first that the address is
@@ -243,6 +253,9 @@ final class WebReloadModel: ObservableObject {
         isWorking = false
         lastSource = library.bookByID(bookID)?.webSource
         switch outcome {
+        case .cancelled:
+            // The control that stopped the request already said so.
+            break
         case .unchanged(let said), .updated(let said):
             show(said, isFailure: false)
         case .kept(let said):
@@ -268,9 +281,9 @@ final class WebReloadModel: ObservableObject {
     }
 }
 
-// MARK: - Book Information's Web Rows (FR67)
+// MARK: - Book Settings' Web Rows (FR67)
 
-/// The rows Book Information shows for an HTML book or a book added from a
+/// The rows Book Settings shows for an HTML book or a book added from a
 /// web address (FR67), on the Mac and the iPhone alike, each a control or a
 /// line of text of its own for VoiceOver, in this order:
 /// - the Reading pop-up, for an HTML book or a web archive ("Article only,
@@ -312,7 +325,7 @@ struct BookWebRows: View {
     }
 
     /// Whether `book` has any web row to show.
-    static func hasRows(for book: Book) -> Bool {
+    nonisolated static func hasRows(for book: Book) -> Bool {
         book.offersHTMLReadingChoice || book.webSource != nil
     }
 
@@ -389,11 +402,17 @@ struct BookWebRows: View {
         .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
         .accessibilityHint(WebSourceWording.reloadScheduleHint)
         .disabled(reload.isWorking)
-        Button(WebSourceWording.reloadButton) {
-            Task { await reload.reload() }
+        // Keep one button in the same position for keyboard and VoiceOver.
+        let stopsDownload = reload.canCancel
+        Button(stopsDownload ? WebSourceWording.cancelDownload : WebSourceWording.reloadButton) {
+            if stopsDownload {
+                reload.cancelDownload()
+            } else {
+                Task { await reload.reload() }
+            }
         }
-        .accessibilityHint(WebSourceWording.reloadHint)
-        .disabled(reload.isWorking || reading.isWorking)
+        .accessibilityHint(stopsDownload ? ReaderViewWording.cancelDownloadHint : WebSourceWording.reloadHint)
+        .disabled(!stopsDownload && (reload.isWorking || reading.isWorking))
         .modifier(WebReloadQuestionAlert(reload: reload))
         if reload.isWorking {
             SheetWorkIndicator(label: WebSourceWording.working)

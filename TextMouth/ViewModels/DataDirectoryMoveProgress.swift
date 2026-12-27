@@ -57,8 +57,7 @@ final class DataDirectoryMoveProgress: ObservableObject, Identifiable {
 
     /// Whether Cancel was pressed, read by the copy on its own thread.
     private let cancellation = OSAllocatedUnfairLock(initialState: false)
-    /// The highest quarter of the copy announced so far: 1 for 25 percent.
-    private var announcedQuarter = 0
+    private var quarters = QuarterTracker()
     /// Whether the move has ended.
     private(set) var hasEnded = false
     /// What to do once the move has ended, such as quitting.
@@ -111,11 +110,7 @@ final class DataDirectoryMoveProgress: ObservableObject, Identifiable {
             phase = .finishing
             return
         }
-        // A quarter is announced once, even when one large book carries the
-        // copy past several: only the highest reached is said.
-        let quarter = progress.percent / 25
-        if quarter > announcedQuarter, quarter < 4 {
-            announcedQuarter = quarter
+        if let quarter = quarters.reach(percent, of: 100) {
             VoiceOverAnnouncer.announce(DataDirectoryMoveWording.quarterAnnouncement(percent: quarter * 25))
         }
     }
@@ -353,12 +348,6 @@ enum DataDirectoryMoveWording {
     static var finishedDespiteCancelSentence: String {
         // Translators: Sentence added to the done message of a move of the library when Cancel was pressed after the copy was complete.
         InterfaceText.line("dataDirectoryMove.finishedDespiteCancelSentence", "The copy was already complete when Cancel was pressed, so the move went ahead.")
-    }
-
-    /// The move sheet's Cancel button: it cancels the move, as `cancelLabel` says to VoiceOver.
-    static var cancelTitle: String {
-        // Translators: Button of the sheet that shows the library being moved: cancels the move.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 
     /// The last sentence of several reasons a move of the data directory was

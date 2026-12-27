@@ -616,7 +616,7 @@ final class RecordingWindowTests: XCTestCase {
             let marker = try XCTUnwrap(accessibleControls(in: hosting).first { $0.label == "Add Marker" }, "\(labels)")
             XCTAssertEqual(marker.hint, "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.")
             // After Stop, as on the iPhone's screen.
-            let stop = try XCTUnwrap(labels.firstIndex(of: RecordingWording.stopTitle), "\(labels)")
+            let stop = try XCTUnwrap(labels.firstIndex(of: CommonWording.stop), "\(labels)")
             let add = try XCTUnwrap(labels.firstIndex(of: RecordingWording.addMarkerTitle), "\(labels)")
             XCTAssertLessThan(stop, add, "\(labels)")
         }

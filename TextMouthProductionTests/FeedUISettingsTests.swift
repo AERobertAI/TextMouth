@@ -156,6 +156,14 @@ final class FeedUISettingsTests: XCTestCase {
             )
             let numbers = settings.feedSettings
 
+            // Going back through one day speaks it, but a refresh must
+            // still see two. Returning to two leaves no change to apply.
+            _ = stepper(.deleteDownloadsAfterPlaying)?.accessibilityPerformDecrement()
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription() == "1 day" })
+            XCTAssertEqual(settings.feedSettings.deleteDownloadsDaysAfterPlayed, 2)
+            _ = stepper(.deleteDownloadsAfterPlaying)?.accessibilityPerformIncrement()
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription() == "2 days" })
+
             // Every box pressed, as its binding stores it: each switch turned
             // over, and each number's off value stored.
             var pressed = numbers
@@ -265,7 +273,7 @@ final class FeedUISettingsTests: XCTestCase {
         XCTAssertEqual(heard, [
             FeedSettingsWording.refreshing,
             "Every feed is unsubscribed, so none was checked. "
-                + "Choose Resubscribe on a feed's row, or in its Feed Info, to check it again.",
+                + "Choose Resubscribe on a feed's row, or in its Feed Settings, to check it again.",
         ])
         XCTAssertEqual(world.server.requests(to: "/atlas.xml").count, 1, "an unsubscribed feed was checked")
         XCTAssertEqual(FeedWording.noFeedsToRefresh, "There are no feeds to refresh.")

@@ -24,8 +24,10 @@ final class TextFileDecoderTests: XCTestCase {
 
     /// "Café “quoted” – 1€" in Windows-1252: é is 0xE9, the curly quotation
     /// marks 0x93 and 0x94, the en dash 0x96, and the euro sign 0x80.
-    private static let windows1252Bytes: [UInt8] = Array("Caf".utf8) + [0xE9, 0x20, 0x93]
-        + Array("quoted".utf8) + [0x94, 0x20, 0x96, 0x20, 0x31, 0x80]
+    private static let windows1252Bytes: [UInt8] = joinedBytes(
+        Array("Caf".utf8), [0xE9, 0x20, 0x93],
+        Array("quoted".utf8), [0x94, 0x20, 0x96, 0x20, 0x31, 0x80]
+    )
     private static let windows1252Text = "Café “quoted” – 1€"
 
     /// UTF-8 text holding one stray byte, 0xE9 ("é" in Windows-1252, which
@@ -716,6 +718,28 @@ final class TextFileDecoderTests: XCTestCase {
         XCTAssertTrue(decoded.text.contains("<p>あ</p>"), decoded.text)
         XCTAssertEqual(TextFileDecoder.name(of: decoded.encoding), "shift_jis")
         XCTAssertEqual(decoded.basis, .declaration(label: "Shift_JIS"))
+    }
+
+    /// A document inside an EPUB or a DAISY 2.02 book is read in the encoding
+    /// it is written in, too (B353). One whose declaration doesn't help is
+    /// read as Windows-1252, not refused, and line endings stay.
+    func testADocumentInsideABookIsReadAsItDeclares() throws {
+        func meta(_ label: String) -> String { "<meta charset=\"\(label)\">\r\n" }
+        func xml(_ label: String) -> String { "<?xml version=\"1.0\" encoding=\"\(label)\"?>\r\n" }
+        let western = "Don’t wait… 5 € – “now”", japanese = "灯台の話", czech = "Přístav žije"
+        let cases: [(start: String, words: String, encoding: String.Encoding)] = [
+            ("", western, .utf8), (meta("iso-8859-1"), western, .utf8),
+            (meta("windows-1252"), western, .windowsCP1252), (xml("ISO-8859-1"), western, .windowsCP1252),
+            (xml("windows-1250"), czech, .windowsCP1250), (meta("Shift_JIS"), japanese, .shiftJIS),
+            (meta("ISO-2022-JP"), japanese, .iso2022JP), (xml("utf-16"), japanese, .utf16),
+            // No declaration, one the bytes are not in, and one nobody knows.
+            ("", western, .windowsCP1252), (xml("UTF-8"), western, .windowsCP1252), (meta("x-klingon"), western, .windowsCP1252),
+        ]
+        for (start, words, encoding) in cases {
+            let text = "\(start)<p>\(words)</p>\r\n"
+            let bytes = try XCTUnwrap(text.data(using: encoding), text)
+            XCTAssertEqual(TextFileDecoder.markupText(bytes), text, "\(encoding)")
+        }
     }
 
     /// A declared encoding TextMouth does not know, or one the bytes are not

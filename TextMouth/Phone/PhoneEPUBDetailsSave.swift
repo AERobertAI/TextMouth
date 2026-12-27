@@ -1,7 +1,7 @@
 import Foundation
 import TextMouthParsers
 
-/// What Save does in the iPhone's Book Info for an EPUB (FR90): the Mac's
+/// What Save does in the iPhone's Edit Details for an EPUB (FR90): the Mac's
 /// own save (`LibraryViewModel.saveEPUBMetadata`), with the Mac's choice
 /// "Also write to the library's copy of the EPUB file", and what the sheet
 /// then does and says. It is outside the sheet so the Mac's tests can run it.

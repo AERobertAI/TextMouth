@@ -443,9 +443,9 @@ final class TranscriptPairingTests: XCTestCase {
         let pairing = TranscriptPairing.besideFile(folder.appendingPathComponent("lecture.ogg"))
         try write(Self.oneSubRipCue, to: folder.appendingPathComponent("lecture.srt"))
 
-        XCTAssertEqual(pairing.transcriptFile(forTrack: "lecture.m4a")?.path, folder.appendingPathComponent("lecture.srt").path)
+        XCTAssertEqual(pairing.foundFile(forTrack: "lecture.m4a")?.url.path, folder.appendingPathComponent("lecture.srt").path)
         try write(Self.oneWebVTTCue, to: folder.appendingPathComponent("lecture.vtt"))
-        XCTAssertEqual(pairing.transcriptFile(forTrack: "lecture.m4a")?.path, folder.appendingPathComponent("lecture.vtt").path)
+        XCTAssertEqual(pairing.foundFile(forTrack: "lecture.m4a")?.url.path, folder.appendingPathComponent("lecture.vtt").path)
         XCTAssertEqual(pairing.foundFile(forTrack: "another name.m4a")?.format, .webVTT)
         XCTAssertEqual(pairing.foundFile(forTrack: "lecture.m4a")?.name, "lecture.vtt")
     }
@@ -488,8 +488,8 @@ final class TranscriptPairingTests: XCTestCase {
         try write(Self.oneSubRipCue, to: folder.appendingPathComponent("c.srt"))
         let pairing = TranscriptPairing.inFolder(folder)
 
-        XCTAssertNil(pairing.transcriptFile(forTrack: "a.wav"))
-        XCTAssertNil(pairing.transcriptFile(forTrack: "b.wav"))
+        XCTAssertNil(pairing.foundFile(forTrack: "a.wav")?.url)
+        XCTAssertNil(pairing.foundFile(forTrack: "b.wav")?.url)
         XCTAssertEqual(pairing.foundFile(forTrack: "c.wav")?.name, "c.srt")
     }
 
@@ -508,10 +508,10 @@ final class TranscriptPairingTests: XCTestCase {
         XCTAssertEqual(found?.url.path, folder.appendingPathComponent("Disc 2/01.vtt").path)
         XCTAssertEqual(found?.name, "Disc 2/01.vtt")
         XCTAssertEqual(found?.trackPath, "Disc 2/01.mp3")
-        XCTAssertNil(pairing.transcriptFile(forTrack: "Disc 1/01.mp3"))
-        XCTAssertNil(pairing.transcriptFile(forTrack: "../talk.wav"))
-        XCTAssertNil(pairing.transcriptFile(forTrack: outer.appendingPathComponent("talk.wav").path))
-        XCTAssertNil(pairing.transcriptFile(forTrack: ""))
+        XCTAssertNil(pairing.foundFile(forTrack: "Disc 1/01.mp3")?.url)
+        XCTAssertNil(pairing.foundFile(forTrack: "../talk.wav")?.url)
+        XCTAssertNil(pairing.foundFile(forTrack: outer.appendingPathComponent("talk.wav").path)?.url)
+        XCTAssertNil(pairing.foundFile(forTrack: "")?.url)
     }
 
     // MARK: - Chosen With Their Audio

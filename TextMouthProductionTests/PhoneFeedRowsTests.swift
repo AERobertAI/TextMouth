@@ -245,7 +245,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(LibraryRotors.phone(rows, target: { $0 }).books().map(\.id), [.book(book.id)])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)
         let titles = row.commands.map(\.title)
-        XCTAssertTrue(titles.contains("Book Info"), "\(titles)")
+        XCTAssertTrue(titles.contains("Book Settings"), "\(titles)")
         XCTAssertTrue(titles.contains("Delete Download"), "\(titles)")
         XCTAssertTrue(titles.contains("Mark Played"), "\(titles)")
         XCTAssertFalse(row.commands.contains { $0.action == .remove }, "Remove stands down for Delete Download: \(titles)")

@@ -24,6 +24,25 @@ final class KFXIonTests: XCTestCase {
         return try XCTUnwrap(short.first, file: file, line: line)
     }
 
+    /// A nested window stops at its own end and keeps its format's byte order.
+    func testKindleWindowsCheckOffsetsBeforeReadingEitherByteOrder() throws {
+        let bytes: [UInt8] = [0, 1, 2, 3, 4, 5]
+        let kfx = try KFXView(bytes).window(1, 4, "KFX")
+        let mobi = try MOBIView(Data(bytes).dropFirst()).window(0, 4, "MOBI")
+        XCTAssertEqual(try kfx.uint32(0, "word"), 0x04030201)
+        XCTAssertEqual(try mobi.uint32(0, "word"), 0x01020304)
+        XCTAssertEqual(try mobi.window(from: 4, "end").count, 0)
+        XCTAssertFalse(kfx.hasPrefix([4, 5], at: 3))
+        XCTAssertThrowsError(try kfx.uint16(3, "short")) {
+            XCTAssertEqual($0 as? MOBIError, .damaged("short lies outside the book's data"))
+        }
+        XCTAssertThrowsError(try mobi.window(from: Int.min, "offset"))
+        XCTAssertThrowsError(try kfx.window(1, Int.max, "length"))
+        XCTAssertThrowsError(try KFXView(Array(repeating: 255, count: 8)).uint64(0, "large")) {
+            XCTAssertEqual($0 as? MOBIError, .damaged("large is larger than any file"))
+        }
+    }
+
     // MARK: - Scalars
 
     func testNullsAndBooleans() throws {
@@ -113,10 +132,10 @@ final class KFXIonTests: XCTestCase {
     func testPadsAreSkippedAtTheTopAndInsideListsAndStructs() throws {
         for padding in [1, 2, 5, 14, 15, 40, 300] {
             let pad = IonOut.pad(padding)
-            let document = IonWriter.marker + IonWriter.encode(pad)
-                + IonWriter.encode(.list([pad, .int(1), pad, .int(2), pad]))
-                + IonWriter.encode(.structure([(5, pad), (6, .int(9)), (7, pad)]))
-                + IonWriter.encode(pad)
+            let document = joinedBytes(
+                IonWriter.marker, IonWriter.encode(pad), IonWriter.encode(.list([pad, .int(1), pad, .int(2), pad])),
+                IonWriter.encode(.structure([(5, pad), (6, .int(9)), (7, pad)])), IonWriter.encode(pad)
+            )
             XCTAssertEqual(
                 try read(document),
                 [.list([.int(1), .int(2)]), .structure(IonStruct(fields: [IonField(id: 6, value: .int(9))]))],

@@ -3,7 +3,7 @@
 
 Part of [The formatted Book content](formatted-text.md), which holds the lockdown these sections work under, the writers, and the focus rules.
 Phase 4 of FR78 made a web link in a book's text a link of the page, and gave the feed sheets' text the same page; phase 5 added the links within a book's own document, and Go Back from them.
-What the person sees is in [Reader windows](../user/reader-windows.md#web-links-in-formatted-text), [The reader on the iPhone](../user/reader-on-iphone.md#web-links-in-formatted-text), and [Feed commands](../user/feed-commands.md#feed-info-and-show-description-as-formatted-text).
+What the person sees is in [Reader windows](../user/reader-windows.md#web-links-in-formatted-text), [The reader on the iPhone](../user/reader-on-iphone.md#web-links-in-formatted-text), and [Feed commands](../user/feed-commands.md#feed-settings-and-show-description-as-formatted-text).
 
 ## Web links
 <!-- id: formatted-text-links; keys: FormattedTextLinkPolicy, WebLinkOpener, linkQuestion, linkPressed, openAskedLink, mailto, linkfocus, VOPROBE formatted-links; src: TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Models/BookContentWording.swift, TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
@@ -67,7 +67,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 ## A text of its own
 <!-- id: formatted-text-notes; keys: FormattedNotes, FormattedNotesArea, showText, focusFirstBlock, isBookContent, descriptionNotes, FEED_NOTES_KEYS, show notes; src: TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift; status: incomplete; issues: FU46 -->
 
-- A feed's description (Feed Info) and an item's text (Show Description…) are shown by `FormattedNotesArea` on both apps, in place of the read-only text areas.
+- A feed's description (Feed Settings) and an item's text (Show Description…) are shown by `FormattedNotesArea` on both apps, in place of the read-only text areas.
   It is the reader's web view and coordinator with no reader and no book.
 - `FormattedNotes.Source` holds the notes' Markdown (`FeedText.markdown`), their plain text, and the name VoiceOver gives the web area ("Description of …", `FeedWording.descriptionTextLabel`), from `Feed.descriptionNotes` and `FeedItemDescription.notes`.
   `FormattedNotes.load` reads it off the main actor with the walk every book's Markdown is read by (`parseChapterWithStructure`).
@@ -75,7 +75,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - The page is written by `FormattedMarkdownWriter` from the walk's reading text and structure alone, so no feed HTML reaches it: the walk leaves HTML out, and a link's words stay in their block and in the map.
 - `showText(_:structure:name:)` gives the coordinator a reader whose chapter is the text, with no place: nothing is highlighted, no block is current, and pressing a paragraph plays nothing.
   A text too long for one window gets the part buttons as a chapter does.
-- `FormattedNotesArea` writes the page again whenever its notes change (a feed refreshed under an open Feed Info).
+- `FormattedNotesArea` writes the page again whenever its notes change (a feed refreshed under an open Feed Settings).
   With `takesFocus`, which Show Description… sets, it asks once for focus `focusDelay` (0.2 seconds) after the text appears.
   `focusFirstBlock()` then lands on the first paragraph once the page is ready, and is dropped by B57's rules if the person moved; the text area took focus sooner.
 - The iPhone's notes are `PhoneFormattedTextView(isBookContent: false)`: the reader's watcher of where VoiceOver is, with no registration as Book content in `PhoneFocusRegistry` and no count of the book as read.

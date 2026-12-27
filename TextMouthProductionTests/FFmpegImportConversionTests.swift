@@ -141,6 +141,20 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
+    /// A hole in the Windows Media timeline may have cost the listener
+    /// words. Even when all available packets decode, tell them about
+    /// the silence and keep the original (FU124).
+    func testAWindowsMediaPauseKeepsTheSourceAndTellsTheListener() throws {
+        let file = try source("ffmpeg-edge/pause.wma", named: "Pause.wma")
+        let imported = try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importFileWithReport(from: file)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertTrue(imported.lacksSound)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(imported.notice, "Part of “Pause.wma” could not be decoded and is kept as silence.")
+    }
+
     /// Frames that failed inside packets the decoder took are sound the .m4a
     /// lacks as well (B165), so their file is told of too, though not as kept
     /// as silence, since none stands in their place.
@@ -195,6 +209,35 @@ final class FFmpegImportConversionTests: XCTestCase {
         for (film, lacksSound) in [(windowsMedia, false), (avi, true)] {
             let conversion = try await FFmpegAudioConverter.convert(film, using: tool)
             XCTAssertEqual(conversion.partlyDecoded, lacksSound, film.lastPathComponent)
+        }
+    }
+
+    /// A film flag alone is no evidence of a silent ending. When the
+    /// picture is cut short too, the original must stay available.
+    func testATruncatedFilmDoesNotPassAsASilentEnding() async throws {
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, missing: 1.5, inFilm: true, pictureEnd: 0.5))
+        let file = try source()
+        do {
+            _ = try await FFmpegAudioConverter.convert(file, using: tool)
+            XCTFail("Only the first half-second of both tracks arrived")
+        } catch ImportAudioConverter.Failure.checkFailed {
+            XCTAssertEqual(try names(in: file.deletingLastPathComponent()), ["tones.wma"])
+        }
+    }
+
+    /// The picture reaches the end, but either the sound packets or the
+    /// track's own length promise more sound. Keep the source in both cases.
+    func testAFilmWhoseDecoderLostSoundKeepsTheOriginal() throws {
+        for (declared, lastPacket) in [(2.0, 1.7), (1.9, 1.2)] {
+            let helper = try standInOfTwoSeconds(refusedPackets: 0, missing: 0.8, inFilm: true,
+                                                soundLength: declared, soundEnd: lastPacket)
+            let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+                try FileImportService.importFileWithReport(from: try source())
+            }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            XCTAssertTrue(imported.lacksSound, "Declared \(declared), last packet \(lastPacket)")
+            XCTAssertFalse(imported.mayDeleteOriginal, "Declared \(declared), last packet \(lastPacket)")
+            XCTAssertEqual(imported.notice, "Part of “tones.wma” could not be decoded.")
         }
     }
 
@@ -353,7 +396,7 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
-    /// An encrypted Matroska or WebM file is refused as copy-protected too
+    /// Encrypted Matroska, WebM and RealMedia files are refused as copy-protected too
     /// (B19), as a Windows Media file is: with the helper or without, before
     /// anything runs, and not told as damaged. A file of the same containers
     /// that is not encrypted still goes on to the session (the sample imports
@@ -362,10 +405,17 @@ final class FFmpegImportConversionTests: XCTestCase {
         let folder = try makeSandboxDirectory("FFmpegProtectedMatroska")
         let locked = [("Locked.mka", "matroska"), ("Locked.webm", "webm"), ("Locked.mkv", "matroska")]
         for (name, doctype) in locked {
-            try Data(matroskaFile(tracks: [MatroskaTrack(type: 1), MatroskaTrack(type: 2, encryption: 5)], doctype: doctype))
+            // The movie's index locates its tracks beyond a cluster of unknown size.
+            let tracks = [MatroskaTrack(type: 1), MatroskaTrack(type: 2, encryption: 5)]
+            try Data(matroskaFile(tracks: tracks, doctype: doctype, leading: name == "Locked.mkv" ? indexedCluster() : nil))
                 .write(to: folder.appendingPathComponent(name))
         }
-        for (name, _) in locked {
+        try Data(realMediaFile(["audio/x-pn-realaudio-encrypted"])).write(to: folder.appendingPathComponent("Locked.rm"))
+        let expected = locked.map(\.0) + ["Locked.rm"]
+        for name in expected {
+            XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: [folder.appendingPathComponent(name)])) {
+                XCTAssertEqual($0 as? FFmpegAudioConverter.Failure, .copyProtected, name)
+            }
             for helper in [try bundledFFmpegHelper(), nil] {
                 let (tool, starts) = countingSessionStarts(of: ffmpegTool(helper: helper))
                 do {
@@ -377,7 +427,7 @@ final class FFmpegImportConversionTests: XCTestCase {
                 XCTAssertEqual(starts(), 0, "\(name): the session ran before the copy protection was told")
             }
         }
-        XCTAssertEqual(try names(in: folder), ["Locked.mka", "Locked.mkv", "Locked.webm"])
+        XCTAssertEqual(try names(in: folder), expected.sorted())
     }
 
     /// Importing a copy-protected Windows Media file, alone or as a track of

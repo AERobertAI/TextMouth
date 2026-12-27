@@ -100,7 +100,7 @@ enum TranscriptTextBuilder {
         }
     }
 
-    /// Book Information needs just one readable sentence that the book plays.
+    /// Book Settings needs just one readable sentence that the book plays.
     /// Stop there instead of placing and sorting the whole transcript again.
     static func containsMappedSentence(
         of transcript: Transcript, over audio: BookContentIndex, bookFileName: String,
@@ -215,7 +215,7 @@ enum TranscriptTextBuilder {
     /// chapter without one, "Heading" and its number, counting from 1, so
     /// every chapter has a heading and none is dropped from content.md.
     static func headingTitle(of chapter: ChapterTranscript, number: Int) -> String {
-        let title = chapter.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let title = chapter.title.whitespaceCollapsed
         return title.isEmpty ? "Heading \(number + 1)" : title  // l10n: no (stored in the book's content.md, which keeps its words as saved (question 9))
     }
 

@@ -50,8 +50,8 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         openBookActions(until: button(beginning: "Speak Full Info", in: app), in: app)
 
         let commands: [(name: String, keys: String?)] = [
-            ("Search in Book", "Command + F"), ("Sleep Timer", "Shift + Command + T"), ("Voice", nil),
-            ("Book Info", "Command + I"), ("Export this book", nil), ("Go to Spoken Passage", nil),
+            ("Search in Book", "Command + F"), ("Sleep Timer", "Shift + Command + T"),
+            ("Book Settings", "Command + I"), ("Export this book", nil), ("Go to Spoken Passage", nil),
         ]
         assertItems(commands + Self.spokenInfo, in: app)
         keepScreenshot(of: app, named: "Book Actions with its keys")
@@ -70,7 +70,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         row.press(forDuration: 1.5)
 
         let commands: [(name: String, keys: String?)] = [
-            ("Book Info", "Command + I"), ("Select", nil), ("Add to Reading List", nil),
+            ("Book Settings", "Command + I"), ("Select", nil), ("Add to Reading List", nil),
             ("Move to Folder", "Shift + Command + M"), ("Remove from Library", "Command + Delete"),
         ]
         assertItems(commands + Self.spokenInfo, in: app)
@@ -159,7 +159,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
             if let words = record.speech("moveBackward \(move) in the menu", { try service.moveBackward() }) { heard.append(words) }
         }
         let items: [(name: String, keys: String?)] = [
-            ("Search in Book", "Command + F"), ("Book Info", "Command + I"), ("Export this book", nil),
+            ("Search in Book", "Command + F"), ("Book Settings", "Command + I"), ("Export this book", nil),
             ("Speak Full Info", "Shift + Command + I twice"),
         ]
         let shortfalls = items.compactMap { name, keys -> String? in

@@ -11,10 +11,13 @@ These small types each own one rule that several parts of the app follow; use th
 LibraryWindowRouter (Services/LibraryWindowRouter.swift): decides which window takes each app-wide action.
 
 ## WindowCommandRouting
-<!-- id: windowcommandrouting; keys: NotificationCenter, shortcut notification, focused window, multi-window; src: TextMouth/Views/Library/LibraryView.swift -->
+<!-- id: windowcommandrouting; keys: NotificationCenter, shortcut notification, focused window, multi-window; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
 
-WindowCommandRouting (Views/Library/LibraryView.swift): decides which of several open windows takes a menu command or keyboard shortcut posted as a notification: a shortcut goes to the window it was pressed in, a menu command to the key window, and a window not attached yet takes either.
-Every Library window asks it through LibraryView's takesCommand(_:), and a reader, which counts its own sheets as itself, asks it too, as does an audio editor window's model for the editor's own shortcuts.
+`WindowCommandRouting` sends a shortcut to the window that received the key and a menu command to the key window.
+Library windows ask through `LibraryView.takesCommand(_:)`.
+The reader's `onWindowCommand` checks the window when the command arrives, since it can attach after the view subscribes.
+Readers and audio editors count their own sheets as their window and accept commands while waiting to attach.
+Book Settings in a reader requires the reader window itself when a shortcut names its source, and a menu command requires the reader to be key once attached.
 
 ## LibraryBookUpdates
 <!-- id: librarybookupdates; keys: observer, book changed, files moving, reader refresh, notification; src: TextMouth/ViewModels/LibraryBookUpdates.swift -->
@@ -131,14 +134,15 @@ ImportStaging (Services/ImportStaging.swift): builds a package out of sight, put
 So a power cut never leaves a package's name over files whose bytes were never written (B174).
 
 ## Managed package names in a row
-<!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
+<!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
 
 FileImportService.namesManagedPackage(_:) (Services/FileImportService.swift): whether a row names a package the library manages, by the package's name and folder.
 It is the one check that the deletion guard, the first launch's move of feed downloads, Move to Library…, and the return of a gone feed's downloads share.
 Book.FileLocation.packageDirectory(inDataDirectory:) (Models/Book.swift): where a row's package is, the one package rule, which Book.packageDirectory(inDataDirectory:) and the audio editor's AudioBookPlace follow.
 FileImportService.isManagedPackageName(_:) and isSymbolicLink(_:) are the check's parts, which a feed item's own check shares (FeedItemPackage.isPackageName(_:) and packageForRemoval(of:in:)).
 TextMouthPaths.bookInfoFileName and contentMarkdownFileName name a package's record and text.
-LibraryListCache.index(of:) gives each book's place in a list by ID, the first of an ID winning, for the list cache and the feed rows' lookup (FeedItemRowLookup) alike.
+`Library.firstIndexByID` gives the list cache, feed lookups and book moves the first place each book ID holds in the library.
+`Library.adoptFileLocations` keeps a feed's index even when Move to Library takes its only download.
 
 ## Audio edit history store and package
 <!-- id: audio-edit-history-store-package; keys: audio editor, undo history, revision log, mutex; src: TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift -->
@@ -169,9 +173,11 @@ StorageDestinationAssessment, StorageChoice, and StorageWording (Services/Storag
 DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectoryMoveProgress.swift): a move under way, with its Cancel, as every Library window's sheet, Storage settings, and VoiceOver present it.
 
 ## OffMainWork
-<!-- id: offmainwork; keys: background queue, blocking IO, DispatchQueue, network drive, hang; src: TextMouth/Services/StorageDestinationAssessment.swift -->
+<!-- id: offmainwork; keys: background queue, blocking IO, DispatchQueue, network drive, hang; src: TextMouth/Services/OffMainWork.swift -->
 
-OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
+`OffMainWork` runs a blocking operation, such as copying a folder on a network drive, on a dispatch queue.
+`run` and `runThrowing` use a global background queue unless the caller supplies one.
+`detachedQueue()` gives each call its own serial queue at the caller's priority (`callerQoS`), which the session lease also uses when it removes its file.
 
 ## Archive extraction, budget, and reader
 <!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->
@@ -195,17 +201,16 @@ So list an archive with `Archive.entries`, whose `ArchiveEntry` pairs ZIPFoundat
 The checksum of a BARD braille ZIP is still made from the former names (`formerPath`), so a library's books keep theirs.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; src: TextMouth/Archives/ArchiveBudget.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
-`PackageGuard` checks a ZIP book read in place (FU44).
-- `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
-  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
+- `PackageGuard.admit(_:limits:)` stops at the first entry past 20,000 entries or 2,000,000,000 declared bytes, without inflating any (FU44).
+  `PackageLimits.standard` takes its byte limit from `ArchiveLimits.otherArchiveExpansion`.
   Tests lower the limits with `PackageLimits.$current`.
+- `ArchiveInspection.countEntry` counts ZIP entries and folder files, checked before hashing and packing (FU48).
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
-- A file claiming 10 bytes could inflate to the reader's 64 MB limit.
-  For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
+- For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
   DAISY's `ArchiveFileProvider` does the same with `holdingToDeclaredSizes`.
-- Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
+- Both `PackageGuardRefusal` messages use the interface language and log in English.
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
@@ -215,18 +220,19 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
 - ZIPFoundation stops listing at the first unreadable entry.
   Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
   `ArchiveListing.refuseShortListing` checks a suspect count against the directory, accepting a complete list even when the count is too high.
-  The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
-  KFX sets and the inner `Index.zip` in iWork have no password scan, so they pass `lookingPastCount: true`, which finds an entry past the count.
-  `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
+  `UnlockedSources.refuseIfLocked` rejects uncounted entries.
+  KFX sets and iWork's inner `Index.zip` skip that scan and pass `lookingPastCount: true`.
+  `ZipDecryptor.writePlainArchive` checks protected collections and `FileImportService` checks a single book before Import Locked.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
-  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
+  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Settings is refused (B77).
   A rewrite keeps nothing after the record, and nothing tells whether those bytes are padding or, say, a second archive that was joined on and cut short.
   Fewer bytes than that may be a comment's, so the save goes ahead without them.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
-  `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
-- DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
+  Only `BookContentAnalysisService.load` sets `ArchiveListing.isEnforced` to false for a library book missing `content.md`.
+  It also relaxes `ArchiveEntryReader.readDocumentPart`'s check of nonzero checksums in DAISY, DOCX and iWork.
+- DAISY and BARD ZIP imports have their own archive limits.
 
 ## FileNameLength
 <!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift, TextMouth/Services/BookExportService.swift -->
@@ -262,15 +268,14 @@ Say or write a key through them rather than naming it again.
 ## VoiceOverAnnouncer
 <!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
-The default poster records announcements in a process hosting a test bundle (`TextMouthRuntime.hostsTestBundle`).
-On an iPhone running VoiceOver outside that host, `whenDone(saying:_:)` registers a wait before posting and returns true.
-Otherwise it returns false without calling back.
-`PhoneAnnouncementWait` matches the exact text and passes the completion flag to its caller, counting a timeout as success.
-An import waits 5 seconds plus 0.15 seconds per character, capped at 60 seconds.
+Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
+Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
+Otherwise it returns false without a callback.
+`PhoneAnnouncementWait` matches the exact text and reports completion, counting timeouts as success.
+Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
-`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
-A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
-The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
+`announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
+See [what VoiceOver says after a sheet closes](state/voiceover-landing.md#what-voiceover-says-after-a-sheet-closes) for the messages `SheetConfirmations` can drop.
 
 ## VoiceOver actions and sliders on macOS 27
 <!-- id: voiceover-actions-sliders; keys: voiceOverActions, VoiceOverAction, HintedSlider, custom actions, role description, macOS 27, AXIncrement; src: TextMouth/Views/VoiceOverActions.swift, TextMouth/Views/HintedSlider.swift -->
@@ -315,7 +320,7 @@ TextMouthRuntime (Base/TextMouthRuntime.swift): the one switch that keeps hosted
 ## ViewBodyCounter
 <!-- id: viewbodycounter; keys: redraw count, body evaluation, SwiftUI, view invalidation, performance tests; src: TextMouth/Views/ViewBodyCounter.swift -->
 
-ViewBodyCounter (Views/ViewBodyCounter.swift): how many times a view's body ran, counted in Debug builds for the tests that check what a change redraws.
+`ViewBodyCounter` counts how often each view's body runs in Debug builds and [the Mac release candidate](../developer/building-release.md#the-release-candidate-on-github).
 
 ## DatalessFiles
 <!-- id: datalessfiles; keys: iCloud, file provider, evicted file, cloud-only; src: TextMouth/Base/DatalessFiles.swift -->

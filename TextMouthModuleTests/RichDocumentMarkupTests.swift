@@ -618,8 +618,7 @@ final class RichDocumentMarkupTests: XCTestCase {
     }
 
     /// A picture that is a link keeps its address, alone or among the link's
-    /// words. OpenDocument's stands after its paragraph, as every picture of
-    /// one does, whether the link is one of the text or of the frame.
+    /// words, whether OpenDocument's link is one of the text or of the frame.
     func testALinkedPictureKeepsItsAddress() throws {
         let address = "https://example.org/reef"
         let drawing = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A reef knot\"/></wp:inline></w:drawing></w:r>"
@@ -636,32 +635,49 @@ final class RichDocumentMarkupTests: XCTestCase {
         let frame = "<draw:frame text:anchor-type=\"as-char\"><svg:desc>A reef knot</svg:desc></draw:frame>"
         let linked = ["text:a", "draw:a"].map { "<\($0) xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"\(address)\">\(frame)</\($0)>" }
         try check(linked.map { ("OpenDocument", try makeODT(body: openParagraph("Tie \($0) twice."))) },
-                  readAs: "Tie twice.\n\n[![A reef knot](<>)](\(address))")
+                  readAs: "Tie [![A reef knot](<>)](\(address)) twice.")
     }
 
     /// The descriptions of two pictures side by side are read with a space between them.
     func testTwoPicturesSideBySideStayApart() throws {
         let drawing = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A reef knot\"/></wp:inline></w:drawing></w:r>"
         let picture = #"{\*\shppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv A reef knot}}}\pngblip 00}}"#
-        for url in [try docx("<w:p>\(drawing)\(drawing)</w:p>"), try rtf(picture + picture + #"\par"#)] {
+        let frame = "<draw:frame text:anchor-type=\"as-char\"><svg:desc>A reef knot</svg:desc></draw:frame>"
+        let open = try makeODT(body: openParagraph(frame + frame))
+        for url in [try docx("<w:p>\(drawing)\(drawing)</w:p>"), try rtf(picture + picture + #"\par"#), open] {
             XCTAssertTrue(try markdown(of: url).contains("![A reef knot](<>) ![A reef knot](<>)"), url.pathExtension)
         }
     }
 
-    /// OpenDocument reads a picture after its paragraph. The words on both sides
-    /// of one that stands in the line stay two; one drawn beside a word parts nothing.
+    /// OpenDocument's picture is read where it stands in its line (B345), and
+    /// the words on both sides stay apart from it and from each other, as they
+    /// do at a shape that is read after the paragraph or not at all. A picture
+    /// drawn beside a word parts nothing and follows the paragraph.
     func testWordsOnBothSidesOfAPictureInALineStayApart() throws {
-        /// The Markdown of a paragraph with a picture, anchored as `anchor` says, between `before` and `after`.
-        func read(_ before: String, _ after: String, anchor: String = "as-char") throws -> String {
-            let frame = "<draw:frame text:anchor-type=\"\(anchor)\"><svg:desc>A reef knot</svg:desc></draw:frame>"
-            return try markdown(of: makeODT(body: openParagraph(before + frame + after)))
+        /// The Markdown of a paragraph with `shape`, anchored as `anchor` says,
+        /// between `before` and `after`, without the mark of its page.
+        func read(_ before: String, _ after: String, _ shape: String = "<svg:desc>A reef knot</svg:desc>", anchor: String = "as-char") throws -> String {
+            let frame = "<draw:frame text:anchor-type=\"\(anchor)\">\(shape)</draw:frame>"
+            let read = try markdown(of: makeODT(body: openParagraph(before + frame + after)))
+            return String(read.trimmingPrefix("<!-- page: 1 -->\n\n"))
         }
         for (before, after) in [("Tie", "twice"), ("Tie ", "twice"), ("Tie", " twice"), ("Tie<text:s/>", "twice"), ("Tie", "<text:span>twice</text:span>")] {
-            XCTAssertTrue(try read(before, after).contains("Tie twice\n\n![A reef knot](<>)"), before + "|" + after)
+            let place = before + "|" + after
+            XCTAssertEqual(try read(before, after), "Tie ![A reef knot](<>) twice", place)
+            XCTAssertEqual(try read(before, after, ""), "Tie twice", place)
+            XCTAssertEqual(try read(before, after, "<draw:text-box><text:p>A box</text:p></draw:text-box>"), "Tie twice\n\nA box", place)
         }
-        XCTAssertTrue(try read("Tie", ", then").contains("Tie\\, then\n"))
-        XCTAssertTrue(try read("Tie", "<text:line-break/>twice").contains("Tie  \ntwice\n"))
-        XCTAssertTrue(try read("Bow", "line", anchor: "char").contains("Bowline\n"))
+        XCTAssertEqual(try read("Tie", ", then"), "Tie ![A reef knot](<>)\\, then")
+        XCTAssertEqual(try read("Tie", "<text:line-break/>twice"), "Tie ![A reef knot](<>)  \ntwice")
+        XCTAssertEqual(try read("Bow", "line", anchor: "char"), "Bowline\n\n![A reef knot](<>)")
+    }
+
+    /// The pictures of an OpenDocument group are read where the group stands.
+    func testThePicturesOfAGroupStandWhereItDoes() throws {
+        let frames = ["A reef knot", "A bowline"].map { "<draw:frame><svg:desc>\($0)</svg:desc></draw:frame>" }.joined()
+        func body(_ anchor: String) -> String { openParagraph("Tie <draw:g text:anchor-type=\"\(anchor)\">\(frames)</draw:g> twice.") }
+        try check([("in the line", makeODT(body: body("as-char")))], readAs: "Tie ![A reef knot](<>) ![A bowline](<>) twice.")
+        try check([("beside the text", makeODT(body: body("paragraph")))], readAs: "Tie twice.\n\n![A reef knot](<>)\n\n![A bowline](<>)")
     }
 
     // MARK: - Lines Between Sections

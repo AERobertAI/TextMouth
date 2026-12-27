@@ -77,8 +77,8 @@ struct PhoneShortcuts {
     /// Stop in Search Library and Cancel on the Library's import and conversion cards. Stop in New Recording has it by
     /// default. It comes as a command of the menu (`MagicTapWindow.menuCommands`).
     static let stopProgress = KeyBinding(key: ".", command: true)
-    /// Save in Book Information, even when the field takes the keyboard.
-    static let saveBookInformation = KeyBinding(key: "return", command: true)
+    /// Save in Edit Details, even when the field takes the keyboard.
+    static let saveBookDetails = KeyBinding(key: "return", command: true)
 
     /// The keys that are no shortcut to change (FR123), as this screen's list
     /// names them: its own, and those of the screens its commands open, which
@@ -90,10 +90,10 @@ struct PhoneShortcuts {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
         if actions.contains(.searchLibrary) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopProgress))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, CommonWording.stop), Self.stopProgress))
         }
         if actions.contains(.showBookInfo) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))
+            keys.append((ShortcutsSettingsWording.labeled(BookSettingsWording.editDetails, CommonWording.save), Self.saveBookDetails))
         }
         return keys
     }
@@ -272,7 +272,7 @@ final class PhoneShortcutHost: UIView {
         guard let shortcuts else { return nil }
         let action = shortcuts.entries(Self.manager).first { $0.1.stroke == PhoneShortcuts.stopProgress }?.0
         guard action != nil || shortcuts.cancelProgress?() != nil, !sheetKeepsItsKeys, acceptsKeys else { return nil }
-        guard let action else { return ReaderViewWording.cancelTitle }
+        guard let action else { return CommonWording.cancel }
         return shortcuts.handler(action) == nil ? nil : action.title
     }
 
@@ -433,7 +433,7 @@ private struct PhoneShortcutList: View {
             }
             .navigationTitle(SettingsWording.shortcutsTab)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .phoneSheetEscape { dismiss() }
         }
@@ -575,7 +575,7 @@ extension PhoneShortcuts {
         .addToReadingList: .addToReadingList, .removeFromReadingList: .removeFromReadingList
     ]
     /// Command-I follows the Mac's row policy. A feed folder opens
-    /// Feed Info, and rows without an information sheet speak in full.
+    /// Feed Settings, and rows without a sheet speak in full.
     static func rowChoice(_ action: ShortcutAction, on id: PhoneRowID, feedInFolder: (UUID) -> UUID?) -> PhoneLibraryOffer.Action? {
         guard action == .showBookInfo else { return rowActions[action] }
         switch id {

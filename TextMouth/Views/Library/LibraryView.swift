@@ -6,6 +6,20 @@ import TextMouthBase
 /// source-less menu commands follow the key window. During initial window
 /// attachment a missing host is accepted so the first command is not lost.
 enum WindowCommandRouting {
+    /// A reader command follows the source of a shortcut or the key window
+    /// for a menu item. Book Settings opens an editor only from the reader itself.
+    /// While the reader is attaching, a named source cannot be its window yet.
+    @MainActor
+    static func accepts(_ notification: Notification, hostWindow: PlatformWindow?) -> Bool {
+        let source = notification.userInfo?["sourceWindow"] as? PlatformWindow // l10n: no (a user-info key)
+        if notification.name == .showBookInfo {
+            if let source { return source === hostWindow }
+            return hostWindow?.isKeyWindow ?? true
+        }
+        return shouldAccept(sourceWindow: source, hostWindow: hostWindow, keyWindow: PlatformApplication.keyWindow)
+    }
+
+    /// Library shortcuts match the window itself, without following sheets.
     static func shouldAccept(
         hasSourceWindow: Bool,
         sourceMatchesHost: Bool,
@@ -243,7 +257,7 @@ struct LibraryView: View {
     @State private var placeSettings: LibraryPlaceSettings?
     /// What speaks the selected row's information for Speak Info and Speak
     /// Full Info, Shift-Command-I and Shift-Command-I twice (I and I twice
-    /// until October 17, 2026), and for Book Info on a folder, which has no
+    /// until October 17, 2026), and for Book Settings on a folder, which has no
     /// sheet (October 7, 2026; FR12). Kept, not observed: it draws nothing.
     @State private var infoSpeaker = LibraryInfoSpeaker()
     @State private var showNewFolderSheet = false
@@ -269,12 +283,13 @@ struct LibraryView: View {
     @State private var isEditMode = false
     /// Books selected via edit mode (persists through VoiceOver navigation)
     @State private var editSelection: Set<UUID> = []
-    @State private var bookInfoTarget: Book?
-    /// What the Book Info sheet shows for `bookInfoTarget`: read off the
+    /// The book whose Book Settings show.
+    @State private var bookSettingsTarget: Book?
+    /// What Book Settings show of `bookSettingsTarget`'s file: read off the
     /// main thread, and never downloaded for a book only in the cloud (FR02).
     @State private var bookInfo: LibraryBookInfo = .simple
-    /// The Book Info request still reading, so only the latest one presents
-    /// its sheet.
+    /// The request for Book Settings still reading, so only the latest one
+    /// presents its sheet.
     @State private var bookInfoRequest: UUID?
     /// The NSWindow hosting this library, for checking key window status on notifications
     @State private var hostWindow: PlatformWindow?
@@ -312,6 +327,8 @@ struct LibraryView: View {
     /// Library window again, for a book opened from Finder: the list comes
     /// back as soon as the window is on screen or key.
     @State private var isWindowClosed = false
+    /// Only plain confirmations expire when this window closes.
+    @State private var confirmations = SheetConfirmations()
 
     var body: some View {
         Group {
@@ -332,9 +349,11 @@ struct LibraryView: View {
         .background(WindowAccessor(
             onWindowFound: { window in
                 hostWindow = window
+                confirmations.window = window
             },
             onWindowBecameKey: reopenAfterClosing,
             onWindowWillClose: {
+                confirmations.close()
                 isWindowClosed = true
             },
             onWindowBecameVisible: reopenAfterClosing
@@ -588,7 +607,7 @@ struct LibraryView: View {
                         isEditMode = true
                     }
                 } label: {
-                    Label(isEditMode ? LibraryListWording.done : LibraryListWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
+                    Label(isEditMode ? CommonWording.done : CommonWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
                 }
                 .accessibilityLabel(isEditMode ? LibraryListWording.exitEditMode : LibraryListWording.enterEditMode)
                 .accessibilityHint(Self.editModeButtonHint(isEditMode: isEditMode, selectedCount: selectedBooks.count))
@@ -631,10 +650,7 @@ struct LibraryView: View {
                         parentPath: newFolderParentPath
                     )) {
                         if let createdName {
-                            VoiceOverAnnouncer.announceAfterSheetCloses(
-                                NewFolderSheet.createdAnnouncement(name: createdName, parentPath: createdParent),
-                                from: hostWindow
-                            )
+                            confirmations.say(NewFolderSheet.createdAnnouncement(name: createdName, parentPath: createdParent))
                         }
                         newFolderName = ""
                         newFolderParentPath = currentFolderPath
@@ -719,6 +735,7 @@ struct LibraryView: View {
             feedFolders: feedFolders,
             library: libraryViewModel,
             hostWindow: hostWindow,
+            canConfirm: confirmations.stillOpen,
             shownFolderPath: showsFolders ? currentFolderPath : nil,
             takesCommand: takesCommand,
             // Move to Library…'s key acts on the selection (FR11, branch D).
@@ -769,15 +786,17 @@ struct LibraryView: View {
                 )
             }
         }
-        .sheet(item: $bookInfoTarget) { book in
-            bookInfoSheet(for: book)
-                .offeringKeptCopies(of: book, in: libraryViewModel)
+        .sheet(item: $bookSettingsTarget) { book in
+            BookSettingsSheet(BookSettingsModel(
+                book: book, library: libraryViewModel, settings: settingsViewModel, info: bookInfo,
+                fromReadingList: showsReadingList
+            ))
         }
         .onReceive(NotificationCenter.default.publisher(for: .showBookInfo)) { notification in
             // Only open in the focused library window
             guard takesCommand(notification) else { return }
-            // Cmd+I: Book Info for the first selected book; Feed Info for a
-            // feed's row, or a feed's folder's; a folder has no sheet, so
+            // Cmd+I: Book Settings for the first selected book; Feed Settings for
+            // a feed's row, or a feed's folder's; a folder has no sheet, so
             // its row speaks its full information instead, as Speak Full
             // Info does (`LibraryInfoRow.infoCommand(feedInFolder:)`).
             switch selectedInfoRow?.infoCommand(feedInFolder: { feedFolders.feedID(inFolder: $0) }) {
@@ -896,7 +915,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.asksAgain = true
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -912,7 +931,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.deleteEverything(in: libraryViewModel)
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -1081,9 +1100,7 @@ struct LibraryView: View {
                         .truncationMode(.tail)
                     Spacer()
                     if let timeText = Self.continueTimeText(for: lastBook, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio) {
-                        Text(timeText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(timeText).secondaryCaption()
                     }
                 }
                 .padding(.horizontal)
@@ -1503,11 +1520,11 @@ struct LibraryView: View {
 
     /// Opens the folder of the feed a Feeds row shows, as a folder's row
     /// opens its folder, from the Folders view; a feed whose folder is gone
-    /// says so and opens its Feed Info, where another folder can be chosen
+    /// says so and opens its Feed Settings, where another folder can be chosen
     /// (FR03).
     private func openFeed(_ row: FeedRowContent) {
         guard let path = row.folderPath else {
-            // Feed Info is where another folder can be chosen.
+            // Feed Settings is where another folder can be chosen.
             announceToVoiceOver(FeedWording.folderMissing(title: row.title))
             performFeedAction(FeedAction(command: .feedInfo, feedID: row.id, title: FeedWording.feedInfoTitle))
             return
@@ -1596,7 +1613,7 @@ struct LibraryView: View {
     }
 
     /// What the rows' commands do, on this list's state as it is when they
-    /// run: open, Book Info, Select, Move to Folder, Move Up and Move Down,
+    /// run: open, Book Settings, Select, Move to Folder, Move Up and Move Down,
     /// the cloud commands, removal, Export, Edit Text, and the transcription
     /// commands (FR05).
     private var rowActions: LibraryBookRowActions {
@@ -1878,9 +1895,9 @@ struct LibraryView: View {
         )
     }
 
-    // MARK: - Speak Info and Book Info for the Selected Row
+    // MARK: - Speak Info and Book Settings for the Selected Row
 
-    /// The row Speak Info (Shift-Command-I) and Book Info (Command-I) act
+    /// The row Speak Info (Shift-Command-I) and Book Settings (Command-I) act
     /// on: the first selected row in the list's order, or the edit
     /// selection's first book (`selectedRow(editSelection:)`).
     private var selectedInfoRow: LibraryInfoRow? {
@@ -1938,7 +1955,7 @@ struct LibraryView: View {
         }
     }
 
-    /// Opens Feed Info for the feed `feedID`, as its row's command does
+    /// Opens Feed Settings for the feed `feedID`, as its row's command does
     /// (FR03).
     private func showFeedInfo(_ feedID: UUID) {
         performFeedAction(FeedAction(command: .feedInfo, feedID: feedID, title: FeedWording.feedInfoTitle))
@@ -1967,7 +1984,7 @@ struct LibraryView: View {
         .accessibilityHint(target.accessibilityHint)
     }
 
-    /// Opens the settings of `target`: Feed Info for a feed's folder, by the
+    /// Opens the settings of `target`: Feed Settings for a feed's folder, by the
     /// path Command-I takes, the Folder Settings sheet for a plain folder, or
     /// the Reading List's (FR23); with no target, says there is nothing to
     /// open (FR19).
@@ -2245,12 +2262,10 @@ struct LibraryView: View {
         }
     }
 
-    /// Shows Book Info for `book` once its metadata is read. EPUB and audio
-    /// books get the rich MetadataEditorView; other formats, and an EPUB
-    /// that cannot be read, get the simple LibraryBookInfoSheet. The reading
-    /// happens off the main thread and never downloads a book whose file is
-    /// only in the cloud, whose editor shows what the library keeps (FR02).
-    /// A later request replaces one still reading.
+    /// Shows Book Settings for `book` once its file's details are read, off the
+    /// main thread and never by downloading a book whose file is only in the
+    /// cloud, for which the sheet shows what the library keeps (FR02). A later
+    /// request replaces one still reading.
     private func showBookInfo(for book: Book) {
         let request = UUID()
         bookInfoRequest = request
@@ -2259,114 +2274,8 @@ struct LibraryView: View {
             guard bookInfoRequest == request else { return }
             bookInfoRequest = nil
             bookInfo = info
-            bookInfoTarget = book
+            bookSettingsTarget = book
         }
-    }
-
-    /// The Book Info sheet for `book`, as `showBookInfo(for:)` read it:
-    /// read-only, with no editor, for an episode or article in its feed
-    /// (FR11, `Book.hasReadOnlyBookInfo`), and otherwise the editor its
-    /// format has.
-    @ViewBuilder
-    private func bookInfoSheet(for book: Book) -> some View {
-        if book.hasReadOnlyBookInfo {
-            FeedItemBookInfoSheet(book: book, info: bookInfo, feedTitle: libraryViewModel.feedTitle(of: book))
-        } else {
-            bookInfoEditor(for: book)
-        }
-    }
-
-    /// The Book Info editor for `book`, a book the listener can edit, as
-    /// `showBookInfo(for:)` read it: an EPUB's or an audiobook's metadata
-    /// editor, or the simple title and author sheet.
-    @ViewBuilder
-    private func bookInfoEditor(for book: Book) -> some View {
-        switch bookInfo {
-        case .epub(let metadata, let isCloudOnly):
-            VStack(spacing: 0) {
-                if isCloudOnly {
-                    bookInfoCloudOnlyNote
-                }
-                bookInfoWebRows(for: book)
-                // EPUB books get the rich metadata editor with publisher, date, etc.
-                MetadataEditorView(
-                    metadata: metadata,
-                    isEPUB: true,
-                    editedByHand: book.fieldsEditedByHand,
-                    onSave: { edited, opened, writeToFile in
-                        // Writing an EPUB only in the cloud would download it
-                        // first while the interface waited, so the editor
-                        // stays open and says why instead.
-                        if let refusal = LibraryBookInfo.writeRefusal(
-                            isCloudOnly: isCloudOnly,
-                            writesToFile: writeToFile
-                        ) {
-                            VoiceOverAnnouncer.announce(refusal)
-                            return .failure(refusal)
-                        }
-                        // The library's copy of the EPUB is written first when
-                        // asked, and nothing changes if that fails: the editor
-                        // then stays open and shows why (TODO A09). VoiceOver
-                        // hears the outcome from the editor, which has focus.
-                        // Only what the user changed since the editor opened
-                        // is saved.
-                        let save = libraryViewModel.saveEPUBMetadata(
-                            edited, openedAs: opened, for: book, writingToFile: writeToFile
-                        )
-                        VoiceOverAnnouncer.announce(save.message)
-                        return save.outcome
-                    }
-                )
-                .countingPictures(of: book)
-            }
-        case .audio(let metadata, let isCloudOnly):
-            VStack(spacing: 0) {
-                if isCloudOnly {
-                    bookInfoCloudOnlyNote
-                }
-                bookInfoWebRows(for: book)
-                // Audio books get the rich metadata editor with album, genre, etc.
-                MetadataEditorView(
-                    audioMetadata: metadata,
-                    editedByHand: book.fieldsEditedByHand,
-                    book: book,
-                    onSave: { edited, opened in
-                        // Compared with what the editor opened with, which
-                        // shows the file's tags where the row keeps none,
-                        // so only what the user changed is saved and
-                        // recorded as edited by hand.
-                        libraryViewModel.updateBookMetadata(Book.MetadataEdit(opened: opened, saved: edited), of: book.id)
-                    }
-                )
-            }
-        case .simple:
-            // Plain text, markdown, HTML — simple title/author editor
-            LibraryBookInfoSheet(book: book, libraryViewModel: libraryViewModel)
-        }
-    }
-
-    /// The web address and Reload from Web of a book added from a web
-    /// address (FR67), above the metadata editor, which has no rows of
-    /// its own for them; nothing for any other book. An EPUB or an
-    /// audiobook has no Reading pop-up, so these are the address rows alone.
-    @ViewBuilder
-    private func bookInfoWebRows(for book: Book) -> some View {
-        if book.webSource != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                BookWebRows(book: book, library: libraryViewModel)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .top])
-        }
-    }
-
-    /// Says, above the editor, that some details appear once the book is
-    /// downloaded, for a book whose file is only in the cloud (FR02).
-    private var bookInfoCloudOnlyNote: some View {
-        Label(LibraryBookInfo.cloudOnlyNote, systemImage: "cloud")
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .top])
     }
 }
 
@@ -2463,7 +2372,7 @@ private struct LibraryViewNavigationSupport: ViewModifier {
 
 // MARK: - Folder Settings Support (FR19)
 
-/// The settings sheet a Library window shows, beside a feed's Feed Info.
+/// The settings sheet a Library window shows, beside a feed's Feed Settings.
 enum LibraryPlaceSettings: Identifiable {
     /// Folder Settings, for a plain folder.
     case folder(FolderSettingsModel)
@@ -2559,7 +2468,7 @@ private struct LibraryCloudWindowSupport: ViewModifier {
             // only place the refusal is said: nothing announces it besides
             // (#2094).
             .alert(refusal?.title ?? "", isPresented: isShowingRefusal, presenting: refusal) { _ in
-                Button(LibraryWindowWording.errorDismiss, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { refusal in
                 Text(refusal.message)
             }
@@ -2659,18 +2568,6 @@ enum LibraryListWording {
     static var goUpOneFolderLevel: String {
         // Translators: Spoken label of the toolbar button that goes up to the folder that holds the folder shown.
         InterfaceText.line("libraryList.goUpOneFolderLevel", "Go up one folder level")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is on.
-    static var done: String {
-        // Translators: Title of the toolbar button that leaves edit mode in the Library list, shown while edit mode is on.
-        InterfaceText.line("common.done", "Done")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is off.
-    static var edit: String {
-        // Translators: Title of the toolbar button that enters edit mode in the Library list, for selecting several books.
-        InterfaceText.line("common.edit", "Edit")
     }
 
     /// What VoiceOver calls the button while edit mode is on.

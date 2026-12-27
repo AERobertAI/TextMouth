@@ -113,13 +113,13 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// Library, where the reader's screen is gone and nothing plays. Nothing here plays: Play is never pressed.
     func testEditAudioInTheReadersBookActionsOpensTheEditor() throws {
         let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6)
+        holdFirstBookMenu = true
         let app = try launchIntoTheReader(sendingBookAt: book)
 
         let command = app.buttons["Edit Audio…"]
         XCTAssertFalse(command.exists, "Edit Audio… is loose on the reader:\n\(app.debugDescription)")
         openBookActions(until: command, in: app)
-        // An audiobook's menu names its settings item differently from a text book's, so only the neighbors are fixed.
-        assertOrder(["Search in Book", "Sleep Timer", "Book Info", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
+        assertOrder(["Search in Book", "Sleep Timer", "Book Settings", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions of an audiobook")
         command.tap()
 

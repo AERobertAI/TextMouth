@@ -134,6 +134,7 @@ These still work, though tracks does their work in one place and can't be used w
   Its `headingsBefore` lists the headings, each with a `title`, a `level` left out at 1 as a section's is, and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
   Its `bookTitle` is the name the book gave the section, kept when the import named the section from its audio and put the name heard in `title` (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)); a section named by its book has none.
   A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before, and the title as its name.
+  A section's `pages` list gives each printed page's `label`, the `clipIndex` of the clip where it begins (0 for the first) and its `startTime` in seconds from the start of that clip's file.
 
 ## Mistakes TextMouth reports
 <!-- id: manifest-mistakes; keys: invalid JSON, smart quotes, TextEdit, unknown key, import alert, line and column; src: TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/Parsers/AudioManifest.swift -->
@@ -216,7 +217,7 @@ TextMouth keeps the archive, so you can still open the whole spreadsheet.
 - The first time, TextMouth explains what will happen.
   The manifest opens in your default app for JSON, or in the app you choose.
 - A book imported without a manifest is given one first: its tracks in the order they play, each with its heading's title, its title, author, series, number in series, and narrator (when it has them), and "pauseBetweenTracksMs": 0, so it still plays straight on from track to track.
-- Each time you save, TextMouth checks the manifest as an import does.
+- TextMouth checks each save as it checks an import, even when two track orders have the same size and date.
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
@@ -228,12 +229,12 @@ TextMouth keeps the archive, so you can still open the whole spreadsheet.
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
-- The manifest's title, author, series, number in series, and narrator are the book's: an edited manifest's become the book's, and any of them you change in Book Info is written into the manifest at once.
-- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it after you quit, on this device alone, and writes it as soon as it can.
+- The manifest's title, author, series, number in series, and narrator are the book's: an edited manifest's become the book's, and any of them you change in Book Settings is written into the manifest at once.
+- If the manifest can't take a field you change in Book Settings right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it after you quit, on this device alone, and writes it as soon as it can.
   Until then the manifest's older value never replaces yours.
   A field waiting like this wins over the same field edited in the manifest meanwhile.
 - A title or author changed in the manifest outside TextMouth becomes the book's.
-  The exception is a title or author you changed in Book Info before 0.2.0, and that is recorded as yours: the first time 0.2.0 opened the library, it was written into the book's manifest, so it stays the book's.
+  The exception is a title or author you changed in Book Settings before 0.2.0, and that is recorded as yours: the first time 0.2.0 opened the library, it was written into the book's manifest, so it stays the book's.
 - A manifest can't add or remove tracks, and can't give segments.
 - You can also edit manifest.json yourself, in any editor, without the command.
   In Finder, choose Go to Folder… (Command-Shift-G) and go to the data directory, ~/.TextMouth unless you moved it, since a folder whose name starts with a dot is hidden.

@@ -9,7 +9,7 @@ Among its checks, `make check-selftest`, which takes a few minutes and builds no
 The times below leave out the build, which takes about 5 minutes when nothing is built yet, and longer while agents hold all three build slots.
 
 ## Load-sensitive tests made to wait
-<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/ViewsAndWindowsLibraryListTests.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
+<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/ViewsAndWindowsLibraryListTests.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
 
 The tests in the first five bullets are not load-sensitive, each made to wait for the thing it checks rather than for a moment, and shown to fail when its app code is broken and to pass 5 to 20 times of 5 to 20 under a busy Mac:
 
@@ -18,70 +18,18 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
 - StorageGenerationMoveTests and DataDirectoryMoveTests.testAMoveShowsItsProgressWhileItCopies: the cause was in the app, a reading-statistics save queued before a move that wrote during its copy, and the move now waits for it.
 - ViewsAndWindowsReaderSheetTests' redraw count, which publishes until three in a row draw nothing and then counts, since SwiftUI compares a re-made sheet by == only after AttributeGraph has worked out its type off the main thread, which load starves.
 - IntegrationSleepTimerTests, ContinueToNextBookTests, BookmarkKeyboardAccessTests, ReadingCheckpointTests, ShortcutConfigFileTests, PlaybackSettingsAuditTests, and FeedUICommandsTests.testCancelDownloadStopsIt, whose checks wait for their condition with 30-second deadlines that end when it holds.
-- ViewsAndWindowsLibraryListTests' redraw count, which lets the list's opening work end, then changes the book until three changes in a row each draw the list once and one row at most (`publishUntilSteady`) before it counts.
-  On a loaded runner every row drew again for every change past three fixed warm-ups (Q54).
-- Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
+- Before counting redraws, wait for opening work to end with `settleUntilQuiet`.
+  For repeated publishes, use `publishUntilSteady` or `publishUntilNoneDraws` first.
+  On a busy runner every Library row drew again past three fixed warm-ups.
+  `bodyRuns` counts from the first call, including the first byte report of a feed download.
+- The performance baselines and the audiobook-open benchmark remain load-sensitive.
 
-## The build train
-<!-- id: build-train; keys: train, queue, TestBuild, train/base, hung test, request, GitHub Actions, wait-for-result; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py, Scripts/agents/heavy_lock.py, Scripts/agents/github_run.py, Scripts/test/source_rules.py, Scripts/test/run-area.py, TextMouthProductionTests/ContentIndexValidationTests.swift -->
+## Tests of directory order
+<!-- id: tests-directory-order; keys: skipDescendants, directory walk, symbolic link, fixture; src: TextMouthProductionTests/ContentIndexValidationTests.swift -->
 
-The build train, `Scripts/agents/build-train.py`, is how agents build.
-Agents do not build on their own, since their builds froze the Mac.
-An agent commits its work on its branch and asks the train to test it (`build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now]`), and one scheduled build every hour, on the hour (`build-train.py loop`, or `run` for one), pools every waiting request.
-`request` checks the [source rules](#check-the-lines-a-branch-adds) on the commit it will queue and refuses a breach unless you give `--anyway` for a deliberate break.
-A test that hangs doesn't hold the train: when a run writes nothing to its log for 15 minutes, the train kills its test host, which fails that test as a crash, and the run goes on with the tests after it.
-That watches only the train's own copy of the app.
-
-- `--ios-size` has the train's GitHub run also build the iPhone app for a device and report its size (see [The iPhone app's size](building-ios.md#the-iphone-apps-size)).
-- `--mac-size` has it build the Mac app as it ships and report its size, by file and by library (see [The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
-  One request for a size gives the whole train's run that size job.
-- Each train merges the commit each request names, not the branch's newest, onto a shared base, `train/base`, in a worktree of its own.
-  It builds once, in one build folder of its own that is kept between trains, so each build is incremental, with two jobs, which needs about half the memory.
-  It runs the union of the classes and areas asked for, and posts each agent its result on the message board.
-  A branch that conflicts with the base, or with a branch merged before it, is left out of that train, and its agent is told which files conflicted.
-  An agent that commits a fix before the train leaves asks again, and the newest request for a branch wins.
-  `status` shows the queue and what a running train is doing.
-  A train starts only with at least 3 GB free on the data volume.
-- A name in `--classes` may be `Class/testMethod`, of a Mac or an iPhone class: a Mac method goes to run-area, an iPhone method to the iPhone job as `-only-testing:<bundle>/Class/testMethod`, and the agent's result counts the failures of its own method.
-- The train checks the test names, methods included, against the merged tree before the run, leaving out and reporting the names it does not know, since run-area.py refuses a whole run for one unknown name, so one agent's typo, or a file name given for a class, never sinks every agent's train.
-  A request with names the main branch lacks gets a warning when it is queued.
-- A train takes the machine-wide heavy-work lock before it merges anything, as the type-checks do (see [The heavy-work lock](heavy-work-lock.md)).
-  It waits for the lock first in line, so no other job takes it first, for up to 50 minutes, and never runs without it: a train that waited in vain leaves its requests queued for the next one and tells the orchestrator who held the lock.
-  The requests are taken once the train has the lock, so those made while it waited go with it.
-  After its tests it counts the iOS errors in the merged tree, as `make typecheck-ios CENSUS=1` does, and lists those in the files each branch changes.
-  The agent waits for its result in the background with `python3 -I Scripts/agents/wait-for-result.py --agent SLUG`, which exits as soon as the agent's result is written, since an agent that ends its turn to wait is never woken.
-  A hung test holds every agent's request for the 15 minutes (`HUNG_RUN_MINUTES` in `Scripts/agents/build-train.py`) before the train kills the test host, so every wait in a test takes a limit.
-- A train can build and test on GitHub instead (`build-train.py run --remote`, `loop --remote`): it merges here, pushes the merged tree plus a request to the branch `TestBuild`, waits for the run, and reports from the log it downloads.
-  It takes no heavy-work lock and runs no iOS census here: the run builds the iPhone app on GitHub and the result lists its errors by file.
-  With `loop --remote --soon N` it leaves N minutes after a request instead of on the hour, and at once for a request made with `--now`, or as soon as the running train ends; the requests waiting then ride along, and a failed train's hold still applies.
-  See [Tests on GitHub Actions](testing-github.md).
-- A train pools every waiting branch, so a branch that is broken on purpose, to prove that a new test notices the break, breaks every other agent's result too: never queue one.
-  Prove a test on a scratch copy of the committed sources instead (a SwiftPM copy run under the heavy-work lock with the real home patched out), one deliberate break at a time, and expect each test to fail with its break and pass without it.
-- A test of a directory walk must not trust the order a volume lists a folder in.
-  A symbolic link hid the folder listed right after it, and a fixture that assumed the listing put a link before a folder passed against the old code on one volume.
-  So the fixture grows, folder by folder or link by link, until a link really is listed right before a folder, and fails loudly if it never is (`ContentIndexValidationTests`).
-
-### A remote train and a lost connection
-<!-- id: remote-train-lost-connection; keys: github_run.py, pending-run.json, lost_minutes, collected run, gh run download, missed poll, TL07; src: Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/tests/test_remote_train.py -->
-
-A remote train keeps its run when the Mac loses GitHub (a closed lid on battery does), since the run goes on, and may pass, without the Mac:
-
-- **A lost connection is a missed poll.**
-  A poll of `gh run view` that fails after its four tries does not end the wait: it goes on to the run's limit (140 minutes, by a clock that leaves out the Mac's sleep), and says when GitHub was lost and when it was back.
-  The train's `remote.json` then holds `lost_minutes`.
-- **The download tries again.**
-  Only gh's own "no artifact" answers mean a run without results; any other failure that survives the tries fails the train, and is never read as a run with no results.
-- **A run that was not collected is collected next time.**
-  Once GitHub shows the run, the train writes its ID, commit, merged tree, and whole request to `pending-run.json` in its folder (`build/orchestrator/train/`), and empties the record when the results are in hand.
-  The next train that sends the same tree and the same request collects that run's results instead of pushing again, at most 3 times.
-  A record is ignored when its run was cancelled or is gone, and the result says the results are those of an earlier train's run.
-  If a retry loses its connection after recording the run, requests left out for compile errors stay archived.
-  The next train can collect the retry's results if the tree and the request for the remaining branches still match.
-- `run_suite.py --remote` has no record file, so a suite pushes again.
-- A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
-- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed` (`reruns` allows more).
-  If another job began and failed, nothing is re-run so a retry cannot hide its failure (TL39).
-  If a train still ran no tests because its jobs got no runner, it requeues up to `MAX_LOST_RUNNER_REQUEUES` times (TL54).
+Skipping a symbolic link once hid every track in the folder listed just after it.
+A test that assumes the volume lists the link first can pass with the bug still there.
+`ContentIndexValidationTests` adds links or folders until it sees the pair in that order and fails with the listing if it never does.
 
 ## Portable XML differential tests
 <!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
@@ -105,8 +53,7 @@ Both read only the log lines written during the check.
 The watchdog (`WatchedProcess`) takes one reading the moment the helper exists, before it waits one poll interval (1 ms), so a helper that ends at once is still measured.
 Before that reading, a short run left a peak of 0 and `testFrenchGermanAndSpanishPassAndRoundTrip` failed at its `peakResidentBytes` assertion on a slow or starved machine (Q15).
 `testAHelperThatEndsAtOnceIsStillMeasuredOnce` pins the reading, and a peak of 0 never sets or lowers a limit.
-If that test fails again, rerun its class: `python3 -I Scripts/agents/build-train.py request --agent SLUG --branch BRANCH --classes MacBrailleTableCheckTests`.
-If it fails again, run the same class on main, to show that the failure predates the change; any other test failing beside it is not this.
+If that test fails again, run `MacBrailleTableCheckTests` on the branch and on main as separate [parts](testing-github-list.md#an-agents-parts) to see whether the failure predates the change.
 
 ## Golden tests against a Release build
 <!-- id: golden-tests-against-release-build; keys: release-goldens, Release, Osize, optimizer, miscompile, goldens, testability; src: Scripts/test/release-goldens.sh, Makefile, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift, TextMouthProductionTests/ReflectionNamesTests.swift, Scripts/size_settings.py -->
@@ -144,16 +91,19 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
 - `make lint-tests` runs
   - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
     It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
-    Run it before asking for a train; `make check` and the merge script run it too.
-  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
-    Two of its rules, both errors, also read the iPhone's unit tests:
-    - `hand-named-store`: use `makeSandboxedPreferences(_:)` ([why](testing.md#where-a-hosted-tests-preferences-are-kept)).
-    - `async-blocking-wait`: an `async` test that blocks, even in a helper, holds the main actor that should do the work.
+    Run it before preparing the list.
+    `make check` and the merge script run it too.
+  - `trap-lint.py` flags tests that can crash the host, play sound, record or touch the real library.
+    Three rules include iPhone unit tests.
+    - `byte-chain` flags four or more terms joined by `+` with a numeric array literal for review.
+      Use `joinedBytes` or `+=` to ease type checking.
+    - `hand-named-store` requires [`makeSandboxedPreferences(_:)`](testing.md#where-a-hosted-tests-preferences-are-kept).
+    - `async-blocking-wait` rejects blocking the main actor in an `async` test or its helper.
       Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)`.
-  - `ui-loop-lint.py`, which flags an added line of the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
+  - `ui-loop-lint.py` flags `for _ in … where` in `TextMouthiOSUITests` because it keeps querying after success.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
-  - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
+  - `test-diff.py` lists tests removed, renamed or moved, assertions changed or removed, new skips and expected failures, raised timeouts, commented-out code and fixture changes.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.
@@ -172,7 +122,7 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges, and which fails it only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   The linters pass a reviewed line that ends with `// lint-ok: <the reason>`, and the reason is required.
-  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
+  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and one or more `--rule NAME` options run and report only the rules named.
 
 ## Read test logs
 <!-- id: read-test-logs; keys: slowest, compare, flaky, xcodebuild log, test log, run.log; src: Scripts/test/test-logs.py -->

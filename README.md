@@ -32,7 +32,8 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Duplicate books and Replace Existing](docs/user/duplicate-books.md): the duplicate question, and Replace Existing.
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [The Reading List](docs/user/library-reading-list.md): adding, ordering, importing, and options.
-  - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.
+  - [Book Settings](docs/user/book-information.md): voice and speed, details, Text Encoding, braille codes, the file.
+    - [Editing a book's details](docs/user/editing-book-details.md): Edit Details…, and writing them into an EPUB.
     - [Kept Copies](docs/user/kept-copies.md): earlier texts and files saved on this device.
   - [Letter keys and Speak Info](docs/user/library-typing-and-speak-info.md): typing a title, leading articles, summaries.
   - [Removing books and folders](docs/user/removing-books.md): deleting, shared files, and what closes.
@@ -71,7 +72,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Podcasts and article feeds](docs/user/feeds.md): subscribing, downloading, and reading feeds.
   - [Feeds on the iPhone](docs/user/feeds-on-iphone.md): Add Feed, the Library's feeds, downloads.
   - [Downloading feed episodes and articles](docs/user/feed-downloads.md): listing, downloads, cancelling, quitting.
-  - [Feed, episode, and article commands](docs/user/feed-commands.md): Check Feed, Feed Info, deleting episodes.
+  - [Feed, episode, and article commands](docs/user/feed-commands.md): Check Feed, Feed Settings, deleting episodes.
   - [Listening on, feed settings, and transcripts](docs/user/feed-listening-and-settings.md): next episode, Feeds tab, podcast transcripts.
 
 ### The library, its files, and its speed
@@ -127,4 +128,4 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Working on TextMouth with coding agents](docs/agents/working-with-agents.md): the message board.
 - [The agents' history](docs/agents/history.md): earlier campaigns' status, and the stories behind the rules.
 - [Writing docs and memory files](docs/agents/writing-docs.md): the rules every page follows.
-- [Orchestrating TextMouth's agents](docs/agents/orchestrator.md): launching, merging, recording, trains, teams.
+- [Orchestrating TextMouth's agents](docs/agents/orchestrator.md): launching, merging, recording, test lists, teams.

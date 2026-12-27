@@ -183,7 +183,7 @@ help:
 	@echo "  make l10n-check - Check the String Catalog: shipped languages translated, placeholders and plural forms agreeing, a comment on every string, nothing stale, the bundle's language list equal to the catalog's, every engine lookup equal to Apple's own lookup of tables compiled from the catalog, and the system's choice of language as measured (run by make check)"
 	@echo "  make typecheck-ios - Compile and link the app's sources for iOS with SwiftPM, no iOS platform needed (CENSUS=1 counts every AppKit use left)"
 	@echo "  make typecheck-mac - The same for the Mac, in about two minutes, without xcodebuild"
-	@echo "  make typecheck-tests - The same for the Mac's hosted test target too, before a train request (REF=commit checks that commit)"
+	@echo "  make typecheck-tests - The same for the Mac's hosted test target too (REF=commit checks that commit)"
 	@echo "  make typecheck-ios-tests - The iPhone's unit tests (and the Mac test files they share) and its interface tests compiled for iOS"
 	@echo "  make typecheck-tests-census - Which of the Mac's tests compile for the iPhone (slow; writes census.md)"
 	@echo "  make mac-projection BASE=main - Show what a branch changes in the code the Mac compiles (DIFF=1 for every line)"
@@ -348,9 +348,10 @@ test:
 ## Run the reproducibility gate: regenerate the project, verify the package
 ## pins, build Release and run the hosted tests from scratch, and fail on any
 ## Swift warning. Pass options through CHECK_ARGS, for example:
-## make check CHECK_ARGS=--dry-run
+## make check CHECK_ARGS=--dry-run. Use --compare-sizes to measure both
+## profiles (a second Release build, several GB to link the full one).
 check: lint-source-rules
-	@Scripts/check.sh $(CHECK_ARGS)
+	@SIZE_PROFILE="$(SIZE_PROFILE)" Scripts/check.sh $(CHECK_ARGS)
 
 ## Run the golden tests that pin every reader's output against a Release build
 ## made with testability on (Scripts/test/release-goldens.sh), once per release
@@ -398,10 +399,8 @@ check-selftest:
 	@python3 -I -B Scripts/agents/tools_tests.py --now --jobs 3 --folder Scripts/l10n/tests
 	@python3 -I -B -m unittest discover -s Scripts/packs/tests
 
-## Run the tests of the agents' tools (Scripts/agents/tests): the board's train,
-## the locks, the GitHub runs, and the rules they hold on the Swift tests. Five
-## test files at a time, in about two minutes instead of six, at a low priority,
-## and one run at a time on one Mac; pass options through
+## Test the agents' tools, from the shared list and locks to the Swift test rules.
+## Run one copy at a time on this Mac, at low priority. Pass options through
 ## TOOLS_TESTS_ARGS, for example: make tools-tests TOOLS_TESTS_ARGS="--jobs 2"
 tools-tests:
 	@python3 -I -B Scripts/agents/tools_tests.py $(TOOLS_TESTS_ARGS)
@@ -413,7 +412,7 @@ tools-tests:
 ## the heavy-work lock, so it waits behind any build or test run already going.
 ## IOS_SIZE_ARGS passes options to Scripts/ios/app-size.py build, such as --json.
 ios-size: generate
-	@python3 -I -B Scripts/agents/run_locked.py ios-size python3 -I -B Scripts/ios/app-size.py build $(IOS_SIZE_ARGS)
+	@python3 -I -B Scripts/agents/run_locked.py ios-size python3 -I -B Scripts/ios/app-size.py build --profile "$(SIZE_PROFILE)" $(IOS_SIZE_ARGS)
 
 ## Build the iPhone app signed for your own team and install it on your own
 ## iPhone, from the command line (Scripts/ios/install-on-device.py: its --help
@@ -434,7 +433,7 @@ install-ios: full-build-note generate
 	@python3 -I -B Scripts/agents/run_locked.py install-ios python3 -I -B Scripts/ios/install-on-device.py --profile "$(SIZE_PROFILE)" $(if $(TEAM),--team "$(TEAM)") $(if $(DEVICE),--device "$(DEVICE)") $(if $(LAUNCH),--launch)
 
 ## Define the merge driver that .gitattributes names for Issues/*.md, in this
-## repository's config, which every worktree (the train's too) shares; run it once.
+## repository's config, which every worktree shares; run it once.
 ## It merges an issue file's header field by field, its description as git would,
 ## and each comment whole. Without it git merges them as text, with markers.
 issues-merge-driver:
@@ -442,7 +441,7 @@ issues-merge-driver:
 	git config merge.issuefile.driver "python3 -I -B .claude/skills/issue-library/scripts/issuelib.py merge-driver %O %A %B %L %P"
 
 ## Define, once, the merge driver that .gitattributes names for *.xcstrings, in this
-## repository's config, which every worktree (the train's too) shares. It merges two
+## repository's config, which every worktree shares. It merges two
 ## branches' String Catalogs by key, language, and plural form, so two branches that
 ## add or translate different strings never conflict; a piece both changed differently
 ## is a conflict (ours is kept and both values are printed). See Scripts/l10n/merge.py.
@@ -452,7 +451,7 @@ l10n-merge-driver:
 	git config merge.xcstrings.driver "python3 -I -B Scripts/l10n/l10n.py merge-driver %O %A %B %P"
 
 ## Define, once, the merge driver that .gitattributes names for project.yml, in this
-## repository's config, which every worktree (the train's too) shares. Two branches that
+## repository's config, which every worktree shares. Two branches that
 ## add neighbouring test files to its lists keep both; every other conflict stays one.
 .PHONY: project-merge-driver
 project-merge-driver:
@@ -466,7 +465,7 @@ project-merge-driver:
 test-area:
 	@python3 Scripts/test/run-area.py $(AREAS) $(AREA_ARGS)
 
-## Check the whole working tree against the source tests before a build or train.
+## Check the whole working tree against the source tests before a build.
 .PHONY: lint-source-rules
 lint-source-rules:
 	@python3 -I -B Scripts/test/source_rules.py
@@ -479,7 +478,7 @@ lint-source-rules:
 ## timeouts. No building.
 lint-tests: lint-source-rules
 	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE)
-	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE) --rule async-blocking-wait --rule hand-named-store --paths TextMouthiOSTests
+	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE) --rule async-blocking-wait --rule hand-named-store --rule byte-chain --paths TextMouthiOSTests
 	@python3 Scripts/test/ui-loop-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/test-diff.py --base $(LINT_BASE)
 
@@ -564,7 +563,7 @@ l10n-check:
 ## the iOS SDK Xcode includes, not the iOS platform xcodebuild asks for
 ## (Scripts/ios/typecheck.py). CENSUS=1 reads AppKit imports as UIKit in the
 ## copy, so every AppKit use left is counted. It takes the Mac's heavy-work
-## lock, which the build train shares, and commits nothing.
+## lock and commits nothing.
 ## The iOS app's Info.plist (TextMouth/Platform/iOS/Info.plist) is written
 ## from the Mac's by Scripts/ios/sync-info-plist.py: this fails when the Mac's
 ## plist has changed and the iOS one has not been written again.
@@ -585,7 +584,7 @@ typecheck-mac:
 	@python3 -I Scripts/ios/typecheck.py --platform macos
 
 ## The Mac's hosted tests as well as the app, compiled and linked with SwiftPM
-## and not run: finds a test file that does not compile before a train does.
+## without running them. Catch compile errors before sending tests to GitHub.
 ## REF=<commit> checks that commit, from any worktree (default HEAD, as with
 ## the other type-checks, so commit first).
 typecheck-tests:
@@ -594,8 +593,7 @@ typecheck-tests:
 ## The iPhone's unit tests (TextMouthiOSTests, with the Mac test files that
 ## project.yml lists for it by path) and its interface tests (TextMouthiOSUITests,
 ## the XCUITest bundle that runs only on GitHub) compiled for the iPhone with
-## SwiftPM, no simulator needed: run it, with typecheck-tests, before a train
-## request that touches either bundle's files (REF=<commit> as above). One
+## SwiftPM, no simulator needed (REF=<commit> as above). One
 ## target covers both bundles, so that the interface tests' check cannot be skipped.
 typecheck-ios-tests:
 	@python3 -I Scripts/ios/typecheck.py --platform ios --tests $(if $(REF),--ref $(REF),)

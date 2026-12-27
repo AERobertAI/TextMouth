@@ -11,12 +11,11 @@ output folder, which the workflow uploads and the Mac downloads:
                     minutes, the reason when the build could not run at all, and a "Retried:" line when the build
                     ran twice (see below)
   ios-errors.txt    each compile or link error on a line of its own, "path:line:col: error: message", with the path
-                    relative to the repository root, as the Mac train's iOS census lists its errors (build-train.py
-                    reads both files)
+                    relative to the repository root
   ios.log           xcodebuild's whole output (both tries', when it ran twice)
 
-When the request asks for the app's size ("ios_size": true in .github/test-request.json, which `build-train.py request
---ios-size` and `run_suite.py --remote` set), the script then also builds the Release app for a device (Scripts/ios/app-size.py
+When the request asks for the app's size ("ios_size": true in .github/test-request.json),
+the script then also builds the Release app for a device (Scripts/ios/app-size.py
 says how) in the folder "device" inside the derived-data folder, which the workflow's cache keeps, and adds the measurement
 to ios-summary.txt as lines starting "Size: " (the headlines) and "Size detail: ". A device build that fails or outlives
 --size-limit-minutes adds one "Size: not measured" line and changes nothing else: the Simulator build's verdict stands.
@@ -45,6 +44,7 @@ the same time limit: on a runner from an empty derived-data folder, elsewhere wi
 summary's "Retried:" line says so and why.
 
 Usage: python3 -I -B Scripts/agents/run-ios-build.py [--out DIR] [--derived-data DIR] [--limit-minutes N]
+The shared list passes --release-units for the full testable Release configuration on GitHub only.
 Run it from the repository root. Python 3 standard library only.
 """
 import argparse
@@ -66,6 +66,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge_ios_shards  # noqa: E402  (the path above must be set first)
 import runner_module_cache  # noqa: E402
+import runner_settings  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import size_settings  # noqa: E402
 
 # The repository's root, where the build runs.
 ROOT = Path(__file__).resolve().parents[2]
@@ -152,14 +155,16 @@ def host_architecture(machine=None):
     return {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(machine.lower())
 
 
-def build_command(derived_data, architecture=None):
+def build_command(derived_data, architecture=None, *, release=False):
     """The argv of the build: build-for-testing of the TextMouthiOS scheme into `derived_data`, unsigned, for one
     architecture (this machine's, see host_architecture, unless `architecture` is given)."""
     architecture = architecture or host_architecture()
     only = [f"ARCHS={architecture}"] if architecture else []
+    # The candidate's unit tests exercise the full profile. Interface tests need the Debug launch hooks.
+    settings = size_settings.testable(size_settings.FULL) if release else []
     return ["xcodebuild", "build-for-testing", "-project", "TextMouth.xcodeproj", "-scheme", SCHEME,
             "-destination", DESTINATION, "-derivedDataPath", str(derived_data),
-            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO", *only]
+            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO", *only, *settings]
 
 
 def relative(path, root):
@@ -222,8 +227,7 @@ def run_build(command, log, limit_minutes, append=False):
 
 
 def needs_retry(status, timed_out, log_text):
-    """Whether a build failed (not by its time limit) with a module-cache error (the stale module, or a precompiled
-    module that is not there), which emptying the module caches cures. A real compile error never qualifies."""
+    """Only a build failure that names the cache can get a second try. A timeout ends the run."""
     return status != 0 and not timed_out and runner_module_cache.cache_failure(log_text) is not None
 
 
@@ -312,21 +316,9 @@ def device_build_command(derived_data):
     return load_app_size().build_command(derived_data)
 
 
-def start_device_folder_over(derived_data, names=(DEVICE_FOLDER,)):
-    """Removes the whole build folder `derived_data`, so that the build after it starts from nothing, and returns
-    whether it did. It acts only on a GitHub Actions runner and only on a folder whose name is one of `names` (the
-    device build's, DEVICE_FOLDER, unless the caller names another: the Simulator build's retry names its own derived-data
-    folder), never on the repository's root and never through a link, and says nothing is done anywhere else. Emptying only the module
-    caches is not enough here: Xcode's build database in the folder still claims the precompiled modules it made, and
-    the build then fails with "module file ... not found" (hand runs 44025566537 and 44039539045, November 17, 2026)."""
-    path = Path(derived_data)
-    if not runner_module_cache.on_github_runner(os.environ) or path.name not in names or path.is_symlink() \
-            or path.resolve() == ROOT.resolve():
-        return False
-    if not path.is_dir():
-        return False
-    shutil.rmtree(path)
-    return True
+def start_device_folder_over(derived_data):
+    """A device build may discard only its own subfolder, never the Simulator build beside it."""
+    return Path(derived_data).name == DEVICE_FOLDER and runner_module_cache.start_folder_over(derived_data, ROOT)
 
 
 def size_limit(simulator_limit_minutes, simulator_minutes):
@@ -419,7 +411,7 @@ def device_size_lines(derived_data, out, limit_minutes):
     # ... not found" for a precompiled module the restored folder lacked, which the stale-module check does not name, and
     # a genuine compile error only costs the second try, whose result is the one reported. The second try starts from an
     # empty device folder (start_device_folder_over), as a cold build does, which is how the first measuring succeeded.
-    if runner_module_cache.prepare(derived_data) == "emptied":
+    if runner_module_cache.prepare(derived_data, ROOT) == "emptied":
         # The stamp was missing or another toolchain's: what is left of the folder cannot be trusted either.
         start_device_folder_over(derived_data)
     started = time.monotonic()
@@ -428,7 +420,8 @@ def device_size_lines(derived_data, out, limit_minutes):
     status, timed_out = run_build(device_build_command(derived_data), log, limit_minutes)
     log_text = log.read_text(encoding="utf-8", errors="replace")
     left = limit_minutes - (time.monotonic() - started) / 60
-    retried = status != 0 and not timed_out and left >= MINIMUM_RETRY_MINUTES
+    retried = (status != 0 and not timed_out and left >= MINIMUM_RETRY_MINUTES
+               and runner_module_cache.checkout_folder(derived_data, ROOT))
     if retried:
         start_device_folder_over(derived_data)
         runner_module_cache.empty_module_caches(derived_data)
@@ -470,7 +463,7 @@ def device_size_lines(derived_data, out, limit_minutes):
             f"{app_size.SUMMARY_DETAIL_PREFIX}the device build and the measuring took {minutes:.1f} minutes{note}."]
 
 
-def run_size_only(out, args):
+def run_size_only(out, args, derived):
     """The size job's whole work: the device build for the app's size, when the request asks for it, and its lines written to
     SIZE_SUMMARY_FILE in `out` (a request that does not ask writes an empty file, so that the join sees the job ran). The
     device build's log tail goes to `out`/ios.log, as device_size_lines does. Returns 0, as the main run does whenever the
@@ -478,7 +471,7 @@ def run_size_only(out, args):
     lines = []
     if size_requested(ROOT / args.request):
         limit = args.size_limit_minutes if args.size_limit_minutes is not None else SIZE_ONLY_LIMIT_MINUTES
-        lines = device_size_lines((ROOT / args.derived_data).resolve() / DEVICE_FOLDER, out, limit)
+        lines = device_size_lines(derived, out, limit)
     (out / SIZE_SUMMARY_FILE).write_text("".join(line + "\n" for line in lines), encoding="utf-8")
     print((out / SIZE_SUMMARY_FILE).read_text(), end="")
     return 0
@@ -496,20 +489,27 @@ def main(argv):
     # The workflow splits the two builds over jobs: the iPhone jobs pass --no-size, the size job --size-only.
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--no-size", action="store_true", help="build for the Simulator only, even when the request asks for the size")
+    modes.add_argument("--release-units", action="store_true", help="build for the candidate's unit tests in Release on GitHub")
     modes.add_argument("--size-only", action="store_true", help="build for a device only, and write ios-size-summary.txt")
     args = parser.parse_args(argv)
+    if args.release_units and not runner_settings.on_github_runner(os.environ):
+        print("run-ios-build: a Release candidate runs only on GitHub Actions", file=sys.stderr)
+        return 2
     out = (ROOT / args.out).resolve()
+    # Only the device subfolder can be cleared by a size-only job.
+    folder = Path(args.derived_data) / DEVICE_FOLDER if args.size_only else args.derived_data
     try:
-        out.mkdir(parents=True, exist_ok=True)
+        derived = runner_module_cache.build_path(ROOT, folder, out)
     except OSError as error:
         print(f"run-ios-build: cannot make {out}: {error}", file=sys.stderr)
         return 2
+    if derived is None:
+        return 2
     if args.size_only:
-        return run_size_only(out, args)
-    derived = (ROOT / args.derived_data).resolve()
+        return run_size_only(out, args, derived)
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
-    runner_module_cache.prepare(derived)
-    command = build_command(derived)
+    runner_module_cache.prepare(derived, ROOT)
+    command = build_command(derived, release=args.release_units)
     print("command:", " ".join(command), flush=True)
     started = time.monotonic()
     log = out / "ios.log"
@@ -523,34 +523,24 @@ def main(argv):
             # What failed the build is cleared and the build runs again in what is left of the limit. Its output is added
             # to the same log, and only that part is read for the result.
             failure = runner_module_cache.cache_failure(log_text)
-            # Every cache failure starts from an empty folder, on a runner only, and the toolchain's stamp is written
-            # again. A file the build database claims and the folder lacks is not cured by emptying the caches: the
-            # database still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219
-            # failed so with ExplicitPrecompiledModules/*.pcm "not found"). Under Xcode 27's explicit modules, emptying
-            # the caches makes that very state out of a stale module: it removes ExplicitPrecompiledModules' dependency
-            # scans (.scan files), which the database counts as done, so the retry of train 1130-1802 (a session header
-            # changed) failed with "Failed to query serialized dependencies". Only an empty folder rebuilds them all.
-            # Off a runner the folder is never removed, and the caches alone are emptied.
-            started_over = start_device_folder_over(derived, names=(derived.name,))
-            if started_over:
-                print(f"run-ios-build: {failure}; starting from an empty derived-data folder and building once more",
-                      flush=True)
-                runner_module_cache.prepare(derived)
-            else:
-                print(f"run-ios-build: {failure}; emptying the module caches and building once more", flush=True)
-                runner_module_cache.empty_module_caches(derived)
-            first_size = log.stat().st_size
-            status, timed_out = run_build(command, log, left, append=True)
-            log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
-            retried = retry_note(first_seconds / 60, failure, started_over)
+            started_over = runner_module_cache.reset_for_retry(derived, ROOT)
+            # The first try's duration goes in the note. The reset also counts against the job's limit.
+            left = args.limit_minutes - (time.monotonic() - started) / 60
+            if started_over is not None and left >= MINIMUM_RETRY_MINUTES:
+                action = "starting from an empty derived-data folder" if started_over else "emptying the module caches"
+                print(f"run-ios-build: {failure}; {action} and building once more", flush=True)
+                first_size = log.stat().st_size
+                status, timed_out = run_build(command, log, left, append=True)
+                log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
+                retried = retry_note(first_seconds / 60, failure, started_over)
     simulator_seconds = time.monotonic() - started
     write_results(out, parse_errors(log_text), log_text, status, timed_out, simulator_seconds, args.limit_minutes, retried)
-    if size_requested(ROOT / args.request) and not args.no_size:
+    if not args.no_size and not args.release_units and size_requested(ROOT / args.request):
         # The request asked for the app's size: a second build, for a device. Its lines go at the end of the summary.
         limit = args.size_limit_minutes
         if limit is None:
             limit = size_limit(args.limit_minutes, simulator_seconds / 60)
-        lines = device_size_lines((ROOT / args.derived_data).resolve() / DEVICE_FOLDER, out, limit)
+        lines = device_size_lines(derived / DEVICE_FOLDER, out, limit)
         with open(out / "ios-summary.txt", "a", encoding="utf-8") as summary:
             summary.write("\n".join(lines) + "\n")
     print((out / "ios-summary.txt").read_text(), end="")

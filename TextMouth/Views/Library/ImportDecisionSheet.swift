@@ -82,9 +82,7 @@ struct ImportDecisionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(wording.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(wording.title).sectionHeading()
             Text(wording.message)
                 .fixedSize(horizontal: false, vertical: true)
             choices
@@ -289,7 +287,7 @@ struct ImportDecisionChoiceWording: Equatable {
             // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
             title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
             // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when the copy in the library is read aloud from text and the new one is an audiobook of the same words. "The existing copy" is the copy in the library.
-            hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Moves your reading position and bookmarks into the recording, estimating times if needed.")
+            hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Replaces the copy in your library with the recording. Your reading position and bookmarks move to matching words or estimated times.")
         )
     }
 
@@ -298,14 +296,14 @@ struct ImportDecisionChoiceWording: Equatable {
         switch keeps {
         case .placesAndSettings, nil: return replaceExisting
         case .placesInRecording: return replaceExistingWithRecording
+        case .placesInText: return ImportDecisionChoiceWording(title: replaceExisting.title, hint: ImportDecisionWording.movesToText)
         case .libraryPlace: return replaceExistingAcrossKinds
         }
     }
     /// A duplicate: discard the new copy.
     static var cancelDuplicate: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the Cancel button of the duplicate-book question.
-            title: InterfaceText.line("common.cancel", "Cancel"),
+            title: CommonWording.cancel,
             // Translators: VoiceOver hint of the Cancel button of the duplicate-book question.
             hint: InterfaceText.line("importDecisionChoice.cancelDuplicate", "Discards the new copy. The library stays as it was.")
         )

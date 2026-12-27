@@ -104,6 +104,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var format: BookFormat
         var filePath: String = ""
         var md5Hash: String = ""
+        var audioImportHash: String?
         var folderPath: String = ""
         var dateAdded: Date
         var lastOpened: Date? = nil
@@ -168,6 +169,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.author = author
             c.filePath = filePath
             c.md5Hash = md5Hash
+            c.audioImportHash = audioImportHash
             c.folderPath = folderPath
             c.lastOpened = lastOpened
             c.readingPosition = readingPosition
@@ -262,6 +264,24 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.md5Hash = newValue }
         _modify { makeUnique(); yield &storage.md5Hash }
     }
+    /// The file as imported, once an audio edit changes its checksum.
+    /// It can prompt a duplicate question, never prove a copy is kept.
+    var audioImportHash: String? {
+        get { storage.audioImportHash }
+        set { makeUnique(); storage.audioImportHash = newValue }
+    }
+
+    /// Keep the first checksum across successive edits, including saves
+    /// that finish on the next launch and rows sharing the file (FU126).
+    mutating func takeEditedAudioHash(_ hash: String) {
+        guard hash != md5Hash else { return }
+        if audioImportHash == nil, !md5Hash.isEmpty { audioImportHash = md5Hash }
+        md5Hash = hash
+    }
+    /// Editing a different track changes the folder checksum but leaves
+    /// this track's places in the same recording (B213, FU126).
+    var audioTrackSourceHash: String { audioImportHash ?? md5Hash }
+
     /// e.g. "Fiction/Sci-Fi" or "" for root
     var folderPath: String {
         get { storage.folderPath }
@@ -540,7 +560,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// begins one. A file imported since then begins an empty record kept
     /// since the import (`HandEdits.noneSinceImport`, `FileImportService`).
     /// Every editor's save records the fields it changed
-    /// (`LibraryViewModel.updateBookMetadata`), Book Info says which
+    /// (`LibraryViewModel.updateBookMetadata`), Book Settings says which
     /// values are the user's own, and the launch metadata refresh never
     /// replaces a recorded field (`LibraryViewModel.refreshedValues(of:from:)`).
     /// Kept in the row and in the book's record; a reader's copy takes the
@@ -578,7 +598,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         _modify { makeUnique(); yield &storage.feedLink }
     }
     /// How this HTML book's page is read (FR67): reader mode's article, or
-    /// the whole page, as Book Information's Reading pop-up chose it or as
+    /// the whole page, as Book Settings' Reading pop-up chose it or as
     /// Add from URL… set it (`.article`). Nil for every book that records
     /// none, which reads the whole page, as every HTML book did before the
     /// choice (`standingHTMLReading`). A value that cannot be read, as a
@@ -674,7 +694,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// in place of the Braille setting's contracted Unified English table
     /// (`BrailleTableGuess`). Nil for every other book, every book imported
     /// before guesses were recorded, and one whose table the listener
-    /// chose; choosing a table in Book Information sets it nil for good. A
+    /// chose; choosing a table in Book Settings sets it nil for good. A
     /// value that cannot be read, as a later TextMouth's might be, is nil.
     var brailleTableOrigin: BrailleTableOrigin? {
         get { storage.brailleTableOrigin }
@@ -686,7 +706,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// as "ascii-na" for North American Braille ASCII, "ascii-eurobraille"
     /// for Eurobraille's six-dot code, or "unicode" for Unicode braille
     /// patterns: the code an import read the file with, or the one a re-read
-    /// in other braille file characters in Book Information read it with,
+    /// in other braille file characters in Book Settings read it with,
     /// which every later reading of the book uses. Nil for a book that
     /// records none: every braille book imported before codes were recorded,
     /// every PEF, and every book of another format; a braille book's nil is
@@ -724,7 +744,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// guesses were recorded, which are read as they always were. Kept in the
     /// row, the record, and the removal marker.
     ///
-    /// Since the listener can choose a book's encoding in Book Information
+    /// Since the listener can choose a book's encoding in Book Settings
     /// (encodingchoice), it holds the choice too, and `textEncodingSource`
     /// says who decided it: the two travel together (`textEncodingRecord`).
     var textEncoding: String? {
@@ -733,7 +753,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         _modify { makeUnique(); yield &storage.textEncoding }
     }
     /// Who decided `textEncoding` (encodingchoice): the listener's choice of
-    /// an encoding, or of Automatic, in Book Information; nil for the
+    /// an encoding, or of Automatic, in Book Settings; nil for the
     /// import (FMT16), which is every book the listener has not chosen for,
     /// so their rows and records are written exactly as before. A value that
     /// cannot be read, as a later TextMouth's might be, is nil. Kept in the
@@ -761,6 +781,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
+        case audioImportHash
         case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, marginReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
@@ -798,6 +819,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encode(storage.format, forKey: .format)
         try container.encode(storage.filePath, forKey: .filePath)
         try container.encode(storage.md5Hash, forKey: .md5Hash)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.audioImportHash, .audioImportHash, to: &container)
         try container.encode(storage.folderPath, forKey: .folderPath)
         try container.encode(storage.dateAdded, forKey: .dateAdded)
         try container.encodeIfPresent(storage.lastOpened, forKey: .lastOpened)
@@ -858,6 +880,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.format == rhs.storage.format
             && lhs.storage.filePath == rhs.storage.filePath
             && lhs.storage.md5Hash == rhs.storage.md5Hash
+            && lhs.storage.audioImportHash == rhs.storage.audioImportHash
             && lhs.storage.folderPath == rhs.storage.folderPath
             && lhs.storage.dateAdded == rhs.storage.dateAdded
             && lhs.storage.lastOpened == rhs.storage.lastOpened
@@ -957,6 +980,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         format: BookFormat,
         filePath: String,
         md5Hash: String,
+        audioImportHash: String? = nil,
         folderPath: String = "",
         dateAdded: Date = Date(),
         lastOpened: Date? = nil,
@@ -1017,6 +1041,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.format = format
         storage.filePath = filePath
         storage.md5Hash = md5Hash
+        storage.audioImportHash = audioImportHash
         storage.folderPath = folderPath
         storage.dateAdded = dateAdded
         storage.lastOpened = lastOpened
@@ -1083,7 +1108,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
                  .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .marginReading, .webSource,
-                 .formattedTextScope:
+                 .formattedTextScope, .audioImportHash:
                 unreadable[key.stringValue] = raw
             default: break
             }
@@ -1097,6 +1122,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.format = try container.decode(BookFormat.self, forKey: .format)
         storage.filePath = try container.decode(String.self, forKey: .filePath)
         storage.md5Hash = try container.decode(String.self, forKey: .md5Hash)
+        storage.audioImportHash = fields.optionalValue(.audioImportHash) { $0.isEmpty ? nil : $0 }
         storage.folderPath = try container.decode(String.self, forKey: .folderPath)
         storage.dateAdded = try container.decode(Date.self, forKey: .dateAdded)
         storage.lastOpened = try container.decodeIfPresent(Date.self, forKey: .lastOpened)
@@ -1492,7 +1518,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// or BRL file is read in (braillecodes), and the braille table its
     /// braille is translated to print by, with the version of this Mac's
     /// tables it was read under (FMT21), and how its tables (B26) and its
-    /// margins (DR16) are read, so the reader's Book Information shows a new
+    /// margins (DR16) are read, so the reader's Book Settings shows a new
     /// choice and any reading of the file the reader makes uses it.
     ///
     /// Everything else is the reader's own: its position and bookmarks, its
@@ -1639,7 +1665,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
               epubPublisher != nil, epubPublicationDate != nil, epubISBN != nil,
               epubLanguage != nil, epubIdentifier != nil, epubVersion != nil else { return nil }
         // Every field is there, so none of the defaults for a missing one,
-        // which Book Info shows for a book only in the cloud, applies.
+        // which Book Settings shows for a book only in the cloud, applies.
         return storedEPUBMetadata
     }
 
@@ -2045,7 +2071,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             ?? (info.metadata.brailleTable == storedTable ? stored?.info.metadata.brailleTableVersion : nil)
         // Who chose that table (brfguess) goes with it, as the version does:
         // the row's own when the row holds a table, so a choice in Book
-        // Information (which sets the table and clears the guess) replaces a
+        // Settings (which sets the table and clears the guess) replaces a
         // guess the record holds; the stored record's only when the row
         // holds no table at all and the record's is the one used.
         info.metadata.brailleTableOrigin = brailleTable != nil
@@ -2134,6 +2160,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.metadata.tableReading = tableReading
         info.metadata.marginReading = marginReading
         info.metadata.details = details.stored
+        info.metadata.audioImportHash = audioImportHash
         info.metadata.webSource = webSource
         return info
     }
@@ -2166,6 +2193,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             format: metadata.format,
             filePath: filePath,
             md5Hash: metadata.md5Hash,
+            audioImportHash: metadata.audioImportHash,
             folderPath: folderPath,
             dateAdded: metadata.dateAdded,
             lastOpened: metadata.lastOpened,
@@ -2235,8 +2263,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
 // MARK: - Hand Edits
 
 extension Book {
-    /// A field of a book's metadata the user can edit by hand: in the
-    /// library's Book Info sheet (the title and author), the EPUB metadata
+    /// A field of a book's metadata the user can edit by hand in Edit
+    /// Details: in the simple editor (the title and author), the EPUB metadata
     /// editor (the title, author, publisher, and publication date), or the
     /// audio metadata editor (the title, the author as the artist, and the
     /// album, genre, and year), and in all three the details every book may
@@ -2347,8 +2375,8 @@ extension Book {
     /// is absent.
     typealias MetadataValues = [MetadataField: String]
 
-    /// One save of a metadata editor (the Book Info sheet, or the EPUB or
-    /// the audio editor): the values of the fields the editor shows, as it
+    /// One save of a metadata editor (the simple one, or the EPUB's or an
+    /// audiobook's): the values of the fields the editor shows, as it
     /// opened with them and as the user saved them.
     ///
     /// The fields the user changed are told from what the editor opened
@@ -2585,6 +2613,8 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     /// found again when the book's text is read anew (`TextAnchorFinder`);
     /// nil for a place saved before anchors, or by a build without them.
     var anchor: TextAnchor?
+    /// The recording in which the numbers were saved. Older readers keep it as an unknown key.
+    var audioPlace: AudioEditPlaces.Mark?
     /// The keys of the stored position that this TextMouth does not know
     /// (V04), written back as they were. A position made here, as for a new
     /// place, has none: what a later TextMouth noted about the place it
@@ -2594,7 +2624,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     var hasUnreadableLocation: Bool { !unknownKeys.unreadable.isEmpty }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case chapterIndex, headingIndex, characterOffset, globalCharacterOffset, lastUpdated, anchor
+        case chapterIndex, headingIndex, characterOffset, globalCharacterOffset, lastUpdated, anchor, audioPlace
     }
 
     /// The names of a position's keys that this version knows.
@@ -2602,7 +2632,9 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
 
     /// What a stored position holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
+    static let keySchema = StoredKeySchema(
+        names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema, "audioPlace": AudioEditPlaces.Mark.keySchema]
+    )
 
     init(chapterIndex: Int = 0, headingIndex: Int? = nil, characterOffset: Int = 0, globalCharacterOffset: Int? = nil, anchor: TextAnchor? = nil) {
         self.chapterIndex = chapterIndex
@@ -2631,6 +2663,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
         globalCharacterOffset = fields.optionalPosition(.globalCharacterOffset)
         lastUpdated = try container.decode(Date.self, forKey: .lastUpdated)
         anchor = fields.optionalValue(.anchor) { $0 }
+        audioPlace = fields.optionalValue(.audioPlace) { $0 }
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
         unknownKeys.unreadable = kept
     }
@@ -2647,6 +2680,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
         try unknownKeys.writeKeepingUnreadable(globalCharacterOffset, .globalCharacterOffset, to: &container)
         try container.encode(lastUpdated, forKey: .lastUpdated)
         try unknownKeys.writeKeepingUnreadable(anchor, .anchor, to: &container)
+        try unknownKeys.writeKeepingUnreadable(audioPlace, .audioPlace, to: &container)
     }
 }
 
@@ -2687,6 +2721,8 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// (`TextAnchorFinder`); nil for a bookmark made before anchors, or by a
     /// build without them.
     var anchor: TextAnchor?
+    /// Like a reading position's, kept separately from the bookmark on the sync wire (B213).
+    var audioPlace: AudioEditPlaces.Mark?
     /// The keys of the stored bookmark that this TextMouth does not know
     /// (V04), written back as they were; none in a bookmark made here. A
     /// bookmark renamed or given its words in place keeps them.
@@ -2695,7 +2731,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     var hasUnreadableLocation: Bool { !unknownKeys.unreadable.isEmpty }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, number, chapterIndex, characterOffset, label, dateCreated, anchor
+        case id, number, chapterIndex, characterOffset, label, dateCreated, anchor, audioPlace
     }
 
     /// The names of a bookmark's keys that this version knows.
@@ -2703,7 +2739,9 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
 
     /// What a stored bookmark holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
+    static let keySchema = StoredKeySchema(
+        names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema, "audioPlace": AudioEditPlaces.Mark.keySchema]
+    )
 
     init(
         id: UUID = UUID(),
@@ -2740,6 +2778,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         label = try container.decode(String.self, forKey: .label)
         dateCreated = try container.decode(Date.self, forKey: .dateCreated)
         anchor = fields.optionalValue(.anchor) { $0 }
+        audioPlace = fields.optionalValue(.audioPlace) { $0 }
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
         unknownKeys.unreadable = kept
     }
@@ -2757,6 +2796,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encode(label, forKey: .label)
         try container.encode(dateCreated, forKey: .dateCreated)
         try unknownKeys.writeKeepingUnreadable(anchor, .anchor, to: &container)
+        try unknownKeys.writeKeepingUnreadable(audioPlace, .audioPlace, to: &container)
     }
 
     /// The bookmark's name, by its number, as its row shows it and VoiceOver

@@ -78,14 +78,16 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 
 
 ## Book Actions and the Sleep Timer
-<!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
+<!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Models/BookSearchTiming.swift -->
 
-- Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
+- Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Book Settings, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
 - Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
 - Search in Book opens on the Search text field.
+  In a transcribed audiobook you can [type a time](reader-search.md#search-in-book) such as 1:03:45 or 63:45 to find the sentence spoken then.
+  It comes before matches for the text you typed.
   After the status line are two switches, Match Case and Use regular expression.
   Both start off, and each change searches again.
   In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
@@ -131,6 +133,8 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   This works anywhere a book is open while TextMouth is in front, and Settings' Shake to restart the timer switch, which is on, turns it off.
   A timer you cancelled is not restarted by a shake.
 - If a call, an alarm, or Siri comes while a timer fades the book out, the timer is over and the book stays paused afterwards.
+- If you play another book while the first fades out, VoiceOver says the timer was cancelled.
+  You hear this even when you press Play on your headphones or ask Siri to play.
 
 ## The editor
 <!-- id: iphone-file-editor; keys: Edit Text…, Edit Manifest…, Edit Interface Text…, Edit Rules…, Save, Cancel, Discard your changes?, too large; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneFileEditorWording.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorView.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift -->
@@ -194,7 +198,7 @@ Plain text, until you choose, is the text described under Book content above.
   The book goes on playing, and Plain text shows it as before.
 
 ## The formatted text's structure
-<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
@@ -203,13 +207,14 @@ The words are the same as in Plain text, and so are the speech and the highlight
   A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
+  A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
 - A checklist item has a check box, checked or not, dimmed, which you can't change.
-  The box has no name of its own, so VoiceOver should say whether it is checked and then the item's words, once.
+  VoiceOver says the item's words once, and then that the box is dimmed and whether it is checked.
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
@@ -224,15 +229,13 @@ What VoiceOver said, going forward one element at a time through a test book in 
 - A list numbered from 3: "3 List start", "Third step", "4", "Fourth step List end".
   The number is a stop of its own, as the bullet is.
 - A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", then "Port Column header Column 2", "Ada Row 2 Column 1", and "Port 22 Column 2".
+- A checklist: "• List start", "Pack the tent dimmed Checkbox checked 1 of 2", "•", "Buy the stove dimmed Checkbox unchecked 2 of 2".
 - A quotation and a line of code: "A quoted line." and "let a = 1".
 
-Limits today (FR78, FU45):
-- VoiceOver was heard on a checklist only before its box lost its name, when it said each item's words twice: the box as it is now has not been heard.
+Limits today:
 - VoiceOver's own commands for lists and tables, such as the rotor's, have not been tried: Xcode's VoiceOver service has none.
-- VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+- VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
-- A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
-- A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
 
 ## Web links in formatted text
 <!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
@@ -257,23 +260,28 @@ Limits today (FU46):
 - This was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
-<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode, text size; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
 
 Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
 The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
+- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
+  The final word of a chapter stays on the page even if the book puts part of it in italics.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
+- A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
+- Pinch zoom stays available even when the book tries to prevent zooming.
+- For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
+  A heading with no file of its own does not keep the other chapters from showing their pages.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
 - TextMouth's own page shows instead for a chapter whose words don't match its page well enough, a chapter with no words, such as a cover, a chapter longer than about 200,000 characters, and a page larger than 2 MB, missing, or only in iCloud.
 
 Limits today (FU55):
-- Nothing here has been tried on an iPhone or heard with VoiceOver: the tests of a book's own page run on the Mac.
-- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter does nothing.
+- Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->
@@ -320,7 +328,7 @@ A book of fewer than two pages leaves the page out, and a book still loading has
 VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
 In the Go To sheet, Percent through the book and the time field take your region's decimal mark, the Arabic one, or a point, and the full-width colons and points of a Chinese or Japanese keyboard.
 Percent through the book also accepts a percent sign before or after the number.
-Pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
+Pitch uses the same mark in Settings' Default pitch, Book Settings and Export.
 
 ## Changing the voice
 <!-- id: iphone-reader-voice-change; keys: voice, Voice sheet, speech restarts; src: TextMouth/Services/SpeechService.swift -->
@@ -329,19 +337,18 @@ A voice chosen while the book plays or is paused takes effect at once: speech go
 The place it reads can be a tenth of a second old, so the new voice may say the word just begun once more.
 
 ## An audiobook's speed and pitch
-<!-- id: iphone-audiobook-speed-pitch; keys: Audio Settings, Audio speed, Audio pitch, Book Actions, Reset to Normal Speed and Pitch, Save to Global Settings, FR81; src: TextMouth/Platform/iOS/Views/Reader/PhoneVoiceSheet.swift, TextMouth/Phone/PhoneVoiceModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Services/AudioPitch.swift -->
+<!-- id: iphone-audiobook-speed-pitch; keys: Audio Settings, Audio speed, Audio pitch, Book Actions, Reset to Normal Speed and Pitch, Save to Global Settings, FR81; src: TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Services/AudioPitch.swift -->
 
-For an audiobook, Book Actions has Audio Settings where a text book has Voice, and it opens the sheet Audio Settings for This Book.
-The sheet is the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
+An audiobook's [Book Settings](book-information.md) begins with its speed and pitch, under the heading Audio.
+The controls are the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
 - Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
   The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
 - When this book ends, a row that opens its choices.
 - Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
-  Reset stays in its place and is dimmed while the book has no settings of its own.
   Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.
 - A slider says its new value once, as VoiceOver reads it, and the sheet adds nothing to it.
   Save to Global Settings and Reset say what they did.
-- The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in this sheet.
+- The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in Book Settings.
   It says whose speed it moves where the book's feed, its folder, or the Reading List has [one of its own](own-voice-and-speed.md#changing-them-while-you-read).
 
 The defaults are in Settings, under Audiobooks, after End of Book (see [Settings](settings.md#audiobooks)).

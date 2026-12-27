@@ -21,7 +21,7 @@ struct FeedNotice: Identifiable, Equatable {
 }
 
 /// What one Library window shows for the feeds (FR03): the Add Feed sheet,
-/// Feed Info, an item's description, the questions asked before a command
+/// Feed Settings, an item's description, the questions asked before a command
 /// that can't be undone, and the notices that follow the commands, which it
 /// also runs (`FeedCommandRunner.swift`). Each Library window has its own,
 /// made once and kept for the window's life; the window does not observe
@@ -33,7 +33,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     @Published var addFeed: AddFeedModel?
     /// The notice shown in an alert, if any.
     @Published var notice: FeedNotice?
-    /// The Feed Info sheet's model while the sheet shows.
+    /// The Feed Settings sheet's model while the sheet shows.
     @Published var feedInfo: FeedInfoModel?
     /// What the Show Description… sheet shows, while it shows.
     @Published var itemDescription: FeedItemDescription?
@@ -58,12 +58,14 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
     /// The phone tracks the result of a closing question or exporter.
     /// Other commands (including progress) use the ordinary announcer.
-    var resultAfterClosing: (@MainActor (String) -> Void)?
+    var resultAfterClosing: (@MainActor (String, @escaping @MainActor () -> Bool) -> Void)?
 
     /// The Mac and presenters without a phone keep the window's poster.
-    func announceResult(_ message: String, from window: PlatformWindow?) {
-        if let resultAfterClosing { resultAfterClosing(message) }
-        else { announce(message, window) }
+    func announceResult(
+        _ message: String, from window: PlatformWindow?, isCurrent: @escaping @MainActor () -> Bool = { true }
+    ) {
+        if let resultAfterClosing { resultAfterClosing(message, isCurrent) }
+        else if isCurrent() { announce(message, window) }
     }
 
     /// Selects books' packages in Finder (Show in Finder), as the library's
@@ -73,8 +75,8 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
 
     /// The feed subscribed to through the Add Feed sheet that just closed,
-    /// which `addFeedDidClose(in:)` then tells the listener about.
-    private(set) var justSubscribed: Feed?
+    /// which `addFeedDidClose(in:center:)` then tells the listener about.
+    private var justSubscribed: (feed: Feed, canConfirm: @MainActor () -> Bool)?
 
     /// Opens the Add Feed sheet subscribing through `center`, its feed's
     /// folder going in the folder at `parentPath` until the listener
@@ -85,10 +87,10 @@ final class LibraryFeedsPresenter: ObservableObject {
         addFeed = AddFeedModel(center: center, parentPath: parentPath)
     }
 
-    /// Closes the Add Feed sheet once its subscription is made, keeping the
-    /// feed for `addFeedDidClose(in:)`.
-    func addFeedSubscribed(_ feed: Feed) {
-        justSubscribed = feed
+    /// Capture the visit before dismissal starts. By the time SwiftUI
+    /// reports the close, the listener may have left that screen.
+    func addFeedSubscribed(_ feed: Feed, canConfirm: @escaping @MainActor () -> Bool = { true }) {
+        justSubscribed = (feed, canConfirm)
         addFeed = nil
     }
 
@@ -104,7 +106,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     /// made; any other is announced, a moment later, once VoiceOver has
     /// settled back on the library.
     func addFeedDidClose(in window: PlatformWindow?, center: FeedCenter) {
-        guard let feed = justSubscribed else { return }
+        guard let (feed, canConfirm) = justSubscribed else { return }
         justSubscribed = nil
         // The record as the engine keeps it now, read when the feed was.
         let current = center.store.record(of: feed.id)?.feed ?? feed
@@ -113,7 +115,7 @@ final class LibraryFeedsPresenter: ObservableObject {
             return
         }
         let message = FeedWording.subscribed(title: current.title, counts: center.counts(of: feed.id))
-        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window)
+        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: canConfirm)
     }
 }
 
@@ -122,7 +124,7 @@ final class LibraryFeedsPresenter: ObservableObject {
 /// A Library window's part in the feed reader (FR03): it takes the Library
 /// menu's feed commands (Add Feed…, Refresh All Feeds, Import OPML…, Export
 /// OPML…) when the window takes commands, and shows on the window the feed
-/// sheets (Add Feed, Feed Info, an item's description, Import OPML), the
+/// sheets (Add Feed, Feed Settings, an item's description, Import OPML), the
 /// questions before a command that can't be undone, the notices after the
 /// commands, and the alert after a refresh TextMouth made by itself brought
 /// new items, when this window takes it.
@@ -135,6 +137,8 @@ struct LibraryFeedsWindowSupport: ViewModifier {
     let library: LibraryViewModel
     /// The window, once known.
     let hostWindow: PlatformWindow?
+    /// A successful subscription belongs to this visit to the Library.
+    let canConfirm: @MainActor () -> Bool
     /// The folder the window shows ("" for the top level), and whether it
     /// shows folders at all, which decide where Add Feed first offers to
     /// put a feed's folder.
@@ -178,7 +182,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
             }
             #endif
             .alert(arrivals.pendingAlert?.title ?? "", isPresented: isShowingArrivals, presenting: arrivals.pendingAlert) { _ in
-                Button(FeedWording.okTitle, role: .cancel) {
+                Button(CommonWording.ok, role: .cancel) {
                     arrivals.dismissAlert()
                 }
             } message: { alert in
@@ -214,7 +218,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
             }
     }
 
-    /// The feed sheets: Import OPML, Add Feed, Feed Info, an item's
+    /// The feed sheets: Import OPML, Add Feed, Feed Settings, an item's
     /// description, and Move to Library… (FR11, branch D).
     private func withSheets(_ view: some View) -> some View {
         view
@@ -239,7 +243,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     onCreateFolder: { name, parentPath in
                         library.createFolderReturningOutcome(name: name, parentPath: parentPath)
                     },
-                    onSubscribed: { feed in presenter.addFeedSubscribed(feed) },
+                    onSubscribed: { feed in presenter.addFeedSubscribed(feed, canConfirm: canConfirm) },
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })
@@ -248,7 +252,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     model: model,
                     feedFolders: feedFolders,
                     requestUnsubscribe: { presenter.requestUnsubscribe(model.feedID, in: context) },
-                    // Confirmed in Feed Info's own alert: deletes only what
+                    // Confirmed in Feed Settings' own alert: deletes only what
                     // that question named (REV14 feeds 1).
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(model.feedID, in: context) },
@@ -275,7 +279,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
     private func withAlerts(_ view: some View) -> some View {
         view
             .alert(presenter.notice?.title ?? "", isPresented: isShowingNotice, presenting: presenter.notice) { _ in
-                Button(FeedWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { notice in
                 Text(notice.message)
             }
@@ -285,7 +289,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                 Button(confirmation.confirmTitle, role: .destructive) {
                     presenter.confirm(confirmation, in: context)
                 }
-                Button(FeedWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { confirmation in
                 Text(confirmation.message)
             }

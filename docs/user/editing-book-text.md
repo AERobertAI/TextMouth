@@ -51,11 +51,14 @@ It stands on a line of its own between two blocks, or, where a page begins in th
 A marker that comes to start a line that holds words, as when you delete the text before it or join two lines, still begins its page, and the words after it on the line are still read; so are the words after a chapter line on its line, which are the chapter's first line.
 Deleting a page's line deletes that page: the Page navigation unit, Go to Page…, and the "Page 12 of 300" on the status row no longer know it.
 Changing the label renames the page, and a line of the same form on a line of its own between two blocks starts a page there.
+In a braille book, `<!-- print page: a7 -->` after a page marker gives the same page its print number.
+You can remove this second comment or leave the number empty to keep just the braille name.
 
 ## When you save
 <!-- id: book-text-when-you-save; keys: Text updated, reader refresh, cursor kept, episode transcript, word counts; src: TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 When you save, TextMouth takes the change within a moment, or when you switch back to it.
+It can tell two saves apart even if your disk gives them the same second and you changed just one letter.
 The book's chapters, headings, and word counts follow it, and an open reader shows the new text with its cursor at the same words, as near as it can find them, speaking on from there if it was speaking.
 VoiceOver says "Text updated" once TextMouth is in front.
 For an episode in its feed, the first edit of a session also says where the transcript stays (see [Transcribing an audiobook](transcribing.md)).
@@ -71,8 +74,8 @@ Edit Text stops for a book that Replace Existing replaced too, in words of its o
 ## When a re-read in another encoding stops Edit Text
 <!-- id: book-text-stops-reread; keys: Text Encoding pop-up, Book Information, content.md.edited, encoding re-read; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-Edit Text stops for a book whose file TextMouth reads again in another encoding, from the Text Encoding pop-up in Book Information (see [Book Information](book-information.md)), since the new reading replaces the text being edited.
-Your edit is kept as a copy, in Book Information under [Kept Copies](kept-copies.md).
+Edit Text stops for a book whose file TextMouth reads again in another encoding, from the Text Encoding pop-up in Book Settings (see [Book Settings](book-information.md)), since the new reading replaces the text being edited.
+Your edit is kept as a copy, in Book Settings under [Kept Copies](kept-copies.md).
 The confirmation says so beforehand, in "Edit Text stops for this book; choose Edit Text again to edit the new reading.", and once the book is read again VoiceOver says where the copy was kept, then "Edit Text has stopped for Moby-Dick, since its file was read again.
 Choose Edit Text again to edit the new text."
 Choose Edit Text again to edit the new text.
@@ -89,7 +92,7 @@ Redo Text Extraction waits in the same words while any book is read again, and R
 <!-- id: book-text-save-refused; keys: not UTF-8, no chapter, kept copy, edit not taken; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 A save that isn't UTF-8 text, that leaves no chapter with anything in it, that nests a chapter too deeply (below), or that the book's record can't take now, isn't taken.
-VoiceOver says why, and that a copy of the text is in Book Information under [Kept Copies](kept-copies.md).
+VoiceOver says why, and that a copy of the text is in Book Settings under [Kept Copies](kept-copies.md).
 Nothing replaces your edit meanwhile: the book keeps the text it had, and opening it shows why in place of the book until you save text TextMouth can take, when that window opens the book with it.
 
 A chapter that nests quotes, lists, or emphasis more than 128 levels deep is a save TextMouth can't take, since an export can't write it.
@@ -103,7 +106,8 @@ A book whose text was that deep before, as an earlier TextMouth let it in, opens
 ## When the book's own file has changed
 <!-- id: book-text-file-changed; keys: book's file changed, read again at next open; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
 
-When the book's own file has changed too, your edit isn't taken either, and is kept the same way; the book's text is read from that file again the next time the book opens.
+When the book's own file has changed too, TextMouth keeps your edit separately and reads the book from its own file the next time you open it.
+For a rich text document with attachments (.rtfd), this check includes the text even if a picture has a later date.
 
 ## Redo Text Extraction during an edit
 <!-- id: book-text-redo-extraction; keys: Done. 1 book whose edited text can't be used yet was skipped, Storage settings, skipped books; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
@@ -117,15 +121,15 @@ Storage settings then say how many books it left, as in "Done.
 
 A text book's edit saved while TextMouth was closed, or while no Edit Text session was open for the book, is found at TextMouth's next launch, or when its library next opens.
 It is then taken as the book's text, as Edit Text takes one but without an announcement, when it is UTF-8 text with a chapter in it and the book's own file hasn't changed.
-Otherwise it is kept as a copy, in Book Information under [Kept Copies](kept-copies.md), and the text is read from the book's own file again.
+Otherwise it is kept as a copy, in Book Settings under [Kept Copies](kept-copies.md), and the text is read from the book's own file again.
 Whatever else reads a book's text from its own file again, such as opening the book before TextMouth has found the edit, or Redo Text Extraction, first keeps text in content.md that TextMouth didn't write or take the same way, and leaves the book as it is when no copy can be kept.
 When a transcript edit fails, or a synced edit is refused, TextMouth restores the earlier text only if nothing else has saved the book since: a later save stays, and the earlier text is kept beside it as a copy, with VoiceOver saying where.
 An edit TextMouth took stays the book's text after it quits, and TextMouth's automatic reads of the book's file again, such as one after a new version of TextMouth reads the book's format better, leave it as it is, logging TEXT_EDIT_KEPT in the debug log.
-Only Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read, such as its text encoding, read the text from a file again over such an edit.
+Only Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Settings of how the book is read, such as its text encoding, read the text from a file again over such an edit.
 Redo Text Extraction's question says in how many books it would.
 It leaves out a book of which any file, the edited text or another, is only in the cloud, and doesn't count it.
 Each of these first keeps a copy of the text it replaces, which TextMouth leaves for you to delete.
-Put Back… returns to one, in Book Information under [Kept Copies](kept-copies.md), on the Mac and the iPhone.
+Put Back… returns to one, in Book Settings under [Kept Copies](kept-copies.md), on the Mac and the iPhone.
 Your place, bookmarks, and skipped sections [follow their words](reader-book-end.md#places-follow-their-words) into the edited text.
 
 ## Editing a transcribed audiobook's text

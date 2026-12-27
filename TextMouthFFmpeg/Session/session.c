@@ -141,6 +141,22 @@ typedef enum {
 /* The sample format of the PCM records. */
 typedef enum { OUT_S16, OUT_S32, OUT_F32 } out_format;
 
+/* A cover stored as a video stream cannot establish how long a film runs. */
+static int is_picture_track(const AVStream *stream) {
+    return stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !(stream->disposition & AV_DISPOSITION_ATTACHED_PIC);
+}
+
+/* Only these films can need a packet comparison (FFmpegReport.lengthToCheck).
+   Other demuxers, notably mov, can skip whole stretches of discarded pictures. */
+static int needs_picture_times(const char *demuxer, const AVStream *sound) {
+    if (strcmp(demuxer, "asf") == 0 || strcmp(demuxer, "flv") == 0) {
+        return 1;
+    }
+    return strcmp(demuxer, "matroska") == 0 && sound->duration <= 0
+        && !av_dict_get(sound->metadata, "DURATION", NULL, 0)
+        && !av_dict_get(sound->metadata, "DURATION-eng", NULL, 0);
+}
+
 struct tmff_session {
     tmff_session_mode mode;
     int descriptor;
@@ -190,8 +206,8 @@ struct tmff_session {
     int input_position;             /* the first of its frames the resampler has not yet been given */
     unsigned int form_changes;      /* how many resamplers have been opened: the changes of form away
                                        from the first one (a return to the first form is not counted) */
-#ifdef DEBUG
-    int (*made_up)(tmff_session *session);  /* the Debug checks' decoder: frames made up in memory */
+#ifdef TMFF_TEST_MODES
+    int (*made_up)(tmff_session *session);  /* the tests' decoder: frames made up in memory */
 #endif
 
     /* The decoder's progress. */
@@ -200,6 +216,13 @@ struct tmff_session {
     uint64_t frames_written;
     uint32_t packet_errors;
     uint32_t frame_errors;
+    /* Some films put the picture's length on every stream. Distinguish an early end
+       of the sound from a cut file by where the packets actually reach (FU124). */
+    int64_t sound_end_us;
+    int64_t picture_end_us;
+    /* Previous picture on the same track, in that track's own ticks. */
+    const AVStream *previous_picture_track;
+    int64_t previous_picture_start;
     /* Set by frame_buffer when the decoder asked for a frame past MAX_DECODED_SAMPLES. */
     int frame_too_large;
 
@@ -213,10 +236,15 @@ struct tmff_session {
     int64_t last_packet_us;          /* the length of the last packet the decoder took */
     int64_t prev_end_us;             /* where the last frame that came out ended, when `have_end` */
     int have_end;
+    /* Windows Media captures can leave time between decoded frames (FU124).
+       Only a stated ASF duration enables that check. */
+    int64_t asf_duration_us;
+    int64_t asf_first_us;
+    uint32_t filled_gaps;
     int64_t silence_owed_us;
     uint64_t silence_owed_frames;
     int64_t silence_total_us;        /* all the silence owed so far, held to its bound */
-    int64_t silence_limit_us;        /* the bound, 0: the file's own (set by the Debug checks) */
+    int64_t silence_limit_us;        /* the bound, 0: the file's own (set by the tests) */
 
     /* The record being given, header and payload. */
     unsigned char *record;
@@ -645,10 +673,15 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         goto failed;
     }
     session->stream_index = chosen;
-    /* The demuxer hands over only the chosen stream's packets. */
+    if (strcmp(demuxer_name, "asf") == 0 && session->format->duration > 0) {
+        session->asf_duration_us = session->format->duration;
+    }
+    /* Keep picture packets only for their timestamps. No video decoder is opened. */
+    const int keep_pictures = mode == TMFF_SESSION_DECODE && needs_picture_times(demuxer_name, session->format->streams[chosen]);
     for (unsigned int index = 0; index < session->format->nb_streams; index++) {
-        if ((int)index != chosen) {
-            session->format->streams[index]->discard = AVDISCARD_ALL;
+        AVStream *other = session->format->streams[index];
+        if ((int)index != chosen && !(keep_pictures && is_picture_track(other))) {
+            other->discard = AVDISCARD_ALL;
         }
     }
     failure = open_decoder(session);
@@ -790,19 +823,48 @@ static int64_t silence_limit(const tmff_session *session) {
     return limit < ceiling ? limit : ceiling;
 }
 
-/* Owes `gap_us` of silence, the place of sound the decoder refused, unless the gap, or all the
+/* Owes `gap_us` of silence and returns 1, unless the gap, or all the
    silence owed with it, would pass the bound (silence_limit): then none is owed and the gap
    closes, as it did before FU03. A gap of nothing, or less, owes none either. */
-static void owe_silence(tmff_session *session, int64_t gap_us) {
+static int owe_silence(tmff_session *session, int64_t gap_us) {
     if (gap_us <= 0) {
-        return;
+        return 0;
     }
     const int64_t limit = silence_limit(session);
     if (gap_us > limit || session->silence_total_us > limit - gap_us) {
-        return;
+        return 0;
     }
     session->silence_total_us += gap_us;
     session->silence_owed_us += gap_us;
+    return 1;
+}
+
+/* Windows Media Encoder can leave seconds between good frames, with no
+   packet to refuse. Require both a forward jump from the preceding frame
+   and a shortfall in all the samples written since the first. Keep only
+   the smaller interval, within the stated recording. This ignores clock
+   jitter, a late start, a backward jump and any missing tail. */
+static void note_asf_gap(tmff_session *session, int64_t start_us) {
+    if (session->frames_written == 0) {
+        session->asf_first_us = start_us;
+        return;
+    }
+    if (!session->have_end || session->prev_end_us < 0 || session->asf_first_us < 0
+        || start_us <= session->prev_end_us || start_us <= session->asf_first_us
+        || start_us > session->asf_duration_us || session->frames_written > INT64_MAX) {
+        return;
+    }
+    /* Smaller discrepancies fit the conversion's 0.2 s tolerance. */
+    const int64_t tolerance = MICROSECONDS / 5;
+    const int64_t jump = start_us - session->prev_end_us;
+    if (jump <= tolerance) {
+        return;
+    }
+    const int64_t played = ticks_to_us((int64_t)session->frames_written, (AVRational){1, session->sample_rate});
+    const int64_t behind = start_us - session->asf_first_us - played;
+    if (played > 0 && behind > tolerance && owe_silence(session, jump < behind ? jump : behind)) {
+        session->filled_gaps++;
+    }
 }
 
 /* Notes a packet of `length_us` the decoder refused (0: the packet states none, which is taken to
@@ -825,7 +887,7 @@ static void note_refused_packet(tmff_session *session, int64_t length_us) {
    they owe is the gap between where that frame ended and where this one starts, by their
    timestamps, when both are stated and the gap is forward and within the bound; otherwise (a
    timestamp missing, a jump backward, or a jump past the bound) the sum of the refused packets'
-   own lengths. A file with no refused packet owes none, whatever its timestamps say. */
+   own lengths. Only timed ASF gaps can owe silence without a refusal. */
 static void note_frame(tmff_session *session, int64_t start_us, int samples, int rate) {
     if (session->refused_since_frame) {
         int64_t gap = session->refused_us;
@@ -837,6 +899,8 @@ static void note_frame(tmff_session *session, int64_t start_us, int samples, int
         session->refused_since_frame = 0;
         session->refused_us = 0;
         owe_silence(session, gap);
+    } else if (session->asf_duration_us > 0) {
+        note_asf_gap(session, start_us);
     }
     int64_t end = 0;
     session->have_end = start_us != AV_NOPTS_VALUE && rate > 0 && samples >= 0
@@ -879,12 +943,54 @@ static int64_t packet_length_us(const tmff_session *session, const AVPacket *pac
     return ticks_to_us(packet->duration, session->format->streams[session->stream_index]->time_base);
 }
 
+/* Remember the furthest presentation time, even for pictures delivered out of order.
+   A timestamp supplied by the file cannot be trusted to fit after adding the length. */
+static void note_packet_end(tmff_session *session) {
+    const AVPacket *packet = session->packet;
+    if ((unsigned int)packet->stream_index >= session->format->nb_streams) {
+        return;
+    }
+    const AVStream *stream = session->format->streams[packet->stream_index];
+    const int64_t start = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
+    if (start == AV_NOPTS_VALUE) {
+        return;
+    }
+    int64_t duration = packet->duration > 0 ? packet->duration : 0;
+    int64_t *latest = &session->sound_end_us;
+    if (packet->stream_index != session->stream_index) {
+        if (stream->discard == AVDISCARD_ALL || !is_picture_track(stream)) {
+            return;
+        }
+        latest = &session->picture_end_us;
+        /* Slow pictures often have no packet duration. Count one frame
+           only if two timestamps on this track confirm the frame rate. */
+        const AVRational rate = stream->avg_frame_rate;
+        int64_t interval;
+        if (packet->duration == 0 && stream == session->previous_picture_track
+            && rate.num > 0 && rate.den > 0 && stream->time_base.num > 0 && stream->time_base.den > 0
+            && !__builtin_sub_overflow(start, session->previous_picture_start, &interval) && interval > 0
+            && interval == av_rescale_q(1, av_inv_q(rate), stream->time_base)) {
+            duration = interval;
+        }
+        session->previous_picture_track = stream;
+        session->previous_picture_start = start;
+    }
+    int64_t end;
+    if (__builtin_add_overflow(start, duration, &end)) {
+        return;
+    }
+    const int64_t us = ticks_to_us(end, stream->time_base);
+    if (us > *latest) {
+        *latest = us;
+    }
+}
+
 /* Takes the next decoded frame into session->frame. Returns 1 when a frame is there, 0 when the
    decoder has given its last, or a negative TMFF_EXIT_ number. A packet the decoder refuses is
    counted, and its place is kept as silence (FU03); a frame it refuses is counted and skipped,
    up to MAX_ERRORS_IN_A_ROW in a row (TMFF_EXIT_DAMAGED past them). */
 static int next_frame(tmff_session *session) {
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     if (session->made_up) {
         return session->made_up(session);
     }
@@ -955,6 +1061,7 @@ static int next_frame(tmff_session *session) {
             }
             continue;
         }
+        note_packet_end(session);
         if (session->packet->stream_index == session->stream_index) {
             const int64_t length_us = packet_length_us(session, session->packet);
             const int sent = avcodec_send_packet(session->decoder, session->packet);
@@ -1322,12 +1429,19 @@ static int make_info(tmff_session *session) {
     const AVCodecParameters *parameters = stream->codecpar;
     unsigned int audio = 0;
     int more_than_sound = 0;
+    double picture_duration = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *other = format->streams[index];
         if (other->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
             audio++;
         } else if (!(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
             more_than_sound = 1;
+            /* ASF may assign the same duration to both tracks, yet include
+               preroll in the file duration. Keep the declared value separate
+               from the end reached by the packets in a possibly cut film. */
+            if (is_picture_track(other) && other->duration > 0 && other->time_base.den > 0) {
+                picture_duration = fmax(picture_duration, (double)other->duration * av_q2d(other->time_base));
+            }
         }
     }
     static const char *const sample_formats[] = {TMFF_SAMPLE_FORMAT_S16, TMFF_SAMPLE_FORMAT_S32, TMFF_SAMPLE_FORMAT_F32};
@@ -1347,8 +1461,14 @@ static int make_info(tmff_session *session) {
     if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0 && stream->time_base.den > 0) {
         failed |= append_line(session, "duration", "%.6f", (double)stream->duration * av_q2d(stream->time_base));
     }
+    if (stream->start_time != AV_NOPTS_VALUE && stream->time_base.den > 0) {
+        failed |= append_line(session, "start_time", "%.6f", (double)stream->start_time * av_q2d(stream->time_base));
+    }
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
         failed |= append_line(session, "format_duration", "%.6f", (double)format->duration / AV_TIME_BASE);
+    }
+    if (picture_duration > 0) {
+        failed |= append_line(session, "picture_duration", "%.6f", picture_duration);
     }
     if (parameters->bit_rate > 0) {
         failed |= append_line(session, "bit_rate", "%lld", (long long)parameters->bit_rate);
@@ -1418,7 +1538,7 @@ static int make_pcm(tmff_session *session) {
                 return found;
             }
         }
-        /* Silence owed for refused sound comes before the frame that follows it (FU03), in whole
+        /* Silence owed for refused sound or an ASF gap comes before the frame that follows it, in whole
            frames of zeros, which is silence in each of the three forms. */
         const size_t quiet_room = (TMFF_MAX_PCM_RECORD_BYTES - (session->record_length - TMFF_RECORD_HEADER_BYTES)) / frame_bytes;
         const uint64_t quiet = take_silence_frames(session, quiet_room);
@@ -1458,10 +1578,12 @@ static int make_pcm(tmff_session *session) {
     return finish_record(session, TMFF_MAX_PCM_RECORD_BYTES) == 0 ? 1 : -TMFF_EXIT_DAMAGED;
 }
 
-/* The END record: the frames written and the decoder's refusals. */
+/* The END record: frames written, decoder refusals, packet ends and gaps filled. */
 static int make_end(tmff_session *session) {
     if (start_record(session, TMFF_RECORD_END) != 0 || append_u64(session, session->frames_written) != 0
         || append_u32(session, session->packet_errors) != 0 || append_u32(session, session->frame_errors) != 0
+        || append_u64(session, (uint64_t)session->sound_end_us) != 0 || append_u64(session, (uint64_t)session->picture_end_us) != 0
+        || append_u32(session, session->filled_gaps) != 0
         || finish_record(session, TMFF_MAX_RECORD_BYTES) != 0) {
         return TMFF_EXIT_MEMORY;
     }
@@ -1550,9 +1672,9 @@ give:
     return TMFF_EXIT_DONE;
 }
 
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
 /* ---------------------------------------------------------------------------------------------
- * The Debug checks of the conversion (TMFF_MODE_FORMCHECK)
+ * The tests of the conversion (TMFF_MODE_FORMCHECK)
  * ------------------------------------------------------------------------------------------- */
 
 /* One stretch of the frames the made-up decoder gives: `times` frames, each of `samples` samples
@@ -1573,6 +1695,7 @@ typedef struct {
     int refused;
     int64_t refused_us;
     int after_refused;
+    int64_t asf_duration_us;  /* first run only, to model a timed Windows Media capture */
 } made_up_run;
 
 /* The script the made-up decoder is reading, and where it has got to (one check runs at a time). */
@@ -1650,6 +1773,7 @@ static formcheck_result run_script_limited(const made_up_run *runs, int count, i
     session->converted = av_frame_alloc();
     session->made_up = made_up_next;
     session->silence_limit_us = limit_us;
+    session->asf_duration_us = count > 0 ? runs[0].asf_duration_us : 0;
     session->size = size_bytes;
     int found = session->frame && session->converted ? next_frame(session) : -TMFF_EXIT_MEMORY;
     if (found > 0) {
@@ -1662,6 +1786,8 @@ static formcheck_result run_script_limited(const made_up_run *runs, int count, i
     while (result.status == 0) {
         const AVFrame *given = session->source;
         result.frames += given->nb_samples;
+        /* The next timestamp is compared with both sound and silence already written. */
+        session->frames_written = (uint64_t)(result.frames + result.silence);
         if (given->nb_samples * bytes_a_frame > result.largest) {
             result.largest = given->nb_samples * bytes_a_frame;
         }
@@ -1787,14 +1913,38 @@ int tmff_session_formcheck(char *out, size_t capacity) {
         };
         formcheck_line(out, capacity, "silence-ends", run_script(runs, 1));
     }
-    /* A good file is never given silence, whatever its timestamps say: an hour between two
-       frames, no packet refused. */
+    /* Outside a timed ASF file, a timestamp jump alone never adds silence. */
     {
         const made_up_run runs[] = {
             {1, 8000, 1, AV_SAMPLE_FMT_S16, 16, 0, 1, 0, 0, 0, 0},
             {1, 8000, 1, AV_SAMPLE_FMT_S16, 16, 0, 1, 3600000000, 0, 0, 0},
         };
         formcheck_line(out, capacity, "silence-none", run_script(runs, 2));
+    }
+    /* At 100 ms a frame, a late first frame, an overlap, its recovery,
+       a 200 ms jump, an unknown time and a time past the end add nothing. */
+    {
+        const made_up_run runs[] = {
+            {4, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1000000, 0, 0, 0, 4000000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1000000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1500000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1800000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 3500000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 4200000},
+        };
+        formcheck_line(out, capacity, "asf-clock", run_script(runs, 7));
+    }
+    /* One repeated timestamp leaves only 400 ms to fill at 1 s.
+       Count that silence too before filling the next 500 ms. */
+    {
+        const made_up_run runs[] = {
+            {5, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 0, 0, 0, 0, 2000000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 400000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1000000},
+            {1, 8000, 1, AV_SAMPLE_FMT_S16, 800, 0, 1, 1600000},
+        };
+        formcheck_line(out, capacity, "asf-pauses", run_script(runs, 4));
     }
     /* Past the bound, no silence is owed and the decode goes on, the gap closing as it did before
        FU03 (status 0): an hour of timestamp between two frames with a packet refused between them,
@@ -1841,4 +1991,4 @@ int tmff_session_formcheck(char *out, size_t capacity) {
     formcheck_line(out, capacity, "changes-1001", run_changes(1001));
     return TMFF_EXIT_DONE;
 }
-#endif /* DEBUG */
+#endif /* TMFF_TEST_MODES */

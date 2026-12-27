@@ -64,7 +64,7 @@ final class SheetEscapeTests: XCTestCase {
         let model = try await openRamp(seconds: 4, loadsPreview: false).model
         model.markers = [AudioEditMarker(id: UUID(), time: 1, name: "Intro")]
         model.sheet = .markers
-        let rename = AudioEditorWording.rowButton(AudioEditorWording.renameButton, AudioEditorWording.markerSubject(1))
+        let rename = AudioEditorWording.rowButton(CommonWording.rename, AudioEditorWording.markerSubject(1))
 
         try withSheetOnScreen(AudioEditorMarkersSheet(model: model)) { sheet, content, stage in
             for (key, name) in [(KeyEquivalent.escape, "Intro"), (.return, "Coda")] {
@@ -101,6 +101,39 @@ final class SheetEscapeTests: XCTestCase {
             XCTAssertEqual(cancels.calls, [], "Escape pressed the sheet's Cancel too")
             try press(.escape, in: sheet)
             XCTAssertTrue(waitUntil { cancels.calls == ["Cancel"] }, "The second Escape pressed \(cancels.calls)")
+        }
+    }
+
+    // MARK: - A Sheet Whose Every Choice Counts at Once
+
+    /// In Book Settings (FR112) Escape does what Done does: it closes the sheet, and what was changed stays. In the text fields of Edit
+    /// Details… over it Escape closes those alone, with nothing saved, and Book Settings stands.
+    func testEscapeClosesBookSettingsAndKeepsWhatWasChanged() throws {
+        let book = Book(title: "Harbour Soundings", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "escape-fixture")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let model = try bookSettings(of: book, in: library)
+
+        try withSheetOnScreen(BookSettingsSheet(model)) { sheet, content, stage in
+            XCTAssertTrue(waitUntil(timeout: 10) { !self.clientSliders(in: content).isEmpty }, "The sliders never came")
+            let speed = try XCTUnwrap(clientSliders(in: content).first { $0.label == "Speed" }, clientDump(in: content))
+            speed.doubleValue = 350
+            XCTAssertTrue(waitUntil(timeout: 10) { library.bookByID(book.id)?.localWPM == 350 }, "The speed wasn't kept")
+
+            try pressButton(named: BookSettingsWording.editDetailsButton, in: content)
+            let (editor, fields) = try sheetThatCame(over: sheet)
+            XCTAssertTrue(waitUntil(timeout: 10) { !self.editableTextFields(in: fields).isEmpty }, "Edit Details has no field")
+            let title = try XCTUnwrap(editableTextFields(in: fields).first)
+            XCTAssertTrue(editor.makeFirstResponder(title), "The title took no keyboard")
+            try typeReplacingText("Harbour Soundings, Revised", in: title, of: fields)
+            try press(.escape, in: editor)
+            XCTAssertTrue(waitUntil(timeout: 10) { sheet.attachedSheet == nil }, "Escape left Edit Details open")
+            XCTAssertTrue(stage.stands, "Escape closed Book Settings too")
+            XCTAssertEqual(library.bookByID(book.id)?.title, "Harbour Soundings", "Escape saved the title")
+
+            try press(.escape, in: sheet)
+            XCTAssertTrue(waitUntil(timeout: 10) { !stage.stands }, "Escape left Book Settings open")
+            XCTAssertEqual(library.bookByID(book.id)?.localWPM, 350, "Escape took the speed back")
         }
     }
 
@@ -224,7 +257,7 @@ final class SheetEscapeTests: XCTestCase {
     // MARK: - Windows Never Shown
 
     /// Escape in each field of a sheet or panel presses its own Cancel, or Done, once, and never comes to the window, where SwiftUI
-    /// would close the sheet with no button pressed. Book Information closes itself, so there only the second half can be seen.
+    /// would close the sheet with no button pressed. Book Settings closes itself, so there only the second half can be seen.
     func testEscapeInAnyFieldPressesTheViewsOwnCancelOnce() throws {
         let presses = CallLog<String>()
         let cancel = { presses.record("Cancel") }
@@ -247,7 +280,7 @@ final class SheetEscapeTests: XCTestCase {
         info.usesGlobalItemPolicy = false
         try checkEscape(inTheFieldsOf: FeedInfoSheet(
             model: info, feedFolders: folders, requestUnsubscribe: { nil }, onUnsubscribe: { _ in }, onDone: cancel
-        ), "Feed Info", presses)
+        ), "Feed Settings", presses)
 
         try checkEscape(
             inTheFieldsOf: UnlockBookPanel(title: "Sealed Letters", state: UnlockPromptState(), onUnlock: { _ in }, onCancel: cancel),
@@ -255,7 +288,7 @@ final class SheetEscapeTests: XCTestCase {
         )
 
         let book = Book(title: "Harbour Soundings", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "escape-fixture")
-        try checkEscape(inTheFieldsOf: LibraryBookInfoSheet(book: book, libraryViewModel: library), "Book Information", nil)
+        try checkEscape(inTheFieldsOf: SimpleDetailsEditor(book: book, library: library), "Edit Details", nil)
     }
 
     /// Hosts `view`, puts the keyboard in each of its fields in turn and presses Escape there. Each time the key must be kept from the

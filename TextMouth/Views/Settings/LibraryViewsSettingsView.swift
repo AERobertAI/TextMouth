@@ -25,6 +25,7 @@ struct LibraryViewsSettingsView: View {
     @State private var pendingDelete: LibraryViewDefinition?
     /// The built-in view Restore Default… is asking about, or nil.
     @State private var pendingRestore: LibraryViewDefinition?
+    @State private var confirmations = SheetConfirmations()
     /// The editor's draft while its sheet shows, or nil.
     @State private var editor: LibraryViewEditorModel?
     /// Whether the list holds the keyboard's and VoiceOver's focus, set
@@ -56,6 +57,7 @@ struct LibraryViewsSettingsView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 10)
         }
+        .background(confirmations.windowObserver)
         .onAppear {
             if selection == nil {
                 selection = store.list.views.first?.id
@@ -65,12 +67,12 @@ struct LibraryViewsSettingsView: View {
             pendingDelete.map { Wording.deleteTitle(name: $0.name) } ?? "",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
         ) {
-            Button(Wording.deleteButton, role: .destructive) {
+            Button(CommonWording.delete, role: .destructive) {
                 if let view = pendingDelete {
                     delete(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.deleteMessage)
         }
@@ -83,7 +85,7 @@ struct LibraryViewsSettingsView: View {
                     restore(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.restoreMessage)
         }
@@ -103,17 +105,9 @@ struct LibraryViewsSettingsView: View {
     /// The heading and the two captions above the list.
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Wording.sectionHeader)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(Wording.orderCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(Wording.visibilityCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(Wording.sectionHeader).sectionHeading()
+            Text(Wording.orderCaption).secondaryCaption(wraps: true)
+            Text(Wording.visibilityCaption).secondaryCaption(wraps: true)
         }
     }
 
@@ -247,10 +241,7 @@ struct LibraryViewsSettingsView: View {
                 )
             }
             if store.list.unreadableCount > 0 {
-                Text(Wording.unreadableCaption(count: store.list.unreadableCount))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(Wording.unreadableCaption(count: store.list.unreadableCount)).secondaryCaption(wraps: true)
             }
         }
     }
@@ -322,7 +313,7 @@ struct LibraryViewsSettingsView: View {
         case .saved(let id, let announcement):
             editor = nil
             selection = id
-            VoiceOverAnnouncer.announceAfterSheetCloses(announcement, from: nil)
+            confirmations.say(announcement)
         }
     }
 
@@ -383,7 +374,8 @@ struct LibraryViewsSettingsView: View {
     /// question has gone.
     private func restore(_ view: LibraryViewDefinition) {
         pendingRestore = nil
-        guard let announcement = actions.restoreDefault(view) else { return }
-        VoiceOverAnnouncer.announceAfterSheetCloses(announcement, from: nil)
+        guard let outcome = actions.restoreDefault(view), let words = outcome.message else { return }
+        if outcome.succeeded { confirmations.say(words) }
+        else { VoiceOverAnnouncer.announceAfterSheetCloses(words, from: nil) }
     }
 }

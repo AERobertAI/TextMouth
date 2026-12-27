@@ -34,8 +34,8 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - The skips are hidden from VoiceOver only while Settings' "Hide skip buttons from VoiceOver" is on, which it is not by default (`isHiddenFromVoiceOver(hidingSkips:)`, `voiceOverOrder`).
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
-- Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Voice, Book Info, and Export this book.
-  - `PhoneReaderControls` gives Book Info a hint from `PhoneReaderState.hasReadOnlyBookInfo`, "Show book information" for an item in its feed and "Edit book metadata" otherwise, but each menu item is a `UIAction` made from its label alone, so VoiceOver never says the hint.
+- Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Book Settings, and Export this book.
+  - Each menu item is a `UIAction` made from its label alone, so VoiceOver says no hint for one.
   - `PhoneControl.setMenuItems` makes the items as the menu opens, and each opens its sheet; the menu is the iPhone's counterpart of the Mac's toolbar.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - A feed item offers Move to Library, keeping the reader open.
@@ -155,6 +155,7 @@ The listener sets a timer for their listening, not for one book, so the phone's 
 
 - A book's start takes the timer from the other reader before anything sounds (`ReaderViewModel.claimPlayback()`).
   A timer that fades out ends there instead, and VoiceOver hears `SleepTimerHandOverWording.fadeEndedByTheMove`.
+  Remote Play calls `ReaderViewModel.pauseOtherReadersForPlayback` before the old book's pause ends the fade, so the same announcement runs once.
 - A reader that closes while the other stays leaves its timer to that one (`close(_:leavingTimerTo:)`), halted unless that book plays.
 - `PhoneSession.play()` is the timer's own play, for its sheet, Reset Timer, and a shake.
   A book still to load (`ReaderViewModel.isYetToLoad`) plays once it has loaded (B148).
@@ -182,10 +183,11 @@ The listener sets a timer for their listening, not for one book, so the phone's 
   `testTheGridRowsKeepOrderAndPairs` pins their order, at most three to a row, Add bookmark, Bookmarks, and Headings together, each pair of moves in a row of its own, and Show text as last.
 
 ### The search sheet and its typing pause
-<!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
+<!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Models/BookSearchTiming.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
 
 - The sheet is `PhoneSearchSheet` (`Platform/iOS/Views/Reader/`), thin over `PhoneBookSearchSource` and over the Mac's `BookSearchModel` and `BookSearchEngine`.
-  - VoiceOver's order is the title, Back to Book, the field, the status line, the Match Case switch, the regular-expression switch, Display for a text book, a "Search results" heading, and then the results in the order they lie in the book.
+  - VoiceOver's order is the title, Back to Book, the field, the status line, the Match Case switch, the regular-expression switch, Display for a text book, a "Search results" heading, and then the results.
+    In a transcript a typed time puts the sentence heard then first, followed by the text matches in book order.
     Match Case is bound to `BookSearchModel.matchCase`, with the Mac's label and hint (`BookSearchWording.matchCaseLabel`, `matchCaseHint`).
   - The Mac's words are shared through `BookSearchWording` (`Search/BookSearchWording.swift`): the field's label "Search text" and its two hints, the switch's label "Use regular expression" and its hint, the "Search results" label, and Back to Book's hint "Close search and return to the book".
     The Mac's sheet reads them from there too, with the values unchanged.

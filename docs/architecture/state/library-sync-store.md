@@ -137,7 +137,11 @@ Matching an older blob in the store alone cannot prove that a file is safe to ov
 An ambiguous match is copied and both digests checked before replacement.
 The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
-Installation checks ownership again and cannot recreate a package removed during the fetch.
+To compare a leftover file, `StoreFetch.destination` restores owner read access only on a regular file of this user with one name and no link through the package.
+If it still cannot read the file, the download stops and the file stays.
+The download checks every folder from the package down for symbolic links before comparing a file and again before installing it.
+For a file with another hard link, the replacement takes its tags and creation date from a private copy of the metadata, so the other name keeps its permissions.
+Installation cannot recreate a package removed during the fetch.
 
 ### Files that a power cut damaged
 <!-- id: store-damaged-files; keys: power cut, forced restart, empty file, only zeros, isEmptied, canBeRemnant, restoreRemnants, B174; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Base/SavedFile.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/StoreFetchTests.swift -->
@@ -213,12 +217,14 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - where Replace Existing has given the book another package meanwhile, the next sync brings the version to that one (B227).
 
 A row always has the checksum of the file it holds, also where another book has the same (`Book.takeFiles(of:)`, B218), or Find Duplicate Books would take it for a copy of the old file.
+The row drops the old file's ISBN, language, identifier and EPUB version when sync changes the file or cannot tell that it is the same.
+Book Settings can then read those fields from the new file, keeping the publisher and publication date the listener can edit.
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`), and [the earlier one's book file is kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once).
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### A stop between two steps
-<!-- id: library-sync-after-a-stop; keys: B236, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+<!-- id: library-sync-after-a-stop; keys: B236, FU126, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 `StoreFetch.update` first puts the pointer right after a stop (`afterStop`), so TextMouth's own files don't pass for a person's change (B236):
 - `recording` names the version made here that is about to be recorded.
@@ -228,6 +234,9 @@ When two devices record versions before either sees the other's, the registers k
 - `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
 An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
+
+A stop after a download can leave the library row with the old checksum.
+For a folder of edited tracks, `SyncCenter.isBehind` checks the files against the pointer and the checksum against the saved edits before updating that row (FU126).
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->
@@ -245,12 +254,12 @@ Except for the joining copy, the entry takes the scan stamp even if the upload f
 A [removal](library-sync.md#book-removal-receipts) with a later stamp wins even when its change file arrives last.
 
 ## SyncFolderIO and each platform's folder access
-<!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
+<!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/OffMainWork.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
 
 The engine reaches the folder only through the `SyncFolderAccess` protocol (`withFolder`, `list`, `read`, `fetch`, `write`, `copyIn`, `uploadState`, `evictLocalCopy`, `sweepPartialFiles`).
 `SyncFolderIO` is the work both platforms share, so the two never differ:
 - a staged write: the file is made whole under a hidden `.partial-<uuid>` name and moved in, so a crash never leaves a half file under a final name, and `moveItem` never goes over a file;
-- reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`runDetached`, `awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread, and a busy process never starts one late (B39, B54);
+- reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`OffMainWork.detachedQueue`, `SyncFolderIO.awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread (B39, B54);
 - Compare Libraries' fetches start the same way (`LibraryCopyReader`);
 - a call not begun at its limit (`coordinationLimit`, 30 seconds) is cancelled as `.folderBusy`, never `.notDownloaded`, and its body never runs once the caller has given up; a body already running gets one more limit (`CoordinatedCall`);
 - `waitUntilHere`: it asks iCloud Drive for one file once, answers `.offline` at once when the network is gone, and gives up as `.notDownloaded` after a limit counting only time with no bytes arriving, so a long file that is arriving is never cancelled;

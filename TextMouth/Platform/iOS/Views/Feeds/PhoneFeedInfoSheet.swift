@@ -2,7 +2,7 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-/// Feed Info… on the iPhone (FR53, phases F1 and F4), over the Mac's own
+/// Feed Settings… on the iPhone (FR53, phases F1 and F4), over the Mac's own
 /// `FeedInfoModel` and in the Mac's words: what the feed says of itself and
 /// how TextMouth keeps it, each a row VoiceOver reads as one element; its
 /// description; the folder its downloads go to; its two exceptions to the
@@ -59,6 +59,8 @@ struct PhoneFeedInfoSheet: View {
 
     /// The question showing, Unsubscribe's or Delete Feed's, if any.
     @State private var confirmation: FeedConfirmation?
+    /// No other device should see an interval passed on the way.
+    @StateObject private var deletionDays = DownloadDaysDraft()
     /// The row whose list of choices is open, if any.
     @State private var openChoice: PhoneFeedInfo.ChoiceRow?
     /// The row whose list was last opened: `onDismiss` runs once `openChoice` is already nil, and focus returns here.
@@ -122,13 +124,13 @@ struct PhoneFeedInfoSheet: View {
             .navigationTitle(model.feed?.title ?? FeedWording.feedInfoTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FeedWording.doneTitle, action: onDone)
+                PhoneSheetButton(title: CommonWording.done, action: onDone)
             }
             .alert(confirmation?.title ?? "", isPresented: isConfirming, presenting: confirmation) { asked in
                 Button(asked.confirmTitle, role: .destructive) {
                     confirmed(asked)
                 }
-                Button(FeedWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { asked in
                 Text(asked.message)
             }
@@ -141,6 +143,7 @@ struct PhoneFeedInfoSheet: View {
             })
         }
         .phoneSheetEscape { onDone() }
+        .savingDownloadDays(deletionDays, in: model.ownDays, followsGlobal: model.deletesAfterGlobalDays)
     }
 
     // MARK: - Parts
@@ -245,7 +248,7 @@ struct PhoneFeedInfoSheet: View {
                 adjustment: .feedDeleteDownloadsDays,
                 offSwitch: .neverDeletePlayedDownloads,
                 rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
-                value: Binding(get: { model.deleteDaysAfterPlaying }, set: { model.deleteDaysAfterPlaying = $0 }),
+                value: deletionDays.editing(model.ownDays),
                 isEnabled: !model.deletesAfterGlobalDays
             )
         } header: {
@@ -267,17 +270,12 @@ struct PhoneFeedInfoSheet: View {
         hint: String = "",
         isEnabled: Bool = true
     ) -> some View {
-        Button {
-            lastOpenedChoice = row
-            openChoice = row
-        } label: {
-            PhoneValueRow(name: name, value: value)
-        }
-        .disabled(!isEnabled)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
-        .accessibilityHint(isEnabled ? hint : "")
-        .accessibilityFocused($focusedRow, equals: row)
+        PhoneValueRow(name: name, value: value)
+            .choiceButton(label: label, hint: isEnabled ? hint : "", isDisabled: !isEnabled) {
+                lastOpenedChoice = row
+                openChoice = row
+            }
+            .accessibilityFocused($focusedRow, equals: row)
     }
 
     /// The list of choices `row` opens: the folders the feed's downloads may go to, or the three "List and download"
@@ -345,7 +343,7 @@ struct PhoneFeedInfoSheet: View {
         )
     }
 
-    /// Does what the question `asked` asked about, once confirmed: Unsubscribe, or Delete Feed… (FR14). Feed Info asks about no item.
+    /// Does what the question `asked` asked about, once confirmed: Unsubscribe, or Delete Feed… (FR14). Feed Settings asks about no item.
     private func confirmed(_ asked: FeedConfirmation) {
         switch asked.kind {
         case .unsubscribe:

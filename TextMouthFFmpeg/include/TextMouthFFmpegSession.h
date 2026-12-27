@@ -41,7 +41,7 @@ typedef enum {
 int tmff_session_prepare(void);
 
 /* The processor features FFmpeg now believes in: what tmff_session_prepare found when it came
-   first, and what a confined process still reports (the Debug confinement check compares). */
+   first, and what a confined process still reports (the confinement test compares). */
 int tmff_session_cpu_features(void);
 
 /* The most FFmpeg may allocate at once (av_max_alloc), 256 MB: far more than any audio frame or
@@ -99,8 +99,14 @@ void tmff_session_stop(tmff_session *session);
 /* Frees the session and everything FFmpeg holds for it (not the descriptor). NULL is allowed. */
 void tmff_session_close(tmff_session *session);
 
+/* The Mac candidate asks for the same test modes as Debug. Both main.c and
+   session.c read this header. The helper that ships has none of these modes. */
 #ifdef DEBUG
-/* Debug builds only (TMFF_MODE_FORMCHECK): runs the checks of the session's conversion of sound
+#define TMFF_TEST_MODES 1
+#endif
+
+#ifdef TMFF_TEST_MODES
+/* TMFF_MODE_FORMCHECK runs the checks of the session's conversion of sound
    that changes its form, on frames made up in memory (no file, no decoder, nothing from outside),
    and writes one line for each into `out` (of `capacity` bytes): "name=status frames=N largest=B
    changes=C", the status being the TMFF_EXIT_ number it ended with, N the frames it wrote, B the most

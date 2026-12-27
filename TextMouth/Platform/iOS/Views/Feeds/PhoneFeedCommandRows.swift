@@ -68,14 +68,16 @@ struct PhoneFeedCommandRows: View {
     @State private var isRefreshing = false
     /// Where the Import sheet first offers to put the feeds' folders, kept from the request while its picker shows.
     @State private var importParentPath = ""
-    /// The subscriptions the file exporter writes, kept from the request while the exporter shows.
-    @State private var export: OPMLExport?
+    /// The row can scroll away. Only leaving Settings retires an export.
+    private let confirmations: SheetConfirmations
+    @State private var export: (subscriptions: OPMLExport, canConfirm: @MainActor () -> Bool)?
     /// VoiceOver's focus, set only as the Import sheet closes.
     @AccessibilityFocusState private var focus: Row?
 
     /// The rows over `library`'s feeds, asking through the app's one feeds hub.
-    init(library: LibraryViewModel) {
+    init(library: LibraryViewModel, confirmingIn screen: SheetConfirmations) {
         self.library = library
+        confirmations = screen
         _presenter = ObservedObject(wrappedValue: PhoneFeedsHub.shared.presenter)
         _center = ObservedObject(wrappedValue: library.feeds)
     }
@@ -163,19 +165,19 @@ struct PhoneFeedCommandRows: View {
         .accessibilityHint(FeedWording.exportPanelMessage)
         // The request leaves with its exporter, so what it writes is kept for the words said once it is saved.
         .onChange(of: presenter.opmlExportRequest) { _, request in
-            if let request { export = request }
+            if let request { export = (request, confirmations.stillOpen) }
         }
         .fileExporter(
             isPresented: isExporting,
             // The request itself as the exporter opens, a turn before `export` holds it.
-            document: (presenter.opmlExportRequest ?? export).map { OPMLExportDocument($0) },
+            document: (presenter.opmlExportRequest ?? export?.subscriptions).map { OPMLExportDocument($0) },
             contentType: OPMLFileType.written,
             defaultFilename: FeedWording.exportFileName,
             onCompletion: { result in
                 guard let export else { return }
                 // Once the exporter has closed, so its closing never cuts the words off, nor refuses a failure's alert.
                 VoiceOverAnnouncer.afterSheetCloses {
-                    presenter.opmlExportEnded(result, export, in: context)
+                    presenter.opmlExportEnded(result, export.subscriptions, in: context, canConfirm: export.canConfirm)
                 }
             }
         )

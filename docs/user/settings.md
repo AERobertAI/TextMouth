@@ -32,7 +32,9 @@ Four tabs have pages of their own, and this page holds the rest:
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
 Voice language shortens the list of voices to one language, or offers them all.
+If the system is slow to find your voice, the iPhone's Voice row and the Mac's Quality and Language update when it does.
 Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
+Leaving Settings stops the sample, as does leaving the Voice tab on the Mac.
 Default speed goes from 50 to 650 words per minute, and starts at 200; Default pitch goes from 0.5 to 2, and 1 is the voice's own.
 A book, a feed, a folder, and the Reading List can each have [their own](own-voice-and-speed.md).
 
@@ -209,7 +211,7 @@ Each hint is shown as a caption under its checkbox, and VoiceOver says it once, 
 - "Ask before opening web links", on by default, has a web or mail link in the formatted text ask first, as in "Open example.com in your browser?" or "Write to someone@example.com in your mail app?".
   See [Reader windows](reader-windows.md#web-links-in-formatted-text).
   Off, a link opens at once.
-  It covers the links in a feed's description too, in Feed Info and Show Description….
+  It covers the links in a feed's description too, in Feed Settings and Show Description….
 - "Use the book's style", on by default and last in the group, shows an EPUB's, an HTML book's, a DAISY 2.02 book's, or a web archive's own pages in the publisher's fonts, colors, and layout (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
   Off, those pages keep their pictures and tables in the system's font and colors.
   A reader showing a book's own page shows it again at once, and what is read aloud stays the same.
@@ -240,7 +242,7 @@ It has two sliders and no steppers:
   Each audiobook can override this with its own pitch."
 
 Each moves by 0.05 times and starts at 1.0.
-Save to Global Settings in a book's Audio Settings sets both from that book (see [Reader windows](reader-windows.md#a-books-own-settings)), and an audiobook open in a reader takes a new default at once.
+Save to Global Settings in an audiobook's Book Settings sets both from that book (see [Reader windows](reader-windows.md#a-books-own-settings)), and an audiobook open in a reader takes a new default at once.
 Both are kept in config.json as defaultAudioSpeed and defaultAudioPitch (see [Editing settings in config.json](config-json.md#audiobooks-settings)).
 The Library counts an audiobook's time left at the speed it plays at, so with a default of 1.5 an hour-long audiobook has 40 minutes left.
 Its rows, the Continue button, the summary line, and Speak Info, in the Library and in a reader, all do; so do the iPhone Library's rows, its Continue row, and its summary.

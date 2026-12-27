@@ -19,6 +19,8 @@ extension PhoneImportRefusal: LocalizedError {
             return PhoneImportWording.undecodedSoundRefusal(fileName: fileName)
         case .wordOlderThanSix:
             return PhoneImportWording.wordOlderThanSixRefusal(name)
+        case .conflictingWordVersions:
+            return PhoneImportWording.conflictingWordVersionsRefusal(name)
         case let .macBrailleTable(table):
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
         case let .missingTracks(count, first):
@@ -50,7 +52,7 @@ extension PhoneImportRefusal: LocalizedError {
 
     /// Throws for the files among `sources`, those an import would convert,
     /// that no conversion could import, before any is converted; nothing for
-    /// none: a copy-protected Windows Media, Matroska, or WebM file, with the
+    /// none: a copy-protected Windows Media, Matroska, WebM or RealMedia file, with the
     /// Mac's own refusal (`FFmpegAudioConverter.Failure.copyProtected`,
     /// FU-FFMPEG). No Mac could convert it either, so it is told as such
     /// before any other file's conversion fails.

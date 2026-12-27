@@ -61,6 +61,7 @@ enum PhoneFileEditorWiring {
     /// Joins the app's hub to `model`.
     static func install(on model: PhoneAppModel) {
         let hub = PhoneFileEditorHub.shared
+        hub.confirmations = model.screenConfirmations
         let session = model.session
         // Paused and left paused: nobody types while a book speaks, and an edit taken would start its speech again.
         hub.pausePlayingBook = { [weak session] in _ = session?.pauseBookForPreview() }

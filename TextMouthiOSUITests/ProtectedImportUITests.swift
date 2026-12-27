@@ -173,6 +173,20 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertFalse(heard.contains { Self.isCovered($0) }, "VoiceOver left the question:\n\(lines)")
     }
 
+    /// Walk to Cancel at large text without dragging or dismissing the
+    /// keyboard. The list must reveal the actual button in its one row.
+    func testVoiceOverBringsCancelAboveTheKeyboard() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "protected-import-scroll")
+        let app = try launchSendingAProtectedBook(textSize: Self.largestText)
+        try assertShowsAboveTheKeyboard(app.secureTextFields[Self.field], in: app)
+        try turnOn(service, record: record)
+        XCTAssertNotNil(record.moveForward(service, untilWordsBegin: "Cancel", limit: 14), record.lines.joined(separator: "\n"))
+        try assertShowsAboveTheKeyboard(app.buttons["Cancel"], in: app)
+        try pressHardwareEscape()
+        XCTAssertTrue(app.secureTextFields[Self.field].disappears(within: Self.patience))
+    }
+
     /// With VoiceOver on, a book opened locked puts VoiceOver in its password field as the keyboard comes up, where the app
     /// once froze (B145), so a braille display shows the field: the next element is the one after it. A wrong password is heard
     /// to be refused there, and leaves VoiceOver in the field: the line that says so is the next element then.
@@ -197,9 +211,9 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertEqual(afterTheRefusal?.hasPrefix(Self.refusal), true, "The refusal took VoiceOver out of the field:\n\(lines)")
     }
 
-    /// Book Information over the reader of an unlocked protected book has Remove Password… (FU09), which asks first: Cancel
-    /// leaves the password on, and Remove Password takes it off. The button then stays, dimmed, and Cancel leaves the sheet.
-    func testBookInformationRemovesThePasswordOfAnOpenBook() throws {
+    /// Book Settings over the reader of an unlocked protected book has Remove Password… (FU09), which asks first: Cancel
+    /// leaves the password on, and Remove Password takes it off. The button then stays, dimmed, and Done leaves the sheet.
+    func testBookSettingsRemoveThePasswordOfAnOpenBook() throws {
         try requireSound("Typing a password")
         let app = try launchSendingAProtectedBook()
         importLocked(in: app)
@@ -208,11 +222,11 @@ final class ProtectedImportUITests: TextMouthUITestCase {
             app.staticTexts[Self.readersHeading].disappears(within: Self.patience),
             "The right password never closed the question:\n\(app.debugDescription)"
         )
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        try openBookSettings(in: app)
         let remove = app.buttons["Remove Password…"]
         try swipeThroughTheList(of: app, towardTheEnd: true) { remove.exists && remove.isHittable }
         XCTAssertTrue(remove.isEnabled, "No Remove Password for an open protected book:\n\(app.debugDescription)")
-        keepScreenshot(of: app, named: "Book Information, Remove Password")
+        keepScreenshot(of: app, named: "Book Settings, Remove Password")
         for answer in ["Cancel", "Remove Password"] {
             remove.tap()
             let question = app.alerts.firstMatch
@@ -224,8 +238,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
             if answer == "Cancel" { XCTAssertTrue(remove.isEnabled, "Cancel took the password off") }
         }
         wait(for: [expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: remove)], timeout: Self.patience)
-        app.navigationBars["Book Information"].buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Book Information"].disappears(within: Self.patience), "Cancel left the sheet up")
+        closeSheet(titled: "Book Settings", with: "Done", in: app)
     }
 
     // MARK: - Several Books

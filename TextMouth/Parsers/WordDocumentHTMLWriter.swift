@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The HTML Writer
 
@@ -98,9 +99,9 @@ package struct WordHTMLWriter {
     /// The paragraphs that could be headings by their size or weight, if the
     /// document has no real headings: the index of each one's block, its
     /// census, and its inline HTML.
-    private var candidates: [(block: Int, census: WordCharacterCensus, content: String)] = []
+    private var candidates: [(block: Int, census: SizeCensus<Int>, content: String)] = []
     /// The census of every character of the document.
-    private var documentCensus = WordCharacterCensus()
+    private var documentCensus = SizeCensus<Int>()
     /// Whether the document has a heading by style or outline level.
     private var hasRealHeading = false
 
@@ -111,7 +112,7 @@ package struct WordHTMLWriter {
     private var paragraphHasText = false
     /// Its census by size and weight, and the number of characters it holds
     /// (white space between words included) and its first.
-    private var paragraphCensus = WordCharacterCensus()
+    private var paragraphCensus = SizeCensus<Int>()
     private var paragraphLength = 0
     private var paragraphFirst: Unicode.Scalar = " "
     /// Whether the white space that came right after its first character
@@ -384,7 +385,7 @@ package struct WordHTMLWriter {
             paragraph += "<em>"
             italicIsOpen = true
         }
-        Self.append(scalar, to: &paragraph)
+        XMLEscaping.appendHTML(scalar, to: &paragraph, escapingQuotes: false)
         if !paragraphHasText { paragraphFirst = scalar }
         paragraphHasText = true
         paragraphLength += 1
@@ -475,7 +476,7 @@ package struct WordHTMLWriter {
     private mutating func writePendingPages(separated: Bool) {
         if separated { paragraph += " " }
         for page in pendingPages {
-            paragraph += Self.pageSpan(page)
+            paragraph += TextutilPageBreaks.pageBreakSpan(page)
         }
         pendingPages.removeAll()
         previousWasSpace = true
@@ -531,9 +532,9 @@ package struct WordHTMLWriter {
     private mutating func writeWaitingMargins() {
         var block = ""
         for line in waitingMargins.take(page: includesPages ? String(pageBreakCount + 1) : nil) {
-            let pages = pendingPages.map(Self.pageSpan).joined()
+            let pages = pendingPages.map(TextutilPageBreaks.pageBreakSpan).joined()
             pendingPages.removeAll()
-            block += "<p>" + pages + Self.escaped(line) + "</p>\n"
+            block += "<p>" + pages + XMLEscaping.html(line, escapingQuotes: true) + "</p>\n"
         }
         guard !block.isEmpty else { return }
         if tableIsOpen {
@@ -611,7 +612,7 @@ package struct WordHTMLWriter {
         let hasText = paragraphHasText
         // The first words of a comment follow the name of who wrote it.
         if hasText, let lead = commentLead {
-            content = Self.escaped(lead) + " " + content
+            content = XMLEscaping.html(lead, escapingQuotes: true) + " " + content
             commentLead = nil
         }
         let census = paragraphCensus
@@ -623,7 +624,7 @@ package struct WordHTMLWriter {
         paragraph = ""
         paragraphHasText = false
         askedPageBreakBefore = false
-        paragraphCensus = WordCharacterCensus()
+        paragraphCensus = SizeCensus<Int>()
         paragraphLength = 0
         pendingWhitespace = ""
         previousWasSpace = true
@@ -657,10 +658,10 @@ package struct WordHTMLWriter {
         var standsAlone = false
         if !label.isEmpty {
             if hasText {
-                shown = Self.inserting(Self.escaped(label) + " ", into: content)
+                shown = Self.inserting(XMLEscaping.html(label, escapingQuotes: true) + " ", into: content)
             } else if !(markIsDeleted || styles.hides(markFormat, in: format)) {
                 standsAlone = true
-                shown = Self.escaped(label)
+                shown = XMLEscaping.html(label, escapingQuotes: true)
             }
         }
         // A paragraph that is an item of a list: a bullet, or a number that is not written as words.
@@ -775,7 +776,7 @@ package struct WordHTMLWriter {
     /// begins where its number does.
     private static func inserting(_ text: String, into content: String) -> String {
         var index = content.startIndex
-        while content[index...].hasPrefix(pageSpanOpening), let close = content[index...].range(of: "</span>") {
+        while content[index...].hasPrefix(TextutilPageBreaks.pageBreakSpanOpening), let close = content[index...].range(of: "</span>") {
             index = close.upperBound
         }
         return String(content[..<index]) + text + String(content[index...])
@@ -947,38 +948,13 @@ package struct WordHTMLWriter {
                 blocks[candidate.block] = "<h\(level)>" + Self.withoutEmphasis(candidate.content) + "</h\(level)>\n"
             }
         }
-        let firstPage = includesPages && wroteCountedCharacter ? Self.pageSpan(1) : ""
+        let firstPage = includesPages && wroteCountedCharacter ? TextutilPageBreaks.pageBreakSpan(1) : ""
         return firstPage + blocks.joined()
     }
-
-    /// How the span that marks a page begins, and the whole span of page `page`.
-    private static let pageSpanOpening = "<span role=\"\(TextutilPageBreaks.pageBreakRole)\"" // l10n: no (generated markup, not interface text)
-    private static func pageSpan(_ page: Int) -> String { pageSpanOpening + " aria-label=\"\(page)\"></span>" }
 
     /// `html` without its emphasis tags (the text is escaped, so these
     /// strings are never text).
     private static func withoutEmphasis(_ html: String) -> String {
         ["<strong>", "</strong>", "<em>", "</em>"].reduce(html) { $0.replacingOccurrences(of: $1, with: "") }
-    }
-
-    // MARK: Escaping
-
-    /// Appends `scalar` to `text`, escaped for HTML text.
-    private static func append(_ scalar: Unicode.Scalar, to text: inout String) {
-        switch scalar {
-        case "&": text += "&amp;"
-        case "<": text += "&lt;"
-        case ">": text += "&gt;"
-        default: text.unicodeScalars.append(scalar)
-        }
-    }
-
-    /// `text` escaped for HTML text and attribute values.
-    package static func escaped(_ text: String) -> String {
-        var result = ""
-        for scalar in text.unicodeScalars {
-            if scalar == "\"" { result += "&quot;" } else { append(scalar, to: &result) }
-        }
-        return result
     }
 }

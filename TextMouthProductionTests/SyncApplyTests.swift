@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 
 /// What a merged state does to a library (FR43): details, places, bookmarks,
 /// folders, removals, new books, and the reading list.
@@ -197,6 +198,27 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(removed.booksToAdd.isEmpty)
     }
 
+    /// A synced edit remembers its import in a new row and in a row
+    /// whose files are updated. Only a different book loses it (FU126).
+    func testTheOriginalChecksumFollowsTheEditedFile() throws {
+        var original = Fixtures.book(format: .audio, md5: "import")
+        var edited = original
+        edited.takeEditedAudioHash("edited")
+        let content = SyncContent(manifest: "edit", of: edited)
+        let versions = Fixtures.presence(of: edited, wall: 1) + [
+            Fixtures.entry(.book(edited.id, .content), SyncValueCoding.json(content), wall: 2)
+        ]
+        let new = try XCTUnwrap(apply(versions, to: Library()).booksToAdd.first?.book)
+        XCTAssertEqual(new.audioImportHash, original.md5Hash)
+        XCTAssertEqual(new.md5Hash, edited.md5Hash)
+        original.takeFiles(of: content)
+        XCTAssertEqual(original.audioImportHash, new.audioImportHash)
+        original.takeFiles(of: Fixtures.content(of: edited, manifest: "older reader"))
+        XCTAssertEqual(original.audioImportHash, "import")
+        original.takeFiles(of: Fixtures.content(of: Fixtures.book(format: .audio, md5: "other")))
+        XCTAssertNil(original.audioImportHash)
+    }
+
     /// A book this library has under another ID (imported on both) stays one book. The merge names its checksum, for the
     /// library to look whether its own file really has it (B269).
     func testBookImportedOnBothStaysOne() {
@@ -246,7 +268,167 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.library.books.first?.bookmarks.first?.label, "new")
     }
 
+    /// A time that is already in the shorter file must never be used on the
+    /// uncut recording, even if the change file gets here first (B213).
+    func testPlaceInAnEditWaitsForItsAudio() throws {
+        var here = Fixtures.book(format: .audio, md5: "uncut")
+        here.readingPosition = ReadingPosition(characterOffset: 120)
+        var there = here
+        there.md5Hash = "cut"
+        let position = SyncKey.book(here.id, .position)
+        let held = Fixtures.content(of: here, manifest: "before")
+        let cut = Fixtures.content(of: there, manifest: "after")
+        let place = Fixtures.entry(position, .object([
+            "chapterIndex": .integer(0), "characterOffset": .integer(370),
+            "lastUpdated": .string("2026-01-01T00:00:00Z"),
+            "audioPlace": .object([
+                "file": .object(["book": .string("cut")]), "at": .object(["chapter": .integer(0), "offset": .integer(370)])
+            ])
+        ]), wall: 2)
+        let winners = Fixtures.registers([place, Fixtures.entry(.book(here.id, .content), SyncValueCoding.json(cut), wall: 2)])
+        let waiting = SyncMerge.apply(winners, to: Fixtures.library(books: [here]), voices: nil, held: [here.id: held])
+        XCTAssertEqual(waiting.library.books.first?.readingPosition, here.readingPosition)
+        XCTAssertFalse(waiting.appliedKeys.contains(position))
+        XCTAssertTrue(waiting.booksAwaitingFiles.contains(here.id))
+        let landed = SyncMerge.apply(winners, to: Fixtures.library(books: [there]), voices: nil, held: [here.id: cut])
+        XCTAssertEqual(landed.library.books.first?.readingPosition?.characterOffset, 370)
+        XCTAssertTrue(landed.appliedKeys.contains(position))
+    }
+
+    /// A 0.6.11–14 rename leaves the companion alone. A different number
+    /// no longer belongs to it, and neither does a deletion (B213).
+    func testLegacyBookmarkRenameMoveAndRemovalWithAMark() throws {
+        let book = Fixtures.book(format: .audio, md5: "song")
+        let library = Fixtures.library(books: [book])
+        var bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 20, label: "new name")
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let mark = AudioEditPlaces.Mark(file: .init(book: book.md5Hash), at: bookmark.place)
+        let other = Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), SyncValueCoding.json(mark), wall: 2)
+        // The older app knows only the ordinary bookmark fields.
+        func merge(_ value: JSONValue, removingBook: Bool = false) -> SyncApplication {
+            var entries = [other, Fixtures.entry(key, value, wall: 3)]
+            if removingBook { entries.append(Fixtures.entry(.book(book.id, .presence), .null, wall: 1)) }
+            return SyncMerge.apply(Fixtures.registers(entries), to: library, voices: nil)
+        }
+        let renamed = merge(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertEqual(renamed.library.books.first?.bookmarks.first?.audioPlace, mark)
+        XCTAssertTrue(renamed.entriesToRecord.isEmpty)
+        bookmark.characterOffset = 40
+        let moved = merge(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertEqual(moved.library.books.first?.bookmarks.first?.characterOffset, 40)
+        XCTAssertNil(moved.library.books.first?.bookmarks.first?.audioPlace)
+        XCTAssertEqual(merge(.null, removingBook: true).booksToRemove, [book.id])
+    }
+
     // MARK: A text and its recording (B250)
+
+    /// A time of 10.1 seconds and letter 101 have the same stored number.
+    /// If the other device already restored the words, take them with the
+    /// winning text even though its bookmark's name and date also match.
+    func testAReplyWithWordsAtTheSameNumberReplacesTheTime() throws {
+        var book = Fixtures.book()
+        let anchor = TextAnchor(before: "café", after: "matin", fraction: 0.5)
+        let word = Bookmark(number: 1, chapterIndex: 0, characterOffset: 101, label: "ticket", anchor: anchor)
+        var time = word
+        time.anchor = nil
+        time.audioPlace = .init(file: .init(book: "recording"), at: time.place, text: .init(at: word.place, anchor: anchor))
+        book.bookmarks = [time]
+        let key = SyncKey.bookmark(book: book.id, id: word.id)
+        // The conversion itself must have gone out even if the chapter,
+        // time and date stayed the same. Both forms are real projections.
+        var original = book
+        original.bookmarks = [word]
+        var audio = book
+        audio.format = .audio
+        let before = SyncProjection.of(Fixtures.library(books: [original]), contents: [:])
+        let after = SyncProjection.of(Fixtures.library(books: [audio]), contents: [:])
+        XCTAssertNotNil(SyncMerge.changes(from: before, to: after, atLaunch: false)[key])
+        XCTAssertNil(SyncMerge.changes(from: after, to: after, atLaunch: false)[key])
+        let reply = [
+            Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2),
+            Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(word)), wall: 3),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), .null, wall: 3)
+        ]
+        let result = apply(reply, to: Fixtures.library(books: [book]))
+        let received = try XCTUnwrap(result.library.books.first?.bookmarks.first)
+        XCTAssertEqual(received.anchor, anchor)
+        XCTAssertNil(received.audioPlace)
+        XCTAssertTrue(result.entriesToRecord.isEmpty)
+
+        // An older text had only a number. Its reply clears the companion
+        // explicitly. A legacy device sending just that number did not.
+        var bare = word
+        bare.anchor = nil
+        time.audioPlace?.text = .init(at: word.place, anchor: nil)
+        book.bookmarks = [time]
+        let legacy = [Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(bare)), wall: 3)]
+        let library = Fixtures.library(books: [book])
+        XCTAssertEqual(apply(legacy, to: library).library.books.first?.bookmarks, [time])
+        let clear = Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), .null, wall: 3)
+        XCTAssertNil(apply(legacy + [clear], to: library).library.books.first?.bookmarks.first?.audioPlace)
+
+        // The reader has already found that word further into a revised
+        // text. A second delivery of this reply must leave it there.
+        var relocated = word
+        relocated.characterOffset = 164
+        book.bookmarks = [relocated]
+        XCTAssertEqual(apply(reply, to: Fixtures.library(books: [book])).library.books.first?.bookmarks, [relocated])
+    }
+
+    /// A protected text can supply only its original numbers. A reply
+    /// restoring them must clear the time even when the chapter and
+    /// offset coincide, or the next record sends that time back (B272).
+    func testRestoringANumericPositionAtTheSameOffsetDoesNotEcho() {
+        var book = Fixtures.book()
+        var original = ReadingPosition(chapterIndex: 1, characterOffset: 101, globalCharacterOffset: 710)
+        original.lastUpdated = Date(timeIntervalSince1970: 200)
+        var time = original
+        time.globalCharacterOffset = 301
+        time.audioPlace = .init(file: .init(book: "audio"), at: time.place, start: 200,
+                                text: .init(at: original.place, anchor: nil, global: original.globalCharacterOffset))
+        book.readingPosition = time
+        let key = SyncKey.book(book.id, .position)
+        let reply = Fixtures.entry(key, SyncValueCoding.json(original), wall: 3)
+        let library = Fixtures.library(books: [book])
+        let entries = [
+            Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2),
+            reply
+        ]
+        let result = apply(entries, to: library)
+        XCTAssertEqual(result.library.books.first?.readingPosition, original)
+        var baseline = SyncProjection.of(library, contents: [:])
+        baseline.absorbApplied(result.appliedKeys, from: Fixtures.registers(entries), own: result.ownValues)
+        let now = SyncProjection.of(result.library, contents: [:])
+        XCTAssertNil(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[key])
+
+        // A number alone on a device still playing audio cannot say the
+        // file changed. Nor can an unrelated number clear the source.
+        XCTAssertEqual(apply([reply], to: library).library.books.first?.readingPosition, time)
+        var different = original
+        different.globalCharacterOffset = 800
+        let unrelated = Fixtures.entry(key, SyncValueCoding.json(different), wall: 4)
+        XCTAssertEqual(apply(entries + [unrelated], to: library).library.books.first?.readingPosition, time)
+        book.format = .audio
+        let audio = Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2)
+        let playing = apply([audio, reply], to: Fixtures.library(books: [book]))
+        XCTAssertEqual(playing.library.books.first?.readingPosition, time)
+    }
+
+    /// A bookmark made while listening has never named a word in a text.
+    /// Its recording mark alone is no reason to move or answer it (B272).
+    func testNewAudioBookmarkHasNoFormerTextPlace() throws {
+        let book = Fixtures.book()
+        let bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 230, label: "new")
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let mark = AudioEditPlaces.Mark(file: .init(book: "audio"), at: bookmark.place)
+        let entries = Fixtures.presence(of: book, wall: 3) + [
+            Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(bookmark)), wall: 2),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), SyncValueCoding.json(mark), wall: 2)
+        ]
+        let result = apply(entries, to: Fixtures.library(books: [book]))
+        XCTAssertEqual(result.library.books.first?.bookmarks.first?.place, bookmark.place)
+        XCTAssertNil(result.entriesToRecord[key])
+    }
 
     /// What another device saved in a book's text says nothing of the recording here, and the other way round. While the
     /// winning files are of the other kind than the row's, each such key waits. In a recording a place with words is given

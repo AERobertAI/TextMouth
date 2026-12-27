@@ -28,6 +28,7 @@ private struct PhoneViewsList: View {
     @State private var afterSave: String?
     @State private var question: PhoneViewQuestion?
     @State private var asking = false
+    @State private var confirmations = SheetConfirmations()
 
     /// Each action consults the current definition and sort at invocation.
     private var actions: LibraryViewsSettingsActions {
@@ -57,7 +58,7 @@ private struct PhoneViewsList: View {
             .navigationTitle(Words.sectionHeader)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .phoneSheetEscape { dismiss() }
             .fullScreenCover(item: $editor, onDismiss: editorClosed) { draft in
@@ -70,10 +71,12 @@ private struct PhoneViewsList: View {
             }
             .alert(questionTitle, isPresented: $asking, presenting: question) { request in
                 let deleting = request.operation == .delete
-                Button(deleting ? Words.deleteButton : Words.restoreButton, role: deleting ? .destructive : nil) {
-                    if let words = request.confirm(in: actions) { PhoneViewTarget.announce(words, in: store) }
+                Button(deleting ? CommonWording.delete : Words.restoreButton, role: deleting ? .destructive : nil) {
+                    if let outcome = request.confirm(in: actions), let words = outcome.message {
+                        PhoneViewTarget.announce(words, in: store, confirmingIn: !deleting && outcome.succeeded ? confirmations : nil)
+                    }
                 }
-                Button(Words.cancelButton, role: .cancel) { request.cancel() }
+                Button(CommonWording.cancel, role: .cancel) { request.cancel() }
             } message: { request in
                 Text(request.operation == .delete ? Words.phoneDeleteMessage : Words.restoreMessage)
             }
@@ -82,6 +85,7 @@ private struct PhoneViewsList: View {
                 asking = false
             }
         }
+        .onDisappear(perform: confirmations.close)
     }
 
     /// The title names the view that was offered, even if sync changes it.
@@ -126,8 +130,10 @@ private struct PhoneViewsList: View {
             question?.cancel()
             question = PhoneViewQuestion(command == .delete ? .delete : .restore, for: target)
             asking = true
-        case .report(let words, _): PhoneViewTarget.announce(words, in: store)
-        case nil: PhoneViewTarget.announce(PhoneLibraryEditWording.changed, in: store)
+        case .report(let words, _):
+            // A direct report from Restore is a refusal (name taken).
+            PhoneViewTarget.announce(words, in: store, confirmingIn: command == .restoreDefault ? nil : confirmations)
+        case nil: PhoneViewTarget.announce(PhoneLibraryEditWording.changed, in: store, confirmingIn: nil)
         }
     }
 
@@ -144,7 +150,7 @@ private struct PhoneViewsList: View {
 
     /// Let the system dismiss the editor before reporting a successful save.
     private func editorClosed() {
-        if let words = afterSave { PhoneViewTarget.announce(words, in: store) }
+        if let words = afterSave { PhoneViewTarget.announce(words, in: store, confirmingIn: confirmations) }
         afterSave = nil
     }
 }

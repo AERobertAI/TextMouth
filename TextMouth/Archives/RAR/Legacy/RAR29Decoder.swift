@@ -255,7 +255,7 @@ private struct RAR29LZ {
 /// The PPMd half of RAR 2.9 (rardecode's `ppm29Decoder`): the model's
 /// bytes, with an escape byte that marks matches, filters, and the end.
 private struct RAR29PPM {
-    private var model: PPMdModel
+    private var model: PPMdModel<RARRangeDecoder>
     /// The byte that says "a command follows", until a block names another.
     private var escape: UInt8 = 2
 
@@ -384,10 +384,9 @@ package final class RAR29Decoder: RARDecoder {
     /// Whether RAR's six standard programs run as Swift, not in the machine.
     private let recognizesStandardFilters: Bool
 
-    /// What each program the decoder's members have defined is, in order:
-    /// a standard program, or nil for one the machine runs. Each entry
-    /// took at least two bytes of input, which bounds the list.
-    package private(set) var definedFilters: [RAR3Filter.Standard?] = []
+    /// Only corpus tests supply a list to record definitions. An archive
+    /// can keep defining programs long after it has forgotten earlier ones.
+    package var definedFilters: [RAR3Filter.Standard?]?
 
     /// A decoder.
     ///
@@ -400,7 +399,7 @@ package final class RAR29Decoder: RARDecoder {
     ///   - budget: the machine commands its programs may run, which the
     ///     archive shares among its decoders; a new one by default.
     package init(
-        ppmMemoryLimitMegabytes: Int = PPMdModel.memoryLimitMegabytes,
+        ppmMemoryLimitMegabytes: Int = PPMd.memoryLimitMegabytes,
         recognizesStandardFilters: Bool = true,
         budget: RARVMBudget = RARVMBudget()
     ) {
@@ -534,20 +533,22 @@ package final class RAR29Decoder: RARDecoder {
                 let filter = try RAR3Filter(code: code, recognizingStandard: recognizesStandardFilters)
                 if filter.standard == nil { machineProgramCode += code.count }
                 filters.append(filter)
-                definedFilters.append(filter.standard)
+                definedFilters?.append(filter.standard)
                 filterLengths.append(length)
             }
 
-            // The global data for this run.
+            // Only the machine uses a run's global data. A standard
+            // filter still has to read it to detect a short record.
+            let filter = filters[filterNumber]
             var global: [UInt8] = []
             if flags & 0x08 != 0 {
                 let count = Int(try bits.readRAR3UInt32())
                 guard count <= RARVM.globalSize - RARVM.fixedGlobalSize else { throw RARError.damaged(.filter) }
-                global = try bits.readBytes(count)
+                let supplied = try bits.readBytes(count)
+                if filter.standard == nil { global = supplied }
             }
 
-            let filter = filters[filterNumber]
-            try window.queueFilter(offset: Int(offset), length: length) { [budget] bytes, position in
+            try window.queueFilter(offset: Int(offset), length: length, globalBytes: global.count) { [budget] bytes, position in
                 try filter.apply(registers: registers, global: global, to: &bytes, position: position, budget: budget)
             }
         } catch RARError.endOfInput {

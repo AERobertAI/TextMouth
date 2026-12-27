@@ -50,7 +50,7 @@ struct PhoneGoToSheet: View {
             .navigationTitle(PhoneGoToModel.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
             }
             .voiceOverLands(on: model.initialFocus, $voiceOverField)
             .background(VoiceOverArrivalRunner(appeared: focusOpeningField).accessibilityHidden(true))

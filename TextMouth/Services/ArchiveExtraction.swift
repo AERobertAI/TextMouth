@@ -95,6 +95,9 @@ enum ArchiveExtractor {
                 try extract(entry, of: archive, into: directory, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
             } catch Archive.ArchiveError.uncontainedSymlink {
                 throw FileImportError.archiveLinksOutside
+            } catch CocoaError.fileWriteFileExists {
+                // ZIPFoundation writes links itself, outside createFile.
+                throw FileImportError.archiveNameTaken((entry.path as NSString).lastPathComponent)
             } catch let error as Archive.ArchiveError {
                 throw damaged(entry, by: error)
             }
@@ -138,7 +141,7 @@ enum ArchiveExtractor {
                     throw FileImportError.archivePathOutside
                 }
                 if member.isDirectory {
-                    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                    try createEntryFolder(at: destination)
                 } else {
                     try extractFile(memberAt: index, of: archive, to: destination, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
                 }
@@ -159,7 +162,6 @@ enum ArchiveExtractor {
         isCancelled: ImportCancellationCheck,
         wrote: (Int64) -> Void
     ) throws {
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let handle = try createFile(at: destination)
         defer { try? handle.close() }
         // A member that declares no size is held by the budget, which stops it.
@@ -219,7 +221,7 @@ enum ArchiveExtractor {
         case .directory:
             // Created plainly: an archive's own permissions could make a
             // folder that the files inside it, or its removal, cannot enter.
-            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            try createEntryFolder(at: destination)
         case .symlink:
             try extractLink(entry, of: archive, to: destination, budget: budget)
             wrote(Int64(clamping: entry.uncompressedSize))
@@ -234,10 +236,7 @@ enum ArchiveExtractor {
         // No path macOS accepts is longer than PATH_MAX, so a longer "link"
         // is damage; it is refused before ZIPFoundation reads it whole.
         guard entry.uncompressedSize <= UInt64(PATH_MAX) else { throw Archive.ArchiveError.invalidEntrySize }
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        try createEntryFolder(at: destination.deletingLastPathComponent())
         // `symlinksValidWithin` is left at its default, the folder that holds the link, so a link that
         // resolves outside it is refused (ZIPFoundation 0.9.21 replaced `allowUncontainedSymlinks: false`).
         let checksum = try archive.extract(entry.entry, to: destination, skipCRC32: false)
@@ -257,10 +256,6 @@ enum ArchiveExtractor {
         isCancelled: ImportCancellationCheck,
         wrote: (Int64) -> Void
     ) throws {
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
         let handle = try createFile(at: destination)
         defer { try? handle.close() }
 
@@ -294,9 +289,28 @@ enum ArchiveExtractor {
         let reason: any Error
     }
 
+    /// An earlier file can occupy a folder's name, even when only a
+    /// later entry's path asks for that folder. Name the collision.
+    private static func createEntryFolder(at url: URL) throws {
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        } catch {
+            // In "notes/part/one" the file in the way may be "notes".
+            // Stop at the first existing folder, preserving other errors.
+            guard url.path.utf8.count < Int(PATH_MAX) else { throw error }
+            var item = url
+            while item.pathComponents.count > 1, !item.isFolder {
+                if item.isExistingFile { throw FileImportError.archiveNameTaken(item.lastPathComponent) }
+                item = item.deletingLastPathComponent()
+            }
+            throw error
+        }
+    }
+
     /// Creates the file at `url` for writing, failing rather than replacing
     /// anything already there or following a link there.
     private static func createFile(at url: URL) throws -> FileHandle {
+        try createEntryFolder(at: url.deletingLastPathComponent())
         var failure: Int32 = 0
         let descriptor = url.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else {
@@ -310,9 +324,9 @@ enum ArchiveExtractor {
         guard descriptor >= 0 else {
             // A second entry of the same path is refused as unzipItem refuses it.
             if failure == EEXIST {
-                throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path])
+                throw FileImportError.archiveNameTaken(url.lastPathComponent)
             }
-            throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO, userInfo: [NSFilePathErrorKey: url.path])
+            throw POSIXError(errno: failure, userInfo: [NSFilePathErrorKey: url.path])
         }
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }

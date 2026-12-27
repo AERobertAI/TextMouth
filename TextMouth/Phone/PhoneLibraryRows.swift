@@ -337,6 +337,15 @@ final class PhoneLibraryRows: ObservableObject {
         library.shownLocation = location
     }
 
+    /// Capture the chosen sort before dismissal. The Library can stay
+    /// alive behind a reader and return with the very same rows.
+    func sortIsCurrent(in screen: SheetConfirmations) -> @MainActor () -> Bool {
+        let sort = library.sortState(at: location)
+        return { [weak self, location, stillOpen = screen.stillOpen] in
+            stillOpen() && self?.location == location && self?.library.sortState(at: location) == sort
+        }
+    }
+
     /// Shows `location`, as when the view or the sort changes.
     func show(_ location: LibraryLocation) {
         // A different view starts unchecked. A sort keeps the same location.

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Where one page of a book begins, written into content.md (PG01) as an inert
 /// HTML comment: `<!-- page: 12 -->`. A marker is never spoken and adds no
@@ -54,7 +55,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// as a marker does (`withoutPagePrefix`), so a label it accepts never
     /// becomes one that names no page ("Page page").
     package static func namesNoPage(_ label: String) -> Bool {
-        let key = comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))
+        let key = comparisonKey(withoutPagePrefix(label.whitespaceCollapsed))
         return key.isEmpty || key == "PAGE" || key == "PAGE:" // l10n: no (the page marker's own syntax, not interface text)
     }
 
@@ -63,7 +64,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// white space, one trailing period, and a leading word "Page" set aside
     /// ("12", "xii", "XII.", "Page 12").
     package static func isPageNumber(_ label: String) -> Bool {
-        pageNumber(comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))) != nil
+        pageNumber(comparisonKey(withoutPagePrefix(label.whitespaceCollapsed))) != nil
     }
 
     /// A marker whose label is already normalized and not empty.
@@ -133,10 +134,10 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// Hearing a page's caption costs a listener a moment; losing a heading
     /// would cost them its words.
     package static func isNoMoreThanLabel(_ text: String, label: String) -> Bool {
-        let collapsedText = collapsingWhitespace(text)
+        let collapsedText = text.whitespaceCollapsed
         if collapsedText.isEmpty { return true }
         guard collapsedText.count <= maximumLabelLength else { return false }
-        if collapsingWhitespace(label).isEmpty { return true }
+        if label.whitespaceCollapsed.isEmpty { return true }
         let textKey = comparisonKey(collapsedText)
         let labelKey = comparisonKey(label)
         return textKey == labelKey || areNumberingTwins(textKey, labelKey)
@@ -227,12 +228,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         return romanNumeral(total) == key ? total : nil
     }
 
-    /// `text` with each run of whitespace and line breaks as one space and
-    /// no whitespace at its ends.
-    private static func collapsingWhitespace(_ text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-    }
-
     // MARK: - Normalizing
 
     /// The label's normal form: trimmed, each inner run of whitespace one space,
@@ -241,19 +236,12 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// space). Shared by `init` and `decode`, so both agree on every label,
     /// and a content.md written with "Page 12" reads as page "12".
     private static func normalized(_ label: String) -> String {
-        var result = ""
-        var pendingSpace = false
-        for character in label.trimmingCharacters(in: .whitespacesAndNewlines) {
-            if isWhitespace(character) {
-                pendingSpace = true
-                continue
-            }
-            if pendingSpace {
-                result.append(" ")
-                pendingSpace = false
-            }
-            result.append(character)
-        }
+        // Keep a combining mark attached to a space. A CRLF is whitespace
+        // because both of its scalars are separators.
+        let spaces = CharacterSet.whitespacesAndNewlines
+        let trimmed = label.trimmingCharacters(in: spaces)
+        let limit = maximumLabelLength + "Page: ".count // l10n: no (the longest prefix this reader removes)
+        let result = trimmed.collapsingWhitespace(minimumPrefix: limit) { $0.unicodeScalars.allSatisfy { spaces.contains($0) } }
         let unprefixed = withoutPagePrefix(result)
         return String(unprefixed.prefix(maximumLabelLength)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -284,12 +272,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         return rest.isEmpty ? label : String(rest)
     }
 
-    /// Whether every scalar of `character` is whitespace or a line break, so a
-    /// "\r\n" pair counts as one run member.
-    private static func isWhitespace(_ character: Character) -> Bool {
-        character.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
-    }
-
     // MARK: - Escaping
 
     /// Percent-encode the characters that would break a comment or its line:
@@ -306,7 +288,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         for scalar in label.unicodeScalars {
             if needsEscape(scalar, after: previous) {
                 for byte in String(scalar).utf8 {
-                    result += "%" + hexadecimal(byte)
+                    result += "%" + byte.zeroPadded(toDigits: 2, hexadecimal: true)
                 }
             } else {
                 result.unicodeScalars.append(scalar)
@@ -331,12 +313,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         }
     }
 
-    /// Two uppercase hexadecimal digits for `byte`.
-    private static func hexadecimal(_ byte: UInt8) -> String {
-        let digits = String(byte, radix: 16, uppercase: true)
-        return digits.count == 1 ? "0" + digits : digits
-    }
-
     /// The text with each `%` followed by two hexadecimal digits (either case)
     /// replaced by that byte; any other `%` stays a `%`. Nil when the bytes
     /// are not valid UTF-8.
@@ -348,7 +324,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         while index < bytes.count {
             // `index + 2 < bytes.count` keeps both digit reads inside the array.
             if bytes[index] == UInt8(ascii: "%"), index + 2 < bytes.count,
-               let high = hexValue(bytes[index + 1]), let low = hexValue(bytes[index + 2]) {
+               let high = Ascii.hexValue(bytes[index + 1]), let low = Ascii.hexValue(bytes[index + 2]) {
                 output.append(high * 16 + low)
                 index += 3
             } else {
@@ -357,15 +333,5 @@ package struct MarkdownPageMarker: Equatable, Sendable {
             }
         }
         return String(bytes: output, encoding: .utf8)
-    }
-
-    /// The value of one hexadecimal digit, or nil for any other byte.
-    private static func hexValue(_ byte: UInt8) -> UInt8? {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
-        case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
-        default: return nil
-        }
     }
 }

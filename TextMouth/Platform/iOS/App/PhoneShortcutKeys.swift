@@ -60,8 +60,8 @@ extension PhoneShortcuts {
     }
 
     /// The action whose key, of `keys`, runs `command` on the Library's row
-    /// `id`, or nil when none does: the command's own, or Book Info's, which
-    /// opens Feed Info on a feed and speaks another folder's information in
+    /// `id`, or nil when none does: the command's own, or Book Settings', which
+    /// opens Feed Settings on a feed and speaks another folder's information in
     /// full. It reads the tables the keys themselves act by (`rowActions`,
     /// `rowChoice`, `keyed`), so no name promises a key that does something
     /// else.

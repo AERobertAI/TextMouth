@@ -132,12 +132,6 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.matchesRotor", "Matches")
     }
 
-    /// The Close button's title.
-    static var closeButton: String {
-        // Translators: Title of the button that closes the Search Library window.
-        InterfaceText.line("common.close", "Close")
-    }
-
     /// The Close button's hint.
     static var closeHint: String {
         // Translators: VoiceOver hint of the Close button of the Search Library window. Search Library is the window's name.
@@ -187,12 +181,6 @@ enum LibrarySearchWording {
     static func stopped(searched: Int, of total: Int) -> String {
         // Translators: Opening of the Search Library status after the user stopped a search, followed by what it had found. %1$@ is the number of books searched, and %2$@ is the count of all the books with its noun, such as "750 books". Ends with a colon.
         InterfaceText.line("librarySearch.stopped", "Stopped after \(searched.interfaceFormatted()) of \(CountWording.books(total)):")
-    }
-
-    /// The Stop button's title, shown while a search runs.
-    static var stopButton: String {
-        // Translators: Title of the button that stops a running search in the Search Library window.
-        InterfaceText.line("common.stop", "Stop")
     }
 
     /// The Stop button's hint.

@@ -19,6 +19,13 @@ extension DAISYParser {
         return lowercased == "ncc.html" || lowercased == "ncc.htm"
     }
 
+    /// First DAISY 2.02 navigation file (`ncc.html` or `ncc.htm`, any case) in `paths`, matched by whole last path component.
+    package static func nccPath(in paths: [String]) -> String? { paths.first { isNCCFileName(($0 as NSString).lastPathComponent) } }
+    /// First DAISY 3 package file (`.opf`, any case) in `paths`, keeping their order.
+    package static func opfPath(in paths: [String]) -> String? { paths.first { $0.lowercased().hasSuffix(".opf") } }
+    /// First DAISY 3 navigation file (`.ncx`, any case) in `paths`, keeping their order.
+    package static func ncxPath(in paths: [String]) -> String? { paths.first { $0.lowercased().hasSuffix(".ncx") } }
+
     /// Whether `name` is the name of a file that stands for a DAISY book:
     /// a package file (`.opf`) or a navigation file (`ncc.html`).
     package static func isPackageEntryName(_ name: String) -> Bool {
@@ -45,18 +52,9 @@ extension DAISYParser {
     /// directory or holds no book at its top level: a folder whose book lies
     /// in a folder inside it is not itself a book.
     package static func packageEntryPoints(in directory: URL) -> [URL] {
-        let fileManager = FileManager.default
-        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return [] }
-
-        /// Whether `name` in `directory` is a file, not a folder named like one.
-        func isFile(_ name: String) -> Bool {
-            var isDirectory: ObjCBool = false
-            return fileManager.fileExists(atPath: directory.appendingPathComponent(name).path, isDirectory: &isDirectory)
-                && !isDirectory.boolValue
-        }
-
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
         let entryNames = names
-            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && isFile($0) }
+            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && directory.appendingPathComponent($0).isExistingFile }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         let books = entryNames.first(where: isNCCFileName).map { [$0] } ?? entryNames
         return books.map { directory.appendingPathComponent($0) }
@@ -267,7 +265,7 @@ package struct DAISYPackageInventory {
     /// - Throws: as `make(for:)`.
     package static func ofSource(_ source: URL) throws -> DAISYPackageInventory? {
         guard source.pathExtension.lowercased() != "tmb",
-              isDirectory(source) || DAISYParser.isPackageEntryFile(source) else { return nil }
+              source.isFolder || DAISYParser.isPackageEntryFile(source) else { return nil }
         return try make(for: source)
     }
 
@@ -322,7 +320,7 @@ package struct DAISYPackageInventory {
     /// is an OPF or ncc.html, or the one such file at the top of the folder
     /// `url`.
     private static func entryFile(for url: URL) throws -> URL {
-        guard isDirectory(url) else {
+        guard url.isFolder else {
             guard DAISYParser.isPackageEntryFile(url) else { throw DAISYPackageError.notAPackage }
             return url
         }
@@ -434,12 +432,6 @@ package struct DAISYPackageInventory {
             .lexicographicallyPrecedes(second.precomposedStringWithCanonicalMapping.utf8)
     }
 
-    /// Whether `url` is a folder, following a symbolic link to one.
-    private static func isDirectory(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
-    }
-
     // MARK: DAISY 3
 
     /// Adds every file a DAISY 3 package file's manifest lists. Returns why
@@ -486,7 +478,7 @@ package struct DAISYPackageInventory {
         of entryPath: String,
         into collector: inout PackageFileCollector
     ) throws -> String? {
-        let html = decodedText(data)
+        let html = TextFileDecoder.markupText(data)
         let navigation: SwiftSoup.Document
         do {
             // Read as the reader reads it first, so a copy cut short counts
@@ -542,7 +534,7 @@ package struct DAISYPackageInventory {
             let textData = try DirectoryFileProvider.contents(ofFileAt: text, named: textPath)
             let document: SwiftSoup.Document
             do {
-                document = try MarkupGuard.parse(decodedText(textData))
+                document = try MarkupGuard.parse(TextFileDecoder.markupText(textData))
             } catch {
                 return error.localizedDescription
             }
@@ -588,12 +580,6 @@ package struct DAISYPackageInventory {
             try visit(element)
             try forEachElement(under: element, visit)
         }
-    }
-
-    /// `data` decoded as the reader decodes DAISY 2.02 files: as UTF-8 when
-    /// it is valid UTF-8, otherwise as ISO Latin 1, which decodes any bytes.
-    private static func decodedText(_ data: Data) -> String {
-        String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
     }
 
     // MARK: Whole Folder

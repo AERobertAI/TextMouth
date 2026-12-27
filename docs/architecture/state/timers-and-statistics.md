@@ -69,7 +69,7 @@ The sleep timer.
   Only that reader acts (acceptsSleepTimerRestart(_:), which writes RESTART_ROUTE_RECEIVED, ACCEPTED, or REJECTED to the timer's log, a gesture with no owner going to the focused reader, or to one with no window).
   The reader then resets its running timer, "Timer reset.", or starts its own with the duration last started, "Timer restarted: DURATION."
   (restartOrStartLastSleepTimer()).
-  Show Sleep Timer takes the same route to the key window's reader (ReaderPanelCommands.shouldAcceptPanelCommand).
+  `ReaderPanelCommands` uses `onWindowCommand` to route Show Sleep Timer to the same reader.
 
 ### A timer set before its book can play
 <!-- id: sleep-timer-before-book-plays; keys: B148, playForSleepTimerOnceLoaded, isYetToLoad, isForSleepTimer, still loading, finished book, countdown halted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/ProtectedBookReaderTests.swift -->

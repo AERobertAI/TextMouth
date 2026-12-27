@@ -12,7 +12,11 @@ Edited text (FR05): a text book's content.md, or a transcribed audiobook's, an e
 The user edits it in an editor of their own (Edit Text in Default Editor and Edit Text With…).
 - Owner: BookTextEditSessions.shared, one session for each book being edited.
   Its baseline is BookTextBaseline: the fingerprints of the source, a text book's own file or a transcribed audiobook's transcript.json, as BookTextEditSessions.sourceURL(of:) names it, and of content.md, taken when the edit began, or when TextMouth last took or rebuilt the text.
+  Edit Text and Edit Manifest skip reading only a regular APFS file whose size and precise fractional date match (`FileFingerprint.rulesOutEdit(with:at:)`).
+  For whole seconds, clamped or uncertain dates and RTFD folders they compare digests, including the source when checking an edit to content.md.
   A session also holds the edit the last check refused, and a copy a rebuild under way kept.
+  For a text book, the check releases the decoded Markdown after parsing and the old copy's bytes before comparing words.
+  It keeps the submitted bytes for a refusal or for the next edit's copy.
   BookTextEditor.shared, on the main actor, starts sessions, for a text book or an audiobook whose package holds a transcript (looked for off the main thread), and for no book that is being read again in another encoding (LibraryViewModel.readingAgainRefusal(of:), asked again after its dialogs).
   It watches each content.md with the app's shared FileEventWatcher (see [The config.json mirror](preferences.md#the-configjson-mirror)), which checks 0.75 seconds after the last change, follows a file an editor's save replaces, and listens to no file only in the cloud, and says what happened.
   A session ends when its book leaves the library (a check that finds no row, as for a feed episode whose download was deleted, announces BookTextEditWording.stoppedBookGone once: endBecauseBookIsGone).
@@ -93,7 +97,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A transcribed audiobook's edit is rebuilt over once TranscriptTextLoader has kept it beside content.md (see [Transcripts](package-records-places-and-files.md)).
 
 ### The iPhone's editor
-<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
+<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneAppModel.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouthiOSTests/PhoneFileEditorMemoryTests.swift -->
 
 The iPhone edits content.md, manifest.json, interface_text.json, and the [transcript cleanup's rules](transcript-cleanup.md#clean-up-transcript-on-the-iphone) in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
@@ -111,16 +115,20 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
 - `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
 - Clearing the model starts dismissal, while the editor still covers the control that opened it.
   Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](voiceover-landing.md#where-voiceover-lands) and queues any words from Save.
+  Leaving that screen ends a pending save confirmation.
+  A count of ignored interface lines or a note about where a feed transcript stays still speaks.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
+  The test lets the editing turn's temporary objects go before Save, with the view still on screen, and records the memory held then and the peak of each step of the save.
 
 ## Kept Copies on the Mac and the iPhone
-<!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, KeptCopiesRow, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->
+<!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->
 
 Both apps' lists stand on `KeptCopiesModel`.
-On the Mac, `View.offeringKeptCopies(of:in:)` opens `KeptCopiesSheet` from the three Book Information sheets, whose row is `KeptCopiesRow`; it asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+Book Settings opens either list (`BookSettingsSheet`) and counts the copies again once it closes.
+On the Mac, `KeptCopiesSheet` asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
 On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
 On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
-Closing the list returns to Kept Copies in Book Information if that row remains.
+Closing the list returns to Kept Copies in Book Settings if that row remains.
 The row presents the list, so the row stays as it is while the list shows, even after the last copy is deleted.
 `KeptCopiesUITests` puts a copy back and deletes the rest through the list.
 

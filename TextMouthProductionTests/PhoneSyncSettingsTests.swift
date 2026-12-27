@@ -34,6 +34,31 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertTrue(PhoneSyncSettingsModel.offersSyncNowOnSummary(SyncStatus(isOn: true)))
     }
 
+    /// A sync while the listener adjusts the days sees seven, even if
+    /// the stepper is passing through one. Off always acts at once (B132).
+    func testASyncCannotActOnAShorterWaitBeingAdjusted() {
+        let store = makeSandboxedPreferences("SyncDaysBeingEdited")
+        let settings = SyncSpaceSettings(store: store, isPhone: true, announce: { _ in })
+        settings.beginRemovalsIfNeeded()
+        let saved = SyncSpaceControls(settings: settings).daysBinding
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(saved, off: 0)
+        days.wrappedValue = 1
+        XCTAssertEqual(days.wrappedValue, 1)
+        XCTAssertEqual(settings.settings.activeDays, 7)
+        XCTAssertEqual(SyncDeviceSettings.read(from: store, isPhone: true).activeDays, 7)
+        days.wrappedValue = 5
+        draft.finish(in: saved)
+        XCTAssertEqual(settings.settings.activeDays, 5)
+        days.wrappedValue = 3
+        days.wrappedValue = 0
+        XCTAssertNil(settings.settings.activeDays)
+        days.wrappedValue = 1
+        XCTAssertNil(settings.settings.activeDays)
+        draft.finish(in: saved)
+        XCTAssertEqual(settings.settings.activeDays, 1)
+    }
+
     // MARK: - The Status Line
 
     /// The section's lines are the Mac's function in the iPhone's words: this iPhone, and the Mac named as the other device.
@@ -341,9 +366,9 @@ final class PhoneSyncSettingsTests: XCTestCase {
                 isKeptOnAllDevices: isKept
             ).map(\.title)
         }
-        XCTAssertEqual(titles(isKept: nil), ["Book Info", "Add to Reading List", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(isKept: false), ["Book Info", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(isKept: true), ["Book Info", "Add to Reading List", "Stop Keeping on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: nil), ["Book Settings", "Add to Reading List", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: true), ["Book Settings", "Add to Reading List", "Stop Keeping on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
     }
 
     /// A book only in the cloud offers Download Now, as the Mac does, before the keep commands; one on the phone offers none.
@@ -358,8 +383,8 @@ final class PhoneSyncSettingsTests: XCTestCase {
                 canDownload: canDownload
             ).map(\.title)
         }
-        XCTAssertEqual(titles(canDownload: true), ["Book Info", "Add to Reading List", "Download Now", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(canDownload: false), ["Book Info", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(canDownload: true), ["Book Settings", "Add to Reading List", "Download Now", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(canDownload: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
     }
 
     /// The choice follows at once, so the switch and the row read the new value as VoiceOver asks; one that is already so

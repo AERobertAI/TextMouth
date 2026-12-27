@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// A braille book read again with other braille file characters, as Book
-/// Information asks for it (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md,
+/// Settings asks for it (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md,
 /// sections 8.3 and 8.9), through the one re-read an encoding uses too
 /// (`TextEncodingRereadTests`): the text, the row, and the record after it; a
 /// place, which moves with its words; the record's decision over a row that
@@ -59,7 +59,7 @@ final class BrailleFileCodeRereadTests: CloudMaintenanceTestCase {
 
     /// A Markdown book titled `title`, with a suffix of its own, in a package
     /// of its own in this test's folder, with its text cache committed, added
-    /// from the listener's own file, so Book Information offers it the Text
+    /// from the listener's own file, so Book Settings offers it the Text
     /// Encoding pop-up.
     private func makeTextBook(_ title: String) throws -> Book {
         var book = try makePackagedBook(title: "\(title) \(UUID().uuidString.prefix(8))")
@@ -236,7 +236,7 @@ final class BrailleFileCodeRereadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(editor.sessions.isEditing(book.id), "Edit Text did not begin again")
     }
 
-    /// A choice a book is not offered is refused, though Book Information
+    /// A choice a book is not offered is refused, though Book Settings
     /// never offers it, in the words of a failed re-read, and changes
     /// nothing: braille file characters for a PEF, whose rows are always
     /// Unicode braille patterns, or for a text book; and an encoding for a
@@ -296,7 +296,7 @@ final class BrailleFileCodeRereadTests: CloudMaintenanceTestCase {
 
     // MARK: - The Pieces
 
-    /// Book Information offers the choice of braille file characters to a
+    /// Book Settings offers the choice of braille file characters to a
     /// BRF or BRL braille book only: not to a PEF, named .pef or .xml, whose
     /// rows are always Unicode braille patterns, not to a feed's item, and
     /// not to a book of another format.

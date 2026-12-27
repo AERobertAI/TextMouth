@@ -32,7 +32,7 @@ Import questions.
   A duplicate's question says what Replace Existing keeps (ST04).
   ImportDecisionWording.duplicateMessage adds, after the choice, replacingKeepsSentence(existing:new:), which chooses by ReplacementKeeps and never promises what DuplicateReplacement.carriedBook drops:
   - replacingKeepsTextSentence or replacingKeepsAudioSentence for two copies of one kind;
-  - replacingWithNarrationSentence when the new copy is a recording of the words the old one is read aloud from, as a narrated EPUB is (DuplicateBook.narratesExisting, FU83); and
+  - `replacingWithNarrationSentence` or `replacingRecordingSentence` for a text and its narration in either order (`DuplicateBook.isNarratedPair`, FU83 and FU111), and
   - replacingAcrossKindsSentence for any other two copies of which one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
 
   Then replacedCopySentence(movesToTrash:filesStay:) follows the Trash setting (RemovalPreferences.movesToTrash):
@@ -40,7 +40,7 @@ Import questions.
   - with it off it is RemovalMode.deletePermanently's files clause; and
   - whatever the setting, it says that the files stay when another book uses them (allFilesStay(removing:)), as removeReplacedPackage(of:) then leaves them.
 
-  The choice's hint is ImportDecisionChoiceWording.replaceExisting(keeping:), which across kinds promises only the folder and the place on the reading list, and for a recording of the old copy's words the reading position and bookmarks too.
+  The hint (`ImportDecisionChoiceWording.replaceExisting(keeping:)`) promises to move places between a text and its narration in both directions.
   The words say what Replace Existing does (replacing a duplicate, below).
 
 ### Import questions on the Mac
@@ -102,7 +102,7 @@ Replacing a duplicate (ST04): what Replace Existing does with the two copies of 
 The new copy, which its import has already published in a package of its own, takes the place in the library of the copy the library holds, as that same book.
 
 ### What the new copy keeps
-<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/NarratedPlaces.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
+<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Parsers/TranscriptTextIndex.swift, TextMouthProductionTests/NarratedPlacesTests.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/NarratedPlaces.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 Owner: the library's row of the replaced copy, which the new copy takes over under the same ID.
 DuplicateReplacement (Services/DuplicateReplacement.swift) decides what the new copy keeps (carriedBook(replacing:with:places:location:)):
@@ -123,8 +123,15 @@ An audiobook's places count time in its recording (P08) and follow the new chapt
 
 An old track whose accented name was misread before B188 first gets its right name (`rightPaths(of:)`), so its places and its transcript follow it.
 
-A copy of the other kind keeps only the ID, the place in the library, and the hand-edited metadata, since a text's places and speed mean nothing to a recording.
-A narrated EPUB in place of the same book read from its text keeps the places too (NarratedPlaces, FU83): each goes to the time where the recording reads its words, and one whose words it doesn't read goes to the nearest place it does, so none is dropped.
+A recording and a text keep the ID, the place in the library and the hand-edited metadata.
+They also keep the saved places if both came from the same file or the recording has its publisher's timed words (`NarratedPlaces.canFollow`).
+For a recording in place of text, each place goes to the time where the recording reads its words, or near them (FU83).
+For text in place of a recording, `movedToText` first checks the words saved before the book became a recording, when the time still matches (`AudioEditPlaces.Mark.text`, B272).
+It then checks the place's own words and the sentence at the saved time, using the same sentence lookup as Where Am I and one `PlaceRelocator` for the book.
+A time without a match goes to the same share of the text.
+Bookmarks that coincide move apart to word starts that leave each character whole.
+A bookmark at the end stays there, and an ambiguous heading waits without skipping a section.
+If the recording loses its timed words after the question promised to keep places and nothing else proves a match, `finishReplacing` undoes the preparation (FU111).
 The listener is told which could only be put near (`NarratedPlaces.PutNear`), and when the places can't be worked out (`NarratedPlaces.NotMoved`), nothing is replaced.
 Everything else is the new copy's: its file and text, what reading them measured, its title and author where the user edited neither, and where it came from.
 The new copy's package record keeps the import's own ID until the library commits the new row, so a stop before then never leaves two records naming one book.
@@ -172,7 +179,7 @@ A file only in the cloud proves nothing, and a transcript of a later layout goes
 `OldPackage.originals(in:for:)` lists what is copied: `.convertedOriginals`, `audioEdits/originals` and `original-take.caf`.
 - The old copy's `edits.json` never comes along, so no edit history names these files and `AudioOriginalSweep` leaves them.
 - Where the new copy holds the same files by path and digest, nothing is copied; where it holds others, the old ones go into a subfolder named by a UUID, which Export walks.
-- A package has one place for an original take, so a different take stops the replacement (FU77).
+- A package has one place for an original take, so a different take stops the replacement and the question offers Keep Both.
 - A link, an unreadable folder or a file only in the cloud stops it before the old package is touched.
 
 The originals are copied first, off the main thread, and each is noted in `originalAdditions` before its copy begins, so a copy that stops partway is undone with the rest.
@@ -215,7 +222,7 @@ The new row then finishes as a kept book does (finishKeeping(_:from:of:offeringT
 A refusal, or a failure before the commit ("Could not replace duplicate" and the reason, or TextNotKept's or IndexNotSaved's sentence), is an OperationOutcome.failure: the question stays open and the library's copy is as it was.
 
 ### Replacing off the main actor
-<!-- id: replacing-off-main-actor; keys: background thread, async, beachball, progress indicator, iPhone, responsiveness; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Models/ImportDecisionQueue.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/Library/ImportDecisionSheet.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Services/StorageDestinationAssessment.swift, TextMouth/ViewModels/DataDirectoryMoveProgress.swift -->
+<!-- id: replacing-off-main-actor; keys: background thread, async, beachball, progress indicator, iPhone, responsiveness; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Models/ImportDecisionQueue.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/Library/ImportDecisionSheet.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Services/OffMainWork.swift, TextMouth/ViewModels/DataDirectoryMoveProgress.swift -->
 
 Off the main actor: the sheets, Mac and iPhone, answer through LibraryViewModel.answerImportDecisionOffMain(_:with:prepare:) (ImportDecisionPresenter, PhoneImportCopier), which acts as answerImportDecision(_:with:) does for every answer but Replace Existing of a duplicate.
 For that one, replaceExistingOffMain refuses and starts as replaceExisting does (refusalToKeep, startReplacing), then:
@@ -268,9 +275,19 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 
 - A row's checksum says which books may be the same, never that they are: `LibraryViewModel.lookForFile(withChecksum:)` reads the book's own files (`BookFileReading`) and answers `.held`, `.none` or `.unproven`.
   A row whose checksum is certainly another file's gets its own (`correctChecksum(of:to:)`, log tag `CHECKSUM_CORRECTED`).
+- The first save that changes an audiobook's checksum keeps the import's in `Book.audioImportHash`, in its row and package record (FU126).
+  Sync sends the pair as `audioChecksums`, a `bookValue` with the backup's stamp.
+  An older reader would drop an extra field in the content entry and send the result back.
+  `duplicateMatch(for:)` asks about the original even from a different folder, giving a copy with matching current bytes precedence.
+  This extra checksum can never justify skipping a file or deleting an original.
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
-- Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
-  An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
+- A track save combines the archive's checksum with the names and checksums of the tracks that hold edits, in name order.
+  The editor already read those tracks, so it need not read a whole book again or open an unrelated file such as a cover.
+  When an earlier edit has no recorded checksum and its file can't be read, the row keeps its last checksum for the sync check.
+  Sync can then offer the edited copy on the device with the original at the first backup (FU126).
+  Saving after undoing all the edits restores the archive's checksum.
+  For older saves the sync check still counts saved edits (`countsAudioEdits`) and keeps the archive's checksum for the import question.
+  A device that already backed up the edited tracks under the archive's checksum can send a correction for that manifest alone, dated with the old backup.
 - `ImportRequest.importing(_:)` stamps the original as its import begins: the numbers of its volume and file, its size, and its time (`OriginalFileStamp`, B265).
   `deleteOriginalFile(at:unchangedSince:and:using:)` deletes nothing whose stamp differs or can't be read, at a retry either.
   It looks at every volume of an archive before the first goes, and all stay when one has changed, is locked, or is missing (FU122).

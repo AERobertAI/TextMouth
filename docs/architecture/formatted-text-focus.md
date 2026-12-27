@@ -31,7 +31,7 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   Control-Tab and Control-Shift-Tab are `KeyBinding.dialogKeys`, so a sheet keeps them.
 - Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`), and hides the text from it on the way out; its last landing tells if it is there (`isInside`).
   With VoiceOver off it does nothing.
-  Go to Page, asked for from there, asks VoiceOver back at once, in the middle of the press that closes its panel (`comeBack(into:in:)`, B291); a turn later it has gone to the window's title.
+  Go to Page, asked for from there, takes VoiceOver back as its panel closes ([how](state/voiceover-landing.md#back-from-the-percent-page-and-time-panels)).
   Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
@@ -56,6 +56,10 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
   Any other landing makes it unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
   If no landing follows, VoiceOver was there, and a paused skip's sentence is said (`sayIfVoiceOverStays`), except on a new page (`pageIsNew`).
   [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
+- VoiceOver lists the elements around its place as a screen opens, before the page has any, and WebKit on iOS tells nobody of a loaded page.
+  So the view tells it of each page that comes in while it is outside the text (`pageCameIn`), by a changed layout, which has no sound.
+  The notice names no element, so VoiceOver stays where it is.
+  Without it VoiceOver went from Skip backward to the title, past the whole text (B357).
 - iOS doesn't tell of every swipe, so VoiceOver can have left the paragraph it is taken to be on.
   While the book plays, a skip asks it there all the same (`land()`, B286): VoiceOver that never left says nothing.
   Paused, it isn't asked, since the sentence that the skip came to would wait for the answer.

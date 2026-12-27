@@ -113,10 +113,7 @@ enum FeedIndexFiles {
         // whole books large enough that the shared helper's unspecialized
         // comparison would cost more than its share of the app's size.
         ordered.books.sort(by: isInIndexOrder)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(ordered)
+        return try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(ordered)
     }
 
     /// The order an index lists its rows in: by the date each was added,
@@ -135,8 +132,7 @@ enum FeedIndexFiles {
     /// (`StoredKeyScan`); only an index that may hold one is looked through
     /// for them as it is decoded (V04).
     static func decoded(_ data: Data) throws -> FeedIndex {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = StoredJSON.decoder(isoDates: true)
         decoder.userInfo = StoredKeyScan.userInfo(forDecoding: data, schema: FeedIndex.keySchema)
         return try decoder.decode(FeedIndex.self, from: data)
     }
@@ -223,7 +219,7 @@ enum FeedIndexFiles {
         var contents: [UUID: Contents] = [:]
         for name in names.sortedStably() {
             guard let feedID = FeedPaths.feedID(ofItemsFolderNamed: name),
-                  isFolder(feedsFolder.appendingPathComponent(name, isDirectory: true)) else { continue }
+                  feedsFolder.appendingPathComponent(name, isDirectory: true).isFolder else { continue }
             contents[feedID] = read(feedID: feedID, in: root, fromPackages: fromPackages, reader: reader)
         }
         return contents
@@ -235,9 +231,8 @@ enum FeedIndexFiles {
     /// - the rows of its index, read through `reader`, which the app's
     ///   leaves a file only in the cloud there (`SavedFile.readWithoutDownloading`,
     ///   as a feed's record is read); with `fromPackages`, as while the
-    ///   library index is recovered, only those this TextMouth cannot read,
-    ///   the packages' records, which hold the latest state, standing in for
-    ///   the others, as they do for the provisional library's books;
+    ///   library index is recovered, prefer the packages' latest records,
+    ///   keeping the index rows of missing packages and unreadable records;
     /// - and a row for every package in its folder the index does not list,
     ///   read from the package's record, as a download whose save a crash cut
     ///   short leaves one.
@@ -271,6 +266,7 @@ enum FeedIndexFiles {
     ) -> Contents {
         let indexURL = FeedPaths.indexFile(of: feedID, in: root)
         var rows: [Book] = []
+        var recoveryRows: [String: [Book]] = [:]
         var kept: [UnreadableLibraryRow] = []
         var indexBytes: Data?
         var isLeftAlone = false
@@ -281,7 +277,9 @@ enum FeedIndexFiles {
             do {
                 let index = try decoded(data)
                 kept = index.unreadableRows
-                if !fromPackages {
+                if fromPackages {
+                    recoveryRows = Dictionary(grouping: index.books, by: \.tmbDirectoryName)
+                } else {
                     rows = index.books
                     indexBytes = data
                 }
@@ -289,7 +287,7 @@ enum FeedIndexFiles {
                 isLeftAlone = true
                 DiagnosticLog.event(
                     .feeds,
-                    "FEED_INDEX_NEWER: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is of layout "
+                    "FEED_INDEX_NEWER: \(feedID.logTag): \(indexURL.lastPathComponent) is of layout "
                         + "\(newer.formatVersion), which a newer TextMouth wrote; it is left as it is, and the feed's rows "
                         + "are read from its packages"
                 )
@@ -301,7 +299,7 @@ enum FeedIndexFiles {
             Task { @MainActor in SavedFile.requestDownload(of: indexURL) }
             DiagnosticLog.event(
                 .feeds,
-                "FEED_INDEX_IN_CLOUD: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is only in the cloud, "
+                "FEED_INDEX_IN_CLOUD: \(feedID.logTag): \(indexURL.lastPathComponent) is only in the cloud, "
                     + "so it was not read; asked the sync service for it, and until a launch reads it the feed's rows "
                     + "are read from its packages and its index is not written"
             )
@@ -309,11 +307,13 @@ enum FeedIndexFiles {
             preserveUnusable(indexURL, of: feedID, bytes: nil, because: reason)
         }
         let listed = Set(rows.map(\.tmbDirectoryName))
-        let unlisted = rowsFromPackages(of: feedID, in: root, excluding: listed, keptRows: KeptRowPackages(kept))
+        let unlisted = rowsFromPackages(
+            of: feedID, in: root, excluding: listed, keptRows: KeptRowPackages(kept), recovering: recoveryRows
+        )
         if indexBytes != nil, !unlisted.isEmpty {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_INDEX: \(feedID.uuidString.prefix(8)): took \(CountWording.phrase(unlisted.count, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)
+                "FEED_INDEX: \(feedID.logTag): took \(CountWording.phrase(unlisted.count, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)
                     + "its index did not list from their records"
             )
         }
@@ -330,13 +330,14 @@ enum FeedIndexFiles {
     /// index this TextMouth cannot read, V03), read from the package's
     /// record, read with dataless files left in the cloud: every package
     /// holding a readable record and no removal marker. A staged package,
-    /// whose name is hidden, is never one; a record only in the cloud is
-    /// left for a launch that finds it here, which takes it then.
+    /// whose name is hidden, is never one. During recovery only, a package
+    /// whose record cannot be read keeps its own feed index rows (FU74).
     private static func rowsFromPackages(
         of feedID: UUID,
         in root: URL,
         excluding listed: Set<String>,
-        keptRows: KeptRowPackages
+        keptRows: KeptRowPackages,
+        recovering recoveryRows: [String: [Book]]
     ) -> [Book] {
         let folder = FeedPaths.itemsFolder(of: feedID, in: root)
         let names = DatalessFiles.withoutDownloading {
@@ -350,8 +351,10 @@ enum FeedIndexFiles {
             // The marker is looked up with downloads refused, since a package
             // only in the cloud would be downloaded on the main thread; the
             // record read below is refused too, and skips the package.
-            guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: marker.path) }),
-                  let record = try? DatalessFiles.withoutDownloading({ try StoredBookRecord.read(from: package) }).info else {
+            guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: marker.path) }) else { continue }
+            guard let record = try? DatalessFiles.withoutDownloading({ try StoredBookRecord.read(from: package) }).info else {
+                // Rebuild writes the feed index too. Never drop an episode just because its own record is unavailable.
+                if let indexed = recoveryRows[name] { rows.append(contentsOf: indexed) }
                 continue
             }
             rows.append(Book(
@@ -360,6 +363,16 @@ enum FeedIndexFiles {
                 folderPath: "",
                 tmbDirectoryName: name
             ))
+        }
+        // A download whose entire package went away still has a place on
+        // the shelf. Keep that row through a rebuild, unless the download
+        // returned under another name. A removal marker above still wins.
+        if !recoveryRows.isEmpty {
+            let missing = Set(recoveryRows.keys).subtracting(names)
+            let restored = Set(rows.map(\.id))
+            for name in missing.sortedStably() where FeedItemPackage.isPackageName(name) && !keptRows.owns(tmbDirectoryName: name) {
+                rows += (recoveryRows[name] ?? []).filter { !restored.contains($0.id) }
+            }
         }
         return rows
     }
@@ -376,12 +389,6 @@ enum FeedIndexFiles {
             in: .feeds,
             standIn: "the rows of feed \(feedID.uuidString) are read from its packages" // l10n: no (debug log text, which stays English)
         )
-    }
-
-    /// Whether a folder is at `url`.
-    private static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: Placing Rows

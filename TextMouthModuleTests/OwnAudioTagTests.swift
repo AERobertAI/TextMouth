@@ -5,6 +5,19 @@ import XCTest
 /// (`OwnAudioTagReader`): APEv2, ID3v2, and ID3v1, read by hand, and the
 /// arithmetic between a reader and the encoder (`OwnAudioSamples`).
 final class OwnAudioTagTests: XCTestCase {
+    /// Fields need no alignment but must fit in full, in either byte order.
+    func testIntegerBoundsAndByteOrder() {
+        let bytes: [UInt8] = [0, 0x81, 2, 3, 0xFF]
+        XCTAssertEqual(bytes.bigEndian(UInt32.self, at: 1), 0x8102_03FF)
+        XCTAssertEqual(OwnAudioLittleEndian.uint32(bytes, 1), 0xFF03_0281)
+        XCTAssertEqual(OwnAudioLittleEndian.uint16(bytes, 3), 0xFF03)
+        for offset in [Int.min, -1, 2, Int.max] {
+            XCTAssertNil(bytes.bigEndian(UInt32.self, at: offset))
+            XCTAssertNil(bytes.littleEndian(UInt32.self, at: offset))
+        }
+        XCTAssertNil([UInt8]().littleEndian(UInt64.self, at: 0))
+    }
+
     // MARK: - Builders
 
     /// A little-endian 32-bit number as four bytes.
@@ -212,7 +225,7 @@ final class OwnAudioTagTests: XCTestCase {
         func read(_ frames: [UInt8]) -> NamedDetails {
             OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(id3v2(version: 3, frames: frames))).details
         }
-        var named = frame("TXXX", [1] + wide("NARRATOR") + [0, 0] + wide("Benedikt Vandersloot"))
+        var named = frame("TXXX", joinedBytes([1], wide("NARRATOR"), [0, 0], wide("Benedikt Vandersloot")))
         named += frame("TXXX", [0] + Array("SERIES\u{0}Harbour Notices".utf8)) + frame("TXXX", [3] + Array("series-part\u{0}2".utf8))
         XCTAssertEqual(read(named), NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Benedikt Vandersloot"]))
 
@@ -262,10 +275,17 @@ final class OwnAudioTagTests: XCTestCase {
         let withFooter: [UInt8] = Array("ID3".utf8) + [4, 0, 0x10, 0, 0, 1, 2]
         let plain: [UInt8] = Array("ID3".utf8) + [3, 0, 0, 0, 0, 0, 5]
         let other: [UInt8] = Array("TTA1".utf8) + [0, 0, 0, 0, 0, 0]
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: withFooter), 10 + 130 + 10)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: plain), 15)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: other), 0)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: Array("ID3".utf8)), 0)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: withFooter), 10 + 130 + 10)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: plain), 15)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: other), 0)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: Array("ID3".utf8)), 0)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: withFooter, countsFooter: false), 10 + 130)
+        XCTAssertEqual(ID3v2Header.length(in: plain + withFooter, at: 10), 10 + 130 + 10)
+        XCTAssertNil(ID3v2Header.length(in: plain, at: Int.max))
+        XCTAssertNil(ID3v2Header.length(in: plain, at: Int.min))
+        let strayBits: [UInt8] = Array("ID3".utf8) + [4, 0, 0, 0x80, 0, 0, 5]
+        XCTAssertNil(ID3v2Header.length(in: strayBits, at: 0))
+        XCTAssertEqual(ID3v2Header.leadingLength(in: strayBits), 15)
     }
 
     // MARK: - The Bytes
@@ -305,9 +325,18 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertNil(OwnAudioLittleEndian.uint32(bytes, 2))
         XCTAssertNil(OwnAudioLittleEndian.uint32(bytes, -1))
         XCTAssertNil(OwnAudioLittleEndian.uint32([], 0))
-        XCTAssertTrue(OwnAudioLittleEndian.holds(Array("xTTA1".utf8), "TTA1", at: 1))
-        XCTAssertFalse(OwnAudioLittleEndian.holds(Array("TTA".utf8), "TTA1", at: 0))
+        XCTAssertTrue(Array("xTTA1".utf8).holds("TTA1", at: 1))
+        XCTAssertFalse(Array("TTA".utf8).holds("TTA1", at: 0))
         XCTAssertEqual(OwnAudioCRC32.checksum(Array("123456789".utf8), in: 0..<9), 0xCBF4_3926)
+    }
+
+    /// A signature uses the exact bytes of the text, even for a non-ASCII character.
+    func testSignaturesCheckTheStartAndEnd() {
+        let bytes = Array("xTTA1".utf8)
+        XCTAssertTrue(bytes.holds("", at: bytes.count))
+        XCTAssertFalse(bytes.holds("", at: Int.min))
+        XCTAssertFalse(bytes.holds("TTA1", at: Int.max))
+        XCTAssertFalse(Array("é".utf8).holds("e\u{301}"))
     }
 
     // MARK: - Samples for the Encoder

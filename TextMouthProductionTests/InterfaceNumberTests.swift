@@ -153,7 +153,7 @@ final class InterfaceNumberTests: XCTestCase {
 
     // MARK: - Times
 
-    /// The reader, the library, Book Information, and the audio editor show a time with the region's digits, and with a colon
+    /// The reader, the library, Book Settings, and the audio editor show a time with the region's digits, and with a colon
     /// between its parts in every language, where Go to Time takes it apart again. Indonesian's own clock has points there.
     func testClockTimesHaveTheRegionsDigits() {
         let cases: [(language: String, region: String, short: String, long: String, tenths: String)] = [

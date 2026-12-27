@@ -43,7 +43,7 @@ enum InterfaceTextEditing {
         do {
             try await open(service.file)
         } catch {
-            InterfaceTextOverrides.logEditFailure("the editor could not open the file: \(InterfaceTextOverrides.describe(error))") // l10n: no (debug log text)
+            InterfaceTextOverrides.logEditFailure("the editor could not open the file: \(error.logSummary)") // l10n: no (debug log text)
             announce(InterfaceTextOverridesWording.editOpenFailed)
             return false
         }
@@ -73,14 +73,9 @@ enum InterfaceTextEditing {
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = InterfaceTextOverrides.exportFileName(language: language)
         panel.title = InterfaceTextOverridesWording.exportTitle
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
+        panel.present(on: window) { response in
             guard response == .OK, let url = panel.url else { return }
             write(data, to: url)
-        }
-        if let window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
         }
     }
 
@@ -92,7 +87,7 @@ enum InterfaceTextEditing {
         do {
             try data.write(to: url, options: .atomic)
         } catch {
-            InterfaceTextOverrides.logExportFailure("the file could not be written: \(InterfaceTextOverrides.describe(error))") // l10n: no (debug log text)
+            InterfaceTextOverrides.logExportFailure("the file could not be written: \(error.logSummary)") // l10n: no (debug log text)
             announce(InterfaceTextOverridesWording.exportFailed)
             return false
         }

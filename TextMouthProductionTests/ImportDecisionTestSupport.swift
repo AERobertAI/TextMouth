@@ -101,13 +101,27 @@ extension XCTestCase {
     /// before this block runs. One main-queue turn also delivers any error
     /// the import posted asynchronously.
     @MainActor
-    func waitForQueuedImports(in model: LibraryViewModel) {
+    func waitForQueuedImports(in model: LibraryViewModel, timeout: TimeInterval = 60) {
+        wait(for: [endOfQueuedImports(in: model)], timeout: timeout)
+    }
+
+    /// The same for an `async` test. Such a test runs in a block of the main
+    /// queue, whose next block waits until this one has ended or awaits, so
+    /// the wait above would only time out. The compiler takes this one there.
+    @MainActor
+    func waitForQueuedImports(in model: LibraryViewModel, timeout: TimeInterval = 60) async {
+        await fulfillment(of: [endOfQueuedImports(in: model)], timeout: timeout)
+    }
+
+    /// What the queue's next free turn, and the main queue's after it, fulfill.
+    @MainActor
+    private func endOfQueuedImports(in model: LibraryViewModel) -> XCTestExpectation {
         let done = expectation(description: "Queued imports and their main-queue updates finished")
         done.assertForOverFulfill = false
         model.importOperationQueue.enqueue {
             DispatchQueue.main.async { done.fulfill() }
         }
-        wait(for: [done], timeout: 60)
+        return done
     }
 
     /// Waits until what the last answer left to tell has been said
@@ -115,10 +129,22 @@ extension XCTestCase {
     /// begun after the one the answer began, ends after it.
     @MainActor
     func waitForWordsAfterAnswers(in library: LibraryViewModel) {
+        wait(for: [endOfWordsAfterAnswers(in: library)], timeout: 10)
+    }
+
+    /// The same for an `async` test, as with the queued imports.
+    @MainActor
+    func waitForWordsAfterAnswers(in library: LibraryViewModel) async {
+        await fulfillment(of: [endOfWordsAfterAnswers(in: library)], timeout: 10)
+    }
+
+    /// What a wait begun now fulfills at its end.
+    @MainActor
+    private func endOfWordsAfterAnswers(in library: LibraryViewModel) -> XCTestExpectation {
         let said = expectation(description: "What the answers left to tell was said")
         said.assertForOverFulfill = false
         library.onceClosed { said.fulfill() }
-        wait(for: [said], timeout: 10)
+        return said
     }
 
     /// Sets the "After Importing a Book" preference to `behavior` until the

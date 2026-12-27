@@ -107,7 +107,9 @@ struct PhoneLibraryView: View {
     /// The rows as they were when the sheet opened.
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
-    @State var sayAfterSheet: String?
+    @State private var afterSheet: (@MainActor () -> Void)?
+    /// New Folder and Sort confirm only while this screen is here.
+    @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
     @State private var exportCardAppeared = false
@@ -131,9 +133,9 @@ struct PhoneLibraryView: View {
     @State private var searchCountTask: Task<Void, Never>?
     /// Whether "No books match." was said for the current run of no results.
     @State private var saidNoMatches = false
-    /// What was read of the book whose Book Info is shown.
+    /// What was read of the book whose Book Settings is shown.
     @State private var bookInfo: LibraryBookInfo = .simple
-    /// The Book Info being read, so a later request replaces one still reading.
+    /// The Book Settings being read, so a later request replaces one still reading.
     @State private var bookInfoRequest: UUID?
     /// The list's scroller, kept for focus requests from outside its builder.
     @State private var scroller: ScrollViewProxy?
@@ -197,6 +199,8 @@ struct PhoneLibraryView: View {
                 PhoneTranscriptionProgressCard(focus: $focus)
                 // A book's audio being converted to a format TextMouth plays (B146): its title, and how far it has come.
                 PhoneConversionProgressCard(progress: library.oggConversion)
+                // A launch update or a redo continuing after Settings closed.
+                PhoneTextExtractionProgress(extraction: library.textExtraction)
                 // The feed downloads under way, as the Mac's section shows them (FR53): its title, Cancel, how many are done and
                 // how far the one under way has come, in one element for VoiceOver. It shows nothing while none runs, and
                 // observes only the downloads' progress, so a download redraws it and nothing else of the list.
@@ -291,7 +295,10 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .onDisappear { endTyping() }
+        .onDisappear {
+            confirmations.close()
+            endTyping()
+        }
         .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
         .onChange(of: typingFocus) { old, new in
@@ -312,7 +319,7 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
             moveToLibrarySheetClosed(moved: moved)
         }
-        // Feed Info's sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
+        // Feed Settings' sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
         // screens under it do nothing.
         .onReceive(PhoneFeedsHub.shared.feedInfoClosings) { sheetClosed() }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
@@ -387,14 +394,14 @@ struct PhoneLibraryView: View {
                 Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
                     remove(book, sharing: sharing, syncWhenAsked: syncWhenAsked)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             case .selection(let request):
                 Button(request.buttonTitle, role: .destructive) {
                     removeSelection(request)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
+                Button(CommonWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
             case .removeDownloadRefused:
-                Button(PhoneAppWording.close, role: .cancel) {}
+                Button(CommonWording.close, role: .cancel) {}
             }
         } message: { shown in
             Text(shown.message(syncIsOn: syncWhenAsked, in: library))
@@ -687,9 +694,11 @@ struct PhoneLibraryView: View {
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
         case .bookInfo(let bookID):
-            // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
-                PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
+                BookSettingsSheet(BookSettingsModel(
+                    book: book, library: library, settings: model.settings, info: bookInfo,
+                    fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
+                ))
             }
         case .folder(let request):
             folderSheet(request)
@@ -736,7 +745,7 @@ struct PhoneLibraryView: View {
     private func folderSheet(_ request: PhoneLibraryFolderSheet) -> some View {
         switch request {
         case .newFolder(let parentPath):
-            PhoneFolderSheet(library: library, newFolderIn: parentPath) { _ in }
+            PhoneFolderSheet(library: library, newFolderIn: parentPath, confirmingIn: confirmations) { _ in }
         case .settings(let folderID):
             PhoneFolderSettingsSheet(model: FolderSettingsModel(
                 folderID: folderID, library: library, feedFolders: .following(library.feeds),
@@ -763,7 +772,7 @@ struct PhoneLibraryView: View {
         sheet = shown
     }
 
-    /// Opens Feed Info for the feed `feedID`, which the root shows, and
+    /// Opens Feed Settings for the feed `feedID`, which the root shows, and
     /// remembers `opener` for focus to return to once it has closed
     /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
     /// sheet, so there is nothing to remember.
@@ -810,17 +819,14 @@ struct PhoneLibraryView: View {
             }
         }
         sheetOpener = nil
-        if let said = sayAfterSheet {
-            // A later sort or a different folder makes these words stale.
-            let location = rows.location
-            let sort = library.sortState(at: location)
-            VoiceOverAnnouncer.afterSheetCloses { [weak rows, weak library] in
-                PhoneAnnouncer.sayResult(said) {
-                    rows?.location == location && library?.sortState(at: location) == sort
-                }
-            }
-        }
-        sayAfterSheet = nil
+        if let afterSheet { VoiceOverAnnouncer.afterSheetCloses(afterSheet) }
+        afterSheet = nil
+    }
+
+    /// Only Sort confirms a choice. A refusal or a report about books
+    /// left behind still matters after the list changes or disappears.
+    func sayAfterSheet(_ words: String, isCurrent: @escaping @MainActor () -> Bool = { true }) {
+        afterSheet = { PhoneAnnouncer.sayResult(words, isCurrent: isCurrent) }
     }
 
     /// Shows the view `id` in place, at its top. Nothing is said: focus
@@ -829,7 +835,7 @@ struct PhoneLibraryView: View {
         guard let view = PhoneLibraryChoices.resolve(
             id, offeredIn: list, now: LibraryViewDefinitionStore.shared.list, current: rows.location.view.id, library: library
         ) else {
-            sayAfterSheet = PhoneLibraryEditWording.changed
+            sayAfterSheet(PhoneLibraryEditWording.changed)
             return
         }
         rows.show(LibraryLocation(view: view, folderPath: ""))
@@ -839,10 +845,11 @@ struct PhoneLibraryView: View {
     /// the new order, and says the Mac's words once the sheet has closed.
     private func chooseSort(_ choice: PhoneLibraryChoices.SortChoice, offered: PhoneLibraryChoices.SortOffer) {
         guard offered.permits(choice, at: rows.location, in: library) else {
-            sayAfterSheet = PhoneLibraryEditWording.changed
+            sayAfterSheet(PhoneLibraryEditWording.changed)
             return
         }
-        sayAfterSheet = PhoneLibraryChoices.choose(choice, at: rows.location, in: library)
+        let words = PhoneLibraryChoices.choose(choice, at: rows.location, in: library)
+        sayAfterSheet(words, isCurrent: rows.sortIsCurrent(in: confirmations))
         rows.show(rows.location)
     }
 
@@ -1288,7 +1295,7 @@ struct PhoneLibraryView: View {
         case .toggleEditMode:
             return {
                 rows.toggleEditing()
-                PhoneAnnouncer.say(rows.editBar?.count ?? LibraryListWording.done)
+                PhoneAnnouncer.say(rows.editBar?.count ?? CommonWording.done)
             }
         case .goBack, .navigateUpLevel:
             guard isFolderScreen else { return nil }
@@ -1509,9 +1516,8 @@ struct PhoneLibraryView: View {
         open(.folder(shown), from: .row(.folder(folderID)))
     }
 
-    /// Shows Book Info for `book` once what it shows is read, off the main
-    /// thread, as the Mac's Library reads it: an EPUB's or an audiobook's
-    /// metadata, or nothing more for any other book. A later request replaces
+    /// Shows Book Settings for `book` once its file's details are read, off the
+    /// main thread, as the Mac's Library reads them. A later request replaces
     /// one still reading.
     private func showBookInfo(for book: Book) {
         let request = UUID()

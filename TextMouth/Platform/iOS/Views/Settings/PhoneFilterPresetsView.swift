@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import UIKit
 
 /// The audio editor's filter presets on the iPhone (FR93), a sheet opened by
 /// Filter Presets… in Settings: the Mac's presets, words, and commands
@@ -25,6 +26,7 @@ struct PhoneFilterPresetsView: View {
     @State private var problem = ""
     /// Whether Reset All to Defaults is asking.
     @State private var isAskingToReset = false
+    @State private var confirmations = SheetConfirmations()
     /// The control whose press opened what is over the screen.
     @State private var pressed = Target.add
     /// What to say once the editor has closed.
@@ -60,15 +62,16 @@ struct PhoneFilterPresetsView: View {
             .navigationTitle(Words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.doneButton) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
+        .onDisappear(perform: confirmations.close)
         .sheet(item: $draft, onDismiss: editorClosed) { draft in
             PhoneFilterPresetEditor(draft: draft, save: save)
         }
         // A preset the listener made is gone for good after this, so it asks first, as the text rules' reset does.
         .alert(Words.resetAllButton, isPresented: askingToReset) {
-            Button(Words.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(Words.resetAllButton, role: .destructive) {
                 change {
                     try library.resetToDefaults()
@@ -130,7 +133,7 @@ struct PhoneFilterPresetsView: View {
             return
         }
         let before = library.presets.map(\.id)
-        change { try command.carryOut(on: preset, in: library) }
+        change(isDeletion: command == .delete) { try command.carryOut(on: preset, in: library) }
         let after = library.presets.map(\.id)
         // The row VoiceOver was on goes with a deleted preset.
         if !after.contains(preset.id) {
@@ -141,11 +144,13 @@ struct PhoneFilterPresetsView: View {
 
     /// Makes a change through the library, saying what it returns once focus
     /// has settled; a change that couldn't be made is shown and said.
-    private func change(_ make: () throws -> String?) {
+    private func change(isDeletion: Bool = false, _ make: () throws -> String?) {
         do {
             let words = try make()
             problem = ""
-            PhoneTextRulesModel.sayOnceFocusIsBack([words].compactMap { $0 })
+            if let words {
+                PhoneTextRulesModel.sayOnceFocusIsBack([words], confirmingIn: isDeletion ? nil : confirmations)
+            }
         } catch {
             problem = error.localizedDescription
             PhoneTextRulesModel.sayOnceFocusIsBack([problem])
@@ -175,7 +180,7 @@ struct PhoneFilterPresetsView: View {
     /// and what was saved is said.
     private func editorClosed() {
         PhoneListFocus.focus(pressed, state: $focus)
-        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor)
+        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor, confirmingIn: confirmations)
         wordsAfterEditor = []
     }
 
@@ -268,12 +273,7 @@ struct PhoneFilterPresetEditor: View {
             Form {
                 TextField(Words.nameLabel, text: $draft.name)
                     .accessibilityLabel(Words.nameLabel)
-                // Taken as typed: no capital is added and nothing is corrected, since a chain is not prose.
-                TextField(Words.chainLabel, text: $draft.chain)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityLabel(Words.chainLabel)
-                    .accessibilityHint(Words.chainHint)
+                FilterChainField(text: $draft.chain)
                 PhoneReadableCaption(Words.chainCheck(draft.chain))
                 if !problem.isEmpty {
                     Text(AudioEditorWording.problemLabel(problem))
@@ -285,8 +285,8 @@ struct PhoneFilterPresetEditor: View {
             .navigationTitle(draft.isNew ? Words.newTitle : Words.editTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.cancelButton) { dismiss() }
-                PhoneSheetButton(title: Words.saveButton, action: saveAndClose)
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.save, action: saveAndClose)
             }
         }
     }
@@ -299,5 +299,36 @@ struct PhoneFilterPresetEditor: View {
         }
         problem = reason
         VoiceOverAnnouncer.announce(reason)
+    }
+}
+
+/// The chain's straight quotes delimit values such as st='0:01:30'.
+/// SwiftUI's autocorrection switch leaves smart punctuation to the keyboard.
+private struct FilterChainField: UIViewRepresentable {
+    /// The draft checked on every change and saved with the preset's name.
+    @Binding var text: String
+
+    /// Ask UIKit for literal punctuation in this field alone.
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.placeholder = AudioFilterPresetsWording.chainLabel
+        field.accessibilityLabel = field.placeholder
+        field.accessibilityHint = AudioFilterPresetsWording.chainHint
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.addAction(UIAction { [weak field] _ in
+            if let field { text = field.text ?? "" }
+        }, for: .editingChanged)
+        return field
+    }
+
+    /// Fill the field on opening. Writing every keystroke back resets the selection.
+    func updateUIView(_ field: UITextField, context: Context) {
+        if field.text != text { field.text = text }
     }
 }

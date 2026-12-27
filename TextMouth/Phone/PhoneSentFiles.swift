@@ -140,7 +140,7 @@ struct PhoneSentFiles {
         let path = source.standardizedFileURL.path
         for batch in batches.indices.reversed() {
             guard let place = batches[batch].items.firstIndex(where: {
-                path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
+                Library.isPath(path, inTreeAt: $0.copyPath)
             }) else { continue }
             batches[batch].items[place].note(source, wholeIn: books)
             let file = batches[batch].items[place].file
@@ -234,34 +234,78 @@ struct PhoneSentFiles {
     /// `files` is still under way: it can only fail, and the last import decides at settlement. A file that is no
     /// volume, and a volume whose first is not there, adds nothing. It reads the Inbox's names only.
     static func withVolumes(_ files: [URL], in inbox: URL?) -> [URL] {
+        volumeSelection(files, in: inbox).files
+    }
+
+    /// The files to copy, and any name to restore only on a scratch copy.
+    /// Keep the Inbox URL throughout so settlement never drops a different file.
+    static func volumeSelection(_ files: [URL], in inbox: URL?) -> (files: [URL], names: [URL: String]) {
         /// Whether `url` lies in the Inbox.
         func isInInbox(_ url: URL) -> Bool { inbox.map { PhoneImportCopyPlan.isInside(url, folder: $0) } ?? false }
         let volumes = files.filter {
             (RARVolumeNames.isFirstVolume($0.lastPathComponent) || RARVolumeNames.isLaterVolume($0.lastPathComponent))
                 && isInInbox($0)
         }
-        guard !volumes.isEmpty else { return files }
-        let held = Dictionary(
+        guard !volumes.isEmpty else { return (files, [:]) }
+        var held = Dictionary(
             contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
         )
         var taken = Set(files.map { CompanionFiles.caseFolded($0.lastPathComponent) })
+        let names = retryNames(of: volumes, held: held, taken: taken)
+        for (file, name) in names { held[CompanionFiles.caseFolded(name)] = file }
         var all = files
         /// Adds `file` unless it is among them already.
         func take(_ file: URL) {
             if taken.insert(CompanionFiles.caseFolded(file.lastPathComponent)).inserted { all.append(file) }
         }
         for volume in volumes {
-            let name = volume.lastPathComponent
+            let name = names[volume] ?? volume.lastPathComponent
             let firstNames = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstNames(ofSetWith: name) : [name]
             guard let first = firstNames.lazy.compactMap({ held[CompanionFiles.caseFolded($0)] }).first else { continue }
-            let later = RARVolumeNames.laterVolumes(after: first.lastPathComponent, stoppingAtGap: true) {
+            let later = RARVolumeNames.laterVolumes(after: names[first] ?? first.lastPathComponent, stoppingAtGap: true) {
                 held[CompanionFiles.caseFolded($0)]
             }
             guard !later.isEmpty || RARVolumeNames.isLaterVolume(name) else { continue }
             take(first)
             later.forEach { take($0.item) }
         }
-        return all
+        return (all, names)
+    }
+
+    /// iOS appends "-1", "-2" and so on when a volume arrives again.
+    /// A literal set wins. Only replace an unselected earlier copy that
+    /// still has a partner, and only when the new copy is unambiguous.
+    private static func retryNames(
+        of volumes: [URL], held: [String: URL], taken: Set<String>, checkingHeaders: Bool = false
+    ) -> [URL: String] {
+        /// A later volume wants its first. A first wants its next volume.
+        func hasPartner(_ name: String) -> Bool {
+            if RARVolumeNames.isLaterVolume(name) {
+                return RARVolumeNames.firstNames(ofSetWith: name).contains { held[CompanionFiles.caseFolded($0)] != nil }
+            }
+            guard let next = RARVolumeNames.next(after: name, byParts: RARVolumeNames.isPartName(name)) else { return false }
+            return held[CompanionFiles.caseFolded(next)] != nil
+        }
+        var retries: [String: [URL]] = [:]
+        for file in volumes {
+            let stem = file.deletingPathExtension().lastPathComponent
+            guard let dash = stem.lastIndex(of: "-"), dash != stem.startIndex else { continue }
+            let suffix = stem[stem.index(after: dash)...]
+            guard !suffix.isEmpty, suffix.first != "0", suffix.allSatisfy({ $0.isASCII && $0.isNumber }) else { continue }
+            let key = CompanionFiles.caseFolded(String(stem[..<dash]) + "." + file.pathExtension)
+            guard let old = held[key], !taken.contains(key), !hasPartner(file.lastPathComponent) else { continue }
+            // A conventional set is settled by its names. Numbered files without
+            // ".part" need the header check on Try Again before any name changes.
+            if checkingHeaders {
+                guard !hasPartner(old.lastPathComponent) else { continue }
+            } else if !hasPartner(old.lastPathComponent) { continue }
+            retries[key, default: []].append(file)
+        }
+        var names: [URL: String] = [:]
+        for (key, files) in retries where files.count == 1 {
+            if let file = files.first { names[file] = held[key]?.lastPathComponent }
+        }
+        return names
     }
 
     // MARK: Trying Again
@@ -269,9 +313,9 @@ struct PhoneSentFiles {
     /// `files`, to be imported again, with what else of `inbox` their import
     /// takes in: a playlist's tracks, a book's page file, an archive's later
     /// volumes. Each stayed as a file of its own, and without them the import
-    /// could only fail again. It reads the disk, so it is called off the main
-    /// thread.
-    static func withCompanions(_ files: [URL], in inbox: URL?) -> [URL] {
+    /// could only fail again. The names to restore on the copies come from
+    /// checking the files' headers, so this runs off the main thread.
+    static func withCompanions(_ files: [URL], in inbox: URL?) -> (files: [URL], names: [URL: String]) {
         let names = Set(files.map(\.lastPathComponent))
         let others = contents(of: inbox).filter { !names.contains($0.lastPathComponent) }
         /// Those of `urls` that would be imported as books of their own.
@@ -279,7 +323,37 @@ struct PhoneSentFiles {
             let copies = PhoneImportCopyPlan.bookCopies(urls, cancellation: ImportCancellation())
             return Set(LibraryViewModel.bookSources(copies).books)
         }
-        let companions = books(among: others).subtracting(books(among: files + others))
-        return files + others.filter(companions.contains)
+        let all = files + others
+        var companions = books(among: others).subtracting(books(among: all))
+        var restored: [URL: String] = [:]
+        // A volume sent alone can be tried again after its partners
+        // arrive. Check their local headers here, off the main thread.
+        if files.contains(where: { $0.pathExtension.lowercased() == "rar" }) {
+            let selected = Set(files)
+            let sets = (try? PhoneImportCopyPlan.numberedSets(in: all, from: all)) ?? []
+            for set in sets where !selected.isDisjoint(with: set) { companions.formUnion(set) }
+
+            // Prefer a set that already works. A resent "Book 2-1.rar" may
+            // replace Book 2 only if its own header fits beside Book 1.
+            let unmatched = selected.subtracting(sets.joined()).filter { $0.pathExtension.lowercased() == "rar" }
+            let held = Dictionary(grouping: all) { CompanionFiles.caseFolded($0.lastPathComponent) }
+                .compactMapValues { $0.count == 1 ? $0.first : nil }
+            let retries = retryNames(
+                of: Array(unmatched), held: held, taken: Set(names.map(CompanionFiles.caseFolded)), checkingHeaders: true)
+            if !retries.isEmpty {
+                let displaced = Set(retries.values.compactMap { held[CompanionFiles.caseFolded($0)] })
+                let available = all.filter { !displaced.contains($0) }
+                let checked = try? PhoneImportCopyPlan.numberedSets(in: available, from: available, renaming: retries)
+                for set in checked ?? [] where set.contains(where: { retries[$0] != nil }) {
+                    companions.formUnion(set)
+                    for file in set {
+                        guard let name = retries[file], let earlier = held[CompanionFiles.caseFolded(name)] else { continue }
+                        companions.remove(earlier)
+                        restored[file] = name
+                    }
+                }
+            }
+        }
+        return (files + others.filter(companions.contains), restored)
     }
 }

@@ -179,7 +179,7 @@ enum ImportProgressWording {
 
     /// When Cancel, pressed now, stops what the overlay shows (B60).
     enum CancelEffect: Equatable {
-        /// No book is under way: the import stops at its next step.
+        /// Before a book starts or while its reader is still unknown.
         case atNextStep
         /// A book is under way that finishes first, as a batch's book does:
         /// the import stops after it.
@@ -260,15 +260,7 @@ enum ImportProgressWording {
     static func spokenStatus(title: String, lines: [String]) -> String {
         let shown = lines.filter { !$0.isEmpty }
         guard !shown.isEmpty else { return title }
-        return SentenceWording.labelled(title, SentenceWording.joined(shown.map(sentence)))
-    }
-
-    /// `line` ending as a sentence: with a period, unless it already ends
-    /// in one, or in the ellipsis of a line still under way.
-    private static func sentence(_ line: String) -> String {
-        guard !line.hasSuffix(".") else { return line }
-        // Translators: Ends a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.
-        return InterfaceText.line("common.valuePeriod", "\(line).")
+        return SentenceWording.labelled(title, SentenceWording.joined(shown.map(SentenceWording.endingSentence)))
     }
 
     // MARK: - What VoiceOver Hears Unasked

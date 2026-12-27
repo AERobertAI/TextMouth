@@ -74,7 +74,7 @@ Both are keys of the file's top level, as they have been, and are not in an obje
   A file with no defaultAudioPitch reads it as 1, so an older file loses nothing, and an older TextMouth reading a newer file keeps the key without using it.
 - For both, a value of 0 or less reads as 1, the normal speed or pitch, and any other is held within its range.
   A missing key reads as 1 too.
-- Save to Global Settings in an audiobook's Audio Settings writes both, and the sliders of the Audiobooks group do too.
+- Save to Global Settings in an audiobook's Book Settings writes both, and the sliders of the Audiobooks group do too.
 
 ### Shortcuts settings
 <!-- id: shortcuts-settings; keys: keyboardShortcuts, worksIn, shortcutDoublePressSeconds, hotkeys, key names, twice; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift -->
@@ -119,7 +119,10 @@ The rules themselves are in substitutions.json.
 ### Braille settings
 <!-- id: braille-settings; keys: brailleTable, brailleFileCode, mac: tables, ascii-na, ascii-eurobraille, en-ueb-g2.ctb; src: TextMouth/Services/ConfigService.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
-Braille: brailleTable, the table braille files are read and written with, by its file name:
+`usesPrintPageNumbers` is false by default.
+Set it to true for [print page numbers in braille books](settings-braille.md#use-print-page-numbers-in-braille-books).
+
+The `brailleTable` field names the table for reading and writing braille by its file name.
 
 - "en-ueb-g1.ctb" or "en-ueb-g2.ctb" for Unified English Braille, uncontracted or contracted,
 - and "en-us-g1.ctb" or "en_US.tbl" for English Braille, American Edition, uncontracted or contracted,

@@ -37,6 +37,17 @@ def names(count):
 class RequestTests(unittest.TestCase):
     """What a request with a list may hold."""
 
+    def test_the_candidate_list_tests_one_revision_and_includes_every_interface_piece(self):
+        """A missing, duplicate or misdirected piece must never certify the candidate."""
+        source = runner_list.ROOT / "Scripts/agents/release-candidate.json"
+        parts = shared_list.parts(json.loads(source.read_text()))
+        self.assertTrue(all(not part.version for part in parts), "the whole list must run the sender's commit")
+        self.assertEqual([part.request for part in parts[:2]], [{"candidate": "mac"}, {"candidate": "unit"}])
+        pieces = parts[2:]
+        self.assertGreater(len(pieces), 0)
+        self.assertTrue(all(part.request == {"candidate": "interface"} for part in pieces))
+        self.assertEqual([part.slice for part in pieces], [(i + 1, len(pieces)) for i in range(len(pieces))])
+
     def refused(self, request, words):
         """Checks that `request` is refused for a reason with `words` in it."""
         with self.subTest(request=request), self.assertRaisesRegex(ValueError, words):
@@ -46,6 +57,17 @@ class RequestTests(unittest.TestCase):
         for request in ({}, {"classes": ["FooTests"], "shards": 3}, None, []):
             self.assertEqual(shared_list.parts(request), ())
         self.assertEqual(shared_list.runner_for(()), "xcode-27")
+
+    def test_the_candidate_cannot_select_the_wrong_bundle_or_omit_classes(self):
+        """Do not let a misspelling, an extra class filter or half a unit run stand in for the candidate."""
+        for kind, selection in (("mac-tests", "mac"), ("iphone-tests", "unit"), ("iphone-tests", "interface")):
+            part = {"name": "release", "kind": kind, "request": {"candidate": selection}}
+            self.assertEqual(shared_list.read_part(part).request, part["request"])
+            for wrong in ("units", True, "mac" if kind == "iphone-tests" else "unit"):
+                self.refused({"list": [{**part, "request": {"candidate": wrong}}]}, "candidate")
+            self.refused({"list": [{**part, "request": {**part["request"], "classes": ["One"]}}]}, "candidate")
+            if selection != "interface":
+                self.refused({"list": [{**part, "slice": [1, 2]}]}, "candidate")
 
     def test_a_part_has_its_kinds_minutes_and_the_whole_request_unless_it_says_otherwise(self):
         request = {"list": [{"name": "speed", "kind": "speed"},

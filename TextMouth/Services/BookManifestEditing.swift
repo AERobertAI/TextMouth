@@ -65,9 +65,7 @@ enum BookManifestEditing {
     /// (FR02): the folder or its manifest is only in the cloud. Reads only
     /// the manifest, never a track.
     static func isTrackFolder(_ folder: URL, isDataless: (URL) -> Bool = DatalessFiles.isDataless) -> Bool? {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else { return false }
+        guard folder.isFolder else { return false }
         // The folder is listed to find a manifest inside its one folder,
         // which would download the listing of a folder only in the cloud.
         guard !isDataless(folder) else { return nil }
@@ -85,6 +83,11 @@ enum BookManifestEditing {
 /// for a book without one, and writes every change TextMouth itself makes
 /// to it, through one function (`write(_:at:of:sessions:)`).
 enum BookManifestFile {
+    /// Page recovery runs on the statistics worker, audio edits on their
+    /// own queue. Keep each read, comparison and replacement together
+    /// across those writers. A change calls the same write as a new file.
+    private static let writes = NSRecursiveLock()
+
     /// Why a book's manifest could not be readied for editing.
     enum PreparationFailure: Error, Equatable {
         /// The book's audio is not a folder of tracks played one per
@@ -175,9 +178,7 @@ enum BookManifestFile {
     /// indented, its keys sorted, its slashes as typed, so a person can read
     /// and edit it.
     static func encoded(_ manifest: AudioManifest) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(manifest)
+        try StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).encode(manifest)
     }
 
     /// The one write of a book's manifest by TextMouth itself (FR17): the
@@ -206,9 +207,11 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
-        try SavedFile.write(data, to: location.url)
-        if let bookID, let stamp = FileStamp(of: location.url) {
-            sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
+        try writes.withLock {
+            try SavedFile.write(data, to: location.url)
+            if let bookID, let stamp = FileStamp(of: location.url) {
+                sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
+            }
         }
     }
 
@@ -221,25 +224,32 @@ enum BookManifestFile {
     /// writes every manifest. A manifest that is not one JSON object, as
     /// while the user is midway through an edit, is left as it is.
     ///
+    /// - Parameter expected: When a change depends on an earlier reading
+    ///   of the manifest, its bytes then. Leave a changed file alone.
     /// - Returns: Whether the manifest was written.
     @discardableResult
     static func change(
         manifestAt location: AudioManifestLocation,
         of bookID: UUID?,
         sessions: BookManifestEditSessions = .shared,
+        ifStill expected: Data? = nil,
         _ change: (inout [String: Any]) -> Void
     ) throws -> Bool {
-        let data = try Data(contentsOf: location.url)
-        guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {
-            return false
+        try writes.withLock {
+            let data = try Data(contentsOf: location.url)
+            if let expected, data != expected { return false }
+            guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {
+                return false
+            }
+            let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            let before = try JSONSerialization.data(withJSONObject: object, options: options)
+            change(&object)
+            let after = try JSONSerialization.data(withJSONObject: object, options: options)
+            guard after != before else { return false }
+            if let expected, try Data(contentsOf: location.url) != expected { return false }
+            try write(data: after, at: location, of: bookID, sessions: sessions)
+            return true
         }
-        let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let before = try JSONSerialization.data(withJSONObject: object, options: options)
-        change(&object)
-        let after = try JSONSerialization.data(withJSONObject: object, options: options)
-        guard after != before else { return false }
-        try write(data: after, at: location, of: bookID, sessions: sessions)
-        return true
     }
 
     /// Renames the track `old` to `new`, both as the manifest spells them,
@@ -410,7 +420,7 @@ enum BookManifestFile {
     /// Writes into `book`'s manifest those of `fields` that the person typed
     /// (`Book.fieldsEditedByHand`), each only where the manifest gives
     /// another value (`AudioManifest.changes(to:)`), through
-    /// `change(manifestAt:of:sessions:_:)`, the one write of a manifest.
+    /// `change(manifestAt:of:sessions:ifStill:_:)`, the one write of a manifest.
     ///
     /// A hand edit of an audiobook of tracks is written into its manifest at
     /// once, a title or an author since FR17 and a detail since FU100, so a
@@ -822,7 +832,7 @@ final class BookManifestEditSessions: Sendable {
         // The manifest is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let stamp = FileStamp(of: location.url) else { return (.missing, nil) }
-        if baseline.comparison(with: stamp) == .same {
+        if baseline.rulesOutEdit(with: stamp, at: location.url) {
             return (.unchanged, nil)
         }
         guard let bytes = try? Data(contentsOf: location.url) else { return (.missing, nil) }

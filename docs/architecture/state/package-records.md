@@ -14,7 +14,7 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
   The record is built from a Book by Book.bookInfo(replacing:contentIndex:revisionFloor:).
   A braille book's table (BookMetadata.brailleTable, FMT21) and, for a Mac table, the liblouis version of this Mac's tables it was read with (BookMetadata.brailleTableVersion) are the row's, else the stored record's, so a row that lost either never erases it.
   Who chose the table (BookMetadata.brailleTableOrigin, brfguess, "guessed" or absent, an @LenientOptional) goes with it, but by the row's table.
-  The row's origin is used when the row holds a table, so a choice in Book Information, which clears the origin, replaces a guess the record holds.
+  The row's origin is used when the row holds a table, so a choice in Book Settings, which clears the origin, replaces a guess the record holds.
   The stored record's origin is used only when the row holds none (The guess of English Braille, American Edition, in [Imports](imports-braille-tables.md)).
   A text book's guessed or chosen encoding (BookMetadata.textEncoding, FMT16) and who decided it (BookMetadata.textEncodingSource, encodingchoice) are kept as one (TextEncodingRecord), by a rule of their own.
   A decision the stored record holds is a re-read's, which LibraryViewModel.readTextAgain writes with the new text, through saveContentAnalysis(…textEncoding:), before the library row takes it, so only a write that decides anew (decidingTextEncoding, which only that save passes) replaces it.
@@ -55,7 +55,7 @@ Revisions.
   Whether an analysis still applies is decided by the book's content (below).
 
 ## Analysis-owned fields
-<!-- id: analysis-owned-fields; keys: word count, extraction progress, analysis result, text extraction; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift -->
+<!-- id: analysis-owned-fields; keys: word count, extraction progress, analysis result, text extraction; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
 
 Analysis-owned fields.
 
@@ -78,6 +78,7 @@ Analysis-owned fields.
   A re-read writes that decision into the record with its new text before the row takes it, so a row a stop left behind catches up when its analysis is recovered.
   A row that holds a guess of its own otherwise keeps it; a recovered summary takes the pair only from the book's own record (Text files in other encodings, in [Imports](imports-text-encodings.md)).
   `LibraryViewModel.textExtraction` owns the batch's progress separately to limit redraws.
+  On the iPhone, `PhoneTextExtractionProgress` observes that progress in the Library and in Storage for both launch updates and manual extraction.
   `TextExtractionProgress.redo` also runs manual extraction for both apps, holding background time on the phone and keeping the result in `lastRedo` across Settings presentations.
 
 ## Metadata reader version
@@ -117,7 +118,7 @@ The metadata reader's version: which reader last read a book's file for its titl
   A reader follows a new author as it follows any edit (ReaderViewModel+LibraryUpdates).
 
 ## Hand edits
-<!-- id: hand-edits; keys: manual edit, user-edited fields, edit flags, metadata override; src: TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Recording.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
+<!-- id: hand-edits; keys: manual edit, user-edited fields, edit flags, metadata override; src: TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Recording.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
 
 Hand edits (FR06): which of a book's metadata fields the user edited by hand.
 
@@ -130,38 +131,35 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   A field name a later TextMouth writes is kept and written back, though 0.6.9 and earlier drop one they don't know (B119), and a record without sinceImport reads as begun by an edit.
   The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
 - Who may write it: LibraryViewModel.updateBookMetadata(_:of:contentHash:), the one save every metadata editor goes through.
-  The editors that call it are the Book Info sheet of a plain text, Markdown, or HTML book (LibraryBookInfoSheet), the EPUB editor, and the audio editor.
+  The editors that call it are those of Edit Details… in [Book Settings](book-settings.md): on the Mac SimpleDetailsEditor, for a plain text, Markdown, or HTML book, EPUBMetadataEditor, and AudioMetadataEditor, and on the iPhone PhoneBookDetailsEditor's three.
   The EPUB editor is the library's and the reader's (ReaderViewModel.saveEPUBMetadata(_:openedAs:writeToFile:writer:)), through LibraryViewModel.saveEPUBMetadata(_:openedAs:for:writingToFile:writer:).
   The audio editor is the library's directly and the reader's through saveAudioMetadata(_:openedAs:).
   It takes a Book.MetadataEdit: the values of the fields the editor shows, as it opened with them and as they were saved.
   Its changes (MetadataEdit.changes) are the fields saved with a value other than the one the editor opened with, a field it opened without counting as opened empty, and each is saved without the blanks and line breaks around it.
   A field is a change only when the typed text differs from what the editor opened with and so does the trimmed text, so blanks over an empty field are no change and mark nothing, "Press " saves as "Press", and a value an older version saved with blanks, left alone, is not rewritten.
   The trimming is in changes and not in the edit's init, which would have made every such untouched field a change.
-  An editor shows a value nothing knew as empty (Book.storedEPUBMetadata and storedAudioMetadata, which Book Info shows for a book only in the cloud), so such a field saved empty is no change and stays nil, and the book's file gives its value once the book is downloaded.
+  An editor shows a value nothing knew as empty (Book.storedEPUBMetadata and storedAudioMetadata, which Book Settings shows for a book only in the cloud), so such a field saved empty is no change and stays nil, and the book's file gives its value once the book is downloaded.
   Book.applyMetadataEdit(_:) applies the changes alone to the row as it is at the save, and marks exactly those through Book.markEditedByHand(_:), which begins a record with sinceImport false on a row without one; nothing removes a field.
   Every other field keeps the row's value, so a change another window or the launch metadata refresh made while the editor was open is neither put back nor marked, and the row's record keeps every field it gained meanwhile.
   A save with no change and no new content hash writes nothing.
-  Every editor keeps what it opened with in @State, since whoever shows it may make it again with newer values, as the reader's Book Info does when the library changes the book.
-  MetadataEditorView hands openedEPUBMetadata or openedAudioMetadata to its save beside the edits.
-  LibraryBookInfoSheet keeps its title and author trimmed as Save trims them (values(title:author:)), from which edit(from:title:author:) makes its edit, or nil for a blank title.
+  Every editor keeps what it opened with in @State, since whoever shows it may make it again with newer values, as Book Settings does when the library changes the book.
+  EPUBMetadataEditor and AudioMetadataEditor each pass the values the editor opened with to Save alongside the edits.
+  SimpleBookDetails, in both apps' editors, trims what is typed as Save does (values(title:author:details:)), from which edit(from:title:author:details:) makes the edit, or nil for a blank title.
   LibraryViewModel.saveEPUBMetadata, asked to write the library's copy of the EPUB file, writes it with the row as the edit leaves it laid over the editor's metadata (mergingEditableEPUBMetadata(_:)), and passes the written file's hash as contentHash.
   The save returns the row as saved, whose record the reader's copy takes.
   The reader's saves then show the saved row over the edit, and its audio save of a book no longer in the library changes nothing and says so (MetadataEditorWording.notInLibrary(title:), the sentence every metadata editor's save says when the book has left the library).
   HandEdits.noneSinceImport is the record FileImportService.importFileWithReport begins on every book it makes (each single-file format, a DAISY book's folder, package file, or navigation file, a text-only DAISY archive, and each book of a ZIP batch), beside the metadata reader version it stamps.
   It does so since that reader read its title and author in the very file the launch refresh reads again.
   New from Text (importText), recordings (importRecording), a feed's downloads (FeedEpisodeImporter), and archives of audio tracks or of a DAISY audio book (stagedAudioBook) begin none, and a package keeps what its record carries (bookFromPackageInfo, orphan adoption; reconstructedBook has none).
-  An episode's or article's Book Info while it is in its feed (Book.hasReadOnlyBookInfo, FR11's branch C) has no editor and saves nothing.
-  LibraryView.bookInfoSheet(for:) and the reader's ReaderBookInfoSheet show FeedItemBookInfoSheet (Views/Library/FeedItemBookInfoSheet.swift).
-  Its details (FeedItemBookInfoWording.details(of:info:feedTitle:), each a BookInfoDetail) are drawn by FeedInfoValue as one element whose value can be selected, with a spoken value where it differs, as a duration does.
-  LibraryViewModel.feedTitle(of:) names the feed, for Book Info and Speak Info, and the reader's Book Info button is labelled by readerButtonLabel(readOnly:).
+  An episode's or article's Book Settings while it is in its feed (Book.hasReadOnlyBookInfo, FR11's branch C) has no Edit Details….
+  Each detail of a book (BookInfoDetail) is drawn by BookFact as one element, with a spoken value where it differs, as a duration does; on the Mac its value can be selected.
+  LibraryViewModel.feedTitle(of:) names the feed, for Book Settings and Speak Info.
 ### How hand edits are shown
 <!-- id: hand-edits-shown; keys: edited by hand, accessibility label, recorded field, metadata editor label; src: TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Library/LibraryView.swift -->
 
 - How others observe it: the launch metadata refresh never replaces a recorded field (the metadata reader's version, above).
   MetadataEditorWording.fieldLabel(_:for:in:) (Views/Reader/MetadataEditorView.swift) adds MetadataEditorWording.editedByHand, "edited by hand", to the accessibility label of a recorded field's control, as in "Book title, edited by hand".
-  It does so in MetadataEditorView, which takes handEdits:, and in LibraryBookInfoSheet, which reads its book's.
-  The Library window passes handEdits: to both of its editors, and so does the reader's Book Info, ReaderBookInfoSheet (Views/Reader/ReaderView.swift), which observes the reader and passes its copy's record, which every save of the row, the reader's own included, brings up to date.
-  For an episode or article in its feed (Book.hasReadOnlyBookInfo) it shows the read-only FeedItemBookInfoSheet, and for any other plain text, Markdown, or HTML book LibraryBookInfoSheet, which reads the reader's copy.
+  BookDetailsEditor passes the recorded fields to the editors in `editedByHand`, from the book as BookSettingsModel has it: the reader's copy while one is open, which every save of the row brings up to date, or else the library's row.
 
 ## The reading state of a record and its row
 <!-- id: reading-state-record-row; keys: stale row, cloud library, two Macs, later place, movedToLibrary, Replace Existing, positionClock, takeNewerRecordedState; src: TextMouth/Models/Book+ReadingState.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift, TextMouthProductionTests/StaleRowGuardTests.swift -->

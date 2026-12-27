@@ -12,11 +12,17 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import ios_ui_tests as ui  # noqa: E402
 import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
 import testkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def setUpModule():
+    """Share the unchanging class inventory across the sharding and source checks."""
+    read_checkout_once(ui)
 
 
 class TreeCase(unittest.TestCase):
@@ -218,6 +224,39 @@ class TheUnitTestsTests(TreeCase):
         root = self.with_units(One=self.UNIT)
         self.assertEqual(ui.unit_counts(root), {"IOSRuntimeTests": 4})
 
+    def test_candidate_units_count_only_what_the_release_build_compiles(self):
+        """Keep the ordinary Debug count, the Release side of an else, and the separate interface suite."""
+        root = self.with_shared(OnlyDebug="#if DEBUG\nclass LaunchTests: XCTestCase {\n    func testLaunch() {}\n}\n#endif\n",
+                                Mixed="class MixedTests: XCTestCase {\n#if DEBUG\n#if os(iOS)\n    func testDebug() {}\n"
+                                      "#endif\n#else\n    func testRelease() {}\n#endif\n}\n")
+        units = ui.wanted({"candidate": "unit"}, root)
+        self.assertEqual(units, ["IOSRuntimeTests", "MixedTests"])
+        self.assertEqual(ui.unit_counts(root, release=True), {"IOSRuntimeTests": 2, "MixedTests": 1})
+        self.assertEqual(ui.counts_by_bundle(units, root, release=True), {ui.UNIT_BUNDLE: 3})
+        self.assertEqual(ui.unit_counts(root)["IOSRuntimeTests"], 4)
+        self.assertIn("LaunchTests", ui.unit_counts(root))
+        self.assertEqual(ui.wanted({"candidate": "interface"}, root), ui.ui_classes(root))
+
+    def test_candidate_follows_commented_and_compound_conditions_in_the_simulator(self):
+        """A comment on a directive or a second condition must not demand a Debug test in Release."""
+        root = self.with_units(One="""class BranchTests: XCTestCase {
+    #if DEBUG // a test hook
+    func testDebug() {}
+    #endif
+    #if os(macOS)
+    func testMac() {}
+    #elseif os(iOS) && DEBUG
+    func testPhoneDebug() {}
+    #elseif targetEnvironment(simulator)
+    func testPhoneRelease() {}
+    #else
+    func testDevice() {}
+    #endif
+}
+""")
+        self.assertEqual(ui.unit_counts(root, release=True), {"BranchTests": 1})
+        self.assertEqual(ui.methods_of("BranchTests", root), ["testDebug", "testPhoneDebug"])
+
     def test_a_class_names_its_bundle_and_an_unknown_one_none(self):
         root = self.with_units(One=self.UNIT)
         self.assertEqual(ui.bundle_of("IOSRuntimeTests", root), "TextMouthiOSTests")
@@ -381,6 +420,17 @@ def mac_class_names(root):
 
 class OneReadingTests(TreeCase):
     """one_reading: a program whose tree stays as it is reads the test folders once, and only while it says so."""
+
+    def test_the_tools_tests_reuse_only_the_unchanged_checkout(self):
+        """A second question about the checkout costs no new scan. An edit in a fixture is visible at once."""
+        first = ui.bundle_counts(ROOT)
+        with mock.patch.object(ui, "_counts_of", side_effect=AssertionError("repeated the checkout scan")):
+            self.assertEqual(ui.bundle_counts(ROOT), first)
+        root = self.standard()
+        with mock.patch.object(ui, "ROOT", root):
+            self.assertNotIn("LateUITests", ui.ui_classes(root))
+            (root / ui.UI_FOLDER / "Late.swift").write_text("class LateUITests: TextMouthUITestCase {}\n")
+            self.assertIn("LateUITests", ui.ui_classes(root))
 
     def test_the_folders_are_read_once_within_it_and_again_after_it(self):
         root = self.standard()

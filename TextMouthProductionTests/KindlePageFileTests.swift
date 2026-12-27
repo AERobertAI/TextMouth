@@ -870,7 +870,7 @@ final class KindlePageFileTests: XCTestCase {
         // Matching the retired package by content finds it even with its page file beside the book.
         let externalSource = try FileImportService.identifyTMBPackage(at: external)
         XCTAssertEqual(
-            FileImportService.retainedPackage(matching: externalSource)?.standardizedFileURL.resolvingSymlinksInPath(),
+            try FileImportService.retainedPackage(matching: externalSource)?.standardizedFileURL.resolvingSymlinksInPath(),
             book.tmbDirectory.standardizedFileURL.resolvingSymlinksInPath())
 
         // Taking the retired package itself back identifies the book, restores its record, and keeps its pages.

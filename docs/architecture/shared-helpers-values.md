@@ -134,7 +134,7 @@ The wording of each of these is built once for both the screen and VoiceOver, by
 - AudioEditWording: audio edits;
 - ReadingListWording: the reading list;
 - ReadingListReaderWording: a book read from it;
-- ListeningOptionsWording: the listening options' controls, which Feed Info and Folder Settings share;
+- ListeningOptionsWording: the listening options' controls, which Feed Settings and Folder Settings share;
 - FolderSettingsWording: the Folder Settings sheet;
 - AddToLibraryWording: the Add to Library button and sheet;
 - EndOfBookWording: the end of a book, with the one word, "Finished" (EndOfBookWording.finishedProgress, P07), that the library row, Speak Info, Where Am I?, and Copy Reading Position say of a book resting at its end, while the reader's status row keeps its percent and time;
@@ -155,13 +155,13 @@ It words counts through CountWording, times through TimeFormatting, dates throug
 ## TextEncodingWording
 <!-- id: textencodingwording; keys: charset, Text Encoding pop-up, Latin-1, code page; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouthProductionTests/TextEncodingChoiceTests.swift -->
 
-TextEncodingWording (Models/LibraryInfoWording.swift, beside LibraryInfoWording): every word of a text book's encoding, made once for the decoder, Speak Info, and Book Information's pop-up (encodingchoice):
+TextEncodingWording (Models/LibraryInfoWording.swift, beside LibraryInfoWording): every word of a text book's encoding, made once for the decoder, Speak Info, and Book Settings' pop-up (encodingchoice):
 - the label "Text Encoding";
 - the notes that say what decided an encoding (describe(name:basis:): guessed, chosen, from its byte order mark, recognized by its bytes, declared in the file, the default);
 - the pop-up's hint and values;
 - the confirmation's title and message;
 - the announcement when a book is read again;
-- and the refusals, among them notValid(in:subject:), which the decoder's error (TextEncodingError.invalidForChosenEncoding) and Book Information's refusal both say, and readingAgainRefusal(bookTitle:), which every entry point that waits for a re-read says.
+- and the refusals, among them notValid(in:subject:), which the decoder's error (TextEncodingError.invalidForChosenEncoding) and Book Settings' refusal both say, and readingAgainRefusal(bookTitle:), which every entry point that waits for a re-read says.
 
 TextEncodingChoiceTests pins the words.
 
@@ -249,6 +249,12 @@ It wraps the ObjCExceptionCatcher static library in Vendor/, built as LAME is, w
 ObjCException.making(_:) runs a call that makes a value through an API that raises for arguments it refuses (the initializers of AVAssetWriterInput and AVAssetReaderAudioMixOutput do, for a sample depth they don't take), and throws ObjCException.Raised instead.
 Raised holds the exception's name and reason, and its summary is `<name>: <reason>` for the debug log and for AudioEditError.renderFailed ([The sample depth of a render](state/audio-edits.md)).
 
+## BinaryInteger.zeroPadded
+<!-- id: zeropadded; keys: leading zeros, hexadecimal, fixed width, stored keys, locale; src: TextMouth/Base/StringSpelling.swift -->
+
+`BinaryInteger.zeroPadded(toDigits:hexadecimal:)` (Base/StringSpelling.swift) writes ASCII digits for file formats and stored keys, whatever the locale.
+A number with more digits keeps them all.
+
 ## XMLEscaping
 <!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Base/XMLEscaping.swift -->
 
@@ -257,7 +263,7 @@ XMLEscaping.text(_:) is for an element's content.
 XMLEscaping.attribute(_:) is for a double-quoted attribute whose line breaks must read back (tab, line feed, and carriage return as character references).
 XMLEscaping.markup(_:) is for markup that an HTML or XML parser reads, in content or in a double-quoted attribute where a tab or line break may stay: it does what text(_:) does, and writes " as &quot;.
 Every character XML 1.0 forbids is left out, but a vertical tab and a form feed, which are white space and each become a space, so the words they kept apart stay apart; it walks scalars, as a parser reads.
-The feed, OPML, SSML, and export writers use it (see [Known duplication](known-duplication.md) for the one copy left).
+The feed, OPML, SSML, and export writers use it with [each format's rules for quotes and control characters](known-duplication.md#xml-escaping).
 XMLEscaping.lengthKeepingHTML(_:) is for the formatted Book content's page (FR78, [the page](formatted-text.md)): an HTML parser reads back text exactly as long as the text, unit for unit, so offsets into the reading text are offsets into the page.
 It escapes as text(_:) does, writes a carriage return as `&#13;` (a raw one becomes a line feed, and with its line feed one character), and NUL as U+FFFD, and leaves out nothing, so it is not for XML.
 XMLEscaping.showsNothing(_:) is whether a scalar shows nothing: white space of any width, or a format character such as a zero-width space or a left-to-right mark.
@@ -300,7 +306,7 @@ waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes; TextMouth stopped waiting.");
 - and ASYNC_TIME_LIMIT is logged, naming no file or title.
 
-Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Info's LibraryBookInfoReader falls back to the metadata the library keeps).
+Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Settings' LibraryBookInfoReader falls back to the metadata the library keeps).
 Analyzing or parsing an audiobook's audio has AsyncBridge.audioAnalysisTimeLimit (5 minutes: BookParser and BookContentAnalysisService).
 Every other user (audio-edit renders, conversions, textutil) keeps no limit, since each can honestly run for an hour and has its own cancel or watchdog.
 A read of a file that passed its limit is remembered (`waitForResult(reading:timeLimit:abandoned:of:)`), and every later read of it is refused with AbandonedEarlier.

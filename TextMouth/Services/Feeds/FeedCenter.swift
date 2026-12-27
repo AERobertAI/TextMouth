@@ -93,6 +93,8 @@ protocol FeedLibraryHost: AnyObject {
     /// The path of the library folder `folderID`, or nil when no folder has
     /// that ID any more.
     func feedFolderPath(forFolderID folderID: UUID) -> String?
+    /// The library's current folders, for looking up many feeds at once.
+    func libraryFoldersByID() -> [UUID: BookFolder]
     /// The book `bookID`, when the library lists it.
     func feedBook(withID bookID: UUID) -> Book?
     /// The feed `feedID`'s rows, by the identity of the item each came from:
@@ -193,9 +195,10 @@ protocol FeedLibraryHost: AnyObject {
     /// Makes a new library folder for a feed titled `title`, inside the
     /// folder at `parentPath` ("" for the library's top level), named after
     /// the feed, with " 2", " 3", and so on added when that name is taken
-    /// there, and returns its ID.
+    /// there, and returns its ID. An OPML subscription first makes or
+    /// shares the named groups inside the chosen parent.
     /// - Throws: `FeedFolderError`, saying why no folder could be made.
-    func makeFeedFolder(named title: String, inParentPath parentPath: String) throws(FeedFolderError) -> UUID
+    func makeFeedFolder(named title: String, inParentPath parentPath: String, groups: [String]) throws(FeedFolderError) -> UUID
     /// Every row of the feed `feedID` the library holds, each once (FR14):
     /// its downloads among the books, then the rows kept on its shelf after
     /// their downloads went.
@@ -269,9 +272,9 @@ enum FeedFolderChoice: Equatable, Sendable {
     /// A new folder of the feed's own, named after the feed once it has been
     /// read, made inside the library folder at this path ("" for the
     /// library's top level): the listener's choice of October 4, "a new
-    /// feed's folder goes anywhere". Nothing is made unless the subscription
-    /// succeeds.
-    case newFolder(inParentPath: String)
+    /// feed's folder goes anywhere". An OPML file can group the feeds
+    /// inside that parent. Nothing is made unless the subscription succeeds.
+    case newFolder(inParentPath: String, groups: [String] = [])
 }
 
 /// How subscribing to an address ended (FR03).
@@ -339,7 +342,7 @@ enum FeedSubscribeError: Error, Equatable, Sendable {
             // Translators: Why Subscribe refused: the feed is already in the library. %@ is the feed's title.
             return InterfaceText.line("feedSubscribeError.message.alreadySubscribed", "You're already subscribed to \(title).")
         case .unsubscribedAlready(let title):
-            // Translators: Why Subscribe refused: the feed is in the library but unsubscribed. The first %@ is the feed's title; the second is the name of the Resubscribe command; the third is the name of the Feed Info sheet.
+            // Translators: Why Subscribe refused: the feed is in the library but unsubscribed. The first %@ is the feed's title; the second is the name of the Resubscribe command; the third is the name of the Feed Settings sheet.
             return InterfaceText.line("feedSubscribeError.message.unsubscribedAlready", "\(title) is in your library, unsubscribed. Choose \(FeedWording.resubscribeTitle) on its row, or in its \(FeedWording.feedInfoName), to check it again.")
         case .pageNamesNoFeed:
             // Translators: Why Subscribe refused: the web page names no feed.
@@ -783,7 +786,11 @@ final class FeedCenter: ObservableObject {
         }
         switch read {
         case .success(var record):
-            // Another subscription to the same feed may have finished meanwhile.
+            // Sync or another window can add either address while we wait
+            // for a permanent redirect. Check both before creating a group.
+            if record.feed.feedURL != url, let existing = subscribedFeed(at: url) {
+                throw Self.alreadyInTheLibrary(existing)
+            }
             if let existing = subscribedFeed(at: record.feed.feedURL) {
                 throw Self.alreadyInTheLibrary(existing)
             }
@@ -833,9 +840,9 @@ final class FeedCenter: ObservableObject {
             // The folder may have gone while the feed was fetched.
             guard library.feedFolderPath(forFolderID: folderID) != nil else { throw FeedSubscribeError.folderMissing }
             return folderID
-        case .newFolder(let parentPath):
+        case .newFolder(let parentPath, let groups):
             do {
-                return try library.makeFeedFolder(named: feed.title, inParentPath: parentPath)
+                return try library.makeFeedFolder(named: feed.title, inParentPath: parentPath, groups: groups)
             } catch {
                 throw FeedSubscribeError.folderNotMade(error)
             }
@@ -846,8 +853,7 @@ final class FeedCenter: ObservableObject {
     /// trailing slash, if there is one: subscribed, or unsubscribed from and
     /// kept (FR11, branch D).
     func subscribedFeed(at url: URL) -> Feed? {
-        let key = FeedAddress.comparisonKey(url)
-        return store.feeds.first { FeedAddress.comparisonKey($0.feedURL) == key }
+        store.feed(at: url)
     }
 
     /// Why subscribing to the feed `existing` is refused, as the library has
@@ -1073,13 +1079,11 @@ final class FeedCenter: ObservableObject {
     /// once.
     func comingBack(of stopped: [FeedDownloadManager.Cancellation.Stopped]) -> FeedCancelReturn {
         var counted: [UUID: Set<FeedItem.ID>] = [:]
-        let byItself = stopped.filter { download in
+        let byItself = stopped.count { download in
             guard let record = store.record(of: download.feedID), let item = record.item(download.itemID),
                   Self.ruleWouldDownload(item) else { return false }
-            let feedCounts = counted[download.feedID] ?? Self.countedItemIDs(in: record, under: itemPolicy(of: download.feedID))
-            counted[download.feedID] = feedCounts
-            return feedCounts.contains(download.itemID)
-        }.count
+            return countedIDs(of: download.feedID, in: record, memo: &counted).contains(download.itemID)
+        }
         return FeedCancelReturn(byItself: byItself, byDownload: stopped.count - byItself)
     }
 
@@ -1090,12 +1094,16 @@ final class FeedCenter: ObservableObject {
     private func retryCountedPutOffDownloads() {
         var counted: [UUID: Set<FeedItem.ID>] = [:]
         downloads.retryPutOffDownloads { request in
-            let feedCounts = counted[request.feedID] ?? store.record(of: request.feedID).map {
-                Self.countedItemIDs(in: $0, under: itemPolicy(of: request.feedID))
-            } ?? []
-            counted[request.feedID] = feedCounts
-            return feedCounts.contains(request.itemID)
+            countedIDs(of: request.feedID, memo: &counted).contains(request.itemID)
         }
+    }
+
+    /// Count each feed once per pass, reusing the record already read for Cancel.
+    private func countedIDs(of id: UUID, in record: FeedRecord? = nil, memo: inout [UUID: Set<FeedItem.ID>]) -> Set<FeedItem.ID> {
+        if let known = memo[id] { return known }
+        let ids = (record ?? store.record(of: id)).map { Self.countedItemIDs(in: $0, under: itemPolicy(of: id)) } ?? []
+        memo[id] = ids
+        return ids
     }
 
     /// Passes a download's event on to the engine's listeners, and, when a

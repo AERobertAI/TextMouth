@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - What an Office Document Reader Holds While It Reads
 
@@ -169,7 +170,7 @@ package struct OfficeOpenParagraph {
         var text = ""
         for scalar in characters.unicodeScalars {
             switch scalar {
-            case " ", "\t", "\n", "\r":
+            case _ where XMLEscaping.isWhitespace(scalar):
                 guard !followsSpace else { continue }
                 text.unicodeScalars.append(" ")
                 followsSpace = true

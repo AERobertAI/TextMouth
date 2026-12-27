@@ -14,6 +14,259 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Each automatic attempt opens a new reader. Resetting the allowance
+    /// at that boundary would make a long list of remembered passwords
+    /// multiply the work for one book.
+    func testReopeningAnArchiveKeepsTheWorkAlreadySpent() throws {
+        let rar = ArchiveKeyBudget(rounds: 1)
+        try rar.sharing {
+            _ = try RARKeys(password: "a").rar5Key(.cipher, salt: [1], exponent: 0)
+        }
+        XCTAssertThrowsError(try rar.sharing {
+            try RARKeys(password: "b").rar5Key(.cipher, salt: [1], exponent: 0)
+        }) { XCTAssertEqual($0 as? RARError, .tooLarge(.keyDerivations)) }
+        XCTAssertTrue(rar.refused)
+
+        let seven = ArchiveKeyBudget(rounds: 1)
+        try seven.sharing { _ = try SevenZipKeys(password: "a").cipher(forProperties: [0]) }
+        XCTAssertThrowsError(try seven.sharing {
+            try SevenZipKeys(password: "b").cipher(forProperties: [0])
+        }) { XCTAssertEqual($0 as? SevenZipError, .tooLarge(.keyDerivations)) }
+        XCTAssertTrue(seven.refused)
+        // A new decision by the listener starts a fresh allowance.
+        XCTAssertNoThrow(try SevenZipKeys(password: "b").cipher(forProperties: [0]))
+    }
+
+    /// Swift compares the two spellings as equal. A file can distinguish
+    /// their encoded bytes, and both spellings share one work allowance.
+    func testArchiveUnicodeFormsShareOneAllowance() throws {
+        let typed = "café"
+        let decomposed = Array(typed.decomposedStringWithCanonicalMapping.utf8)
+        let budget = ArchiveKeyBudget(rounds: 1)
+        var attempts: [[UInt8]] = []
+        let allowedAgain = try budget.sharing {
+            try ArchiveStandIn.withEachForm(of: Secret(typed)) { form -> Bool in
+                attempts.append(Array(form.utf8))
+                let allowed = ArchiveKeyBudget.forAttempt().spend(1)
+                guard form.utf8.elementsEqual(decomposed) else { throw RARError.wrongPassword }
+                return allowed
+            }
+        }
+        XCTAssertEqual(attempts, [Array(typed.utf8), decomposed])
+        XCTAssertFalse(allowedAgain)
+        XCTAssertTrue(budget.refused)
+    }
+
+    /// The 7z reader must forget its own encoded password with its cache.
+    /// An intentionally empty password still differs from a cleared one.
+    func testClearingSevenZipKeysAlsoForgetsThePassword() throws {
+        let keys = SevenZipKeys(password: "", roundBudget: 4)
+        _ = try keys.cipher(forProperties: [0])
+        keys.wipe()
+        XCTAssertThrowsError(try keys.cipher(forProperties: [0])) { XCTAssertEqual($0 as? SevenZipError, .passwordRequired) }
+        XCTAssertThrowsError(try keys.cipher(forProperties: [1])) { XCTAssertEqual($0 as? SevenZipError, .passwordRequired) }
+    }
+
+    /// Even a one-byte file must fit with its ZIP headers and directory.
+    /// Shrink the allowance instead of creating a large protected book.
+    func testProtectedStandInIncludesTheDirectoryInItsMemoryLimit() throws {
+        #if os(iOS)
+        XCTAssertEqual(ArchiveStandIn.largestInMemory, 256 << 20)
+        #else
+        XCTAssertEqual(ArchiveStandIn.largestInMemory, 512_000_000)
+        #endif
+        let bytes = RAR5Builder.archive([RAR5Builder.file("x", data: [1])])
+        let archive = try RARSamples.open(volumeBytes: [bytes])
+        // Header and name, data, descriptor, directory and name, end record.
+        let exact: Int64 = 31 + 1 + 16 + 47 + 22
+        XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+        XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
+        XCTAssertEqual(try ArchiveStandIn.plainArchive(of: archive, limit: exact).count, Int(exact))
+        XCTAssertThrowsError(try ArchiveStandIn.plainArchive(of: archive, limit: exact - 1)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.member))
+        }
+    }
+
+    /// The estimate decides whether to extract directly. A folder needs a
+    /// slash in each header, and even a ZIP without entries has an end record.
+    func testStandInCountsEachFolderSlashAndTheEmptyDirectory() throws {
+        let empty = try RARSamples.open(volumeBytes: [RAR5Builder.archive([])])
+        XCTAssertTrue(ArchiveStandIn.fits(empty, limit: 22))
+        XCTAssertFalse(ArchiveStandIn.fits(empty, limit: 21))
+        for name in ["café", "café/"] {
+            let entry = RAR5Builder.file(name, data: [], isDirectory: true)
+            let archive = try RARSamples.open(volumeBytes: [RAR5Builder.archive([entry])])
+            let exact = Int64(try ArchiveStandIn.plainArchive(of: archive).count)
+            XCTAssertEqual(exact, 126)
+            XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+            XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
+        }
+    }
+
+    /// Count a waiting program's global data with a small window and
+    /// simulated lengths. A solid member inherits both queue and charge.
+    func testRARFiltersCanHoldOnlyOneWindowOfGlobalData() throws {
+        var window = RARWindow(size: 0)
+        let block = 4_096
+        let noChange: RARFilter = { _, _ in }
+        for _ in 0..<(window.size / block) {
+            try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+        }
+        window.startMember(reset: false)
+        XCTAssertThrowsError(try window.queueFilter(offset: 0, length: 1, globalBytes: 1, apply: noChange)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
+        }
+        // A program without global data still fits. Consuming one entry
+        // makes room for exactly the bytes it held.
+        try window.queueFilter(offset: 0, length: 1, apply: noChange)
+        window.removeNextFilter()
+        try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+        XCTAssertThrowsError(try window.queueFilter(offset: 0, length: 1, globalBytes: 1, apply: noChange))
+        window.startMember(reset: true)
+        try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+    }
+
+    /// A stream may define and discard programs throughout a solid run.
+    /// The app's decoder must never build a list of past definitions.
+    func testRARFilterRecordingIsOffByDefault() {
+        XCTAssertNil(RAR29Decoder().definedFilters)
+    }
+
+    /// With no declared size a filter can leave the output exactly at
+    /// the limit. A later byte must still count after the empty piece.
+    func testEmptyFilteredOutputDoesNotExceedTheRARLimit() throws {
+        /// Discard the second byte of a member whose first byte fills the limit.
+        func unpack(_ bytes: [UInt8]) throws -> [UInt8] {
+            let decoder = ScriptedRARDecoder(members: [[
+                .filter(offset: 1, length: 1) { stretch, _ in stretch.removeAll() },
+                .literal(bytes)
+            ]])
+            let unpacker = RARUnpacker(decoder: decoder, version: .v50, windowSize: 0, solidArchive: false)
+            return try RARScript.unpack(unpacker, unpackedSize: nil, limit: 1)
+        }
+        XCTAssertEqual(try unpack([7, 8]), [7])
+        XCTAssertThrowsError(try unpack([7, 8, 9])) { XCTAssertEqual($0 as? RARError, .tooLarge(.member)) }
+    }
+
+    /// A failed read is temporary, whether it happens in the header or
+    /// later in the packed bytes. A real end of file still means damage.
+    func testASevenZipReadFailureNamesTheArchiveAndCanBeRetried() throws {
+        /// A source whose length is known but whose reads fail.
+        struct Unavailable: ArchiveVolume {
+            let byteCount: Int64 = 100
+
+            /// Only the file system fails. No malformed bytes are involved.
+            func bytes(at offset: Int64, count: Int) throws -> [UInt8] { throw CocoaError(.fileReadNoPermission) }
+        }
+        let source = Unavailable()
+        let stream = SevenZipPackStream(volume: source, offset: 32, size: 1)
+        let reads: [() throws -> Void] = [{ _ = try SevenZipArchive(volume: source) }, { _ = try stream.read() }]
+        for read in reads {
+            XCTAssertThrowsError(try read()) { error in
+                XCTAssertTrue(error.localizedDescription.contains("7z"))
+                XCTAssertTrue(error.localizedDescription.contains(CocoaError(.fileReadNoPermission).localizedDescription))
+                XCTAssertFalse(ReaderRefusal.isLasting(error))
+                XCTAssertFalse(ReaderRefusal.canMeanMissing(error))
+                if let failure = error as? SevenZipError {
+                    XCTAssertEqual(UnlockFailure(archive: failure).words, SevenZipWording.readFailed)
+                } else {
+                    XCTFail("A 7z read failed without a 7z refusal")
+                }
+            }
+        }
+        let cut = SevenZipPackStream(volume: ArchiveMemoryVolume(data: []), offset: 0, size: 1)
+        XCTAssertThrowsError(try cut.read()) { XCTAssertEqual($0 as? SevenZipError, .truncated) }
+        let missing = try makeSandboxDirectory("missing-7z").appendingPathComponent("absent.7z")
+        XCTAssertThrowsError(try SevenZipArchive(fileAt: missing)) { error in
+            XCTAssertTrue(ReaderRefusal.canMeanMissing(error))
+            XCTAssertFalse(ReaderRefusal.isLasting(error))
+            XCTAssertTrue(error.localizedDescription.contains("7z"))
+        }
+    }
+
+    /// RAR can list a name too long for a ZIP record. The temporary ZIP
+    /// cannot represent it, even though another copy would read the same.
+    func testANameTheTemporaryZIPCannotHoldIsNotDamage() throws {
+        let reason = "A file name in this archive is empty or too long for TextMouth to use."
+        // A trailing slash in the ZIP must not supply a missing folder name.
+        for (name, folder) in [("", false), ("", true), (String(repeating: "é", count: 32_768), false)] {
+            let bytes = RAR5Builder.archive([RAR5Builder.file(name, data: folder ? [] : [1], isDirectory: folder)])
+            let archive = try RARSamples.open(volumeBytes: [bytes])
+            let file = try makeSandboxDirectory("stand-in-name").appendingPathComponent("copy.zip")
+            XCTAssertThrowsError(try ArchiveStandIn.writeStandIn(of: archive, passwordGiven: false, to: file)) {
+                XCTAssertEqual(($0 as? RARError)?.errorDescription, reason)
+            }
+        }
+        XCTAssertEqual(UnlockFailure(archive: SevenZipError.unusableName).words, reason)
+        XCTAssertEqual(TarError.unusableName.errorDescription, reason)
+    }
+
+    /// Only a comic uses the single-book RAR password panel. Collecting
+    /// its missing volumes would still leave an unreadable split comic.
+    func testUnlockKeepsAnArchivesReasonForRefusing() {
+        XCTAssertEqual(UnlockFailure(archive: RARError.tooLarge(.member)), .tooLarge)
+        XCTAssertEqual(UnlockFailure(archive: SevenZipError.tooLarge(.dictionary)).words, TarWording.tooLarge)
+        XCTAssertEqual(UnlockFailure(archive: RARError.missingVolume).words, PageImageWording.splitArchive)
+        XCTAssertEqual(UnlockFailure(archive: RARError.missingVolumeNamed("part2.rar")).words, PageImageWording.splitArchive)
+        XCTAssertEqual(UnlockFailure(archive: RARError.unsupported(.oldFormat)), .unsupported)
+    }
+
+    /// Two entries that would land on the same file stop a direct import.
+    /// The first file is untouched and the message names what collided.
+    func testDirectExtractionNamesTheRepeatedFile() throws {
+        let bytes = RAR5Builder.archive([RAR5Builder.file("note.txt", data: [1]), RAR5Builder.file("note.txt", data: [2])])
+        let archive = try RARSamples.open(volumeBytes: [bytes])
+        let folder = try makeSandboxDirectory("archive-repeated-file")
+        XCTAssertThrowsError(try ArchiveExtractor.extract(ownArchive: archive, into: folder, budget: ArchiveBudget(limits: Self.limits()))) {
+            XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “note.txt”.")
+        }
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("note.txt")), Data([1]))
+    }
+
+    /// A path in the next entry may need the first file as its folder.
+    /// The listener needs the conflicting name, not the name inside it.
+    func testAnEntryNeedsAnExistingFileAsItsFolder() throws {
+        try checkFolderCollision(at: "notes/page.txt")
+        try checkFolderCollision(at: "notes/section/one/page.txt")
+    }
+
+    /// An intervening folder must not hide the file in the way.
+    private func checkFolderCollision(at path: String) throws {
+        let entries = [("notes", Data([1])), (path, Data([2]))]
+        let zip = try makeTemporaryZip(prefix: "ArchiveFolder", orderedEntries: entries.map { TestZIPEntry($0.0, $0.1) })
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let bytes = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: Array($0.1)) })
+        let rar = try RARSamples.open(volumeBytes: [bytes])
+        let folder = try makeSandboxDirectory("archive-folder")
+        /// Exercise each extractor in its own empty folder.
+        func check(_ kind: String, extract: (URL, ArchiveBudget) throws -> Void) throws {
+            let destination = folder.appendingPathComponent(kind, isDirectory: true)
+            XCTAssertThrowsError(try extract(destination, ArchiveBudget(limits: Self.limits())), kind) {
+                XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “notes”.", "\(kind) \(path)")
+            }
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("notes")), Data([1]), kind)
+        }
+        try check("ZIP") { try ArchiveExtractor.extract(archiveAt: zip, into: $0, budget: $1) }
+        try check("RAR") { try ArchiveExtractor.extract(ownArchive: rar, into: $0, budget: $1) }
+    }
+
+    /// While making the plain copy, the limit also applies to a later
+    /// track, even a plain member beside a protected one. Only its size
+    /// matters, so a plain ZIP exercises admission on both platforms.
+    func testAProtectedCollectionsPlainCopyReportsTheTrackLimit() throws {
+        let zip = try makeTemporaryZip(prefix: "TrackLimit", orderedEntries: [
+            TestZIPEntry("ncc.html", Data(count: 1)), TestZIPEntry("track.mp3", Data(count: 5))
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let file = try makeSandboxDirectory("TrackLimit").appendingPathComponent("copy.zip")
+        let limits = ArchiveEntryLimits(audio: 4, text: 10)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(limits) {
+            try ZipDecryptor.writePlainArchive(ofFileAt: zip, password: Secret("unused"), to: file)
+        }) { error in
+            XCTAssertEqual(error as? ZipDecryptor.Failure, .tooLarge)
+        }
+    }
+
     /// The documented limits: 8 GB for archives holding audio or other
     /// archives, 2 GB for the rest, 10,000 entries, one level of archives
     /// inside the archive, and 1 GB kept free.

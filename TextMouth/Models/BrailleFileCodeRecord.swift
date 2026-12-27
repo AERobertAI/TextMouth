@@ -12,7 +12,7 @@ import TextMouthParsers
 /// It is the text encoding's rule (`TextEncodingRecord.standing(row:recorded:)`)
 /// without a field saying who decided: TextMouth guesses no code, so only an
 /// import, which writes the code it read the file with, and a re-read in
-/// other braille file characters in Book Information ever record one, and
+/// other braille file characters in Book Settings ever record one, and
 /// there is no guess for a decision to stand over.
 enum BrailleFileCodeRecord {
     /// The code that stands when a braille book's library row holds `row`

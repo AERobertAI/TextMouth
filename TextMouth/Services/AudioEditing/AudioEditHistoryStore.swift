@@ -55,6 +55,10 @@ enum AudioEditHistoryStore {
         /// A history that cannot be used, for the reason given; it was
         /// preserved beside itself.
         case unusable(String)
+        /// A link stands in the place of the history's folder or of something
+        /// in it (`AudioEditPackage.holdsLink(in:)`), so nothing was read:
+        /// not even starting over may write where it leads.
+        case linkedElsewhere
     }
 
     /// The tag of the debug log's line about a history that cannot be used,
@@ -69,19 +73,10 @@ enum AudioEditHistoryStore {
     /// recovering a book may read it, with sorted keys, so one history is
     /// always written as the same bytes, and with ISO 8601 dates, as
     /// bookInfo.json writes its own.
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
+    private static let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes], isoDates: true)
 
     /// How edits.json is read.
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
+    private static let decoder = StoredJSON.decoder(isoDates: true)
 
     // MARK: Reading
 
@@ -97,6 +92,7 @@ enum AudioEditHistoryStore {
         using reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) -> Lookup {
+        guard !AudioEditPackage.holdsLink(in: package) else { return .linkedElsewhere }
         let url = AudioEditPackage.historyURL(in: package)
         switch SavedFile.read(url, using: reader) {
         case .inCloud:
@@ -190,6 +186,8 @@ enum AudioEditHistoryStore {
     /// more than its take keeps it in its origin record; otherwise edits.json
     /// is written, replacing any there atomically, and the origin record, if
     /// it still holds the take, no longer does.
+    /// - Throws: `AudioEditError.fileOutsidePackage` where a link leads the
+    ///   history elsewhere, or the write's error.
     static func write(
         _ history: AudioEditHistory,
         source: Source,
@@ -197,6 +195,7 @@ enum AudioEditHistoryStore {
         bookFile: String,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) throws {
+        guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
         if case .recordingOrigin(var origin) = source,
            case .take(let take) = originRecord(of: history, bookFile: bookFile) {
             origin.originalTake = take
@@ -269,8 +268,8 @@ enum AudioEditHistoryStore {
     /// - Parameter keepUnusable: Makes sure of the copy of a history that
     ///   can't be used; a test makes it fail, as a full disk does.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
-    ///   `.historyInCloud`, `.historyFromNewerVersion`, or
-    ///   `.historyUnusable` when the history cannot be read; whatever
+    ///   `.historyInCloud`, `.historyFromNewerVersion`, `.historyUnusable`,
+    ///   or `.fileOutsidePackage` when the history cannot be read; whatever
     ///   `change` throws, writing nothing; or the error of a copy or of the
     ///   write.
     static func update<Result>(
@@ -282,12 +281,12 @@ enum AudioEditHistoryStore {
         keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
         _ change: (inout AudioEditHistory) throws -> Result
     ) throws -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return try updateLocked(
-            package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
-            keepingUnusableBy: keepUnusable, change
-        )
+        try lock.withLock {
+            try updateLocked(
+                package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
+                keepingUnusableBy: keepUnusable, change
+            )
+        }
     }
 
     /// Puts a rendered file in the place of the audio file `audioFile` of the
@@ -309,23 +308,23 @@ enum AudioEditHistoryStore {
         noting note: (inout AudioEditList) throws -> Void,
         by replace: () throws -> Void
     ) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        try updateLocked(package: package, bookFile: bookFile) { history in
-            var list = history.listOrNew(for: audioFile)
-            try note(&list)
-            history.setList(list)
-        }
-        do {
-            try SavedFile.flushToDisk(AudioEditPackage.historyURL(in: package))
-            try replace()
-        } catch {
-            try? updateLocked(package: package, bookFile: bookFile) { history in
-                guard var list = history.list(for: audioFile) else { return }
-                list.withdrawSave()
+        try lock.withLock {
+            try updateLocked(package: package, bookFile: bookFile) { history in
+                var list = history.listOrNew(for: audioFile)
+                try note(&list)
                 history.setList(list)
             }
-            throw error
+            do {
+                try SavedFile.flushToDisk(AudioEditPackage.historyURL(in: package))
+                try replace()
+            } catch {
+                try? updateLocked(package: package, bookFile: bookFile) { history in
+                    guard var list = history.list(for: audioFile) else { return }
+                    list.withdrawSave()
+                    history.setList(list)
+                }
+                throw error
+            }
         }
     }
 
@@ -334,9 +333,12 @@ enum AudioEditHistoryStore {
     /// history without such a save stays as it is.
     /// - Throws: `update`'s errors. The save then stays noted, and the next
     ///   launch finishes it, or the editor when it next opens the file.
-    static func finishSave(of audioFile: String, inPackage package: URL, bookFile: String) throws {
+    static func finishSave(of audioFile: String, inPackage package: URL, bookFile: String, bookHash: String? = nil) throws {
         try update(package: package, bookFile: bookFile) { history in
             guard var list = history.list(for: audioFile) else { return }
+            if let bookHash, list.isSavedOnlyInFile, let save = list.unfinishedSave {
+                try keepRoute(of: save, in: package, bookFile: bookFile, bookHash: bookHash)
+            }
             list.finishSave()
             history.setList(list)
         }
@@ -423,6 +425,8 @@ enum AudioEditHistoryStore {
         case .unusable(let reason):
             guard startingOver else { throw AudioEditError.historyUnusable(reason) }
             return (AudioEditHistory(), .editsFile)
+        case .linkedElsewhere:
+            throw AudioEditError.fileOutsidePackage
         }
     }
 

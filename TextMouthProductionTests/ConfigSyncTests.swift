@@ -6,6 +6,27 @@ import XCTest
 /// Regression coverage for config/AppStorage mapping and watcher replacement.
 @MainActor
 final class ConfigSyncTests: XCTestCase {
+    /// A file edit reaches each service once, in order, even while saving is suspended.
+    func testApplyingSettingsBroadcastsEachChangeOnTheInjectedCenter() throws {
+        let center = NotificationCenter()
+        let model = SettingsViewModel(
+            notificationCenter: center, initializeServices: false, userDefaults: try isolatedDefaults()
+        )
+        let names: [Notification.Name] = [.speechSettingsChanged, .bluetoothSettingsChanged, .restartTimerGestureSettingsChanged]
+        var posted: [Notification.Name] = []
+        let subscription = Publishers.MergeMany(names.map { center.publisher(for: $0) })
+            .sink { posted.append($0.name) }
+        defer { subscription.cancel() }
+
+        var snapshot = ConfigService.AppConfig()
+        model.writePreferences(into: &snapshot)
+        snapshot.selectedVoiceID = "voice.changed"
+        snapshot.bluetoothMonitoringEnabled.toggle()
+        snapshot.restartTimerGestureEnabled.toggle()
+        model.applyConfigChanges(snapshot)
+        XCTAssertEqual(posted, names)
+    }
+
     func testPlaybackControlSettingsPublishRefreshesForOpenReaders() {
         let defaults = TextMouthRuntime.current.preferences
         let keys = [
@@ -1224,6 +1245,7 @@ final class ConfigSyncTests: XCTestCase {
             "includeSpeedWithTimes": true,
             "showsPageInReader": false,
             "saysPageInWhereAmI": false,
+            "usesPrintPageNumbers": true,
             "highlightsEachWord": false,
             "playsFromVoiceOverPlace": true,
             "asksBeforeOpeningWebLinks": false,

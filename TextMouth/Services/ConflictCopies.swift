@@ -250,18 +250,12 @@ struct ConflictCopyFinder: Sendable {
                 let child = folder.appendingPathComponent(name, isDirectory: true)
                 if name.hasSuffix(".tmb") {
                     found.append(child)
-                } else if depth < Self.deepestFolder, isFolder(child) {
+                } else if depth < Self.deepestFolder, child.isFolder {
                     found += packages(in: [child], depth: depth + 1)
                 }
             }
         }
         return found
-    }
-
-    /// Whether a folder, not a file, is at `url`.
-    private func isFolder(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     // MARK: What a Copy Holds
@@ -382,11 +376,6 @@ enum ConflictCopyWording {
     static var alertTitle: String {
         // Translators: Title of the alert that reports conflicting copies of the library's files, set aside by a sync service.
         InterfaceText.line("conflictCopy.alertTitle", "Conflicting Copies Found")
-    }
-    /// The alert's button that closes it, the default.
-    static var okTitle: String {
-        // Translators: Button that closes an alert and changes nothing.
-        InterfaceText.line("common.ok", "OK")
     }
     /// The alert's button that shows the first copy's folder in Finder.
     static var showTitle: String {
@@ -515,7 +504,7 @@ enum ConflictCopyWording {
         let saved = place.lastUpdated.interfaceFormatted(date: .abbreviated, time: .shortened)
         // The chapter's number names the chapter, so it is written without digit grouping.
         // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the date and time the place was saved; %3$@ is a count of bookmarks, such as "2 bookmarks".
-        return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex + 1)), saved \(saved), and \(bookmarks)")
+        return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex.clampedPlus(1))), saved \(saved), and \(bookmarks)")
     }
 
     /// What a copy of a feed's own index holds, set against the index itself.

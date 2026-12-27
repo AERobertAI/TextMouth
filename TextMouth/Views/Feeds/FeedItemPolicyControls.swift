@@ -5,7 +5,7 @@ import TextMouthParsers
 // MARK: - The List and Download Choice, Drawn (FR11)
 
 /// The "List and download" choice and its number (FR11, branch C), as the
-/// Feeds tab of Settings and each feed's Feed Info draw them:
+/// Feeds tab of Settings and each feed's Feed Settings draw them:
 /// - a pop-up menu labelled "List and download", whose value is the choice
 ///   in force and whose hint is that choice's own sentence; its three
 ///   titles say the number in force ("Every item listed, newest 5
@@ -25,11 +25,11 @@ import TextMouthParsers
 struct FeedItemPolicyControls: View {
     /// The choice and its number, saved as they change.
     @Binding var policy: FeedItemPolicy
-    /// What a feed's items are called, for Feed Info's words ("Every
+    /// What a feed's items are called, for Feed Settings' words ("Every
     /// episode listed, …"); nil for Settings, whose words serve every feed
     /// ("Every item listed, …").
     let noun: FeedWording.ItemNoun?
-    /// Whether the controls are unavailable, as while Feed Info follows the
+    /// Whether the controls are unavailable, as while Feed Settings follows the
     /// global setting.
     var isDisabled = false
 
@@ -72,16 +72,11 @@ struct FeedItemPolicyControls: View {
             // hears it as the pop-up menu's hint, so it is hidden here rather
             // than read twice.
             Text(hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .secondaryCaption(wraps: true, hierarchical: true)
                 .accessibilityHidden(true)
             // When a change takes effect, which nothing else says: read by
             // VoiceOver as it is shown.
-            Text(FeedWording.itemPolicyQuietNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(FeedWording.itemPolicyQuietNote).secondaryCaption(wraps: true, hierarchical: true)
         }
     }
 
@@ -97,16 +92,16 @@ struct FeedItemPolicyControls: View {
 extension FeedWording {
     // MARK: The Choice
 
-    /// The pop-up menu's label, as Settings and Feed Info show it and
+    /// The pop-up menu's label, as Settings and Feed Settings show it and
     /// VoiceOver speaks it.
     static var listAndDownloadLabel: String {
-        // Translators: Label of the pop-up menu that chooses how many of a feed's items are listed and downloaded, in Settings and Feed Info. Sentences name it.
+        // Translators: Label of the pop-up menu that chooses how many of a feed's items are listed and downloaded, in Settings and Feed Settings. Sentences name it.
         InterfaceText.line("feed.listAndDownloadLabel", "List and download")
     }
 
     /// The title of `choice` counting `count` of the newest, as the pop-up
     /// menu shows it and VoiceOver speaks it as the menu's value. `noun`
-    /// names a feed's items, in Feed Info; nil, in Settings, words the
+    /// names a feed's items, in Feed Settings; nil, in Settings, words the
     /// choice for every feed. The number in force is in the words, so they
     /// follow it: "Every item listed, newest 5 downloaded", "Every episode
     /// listed, downloads by hand", "Only the newest 3 listed".
@@ -115,17 +110,17 @@ extension FeedWording {
         switch choice {
         case .everyListedNewestDownloaded:
             return kind.choose(
-                // Translators: A choice of the List and download pop-up menu, in Feed Info, for a feed of episodes: every episode is listed and the newest ones downloaded. %lld is how many of the newest.
+                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of episodes: every episode is listed and the newest ones downloaded. %lld is how many of the newest.
                 episode: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedEpisode", "Every episode listed, newest \(number: count) downloaded"),
-                // Translators: A choice of the List and download pop-up menu, in Feed Info, for a feed of articles: every article is listed and the newest ones downloaded. %lld is how many of the newest.
+                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of articles: every article is listed and the newest ones downloaded. %lld is how many of the newest.
                 article: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedArticle", "Every article listed, newest \(number: count) downloaded"),
                 // Translators: A choice of the List and download pop-up menu, in Settings or for a feed of both kinds: every item is listed and the newest ones downloaded. %lld is how many of the newest.
                 item: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedItem", "Every item listed, newest \(number: count) downloaded"))
         case .everyListedDownloadsByHand:
             return kind.choose(
-                // Translators: A choice of the List and download pop-up menu, in Feed Info, for a feed of episodes: every episode is listed and the listener downloads by hand.
+                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of episodes: every episode is listed and the listener downloads by hand.
                 episode: InterfaceText.line("feed.itemPolicyTitle.byHandEpisode", "Every episode listed, downloads by hand"),
-                // Translators: A choice of the List and download pop-up menu, in Feed Info, for a feed of articles: every article is listed and the listener downloads by hand.
+                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of articles: every article is listed and the listener downloads by hand.
                 article: InterfaceText.line("feed.itemPolicyTitle.byHandArticle", "Every article listed, downloads by hand"),
                 // Translators: A choice of the List and download pop-up menu, in Settings or for a feed of both kinds: every item is listed and the listener downloads by hand.
                 item: InterfaceText.line("feed.itemPolicyTitle.byHandItem", "Every item listed, downloads by hand"))
@@ -188,7 +183,7 @@ extension FeedWording {
     }
 
     /// The number as the stepper speaks it, with the items' noun: "5 items",
-    /// or, in Feed Info, "5 episodes".
+    /// or, in Feed Settings, "5 episodes".
     static func newestCountValue(_ count: Int, noun: ItemNoun?) -> String {
         FeedWording.count(count, noun ?? .item)
     }

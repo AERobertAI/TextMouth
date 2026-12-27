@@ -75,7 +75,7 @@ extension LibraryViewModel {
         }
         DiagnosticLog.event(
             .feeds,
-            "FEED_DELETE_FOLDER_LEFT: \(feedID.uuidString.prefix(8)): \(reason); the next launch looks at it again"
+            "FEED_DELETE_FOLDER_LEFT: \(feedID.logTag): \(reason); the next launch looks at it again"
         )
         return false
     }

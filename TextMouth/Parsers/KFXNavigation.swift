@@ -148,7 +148,7 @@ package struct KFXNavigation {
     /// The label of a unit, white space made single spaces.
     private static func label(of unit: IonStruct) -> String {
         let text = unit[unitRepresentationField]?.structValue?[unitLabelField]?.stringValue ?? ""
-        return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.whitespaceCollapsed
     }
 
     // MARK: Targets

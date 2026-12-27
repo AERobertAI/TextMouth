@@ -101,6 +101,24 @@ final class PhoneExportSheetTests: XCTestCase {
         }
     }
 
+    // MARK: - Launch
+
+    /// Naming an export folder at launch selects it for the interface
+    /// test without overwriting the next sheet's Share choice (FU35).
+    func testALaunchFolderLeavesTheRememberedChoiceAlone() throws {
+        let defaults = makeSandboxedPreferences("Launch Export Folder")
+        let folder = try makeSandboxDirectory("Launch Export Folder")
+        let library = LibraryViewModel(initializeServices: false)
+        let model = PhoneExportSheet.makeModel(
+            books: [], library: library, fromReadingList: false, beginHold: { _ in {} },
+            defaults: defaults, checkSelection: nil, launchFolder: folder
+        )
+        XCTAssertEqual(model.destination, folder)
+        XCTAssertTrue(model.offersSharing)
+        XCTAssertEqual(model.mode, .saveToFolder)
+        XCTAssertNil(defaults.object(forKey: BookExportPreferences.mode.key))
+    }
+
     // MARK: - Stop
 
     /// A book whose text nests quotes past the limit makes its export ask the person what to do, as an alert of the

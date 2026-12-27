@@ -60,9 +60,9 @@ extension SyncWording {
         InterfaceText.line("sync.remove.nothing", "None of the selected books has a download to remove.")
     }
 
-    /// The hint of Remove Download in Book Information.
+    /// The hint of Remove Download in Book Settings.
     static var removeDownloadHint: String {
-        // Translators: VoiceOver hint of the Remove Download button in Book Information: it frees this book's space on this device.
+        // Translators: VoiceOver hint of the Remove Download button in Book Settings: it frees this book's space on this device.
         InterfaceText.line("sync.remove.hint", "Frees this book's space on this device. The book stays in iCloud Drive.")
     }
 

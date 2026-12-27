@@ -56,19 +56,19 @@ struct BookDetailsFields<Line: View>: View {
 enum BookDetailsWording {
     /// The line for the name of the book's series.
     static var seriesField: String {
-        // Translators: Name of the book information sheet's field for the series a book belongs to, such as the name of a set of novels; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for the series a book belongs to, such as the name of a set of novels; VoiceOver reads it as the field's label.
         InterfaceText.line("bookDetails.series", "Series")
     }
 
     /// The line for the book's number in its series.
     static var seriesNumberField: String {
-        // Translators: Name of the book information sheet's field for a book's number in its series, such as 2 for the second book; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for a book's number in its series, such as 2 for the second book; VoiceOver reads it as the field's label.
         InterfaceText.line("bookDetails.seriesNumber", "Number in Series")
     }
 
     /// The line for who reads the book aloud.
     static var narratorField: String {
-        // Translators: Name of the book information sheet's field for the person who reads an audiobook aloud; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for the person who reads an audiobook aloud; VoiceOver reads it as the field's label.
         InterfaceText.line("bookDetails.narrator", "Narrator")
     }
 

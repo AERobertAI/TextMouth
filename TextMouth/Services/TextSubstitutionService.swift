@@ -512,10 +512,10 @@ final class TextSubstitutionService: ObservableObject {
         saveRules()
     }
 
+    /// Remove the rule and both compiled forms before saving the list.
     func removeRule(id: UUID) {
         rules.removeAll { $0.id == id }
-        regexCache.removeValue(forKey: id)
-        wholeWordRegexCache.removeValue(forKey: id)
+        invalidateCache(for: id)
         saveRules()
     }
 
@@ -571,63 +571,44 @@ final class TextSubstitutionService: ObservableObject {
     /// any other rule as literal text. A pattern that does not compile
     /// matches nothing.
     private func compiled(_ rule: SubstitutionRule) -> SubstitutionPass.CompiledRule {
+        let regex: NSRegularExpression?
+        let template: String
         if rule.isRegex {
-            // Group references ($1, $2, and so on) in the replacement are
-            // filled in from each match. A backslash in a template escapes
-            // the next character, so "\1" is a plain "1", not a group.
-            let matcher = compiledRegex(for: rule).map { SubstitutionPass.Matcher.expression($0, template: rule.replacement) }
-            return SubstitutionPass.CompiledRule(rule: rule, matcher: matcher ?? .nothing)
+            // Only a regex rule interprets group references such as $1.
+            template = rule.replacement
+            regex = Self.cachedRegex(rule.pattern, for: rule, in: &regexCache)
+        } else if rule.isWholeWordEffective {
+            // A literal dollar sign or backslash in a pronunciation must survive.
+            template = NSRegularExpression.escapedTemplate(for: rule.replacement)
+            regex = Self.cachedRegex(Self.wholeWordPattern(rule.pattern), for: rule, in: &wholeWordRegexCache)
+        } else {
+            return SubstitutionPass.CompiledRule(rule: rule, matcher: .literal)
         }
-        if rule.isWholeWordEffective {
-            // The replacement is taken literally, as for a plain rule: its
-            // regular-expression metacharacters are escaped first, or a `$`
-            // or `\` in a pronunciation would be read as a group reference
-            // and silently disappear.
-            let template = NSRegularExpression.escapedTemplate(for: rule.replacement)
-            let matcher = wholeWordRegex(for: rule).map { SubstitutionPass.Matcher.expression($0, template: template) }
-            return SubstitutionPass.CompiledRule(rule: rule, matcher: matcher ?? .nothing)
-        }
-        return SubstitutionPass.CompiledRule(rule: rule, matcher: .literal)
+        let matcher = regex.map { SubstitutionPass.Matcher.expression($0, template: template) }
+        return SubstitutionPass.CompiledRule(rule: rule, matcher: matcher ?? .nothing)
     }
 
-    // MARK: - Pattern Compilation
+    /// Match a literal between Unicode word boundaries. A combining mark
+    /// belongs to the preceding letter, and the literal itself can be
+    /// punctuation such as "|", where a plain \b would fail.
+    private static func wholeWordPattern(_ literal: String) -> String {
+        let escaped = NSRegularExpression.escapedPattern(for: literal)
+        return "(?<![\\p{L}\\p{N}\\p{M}_])\(escaped)(?![\\p{L}\\p{N}\\p{M}_])"
+    }
 
-    /// Compile (and cache) the lookaround-wrapped regex for a whole-word
-    /// rule. Builds the pattern from the rule's literal text via
-    /// `escapedPattern(for:)` so regex metacharacters in the user's input
-    /// are taken literally.
-    ///
-    /// The lookarounds reject a match next to a letter, digit, combining
-    /// mark, or underscore. `\p{L}` is any Unicode letter (covers accented
-    /// characters, CJK, etc.), `\p{N}` is any Unicode number, `\p{M}` is any
-    /// combining mark — included so a base letter followed by a
-    /// separately-encoded diacritic is treated as one word, not as a letter
-    /// followed by punctuation. Plain `\b` would NOT work here because
-    /// patterns like "|" are non-word characters, so a regex word boundary
-    /// doesn't apply to them. The lookarounds work for both word and
-    /// non-word patterns.
-    private func wholeWordRegex(for rule: SubstitutionRule) -> NSRegularExpression? {
-        if let cached = wholeWordRegexCache[rule.id] { return cached }
-        let escaped = NSRegularExpression.escapedPattern(for: rule.pattern)
-        let wrapped = "(?<![\\p{L}\\p{N}\\p{M}_])\(escaped)(?![\\p{L}\\p{N}\\p{M}_])"
-        var options: NSRegularExpression.Options = []
-        if !rule.caseSensitive { options.insert(.caseInsensitive) }
-        guard let regex = try? NSRegularExpression(pattern: wrapped, options: options) else { return nil }
-        wholeWordRegexCache[rule.id] = regex
+    /// Build the escaped pattern only on a cache miss. Failed expressions
+    /// still match nothing and leave no entry in either cache.
+    private static func cachedRegex(
+        _ pattern: @autoclosure () -> String, for rule: SubstitutionRule, in cache: inout [UUID: NSRegularExpression]
+    ) -> NSRegularExpression? {
+        if let cached = cache[rule.id] { return cached }
+        let options: NSRegularExpression.Options = rule.caseSensitive ? [] : .caseInsensitive
+        guard let regex = try? NSRegularExpression(pattern: pattern(), options: options) else { return nil }
+        cache[rule.id] = regex
         return regex
     }
 
-    /// Compile (and cache) a regex rule's own pattern; nil when it does not
-    /// compile.
-    private func compiledRegex(for rule: SubstitutionRule) -> NSRegularExpression? {
-        if let cached = regexCache[rule.id] { return cached }
-        var options: NSRegularExpression.Options = []
-        if !rule.caseSensitive { options.insert(.caseInsensitive) }
-        guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: options) else { return nil }
-        regexCache[rule.id] = regex
-        return regex
-    }
-
+    /// A rule can change modes without changing its ID.
     private func invalidateCache(for id: UUID) {
         regexCache.removeValue(forKey: id)
         wholeWordRegexCache.removeValue(forKey: id)
@@ -670,7 +651,6 @@ final class TextSubstitutionService: ObservableObject {
             }
             SyncCenter.shared.libraryDidChange()
         } catch {
-            print("Failed to save substitutions: \(error)")
             PersistenceFailureCenter.shared.recordFailure(
                 .substitutions,
                 path: TextMouthPaths.substitutionsFile.path,
@@ -685,8 +665,7 @@ final class TextSubstitutionService: ObservableObject {
     /// Writes `rules` to the substitutions file, which then stands for itself.
     private func write(_ rules: [SubstitutionRule]) throws {
         try TextMouthPaths.ensureDirectoryStructure()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
         try SavedFile.write(encoder.encode(rules), to: TextMouthPaths.substitutionsFile)
         rulesStandInForMissingFile = false
     }

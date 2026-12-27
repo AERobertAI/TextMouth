@@ -40,9 +40,9 @@ struct FormattedBookSource: Equatable, Sendable {
     var fileURL: URL
     /// The book, which names its map in the Caches folder.
     var bookID: UUID
-    /// The text encoding the book's record keeps for an HTML book, by name;
-    /// nil leaves the page's own declaration to say.
-    var charset: String?
+    /// How an HTML book's bytes are read aloud, so that its page shows the
+    /// same letters.
+    var encoding: TextFileDecoder.EncodingPolicy
 
     /// The source of `book`'s own documents, or nil for a book that has
     /// none to show: an audiobook, a book with a password, a book without a
@@ -55,7 +55,7 @@ struct FormattedBookSource: Equatable, Sendable {
         self.kind = kind
         fileURL = book.bookFileURL
         bookID = book.id
-        charset = book.format == .html ? book.textEncoding : nil
+        encoding = book.textEncodingRecord.policy
     }
 
     /// What holds the documents of a book of `format`; nil for a format
@@ -71,11 +71,11 @@ struct FormattedBookSource: Equatable, Sendable {
     }
 
     /// A source of the file or folder at `fileURL`.
-    init(kind: Kind, fileURL: URL, bookID: UUID = UUID(), charset: String? = nil) {
+    init(kind: Kind, fileURL: URL, bookID: UUID = UUID(), encoding: TextFileDecoder.EncodingPolicy = .fallback) {
         self.kind = kind
         self.fileURL = fileURL
         self.bookID = bookID
-        self.charset = charset
+        self.encoding = encoding
     }
 
     // MARK: The Path Rule
@@ -161,16 +161,23 @@ struct FormattedBookSource: Equatable, Sendable {
     /// or when it begins as XML does, so a self-closing tag and MathML read
     /// as the book wrote them; a document that is not well formed then
     /// fails to line up and is shown as TextMouth writes it.
-    static func contentType(forPath path: String, data: Data, kind: Kind, charset: String?) -> String {
+    static func contentType(forPath path: String, data: Data, kind: Kind) -> String {
         let fileExtension = (path as NSString).pathExtension.lowercased()
         switch fileExtension {
-        case "xhtml", "xht": return xhtmlType // l10n: no (file extensions)
-        case "html", "htm": // l10n: no (file extensions)
-            if kind == .epub || beginsAsXML(data) { return xhtmlType }
-            return charset.map { "text/html; charset=\($0)" } ?? "text/html" // l10n: no (a MIME type)
-        default:
-            return otherTypes[fileExtension] ?? "application/octet-stream" // l10n: no (a MIME type)
+        case "xhtml", "xht": return documentType(of: data, isXHTML: true) // l10n: no (file extensions)
+        case "html", "htm": return documentType(of: data, isXHTML: kind == .epub) // l10n: no (file extensions)
+        default: return otherTypes[fileExtension] ?? "application/octet-stream" // l10n: no (a MIME type)
         }
+    }
+
+    /// The content type of the document `data`, XHTML too when it begins as
+    /// XML does. Bytes that are valid UTF-8 are read aloud as UTF-8, whatever
+    /// they declare, so the type says it: WebKit goes by the document's
+    /// declaration otherwise, and takes one without any for Windows-1252, and
+    /// would show other letters than are spoken (B352).
+    static func documentType(of data: Data, isXHTML: Bool) -> String {
+        let type = isXHTML || beginsAsXML(data) ? xhtmlType : "text/html" // l10n: no (a MIME type)
+        return String(data: data, encoding: .utf8) == nil ? type : type + "; charset=utf-8" // l10n: no (a MIME type)
     }
 
     /// The content type of an XHTML document.
@@ -239,6 +246,11 @@ actor FormattedBookFiles {
     /// What begins the path of a web archive's picture or style sheet,
     /// before its number among those the archive holds.
     static let webFilePrefix = "web/" // l10n: no (a path)
+
+    /// The most bytes a book's own document may hold and still be shown:
+    /// about ten times the 200,000 characters of a page for its markup.
+    /// A larger one is shown as TextMouth writes it.
+    static let maximumDocumentBytes = 2_000_000
 
     /// The most bytes of a web archive's pictures and style sheets that
     /// are kept for its page: 32 MB (an estimate, for the iPhone's
@@ -319,9 +331,8 @@ actor FormattedBookFiles {
     /// - An HTML book and a web archive are one document, which every
     ///   chapter was read from; an archive only when it holds a web page
     ///   (`openedWebPage()`).
-    /// - A DAISY 2.02 book's content documents pair with its chapters when
-    ///   there are as many of one as of the other, in the order of their
-    ///   names, or when there is one document for them all.
+    /// - A DAISY 2.02 book has one document for all chapters or one for
+    ///   each, in the order of the navigation file and its SMIL links.
     ///
     /// A map of another length than `chapterCount` is no map: the text was
     /// edited into other chapters, and TextMouth's own page shows it.
@@ -338,44 +349,84 @@ actor FormattedBookFiles {
             return paths.count == chapterCount ? paths : nil
         case .daisy:
             guard let provider = openedProvider() else { return nil }
-            let documents = provider.listFiles().filter(Self.isDAISYContentDocument).sorted {
-                $0.compare($1, options: [.numeric, .caseInsensitive]) == .orderedAscending
-            }
-            if documents.count == chapterCount { return documents }
+            let book = CachingFileProvider(wrapping: provider)
+            let documents = book.listFiles().filter(Self.isDAISYContentDocument)
             if let only = documents.first, documents.count == 1 {
                 return Array(repeating: only, count: chapterCount)
             }
-            return nil
+            guard !documents.isEmpty else { return nil }
+            // File names can run backwards. Follow the importer's links,
+            // checking the navigation files as we check the page itself.
+            guard let navigation = try? DAISYParser.navigation202(from: book, includesPages: false, admit: { path in
+                // A heading may have no link or name a missing file or
+                // folder. Skip those as the importer does, after checking
+                // that a named file stays inside the book.
+                guard !path.isEmpty else { return false }
+                try Self.checkPath(path)
+                if let folder = provider as? DirectoryFileProvider {
+                    do { try Self.admit(path, in: folder.baseURL) }
+                    catch Refusal.noSuchFile, CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile { return false }
+                }
+                return true
+            }) else { return nil }
+            // Consecutive fragments belong to one file. A return to a
+            // previous file or a name that could mean two files is ambiguous.
+            let names = Dictionary(grouping: documents, by: { $0.lowercased() })
+            var order: [String] = []
+            for reference in navigation.references {
+                let path = ParserUtilities.splitFragment(reference).path
+                guard Self.isDAISYContentDocument(path) else { continue }
+                guard let matches = names[path.lowercased()], matches.count == 1, let file = matches.first else { return nil }
+                if file != order.last { order.append(file) }
+            }
+            return order.count == chapterCount && Set(order).count == chapterCount ? order : nil
         }
     }
 
     /// Whether the file at `path` of a DAISY 2.02 book is a content
     /// document: HTML, and not the navigation file (ncc.html).
     static func isDAISYContentDocument(_ path: String) -> Bool {
-        let name = (path as NSString).lastPathComponent.lowercased()
-        return FormattedBookSource.documentExtensions.contains((name as NSString).pathExtension)
-            && !name.hasPrefix("ncc.") // l10n: no (a file name)
+        let name = (path as NSString).lastPathComponent
+        return FormattedBookSource.documentExtensions.contains((name as NSString).pathExtension.lowercased())
+            && !DAISYParser.isNCCFileName(name)
     }
 
     // MARK: The Files
 
-    /// The file at `path` of the book.
-    /// - Throws: `Refusal`, or the error reading the file threw.
-    func resource(at path: String) throws -> Resource {
+    /// The same rule for a file the page asks for and for a navigation
+    /// file followed while pairing that page with a chapter.
+    private static func checkPath(_ path: String) throws {
         guard FormattedBookSource.isInsideTheBook(path), !ArchiveEntryLimits.isAudio(path) else {
             throw Refusal.noSuchFile
         }
-        return try DatalessFiles.withoutDownloading { try read(path) }
+    }
+
+    /// The file at `path` of the book. Check a document's size before
+    /// reading it and again for a file that grew or an inexact ZIP size.
+    /// - Throws: `Refusal`, or the error reading the file threw.
+    func resource(at path: String, maximumBytes: Int = .max) throws -> Resource {
+        try Self.checkPath(path)
+        let file = try DatalessFiles.withoutDownloading { try read(path, maximumBytes: maximumBytes) }
+        guard file.data.count <= maximumBytes else { throw Refusal.tooLarge }
+        return file
     }
 
     /// Reads the file at `path`, a path inside the book.
-    private func read(_ path: String) throws -> Resource {
+    private func read(_ path: String, maximumBytes: Int) throws -> Resource {
         switch source.kind {
         case .htmlFile:
             // The book is its one file: nothing beside it in its package
             // (the book's record, its text) is the book's own.
             guard path == source.fileURL.lastPathComponent else { throw Refusal.noSuchFile }
-            return resource(path, try DocumentByteLimit.contents(of: source.fileURL))
+            let limit = min(Int64(maximumBytes), DocumentByteLimit.current)
+            do {
+                let data = try DocumentByteLimit.$current.withValue(limit) { try DocumentByteLimit.contents(of: source.fileURL) }
+                // The page has the letters the book is read aloud in.
+                let read = try TextFileDecoder.decode(data, fileName: path, format: .html, policy: source.encoding)
+                return resource(path, read.encoding == .utf8 ? data : Data(read.text.utf8))
+            } catch is DocumentTooLargeError {
+                throw Refusal.tooLarge
+            }
         case .webArchive:
             guard let page = openedWebPage() else { throw Refusal.noSuchFile }
             if path == Self.webPageName { return page }
@@ -386,7 +437,9 @@ actor FormattedBookFiles {
         case .epub, .daisy:
             guard let provider = openedProvider() else { throw Refusal.noSuchFile }
             if let folder = provider as? DirectoryFileProvider {
-                try Self.admit(path, in: folder.baseURL)
+                try Self.admit(path, in: folder.baseURL, maximumBytes: maximumBytes)
+            } else if maximumBytes != .max, let size = provider.byteCount(of: path), size > maximumBytes {
+                throw Refusal.tooLarge
             }
             return resource(path, try provider.readFile(at: path))
         }
@@ -396,9 +449,7 @@ actor FormattedBookFiles {
     private func resource(_ path: String, _ data: Data) -> Resource {
         Resource(
             data: data,
-            contentType: FormattedBookSource.contentType(
-                forPath: path, data: data, kind: source.kind, charset: source.charset
-            )
+            contentType: FormattedBookSource.contentType(forPath: path, data: data, kind: source.kind)
         )
     }
 
@@ -406,13 +457,14 @@ actor FormattedBookFiles {
     /// once its symbolic links are followed, or that holds more than
     /// TextMouth reads from one file (`ArchiveEntryLimits`), which an
     /// archive's reader checks for itself.
-    static func admit(_ path: String, in base: URL) throws {
+    static func admit(_ path: String, in base: URL, maximumBytes: Int = .max) throws {
         let root = base.resolvingSymlinksInPath().path
         let target = base.appendingPathComponent(path).resolvingSymlinksInPath()
         guard target.path.hasPrefix(root.hasSuffix("/") ? root : root + "/") else { throw Refusal.outsideTheBook }
         let values = try target.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard values.isRegularFile == true else { throw Refusal.noSuchFile }
-        guard Int64(values.fileSize ?? 0) <= ArchiveEntryLimits.current.limit(forEntryAt: path) else {
+        let limit = min(Int64(maximumBytes), ArchiveEntryLimits.current.limit(forEntryAt: path))
+        guard Int64(values.fileSize ?? 0) <= limit else {
             throw Refusal.tooLarge
         }
     }
@@ -431,8 +483,7 @@ actor FormattedBookFiles {
                 ArchiveFileProvider(archive: $0, holdingToDeclaredSizes: true)
             }
         case .daisy:
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: source.fileURL.path, isDirectory: &isFolder), isFolder.boolValue {
+            if source.fileURL.isFolder {
                 opened = DirectoryFileProvider(baseURL: source.fileURL)
             } else if (try? UnlockedSources.refuseIfLocked(at: source.fileURL, wholeArchive: false)) != nil,
                       let archive = try? UnlockedSources.openArchive(at: source.fileURL) {
@@ -454,14 +505,15 @@ actor FormattedBookFiles {
         return webAddresses
     }
 
-    /// A web archive's main page, read at first use: its bytes as Safari
-    /// saved them, with the type and encoding the archive names. Its
+    /// A web archive's main page, read at first use: with the type the
+    /// archive names, and the letters it is read aloud in. Its
     /// pictures and style sheets are kept with it, up to
     /// `maximumWebFileBytes`, each under the type the archive names;
     /// nothing else of the archive (its scripts, its frames) is read, and
     /// no address in it is ever fetched.
     ///
-    /// Nil for a main page of plain text (`webPageType`).
+    /// Nil for plain text or a page past the limit. The size of the
+    /// embedded page is known only after opening the property list.
     private func openedWebPage() -> Resource? {
         if let webPage { return webPage }
         var page: Resource?
@@ -469,15 +521,13 @@ actor FormattedBookFiles {
            let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
            let main = root["WebMainResource"] as? [String: Any], // l10n: no (a property list's key)
            let bytes = main["WebResourceData"] as? Data, // l10n: no (a property list's key)
-           let type = Self.webPageType(main["WebResourceMIMEType"] as? String) { // l10n: no (a property list's key)
-            let charset = (main["WebResourceTextEncodingName"] as? String) // l10n: no (a property list's key)
-                .flatMap { $0.isEmpty ? nil : $0 }
-            let isXML = type == FormattedBookSource.xhtmlType || FormattedBookSource.beginsAsXML(bytes)
+           bytes.count <= Self.maximumDocumentBytes,
+           let type = Self.webPageType(main["WebResourceMIMEType"] as? String), // l10n: no (a property list's key)
+           let text = try? WebArchiveReader.text(of: main, bytes: bytes, isHTML: true, fileName: Self.webPageName) {
+            let read = Data(text.utf8)
             page = Resource(
-                data: bytes,
-                contentType: isXML
-                    ? FormattedBookSource.xhtmlType
-                    : charset.map { "text/html; charset=\($0)" } ?? "text/html" // l10n: no (a MIME type)
+                data: read,
+                contentType: FormattedBookSource.documentType(of: read, isXHTML: type == FormattedBookSource.xhtmlType)
             )
             webAddresses.base = main["WebResourceURL"] as? String ?? "" // l10n: no (a property list's key)
             var kept = 0

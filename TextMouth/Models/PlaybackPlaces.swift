@@ -27,6 +27,16 @@ struct PlaybackLayer: Equatable, Sendable {
 }
 
 extension [PlaybackLayer] {
+    /// The reader and spoken export try the same voices in the same
+    /// order. A repeated missing identifier would cost another lookup.
+    func voiceIDs(for book: Book, global: String? = nil) -> [String] {
+        var seen = Set<String>()
+        return ([book.localVoiceID] + map(\.choices.voiceID) + [global]).compactMap { id in
+            guard let id, !id.isEmpty, seen.insert(id).inserted else { return nil }
+            return id
+        }
+    }
+
     /// The value of `choice` nearest to the book, and the place it is from;
     /// nil when no place sets it, so the global setting counts.
     func nearest<Value>(_ choice: KeyPath<PlaybackChoices, Value?>) -> (value: Value, layer: PlaybackLayer)? {
@@ -83,9 +93,9 @@ struct PlaybackPlaces: Equatable, Sendable {
     /// The places of a library with these folders, feeds, and Reading List.
     /// - Parameters:
     ///   - feeds: Every feed, by its ID.
-    ///   - feedIDsByFolderID: The feed whose folder each is, as Feed Info and
+    ///   - feedIDsByFolderID: The feed whose folder each is, as Feed Settings and
     ///     the lists have it (`LibraryFeedFolders`). Such a folder's settings
-    ///     are its feed's: the listener finds them in Feed Info, and any the
+    ///     are its feed's: the listener finds them in Feed Settings, and any the
     ///     folder kept from before it held a feed wait until it holds none.
     init(
         folders: [BookFolder],

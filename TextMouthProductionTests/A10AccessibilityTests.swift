@@ -21,7 +21,7 @@ final class SubstitutionCaptureGroupHintTests: XCTestCase {
     /// as "one dollar", and shows it as typed, for a braille display.
     func testTheReplacementHintNamesTheDollarSign() {
         XCTAssertEqual(
-            SubstitutionRuleEditorView.replacementHint,
+            SubstitutionsWording.replacementHint,
             "In a regular expression, a dollar sign and a group's number, as in $1 or $2, put back what that group matched."
         )
     }
@@ -98,7 +98,7 @@ final class ReadOnceTests: XCTestCase {
         }
         let reader = makeA10TextReader()
         defer { reader.close() }
-        try withA10HostedControls(BookVoicePickerView(viewModel: reader)) { controls in
+        try withA10HostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let sliders = controls.filter { $0.role == .slider }
             XCTAssertEqual(sliders.map(\.label), ["Speed", "Pitch"])
             XCTAssertFalse(controls.contains { $0.label.localizedCaseInsensitiveContains("slider") }, "\(controls.map(\.label))")

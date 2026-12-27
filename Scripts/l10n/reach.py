@@ -2,9 +2,9 @@
 
 A conversion wave rewrites interface text as `String(localized: "...")` (or, since FR39, `InterfaceText.line("<ID>", "...")`) under a
 `// Translators: ...` line. Tests that compare the English text,
-or read a converted file's source, can then fail. This finds them for the train request (`build-train.py request --classes`),
+or read a converted file's source, can then fail. This finds them for the shared list
 from the branch's own diff, with no type name written in. It covers the Mac tests (both Mac bundles: the hosted
-TextMouthProductionTests and the host-free TextMouthModuleTests, TL43, whose classes a train runs by name like any other)
+TextMouthProductionTests and the host-free TextMouthModuleTests, TL43)
 and the iPhone unit tests (TextMouthiOSTests), each class under the bundle that runs it. A class is reached when its file:
 
 - holds an English text the branch localized: each `String(localized: "...")` or `InterfaceText.line("<ID>", "...")` the branch adds, cut at its first
@@ -139,8 +139,7 @@ def reach(root, base="main"):
 
 
 def format_reach(reached, explain=False):
-    """The lines `reach` prints. Without `explain`: the Mac classes as one comma-separated line (for
-    `build-train.py request --classes`; empty when there are none), then, when the iPhone tests are reached, one line
+    """The lines `reach` prints. Without `explain`: the Mac classes as one comma-separated line (empty when there are none), then, when the iPhone tests are reached, one line
     headed with the iPhone bundle's name. With `explain`: each bundle under its heading, then a line for each class and
     reason: `  Class: reason`."""
     if not explain:

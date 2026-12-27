@@ -64,19 +64,22 @@ package enum PackageGuard {
     /// (`ArchiveEntryReader`), so none inflates more than was admitted here.
     /// - Throws: `PackageGuardRefusal`.
     package static func admit(_ archive: Archive, limits: PackageLimits = .current) throws {
-        var entries = 0
-        var declared: Int64 = 0
+        // A raw entry gives the size without reading the rest of the
+        // directory for names, so the first excess entry still stops us.
+        var totals = ArchiveInspection()
         for entry in archive {
-            entries += 1
-            guard entries <= limits.maximumEntries else {
-                throw PackageGuardRefusal.tooManyEntries(limit: limits.maximumEntries)
-            }
-            // A size past what 64 bits can count is counted as the most it
-            // can, which no limit allows (`clampedPlus`).
-            declared = declared.clampedPlus(Int64(clamping: entry.uncompressedSize))
-            guard declared <= limits.maximumInflatedBytes else {
-                throw PackageGuardRefusal.expandsPastLimit(limit: limits.maximumInflatedBytes)
-            }
+            try admitEntry(ofSize: entry.uncompressedSize, counting: &totals, limits: limits)
+        }
+    }
+
+    /// Admit one ZIP entry or a regular file that would become one.
+    package static func admitEntry(ofSize size: UInt64, counting totals: inout ArchiveInspection, limits: PackageLimits = .current) throws {
+        totals.countEntry(ofSize: size)
+        guard totals.entryCount <= limits.maximumEntries else {
+            throw PackageGuardRefusal.tooManyEntries(limit: limits.maximumEntries)
+        }
+        guard totals.declaredSize <= limits.maximumInflatedBytes else {
+            throw PackageGuardRefusal.expandsPastLimit(limit: limits.maximumInflatedBytes)
         }
     }
 }

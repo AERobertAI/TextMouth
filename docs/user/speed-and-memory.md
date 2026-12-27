@@ -24,7 +24,7 @@ Starting to listen:
 - Speech starts with a short passage, so the first word follows Play, a seek, or a skip sooner, and each next passage is handed to the voice while the one before it speaks, so speech runs on without waiting for TextMouth between passages.
 - A reader makes its speech engine only when speech first needs one, so it opens sooner, and an audiobook's reader never makes one.
 - The installed voices are listed once, in the background, after the first window opens, and again only when the system's voices change, as when a voice finishes downloading; only the very first launch, which must choose a default voice, lists them before that.
-  The Voice tab and a reader's voice sheet show that list rather than asking the system each time.
+  The Voice tab and Book Settings show that list rather than asking the system each time.
 
 ## Long chapters
 <!-- id: speed-long-chapters; keys: substitution rules, prepared speech, pause level, repeated symbols, render ahead; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/RepeatedSymbolRule.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
@@ -139,7 +139,7 @@ Quitting while work is under way (0.4.4):
 Opening and importing books:
 
 - Opening an EPUB no longer reads the book's package metadata from its file.
-  The library keeps it for books imported since it began to, and for an older book the reader reads it in the background once the book shows, so Book Info has it a moment later, and keeps it on the book's row and in its record, so the book's later opens read nothing.
+  The library keeps it for books imported since it began to, and for an older book the reader reads it in the background once the book shows, so Book Settings has it a moment later, and keeps it on the book's row and in its record, so the book's later opens read nothing.
   Reopening a 1,447-chapter anthology from its kept text went from 112 to 65 milliseconds.
 - Importing a book, and rebuilding the text of the library's books, take far less time for large EPUB, HTML, Word, DAISY, and plain-text books.
   Each EPUB document is parsed once, each file inside a book's archive is found without searching the whole archive, and HTML's emphasis and links, word counts, white space, and plain-text headings take time that grows only with the text.

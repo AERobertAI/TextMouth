@@ -94,7 +94,7 @@ struct PhoneRecordSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     // A take starting, ending, or being saved is waited out.
-                    PhoneSheetButton(title: PhoneAppWording.close, isEnabled: !model.isSettling) { close() }
+                    PhoneSheetButton(title: CommonWording.close, isEnabled: !model.isSettling) { close() }
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
@@ -199,19 +199,16 @@ struct PhoneRecordSheet: View {
     /// The Microphone row, the Title field, and the Save in row.
     private var detailsSection: some View {
         Section {
-            Button {
-                isChoosingMicrophone = true
-            } label: {
-                PhoneValueRow(name: RecordingWording.microphoneLabel, value: microphoneName)
-            }
-            // It cannot change while a take is under way.
-            .disabled(model.devices.isEmpty || service.isRecording || service.state == .starting || model.isSaving)
-            .accessibilityLabel(RecordingWording.microphoneLabel)
-            .accessibilityValue(microphoneName)
-            .accessibilityHint(RecordingWording.microphoneHint())
-            .accessibilityFocused($focus, equals: .microphone)
-            .voiceOverLandingRow(openingRow, isTarget: openingFocus == .microphone)
-            .id(PhoneRecordElement.microphone)
+            // Leave the microphone choice dimmed while a take is under way.
+            let microphone = model.selectedDevice?.name ?? RecordingWording.noMicrophone
+            PhoneValueRow(name: RecordingWording.microphoneLabel, value: microphone)
+                .choiceButton(
+                    hint: RecordingWording.microphoneHint(),
+                    isDisabled: model.devices.isEmpty || service.isRecording || service.state == .starting || model.isSaving
+                ) { isChoosingMicrophone = true }
+                .accessibilityFocused($focus, equals: .microphone)
+                .voiceOverLandingRow(openingRow, isTarget: openingFocus == .microphone)
+                .id(PhoneRecordElement.microphone)
 
             TextField(RecordingWording.titleLabel, text: $model.title)
                 .submitLabel(.done)
@@ -219,23 +216,11 @@ struct PhoneRecordSheet: View {
                 .accessibilityLabel(RecordingWording.titleLabel)
                 .accessibilityHint(RecordingWording.titleHint)
 
-            Button {
-                isChoosingFolder = true
-            } label: {
-                PhoneValueRow(name: RecordingWording.folderLabel, value: RecordingWording.folderName(model.folderPath))
-            }
-            .disabled(model.isSaving)
-            .accessibilityLabel(RecordingWording.folderLabel)
-            .accessibilityValue(RecordingWording.folderName(model.folderPath))
-            .accessibilityHint(RecordingWording.folderHint)
-            .accessibilityFocused($focus, equals: .folder)
-            .id(PhoneRecordElement.folder)
+            PhoneValueRow(name: RecordingWording.folderLabel, value: RecordingWording.folderName(model.folderPath))
+                .choiceButton(hint: RecordingWording.folderHint, isDisabled: model.isSaving) { isChoosingFolder = true }
+                .accessibilityFocused($focus, equals: .folder)
+                .id(PhoneRecordElement.folder)
         }
-    }
-
-    /// The name of the microphone a recording uses, or that none is connected.
-    private var microphoneName: String {
-        model.selectedDevice?.name ?? RecordingWording.noMicrophone
     }
 
     // MARK: - Record, Stop, Add Marker, Time, and Level
@@ -250,7 +235,7 @@ struct PhoneRecordSheet: View {
             .accessibilityHint(primary.hint, naming: primary.action)
             .disabled(!primary.isEnabled)
 
-            PhoneActionButton(title: RecordingWording.stopTitle) {
+            PhoneActionButton(title: CommonWording.stop) {
                 Task { await model.stop() }
             }
             .accessibilityHint(RecordingWording.stopHint(key: nil), naming: .recordingStop)
@@ -451,7 +436,7 @@ struct PhoneRecordSheet: View {
                 if model.closeNeed == .nothing { onClose() }
             }
         }
-        Button(RecordingWording.cancelButton, role: .cancel) {}
+        Button(CommonWording.cancel, role: .cancel) {}
     }
 }
 

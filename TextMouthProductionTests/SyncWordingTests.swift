@@ -46,6 +46,23 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.backingUp(done: 612, total: 750), "Backing up books: 612 of 750.")
     }
 
+    /// The title tells the listener which places are waiting. The device follows in the sentence.
+    func testWaitingPlacesNameTheBookBeforeTheDevice() throws {
+        for language in ["de", "nl", "pl", "ru", "sv"] {
+            try InterfaceLanguage.$scopedLanguage.withValue(language) {
+                for phone in [false, true] {
+                    let device = SyncWording.thisDevice(isPhone: phone)
+                    let line = SyncWording.placesWaiting(of: ["Atlas"], device: device)
+                    let book = try XCTUnwrap(line.range(of: "Atlas"), line)
+                    let whereKept = try XCTUnwrap(line.range(of: device), line)
+                    XCTAssertLessThan(book.lowerBound, whereKept.lowerBound, line)
+                    XCTAssertFalse(line.contains("("), line)
+                    XCTAssertTrue(line.contains("iCloud Drive"), line)
+                }
+            }
+        }
+    }
+
     /// What Sync Now announces.
     func testAnnouncements() {
         XCTAssertEqual(SyncWording.announceSyncing, "Syncing.")
@@ -74,7 +91,7 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(
             SyncWording.replacedEditedText(bookTitle: "Harbour Pilots"),
             "A change made on another device replaced the text of “Harbour Pilots”. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         )
         XCTAssertEqual(
             SyncWording.missesEditedText(bookTitle: "Harbour Pilots"),
@@ -92,11 +109,11 @@ final class SyncWordingTests: XCTestCase {
     func testBothFilesKeptSaysWhereTheOtherOneIs() {
         XCTAssertEqual(
             SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: true),
-            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(BookSettingsWording.name), under \(KeptCopyWording.title)."
         )
         XCTAssertEqual(
             SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: false),
-            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(BookSettingsWording.name), under \(KeptCopyWording.title)."
         )
     }
 

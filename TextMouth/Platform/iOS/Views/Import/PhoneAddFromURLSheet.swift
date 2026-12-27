@@ -7,31 +7,14 @@ import SwiftUI
 /// it and closes, and the sheet opens in its place once that one has gone,
 /// since a sheet opened while another is still closing is refused.
 @MainActor
-final class PhoneAddFromURLHub: ObservableObject {
+final class PhoneAddFromURLHub: BookImportSheetHub<AddFromURLModel> {
     /// The app's hub.
     static let shared = PhoneAddFromURLHub()
 
-    /// The sheet's work while the sheet shows.
-    @Published var model: AddFromURLModel?
-    /// The library folder, and whether the reading list, that a sheet asked
-    /// for and not yet shown puts its book in.
-    private var requestedPlace: (folderPath: String, addsToReadingList: Bool)?
-
-    /// Asks for the sheet, its book going in the folder at `folderPath` and,
-    /// when `addsToReadingList`, onto the reading list (FU64), for
-    /// `showRequested(in:)` to open once the Add to Library sheet has gone.
-    func request(folderPath: String, addsToReadingList: Bool) {
-        requestedPlace = (folderPath, addsToReadingList)
-    }
-
     /// Opens the sheet that was asked for, if one was, adding to `library`.
     func showRequested(in library: LibraryViewModel) {
-        guard let place = requestedPlace else { return }
-        requestedPlace = nil
-        // A turn later, so the sheet that has just closed has finished going.
-        DispatchQueue.main.async { [self] in
-            guard model == nil else { return }
-            model = AddFromURLModel(library: library, folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
+        openRequested { [self] folder, adds in
+            model = AddFromURLModel(library: library, folderPath: folder, addsToReadingList: adds)
         }
     }
 }
@@ -101,7 +84,7 @@ struct PhoneAddFromURLSheet: View {
             .navigationTitle(AddFromURLWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: AddFromURLWording.cancel, action: leave)
+                PhoneSheetButton(title: CommonWording.cancel, action: leave)
             }
             // A fetch under way can't be swiped away: Cancel stops it.
             .interactiveDismissDisabled(model.isWorking)

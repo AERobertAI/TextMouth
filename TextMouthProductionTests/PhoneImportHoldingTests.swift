@@ -70,6 +70,97 @@ final class PhoneImportHoldingTests: XCTestCase {
 
     // MARK: - The Record
 
+    /// A background launch can see the file before it can read it. The report
+    /// must survive the first idle sweep and a read error after unlock (FU74).
+    func testAReportStaysUntilThePhoneCanReadIt() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("locked-report"))
+        let stopped = PhoneImportRecord(entries: [.init(name: "Bus Routes", copyPath: nil)])
+        try stopped.save(to: file)
+        var holding = PhoneImportHolding()
+
+        holding.readLastRun(at: file, protectedDataAvailable: false) { _ in
+            XCTFail("read before protected data became available")
+            throw CocoaError(.fileReadNoPermission)
+        }
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(holding.lastRun)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), stopped)
+
+        holding.readLastRun(at: file, protectedDataAvailable: true) { _ in throw CocoaError(.fileReadNoPermission) }
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(holding.lastRun)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), stopped)
+
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(holding.lastRun, stopped)
+        holding.readLastRun(at: file, protectedDataAvailable: true) { _ in
+            XCTFail("a second activation took this run's imports")
+            return Data()
+        }
+    }
+
+    /// A second close before the launch sentence, even after the idle sweep,
+    /// must leave the next launch the same words to say (B127).
+    func testASecondCloseBeforeTheReportKeepsTheStoppedImport() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("two-closes"))
+        let stopped = PhoneImportRecord(entries: [.init(name: "Bus Routes", copyPath: nil)])
+        try stopped.save(to: file)
+        var first = PhoneImportHolding()
+        first.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(first.lastRun, stopped)
+        first.clearFinishedImports(at: file)
+
+        var second = PhoneImportHolding()
+        second.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(second.lastRun, stopped)
+        XCTAssertEqual(second.lastRun?.launchReport(importedPaths: []), stopped.launchReport(importedPaths: []))
+    }
+
+    /// The counts still wait while the listener is away. A later launch must
+    /// not remove another archive sent under the retired file's name.
+    @MainActor
+    func testAWaitingArchiveReportCannotRemoveItsSentFileTwice() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("archive-still-waiting"))
+        let inbox = try makeSandboxDirectory("archive-inbox")
+        let sent = inbox.appendingPathComponent("Routes.zip")
+        try Data("An archive".utf8).write(to: sent)
+        let files = PhoneSentFiles(inbox: inbox)
+        let record = PhoneImportRecord(entries: [
+            .init(name: "Routes", copyPath: "/tmp/Routes.zip", finished: .init(imported: 0, skipped: 1, failed: 0),
+                  sentFile: sent.lastPathComponent, wholeIn: [])
+        ])
+        try record.save(to: file)
+        var holding = PhoneImportHolding()
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        let model = modelOfAListenerAway(recordingArchivesIn: file)
+        let remove = record.reportAfterClose(in: model, sentFiles: files) { holding.updateLastRun($0, at: file) }
+        XCTAssertEqual(remove.map(\.lastPathComponent), [sent.lastPathComponent])
+        holding.clearFinishedImports(at: file)
+        var next = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        XCTAssertEqual(next.takeSentFilesInLibrary(listed: [], importedPaths: []), [])
+        XCTAssertEqual(next.launchReport(importedPaths: []), record.launchReport(importedPaths: []))
+    }
+
+    /// A new request can arrive before the old report. Keep its sent files
+    /// even after another close, including a volume of the earlier archive.
+    func testAWaitingReportDoesNotRemoveAnArchiveReceivedAgain() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("archive-received-again"))
+        let book = UUID()
+        let first = "Buses.part1.rar", later = "Buses.part2.rar"
+        let report = PhoneImportRecord(entries: [
+            .init(name: "Buses", copyPath: "/tmp/Buses.part1.rar", finished: .init(imported: 1, skipped: 0, failed: 0),
+                  sentFile: first, wholeIn: [book], laterFiles: [later])
+        ])
+        for name in [first, later] {
+            var pending = report
+            pending.leaveOut(addedAgain: [.init(name: "Buses", copyPath: nil, sentFile: name)])
+            try pending.save(to: file)
+            var reopened = try XCTUnwrap(PhoneImportRecord.load(from: file))
+            XCTAssertEqual(reopened.takeSentFilesInLibrary(listed: [book], importedPaths: []), [])
+            XCTAssertEqual(reopened.launchReport(importedPaths: []), report.launchReport(importedPaths: []))
+        }
+    }
+
     /// The record survives a write and a read, as it must across a kill.
     func testRecordRoundTrips() throws {
         let folder = try makeSandboxDirectory("PhoneImportRecord")
@@ -180,11 +271,33 @@ final class PhoneImportHoldingTests: XCTestCase {
             .init(name: "Shelf", copyPath: "/tmp/PhoneImport/B/Shelf.zip", finished: .init(imported: 2, skipped: 0, failed: 0)),
         ])
 
-        record.leaveOut(addedAgain: ["Dune", "Shelf"])
+        record.leaveOut(addedAgain: [
+            .init(name: "Dune", copyPath: nil, pickedFile: "Dune.pdf"),
+            .init(name: "Shelf", copyPath: nil, pickedFile: "Shelf.zip"),
+        ])
         XCTAssertEqual(record.entries.map(\.name), ["Emma", "Shelf"])
 
         // The copier asks as the copy starts, which no test on the Mac can have it do.
         let copier = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Services/PhoneImportCopier.swift")
-        XCTAssertTrue(try String(contentsOf: copier, encoding: .utf8).contains("lastRun?.leaveOut(addedAgain: names)"))
+        XCTAssertTrue(try String(contentsOf: copier, encoding: .utf8).contains("lastRun.leaveOut(addedAgain: copies)"))
+    }
+
+    /// A displayed title loses the extension. A retry before the launch
+    /// report can answer only one stopped copy of that file from that source.
+    func testARetryLeavesOtherImportsOfTheSameTitleInTheReport() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("import-names"))
+        let picked = PhoneImportRecord.Entry(name: "Été", copyPath: nil, pickedFile: "Été.epub")
+        let sent = PhoneImportRecord.Entry(name: "Été", copyPath: nil, sentFile: "Été.epub")
+        let pdf = PhoneImportRecord.Entry(name: "Été", copyPath: "/tmp/PhoneImport/Été.pdf")
+        let earlier = PhoneImportRecord.Entry(name: "Été", copyPath: "/tmp/PhoneImport/Été.epub")
+        let titleOnly = PhoneImportRecord.Entry(name: "Été", copyPath: nil)
+        try PhoneImportRecord(entries: [titleOnly, pdf, sent, earlier, picked]).save(to: file)
+        var record = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        record.leaveOut(addedAgain: [picked])
+        XCTAssertEqual(record.entries, [titleOnly, pdf, sent, picked])
+        record.leaveOut(addedAgain: [sent])
+        XCTAssertEqual(record.entries, [titleOnly, pdf, picked])
+        record.leaveOut(addedAgain: [picked])
+        XCTAssertEqual(record.entries, [titleOnly, pdf])
     }
 }

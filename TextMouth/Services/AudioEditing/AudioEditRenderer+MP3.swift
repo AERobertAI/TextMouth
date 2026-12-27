@@ -94,7 +94,8 @@ extension AudioEditRenderer {
             title: metadata.title,
             artist: metadata.author,
             details: metadata.details,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
+            chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+            cover: metadata.cover
         )
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
@@ -151,7 +152,7 @@ extension AudioEditRenderer {
             )
             return CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames), into: &list)
         }
-        guard status == noErr else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        try AudioEditError.check(status)
         return count
     }
 

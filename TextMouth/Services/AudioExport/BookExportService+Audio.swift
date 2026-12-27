@@ -160,8 +160,9 @@ extension BookExportService {
     static func folderSource(
         at folder: URL, listed: ListedTracks, index: BookContentIndex?, title: String, details: NamedDetails
     ) -> AudioExportSource {
+        let covers = AudioExportCover.files(in: folder)
         let tracks = exportedTrackNames(listed: listed, index: index).map {
-            AudioExportSource.Track(path: $0.path, in: folder, name: $0.name, title: $0.title)
+            AudioExportSource.Track(path: $0.path, in: folder, name: $0.name, title: $0.title, coverFiles: covers)
         }
         let places = Dictionary(tracks.enumerated().map { ($1.path, $0) }) { first, _ in first }
         var headings = (index?.chapters ?? []).compactMap { chapter -> AudioExportSource.Heading? in

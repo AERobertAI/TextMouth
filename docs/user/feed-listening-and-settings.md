@@ -9,18 +9,18 @@ Part of [TextMouth's documentation](../../README.md).
 - The iPhone's [Feeds settings](feeds-on-iphone.md#settings-for-feeds) include Download on cellular and two switches for [new episodes and articles](feeds-on-iphone.md#new-episodes-and-articles).
   The Mac can post a notification per feed even while TextMouth is in front.
   The iPhone sends one notification for the feeds in a background refresh.
-- A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Info there too ([Feed Info and Show Description](feeds-on-iphone.md#feed-info-and-show-description)).
-- The iPhone's Feed Info has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
+- A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Settings there too ([Feed Settings and Show Description](feeds-on-iphone.md#feed-settings-and-show-description)).
+- The iPhone's Feed Settings has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
   Set a plain folder's options in [Folder Settings](library-window.md#on-the-iphone) on each device, since those choices do not sync (FR56).
   A folder's [own voice, speed, and pitch](own-voice-and-speed.md) do.
 
 ## Listening on to the next episode
 <!-- id: feeds-listening-next; keys: continue to next book, play next episode, autoplay, queue; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
 
-### The listening controls in Feed Info
+### The listening controls in Feed Settings
 <!-- id: feeds-listening-controls; keys: When an episode ends, Open the next episode in, ListeningOptions, per-feed options, folder settings sheet; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-In Feed Info, This Feed's Settings has four controls for how listening goes on from one of the feed's episodes to another.
+In Feed Settings, This Feed's Settings has four controls for how listening goes on from one of the feed's episodes to another.
 Each is worded with what the feed's items are called, "episode" here, "article" or "item" for a feed whose items are those, and each is saved as you make it.
 - The pop-up button "When an episode ends" offers "Use the global setting (…)", which names the Playback tab's When book ends choice, as in "Use the global setting (Stop)", then "Play the episode below", "Play the episode above", and "Stop".
   Its hint is "Chooses what happens when one of this feed's episodes ends".
@@ -71,7 +71,7 @@ A book read from the reading list never asks, since the reading list goes on to 
 
 Refreshing: Refresh every feed when TextMouth opens, on by default; Refresh feeds every 1 to 168 hours, 1 by default, or Only at launch and when I ask; and Refresh All Feeds Now, also in the Library menu as Refresh All Feeds, which says what came, as in "Refreshed 3 feeds: 2 new episodes."
 Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed is unsubscribed, so none was checked.
-Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
+Choose Resubscribe on a feed's row, or in its Feed Settings, to check it again."
 
 ### Episodes and Articles
 <!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Phone/PhoneSession.swift -->
@@ -86,12 +86,15 @@ A line under them, which VoiceOver reads, says "The list follows a change of Lis
 A feed's list follows a change at once, and TextMouth downloads and removes by it once it has stayed unchanged for ten seconds, so typing 15 never passes through 1.
 VoiceOver then says, as in "List and download is now in effect: Only the newest 3 listed.", after a change made in config.json too, and then says the same of each feed whose own choice you changed within those ten seconds.
 Then Delete downloads after playing, from 0, at once, to 365 days, 1 by default, or Never delete played downloads.
+In Settings and Feed Settings, fewer days take effect when you leave the tab or screen, quit the Mac app or put the iPhone app in the background.
+That way, typing 15 does not delete a download after just 1 day.
+More days and Never take effect at once.
 One you download again after playing it stays until it has played again, whatever the number of days.
 On the iPhone an ended episode stays open, so that you can go back over its last minute.
 Its download goes once its days are over and you have left its reader; with 0 days, as you press Back.
 If it ends after you have left its reader, 0 days counts as 1, unless another book plays first.
 At launch TextMouth opens your last book again, but not an ended episode whose days are over.
-A feed can have its own List and download choice and its own days, in its Feed Info.
+A feed can have its own List and download choice and its own days, in its Feed Settings.
 
 ### When new episodes arrive
 <!-- id: feeds-settings-arrivals; keys: feedRefreshAlert, feedNotifications, notification permission, alert; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedArrivals.swift, TextMouth/Models/FeedSettings.swift -->
@@ -112,7 +115,7 @@ The alert names each feed and what came, in the Library window in front, and a n
 - Chapters: a Podcasting 2.0 chapters file becomes the episode's headings when its audio has none of its own.
   A chapter's title is cut to 200 characters.
 - The episode then has text and headings at once.
-  Its Book Information says "The podcast's own transcript, downloaded with the episode on …" (see [Transcribing an audiobook](transcribing.md)).
+  Its Book Settings says "The podcast's own transcript, downloaded with the episode on …" (see [Transcribing an audiobook](transcribing.md)).
 - Limits: a transcript may be 5 MB and a chapters file 1 MB.
   No link inside a file is followed or opened.
   The whole fetch stops after 2 minutes.

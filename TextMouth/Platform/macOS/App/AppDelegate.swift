@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // files older than an hour that it (or a killed app) left behind.
         OrphanedConversionSweep.sweepAfinfoInBackground()
         // This Mac's VoiceOver braille tables are read once, off the main
-        // thread, so the Braille tab, Export, and Book Info find them ready.
+        // thread, so the Braille tab, Export, and Book Settings find them ready.
         BrailleTableCatalog.loadInBackground()
         // The hidden copy a data-directory move staged beside its
         // destination is removed when the move ends; when the destination's

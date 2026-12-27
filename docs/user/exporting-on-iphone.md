@@ -10,7 +10,7 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
 - In the Library, "Export…" is a command of a book's row: on VoiceOver's Actions rotor and in the row's context menu.
   It comes after "Move to Folder..." and before Move Up, Move Down, and the removal.
   It has no hint.
-- In the reader, "Export this book" is an item of the Book Actions menu, after Book Info.
+- In the reader, "Export this book" is an item of the Book Actions menu, after Book Settings.
   Its hint is "Opens the Export dialog: the book's audio, its text, or its own file."
   It is drawn as "Export".
 - On a folder's row, "Export 12 Books…" is a command after Move Folder... and before Delete Folder..., named by the books in the folder and below it ("Export…" for one).
@@ -82,7 +82,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - The rows are dimmed while an export runs.
 
 ## Stop, the end, and what is refused
-<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift -->
+<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 - Export starts the export, and Cancel becomes Stop, hinted "Stops the export.
   The file being made is not kept."
@@ -99,6 +99,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - A chapter that nests quotes, lists, or emphasis too deeply puts the Mac's question (see [Exporting books](exporting-books.md)) in an alert over the sheet.
   Its message says what each button does: Export as Written, which is the default; Export Every Such Chapter as Written, shown while more may follow; and Cancel Export.
   The escape gesture presses Cancel Export, and so does Stop.
+  The message at the end names each book exported with such a chapter and explains that the text kept its formatting marks in plain paragraphs.
 - The escape gesture presses Stop while an export runs, also while the spoken audio file is made and Close is in the bar.
 - Only one export runs at a time.
   While one does, Export is dimmed in any other sheet.

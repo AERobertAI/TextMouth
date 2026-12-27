@@ -253,9 +253,7 @@ struct AddFromURLSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(AddFromURLWording.sheetTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AddFromURLWording.sheetTitle).sectionHeading()
 
             Text(AddFromURLWording.addressLabel)
                 .accessibilityHidden(true)
@@ -266,10 +264,7 @@ struct AddFromURLSheet: View {
                 .accessibilityLabel(AddFromURLWording.addressLabel)
                 .accessibilityHint(AddFromURLWording.addressHelp)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { addressFocused = true }))
-            Text(AddFromURLWording.addressHelp)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AddFromURLWording.addressHelp).secondaryCaption(wraps: true, hierarchical: true)
 
             ForEach(model.notes, id: \.self) { note in
                 Text(note)
@@ -284,7 +279,7 @@ struct AddFromURLSheet: View {
             }
 
             HStack {
-                Button(AddFromURLWording.cancel) {
+                Button(CommonWording.cancel) {
                     model.cancel()
                     onCancel()
                 }
@@ -323,7 +318,7 @@ struct LibraryWebReloadSupport: ViewModifier {
     let takesCommand: (Notification) -> Bool
 
     /// The one book selected, when it is one; the command acts on no
-    /// selection of several, as Book Info acts on one book.
+    /// selection of several, as Book Settings acts on one book.
     private var selectedBook: Book? {
         selectedBooks.count == 1 ? selectedBooks.first : nil
     }

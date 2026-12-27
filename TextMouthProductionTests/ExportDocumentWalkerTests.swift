@@ -435,6 +435,17 @@ final class ExportDocumentWalkerTests: XCTestCase {
         XCTAssertFalse(withPages.blocks.map(\.plainText).joined(separator: " ").contains("page"))
     }
 
+    /// A braille page's second name is for the reader. Export gets the
+    /// original page breaks and words, even in the middle of a paragraph.
+    func testPrintNamesAddNoPagesToAnExport() throws {
+        let source = "<!-- page: 1 -->\n\nOne.<!-- page: 2 --> Two."
+        let both = source.replacingOccurrences(of: "-->", with: "--><!-- print page: 47 -->")
+        let book = ExportBookDetails(title: "")
+        let expected = try ExportDocumentWalker.document(fromMarkdown: source, book: book, options: .pages)
+        XCTAssertEqual(try ExportDocumentWalker.document(fromMarkdown: both, book: book, options: .pages), expected)
+        XCTAssertEqual(try walk(both), try walk(source))
+    }
+
     // MARK: - The Nesting Cap
 
     /// 20 nested quotes around a paragraph, and a list nested 12 deep: no

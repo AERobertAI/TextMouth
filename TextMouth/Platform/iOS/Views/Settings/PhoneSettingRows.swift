@@ -3,7 +3,7 @@ import SwiftUI
 // PhoneSettingRows.swift: the rows a setting is drawn as on the iPhone, a
 // slider, a stepper, a switch, and a number with an off value, each one
 // element for VoiceOver, and the heading of a group of them. Settings draws
-// its sections from them, and Feed Info a feed's own settings (FR53, phase
+// its sections from them, and Feed Settings a feed's own settings (FR53, phase
 // F4), so both read the same way.
 
 /// The heading of one group of rows in a section that holds several, as
@@ -26,54 +26,34 @@ struct PhoneGroupHeading: View {
     }
 }
 
-/// Makes a slider or a stepper one adjustable element for VoiceOver, saying
-/// its label, its value with its unit, and its caption as its hint, whose flick
-/// up or down moves one step of the Mac's.
-///
-/// Apple doesn't document how VoiceOver sees either control, or how far a flick
-/// moves a slider; flicks commonly move a slider 10 percent (REPORTED, AppleVis,
-/// in the spec's research). Hiding what's inside and giving one explicit action
-/// leaves nothing to chance: Apple's `AccessibilityChildBehavior.ignore` hides
-/// the children, and `accessibilityAdjustableAction` adds the adjustable trait,
-/// since SwiftUI's `AccessibilityTraits` has no way to name it in this SDK.
-/// The action sets the value before it returns, since a value set later can be
-/// read stale (REPORTED, in the same research).
-struct PhoneSteppedAdjustment: ViewModifier {
-    /// The setting's words and steps.
-    let adjustment: PhoneSettingsAdjustment
-    /// The setting's value.
-    let value: Binding<Double>
-    /// False while the setting does nothing: dimmed, it doesn't move, even by
-    /// an action that `.disabled` isn't documented to stop.
-    let isEnabled: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(adjustment.label)
-            .accessibilityValue(adjustment.words(value.wrappedValue))
-            .accessibilityHint(adjustment.hint)
-            .accessibilityAdjustableAction { direction in
-                guard isEnabled else { return }
-                switch direction {
-                case .increment:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .up)
-                case .decrement:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .down)
-                @unknown default:
-                    break
-                }
-            }
+private extension View {
+    /// Move by the setting's own step, including when the stored value falls between steps.
+    func adjustableSetting(_ adjustment: PhoneSettingsAdjustment, value: Binding<Double>, isEnabled: Bool = true) -> some View {
+        adjustableElement(
+            label: adjustment.label, value: adjustment.words(value.wrappedValue), hint: adjustment.hint, isEnabled: isEnabled
+        ) { step in
+            value.wrappedValue = adjustment.value(after: value.wrappedValue, going: step > 0 ? .up : .down)
+        }
     }
 }
 
 /// A slider, with its value above it and its caption, if it has one, below it
 /// for the eye. VoiceOver hears each of those once, from the slider itself.
-struct PhoneSliderRow: View {
+struct PhoneSliderRow<Mark: ViewModifier>: View {
     /// The setting's words, range, and steps.
     let adjustment: PhoneSettingsAdjustment
     /// The setting's value.
     let value: Binding<Double>
+    /// What the slider itself carries, as the mark of the control that
+    /// VoiceOver lands on. The row around it is no element.
+    let mark: Mark
+
+    /// The row of `adjustment`, whose slider carries `mark`.
+    init(adjustment: PhoneSettingsAdjustment, value: Binding<Double>, mark: Mark = EmptyModifier()) {
+        self.adjustment = adjustment
+        self.value = value
+        self.mark = mark
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -82,7 +62,8 @@ struct PhoneSliderRow: View {
             Slider(value: value, in: adjustment.range, step: adjustment.step) {
                 Text(adjustment.label)
             }
-            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
+            .adjustableSetting(adjustment, value: value)
+            .modifier(mark)
             if !adjustment.hint.isEmpty {
                 PhoneReadableCaption(adjustment.hint).accessibilityHidden(true)
             }
@@ -105,7 +86,7 @@ struct PhoneStepperRow: View {
             Stepper(value: value, in: adjustment.range, step: adjustment.step) {
                 PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
             }
-            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: isEnabled))
+            .adjustableSetting(adjustment, value: value, isEnabled: isEnabled)
             // For the eye alone: VoiceOver hears the caption once, as the stepper's hint (the Mac's rule).
             PhoneReadableCaption(adjustment.hint).accessibilityHidden(true)
         }

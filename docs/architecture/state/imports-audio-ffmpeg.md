@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The rest of the audio import is in [Imports: audio](imports-audio.md).
 
 ## Which files go to FFmpeg
-<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, B19, FU05 -->
+<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FU05 -->
 
 - Which files: FFmpegAudioConverter.converts(_:) is true for a file in either of two cases, whatever its name.
   - Its extension is in FFmpegAudioConverter.extensions (15 of them, joined to ImportAudioConverter.convertedExtensions so the reader guards keep them from Apple's decoders; "mpp" is not one, since Microsoft Project uses it).
@@ -17,9 +17,15 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   ASFHeader.isCopyProtected walks the ASF header for the four protection objects, PlayReady's among them: every object at least 24 bytes and inside its parent, at most 10,000 objects, at most 16 MB (maximumHeaderBytes), one nested level.
   A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
   ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
-  Still open (B19): RealMedia with DRM, and a file whose Tracks follow its Clusters, end as damaged.
+  When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
+  `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
+  A plain audio stream in the same file still goes to the converter.
   An encrypted default sound track beside a plain one is decoded (FU05).
-  Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
+- For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
+  FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
+  For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
+  It skips optional packets by size to find the header, reading at most 36 bytes from each of up to 1,000 packets.
+  The shared import test uses a tagged recording made with mpcenc.
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.
   It names every file only FFmpeg reads when the Mac app's helper is missing; the iPhone's session, in the app, never is.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.
@@ -33,6 +39,17 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
+  In protocol 3, `INFO` gives the start of the chosen sound and the declared picture length.
+  `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
+  For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
+  A track length that already measures the sound stays as given.
+  The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
+  It uses only their timestamps.
+  When the final picture has no packet duration, the interval from the preceding picture counts if it agrees with the frame rate.
+  In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
+  When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
+  Even a small difference between the declared sound and picture lengths means the sound has its own length to check.
+  If both tracks stop early, the [usual length check](imports-audio.md#what-watches-a-conversion) still applies.
   The file is opened by the session itself (`tmff_open_regular_file`), a regular file only, and FFmpeg reads it through the session's own callbacks, with no FFmpeg protocol built and the demuxer named from FFmpegContainer.demuxer.
   A FIFO is never waited on, and a symbolic link is refused (`O_NOFOLLOW`); `runSession` resolves the path first, on both platforms, so a link to a good file still converts.
 
@@ -87,7 +104,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   The [braille test](../../developer/testing.md#a-test-that-may-crash-the-host) also uses a stand-in for an abandoned call.
 
 ## The audio the Mac hands to afconvert
-<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
+<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/MPEG4Tags.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
 
 The iPhone starts no afinfo and no afconvert, so its import converts their formats with the in-app session; the Mac's path is unchanged.
 
@@ -101,7 +118,11 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   `FFmpegContainer.of(fileAt:)`, the Mac's sniff, never names one.
 - **The recipe** (`Recipe.afconvert`), where afconvert's result differs from the FFmpeg import's:
   - AAC at the rate `-b` is given on the Mac: the file's bytes over its length (`ImportAudioConverter.target(for:bytes:)`), not the stream's own rate.
-  - No tags in the .m4a: afconvert writes none.
+  - Both apps add the book's tags to the checked .m4a with `ImportAudioConverter.keepTags`, before its chapters.
+    `MPEG4Tags` also reads the native 3GP title, author, performer and genre ([3GPP TS 26.244, section 8](https://www.etsi.org/deliver/etsi_ts/126200_126299/126244/10.02.00_60/ts_126244v100200p.pdf#page=34)).
+    The iPhone fills missing fields from the FFmpeg report.
+    Extending the iTunes list on an APFS clone (a copy on other volumes) keeps the gapless timing and the audio offsets.
+    If the tags outgrow the space before the audio, only the movie header moves to the end.
   - The chapters the Mac keeps, read by hand: an Ogg file's CHAPTER comments, a CAF's markers (`CAFMarkerReader`), and an AIFF-C's (`AIFFMarkerReader`).
   - A raw stream (`statesItsLength` false: AC-3, E-AC-3, MPEG audio, ADTS, AMR) is measured after the decode, not held to FFmpeg's estimate.
 - **What differs from afconvert's file:**
@@ -142,13 +163,18 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - The channel layouts are compared, not only the counts, so 6.0 after 5.1 is converted.
   - It is refused with TMFF_EXIT_FORM_CHANGED (exit 7, FFmpegImportWording.formChanged) only for a rate more than 16 times the first one's, or a sixteenth of it (MAX_RATE_RATIO), a form that cannot be converted, or more than 1,000 changes away from the first form (MAX_FORM_CHANGES).
   - A converted frame is at most 16 MiB (MAX_CONVERTED_BYTES): a longer one is fed to the resampler in slices.
-  - The Debug helper's `formcheck` mode (TMFF_MODE_FORMCHECK, no file) runs these bounds on frames made up in memory: the ratio at 16 and 17 to 1 each way, a frame whose conversion would be 268 MB, a frame the resampler holds back, and 1,000 and 1,001 changes.
+  - In Debug and in the [Mac candidate](../../developer/building-release.md#the-release-candidate-on-github), the helper's `formcheck` mode (TMFF_MODE_FORMCHECK) tests these bounds on frames made up in memory.
+    It covers ratios of 16 and 17 to 1 each way, a frame whose conversion would be 268 MB, a frame the resampler holds back, and 1,000 and 1,001 changes.
 - Packets the decoder refuses are skipped and counted in END (AUDIO_DECODER_REFUSED), however many: the guard on errors in a row, MAX_ERRORS_IN_A_ROW, counts errors with no packet between them, which a damaged packet never makes, so no file reaches it.
   The session keeps the gap as silence, so the book keeps its length and its chapter marks: the gap is the packets' timestamps' when they go forward and within the bound, else the packets' own lengths.
   The silence is bounded by the file's stated length (an hour when it states none, 12 hours at most) and by the file's size at 1 kbit/s (`silence_limit`); past the bound none is owed and the decode goes on.
   A file with no good packet ends with exit 6 and the damaged sentence.
   END carries no silence length, so the import tells only that part was kept: `Conversion.partlyDecoded` and `FFmpegImportWording.partlyDecodedNotice` join the import's notices, for a single file, a folder, or several tracks.
-  `Conversion.keepsSilence` is true where packets were refused: refused frames leave no silence, so for a file with those alone the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
+  A recording made with Windows Media Encoder can have gaps even when the decoder refuses nothing.
+  Within the stated ASF duration, `note_asf_gap` compares each forward jump with the time missing since the first frame, counting all samples and silence already written.
+  When both exceed 0.2 seconds it fills the shorter interval within the same bounds, keeping the remaining sound at its time.
+  Either a filled gap or a refused packet gives the silence notice unless the result is short.
+  Refused frames alone leave no silence, so the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
   `ImportRun.audioNotice` keeps the notice when a cue sheet that didn't fit makes the book be published a second time.
 - The edge samples are in TestData/format-samples/ffmpeg-edge (see [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads)).
 - Limits on a source with no length: assumedDuration at 6 kbit/s, and an output cap of max(64 MB, 50 times the file) (unknownLengthOutputCap), refused before running when the volume lacks that and downmixReserveBytes.

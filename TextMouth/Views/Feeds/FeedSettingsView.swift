@@ -31,6 +31,8 @@ struct FeedSettingsView: View {
     @State private var isRefreshing = false
     /// Whether TextMouth may post notifications, as last asked.
     @State private var notificationAuthorization: FeedNotificationAuthorization?
+    /// Only the final shorter interval reaches the engine and config.json.
+    @StateObject private var deletionDays = DownloadDaysDraft()
 
     var body: some View {
         Form {
@@ -61,12 +63,9 @@ struct FeedSettingsView: View {
                 FeedThresholdControl(
                     rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
                     wording: .deleteDownloadsAfterPlaying,
-                    value: binding(\.deleteDownloadsDaysAfterPlayed)
+                    value: deletionDays.editing(binding(\.deleteDownloadsDaysAfterPlayed))
                 )
-                Text(FeedSettingsWording.perFeedNote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(FeedSettingsWording.perFeedNote).secondaryCaption(wraps: true, hierarchical: true)
             } header: {
                 Text(FeedSettingsWording.itemsHeading)
             }
@@ -78,16 +77,14 @@ struct FeedSettingsView: View {
                     .accessibilityHint(notificationsHint)
                     .help(notificationsHint)
                 if refusesNotifications {
-                    Text(FeedWording.notificationsRefused)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(FeedWording.notificationsRefused).secondaryCaption(wraps: true, hierarchical: true)
                 }
             } header: {
                 Text(FeedSettingsWording.newItemsHeading)
             }
         }
         .padding()
+        .savingDownloadDays(deletionDays, in: binding(\.deleteDownloadsDaysAfterPlayed))
         .task {
             notificationAuthorization = await notifier.authorization()
         }
@@ -211,7 +208,7 @@ enum FeedSettingsWording {
     /// The note under the group's settings, naming the two a feed may have
     /// of its own.
     static var perFeedNote: String {
-        // Translators: The note under the Feeds tab's settings. The first %@ is the name of the List and download choice; the second is the name of the Feed Info sheet.
+        // Translators: The note under the Feeds tab's settings. The first %@ is the name of the List and download choice; the second is the name of the Feed Settings sheet.
         InterfaceText.line("feedSettings.perFeedNote", "A feed can have its own \(FeedWording.listAndDownloadLabel) choice and its own days before deleting played downloads, in its \(FeedWording.feedInfoName).")
     }
     /// The refresh alert.
@@ -287,7 +284,7 @@ extension FeedWording {
     /// the listener unsubscribed from, which no refresh checks (FR11,
     /// branch D; board #1816).
     static var everyFeedUnsubscribed: String {
-        // Translators: What VoiceOver says when Refresh All Feeds finds only unsubscribed feeds. The first %@ is the name of the Resubscribe command; the second is the name of the Feed Info sheet.
+        // Translators: What VoiceOver says when Refresh All Feeds finds only unsubscribed feeds. The first %@ is the name of the Resubscribe command; the second is the name of the Feed Settings sheet.
         InterfaceText.line("feed.everyFeedUnsubscribed", "Every feed is unsubscribed, so none was checked. Choose \(resubscribeTitle) on a feed's row, or in its \(feedInfoName), to check it again.")
     }
 }

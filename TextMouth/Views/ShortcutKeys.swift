@@ -192,6 +192,40 @@ private struct MenuItemKeys: ViewModifier {
 
 // MARK: - A Menu Bar Item
 
+/// The three inputs shared by menus with configurable shortcuts. Each
+/// Commands value observes its own copy so a change of language, bindings
+/// or front window rebuilds the menu, including its titles and dimmed items.
+@MainActor
+struct MenuShortcuts: DynamicProperty {
+    @ObservedObject private var language = InterfaceLanguage.observer
+    @ObservedObject var shortcuts: KeyboardShortcutManager
+    @ObservedObject var front = FrontWindowKind.shared
+
+    /// Follow the same bindings as the app's keyboard handler.
+    init(shortcuts: KeyboardShortcutManager) {
+        _shortcuts = ObservedObject(wrappedValue: shortcuts)
+    }
+
+    /// Only a visible window menu should answer these keys.
+    func keys(in kind: ShortcutWindowKind) -> ShortcutKeys {
+        shortcuts.menuKeys(in: kind, front: front.kind)
+    }
+
+    /// A command whose menu item handles its key. Its notification can
+    /// have a different name, as Open Book does.
+    func posting(_ action: ShortcutAction, as name: Notification.Name) -> some View {
+        Button(action.title, posting: name)
+            .menuCommandKey(action, shortcuts: shortcuts, frontKind: front.kind)
+    }
+}
+
+extension Button where Label == Text {
+    /// Post a menu command with no payload, keeping the button's plain title.
+    init(_ title: String, posting name: Notification.Name) {
+        self.init(title) { NotificationCenter.default.post(name: name, object: nil) }
+    }
+}
+
 /// A menu bar item for a command whose key the shortcut manager takes, for
 /// the window it is pressed in, before a menu could: choosing the item posts
 /// the command's notification, as its key does, and the item shows the keys
@@ -214,9 +248,7 @@ struct ShortcutMenuItem: View {
     }
 
     var body: some View {
-        Button(title) {
-            NotificationCenter.default.post(name: action.notificationName, object: nil)
-        }
-        .menuKey(action, in: keys)
+        Button(title, posting: action.notificationName)
+            .menuKey(action, in: keys)
     }
 }

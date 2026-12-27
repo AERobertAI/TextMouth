@@ -88,7 +88,7 @@ enum TranscriptEditing {
                 // A transcript's sentence is one line, a space between each
                 // two words: an edit's line or paragraph break inside it
                 // reads as one.
-                let words = text.substring(with: range).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let words = text.substring(with: range).whitespaceCollapsed
                 edited.files[address.file].sentences[address.sentence].rewrite(as: words)
                 chapterSentences.append(BookContentSentenceIndex(
                     characterOffset: range.location,
@@ -137,7 +137,7 @@ enum TranscriptEditing {
             // one space: a heading gone (the parser then makes one up, which
             // headingRanges leaves out) or added differs from [expected].
             let found = ranges.map { range in
-                (chapter.text as NSString).substring(with: range).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                (chapter.text as NSString).substring(with: range).whitespaceCollapsed
             }
             guard found == [expected] else { throw TranscriptEditError.headingChanged }
             guard sentences.isEmpty else { continue }
@@ -383,7 +383,7 @@ extension TranscriptStore {
             // The old file can disappear just before the exchange. A
             // full disk or locked file needs its own explanation.
             if code == ENOENT { return nil }
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            throw POSIXError(errno: code)
         }
         if confirmedStamp(of: previous.bytes, at: staged) != nil {
             disposable = previous.bytes

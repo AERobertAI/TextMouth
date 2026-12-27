@@ -384,7 +384,7 @@ extension LibraryViewModel: SyncLibraryHost {
                 })
             } catch {
                 failed.insert(newBook.book.id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.logTag) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
         // The books another device reloads from the web on a schedule (FR69): a package each, which waits
@@ -394,7 +394,7 @@ extension LibraryViewModel: SyncLibraryHost {
                 added.append(try await OffMainWork.runThrowing { try SyncPlaceholder.makeWebPackage(for: webBook) })
             } catch {
                 failed.insert(webBook.id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.logTag) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
         guard mayGoOn() else { return [] }
@@ -447,7 +447,7 @@ extension LibraryViewModel: SyncLibraryHost {
             // item's is its Delete Download, and the feed's own state agrees.
             if !removeBooksAndDeleteReturningOutcome([book], fromSync: true).succeeded {
                 failed.insert(id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.logTag) could not be removed") // l10n: no (debug log, English)
             }
         }
         if !ordinaryBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(ordinaryBooks, fromSync: true).succeeded {
@@ -719,11 +719,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// - A book whose text was never read here (it came by sync and was never opened here) takes the
     ///   value in its row, and its record takes it as decided, so its first reading uses it, wherever
     ///   its file is.
-    /// - A book read here is read again with the value, as Book Information's own choice reads it
+    /// - A book read here is read again with the value, as Book Settings' own choice reads it
     ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
     ///   new text, and text TextMouth did not write is kept beside the new one, or, in a spreadsheet,
     ///   stays the book's text (`TextRereadChoice.leavesEditedText(of:)`). While its file is not on
-    ///   this device (its download freed), the value waits for the file, as Book Information's choice
+    ///   this device (its download freed), the value waits for the file, as Book Settings' choice
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.

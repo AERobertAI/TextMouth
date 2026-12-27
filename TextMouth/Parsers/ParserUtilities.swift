@@ -25,6 +25,52 @@ extension AVSpeechSynthesisVoice {
     }
 }
 
+extension StringProtocol {
+    /// Only ASCII letters. Language-tag readers check the allowed lengths separately.
+    package var isASCIILetters: Bool { utf8.allSatisfy(Ascii.isLetter) }
+
+    /// Only ASCII letters and digits, including in an extension or private subtag.
+    package var isASCIIAlphanumerics: Bool { utf8.allSatisfy(Ascii.isLetterOrDigit) }
+
+    /// Trim both ends and make each run of whitespace one ordinary space.
+    @inlinable
+    package var whitespaceCollapsed: String {
+        collapsingWhitespace { $0.isWhitespace }
+    }
+
+    /// Some file formats count a character as space only when all its scalars are.
+    /// With a requested prefix the result may end anywhere past that prefix.
+    @inlinable @inline(__always)
+    func collapsingWhitespace(minimumPrefix: Int? = nil, where isWhitespace: (Character) -> Bool) -> String {
+        guard let first = firstIndex(where: isWhitespace) else { return String(self) }
+        var result = String(self[..<first])
+        // A separator belongs between words, never at either end.
+        var needsSpace = !result.isEmpty
+        var appended = 0
+        for character in self[index(after: first)...] {
+            if isWhitespace(character) {
+                needsSpace = !result.isEmpty
+                continue
+            }
+            if needsSpace {
+                result.append(" ")
+                needsSpace = false
+            }
+            result.append(character)
+            // A mark can join the space before it. Count whole characters in
+            // batches and leave the last one free to combine with what follows.
+            if let minimumPrefix {
+                appended += 1
+                if appended == minimumPrefix {
+                    if result.count > minimumPrefix { break }
+                    appended = 0
+                }
+            }
+        }
+        return result
+    }
+}
+
 // MARK: - Parser Utilities
 
 /// Shared utilities used across multiple document parsers.
@@ -141,17 +187,26 @@ package enum ParserUtilities {
         return components.isEmpty ? nil : components.joined(separator: "/")
     }
 
-    /// The scheme `reference` starts with, lowercased ("http" for
-    /// "http://…"), or nil when it is a path. As in a URL, a scheme is a
-    /// letter followed by letters, digits, "+", "-", or ".", then ":".
-    private static func urlScheme(of reference: String) -> String? {
-        guard let colon = reference.firstIndex(of: ":") else { return nil }
-        let scheme = reference[..<colon]
-        guard let first = scheme.first, first.isASCII, first.isLetter,
-              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else {
-            return nil
-        }
+    /// A leading URL scheme, lowercased. Playlists reserve one letter for
+    /// a Windows drive and recognize the colon even with a combining mark.
+    static func urlScheme(of reference: String, minimumLength: Int = 1, allowingMarkedColon: Bool = false) -> String? {
+        guard let scheme = schemeName(in: reference, allowingMarkedColon: allowingMarkedColon),
+              scheme.utf8.count >= minimumLength else { return nil }
         return scheme.lowercased()
+    }
+
+    /// A package requires a whole colon character. Return a slice so a
+    /// reader checking only for a scheme need not copy or lowercase it.
+    static func schemeName(in reference: String, allowingMarkedColon: Bool = false) -> Substring? {
+        let bytes = reference.utf8
+        guard let first = bytes.first, Ascii.isLetter(first) else { return nil }
+        let scheme = bytes.prefix { byte in
+            Ascii.isLetterOrDigit(byte) || byte == UInt8(ascii: "+") || byte == Ascii.dash || byte == UInt8(ascii: ".")
+        }
+        let colon = scheme.endIndex
+        guard colon < bytes.endIndex, bytes[colon] == UInt8(ascii: ":"),
+              allowingMarkedColon || reference[colon] == ":" else { return nil }
+        return reference[..<colon]
     }
 
     /// Normalize whitespace in Markdown output:
@@ -282,7 +337,7 @@ extension ParserUtilities {
         if hasName(shyName, in: bytes, at: position + 1) {
             let end = position + 1 + shyName.count
             if end < bytes.count, bytes[end] == UInt8(ascii: ";") { return 1 + shyName.count + 1 }
-            if end >= bytes.count || !isASCIILetterOrDigit(bytes[end]) { return 1 + shyName.count }
+            if end >= bytes.count || !Ascii.isLetterOrDigit(bytes[end]) { return 1 + shyName.count }
             return nil
         }
         // &#173; &#xAD; and their spellings.
@@ -316,19 +371,9 @@ extension ParserUtilities {
         return bytes[position..<(position + name.count)].elementsEqual(name)
     }
 
-    /// Whether `byte` is an ASCII letter or digit, which goes on an entity's name.
-    private static func isASCIILetterOrDigit(_ byte: UInt8) -> Bool {
-        (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)
-            || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
-    }
-
     /// The value of the digit `byte` in `radix` (10 or 16), or nil.
     private static func digitValue(_ byte: UInt8, radix: Int) -> Int? {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): return Int(byte - UInt8(ascii: "0"))
-        case UInt8(ascii: "a")...UInt8(ascii: "f") where radix == 16: return Int(byte - UInt8(ascii: "a")) + 10
-        case UInt8(ascii: "A")...UInt8(ascii: "F") where radix == 16: return Int(byte - UInt8(ascii: "A")) + 10
-        default: return nil
-        }
+        guard let digit = Ascii.hexValue(byte), digit < 10 || radix == 16 else { return nil }
+        return Int(digit)
     }
 }

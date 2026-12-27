@@ -39,7 +39,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
 
-## Book Information's re-read rows
+## Book Settings' re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
 - `BookInfoRereadModelTests` (shared, in the `braille` and `phone` areas) drives the model both sheets share:
@@ -86,7 +86,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 <!-- id: shared-tests-type-checks-planner; keys: census, typecheck-ios-tests, typecheck-tests-census, planner, SECONDS_PER_TEST; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py -->
 
 - **The type-checks:** `make typecheck-ios-tests` compiles the unit bundle and its shared files for iOS, and takes the lock itself.
-  Run it with `make typecheck-tests` before a train request that changes a shared test file.
+  A change to a shared test file needs [a compile on both platforms](testing-github-list.md#an-agents-parts).
   `make typecheck-tests-census` is the slow count of which Mac tests compile for the iPhone, written to `census.md` under `build/typecheck/results/`.
   At its last run, 190 of 816 test classes compiled and named no sound, 552 could with work, and 74 had 5 or more errors of their own.
   The main reasons are a file that does not compile (mostly Mac view and window helpers), AppKit, sound, and a Mac-only type (`NSWindow`, `Process`).
@@ -142,6 +142,8 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
 
 `LanguagePickerUITests` starts Settings at Interface Language in an opted-in Debug sandbox.
 It reads each language change in one accessibility snapshot and checks Arabic direction at Back and Times.
+The five seconds for a switch start at the choice tap, after any scrolling, and cover the sheet closing and the new title, row and value appearing together.
+The test prints the elapsed time even when its first look finds the new words.
 `scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
 A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
 - It swipes up (`swipeThroughTheList`) until `first` exists and is hittable or the list ends, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.

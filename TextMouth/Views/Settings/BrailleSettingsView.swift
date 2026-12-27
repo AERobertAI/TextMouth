@@ -76,8 +76,18 @@ enum BrailleSettingsWording {
     /// to, that Unicode braille patterns are recognized rather than chosen,
     /// that a BRF export starts with them, and what a book keeps.
     static var fileCodeCaption: String {
-        // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Information is a window.
-        InterfaceText.line("brailleSettings.fileCodeCaption", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Information can change.")
+        // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Settings is a window.
+        InterfaceText.line("brailleSettings.fileCodeCaption.settings", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Settings can change.")
+    }
+    /// The switch naming a braille book's pages by its print edition (FR68).
+    static var printPagesLabel: String {
+        // Translators: Label of a switch. A braille book may also carry the page numbers of the printed book.
+        InterfaceText.line("brailleSettings.printPagesLabel", "Use print page numbers in braille books")
+    }
+    /// The caption and VoiceOver hint for the page names switch.
+    static var printPagesHint: String {
+        // Translators: Go to Page, Next Page and Where Am I? are reader commands. Only the page names change.
+        InterfaceText.line("brailleSettings.printPagesHint", "Go to Page and Next Page use print page numbers. You also hear them in Where Am I? Pages without one keep their braille number.")
     }
     /// The label of the switch that turns the guess of a braille book's code
     /// at import on or off (brfguess).
@@ -92,8 +102,8 @@ enum BrailleSettingsWording {
     }
     /// The caption under the switch: when the guess is made and where it shows.
     static var guessCaption: String {
-        // Translators: The caption under the guess switch in the Braille tab of Settings. English Braille, American Edition is the name of a braille code, and Book Information is a window.
-        InterfaceText.line("brailleSettings.guessCaption", "Only a book that clearly shows English Braille, American Edition changes, when added. Book Information says the code was guessed and can choose another.")
+        // Translators: The caption under the guess switch in the Braille tab of Settings. English Braille, American Edition is the name of a braille code, and Book Settings is a window.
+        InterfaceText.line("brailleSettings.guessCaption.settings", "Only a book that clearly shows English Braille, American Edition changes, when added. Book Settings says the code was guessed and can choose another.")
     }
     /// What the group says in place of the pop-ups when the app's bundle
     /// holds no braille tables.
@@ -225,24 +235,6 @@ struct BrailleSettingsView: View {
     /// unless a test shows its own (an empty list is the broken bundle).
     var codes: [BrailleCode] = BrailleTableCatalog.offeredCodes
 
-    /// The table in use, as the setting stores it (`SettingsViewModel.brailleTable`).
-    private var tableBinding: Binding<String> {
-        Binding(
-            get: { settingsViewModel.brailleTable },
-            set: { settingsViewModel.brailleTable = $0 }
-        )
-    }
-
-    /// The braille file characters imports read a BRF or BRL file with, by
-    /// the code's id, as the setting stores it
-    /// (`SettingsViewModel.brailleFileCode`).
-    private var fileCodeBinding: Binding<String> {
-        Binding(
-            get: { settingsViewModel.brailleFileCode },
-            set: { settingsViewModel.brailleFileCode = $0 }
-        )
-    }
-
     /// What the group shows above its caption: the pop-ups, or the sentence
     /// that says the bundle holds no tables. A pure choice of the codes, so
     /// a test can pin it without drawing the view (hosted SwiftUI text is not
@@ -276,6 +268,9 @@ struct BrailleSettingsView: View {
         case guessSwitch
         /// The switch's own caption (`BrailleSettingsWording.guessCaption`).
         case guessCaption
+        /// The page names switch followed by what it changes.
+        case printPagesSwitch
+        case printPagesCaption
     }
 
     /// The rows after the table pop-ups, in reading order, which the body
@@ -287,7 +282,7 @@ struct BrailleSettingsView: View {
     /// tests cannot read.
     static func trailingRows(for content: Content) -> [TrailingRow] {
         content == .choices
-            ? [.caption, .fileCodePopUp, .fileCodeCaption, .guessSwitch, .guessCaption]
+            ? [.caption, .fileCodePopUp, .fileCodeCaption, .guessSwitch, .guessCaption, .printPagesSwitch, .printPagesCaption]
             : [.caption]
     }
 
@@ -306,7 +301,7 @@ struct BrailleSettingsView: View {
                 switch content {
                 case .choices:
                     BrailleTablePickers(
-                        table: tableBinding,
+                        table: $settingsViewModel.brailleTable,
                         codes: codes,
                         languageHint: BrailleSettingsWording.languageHint,
                         codeHint: BrailleSettingsWording.codeHint,
@@ -328,15 +323,16 @@ struct BrailleSettingsView: View {
                     case .fileCodeCaption:
                         captionText(BrailleSettingsWording.fileCodeCaption)
                     case .guessSwitch:
-                        // An explicit binding, so the settings model announces the change.
-                        Toggle(BrailleSettingsWording.guessLabel, isOn: Binding(
-                            get: { settingsViewModel.guessesBrailleTable },
-                            set: { settingsViewModel.guessesBrailleTable = $0 }
-                        ))
-                        .accessibilityLabel(BrailleSettingsWording.guessLabel)
-                        .accessibilityHint(BrailleSettingsWording.guessHint)
+                        Toggle(BrailleSettingsWording.guessLabel, isOn: $settingsViewModel.guessesBrailleTable)
+                            .accessibilityLabel(BrailleSettingsWording.guessLabel)
+                            .accessibilityHint(BrailleSettingsWording.guessHint)
                     case .guessCaption:
                         captionText(BrailleSettingsWording.guessCaption)
+                    case .printPagesSwitch:
+                        Toggle(BrailleSettingsWording.printPagesLabel, isOn: $settingsViewModel.usesPrintPageNumbers)
+                            .accessibilityHint(BrailleSettingsWording.printPagesHint)
+                    case .printPagesCaption:
+                        captionText(BrailleSettingsWording.printPagesHint)
                     }
                 }
             } header: {
@@ -347,10 +343,7 @@ struct BrailleSettingsView: View {
 
     /// `text` drawn as the tab's captions are: small, secondary, and wrapped.
     private func captionText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).secondaryCaption(wraps: true, hierarchical: true)
     }
 
     /// The pop-up of braille file characters: the codes an import may be
@@ -361,7 +354,7 @@ struct BrailleSettingsView: View {
     /// code's name is its value, so VoiceOver says "North American Braille
     /// ASCII, Braille file characters, pop-up button".
     private var fileCodePicker: some View {
-        Picker(BrailleSettingsWording.fileCodeLabel, selection: fileCodeBinding) {
+        Picker(BrailleSettingsWording.fileCodeLabel, selection: $settingsViewModel.brailleFileCode) {
             ForEach(BrailleFileCode.importChoices) { code in
                 Text(code.name).tag(code.id)
             }

@@ -693,23 +693,25 @@ final class WindowSleepTimerTests: XCTestCase {
         // The content makes its timer in the app's registry; the new timer
         // is the one that was not there before.
         let before = Set(SleepTimerRegistry.shared.timers.map(ObjectIdentifier.init))
+        let content = "ReaderWindowContent"
+        let drawsBefore = ViewBodyCounter.count(of: content)
         let hosted = hostOffscreen(
             ReaderWindowContent(bookID: .constant(nil), libraryViewModel: library, settingsViewModel: settings)
         )
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.3)
+        waitForDraw(of: content, in: hosted.hostingView, after: drawsBefore)
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: [content], longerThan: 0))
         let timer = try XCTUnwrap(
             SleepTimerRegistry.shared.timers.first { !before.contains(ObjectIdentifier($0)) },
             "The window content made no timer"
         )
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "ReaderWindowContent"), 0, "The window content never drew")
 
-        // Each change is what a tick of a counting timer publishes.
-        let runs = bodyRuns(of: ["ReaderWindowContent"], in: hosted.hostingView, publishing: 5, warmUps: 2) { _ in
-            timer.remainingSeconds += 1
-        }
+        /// Publish the change a tick of a counting timer makes.
+        func tick() { timer.remainingSeconds += 1 }
+        XCTAssertTrue(publishUntilNoneDraws(of: [content], in: hosted.hostingView, tick))
+        let runs = bodyRuns(of: [content], in: hosted.hostingView, publishing: 5) { _ in tick() }
 
-        XCTAssertEqual(runs["ReaderWindowContent"], 0, "A tick of the timer drew the window's content")
+        XCTAssertEqual(runs[content], 0, "A tick of the timer drew the window's content")
     }
 
     // MARK: - Commands Nobody Names a Window For
@@ -820,6 +822,34 @@ final class WindowSleepTimerTests: XCTestCase {
         XCTAssertTrue(boxA.panels.sleepTimer, "The key window's sheet did not open")
         XCTAssertFalse(boxB.panels.sleepTimer, "A window that is not key opened its sheet")
         withExtendedLifetime((keyHost, otherHost)) {}
+    }
+
+    /// The reader can attach after SwiftUI subscribes. A sheet can toggle
+    /// the timer, but only the reader itself can open Book Settings, never close it.
+    func testPanelCommandsReadTheHostAtDeliveryAndKeepBookSettingsOpen() throws {
+        let reader = openReader(for: try makeBook(.text, titled: "Panel commands"), in: makeWindow())
+        let host = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: host)
+        let box = PanelBox()
+        let center = NotificationCenter.default
+        withHostedView(PanelCommandsProbe(reader: reader, box: box), until: { _ in true }) { _ in
+            // Wait for the real receivers before changing the weak host without a redraw.
+            reader.hostWindow = host
+            XCTAssertTrue(waitUntil(timeout: 5) {
+                center.post(name: .showSleepTimer, object: nil, userInfo: ["sourceWindow": sheet])
+                return box.panels.sleepTimer
+            })
+            reader.hostWindow = nil
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertFalse(box.panels.bookSettings)
+            reader.hostWindow = host
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": sheet])
+            XCTAssertFalse(box.panels.bookSettings)
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertTrue(box.panels.bookSettings)
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertTrue(box.panels.bookSettings, "A second command must not close what the listener is in")
+        }
     }
 
     /// What a reader's panels are, kept where a test can read them.

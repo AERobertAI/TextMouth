@@ -15,8 +15,6 @@ enum PhoneBookmarksVocabulary {
     /// The sheet's title, read as its heading: the name of the button that
     /// opens it.
     static var title: String { PhoneReaderVocabulary.bookmarks }
-    /// The toolbar button that closes the sheet.
-    static var done: String { BookmarkPanelView.doneTitle }
     /// The Add Bookmark button's visible word, and the Add sheet's title.
     static var addBookmark: String { BookmarkPanelView.addBookmarkTitle }
     /// What VoiceOver says the Add Bookmark button does.
@@ -33,10 +31,6 @@ enum PhoneBookmarksVocabulary {
     static var noteLabel: String { BookmarkPanelView.noteLabel }
     /// The Add sheet's button that adds the bookmark.
     static var add: String { BookmarkPanelView.addTitle }
-    /// The note sheets' button that leaves without a change.
-    static var cancel: String { BookmarkPanelView.cancelTitle }
-    /// The Edit sheet's button that keeps the note.
-    static var save: String { BookmarkPanelView.saveTitle }
 
     /// The Edit sheet's title, as in "Edit Bookmark 3".
     static func editTitle(number: Int) -> String {
@@ -257,7 +251,8 @@ extension ReaderViewModel {
             chapterIndex: place.chapterIndex,
             characterOffset: place.characterOffset,
             label: note,
-            anchor: anchorToSave(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset))
+            anchor: anchorToSave(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset)),
+            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapterIndex, offset: place.characterOffset))
         )
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         let added = bookmarks.first { !existingIDs.contains($0.id) }

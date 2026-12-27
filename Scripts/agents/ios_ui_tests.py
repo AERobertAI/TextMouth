@@ -3,11 +3,13 @@ and its unit tests (TextMouthiOSTests).
 
 The iPhone job of the GitHub workflow builds the iPhone app and both test bundles, then runs them in the iOS Simulator
 (run-ios-ui-tests.py), in one xcodebuild run. Whether they run, and which classes, is decided here, in one place, for
-every caller: the runner's scripts, the build train, and their tests. The two bundles are asked for together: a request
-that asks for one asks for the other, except that a request naming classes runs those classes alone.
+every caller: the runner, the standalone suite and their tests. The two bundles are asked for together: a request
+that asks for one asks for the other, except that a request naming classes runs those classes alone and a
+release candidate runs one bundle at a time.
 
 A request asks for the iPhone tests in these ways, strongest first:
 
+- `{"candidate": "unit"}` runs the Release unit suite and `{"candidate": "interface"}` the Debug interface suite.
 - `"ios": false` leaves the whole iPhone job out, so nothing runs;
 - `"ios_ui": false` runs none, and `"ios_ui": true` runs the classes named, or every class when none is named (a request
   sent by hand);
@@ -36,9 +38,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shard  # noqa: E402
 import project_sources  # noqa: E402  (the one reader of project.yml's sources, TL61)
-# Scripts/test, for the lints' Swift masker (difflint.mask_swift), appended so a module of this folder always wins.
+# Use the lints' Swift masker (it knows regular expressions) and the link map reader's conditional branches.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "test"))
 import difflint  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[1] / "ios"))
+import mac_only_screens  # noqa: E402
 
 # The repository's root, and the folders holding the two bundles' tests (each folder is named for its bundle).
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,9 +69,7 @@ _SCOPE = re.compile(
 UI_BASE = "TextMouthUITestCase"
 UNIT_BASE = "XCTestCase"
 # One test method of a class: `func testSomething(`, with any attributes or modifiers before `func`
-# (`@MainActor func testA()`). A method inside `#if DEBUG` counts: the iPhone job builds Debug (the scheme's test action
-# says so, and a test pins it), and the Debug build holds it. A helper struct's `func test...(` also counts (a false red,
-# which is the safe side).
+# (`@MainActor func testA()`). A method inside `#if DEBUG` counts except in a candidate's Release unit run.
 TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\(", re.M)
 
 
@@ -167,6 +169,9 @@ ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 # those words are taken out of that file's code, which is then read with the whole rule, so a call that plays is refused in it
 # as everywhere. Each entry says why, and is added on purpose.
 NAMES_ONLY = {
+    # Stopped readers over a book without a file, asked for the voice, speed, and pitch they were given (FR112); each is closed.
+    # `playbackScope(of:)` names the settings a folder keeps of its own.
+    "BookSettingsModelTests.swift": ("ReaderViewModel", "playbackScope"),
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
     # A pure function of the reader's: which sentence of a narration belongs to a time of its recording. No reader is made.
@@ -333,46 +338,22 @@ def shared_files(root=ROOT):
     return [root / path for path in listed if not path.startswith(f"{UNIT_FOLDER}/") and (root / path).is_file()]
 
 
-def without_mac_only(text):
-    """`text` without the lines the iPhone does not compile: those between `#if os(macOS)` and its `#else` or `#endif` (the
-    tests a shared Mac file fences off because they need the Mac). Nested `#if`s are followed; `#if !os(macOS)` and
-    other conditions are kept, as the iPhone compiles them."""
-    kept, depth_in_mac = [], 0
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if depth_in_mac:
-            if stripped.startswith("#if"):
-                depth_in_mac += 1
-            elif stripped.startswith("#endif"):
-                depth_in_mac -= 1
-            elif stripped.startswith(("#else", "#elseif")) and depth_in_mac == 1:
-                depth_in_mac = 0
-                # What follows an #else of a Mac-only block is the iPhone's; its #endif is then dropped below.
-                kept.append("#if true")
-            continue
-        if re.match(r"#if\s+os\(macOS\)\s*$", stripped):
-            depth_in_mac = 1
-            continue
-        kept.append(line)
-    return "\n".join(kept)
+def without_mac_only(text, *, release=False):
+    """Keep the Simulator's branches. Mask strings and comments first so a quoted directive or test never counts."""
+    conditions = {**mac_only_screens.CONDITIONS, "targetEnvironment(simulator)": True, "DEBUG": not release}
+    return mac_only_screens.for_the_iphone("\n".join(difflint.mask_swift(text).code), conditions)
 
 
 # A brace of the masked code (see _scope_runs).
 _BRACE = re.compile(r"[{}]")
 
 
-def _masked(text):
-    """`text` with its comments and string literals blanked (difflint.mask_swift's code view), every offset kept, so a
-    brace or a declaration inside them counts for nothing."""
-    return "\n".join(difflint.mask_swift(text).code)
-
-
 def _scope_runs(code):
-    """The stretches of the masked `code` (`_masked`) each class or extension holds itself, as [(start, end, name)] in
+    """The stretches of the masked `code` each class or extension holds itself, as [(start, end, name)] in
     file order, `name` None outside them all. A scope's stretch runs from its declaration to its closing brace. A scope
     declared inside another (a helper class inside a test class) holds only its own braces, and the outer one's stretch
     resumes after them, so the tests after a nested helper still count for the class they are in. A scope whose closing
-    brace never comes runs to the end. The offsets index the unmasked text too."""
+    brace never comes runs to the end."""
     # Each opening brace's end: the offset just after its closing brace. A closing brace with none open is passed over.
     ends, opened = {}, []
     for brace in _BRACE.finditer(code):
@@ -403,7 +384,7 @@ def _scope_runs(code):
     return [run for run in runs if run[0] < run[1]]
 
 
-def _counts_of(files, base):
+def _counts_of(files, base, *, release=False):
     """How many test methods each test class declared in `files` (paths) holds, as {class: count}: a test class is one
     that inherits `base`, or inherits a class of these files that is one (so a shared helper base such as the Mac tests'
     `CloudMaintenanceTestCase` counts). A method counts for the class or extension it follows, wherever that is in the
@@ -411,8 +392,7 @@ def _counts_of(files, base):
     something else) adds to none, and a class nested in a test class holds only its own braces (`_scope_runs`). The
     runner checks that at least this many results came back (a run that returns fewer
     has lost tests)."""
-    texts = [without_mac_only(path.read_text(encoding="utf-8", errors="replace")) for path in files]
-    codes = [_masked(text) for text in texts]
+    codes = [without_mac_only(path.read_text(encoding="utf-8", errors="replace"), release=release) for path in files]
     # First every test class of the files, so an extension may come before its class or in another file. A class that
     # inherits one found already is found in a later pass, so the order of the files does not matter.
     declared = [(match.group("class"), match.group("base").split(".")[-1])
@@ -426,11 +406,11 @@ def _counts_of(files, base):
                 counts[name] = 0
                 bases.add(name)
                 grown = True
-    for text, code in zip(texts, codes):
+    for code in codes:
         for start, end, name in _scope_runs(code):
             if name in counts:
                 # pos and endpos, not a slice: `^` still matches only where a line of the file begins.
-                counts[name] += len(TEST_METHOD.findall(text, start, end))
+                counts[name] += len(TEST_METHOD.findall(code, start, end))
     return counts
 
 
@@ -505,7 +485,7 @@ def methods_of(name, root=ROOT):
     methods = []
     for path in files:
         text = without_mac_only(path.read_text(encoding="utf-8", errors="replace"))
-        for start, end, scope in _scope_runs(_masked(text)):
+        for start, end, scope in _scope_runs(text):
             if scope == name:
                 methods += TEST_METHOD.findall(text, start, end)
     return methods
@@ -516,9 +496,9 @@ def test_counts(root=ROOT):
     return _counts_in(Path(root) / UI_FOLDER, UI_BASE)
 
 
-def unit_counts(root=ROOT):
+def unit_counts(root=ROOT, *, release=False):
     """How many test methods each unit test class holds, as {class: count}, the shared Mac test files' included."""
-    return _counts_of(unit_source_files(root), UNIT_BASE)
+    return _counts_of(unit_source_files(root), UNIT_BASE, release=release)
 
 
 def bundle_counts(root=ROOT):
@@ -548,10 +528,10 @@ def one_reading():
         globals().update(readers)
 
 
-def counts_by_bundle(names, root=ROOT):
+def counts_by_bundle(names, root=ROOT, *, release=False):
     """How many tests the classes `names` hold, as {bundle: count}, for the bundles they are in (a name in neither bundle
     counts nowhere; a `Class/testMethod` counts one). The runner expects at least this many results back from each bundle."""
-    held = bundle_counts(root)
+    held = {UNIT_BUNDLE: unit_counts(root, release=True)} if release else bundle_counts(root)
     totals = {}
     whole = {name for name in names if "/" not in name}
     for name in names:
@@ -610,6 +590,12 @@ def wanted(request, root=ROOT, *, counts=None):
     iPhone job is left out or the request does not ask for them (see the module's comment). Names the folders do not
     hold are ignored; a name in "classes" that is not a string raises TypeError. `counts` is bundle_counts' reading,
     when the caller has it already."""
+    # A candidate exercises the app's optimized code in the unit bundle.
+    # Only a Debug app understands the interface tests' launch instructions.
+    if request == {"candidate": "unit"}:
+        return sorted(unit_counts(root, release=True))
+    if request == {"candidate": "interface"}:
+        return ui_classes(root)
     if request.get("ios") is False:
         return []
     explicit = request.get("ios_ui")

@@ -11,6 +11,9 @@ A book of one of them whose bytes name no encoding is read in the one TextMouth 
 Book.textEncoding names the guess; a book with none is read as it always was.
 The listener can choose the encoding instead (encodingchoice, [Choosing the encoding](imports-text-encoding-choice.md)): Book.textEncoding then names the choice, and Book.textEncodingSource says it was chosen.
 
+The documents inside an EPUB or a DAISY 2.02 book go through `markupText(_:)`, which reads valid UTF-8 first, as it stands, and anything else by the steps below.
+A declaration that can't be followed leaves the document to Windows-1252, and line endings stay.
+
 ### The steps
 <!-- id: steps; keys: BOM, UTF-16LE, UTF-16BE, UTF-32, meta charset, DecodedText, NUL bytes, decode order; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouthProductionTests/TextFileDecoderTests.swift -->
 
@@ -223,7 +226,7 @@ A row that lost the encoding, as a damaged value in library.json or an older Tex
 <!-- id: older-builds; keys: downgrade, older version, backward compatibility, data loss, TextMouth 0.2.2, unknown keys; src: -->
 
 Older builds: a TextMouth from before the encoding's field (FMT16) drops it from the row, the record, and the marker whenever it saves them, and nothing in any can bring it back, so the next rebuild of that book's text reads Windows-1252, as before FMT16.
-TextMouth 0.2.2 knows the encoding but not textEncodingSource, and drops the source in the same way, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overruled valid UTF-8, a byte-order mark, or an HTML declaration, and Book Information says "guessed".
+TextMouth 0.2.2 knows the encoding but not textEncodingSource, and drops the source in the same way, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overruled valid UTF-8, a byte-order mark, or an HTML declaration, and Book Settings says "guessed".
 A copy outside these files, such as a note in the package, would hold them; none is kept.
 
 ### The words
@@ -236,7 +239,7 @@ Speak Info says it from the row alone and never reads the file.
 BookInfoFacts.textEncoding takes the description (Views/Library/LibraryInfoRow.swift).
 LibraryInfoWording.fullParts(of:now:calendar:locale:) adds TextEncodingWording.speakInfoPart(_:), "Text encoding: Windows-1251 (Cyrillic), guessed", after the bookmarks, a braille book's code, and its braille file characters, and before the file size.
 The brief summary never says it.
-Book Information says it too, and what the file says of itself where the book records none, in its pop-up (the Text Encoding pop-up, in [Windows](windows-sheets.md)).
+Book Settings says it too, and what the file says of itself where the book records none, in its pop-up ([the Text Encoding pop-up](book-settings.md#the-text-encoding-pop-up)).
 The label, TextEncodingWording.bookInfoLabel, is "Text Encoding", not "Read As", which can be spoken "reed as", the other way to say "read".
 TextEncodingBookInfoTests pins the words of Speak Info, and TextEncodingChoiceTests those of the pop-up.
 

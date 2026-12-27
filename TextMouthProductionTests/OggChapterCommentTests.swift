@@ -27,7 +27,7 @@ final class OggChapterCommentTests: XCTestCase {
         for stream in [Builder.vorbisStream(comments: comments), Builder.opusStream(comments: comments)] {
             let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
             XCTAssertEqual(header.tags.chapters, expected)
-            XCTAssertEqual(header.tags.title, "Tides")
+            XCTAssertEqual(header.tags.book.title, "Tides")
         }
     }
 
@@ -36,7 +36,7 @@ final class OggChapterCommentTests: XCTestCase {
     func testAStreamWithoutChapterCommentsHasNone() throws {
         let stream = Builder.vorbisStream(comments: ["TITLE=Plain", "CHAPTERS=not a chapter", "CHAPTER=nor this"])
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags, OggHeaderReader.Tags(title: "Plain"))
+        XCTAssertEqual(header.tags, OggHeaderReader.Tags(book: OwnAudioTags(title: "Plain")))
     }
 
     /// A chapter's time is HH:MM:SS with an optional fraction, the hours in
@@ -62,15 +62,23 @@ final class OggChapterCommentTests: XCTestCase {
         XCTAssertEqual(mismatches, [])
     }
 
-    /// The converter's look at an Ogg file, from its own bytes, carries the
-    /// file's chapters, which the import then keeps (`SourceInfo.chapters`).
+    /// Both conversion paths take the chapters and the complete book tags
+    /// from the same comments. The header reader reads only the file's bytes.
     func testTheConvertersLookAtAnOggFileCarriesItsChapters() async throws {
         let folder = try makeSandboxDirectory("ogg-chapters")
         let file = folder.appendingPathComponent("radio.ogg")
-        try Data(Builder.vorbisStream(comments: ["CHAPTER01=00:00:00", "CHAPTER01NAME=News", "CHAPTER02=00:00:01.5"])).write(to: file)
+        let comments = [
+            "CHAPTER01=00:00:00", "CHAPTER01NAME=News", "CHAPTER02=00:00:01.5",
+            "TITLE=Départ", "ARTIST=P. Hall", "SERIES=Talks", "SERIES-PART=2", "NARRATOR=J. Colin",
+        ]
+        try Data(Builder.vorbisStream(comments: comments)).write(to: file)
 
         let inspected = try await ImportAudioConverter.inspect(file)
         let info = try XCTUnwrap(inspected)
+        let expected = OwnAudioTags(title: "Départ", artist: "P. Hall",
+                                    details: NamedDetails(series: "Talks", number: "2", narrators: ["J. Colin"]))
+        XCTAssertEqual(info.tags, expected)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: file, as: .ogg).tags, expected)
 
         XCTAssertEqual(info.chapters, [
             NeroChapterReader.Chapter(title: "News", start: 0),

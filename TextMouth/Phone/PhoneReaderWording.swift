@@ -147,14 +147,14 @@ enum PhoneReaderWording {
     /// The Book Actions menu's label (FR51). The Mac has no such menu: its
     /// toolbar holds the four actions loose.
     static var bookActions: String {
-        // Translators: Label of the iPhone reader's menu button that holds the book's less frequent actions: Sleep Timer, Voice, Book Info, and Export.
+        // Translators: Label of the iPhone reader's menu button that holds the book's less frequent actions: Search, Sleep Timer, Book Settings, and Export.
         InterfaceText.line("phoneReader.bookActions", "Book Actions")
     }
 
     /// The Book Actions menu's hint, naming what it holds.
     static var bookActionsHint: String {
         // Translators: Hint of the iPhone reader's Book Actions menu button: what its menu holds, in order.
-        InterfaceText.line("phoneReader.bookActionsHint.search", "Search, sleep timer, voice, book information, and export.")
+        InterfaceText.line("phoneReader.bookActionsHint.bookSettings", "Search, sleep timer, book settings, and export.")
     }
 
     /// Sleep Timer's hint.
@@ -219,7 +219,7 @@ enum PhoneReaderWording {
         // or with the chapter.
         let next = ReaderViewModel.nextSentenceStart(in: text, after: text.utf16Offset(of: start))
         let end = next.map { text.index(atUTF16Offset: $0) } ?? text.endIndex
-        return capped(text[start..<end].split(whereSeparator: \.isWhitespace).joined(separator: " "))
+        return capped(text[start..<end].whitespaceCollapsed)
     }
 
     /// `sentence` within `movedSentenceCharacterLimit`: as it is when short

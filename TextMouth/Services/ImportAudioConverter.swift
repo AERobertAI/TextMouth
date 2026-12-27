@@ -138,14 +138,14 @@ enum ImportAudioConverter {
         /// The AAC bit rate written, in bits a second, or nil when the
         /// encoder chose its own.
         let bitRate: Int?
-        /// Whether the decoder refused part of the source's sound, or the .m4a
-        /// came out shorter than the source (B266), so that it lacks some of
-        /// it: the import tells the listener
+        /// Whether the decoder refused sound, the .m4a came out short
+        /// (B266), or Windows Media had a gap between frames (FU124).
+        /// The import tells the listener
         /// (`FileImportService.partlyDecodedNotice(of:)`), and the source is
         /// the only copy of that sound (B165).
         var partlyDecoded = false
-        /// Whether the .m4a keeps the place of what was refused as silence
-        /// (FU03), as it does for a whole packet. A frame that failed inside
+        /// Whether the .m4a keeps a refused packet or a timed gap in
+        /// its place as silence (FU03, FU124). A frame that failed inside
         /// a packet the decoder took is left out instead.
         var keepsSilence = false
         #if os(iOS)
@@ -477,6 +477,8 @@ enum ImportAudioConverter {
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
+        /// The book tags afconvert leaves out. The other converters write their own.
+        var tags = OwnAudioTags()
         /// How the samples of linear PCM are stored (`AudioFileInfo.sampleForm`), or nil for other audio: when
         /// the converter fails on a form no decoder reads, the failure names it (`Failure.unsupportedSamples`, B15).
         var sampleForm: AudioSampleForm? = nil
@@ -543,16 +545,17 @@ enum ImportAudioConverter {
                 formatID: formatID(of: header.codec), bitsPerSample: header.bitsPerSample,
                 // FLAC keeps every bit of its source, so it becomes Apple Lossless; Vorbis and Opus are lossy.
                 isLossless: header.codec == .flac,
-                chapters: header.tags.chapters
+                chapters: header.tags.chapters, tags: header.tags.book
             )
         }
         guard let facts = try await AudioFileInfo.read(url, using: afinfo) else { return nil }
         let markers = facts.markerChapters
+        let metadata = convertedMetadata(of: url, as: FFmpegContainer.ofAppleConverted(fileAt: url))
         return SourceInfo(
             sampleRate: facts.sampleRate, channels: facts.channels, duration: facts.duration,
             formatID: facts.formatID, bitsPerSample: facts.bitsPerSample, isLossless: facts.isLossless,
             hasChannelLayout: facts.hasChannelLayout,
-            chapters: markers.isEmpty ? NeroChapterReader.chaptersToKeep(of: url) : markers, sampleForm: facts.sampleForm
+            chapters: markers.isEmpty ? metadata.chapters : markers, tags: metadata.tags, sampleForm: facts.sampleForm
         )
     }
 
@@ -1008,6 +1011,7 @@ enum ImportAudioConverter {
                 _ = try await check(staged, against: frames, from: name)
                 (isShort, lasts) = (false, frames)
             }
+            keepTags(info.tags, in: staged)
             if keepingChapters, !info.chapters.isEmpty {
                 try await keepChapters(info.chapters, in: staged, lasting: lasts, from: name)
             }
@@ -1212,8 +1216,7 @@ enum ImportAudioConverter {
             // import was cancelled: that, not a lost chapter list, is what
             // the caller hears.
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            let failure = error as NSError
-            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(failure.domain) \(failure.code)")
+            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(error.logSummary)")
         }
     }
 
@@ -1221,7 +1224,7 @@ enum ImportAudioConverter {
     /// `source`, comes to without the ID3v2 tag before its raw AC-3 or
     /// Enhanced AC-3 frames; nil for every other file.
     static func lengthPastTag(_ stated: TimeInterval, of source: URL) -> TimeInterval? {
-        let tag = OwnAudioLeadingTag.id3v2Length(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
+        let tag = ID3v2Header.leadingLength(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
         let size = fileSize(of: source)
         // Both formats' frames begin with the sync word 0x0B77.
         guard tag > 0, size > tag, AudioContentSniffer.firstBytes(of: source, upTo: 2, from: tag) == [0x0B, 0x77] else {
@@ -1257,13 +1260,6 @@ enum ImportAudioConverter {
         }
     }
 
-    /// The exclusive rename that takes a final name: `from` becomes `to`
-    /// only if nothing has the name `to` (`RENAME_EXCL`). Returns 0, or -1
-    /// with `errno` set. This is `givingFinalName`'s default `exclusiveRename`.
-    static func renameWithoutReplacing(_ from: String, _ to: String) -> Int32 {
-        renamex_np(from, to, UInt32(RENAME_EXCL))
-    }
-
     /// The name of the `number`th candidate for a final name: `stem` with
     /// .m4a, or another `pathExtension`, for the first, "<stem> 2.m4a" and so
     /// on after. Should the name pass `maximumNameLength` UTF-16 units, whole
@@ -1294,7 +1290,7 @@ enum ImportAudioConverter {
     /// - Throws: `Failure.cannotName` when the rename fails otherwise.
     static func givingFinalName(
         _ conversion: Conversion,
-        exclusiveRename: (_ from: String, _ to: String) -> Int32 = renameWithoutReplacing
+        exclusiveRename: (_ from: String, _ to: String) -> Int32 = SavedFile.renameWithoutReplacing
     ) throws -> Conversion {
         let folder = conversion.source.deletingLastPathComponent()
         let stem = conversion.source.deletingPathExtension().lastPathComponent

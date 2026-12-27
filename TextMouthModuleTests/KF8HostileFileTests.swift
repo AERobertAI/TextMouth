@@ -45,22 +45,21 @@ final class KF8HostileFileTests: XCTestCase {
         }
         let url: URL = importFile
         guard let (outcome, seconds) = onWorkerSizedStack(timeout: 60, {
-            let started = Date()
-            let outcome: ImportOutcome
-            do {
-                outcome = .read(chapters: try MOBIParser.prepareBook(url: url, hybrid: hybrid).chapters.count)
-            } catch let refusal as MarkupRefusal {
-                outcome = .refused(refusal)
-            } catch is MOBIError {
-                outcome = .rejected
-            } catch is DocumentTooLargeError {
-                outcome = .rejected
-            } catch is FileImportError {
-                outcome = .rejected
-            } catch {
-                outcome = .failed("\(error)")
+            ThreadCPUClock.measure { () -> ImportOutcome in
+                do {
+                    return .read(chapters: try MOBIParser.prepareBook(url: url, hybrid: hybrid).chapters.count)
+                } catch let refusal as MarkupRefusal {
+                    return .refused(refusal)
+                } catch is MOBIError {
+                    return .rejected
+                } catch is DocumentTooLargeError {
+                    return .rejected
+                } catch is FileImportError {
+                    return .rejected
+                } catch {
+                    return .failed("\(error)")
+                }
             }
-            return (outcome, Date().timeIntervalSince(started))
         }) else { return nil }
         XCTAssertLessThan(seconds, timeLimit, "\(what) took too long to import", file: file, line: line)
         if case .failed(let message) = outcome {
@@ -99,11 +98,11 @@ final class KF8HostileFileTests: XCTestCase {
 
     /// Requires that `bytes` are refused as damaged.
     private func assertDamaged(_ bytes: [UInt8], _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try MOBIBook(bytes: bytes), what, file: file, line: line) {
             guard case .damaged? = $0 as? MOBIError else { return XCTFail("\(what): \($0)", file: file, line: line) }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1.0), "\(what) took too long", file: file, line: line)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1.0), "\(what) took too long", file: file, line: line)
     }
 
     /// A book of one document of a body of `count` short paragraphs, the last
@@ -331,7 +330,7 @@ final class KF8HostileFileTests: XCTestCase {
         // which 150 places of the entry table all name: three million numbers from a record of 20 KB.
         let numbers = 20_000
         let tags: [[UInt8]] = [[1, 2, 3, 0], [6, 4, 12, 0], [0, 0, 0, 1]]
-        let tagx = Array("TAGX".utf8) + MOBIFixture.be32(12 + tags.count * 4) + MOBIFixture.be32(1) + tags.flatMap { $0 }
+        let tagx = joinedBytes(Array("TAGX".utf8), MOBIFixture.be32(12 + tags.count * 4), MOBIFixture.be32(1), tags.flatMap { $0 })
         var header = [UInt8](repeating: 0, count: 192)
         header.replaceSubrange(0..<4, with: Array("INDX".utf8))
         MOBIFixture.put32(&header, 4, 192)
@@ -349,12 +348,12 @@ final class KF8HostileFileTests: XCTestCase {
         let file = MOBIFixture.database(
             named: "Hostile_Index", type: "BOOK", creator: "MOBI", records: [[0], header + tagx, record])
         let database = try MOBIPalmDatabase(bytes: file)
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try MOBIIndex.table(startingAt: 1, in: database)) {
             guard case .damaged(let detail)? = $0 as? MOBIError else { return XCTFail("\($0)") }
             XCTAssertTrue(detail.contains("too many numbers"), detail)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1.0))
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1.0))
         // The same entry named a hundred times is within the bound, and read.
         var fewer = record
         MOBIFixture.put32(&fewer, 24, 90)
@@ -422,9 +421,8 @@ final class KF8HostileFileTests: XCTestCase {
         fixture.entries = (0..<1_000).map { index in
             KF8Fixture.Entry(label: "Entry \(index)", document: 0, fragment: index * 20, offset: 0, depth: index % 3)
         }
-        let started = Date()
-        let book = try MOBIBook(bytes: fixture.data())
-        XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(3.0))
+        let (book, elapsed) = try ThreadCPUClock.measure { try MOBIBook(bytes: fixture.data()) }
+        XCTAssertLessThan(elapsed, TestMachine.allowed(3.0))
         XCTAssertEqual(book.sections.count, 1)
         XCTAssertEqual(book.sections[0].headingTargets.count, 999)   // the first entry names the whole document
         XCTAssertEqual(book.sections[0].html.anchorsRemoved, fixture.documents[0].html)
@@ -435,9 +433,8 @@ final class KF8HostileFileTests: XCTestCase {
             let bytes = paragraphs(count, cut: count).data()
             var least = TimeInterval.infinity
             for _ in 0..<3 {
-                let started = Date()
-                _ = try MOBIBook(bytes: bytes)
-                least = min(least, Date().timeIntervalSince(started))
+                let (_, elapsed) = try ThreadCPUClock.measure { _ = try MOBIBook(bytes: bytes) }
+                least = min(least, elapsed)
             }
             return least
         }
@@ -456,9 +453,8 @@ final class KF8HostileFileTests: XCTestCase {
             defer { offset += text.utf8.count }
             return KF8Fixture.Entry(label: "Line \(index)", document: 0, fragment: 0, offset: offset, depth: 1)
         }
-        let started = Date()
-        let book = try MOBIBook(bytes: fixture.data())
-        XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(3.0))
+        let (book, elapsed) = try ThreadCPUClock.measure { try MOBIBook(bytes: fixture.data()) }
+        XCTAssertLessThan(elapsed, TestMachine.allowed(3.0))
         XCTAssertEqual(book.sections[0].headingTargets.count, 2_999)   // the first entry names the whole document
     }
 

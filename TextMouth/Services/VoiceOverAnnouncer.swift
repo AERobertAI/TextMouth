@@ -243,13 +243,17 @@ enum VoiceOverAnnouncer {
     /// Asks VoiceOver to speak `message` from `window` once a sheet or
     /// dialog over it has closed (`afterSheetCloses(_:)`), as a Library
     /// window says what a subscription, Move to Folder…, Move to Library…,
-    /// or Remove's Delete Download did (REV11 F6).
-    static func announceAfterSheetCloses(_ message: String, from window: PlatformWindow?) {
+    /// or Remove's Delete Download did (REV11 F6). Only a confirmation
+    /// expires with its window. A failure or removal must still be heard.
+    static func announceAfterSheetCloses(
+        _ message: String, from window: PlatformWindow?,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
+    ) {
         let recorder = posterGeneration
         afterSheetCloses {
-            guard recorder == posterGeneration else { return }
+            guard recorder == posterGeneration, isCurrent() else { return }
             #if os(iOS)
-            results.say(message, isCurrent: { ListenerPlace.current != .away })
+            results.say(message, isCurrent: { ListenerPlace.current != .away && isCurrent() })
             #else
             announce(message, from: window)
             #endif
@@ -351,7 +355,9 @@ final class AnnouncementResults {
     private let wait: Wait
     private let settle: @MainActor (@escaping Work) -> Void
     private var pending: ArraySlice<Result> = []
-    private var outstanding = Set<String>()
+    /// A closed screen can still have a result waiting its turn when
+    /// its next visit asks to say the same words.
+    private var outstanding: [String: Int] = [:]
     // A second result can include a sentence from a longer one. Only
     // suppress it during this run, never on the next independent command.
     private var heard = Set<String>()
@@ -417,10 +423,9 @@ final class AnnouncementResults {
         finished: @escaping Work = {},
         post: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
     ) {
-        guard !words.isEmpty, !outstanding.contains(words) else { return finished() }
-        guard !playing() else { return finished() }
+        guard !words.isEmpty, !playing() else { return finished() }
         guard reports() else {
-            if isCurrent() { post(words) }
+            if !alreadyQueued(words), isCurrent() { post(words) }
             return finished()
         }
         // A finish notice covers a whole utterance. Give each sentence
@@ -436,9 +441,21 @@ final class AnnouncementResults {
                        hold: hold, finished: finished, post: post))
     }
 
+    /// Only inspect the queue for a repeat. An import that waits for
+    /// the listener to return still owns its place in the queue.
+    private func alreadyQueued(_ words: String) -> Bool {
+        guard outstanding[words] != nil else { return false }
+        /// A result whose screen has closed can no longer say these words.
+        func covers(_ result: Result) -> Bool {
+            result.original == words && (result.hold != nil || result.isCurrent())
+        }
+        return active.map(covers) == true || pending.contains(where: covers)
+    }
+
     /// A resumed import joins behind whatever is already speaking.
     private func enqueue(_ result: Result) {
-        guard outstanding.insert(result.original).inserted else { return result.finished() }
+        guard !alreadyQueued(result.original) else { return result.finished() }
+        outstanding[result.original, default: 0] += 1
         pending.append(result)
         if active == nil { advance() }
     }
@@ -522,7 +539,10 @@ final class AnnouncementResults {
     /// Keep the active slot through the callback, which may enqueue more.
     private func finish(held: Bool = false) {
         guard let result = active else { return }
-        outstanding.remove(result.original)
+        // Releasing an old visit must keep the newer one registered.
+        if let count = outstanding[result.original] {
+            outstanding[result.original] = count == 1 ? nil : count - 1
+        }
         if !held { result.finished() }
         active = nil
         advance()
@@ -530,6 +550,34 @@ final class AnnouncementResults {
 }
 
 // MARK: - Said Once a Sheet Has Closed
+
+/// A window's or screen's confirmations after a question or sheet (B320).
+/// SwiftUI can keep a closed window alive and show it again. Give each
+/// visit its own number so reopening cannot revive an old confirmation.
+@MainActor
+final class SheetConfirmations {
+    /// The window that asked the question, when the Mac has one.
+    weak var window: PlatformWindow?
+    private var visit = 0
+
+    /// Retires just this owner's confirmations, even ones queued on iOS.
+    func close() {
+        visit &+= 1
+    }
+
+    /// Capture the visit before the first delay. Check again on a retry.
+    var stillOpen: @MainActor () -> Bool {
+        { [self, visit] in self.visit == visit }
+    }
+
+    /// Keep the visit when handing the callback to a sheet. The work
+    /// itself may finish only after the window that asked has closed.
+    var say: @MainActor (String) -> Void {
+        { [self, stillOpen] message in
+            VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: stillOpen)
+        }
+    }
+}
 
 /// What a sheet's work left to say, kept while the sheet closes and said
 /// once it has (REV11 F6): VoiceOver hears the closing first, which would

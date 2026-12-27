@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// The library's Book Info reads a book's metadata off the main thread, and
+/// The library's Book Settings reads a book's metadata off the main thread, and
 /// never downloads a book whose file is only in the cloud: for that book it
 /// shows the metadata the library keeps, with a note that some details
 /// appear once the book is downloaded (FR02).
@@ -44,7 +44,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
     }
 
     /// An EPUB only in the cloud, evicted on its own as a sync service that
-    /// syncs each file evicts it, is not read at all: Book Info shows the
+    /// syncs each file evicts it, is not read at all: Book Settings shows the
     /// metadata the library keeps, and says the rest comes with the download.
     func testCloudOnlyEPUBShowsTheLibrarysMetadataWithoutReading() async throws {
         let calls = ReadLog()
@@ -74,7 +74,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
     /// package's folder dataless, is only in the cloud too (board #624):
     /// nothing inside the package is looked at or read, since a look at the
     /// file there with downloading allowed would bring the whole book back
-    /// down. Book Info shows the metadata the library keeps.
+    /// down. Book Settings shows the metadata the library keeps.
     func testEPUBWhosePackageWasEvictedWholeIsNotRead() async throws {
         let calls = ReadLog()
         let reader = LibraryBookInfoReader(
@@ -97,7 +97,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
     }
 
     /// Remove Download leaves nothing in the place of a synced book's file:
-    /// Book Info shows the metadata the library keeps, an audiobook's too,
+    /// Book Settings shows the metadata the library keeps, an audiobook's too,
     /// and says the rest comes with the download (FR115).
     func testABookFreedByRemoveDownloadShowsTheLibrarysMetadata() async throws {
         let epub = try inAPackage(epubBook())
@@ -194,7 +194,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
     }
 
     /// A tag read that never returns does not hold the sheet for good: after
-    /// the time limit Book Info shows the metadata the library keeps, as
+    /// the time limit Book Settings shows the metadata the library keeps, as
     /// for a book in the cloud but without the note of a download. A later
     /// look at the same file does not start a second read, which would pile
     /// a stuck read on the first.
@@ -237,7 +237,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
         XCTAssertEqual(calls.names, ["readAudio"], "a file whose read was abandoned was read again")
     }
 
-    /// An audiobook only in the cloud is not read: Book Info shows the
+    /// An audiobook only in the cloud is not read: Book Settings shows the
     /// library's names, its measured length, and its file's type.
     func testCloudOnlyAudiobookShowsTheLibrarysMetadataWithoutReading() async throws {
         let calls = ReadLog()
@@ -319,7 +319,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
             readAudioMetadata: { _ in calls.note("readAudio"); return AudioMetadata() }
         )
         var book = epubBook()
-        let file = try makeSandboxDirectory("Book Info Without A Package").appendingPathComponent("Middlemarch.epub")
+        let file = try makeSandboxDirectory("Book Settings Without A Package").appendingPathComponent("Middlemarch.epub")
         try Data("Not parsed by these tests.".utf8).write(to: file)
         book.filePath = file.path
 
@@ -366,6 +366,37 @@ final class LibraryCloudBookInfoTests: XCTestCase {
         XCTAssertNil(LibraryBookInfo.writeRefusal(isCloudOnly: false, writesToFile: true))
     }
 
+    /// A reader keeps an EPUB open although Remove Download took the book's
+    /// file. Book Settings over it says that some details wait, as in the
+    /// Library, and Edit Details… saves to the library alone, whose record the
+    /// reader then shows.
+    func testAReadersEPUBOnlyInTheCloudIsNotWritten() throws {
+        let world = try makeIntegrationWorld("Book Settings Cloud EPUB")
+        let book = try world.importBook(from: requireFile("alice.epub"))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        XCTAssertTrue(waitUntil(timeout: 10) { reader.epubMetadata != nil }, "The reader showed no EPUB metadata")
+        try book.freeDownload()
+
+        let sheet = BookSettingsModel(book: reader.book, library: world.library, settings: reader.settingsViewModel, reader: reader)
+        Task { await sheet.load() }
+        XCTAssertTrue(waitUntil(timeout: 10) { sheet.info.isCloudOnly }, "The file wasn't found to be only in the cloud")
+        XCTAssertTrue(waitUntil(timeout: 10) { sheet.shown.layout.sections.flatMap(\.rows).contains(.inCloud) })
+
+        guard case .epub(let opened, _) = sheet.info else { return XCTFail("expected the EPUB's details, got \(sheet.info)") }
+        var edited = opened
+        edited.title = "Alice's Adventures Under Ground"
+        XCTAssertEqual(
+            sheet.save(edited, openedAs: opened, writingToFile: true).failureMessage,
+            LibraryBookInfo.writeRefusal(isCloudOnly: true, writesToFile: true)
+        )
+        XCTAssertEqual(world.library.bookByID(book.id)?.title, book.title, "A refused save changed the library")
+
+        XCTAssertTrue(sheet.save(edited, openedAs: opened, writingToFile: false).succeeded)
+        XCTAssertEqual(world.library.bookByID(book.id)?.title, edited.title)
+        XCTAssertEqual(reader.epubMetadata?.title, edited.title)
+    }
+
     // MARK: - Helpers
 
     /// An EPUB whose publisher was edited in the library.
@@ -391,7 +422,7 @@ final class LibraryCloudBookInfoTests: XCTestCase {
     /// which the tests' scripted reads never parse.
     private func inAPackage(_ book: Book) throws -> Book {
         var packaged = book
-        packaged.folderPath = makeIntegrationLibraryFolder("Book Info").path
+        packaged.folderPath = makeIntegrationLibraryFolder("Book Settings").path
         packaged.tmbDirectoryName = "\(UUID().uuidString).tmb"
         let package = packaged.tmbDirectory
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)

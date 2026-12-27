@@ -47,7 +47,7 @@ A downloaded episode's or article's record also names its feed and item, as its 
 ### A text book's encoding
 <!-- id: text-book-encoding; keys: text encoding, charset, Text Encoding pop-up, textEncoding; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Information (see [What TextMouth reads](reads-text-files.md)).
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Settings (see [What TextMouth reads](reads-text-files.md)).
 It keeps the encoding in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
 Every later reading of the book's text, a rebuild of content.md included, uses it.
 A choice is recorded as chosen, in a second key beside it, textEncodingSource, whose value is "chosen", or "automatic" when you chose Automatic.
@@ -73,21 +73,26 @@ Open a library that holds books you set to Eurobraille or Unicode braille patter
 <!-- id: braille-book-guessed-code; keys: guessed braille code, braille table, Book Information; src: TextMouth/Models/Book.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 A braille book whose code TextMouth guessed when the book was added (see [What TextMouth reads](reads-daisy-and-braille.md)) keeps that in its row and in its record, as brailleTableOrigin, whose value is "guessed".
-The key is left out for every other book, for books added before TextMouth could guess, and once you choose a code in Book Information or keep the guess, so those books are written exactly as before.
+The key is left out for every other book, for books added before TextMouth could guess, and once you choose a code in Book Settings or keep the guess, so those books are written exactly as before.
 A TextMouth older than the one that records it ignores the key and drops it at its next save, and the book is then read with the same code but no longer said to be guessed.
 
 ### Older TextMouths and the encoding keys
 <!-- id: older-textmouths-encoding-keys; keys: older version, downgrade, compatibility, Windows-1252; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift -->
 
 A TextMouth older than 0.2.2, 0.1.1 included, does not know the encoding's key or the note's, and drops both from the row and the record when it saves them.
-TextMouth 0.2.2 knows the encoding but not the note, and drops the note, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overrode valid UTF-8, a byte-order mark, or an HTML file's declaration, and Book Information says "guessed".
+TextMouth 0.2.2 knows the encoding but not the note, and drops the note, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overrode valid UTF-8, a byte-order mark, or an HTML file's declaration, and Book Settings says "guessed".
 Once the row and the record have both lost the encoding, nothing can bring it back, so the next time that book's text is rebuilt (content.md, below) it may be read as Windows-1252 again, as it was before TextMouth guessed.
 Open a library that holds such books with TextMouth 0.2.2 or later, and one that holds a book you chose an encoding for with TextMouth 0.2.3 or later.
 
 ## contentIndex.json, the chapter index
-<!-- id: contentindex-json-chapter-index; keys: chapters, headings, word counts, audiobook timing; src: TextMouth/Models/BookInfo.swift -->
+<!-- id: contentindex-json-chapter-index; keys: chapters, headings, word counts, audiobook timing, DAISY, 1.1.0; src: TextMouth/Models/BookInfo.swift, TextMouth/Parsers/BookContentIndex.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/Sync/StoreBackup.swift -->
 
 contentIndex.json: the index of the book's chapters and headings, with their word counts and, for an audiobook, its timing, written when the book is imported or its content is analyzed again, so saving the book's place never rewrites it.
+Version 1.1.0 of the index records where each [printed page](reads-pages-and-limits.md#pages-in-daisy-books) starts in a DAISY audiobook.
+An older TextMouth can rebuild the index without the pages.
+The [manifest](audiobook-manifest.md#the-older-keys) keeps them with the recording.
+If two Macs use the same library in a cloud folder, TextMouth reads the pages from the manifest and leaves a working 1.0.0 index in place.
+With [Sync](syncing-your-library.md), the manifest travels with the book and each device keeps its own index.
 Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth moves it out the next time it saves such a book, and an earlier version that opens a book saved since finds no index there and analyzes the book once more.
 
 ## content.md, the text cache
@@ -98,7 +103,7 @@ For the new table reading it begins with `<!-- TextMouth: table commas -->` and 
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
-A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [Book Information](book-information.md)).
+A choice in a book's Text Encoding pop-up in Book Settings rebuilds it for that book alone, in the encoding chosen (see [Book Settings](book-information.md)).
 
 ### Pages and page markers
 <!-- id: pages-page-markers; keys: page break, page label, page number, pagebreak; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -176,7 +181,7 @@ The first launch of version 0.6.11 reads every plain text book again once more, 
 ### Braille books read again
 <!-- id: braille-books-read-again; keys: braille page reader, 1.5.1, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
+At the first launch with a newer braille page reader, TextMouth checks which books need reading again.
 
 - 1.2.0 names a book's pages by the braille page numbers it shows where its layout puts them, and gives a page whose number the book left off the number its place gives it;
 - 1.3.0 reads
@@ -187,7 +192,12 @@ Every braille book is read again once more at the first launch with a newer brai
 - 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com";
 - 1.5.1 reads short words and endings in contracted Hungarian braille, such as "kicsi", and in contracted American and British braille stammered words, such as "Fr-Frieda", and the word after a letter and a dash, as in "vitamin C—that".
 
-A book that 1.5.0 read in any other kind of braille is not read again, since 1.5.1 would read it the same.
+- 1.6.0 keeps [print page numbers](settings-braille.md#use-print-page-numbers-in-braille-books) alongside braille page numbers.
+
+A BRF or PEF with pages is read again once to pick up the print numbers.
+An eBraille book or a book without pages that needs no new words skips that reading.
+TextMouth keeps text you have edited, so an earlier edit without print numbers keeps its braille names.
+Switching page names never reads a book again.
 A book's places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 A book read again keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
@@ -227,12 +237,12 @@ A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read agai
 
 content.md.edited- followed by a date and time: a copy of text in content.md that Edit Text couldn't take, or that TextMouth replaced,
 
-- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read do this over text you changed with Edit Text, after keeping it here,
+- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Settings of how the book is read do this over text you changed with Edit Text, after keeping it here,
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
 Delete Transcript leaves these copies.
-Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share), put back, or delete a copy.
+Open [Kept Copies](kept-copies.md) in Book Settings to export (on the iPhone, share), put back, or delete a copy.
 It also lists a damaged or replaced record, index, or transcript, which TextMouth keeps as bookInfo.json.edited-, contentIndex.json.edited-, or transcript.json.edited- followed by a date and time.
 
 ## .editedText.json, an edit on its way to your other devices
@@ -311,6 +321,7 @@ original-take.caf: a recording's original take, lossless, for as long as the ori
 audioEdits: present once a book's audio has been edited, or a marker dropped in its editor:
 
 - edits.json, the edit history of each of its audio files, with the editor's markers, and the book's own original policy;
+- places.json, how to find [your place and bookmarks after an edit](syncing-your-library.md#your-place-when-a-recording-changes).
 - originals, the original audio of an imported book's files, for as long as the policy keeps it, or, when Replace Existing brought it from an earlier copy, as long as the book;
 - takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing;
 - and takes-set-aside, copies of the takes whose edit history you started over, or was missing or unreadable.
@@ -318,6 +329,7 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
 TextMouth never deletes these copies, nor takes-set-aside.
 A history written by a later version of TextMouth is left alone.
+TextMouth doesn't follow a link in the place of this folder or of anything above in it: the book's audio can't be edited until the link is gone.
 Earlier versions of TextMouth leave the folder alone.
 
 ## removedFromLibrary.json
@@ -325,10 +337,12 @@ Earlier versions of TextMouth leave the folder alone.
 
 removedFromLibrary.json: present only when you chose Remove from Library Only.
 It keeps the package on disk without the book returning to the library.
+When you add a book back, TextMouth can recognize its original unpacked folder again, even if you choose a copy from another location.
+Older removal records lack the checksum that makes this possible.
 For a braille book it also keeps its braille table, and the liblouis version of this Mac's tables when it is one of them, so the book reads as before when it is added back, and a braille book whose code was guessed keeps that too, so it is still said to be guessed.
 A text book whose encoding was guessed or chosen keeps that encoding, and who decided it, too, for the same reason, and a BRF or BRL book keeps its braille file characters.
 A book added back from such a package keeps the text its package holds: when reading the book's file would write other text over content.md, TextMouth first keeps content.md as content.md.edited- followed by a date and time, and says "The text of Harbour Pilots was read again from its own file.
-A copy of the text was saved in Book Information under Kept Copies."
+A copy of the text was saved in Book Settings under Kept Copies."
 A marker written before markers carried an edit record gets the same, and a package of a book edited with Edit Text imports with its edit kept.
 When no copy can be kept, adding the book back stops with "Harbour Pilots was not added back: no copy of the text its package held could be kept first, so TextMouth left the text as it was."
 
@@ -351,7 +365,7 @@ It is the whole file, without its extension.
 To open it, export it from [Kept Copies](kept-copies.md), which gives it its old name and extension.
 The name is noted on the file as the extended attribute `com.textmouth.keptCopy`.
 It stays on this device until you delete it.
-Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share) or delete it.
+Open [Kept Copies](kept-copies.md) in Book Settings to export (on the iPhone, share) or delete it.
 
 ## .import- folders, imports in progress
 <!-- id: import-folders-imports-progress; keys: import staging, interrupted import, leftover folder; src: TextMouth/Services/ImportStaging.swift -->

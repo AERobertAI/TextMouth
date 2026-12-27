@@ -25,7 +25,7 @@ extension ReaderViewModel {
         // from the reading list goes on to a book of the library, always here.
         guard book.feedLink != nil, !isOpenedFromReadingList else { return }
         // The rule must go on to another book, and the feed must allow the
-        // early download (Feed Info's "Download the next episode").
+        // early download (Feed Settings' "Download the next episode").
         let rule = endOfBookRule
         guard rule.behavior == .continueNext, rule.predownloadsNext else { return }
         // Not yet within the lead time of the end (this also leaves out a

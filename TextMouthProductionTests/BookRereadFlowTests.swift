@@ -7,7 +7,7 @@ import XCTest
 
 /// What this test reads of a re-read pop-up's model besides what the pop-up
 /// needs of it (`BookRereadChoosing`): the flow it runs its choice in, and the
-/// flow's state as the model forwards it to Book Information's sheet. Both
+/// flow's state as the model forwards it to Book Settings' sheet. Both
 /// models have it, so one test drives either.
 @MainActor
 private protocol RereadFlowModel: BookRereadChoosing {
@@ -26,7 +26,7 @@ extension BrailleFileCodeChoiceModel: RereadFlowModel {}
 
 // MARK: - The Tests
 
-/// The flow both of Book Information's re-read pop-ups run
+/// The flow both of Book Settings' re-read pop-ups run
 /// (`RereadChoiceFlow`, review of October 30, finding 8), driven through each
 /// pop-up's model alike: the Text Encoding pop-up's of a text book
 /// (`TextEncodingChoiceModel`) and the Braille File Characters pop-up's of a

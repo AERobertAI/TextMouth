@@ -5,6 +5,19 @@ import TextMouthParsers
 
 // MARK: - What an Edit Is Checked Against (FR05)
 
+extension FileFingerprint {
+    /// Edit Text and Edit Manifest can skip the bytes only on an exact
+    /// match with a precise clock (FU06). APFS keeps nanoseconds, but an
+    /// editor can still set a whole-second date. Clamped dates also hide
+    /// changes, as can a newer attachment that sets an RTFD folder's date.
+    func rulesOutEdit(with current: FileStamp, at url: URL) -> Bool {
+        let time = current.modificationTimeNanoseconds
+        guard current == stamp, time != .min, time != .max, !time.isMultiple(of: 1_000_000_000) else { return false }
+        let file = try? url.resourceValues(forKeys: [.volumeTypeNameKey, .isRegularFileKey])
+        return file?.isRegularFile == true && file?.volumeTypeName?.lowercased() == "apfs"
+    }
+}
+
 /// What a book's files held when TextMouth last took its text as current:
 /// when Edit Text began, or when it last took an edit. A later content.md
 /// with other bytes, beside a source still holding these, is an edit the
@@ -316,11 +329,7 @@ final class BookTextEditSessions: Sendable {
     /// it replaces that holds a copy of the text discards that copy, unless
     /// the new session holds the same one.
     func begin(_ bookID: UUID, _ session: Session) {
-        let replaced = sessions.withLock { all -> Session? in
-            let previous = all[bookID]
-            all[bookID] = session
-            return previous
-        }
+        let replaced = sessions.withLock { $0.updateValue(session, forKey: bookID) }
         if let copy = replaced?.oldText, copy != session.oldText {
             copy.discard()
         }
@@ -995,8 +1004,8 @@ final class BookTextEditSessions: Sendable {
     /// the book's text when content.md changed while its source did not.
     ///
     /// - content.md, or its package, only in the cloud is left alone, and so
-    ///   is a content.md whose size and date are unchanged, or that was
-    ///   rewritten with the same bytes (which gives a new baseline).
+    ///   is a content.md whose precise stamp rules out an edit, or that
+    ///   holds the same bytes (which gives a new baseline).
     /// - An edit is refused beside a changed source, when content.md is not
     ///   UTF-8 or no longer holds a chapter with anything in it, and when it
     ///   cannot be read or committed; the book keeps its earlier index. A
@@ -1027,6 +1036,8 @@ final class BookTextEditSessions: Sendable {
     ///   wrote, which the places were saved in; any other copy moves nothing,
     ///   as does a nil one. A transcript edit moves nothing. The moves are
     ///   silent, and `BookTextEdit.movedPlaces` holds those the record took.
+    /// - `afterStep` lets the editor's memory test measure which part of a
+    ///   save holds the peak. It receives only the step's name.
     ///
     /// - Returns: What was found, and the baseline from now on when it
     ///   changed.
@@ -1037,7 +1048,8 @@ final class BookTextEditSessions: Sendable {
         readingTexts: ReadingTextCache,
         keepingTextAside: Bool = false,
         placesFrom oldText: PlaceSnapshot? = nil,
-        editTakenAt: Date? = nil
+        editTakenAt: Date? = nil,
+        afterStep: (StaticString) -> Void = { _ in }
     ) -> (found: BookTextEditCheck, baseline: BookTextBaseline?) {
         guard !book.tmbDirectoryName.isEmpty else { return (.missing, nil) }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
@@ -1048,7 +1060,7 @@ final class BookTextEditSessions: Sendable {
         // content.md is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let cacheStamp = FileStamp(of: cacheURL) else { return (.missing, nil) }
-        if baseline.cache.comparison(with: cacheStamp) == .same {
+        if baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
             return (.unchanged, nil)
         }
         let bytes: Data
@@ -1093,19 +1105,33 @@ final class BookTextEditSessions: Sendable {
             source = fingerprint
         }
 
-        // Read as the book records its tables, whether or not the listener
-        // left the marker, the first line their editor shows, in place (B92).
-        guard let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL, tables: book.tableReading) else {
-            return refuse(.notText, tag: "TEXT_EDIT_REFUSED", "content.md is not UTF-8 text") // l10n: no (debug-log reason)
-        }
-        // The text is read as the reader reads it, but a chapter nested past
-        // the reader's limit is refused, not kept raw as a read keeps it: an
-        // edit taken for it would be a text the exports cannot walk.
+        afterStep("bytes")
+        // Only a transcript also needs the decoded Markdown after parsing.
+        // Let it go before indexing the two texts for the diff (FU131).
+        // Keep the exact submitted bytes for a refusal or the next edit.
         let parsed: DocumentContent
         do {
-            parsed = try MarkdownCacheService.parseMultiChapterMarkdownNamingRefusal(
-                text, bookTitle: book.title, bookAuthor: book.author
-            )
+            // Honor the recorded table reading even without the marker (B92).
+            guard let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL, tables: book.tableReading) else {
+                return refuse(.notText, tag: "TEXT_EDIT_REFUSED", "content.md is not UTF-8 text") // l10n: no (debug-log reason)
+            }
+            afterStep("decoded")
+            // A chapter nested past the limit cannot be exported. Refuse
+            // the edit even though the reader could keep the raw text.
+            parsed = try autoreleasepool {
+                try MarkdownCacheService.parseMultiChapterMarkdownNamingRefusal(
+                    text, bookTitle: book.title, bookAuthor: book.author
+                )
+            }
+            guard parsed.chapters.contains(where: { chapter in chapter.text.contains { !$0.isWhitespace } }) else {
+                return refuse(.noChapters, tag: "TEXT_EDIT_REFUSED", "content.md holds no chapter with anything in it") // l10n: no (debug-log reason)
+            }
+            if book.format.isAudio {
+                return takeTranscriptEdit(
+                    of: book, parsed: parsed, markdown: text, cache: cache, source: source,
+                    readingTexts: readingTexts, access: access, refuse: refuse
+                )
+            }
         } catch let refused as MarkdownCacheService.RefusedChapter {
             guard case let .nestedTooDeeply(limit)? = refused.refusal as? MarkupRefusal else {
                 return refuse(.failed(refused.refusal.localizedDescription), tag: "TEXT_EDIT_REFUSED", refused.refusal.localizedDescription)
@@ -1118,21 +1144,14 @@ final class BookTextEditSessions: Sendable {
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_REFUSED", error.localizedDescription)
         }
-        guard parsed.chapters.contains(where: { chapter in chapter.text.contains { !$0.isWhitespace } }) else {
-            return refuse(.noChapters, tag: "TEXT_EDIT_REFUSED", "content.md holds no chapter with anything in it") // l10n: no (debug-log reason)
-        }
-        if book.format.isAudio {
-            return takeTranscriptEdit(
-                of: book, parsed: parsed, markdown: text, cache: cache, source: source,
-                readingTexts: readingTexts, access: access, refuse: refuse
-            )
-        }
-
+        afterStep("parsed")
         let index = takenIndex(of: parsed, for: book, source: source, cache: cache)
         let content = DocumentContent(title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index)
+        afterStep("index")
         // The places follow their words into the edited text; they are
         // committed with the analysis, or not at all.
         let moved = movedPlaces(of: book, from: oldText, to: content, against: baseline, access: access)
+        afterStep("places")
         let committed: Book?
         do {
             committed = try LibraryPersistenceService.saveContentAnalysis(
@@ -1168,6 +1187,7 @@ final class BookTextEditSessions: Sendable {
             about: book,
             "\(index.chapters.count) chapter(s), \(index.totalWordCount) word(s), \(index.allHeadings.count) heading(s)"
         )
+        afterStep("record")
         // The bytes just taken, with the book's places as its record holds
         // them now.
         let aside = keepingTextAside ? keepOldText(bytes, of: committed) : nil
@@ -1211,7 +1231,7 @@ final class BookTextEditSessions: Sendable {
         guard book.holdsPlacesToMove, let oldText else { return nil }
         let original = book.relocatablePlaces
         // The bytes are read once: digested here, parsed below.
-        guard let oldBytes = try? oldText.textBytes(),
+        guard var oldBytes = try? oldText.textBytes(),
               access.hasher.digestOfData(oldBytes) == baseline.cache.digest
         else {
             logLine("PLACES_NOT_MOVED", about: book, "its earlier text was not kept as its places knew it")
@@ -1219,7 +1239,12 @@ final class BookTextEditSessions: Sendable {
         }
         let outcome: PlaceRelocator.Outcome
         do {
-            outcome = try PlaceRelocator.relocate(original, from: { try oldText.oldText(from: oldBytes) }, to: content)
+            outcome = try PlaceRelocator.relocate(original, from: {
+                // The relocator asks at most once. Release the checked bytes
+                // and parsing temporaries before it builds the old word list.
+                defer { oldBytes = Data() }
+                return try autoreleasepool { try oldText.oldText(from: oldBytes) }
+            }, to: content)
         } catch {
             logLine("PLACES_NOT_MOVED", about: book, error.localizedDescription)
             return nil
@@ -1327,15 +1352,11 @@ final class BookTextEditSessions: Sendable {
         guard let recorded else {
             return .unchanged(isInCloud ? nil : FileFingerprint(of: url, hasher: access.hasher))
         }
-        switch recorded.comparison(with: FileStamp(of: url), isDataless: isInCloud) {
-        case .same, .dataless, .unexamined:
-            return .unchanged(recorded)
-        case .resized:
-            return .changed
-        case .redated(let stamp):
-            guard let digest = try? access.hasher.digestOfFile(url) else { return .unchanged(recorded) }
-            return digest == recorded.digest ? .unchanged(FileFingerprint(stamp: stamp, digest: digest)) : .changed
-        }
+        guard !isInCloud, let stamp = FileStamp(of: url) else { return .unchanged(recorded) }
+        guard stamp.byteCount == recorded.byteCount else { return .changed }
+        guard !recorded.rulesOutEdit(with: stamp, at: url),
+              let digest = try? access.hasher.digestOfFile(url) else { return .unchanged(recorded) }
+        return digest == recorded.digest ? .unchanged(FileFingerprint(stamp: stamp, digest: digest)) : .changed
     }
 
     /// Whether the source at `url` holds other bytes than `recorded` says it

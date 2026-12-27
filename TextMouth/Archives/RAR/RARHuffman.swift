@@ -132,11 +132,15 @@ package struct RARHuffman {
 
 // MARK: - Code-length tables
 
-/// The code-length table that RAR 3, 4, and 5 store before a block's
-/// symbols: the lengths of the main tables, themselves Huffman coded.
+/// The lengths of a RAR block's main Huffman tables, themselves Huffman coded.
 package enum RARCodeLengths {
-    /// How many symbols the table of code lengths has.
-    private static let lengthSymbolCount = 20
+    /// RAR 2.0 gives 19 plain lengths (rardecode's `readCodeLengthTable20`).
+    /// It adds to the old table and changes only the part this block uses.
+    static func read20(into lengths: inout [UInt8], count: Int, from reader: inout RARBitReader) throws {
+        var codes = [UInt8](repeating: 0, count: 19)
+        for index in codes.indices { codes[index] = UInt8(truncatingIfNeeded: try reader.readBits(4)) }
+        try expand(codes, into: &lengths, from: &reader, addingToOld: true, rar20Count: count)
+    }
 
     /// Reads one code length for each element of `lengths` (rardecode's
     /// `readCodeLengthTable`).
@@ -148,9 +152,9 @@ package enum RARCodeLengths {
     package static func read(into lengths: inout [UInt8], from reader: inout RARBitReader, addingToOld: Bool) throws {
         // The 20 lengths of the length table itself: 4 bits each, where 15
         // followed by a count above 0 is a run of zeros.
-        var lengthLengths = [UInt8](repeating: 0, count: lengthSymbolCount)
+        var codes = [UInt8](repeating: 0, count: 20)
         var index = 0
-        while index < lengthSymbolCount {
+        while index < codes.count {
             let length = try reader.readBits(4)
             if length == 0x0F {
                 let zeros = try reader.readBits(4)
@@ -159,29 +163,42 @@ package enum RARCodeLengths {
                     continue
                 }
             }
-            lengthLengths[index] = UInt8(length)
+            codes[index] = UInt8(length)
             index += 1
         }
-        let lengthTable = RARHuffman(codeLengths: lengthLengths[...])
+        try expand(codes, into: &lengths, from: &reader, addingToOld: addingToOld)
+    }
 
-        index = 0
-        while index < lengths.count {
+    /// Expand literals and runs, clipping the last run to the active table.
+    /// RAR 2.0 has one repeat code, so its two zero codes start one earlier.
+    private static func expand(
+        _ codes: [UInt8], into lengths: inout [UInt8], from reader: inout RARBitReader,
+        addingToOld: Bool, rar20Count: Int? = nil
+    ) throws {
+        let lengthTable = RARHuffman(codeLengths: codes[...])
+        let limit = min(rar20Count ?? lengths.count, lengths.count)
+        let firstZero = rar20Count == nil ? 18 : 17
+        var index = 0
+        while index < limit {
             let symbol = try lengthTable.readSymbol(&reader)
             if symbol < 16 {
                 lengths[index] = addingToOld ? (lengths[index] &+ UInt8(symbol)) & 0x0F : UInt8(symbol)
                 index += 1
                 continue
             }
-            // 16 and 17 repeat the length before; 18 and 19 write zeros.
-            // 16 and 18 are short runs (3 to 10), 17 and 19 long (11 to 138).
-            let isShort = symbol == 16 || symbol == 18
-            let run = try isShort ? reader.readBits(3) + 3 : reader.readBits(7) + 11
-            var value: UInt8 = 0
-            if symbol < 18 {
+            let run: Int
+            if rar20Count != nil, symbol == 16 {
+                // RAR 2.0 refuses a leading repeat before reading its two
+                // count bits. Later formats read the count first.
                 guard index > 0 else { throw RARError.damaged(.lengthTable) }
-                value = lengths[index - 1]
+                run = try reader.readBits(2) + 3
+            } else {
+                let short = symbol == 16 || symbol == firstZero
+                run = try short ? reader.readBits(3) + 3 : reader.readBits(7) + 11
+                guard symbol >= firstZero || index > 0 else { throw RARError.damaged(.lengthTable) }
             }
-            let end = min(index + run, lengths.count)
+            let value = symbol < firstZero ? lengths[index - 1] : 0
+            let end = min(index + run, limit)
             while index < end {
                 lengths[index] = value
                 index += 1

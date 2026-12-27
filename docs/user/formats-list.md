@@ -70,7 +70,7 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
   It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
-<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift; status: incomplete; issues: DR36 -->
+<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
 Details: [What TextMouth reads: EPUB and word-processor documents](what-textmouth-reads.md).
 
@@ -78,7 +78,9 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
 - Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, comments, and pictures; iPhone: yes; Tested with real files.
 - Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
-- Word document older than Word 6 that is a compound file: read on the Mac by Apple's textutil, with headings guessed from font sizes; iPhone: no; Basic.
+- For a compound Word document (.doc, .dot) that lists two Word versions or gives a version earlier than Word 6, the Mac tries to recover the text with Apple's textutil.
+  [iPhone: no](import-progress-and-errors.md#documents-on-ios).
+  Tested with made samples.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
 - Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures, which have no description, and the names of its other attached files; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
@@ -122,11 +124,11 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
   Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
   On the Mac its folder's package.opf or index.html, chosen with Open Book…, imports the whole folder; the iPhone refuses either and says to use Import Folder….
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
-- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Information's Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
+- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Settings' Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
   A book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -146,9 +148,10 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
   For [hybrid WavPack](reads-audiobooks.md#true-audio-wavpack-and-monkeys-audio), choose the .wv and its .wvc correction together on the iPhone.
   A lossy .wv alone becomes AAC.
   Tested with made samples.
-- WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples, not Musepack.
+- WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples.
 - Nothing needs installing for those: TextMouth carries the converter.
-- Copy-protected audio (.aa, .aax, .aaxc, .m4p, and copy-protected ASF) is refused and never read.
+- TextMouth refuses .aa, .aax, .aaxc, .m4p and copy-protected ASF files.
+  It also [tells you about copy protection](reads-audiobooks.md#formats-only-ffmpeg-reads) when a Matroska, WebM or RealMedia file marks every sound track as encrypted.
 - Chapters come from more than tags: CUE sheets (.cue, or one in a FLAC file), markers in WAV, AIFF, and CAF files, CHAPTER comments in Ogg files, and Audacity label files (.txt) beside a folder's audio.
 - What a file holds decides, not its name, so an Ogg file named .m4a is converted all the same.
 
@@ -177,7 +180,9 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
   The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.
   A folder named .epub can be chosen with Open Book… on the Mac, and a book unzipped among other files is refused (see [Adding books](adding-books.md#a-books-index-file)).
-- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at the import, with the words timed to it as its transcript; iPhone: yes; Tested with made samples.
+- A DAISY audio book in a ZIP opens as one audiobook on the Mac and iPhone, with headings and any [printed pages](reads-pages-and-limits.md#pages-in-daisy-books).
+  TextMouth takes the transcript from words timed to the recording and names placeholder headings from the audio.
+  Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
@@ -206,7 +211,10 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - RSS 1.0: the same; iPhone: yes; Tested with made samples.
 - JSON Feed 1.0 and 1.1: the same; iPhone: yes; Tested with made samples.
 - A web page that names its feed: TextMouth finds the feed from it; iPhone: yes; Tested with made samples.
-- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
+- OPML (.opml) imports and exports [feeds and their folders](feeds.md#importing-and-exporting-opml).
+  On the iPhone both commands are in Settings under Feeds.
+  Tested with made samples.
+  The Files picker still needs a hand check.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
@@ -236,4 +244,4 @@ Each refusal names the file and says what to do next (see [Import progress and e
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
-- On the iPhone, a Word document older than Word 6, and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.
+- On the iPhone, [a Word file the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios), and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

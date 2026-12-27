@@ -174,7 +174,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         }
         try check(in: package)
         for file in files {
-            guard unlink(file.url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard unlink(file.url.path) == 0 else { throw POSIXError(errno: errno) }
         }
     }
 
@@ -292,18 +292,18 @@ extension LibraryViewModel {
 /// Words shared by the list, its questions and the messages that lead here.
 enum KeptCopyWording {
     static var title: String {
-        // Translators: Row and list title in Book Information. These are earlier versions retained on this device.
+        // Translators: Row and list title in Book Settings. These are earlier versions retained on this device.
         InterfaceText.line("keptCopy.title", "Kept Copies")
     }
 
     static var kept: String {
-        // Translators: After a save or replacement, where to find the text. Book Information and Kept Copies are screen names.
-        InterfaceText.line("keptCopy.kept", "A copy of the text was saved in Book Information under Kept Copies.")
+        // Translators: After a save or replacement, where to find the text. Book Settings and Kept Copies are screen names.
+        InterfaceText.line("keptCopy.kept.settings", "A copy of the text was saved in Book Settings under Kept Copies.")
     }
 
     static var keeps: String {
-        // Translators: Before replacing text, where the user's edit will go. Book Information and Kept Copies are screen names.
-        InterfaceText.line("keptCopy.keeps", "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text.")
+        // Translators: Before replacing text, where the user's edit will go. Book Settings and Kept Copies are screen names.
+        InterfaceText.line("keptCopy.keeps.settings", "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text.")
     }
 
     static var putBack: String {

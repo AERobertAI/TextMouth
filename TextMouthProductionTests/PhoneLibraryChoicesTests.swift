@@ -189,6 +189,28 @@ extension PhoneLibraryChoicesTests {
         XCTAssertNil(rows.followViews(in: list, opening: false), "Say the replacement just once")
     }
 
+    /// A reader can cover the Library without changing its rows. Back
+    /// must not revive the sort announcement from that earlier visit.
+    func testASortConfirmationNeedsTheSameVisitAndOrder() {
+        let library = PhoneLibraryFixture.model(books: [])
+        let location = LibraryLocation(category: .allItems, folderPath: "")
+        let rows = PhoneLibraryFixture.rows(of: library, at: location)
+        let screen = SheetConfirmations()
+        let first = rows.sortIsCurrent(in: screen)
+        XCTAssertTrue(first())
+        screen.close()
+        let second = rows.sortIsCurrent(in: screen)
+        XCTAssertFalse(first())
+        XCTAssertTrue(second())
+        let ascending = library.sortState(at: location).isAscending
+        library.library.folderSortSettings[location.sortSettingsKey] = FolderSortSetting(sortField: .title, sortAscending: !ascending)
+        XCTAssertFalse(second())
+        let changed = rows.sortIsCurrent(in: screen)
+        XCTAssertTrue(changed())
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        XCTAssertFalse(changed())
+    }
+
     /// Sort-only edits are saved outside the definitions. Arrival must
     /// refresh that list even though its view compares equal.
     func testASortOnlyEditRefreshesTheSameView() {
@@ -232,6 +254,29 @@ extension PhoneLibraryChoicesTests {
         feed.title = "The Weekly"
         let item = FeedItem(id: "guid:one", guid: "one", title: "The Interview", firstSeen: Date())
         model.feeds.store.add(FeedRecord(feed: feed, items: [item]))
+        // A view's folder condition and a search both need the path, without a title sort.
+        let episodes = LibraryViewEditorModel()
+        episodes.lists = [.episodes]
+        episodes.addCondition(.folder)
+        let location = LibraryLocation(view: episodes.definition(), folderPath: "")
+        var downloaded = PhoneLibraryFixture.book(item.title)
+        downloaded.feedLink = FeedBookLink(feedID: feed.id, itemID: item.id)
+        downloaded.tmbDirectoryName = "Interview.tmb"
+        model.library.books.append(downloaded)
+        #if DEBUG
+        let sorts = model.feeds.store.titleSortCount
+        #endif
+        XCTAssertEqual(model.filterContext(for: location)?.feedFolderPaths, [feed.id: folder.fullPath])
+        let place = LibrarySearchPlace(kind: .folder(path: folder.fullPath), name: folder.name)
+        let found = model.librarySearchSource.books(LibrarySearchRequest(place: place, includesFeeds: true))
+        XCTAssertEqual(found.map(\.id), [downloaded.id])
+        XCTAssertEqual(found.first?.feedTitle, feed.title)
+        #if DEBUG
+        XCTAssertEqual(model.feeds.store.titleSortCount, sorts)
+        #endif
+        // The row assertions below exercise the undownloaded item.
+        model.library.books.removeAll { $0.id == downloaded.id }
+
         let draft = LibraryViewEditorModel()
         draft.name = "Subscriptions"
         draft.lists = [.feeds]

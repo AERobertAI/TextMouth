@@ -49,19 +49,10 @@ enum TranscriptStore {
     /// transcript runs to megabytes and only TextMouth reads it, with sorted
     /// keys, so one transcript is always written as the same bytes, and
     /// with ISO 8601 dates, as bookInfo.json writes its own.
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
+    private static let encoder = StoredJSON.encoder([.sortedKeys, .withoutEscapingSlashes], isoDates: true)
 
     /// How transcript.json is read.
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
+    private static let decoder = StoredJSON.decoder(isoDates: true)
 
     // MARK: Reading
 
@@ -129,17 +120,17 @@ enum TranscriptStore {
         try decoder.decode(Transcript.self, from: bytes)
     }
 
-    // MARK: Book Information
+    // MARK: Book Settings
 
-    /// The line Book Information's Transcript detail shows for `book`, or nil
+    /// The line Book Settings' Transcript detail shows for `book`, or nil
     /// when it shows none: a book that is not an audiobook, one without a
     /// package of its own, and one without a transcript the sheet could name
     /// (`TranscriptionWording.bookInfoLine(for:)`).
     ///
     /// The transcript is read on a background queue, as a long book's runs to
     /// tens of megabytes, and never downloaded: one only in iCloud is told as
-    /// such. The Book Information sheets call it as they appear and show the
-    /// detail once it answers.
+    /// such. Book Settings calls it as it appears and shows the detail once it
+    /// answers.
     static func bookInfoLine(for book: Book) async -> String? {
         guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         // The package's place is found here, on the caller's actor, so only

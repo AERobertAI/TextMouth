@@ -21,6 +21,19 @@ final class BraillePrintPageNumberTests: XCTestCase {
         XCTAssertEqual(numbers(["Reference 1", "S1", "A-3"]), [",R#A", ",S#A", ",A#C"])
     }
 
+    /// Read the same print names back from the writer's cells (FR68),
+    /// including a chapter prefix, a range and front matter in either case.
+    func testPrintLabelsSurviveTheBrailleWriter() {
+        let runs = [
+            ["IV48", "IV49-51", "IV52"], ["6-11", "6-12", "6-13"], ["IV6-11", "IV6-12"],
+            ["iii", "v", "IX"], ["3b", "77S"],
+        ]
+        for labels in runs {
+            let numbers = BraillePrintPageNumber.numbers(for: labels, code: .unified)
+            XCTAssertEqual(numbers.map { BraillePageNumbers(printPageNumber: $0?.cells, firstBlockIndex: 0).printPageLabel }, labels)
+        }
+    }
+
     /// Two facing pages under one number keep the hyphen between them (§1.12.1), where the same form beside pages of the same
     /// chapter leaves it out.
     func testTwoPagesUnderOneNumberKeepTheirHyphen() {

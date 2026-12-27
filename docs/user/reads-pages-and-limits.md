@@ -3,7 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
-The iPhone finds pages and tables, and holds to the limits, as the Mac does, since both apps share these readers; a Word document older than Word 6 it refuses (see [Documents on iOS](import-progress-and-errors.md#documents-on-ios)).
+Both apps use the same readers and limits for pages and tables.
+The iPhone refuses [the Word files that the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios).
 
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
@@ -47,9 +48,23 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A document Word never laid out, such as one another program made, holds only its author's page breaks, so TextMouth shows fewer pages than Word would.
 
 ### Pages in DAISY books
-<!-- id: pages-daisy-books; keys: pagenum, page-front, page-normal, DTBook, SMIL, page reader 1.0.1; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: pages-daisy-books; keys: pagenum, page-front, page-normal, page-special, DTBook, SMIL, pageList, page reader 1.0.1; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Services/BookContentAnalysisService.swift -->
 
-- In a DAISY book, pages are the page numbers the book gives, which are not read aloud as "[Page 12]".
+- In a DAISY audiobook, [Go to Page](reader-pages.md#go-to-page) takes you to the printed page in the recording, even when the book has no text.
+  On the Mac use Option-Command-G, or on the iPhone open Go To and choose Page.
+  Type the label the book gives, such as 84, iv or Plate A.
+  You can skip by page and hear the page in Where Am I?
+- The pages come from ncc.html in DAISY 2.02 and the NCX page list in DAISY 3.
+  A silent mark takes you to the next recorded phrase.
+  A broken link gives no page, and the other pages still work.
+- TextMouth checks older imports for pages at launch or when you open the book, without moving your place.
+  If the book's files lack the page list, it looks for the original ZIP or .daisy file where you imported it from on this device.
+  It adds the pages only if the audio file names and the start and end times of the passages match.
+  It leaves files in the cloud until you download them.
+  The check at launch runs in the background and leaves a book alone while you edit or convert its audio.
+  If the book's package is read-only, you can still use the pages when you open the book.
+  TextMouth waits until it can write to the package to save them.
+- In a DAISY text book, the page numbers the book gives are not read aloud as "[Page 12]".
 - A DAISY 3 book of several DTBook files numbers a page that holds no words by its place in the whole book: 1, 2, then 3, 4.
 - The first launch of version 0.4.7 reads every DAISY book again, once, as the DAISY page reader changed (version 1.0.1), and your place follows its words.
   Only a DAISY 3 book of several DTBook files, with a page that holds no words after an earlier page or with files that were read out of order, ends with another text; every other DAISY book reads byte for byte as before.
@@ -92,10 +107,11 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In Word 6 and Word 95 documents, a page break, a section that starts a page, and a paragraph set to start a page begin pages, as in a Word 97-2003 document.
 - A continuous section break begins none, where textutil began a page.
 
-### Pages in a Word document older than Word 6
+### Pages in Word files read by textutil
 <!-- id: pages-word-document-older-than; keys: textutil second run, page break, field instructions, dropped break; src: TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
-- On the Mac, a Word document older than Word 6 has the page breaks textutil reports in a second run, numbered from 1, with the words textutil ran together at a break kept apart.
+- For [the Word documents it reads](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads), textutil reports page breaks in a second run on the Mac.
+  TextMouth numbers the pages from 1 and separates words textutil ran together at a break.
 - A break whose surroundings differ in textutil's two readings is dropped, never placed wrongly.
 - A Word field such as a table of contents or a link does not put the two readings out of step, since the breaks are placed before textutil's field instructions are removed.
 
@@ -104,12 +120,13 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - In BRF and PEF braille files, every braille page is a page, the pages an embosser or a braille display counts.
 - A page is named by its braille page number read as print, as ⠼⠁⠃ reads 12 and ⠏⠼⠁, a preliminary page, reads p1, and a Roman numeral reads as itself, iii.
-  Go to Page and the page labels use it, whichever number the book also shows.
+  Go to Page and the page labels use it by default.
 - The braille page number stands where the book's layout puts it: at the end of the top line in a book that shows no print pages, as BARD books do (EBAE Rule III §16), and at the end of the last line in a book that shows them (Braille Formats 2016, section 1.15.1).
 - A page whose number the book left off, as the even pages of a two-sided book, is named by the number its place gives it, but only where the numbers around it leave no doubt.
   Otherwise it is named by its place among the book's pages, the first being 1, as is a page with no braille page number that TextMouth can read.
 - A book of several volumes may number its pages on from one volume to the next, as BARD books do, or begin again in each volume; a page is named as its book numbers it.
-- A print page number, such as a transcription of a print book carries, is kept with the page but names none, and is left out of the text.
+- [Use print page numbers in braille books](settings-braille.md#use-print-page-numbers-in-braille-books) names each page by the print number at its top if it has one.
+  A change of print page further down does not start another braille page.
 - A page that begins in the middle of a paragraph begins at its first word there.
 - A page with neither words nor a number, such as the blank back of a two-sided page or the empty page a form feed leaves at a file's start or end, is not a page.
 - A BRF without form feeds, which TextMouth cuts every 25 lines only to read its layout, has pages only when braille page numbers end most of those 25-line pieces.
@@ -199,8 +216,11 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
   A KFX book's pictures count toward the 64 MB; the parts in a .kfx-zip may hold 64 MB each, and 256 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
+  If one is larger, the message names the file and gives the limit.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
-  In a ZIP that a password protects, an audio file may hold up to 256 MB, and the whole DAISY book 512 MB.
+  In a ZIP that a password protects, an audio file may hold up to 256 MB.
+  If the book stays locked in the library, TextMouth can unlock up to 512 MB in all.
+  If a track is too large, unpack the ZIP first and import the folder.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: attached files are [named, not opened](what-textmouth-reads.md#rich-text-word-6-to-word-2003-opendocument-text-and-word-2003-xml), and do not count toward it.
 
 ## How the Library window names a format

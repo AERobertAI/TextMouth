@@ -61,7 +61,13 @@ final class SyncSpaceSettings: ObservableObject {
         let clamped = SyncDeviceSettings.clampedDays(days)
         guard clamped != settings.removeAfterDays else { return }
         save(settings.changing(removeAfterDays: .some(clamped), at: now()))
-        if announcing { announce(SyncWording.announceRemoveAfter(clamped)) }
+        if announcing { sayRemoveAfterDays(clamped) }
+    }
+
+    /// The stepper's arrows say each choice even when a shorter interval
+    /// waits until the control closes. VoiceOver adjusts it silently here.
+    func sayRemoveAfterDays(_ days: Int?) {
+        announce(SyncWording.announceRemoveAfter(days))
     }
 
     /// Chooses whether automatic syncing downloads on any connection (FU27), and says the choice. The sync

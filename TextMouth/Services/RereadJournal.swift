@@ -5,7 +5,7 @@ import TextMouthParsers
 
 // MARK: - A Re-read Is Whole or Not at All (FR33's review)
 
-/// What a re-read from Book Information keeps of a book just before it
+/// What a re-read from Book Settings keeps of a book just before it
 /// replaces the book's text: content.md and contentIndex.json as they were,
 /// their bytes and their times, in a folder of this device's own
 /// (`MachineLocalPaths.rereadJournals`), until the book's record holds the
@@ -134,8 +134,7 @@ struct RereadJournal: Sendable {
         let busy = inUse.withLock { $0 }
         var finished: [RereadJournal] = []
         for entry in entries {
-            guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
-                  !busy.contains(entry.lastPathComponent) else { continue }
+            guard FolderContents.isFolder(entry), !busy.contains(entry.lastPathComponent) else { continue }
             // Named from `folder` rather than taken as listed, which may spell the path differently (/private/var for /var).
             let journalFolder = folder.appendingPathComponent(entry.lastPathComponent, isDirectory: true)
             if let data = try? Data(contentsOf: recordURL(in: journalFolder)),

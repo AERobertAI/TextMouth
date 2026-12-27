@@ -7,7 +7,7 @@ import XCTest
 
 /// The feed reader's commands (FR03): what a feed and an item offer, by
 /// where an item's download stands, and what each does through the engine,
-/// against a stub server: Check Feed, Feed Info… with the feed's own
+/// against a stub server: Check Feed, Feed Settings… with the feed's own
 /// settings and folder, Mark All Played, Unsubscribe, which deletes nothing
 /// here and so acts at once, saying the feed and its downloads stay (FR14),
 /// Open, Download, Cancel Download, Delete Download (after a confirmation
@@ -49,7 +49,7 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(titles(.notDownloaded, played: true, article: true).dropFirst(2).first, "Mark Unread")
     }
 
-    /// A subscribed feed offers Check Feed, Feed Info…, Mark All Played (Mark
+    /// A subscribed feed offers Check Feed, Feed Settings…, Mark All Played (Mark
     /// All Read for articles), Unsubscribe…, and Delete Feed… (FR14),
     /// always; an unsubscribed one's are `FeedSubscriptionShownTests`' (FR11,
     /// branch D).
@@ -57,7 +57,7 @@ final class FeedUICommandsTests: XCTestCase {
         let feedID = UUID()
         XCTAssertEqual(
             FeedAction.actions(for: feedID, noun: .episode).map(\.title),
-            ["Check Feed", "Feed Info…", "Mark All Played", "Unsubscribe…", "Delete Feed…"]
+            ["Check Feed", "Feed Settings…", "Mark All Played", "Unsubscribe…", "Delete Feed…"]
         )
         XCTAssertEqual(FeedAction.actions(for: feedID, noun: .article).map(\.title).dropFirst(2).first, "Mark All Read")
         XCTAssertTrue(FeedAction.actions(for: feedID, noun: .item).allSatisfy { $0.feedID == feedID })
@@ -333,7 +333,7 @@ final class FeedUICommandsTests: XCTestCase {
         )
     }
 
-    /// Feed Info… opens the feed's sheet; its two settings follow the
+    /// Feed Settings… opens the feed's sheet; its two settings follow the
     /// global ones until the listener gives the feed its own, and its
     /// folder can be changed for new downloads. Unchecking "Use the global
     /// setting" for List and download gives the feed the global choice as
@@ -450,7 +450,7 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(FeedWording.unsubscribeTitle(asksFirst: false), "Unsubscribe")
     }
 
-    /// Feed Info's folder line says what choosing another folder does since
+    /// Feed Settings' folder line says what choosing another folder does since
     /// a feed's downloads stay in its own folder (FR11): the feed's items,
     /// those downloaded too, are listed in the new folder (REV11), where
     /// they once stayed behind.
@@ -463,7 +463,7 @@ final class FeedUICommandsTests: XCTestCase {
 
     // MARK: - The Sheets as Drawn
 
-    /// Feed Info draws its two own settings, each with a "Use the global
+    /// Feed Settings draws its two own settings, each with a "Use the global
     /// setting" checkbox: the List and download pop-up menu (FR11), its
     /// titles naming the feed's episodes, with its number, a stepper and a
     /// number field; and the days before deleting played downloads, with its
@@ -532,7 +532,7 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
-    /// Feed Info's "Use the global setting" hint points to Settings, Feeds,
+    /// Feed Settings' "Use the global setting" hint points to Settings, Feeds,
     /// as every other spoken pointer in the app names the window Settings.
     func testFeedInfosHintNamesTheSettingsWindow() {
         XCTAssertEqual(
@@ -541,7 +541,7 @@ final class FeedUICommandsTests: XCTestCase {
         )
     }
 
-    /// The words of a description: the heading Feed Info shows, and the
+    /// The words of a description: the heading Feed Settings shows, and the
     /// label of a text area, which names whose description it is.
     func testTheDescriptionsWords() {
         XCTAssertEqual(FeedWording.descriptionLabel, "Description")
@@ -565,7 +565,7 @@ final class FeedUICommandsTests: XCTestCase {
         notes(in: view)?.coordinator.chapter
     }
 
-    /// Feed Info draws the feed's description, under its Description
+    /// Feed Settings draws the feed's description, under its Description
     /// heading, as formatted text named with the feed's title, so VoiceOver
     /// says the heading's word once and then whose description the text
     /// is; until October 6, 2026 the text was named Description too, and
@@ -615,15 +615,15 @@ final class FeedUICommandsTests: XCTestCase {
             makingFolder: true
         )
         withHostedView(sheet, size: NSSize(width: 560, height: 680), until: {
-            !self.accessibilityElements(labelled: FeedWording.doneTitle, in: $0).isEmpty
+            !self.accessibilityElements(labelled: CommonWording.done, in: $0).isEmpty
         }) { hosting in
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
             XCTAssertEqual(dones, 1)
         }
     }
 
-    /// Feed Info itself, with its folder picker's New Folder fields shown:
-    /// Escape closes the fields and never Feed Info, its Done giving Escape
+    /// Feed Settings itself, with its folder picker's New Folder fields shown:
+    /// Escape closes the fields and never Feed Settings, its Done giving Escape
     /// up meanwhile, so the fields' Cancel New Folder alone takes it, as in
     /// the Move sheet; once they are closed, a second Escape presses Done
     /// (REV13 app 5, until then tested only through a stand-in sheet).
@@ -659,7 +659,7 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
-    /// Feed Info has no Return-key button of its own: Escape presses Done,
+    /// Feed Settings has no Return-key button of its own: Escape presses Done,
     /// and Return stays with the number fields, entering the number typed,
     /// so while the folder picker's New Folder fields are shown their
     /// Create is the one button Return presses, as in the Move sheet.

@@ -86,6 +86,8 @@ enum AudioEditBookRender {
         /// undone and the original audio was rendered back, which the
         /// podcast chapters kept beside it fit again.
         let appliedEditCount: Int
+        /// Names this render of one track even when the folder's checksum stays the same.
+        var checksum: String?
         /// Whether the file was written without the chapter markers the
         /// render had for it (`AudioEditRenderer.Outcome`), which the save
         /// then says.
@@ -163,7 +165,7 @@ enum AudioEditBookRender {
                 duration: Double(current.frames) / current.sampleRate,
                 rendered: list.isSavedOnlyInFile,
                 leftUnfinished: list.isSavedOnlyInFile ? list.unfinishedSave : nil,
-                appliedEditCount: list.appliedEntries.count
+                appliedEditCount: list.appliedEntries.count, checksum: list.file.checksum
             )
         }
         let renderedIDs = list.appliedEntries.map(\.id)
@@ -228,8 +230,7 @@ enum AudioEditBookRender {
                 try SavedFile.flushAllToDisk(at: staged)
                 try SavedFile.moveReplacing(staged, destination)
             } catch {
-                let failure = error as NSError
-                throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
+                throw AudioEditError.renderFailed(error.logSummary)
             }
         }
         return Result(
@@ -238,6 +239,7 @@ enum AudioEditBookRender {
             duration: writtenSeconds,
             rendered: true,
             appliedEditCount: renderedIDs.count,
+            checksum: rendered.checksum,
             chapterMarkersLeftOut: outcome.chapterMarkersLeftOut
         )
     }

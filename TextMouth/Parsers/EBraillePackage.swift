@@ -108,25 +108,20 @@ package struct EBraillePackage {
     /// made on another system may spell a reference in another case. The
     /// first file listed at a spelling wins, as a first-match scan finds it.
     struct FileIndex {
-        /// The files by their exact spelling.
-        private let exact: Set<String>
-        /// The first file at each spelling, lowercased.
-        private let byLowercasedPath: [String: String]
+        /// Return the spelling actually listed, even for an accent that
+        /// Swift compares equal in two different encodings.
+        let file: (String) -> String?
 
-        /// The index of `paths`, read once.
+        /// An unpacked book needs one index of the folder's files.
         init(_ paths: [String]) {
-            var byLowercasedPath: [String: String] = [:]
-            for path in paths where byLowercasedPath[path.lowercased()] == nil {
-                byLowercasedPath[path.lowercased()] = path
-            }
-            self.exact = Set(paths)
-            self.byLowercasedPath = byLowercasedPath
+            var index = PackagePathIndex<String>()
+            for path in paths { index.add(path, at: path, isFile: true) }
+            file = index.file
         }
 
-        /// The file named `path`, as the package spells it: the one spelled
-        /// so, else the first in any letter case; nil when there is none.
-        func file(_ path: String) -> String? {
-            exact.contains(path) ? path : byLowercasedPath[path.lowercased()]
+        /// A ZIP's provider has already indexed its files.
+        init(_ archive: ArchiveFileProvider) {
+            file = archive.regularFilePath
         }
     }
 
@@ -202,8 +197,7 @@ package struct EBraillePackage {
     ///   The others only ask what the package document says.
     /// - Throws: as `open(at:)` throws before it reads the reading order.
     private static func openPackageDocument(at url: URL, forImport: Bool = false) throws -> OpenedPackageDocument {
-        let provider = try makeProvider(for: url, wholeArchive: forImport)
-        let files = FileIndex(provider.listFiles())
+        let (provider, files) = try makeProvider(for: url, wholeArchive: forImport)
         if forImport { try ImportCancellation.throwIfCancelled() }
         let documentPath = try packageDocumentPath(in: provider, files: files)
         return OpenedPackageDocument(
@@ -217,15 +211,16 @@ package struct EBraillePackage {
     /// file list kept once.
     /// - Throws: as `openArchive(at:)` throws, and, for a `wholeArchive`, as
     ///   `ArchiveFileProvider.refuseShortListing(damage:)` throws.
-    private static func makeProvider(for url: URL, wholeArchive: Bool) throws -> DAISYFileProvider {
-        var isFolder: ObjCBool = false
-        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
-        if isFolder.boolValue { return CachingFileProvider(wrapping: DirectoryFileProvider(baseURL: url)) }
+    private static func makeProvider(for url: URL, wholeArchive: Bool) throws -> (DAISYFileProvider, FileIndex) {
+        if url.isFolder {
+            let provider = DirectoryFileProvider(baseURL: url)
+            return (provider, FileIndex(provider.listFiles()))
+        }
         // The package guard admitted the archive by the sizes it records
         // (`PackageGuard`), so no file is read past its own.
         let provider = ArchiveFileProvider(archive: try openArchive(at: url, wholeArchive: wholeArchive), holdingToDeclaredSizes: true)
         if wholeArchive { try provider.refuseShortListing(damage: EPUBParserError.damagedFile) }
-        return CachingFileProvider(wrapping: provider)
+        return (provider, FileIndex(provider))
     }
 
     /// The ZIP archive at `url`, opened by the EPUB reader's code

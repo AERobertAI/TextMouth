@@ -9,7 +9,7 @@ extension PhoneLibraryView {
             searchFieldFocused = false
             rows.toggleEditing()
         } label: {
-            Label(editing ? LibraryListWording.done : LibraryListWording.edit,
+            Label(editing ? CommonWording.done : CommonWording.edit,
                   systemImage: editing ? "checkmark.circle.fill" : "checkmark.circle")
         }
         .accessibilityLabel(bar?.counted(LibraryListWording.exitEditMode) ?? LibraryListWording.enterEditMode)
@@ -88,7 +88,7 @@ extension PhoneLibraryView {
         withCheckedFiles(bar, moving: true) { books in
             let move = PhoneFolderSheetModel(
                 task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library, announceMove: false)),
-                ownerSaysAfterClosing: { sayAfterSheet = $0 }
+                ownerSaysAfterClosing: { sayAfterSheet($0) }
             )
             open(.moveSelection(move), from: .moveSelection)
         }

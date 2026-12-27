@@ -8,7 +8,8 @@ import TextMouthBase
 /// each finished book published the whole model, which re-rendered every
 /// Library window's list. They are an object of their own now, which only
 /// the views that show them observe: the overlay over each of the Mac's
-/// Library windows (`ProgressObserver`), and Redo Text Extraction's rows in
+/// Library windows (`ProgressObserver`), the iPhone's Library row
+/// (`PhoneTextExtractionProgress`), and Redo Text Extraction's rows in
 /// Settings, the Mac's (`StorageExtractionRows`) and the iPhone's
 /// (`PhoneLibraryMaintenance`).
 @MainActor

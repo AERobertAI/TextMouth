@@ -80,7 +80,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
             "Its conditions and sort are deleted. The books, episodes, articles, and feeds it lists stay in the library, "
                 + "and a Library window showing it shows another view."
         )
-        XCTAssertEqual([W.deleteButton, W.cancelButton, W.restoreButton], ["Delete", "Cancel", "Restore Default"])
+        XCTAssertEqual([CommonWording.delete, CommonWording.cancel, W.restoreButton], ["Delete", "Cancel", "Restore Default"])
         XCTAssertEqual(W.deleted(name: "Unread EPUBs"), "Deleted Unread EPUBs.")
         XCTAssertEqual(W.restoreHint, "Gives the view back the name, conditions, sort, and limit TextMouth gave it.")
         XCTAssertEqual(W.restoreUnchangedHint, "This view is as TextMouth made it.")
@@ -253,7 +253,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
         actions.library.setFolderSortSetting(FolderSortSetting(sortField: .title, sortAscending: true), for: "__unopened__")
         XCTAssertTrue(actions.sortDiffers(for: unopened))
 
-        XCTAssertEqual(actions.restoreDefault(unopened), "Restored Unopened.")
+        XCTAssertEqual(actions.restoreDefault(unopened), .success("Restored Unopened."))
         var expected = LibraryViewDefinition.shipped(.unopened)
         expected.visibility = .whenApplicable
         XCTAssertEqual(actions.store.list.view(.category(.unopened)), expected)
@@ -262,7 +262,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
 
         // A sort saved alone is reason enough, and is removed.
         actions.library.setFolderSortSetting(FolderSortSetting(sortField: .author, sortAscending: true), for: "__allItems__")
-        XCTAssertEqual(actions.restoreDefault(.shipped(.allItems)), "Restored All Items.")
+        XCTAssertEqual(actions.restoreDefault(.shipped(.allItems)), .success("Restored All Items."))
         XCTAssertNil(actions.library.library.folderSortSettings["__allItems__"])
     }
 
@@ -304,15 +304,15 @@ final class LibraryViewsSettingsTests: XCTestCase {
         var feeds = try XCTUnwrap(LibraryViewDefinition.shipped(LibraryViewID.feeds))
         feeds.name = "Podcasts"
         actions.store.update { $0.replace(feeds) }
+        let question = PhoneViewQuestion(.restore, for: PhoneViewTarget(feeds, in: actions))
         var allItems = LibraryViewDefinition.shipped(.allItems)
         allItems.name = "Feeds"
         actions.store.update { $0.replace(allItems) }
         let before = actions.store.list
 
-        XCTAssertEqual(
-            actions.restoreDefault(feeds),
-            "Another view is named Feeds. Rename it first, then restore this view."
-        )
+        let refused = OperationOutcome.failure("Another view is named Feeds. Rename it first, then restore this view.")
+        XCTAssertEqual(actions.restoreDefault(feeds), refused)
+        XCTAssertEqual(question.confirm(in: actions), refused)
         XCTAssertEqual(actions.store.list, before)
         var list = before
         XCTAssertFalse(list.restoreDefault(.feeds))
@@ -329,7 +329,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
         let unopened = LibraryViewDefinition.shipped(.unopened)
         XCTAssertTrue(actions.commands(for: unopened).contains(.restoreDefault))
 
-        XCTAssertEqual(actions.restoreDefault(unopened), "Restored Unopened.")
+        XCTAssertEqual(actions.restoreDefault(unopened), .success("Restored Unopened."))
         let shown = actions.shownSortSetting(of: unopened)
         XCTAssertEqual(shown.sortField, .dateAdded)
         XCTAssertFalse(shown.sortAscending)
@@ -420,7 +420,7 @@ extension LibraryViewsSettingsTests {
         changed.name = "Updated"
         XCTAssertTrue(actions.store.update { $0.replace(changed) })
         XCTAssertNil(target.perform(.duplicate, in: actions))
-        XCTAssertEqual(request.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(request.confirm(in: actions), .failure(PhoneLibraryEditWording.changed))
         XCTAssertEqual(actions.store.list.view(view.id), changed)
         XCTAssertTrue(actions.store.update { $0.replace(view) })
         XCTAssertNil(request.confirm(in: actions))
@@ -428,7 +428,7 @@ extension LibraryViewsSettingsTests {
         cancelled.cancel()
         XCTAssertNil(cancelled.confirm(in: actions))
         let fresh = PhoneViewQuestion(.delete, for: target)
-        XCTAssertEqual(fresh.confirm(in: actions), "Deleted Index.")
+        XCTAssertEqual(fresh.confirm(in: actions), .success("Deleted Index."))
         XCTAssertNil(actions.store.list.view(view.id))
         XCTAssertNil(fresh.confirm(in: actions))
     }
@@ -456,10 +456,10 @@ extension LibraryViewsSettingsTests {
         let restore = PhoneViewQuestion(.restore, for: before)
         let sortKey = try XCTUnwrap(builtin.sortSettingsKey)
         actions.library.library.folderSortSettings[sortKey] = FolderSortSetting(sortField: .dateAdded, sortAscending: false)
-        XCTAssertEqual(restore.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(restore.confirm(in: actions), .failure(PhoneLibraryEditWording.changed))
         XCTAssertEqual(actions.shownSortSetting(of: builtin).sortField, .dateAdded)
         let fresh = PhoneViewQuestion(.restore, for: PhoneViewTarget(builtin, in: actions))
-        XCTAssertEqual(fresh.confirm(in: actions), "Restored All Items.")
+        XCTAssertEqual(fresh.confirm(in: actions), .success("Restored All Items."))
         XCTAssertNil(fresh.confirm(in: actions))
     }
 
@@ -521,7 +521,7 @@ extension LibraryViewsSettingsTests {
         // A genuine Title setting looks identical but supersedes the old offer.
         actions.library.library.folderSortSettings[key] = .defaultSort
         XCTAssertFalse(offer.permits(.reverseDirection, at: location, in: actions.library))
-        XCTAssertEqual(question.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(question.confirm(in: actions), .failure(PhoneLibraryEditWording.changed))
         XCTAssertEqual(actions.store.list.view(view.id), view)
     }
 }
@@ -583,7 +583,8 @@ extension LibraryViewsSettingsTests {
             work()
         }
         guard case .report(let words, _) = actions.perform(.moveUp, on: id) else { return XCTFail("No position") }
-        PhoneViewTarget.announce(words, in: actions.store)
+        let screen = SheetConfirmations()
+        PhoneViewTarget.announce(words, in: actions.store, confirmingIn: screen)
         XCTAssertEqual(heard, ["Unopened, 2 of 6"])
         finish?(false)
         retry?()
@@ -592,5 +593,19 @@ extension LibraryViewsSettingsTests {
         XCTAssertNotNil(actions.perform(.moveDown, on: id))
         retry?()
         XCTAssertEqual(heard, [words, words])
+
+        // This time only the window changed, while the words waited for
+        // the sheet to close. No confirmation belongs on the next screen.
+        var delayed: AnnouncementResults.Work?
+        PhoneAnnouncer.schedule = { _, work in delayed = work }
+        PhoneViewTarget.announce("Restored", in: actions.store, confirmingIn: screen)
+        screen.close()
+        XCTAssertNotNil(delayed)
+        delayed?()
+        XCTAssertEqual(heard, [words, words])
+        PhoneViewTarget.announce("Deleted", in: actions.store, confirmingIn: nil)
+        screen.close()
+        delayed?()
+        XCTAssertEqual(heard, [words, words, "Deleted"])
     }
 }

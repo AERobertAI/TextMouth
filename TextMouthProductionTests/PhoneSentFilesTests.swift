@@ -278,15 +278,17 @@ final class PhoneSentFilesTests: XCTestCase {
     /// didn't name: alone each could only fail again. Nothing else comes along.
     func testAFileTriedAgainBringsWhatItsImportNeeds() throws {
         let files = try receive("Radio.m3u", "01.mp3", "02.mp3", "Dune.epub", "Shelf.part1.rar", "Shelf.part2.rar")
-        try Data("01.mp3\n02.mp3\n".utf8).write(to: files[0])
+        guard files.count == 6 else { return XCTFail("Expected six files in the Inbox") }
+        let playlist = files[0], book = files[3], firstVolume = files[4]
+        try Data("01.mp3\n02.mp3\n".utf8).write(to: playlist)
         for (tried, sent) in [
-            (files[0], ["01.mp3", "02.mp3", "Radio.m3u"]),
-            (files[3], ["Dune.epub"]),
-            (files[4], ["Shelf.part1.rar", "Shelf.part2.rar"]),
+            (playlist, ["01.mp3", "02.mp3", "Radio.m3u"]),
+            (book, ["Dune.epub"]),
+            (firstVolume, ["Shelf.part1.rar", "Shelf.part2.rar"]),
         ] {
-            XCTAssertEqual(names(PhoneSentFiles.withCompanions([tried], in: inbox)), sent)
+            XCTAssertEqual(names(PhoneSentFiles.withCompanions([tried], in: inbox).files), sent)
         }
-        XCTAssertEqual(PhoneSentFiles.withCompanions([files[3]], in: nil), [files[3]])
+        XCTAssertEqual(PhoneSentFiles.withCompanions([book], in: nil).files, [book])
     }
 
     /// The list for Settings has every file and folder of the Inbox, by name, with the bytes it takes: a hidden file too,
@@ -581,11 +583,12 @@ final class PhoneSentFilesTests: XCTestCase {
     /// Another copy joins after extraction, before the new books are listed.
     /// Its checksum says nothing about the transcript in the rejected package.
     func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {
+        keepDeletionsOutOfTheTrash()
         let model = try makeLibraryForImports()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
-        // A rejected package never enters the library that makeLibraryForImports cleans up.
+        // Clean up even if the check for a refused package fails.
         defer {
             for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
@@ -599,6 +602,114 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
         XCTAssertEqual(model.library.books.filter { $0.format == .audio }.map(\.id), [existing.id])
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: incoming.tmbDirectory.path), "Unlisted copy left by the ZIP")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: existing.bookFileURL.path))
+    }
+
+    /// A row adopted one package under another ID. The second directory
+    /// changed hands. Neither is the ZIP's to discard now (FU75).
+    func testLateZIPRefusalLeavesListedAndReplacedPackagesAlone() throws {
+        keepDeletionsOutOfTheTrash()
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "Set", entries: ["One.txt": Data("A".utf8), "Two.txt": Data("B".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        XCTAssertEqual(result.books.count, 2)
+        let listed = try XCTUnwrap(result.books.first).withID(UUID())
+        let replaced = try XCTUnwrap(result.books.last)
+        let directory = replaced.tmbDirectory
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let moved = try makeSandboxDirectory("Moved").appendingPathComponent("Original.tmb")
+        try FileManager.default.moveItem(at: directory, to: moved)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let newFile = directory.appendingPathComponent("Other.txt")
+        try Data("Different".utf8).write(to: newFile)
+        var alias = listed.withID(UUID())
+        alias.md5Hash = replaced.md5Hash
+        model.library = Library(books: [listed, alias])
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: listed.bookFileURL.path))
+        XCTAssertEqual(try Data(contentsOf: newFile), Data("Different".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
+
+    /// Another program can write into a published package while the ZIP
+    /// is still importing other books. The directory still has the same
+    /// identity, but the archive can't put those new words back.
+    func testALateZIPRefusalKeepsChangesInsideThePublishedPackage() throws {
+        keepDeletionsOutOfTheTrash()
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "Set", entries: ["One.txt": Data("First".utf8), "Two.txt": Data("Second".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        defer {
+            for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertEqual(result.books.count, 2)
+        let edited = try XCTUnwrap(result.books.first)
+        let added = try XCTUnwrap(result.books.last).tmbDirectory.appendingPathComponent(".notes")
+        model.library = Library(books: try result.books.map { book in
+            try FileImportService.importText(
+                String(contentsOf: book.bookFileURL, encoding: .utf8), title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
+            ).book
+        })
+        XCTAssertEqual(model.library.books.map(\.md5Hash), result.books.map(\.md5Hash))
+        let words = Data("Words written since publication".utf8)
+        try words.write(to: edited.bookFileURL)
+        try words.write(to: added)
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertEqual(model.library.books.count, 2)
+        XCTAssertEqual(try Data(contentsOf: edited.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: added), words)
+    }
+
+    /// If the original ZIP changed while the import ran, its unlisted
+    /// package could now be the only copy of the previous text.
+    func testAChangedArchiveDoesNotCostTheRefusedCopy() throws {
+        keepDeletionsOutOfTheTrash()
+        try checkRefusalAfterArchiveChange(inPlace: false)
+        try checkRefusalAfterArchiveChange(inPlace: true)
+    }
+
+    /// An update can replace the archive or rewrite its bytes without
+    /// changing the file number, size or modification time.
+    private func checkRefusalAfterArchiveChange(inPlace: Bool) throws {
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "List", entries: ["List.txt": Data("Original text".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        let book = try XCTUnwrap(result.books.first)
+        defer { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        let match = try FileImportService.importText(
+            "Original text", title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
+        ).book
+        model.library = Library(books: [match])
+        if inPlace {
+            let file = try FileHandle(forWritingTo: archive)
+            try file.write(contentsOf: Data("Revised".utf8))
+            try file.close()
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
+            let before = try XCTUnwrap(request.originalStamp)
+            let now = try XCTUnwrap(OriginalFileStamp(of: archive))
+            XCTAssertTrue(now.matches(before), "The old deletion check has to accept this change")
+            XCTAssertEqual(try JSONDecoder().decode(OriginalFileStamp.self, from: JSONEncoder().encode(before)), before)
+        } else {
+            try Data("A different file".utf8).write(to: archive, options: .atomic)
+        }
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Original text".utf8))
     }
 
     /// A track list can hold notes which never went into the audiobook.
@@ -626,7 +737,7 @@ final class PhoneSentFilesTests: XCTestCase {
     private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
         try verifyArchiveStays(archive, in: model) {
             model.completeZIPImport(
-                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false).importing(archive)
             )
         }
     }
@@ -682,6 +793,12 @@ final class PhoneSentFilesTests: XCTestCase {
     /// Books that TextMouth can only refuse are nowhere else either, and a cover can be in a format it reads no text in.
     func testMixedArchiveKeepsBooksItCannotReadAndEveryCover() throws {
         try checkMixedArchive(extras: ["Dune.AAX", "Emma.djvu", "Cover.webp", "folder.gif"])
+    }
+
+    /// A mixed archive imports its recordings individually. The playlist
+    /// is the only copy of their order and titles, even for a repeated book.
+    func testMixedArchiveKeepsPlaylistsBesideItsBooks() throws {
+        try checkMixedArchive(extras: ["List.M3U", "Show.m3u8", "Disc.pls", "Concert.XSPF"])
     }
 
     /// An ordinary download still goes. The readme with no extension, a
@@ -741,7 +858,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let sample = try makeSandboxDirectory("Known").appendingPathComponent("known.wav")
         try known.write(to: sample)
         let hash = try FileImportService.md5Hash(of: sample)
-        var names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE"]
+        var names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE", "List.m3u"]
         var entries = ["One.wav": known, "Two.mp3": known, "Three.wv": known, "Price.mobi": known]
         for name in names { entries[name] = Data("extra".utf8) }
         let inner = try makeTemporaryZip(prefix: "Recordings", entries: entries)
@@ -942,6 +1059,58 @@ final class PhoneSentFilesTests: XCTestCase {
         return folder
     }
 
+    /// RAR 4 allows the bytes to run out without an end block. Only a
+    /// volume set may then look beside the file for another volume (FU31).
+    func testASingleRARWithoutAnEndBlockLeavesItsNeighbourAlone() throws {
+        /// An empty RAR 4 file, just the signature and the checked main header.
+        func rar(_ flags: UInt16) -> [UInt8] {
+            let header: [UInt8] = [0x73, UInt8(truncatingIfNeeded: flags), UInt8(flags >> 8), 13, 0, 0, 0, 0, 0, 0, 0]
+            let check = ArchiveCRC32.checksum(header[...])
+            let lowBytes = [UInt8(truncatingIfNeeded: check), UInt8(truncatingIfNeeded: check >> 8)]
+            return RARArchive.signature + [0] + lowBytes + header
+        }
+        let singles = try folder(of: ["Book 1.rar": rar(0x10), "Book 2.rar": rar(0x10)])
+        let files = RARFileVolumes(first: singles.appendingPathComponent("Book 1.rar"))
+        XCTAssertTrue(try RARArchive(volumes: files).laterFiles.isEmpty)
+        XCTAssertEqual(files.urls.map(\.lastPathComponent), ["Book 1.rar"])
+
+        let parts = try folder(of: ["Book 1.rar": rar(0x111), "Book 2.rar": rar(0x11)])
+        let numbered = [parts.appendingPathComponent("Book 2.rar"), parts.appendingPathComponent("Book 1.rar")]
+        XCTAssertEqual(try PhoneImportCopyPlan.numberedSets(in: numbered, from: numbered), [Array(numbered.reversed())])
+        let set = try RARArchive(volumes: RARFileVolumes(first: parts.appendingPathComponent("Book 1.rar")))
+        XCTAssertEqual(set.laterFiles.map(\.lastPathComponent), ["Book 2.rar"])
+        // Even beside a set, a whole archive or the first of another set
+        // must never count as a later volume for After Importing.
+        for other: UInt16 in [0x10, 0x111] {
+            XCTAssertThrowsError(try RARSamples.open(volumeBytes: [rar(0x111), rar(other)])) {
+                XCTAssertEqual($0 as? RARError, .missingVolume)
+            }
+        }
+    }
+
+    /// The first RAR 5 volume asks for another without splitting a file.
+    /// An unnumbered neighbor is either standalone or another first.
+    func testRAR5RequiresTheNextNumberBeforeTakingANeighbor() throws {
+        let first = RAR5Builder.signature + RAR5Builder.header(type: 1, fields: [1]) + RAR5Builder.header(type: 5, fields: [1])
+        for other in [RAR5Builder.archive([]), RAR5Builder.archive([], archiveFlags: 1)] {
+            XCTAssertThrowsError(try RARSamples.open(volumeBytes: [first, other])) {
+                XCTAssertEqual($0 as? RARError, .missingVolume)
+            }
+        }
+    }
+
+    /// A split member cannot turn a single archive into a set. Leave
+    /// the neighboring book unopened even when the member wants more.
+    func testAnUnfinishedMemberOfASingleRARCannotTakeItsNeighbor() throws {
+        let split = RAR5Builder.file("list.txt", data: [1], flags: 0x0010)
+        let singles = try folder(of: ["Book 1.rar": RAR5Builder.archive([split]), "Book 2.rar": RAR5Builder.archive([])])
+        let files = RARFileVolumes(first: singles.appendingPathComponent("Book 1.rar"))
+        XCTAssertThrowsError(try RARArchive(volumes: files)) {
+            XCTAssertEqual($0 as? RARError, .missingVolume)
+        }
+        XCTAssertEqual(files.urls.map(\.lastPathComponent), ["Book 1.rar"])
+    }
+
     /// Of a set chosen together, each volume the archive was read from is told of as the archive is. A file that only its
     /// name makes a volume of the set is imported by itself: an archive of its own comes in, and a volume of another set
     /// is refused by its own name, with the archive that is whole without it.
@@ -1126,6 +1295,66 @@ final class PhoneSentFilesTests: XCTestCase {
         // Numbered without zeros, as some programs do.
         let long = try receive("Long.part1.rar", "Long.part10.rar")
         XCTAssertEqual(taken([long[1]]), ["Long.part1.rar", "Long.part10.rar"])
+    }
+
+    /// On a retry iOS keeps the earlier file in the Inbox. Use the one
+    /// just sent, whether it is the first or a later volume, in either naming.
+    func testAVolumeSentAgainTakesItsOwnPlaceInTheSet() throws {
+        for (first, next, again, partner) in [
+            ("List.part1.rar", "List.part2.rar", "List.part2-1.rar", "List.part1.rar"),
+            ("List.part1.rar", "List.part2.rar", "List.part1-2.rar", "List.part2.rar"),
+            ("List.rar", "List.r00", "List-1.r00", "List.rar"),
+            ("List.rar", "List.r00", "List-1.rar", "List.r00")
+        ] {
+            let files = try receive(first, next, again)
+            let retry = try XCTUnwrap(files.last)
+            XCTAssertEqual(names(PhoneSentFiles.withVolumes([retry], in: inbox)), [again, partner].sorted())
+        }
+    }
+
+    /// Never take a copy number off a set that already fits, or take
+    /// the place of another file the listener chose at the same time.
+    func testTwoSetsKeepTheirOwnVolumes() throws {
+        let files = try receive("Art.rar", "Art.r00", "Art-1.rar", "Art-1.r00")
+        let later = try XCTUnwrap(files.last)
+        XCTAssertEqual(names(PhoneSentFiles.withVolumes([later], in: inbox)), ["Art-1.r00", "Art-1.rar"])
+        XCTAssertEqual(PhoneSentFiles.withVolumes(files, in: inbox), files)
+    }
+
+    /// Try Again from any numbered part can use the volumes sent earlier.
+    /// A neighboring book stays out, and the Inbox names never change.
+    func testRetryFindsNumberedVolumesByTheirHeaders() throws {
+        let files = try receive("Book 1.rar", "Book 2.rar", "Book 3.rar", "Book 4.rar")
+        let volumes = RAR5Builder.volumes("Text.txt", data: Array("Report to the committee".utf8), count: 3)
+        for (file, bytes) in zip(files, volumes + [RAR5Builder.archive([])]) { try Data(bytes).write(to: file) }
+        let chosen = try XCTUnwrap(files.dropFirst().first)
+        let retry = PhoneSentFiles.withCompanions([chosen], in: inbox)
+        XCTAssertEqual(names(retry.files), ["Book 1.rar", "Book 2.rar", "Book 3.rar"])
+        XCTAssertTrue(retry.names.isEmpty)
+        XCTAssertEqual(names(try FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)), names(files))
+    }
+
+    /// A replacement for Book 2 may be sent after both its neighbors.
+    /// Only the replacement's own header can confirm its place in the set.
+    func testRetryOfAResentNumberedVolumeLeavesTheOlderCopyAlone() throws {
+        let files = try receive("Book 1.rar", "Book 2-1.rar", "Book 3.rar", "Book 2.rar")
+        let volumes = RAR5Builder.volumes("Text.txt", data: Array("Report to the committee".utf8), count: 3)
+        for (file, bytes) in zip(files, volumes) { try Data(bytes).write(to: file) }
+        let resent = try XCTUnwrap(files.dropFirst().first)
+        let earlier = try XCTUnwrap(files.last)
+        let retry = PhoneSentFiles.withCompanions([resent], in: inbox)
+        XCTAssertEqual(names(retry.files), ["Book 1.rar", "Book 2-1.rar", "Book 3.rar"])
+        XCTAssertEqual(retry.names, [resent: "Book 2.rar"])
+        XCTAssertEqual(try Data(contentsOf: earlier), Data())
+        let both = PhoneSentFiles.withCompanions([earlier, resent], in: inbox)
+        XCTAssertEqual(both.files, [earlier, resent])
+        XCTAssertTrue(both.names.isEmpty)
+
+        // A separate complete book under the same name must stay separate.
+        try Data(RAR5Builder.archive([])).write(to: resent)
+        let separate = PhoneSentFiles.withCompanions([resent], in: inbox)
+        XCTAssertEqual(separate.files, [resent])
+        XCTAssertTrue(separate.names.isEmpty)
     }
 
     /// Volumes sent one by one, each while the one before still imports: every import but the last can only fail, and the

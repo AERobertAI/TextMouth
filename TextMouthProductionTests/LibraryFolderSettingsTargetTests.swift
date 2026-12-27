@@ -249,7 +249,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
 
     // MARK: - The Shared Path
 
-    /// A feed's target opens Feed Info for its feed, and only that.
+    /// A feed's target opens Feed Settings for its feed, and only that.
     func testAFeedTargetOpensFeedInfo() {
         let feedID = UUID()
         var opened: [String] = []
@@ -303,10 +303,10 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
         XCTAssertEqual(opened, ["said Open a folder first to see its settings"])
     }
 
-    /// Feed Info, opened through the path Command-I takes, is the sheet's
+    /// Feed Settings, opened through the path Command-I takes, is the sheet's
     /// model for the feed whose folder is shown.
     func testAFeedTargetOpensTheFeedInfoSheetsModel() async throws {
-        let shelf = try await makeShelf("Feed Settings Opens Feed Info")
+        let shelf = try await makeShelf("The Button Opens Feed Settings")
         let presenter = LibraryFeedsPresenter()
         let context = FeedCommandContext(center: shelf.world.center, library: shelf.world.library, window: nil)
         let target = LibraryFolderSettingsTarget.of(

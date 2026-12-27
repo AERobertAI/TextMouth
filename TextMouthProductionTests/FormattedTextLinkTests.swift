@@ -172,7 +172,7 @@ final class FormattedTextLinkTests: XCTestCase {
             "Write to someone@example.com in your mail app?"
         )
         XCTAssertEqual(BookContentWording.openLinkTitle, "Open")
-        XCTAssertEqual(BookContentWording.cancelLinkTitle, "Cancel")
+        XCTAssertEqual(CommonWording.cancel, "Cancel")
     }
 
     // MARK: - The Writer

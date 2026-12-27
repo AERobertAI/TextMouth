@@ -55,7 +55,7 @@ enum TranscriptPairing: Sendable, Equatable {
     /// the audiobook importer. Never take captions out of a book package.
     /// Run on the import queue with the chosen folder's access still held.
     static func standaloneBooks(in folder: URL) -> [URL] {
-        guard FileImportService.isFolder(folder), !FileImportService.isTMBPackageFolder(folder),
+        guard FolderContents.isFolder(folder), !FileImportService.isTMBPackageFolder(folder),
               BookFormat.detect(from: folder) == nil else { return [] }
         let audio = Set(BookFormat.audio.fileExtensions)
         // One track suffices. Leave the rest of a large audio folder to
@@ -127,12 +127,6 @@ enum TranscriptPairing: Sendable, Equatable {
     }
 
     // MARK: Finding a Track's Transcript File
-
-    /// Where the transcript file of the track whose path in the book is
-    /// `path` is (`foundFile(forTrack:)`); nil when there is none.
-    func transcriptFile(forTrack path: String) -> URL? {
-        foundFile(forTrack: path)?.url
-    }
 
     /// The transcript file of the track whose path in the book is `path`:
     /// the track's name without its extension (for `besideFile`, the chosen

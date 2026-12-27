@@ -65,7 +65,7 @@ extension XCTestCase {
     /// run loop. The body is one of the main queue's own jobs, and a turn of
     /// the run loop inside such a job never runs that queue (TL33), so a
     /// view's work on the main actor, such as its `.task`, waits until the
-    /// body suspends: Feed Info's formatted description, which a `.task`
+    /// body suspends: Feed Settings' formatted description, which a `.task`
     /// writes, was never written in the run-loop wait's 5 seconds
     /// (December 9, 2026).
     @MainActor
@@ -1477,9 +1477,21 @@ extension XCTestCase {
     @MainActor
     @discardableResult
     func recordingAnnouncementsWhileAwaiting(_ body: () async throws -> Void) async rethrows -> AnnouncementRecorder {
+        try await recordingAnnouncementsAsHeardWhileAwaiting { _ in try await body() }
+    }
+
+    /// Run `body` as `recordingAnnouncementsWhileAwaiting(_:)` does, and give
+    /// it the recorder, for a body that waits until something is announced
+    /// rather than for a time by which it should have been.
+    /// - Returns: The recorder holding everything announced while `body` ran.
+    @MainActor
+    @discardableResult
+    func recordingAnnouncementsAsHeardWhileAwaiting(
+        _ body: (AnnouncementRecorder) async throws -> Void
+    ) async rethrows -> AnnouncementRecorder {
         let (recorder, previousPoster) = startRecordingAnnouncements()
         defer { VoiceOverAnnouncer.poster = previousPoster }
-        try await body()
+        try await body(recorder)
         return recorder
     }
 }

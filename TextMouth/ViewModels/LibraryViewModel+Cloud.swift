@@ -716,11 +716,11 @@ final class LibraryCloudCommands {
         // The books whose keep this changes: not kept yet to keep, kept to
         // stop. VoiceOver hears only those, so a stop that removed no keep
         // says nothing it did not do. Every way to the choice, a row's
-        // command, the Library menu, and Book Information's checkbox, comes here.
+        // command, the Library menu, and Book Settings' checkbox, comes here.
         let before = KeptBooks.shared.syncedBookIDs
         let changed = books.filter { keeping ? !before.contains($0.id) : before.contains($0.id) }
         SyncCenter.shared.setKeep(keeping, for: books.map(\.id))
-        // The set follows at once, so the Book Information checkbox and the
+        // The set follows at once, so the Book Settings checkbox and the
         // rows read the new value as VoiceOver asks, before the sync's own
         // registers say so.
         KeptBooks.shared.noteSyncedChange(keeping: keeping, Set(books.map(\.id)))
@@ -997,7 +997,7 @@ final class LibraryCloudCommands {
                 // Said once for each book, and never with a title or a path (a package's names hold the title).
                 if unopenedLogged.insert(book.id).inserted {
                     let reason = (error as? BookCloudError)?.logReason ?? "an unexpected error" // l10n: no (debug log text)
-                    DiagnosticLog.event(.storage, "UNOPENED_DOWNLOAD_KEPT: book \(book.id.uuidString.prefix(8)): \(reason)")
+                    DiagnosticLog.event(.storage, "UNOPENED_DOWNLOAD_KEPT: book \(book.id.logTag): \(reason)")
                 }
                 // Files that did not match, or would not go, are looked at again tomorrow, not at each sync.
                 if case .syncRemoval(let refusal)? = error as? BookCloudError, Self.isCostly(refusal) {

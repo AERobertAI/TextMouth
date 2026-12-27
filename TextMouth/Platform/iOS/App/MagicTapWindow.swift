@@ -29,7 +29,7 @@ final class MagicTapWindow: UIWindow {
         [
             priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,
                             action: #selector(MagicTapWindow.openLibrarySettings(_:))),
-            priorityCommand(PhoneShortcuts.stopProgress, title: LibrarySearchWording.stopButton,
+            priorityCommand(PhoneShortcuts.stopProgress, title: CommonWording.stop,
                             action: #selector(MagicTapWindow.pressStopKey(_:))),
         ]
     }
@@ -541,7 +541,7 @@ struct PhoneKeyPresses {
         shortcut = OpeningShortcut(code: code, flags: flags)
     }
 
-    /// Only the first presentation may inherit the flags. Book Info
+    /// Only the first presentation may inherit the flags. Book Settings
     /// replaces its loading view while keeping that same controller.
     mutating func sheetAppeared(_ controller: UIViewController) {
         guard let opening = shortcut else { return }

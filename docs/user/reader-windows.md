@@ -68,7 +68,7 @@ Limits today:
   Control-Tab pressed twice during a load goes in, and then out again.
 
 ## What the formatted text shows of the book's structure
-<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift; status: incomplete; issues: FU45 -->
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
@@ -77,6 +77,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
+  A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
@@ -94,11 +95,9 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
   The words VoiceOver said on the iPhone's simulator are in [The reader on the iPhone](reader-on-iphone.md#the-formatted-texts-structure).
 
-Limits today (FU45):
-- A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
-- On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+Limits today:
+- On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column.
   No other cell has extra words, and it is not known what a Mac's VoiceOver says.
-- A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
 
 ## Formatted text: following the speech
 <!-- id: reader-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Highlight each word, Previous part, Next part, long chapter, Return, VO-Space; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
@@ -148,7 +147,7 @@ A link changes nothing about the speech or the highlight, and the book's words a
   A web address's user name and password, if it has any, are never named.
 - Ask before opening web links, in the Playback tab's Formatted Text group, is last there and on by default (see [Settings](settings.md#formatted-text-following-the-speech)).
   Off, a link opens at once, and a double click on it opens it once.
-  The setting covers the feed sheets too (see [Feed Info and Show Description as formatted text](feed-commands.md#feed-info-and-show-description-as-formatted-text)).
+  The setting covers the feed sheets too (see [Feed Settings and Show Description as formatted text](feed-commands.md#feed-settings-and-show-description-as-formatted-text)).
 - A link has no right-click menu, so it has no Open Link, no Download Linked File, and no Copy Link: pressing it, which asks, is its one way out of the page.
 
 Limits today (FU46):
@@ -165,22 +164,26 @@ The words read aloud are the same as in plain text, and the highlight follows th
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   With Play from VoiceOver's place on, Play then reads from where VoiceOver landed.
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
+- A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - A link to a web or mail address asks first, as in TextMouth's own page.
-- Words the book's style would hide are shown when they are read aloud.
+- TextMouth shows the words it speaks and makes them available to VoiceOver even if the book hides them.
+  The final word of a chapter stays on the page even if the book puts part of it in italics.
 - Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.
-- Use the book's style, in the Playback tab's Formatted Text group and on by default, turns the publisher's fonts, colors, and layout off when you uncheck it: the page keeps its pictures and tables, in the system's font and colors.
+- Use the book's style starts checked under Playback, Formatted Text.
+  Uncheck it for the system font and colors while keeping pictures and tables.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page.
 
 TextMouth's own page of the chapter shows instead, with nothing said, when:
-- the book's page doesn't match the chapter's words well enough: at least 85% of the chapter's words must be found in it, which a chapter whose text was edited may not reach;
+- fewer than 85% of the chapter's words match the page, as can happen after an edit;
 - the chapter has no words, such as a cover page that is one picture;
 - the chapter is longer than about 200,000 characters, so it keeps its Previous part and Next part buttons;
 - the book's page is larger than 2 MB, is missing, or is only in the cloud;
 - a web archive holds a page of plain text.
+For DAISY 2.02, TextMouth follows the book's reading order and uses its own page if it cannot match a document to a chapter.
+A heading with no file of its own does not keep the other chapters from showing their pages.
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FU55):
-- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
 - The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
 - VoiceOver has not been heard in a book's own page.
 
@@ -245,7 +248,7 @@ The Navigate menu holds:
 - Next in Folder and Previous in Folder (see [Next in Folder and Previous in Folder](reader-book-end.md#next-in-folder-and-previous-in-folder)),
 - Show Headings,
 - Show Sleep Timer,
-- and Book Info.
+- and Book Settings.
 
 ## Headings that begin at one place
 <!-- id: reader-headings-that-begin-at-one; keys: nested headings, subheading, heading chain, outermost heading, Next Heading; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
@@ -299,6 +302,7 @@ With no bookmarks, the panel names the key that adds one, in words, as in "Comma
 <!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Base/InterfaceText/InterfaceFormatting.swift -->
 
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
+Both take VoiceOver back to the button, unless you've left the panel: then it stays.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
 Both fields take your region's decimal mark, the one you chose under Number format in System Settings, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
@@ -325,17 +329,14 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 ### A book's own settings
 <!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, Voice button, Audio Settings button, Audio pitch, Reset, default audio speed, FR81; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
-A book's own settings open from the reader's toolbar.
-For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
-There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
+A book's voice, speed, and pitch, and what happens when it ends, stand first in [Book Settings](book-information.md), which the reader's toolbar opens.
+Save to Global Settings, which the playback bar offers too, makes a text book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
 Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
-For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
-Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
+For an audiobook there are two sliders, then what happens when the book ends, Save to Global Settings, and Reset, dimmed while the book has no settings of its own.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
 - Audio pitch, under it, reads as "Audio pitch, 1.25 times pitch", from 0.5 to 2 times in steps of 0.05.
   Its hint is "Changes the pitch in steps of 0.05 times".
   It raises or lowers the recording without changing its speed, and 1 times plays the recording as it is.
-  Its heading on screen is Audio Pitch.
 - A pitch other than 1 has costs of its own, which [Speed and pitch](reads-audiobooks.md#speed-and-pitch) lists.
 - An audiobook's pitch never reaches the voice: Where Am I? and the other words TextMouth speaks keep the voice's own pitch.
 

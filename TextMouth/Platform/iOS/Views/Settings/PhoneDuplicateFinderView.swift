@@ -97,7 +97,7 @@ struct PhoneDuplicateFinderView: View {
             .navigationTitle(Words.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.doneTitle) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .alert(
@@ -105,7 +105,7 @@ struct PhoneDuplicateFinderView: View {
             isPresented: isAsking,
             presenting: finder.pendingRemoval
         ) { removal in
-            Button(Words.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(RecentlyDeletedWording.remove, role: .destructive) { delete(removal) }
         } message: { removal in
             Text(removal.question)

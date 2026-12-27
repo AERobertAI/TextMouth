@@ -10,7 +10,7 @@ import TextMouthBase
 /// every installed voice afresh on each call, 65 to 114 ms, since the system
 /// keeps no list. Settings listed them on the main thread at launch, before
 /// the first window, and again at every change of the voice language; the
-/// reader's voice sheet listed them twice each time its body ran, which
+/// reader's old voice sheet listed them twice each time its body ran, which
 /// during playback is eight times a second. The catalog lists them once,
 /// off the main thread, after the first Library window shows
 /// (`loadIfNeeded()`), and again only when the system says the installed
@@ -60,7 +60,7 @@ final class VoiceCatalog: ObservableObject {
     private var changeSubscription: AnyCancellable?
     /// The lookup told of each list (`VoiceLookup.remember(_:)`): the app's,
     /// for the shared catalog; none for a test's.
-    private let lookup: VoiceLookup?
+    let lookup: VoiceLookup?
 
     /// A catalog that lists voices with `listVoices`.
     /// - Parameters:
@@ -293,8 +293,8 @@ final class VoiceLookup: Sendable {
     /// of milliseconds, and 0.4 s on a loaded GitHub runner.
     static let standardDeadline: TimeInterval = 3
 
-    /// Posted on the main queue, with the lookup as its object, when the speech
-    /// service named a voice for a question the lookup had stopped waiting for:
+    /// Posted on the main queue, with the lookup as its object, when the service
+    /// or the catalog names a voice for a question still outstanding:
     /// a voice looked up since may be known now, so whatever needs one looks it
     /// up again.
     static let answeredLateNotification = Notification.Name("VoiceLookupAnsweredLate")
@@ -323,8 +323,13 @@ final class VoiceLookup: Sendable {
         /// voices by their identifiers. Only voices found are kept: a question the
         /// service answered with none is asked again, as it always was.
         var voices: [Question: AVSpeechSynthesisVoice] = [:]
-        /// The questions asked of the service that it has not answered yet.
-        var unanswered: Set<Question> = []
+        /// A question stays pending through delivery of a late answer on
+        /// the main queue. Readers can otherwise queue a long passage
+        /// between the worker storing the voice and speech taking it.
+        var pending: Set<Question> = []
+        /// A second choice to ask about if a late answer rules out the
+        /// first. Several readers waiting for the same voice share it.
+        var lateFallbacks: [Question: Question] = [:]
     }
 
     /// How long a lookup holds the thread that asks, in seconds.
@@ -358,14 +363,40 @@ final class VoiceLookup: Sendable {
         }
     }
 
+    /// What a notice can supply without sending a missing question back to
+    /// the service. A fresh request, unlike a notice, may ask again.
+    func knownVoice(_ question: Question, unlessWaitingFor preferred: Question? = nil) -> AVSpeechSynthesisVoice? {
+        knowledge.withLock { state in
+            if let preferred, state.pending.contains(preferred) { return nil }
+            return state.voices[question]
+        }
+    }
+
+    /// A missing answer sends no notice, so check again at each passage.
+    /// Only a voice ahead of the current one could change what is heard.
+    func isWaiting(for identifiers: [String], before current: String?, or fallback: Question) -> Bool {
+        knowledge.withLock { state in
+            guard !state.pending.isEmpty else { return false }
+            for identifier in identifiers {
+                if identifier == current { return false }
+                if state.pending.contains(.identifier(identifier)) { return true }
+            }
+            return current == nil && state.pending.contains(fallback)
+        }
+    }
+
     /// The voice `question` asks for: what the lookup knows at once, else the
-    /// speech service's answer if it comes within `deadline`.
-    func voice(_ question: Question) -> Answer {
+    /// speech service's answer if it comes within `deadline`. If it answers
+    /// "none" later, ask for `lateFallback` on the answering thread.
+    func voice(_ question: Question, lateFallback: Question? = nil) -> Answer {
+        // Settings stores an empty string when no voice is selected.
+        if case .identifier(let id) = question, id.isEmpty { return .answered(nil) }
         let known = knowledge.withLock { knowledge -> Answer? in
             if let voice = knowledge.voices[question] { return .answered(voice) }
-            if knowledge.unanswered.contains(question) { return .waitingForTheService }
+            if let lateFallback { knowledge.lateFallbacks[question] = lateFallback }
+            if knowledge.pending.contains(question) { return .waitingForTheService }
             // Marked before the service is asked, so that its late answer, which clears the mark, always comes after.
-            knowledge.unanswered.insert(question)
+            knowledge.pending.insert(question)
             return nil
         }
         if let known { return known }
@@ -394,30 +425,69 @@ final class VoiceLookup: Sendable {
 
     /// Takes `voices`, the catalog's new list of the installed voices, as all
     /// the lookup knows: a voice no longer installed is forgotten, and so is
-    /// each language's voice, which the service is asked for again when needed.
-    func remember(_ voices: [AVSpeechSynthesisVoice]) {
+    /// each language's voice, except an installed answer still on its
+    /// way to a reader.
+    @MainActor func remember(_ voices: [AVSpeechSynthesisVoice]) {
         var byIdentifier: [Question: AVSpeechSynthesisVoice] = [:]
         for voice in voices where byIdentifier[.identifier(voice.identifier)] == nil {
             byIdentifier[.identifier(voice.identifier)] = voice
         }
         let known = byIdentifier
-        knowledge.withLock { $0.voices = known }
+        let answered = knowledge.withLock { knowledge in
+            // Leave the question outstanding until its thread ends. Repeated
+            // lists and the thread's eventual reply must not announce it twice.
+            var listed = known
+            var firstAnswer = false
+            for question in knowledge.pending {
+                if known[question] != nil && knowledge.voices[question] == nil { firstAnswer = true }
+                // A list supplies the voices' own identifiers: never language
+                // choices, nor another name that the service took for a voice,
+                // as the iPhone does with the Mac's compact Samantha. Do not
+                // erase a pending reply if the voice is still listed.
+                if listed[question] == nil, let voice = knowledge.voices[question] {
+                    listed[question] = known[.identifier(voice.identifier)]
+                }
+            }
+            knowledge.voices = listed
+            return firstAnswer
+        }
+        // Already on the main actor. Deliver before the next Play can
+        // see the service's wait end without having taken the listed voice.
+        if answered { tellOfLateAnswer() }
     }
 
     /// Keeps the speech service's answer to `question`, if it named a voice, and
     /// stops waiting for it; a voice named after the lookup stopped waiting is
     /// told of on the main queue (`answeredLateNotification`).
     private func learn(_ voice: AVSpeechSynthesisVoice?, for question: Question, late: Bool) {
-        knowledge.withLock { (knowledge: inout Knowledge) in
-            knowledge.unanswered.remove(question)
-            if let voice { knowledge.voices[question] = voice }
+        let (announce, fallback) = knowledge.withLock { knowledge -> (Question?, Question?) in
+            let fallback = knowledge.lateFallbacks.removeValue(forKey: question)
+            if let voice, knowledge.voices[question] == nil {
+                knowledge.voices[question] = voice
+                if late { return (question, nil) }
+            }
+            knowledge.pending.remove(question)
+            // Transfer the wait even for a cached fallback. The catalog
+            // can refresh before the reader receives that answer.
+            guard late, knowledge.voices[question] == nil, let fallback,
+                  knowledge.pending.insert(fallback).inserted else { return (nil, nil) }
+            return knowledge.voices[fallback] == nil ? (nil, fallback) : (fallback, nil)
         }
-        // A late answer of no voice is not told of: it leaves nothing new to find, and whatever looked again asked the
-        // service the same question, which a service slower than the deadline answered late again, round after round.
-        guard late, voice != nil else { return }
-        DispatchQueue.main.async { [self] in
-            NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
+        if let announce {
+            DispatchQueue.main.async { [self] in
+                knowledge.withLock { _ = $0.pending.remove(announce) }
+                tellOfLateAnswer()
+            }
+        } else if let fallback {
+            // Already on the dedicated thread past the deadline. Nothing
+            // waits on it, so even a prompt fallback is a late answer.
+            learn(askService(fallback), for: fallback, late: true)
         }
+    }
+
+    /// Publish only after leaving the lock. Observers look voices up again.
+    @MainActor private func tellOfLateAnswer() {
+        NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
     }
 }
 

@@ -1,5 +1,5 @@
 # Orchestrating TextMouth's agents
-<!-- id: orchestrating-textmouth-agents; keys: no-ff, merge train, handoff, sub-orchestrator, set-version; src: Scripts/agents/merge-chain.sh, Scripts/agents/build-train.py, Scripts/agents/record-merge.py -->
+<!-- id: orchestrating-textmouth-agents; keys: no-ff, shared list, handoff, sub-orchestrator, set-version; src: Scripts/agents/merge-chain.sh, Scripts/agents/mac-list.py, Scripts/agents/record-merge.py -->
 
 Part of [working on TextMouth with coding agents](../../AGENTS.md).
 
@@ -16,17 +16,15 @@ The usage script's `binding` window can then be a weekly cap scoped to one model
 Read only the unscoped windows ("5-hour session", "Weekly (all models)"), watch them with `Scripts/agents/usage-watch-unscoped.py <left%>` as a background task, and say in every launch message that the scoped window does not apply, or an agent following the usage rule stops at once.
 
 ## Fable builds, Opus waits
-<!-- id: fable-builds-opus-waits; keys: Fable, handoff note, train wait, prompt cache, checker, Opus, Sonnet; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py -->
+<!-- id: fable-builds-opus-waits; keys: Fable, handoff note, test wait, prompt cache, checker, Opus, Sonnet; src: Scripts/agents/mac-list.py -->
 
-When the user asks for a Fable agent to build or review, it hands off before any train wait, so that its prompt cache stays warm (the user's wish).
-- The Fable agent codes until the type-checks are clean, requests a train, writes a handoff note in its report, and stops without waiting.
-  The note gives the branch, its tip, the train request, what to watch, and the known risks.
-- The orchestrator then starts a fresh Opus agent (Sonnet for mechanical work) with the note, to wait for the train, fix its failures, and report.
-- When a train only confirms, with no fix expected, no agent waits: the orchestrator runs `wait-for-result.py` in the background and starts an Opus fixer only if the train fails.
+When the user asks for a Fable agent to build or review, it hands off before waiting for tests, so that its prompt cache stays warm (the user's wish).
+- The Fable agent compiles, prepares [its parts](../developer/testing-github-list.md#an-agents-parts), and stops after giving the branch, tip, parts file, what to watch and the known risks in a handoff note.
+- The orchestrator sends the list and gives the results and note to a fresh Opus agent (Sonnet for mechanical work) to fix failures and report.
+- When a run only confirms a change, start a fixer only if it fails.
 - A Fable agent stops its own background waits before it reports, or it wakes again on Fable when they end.
-- The reason: a train takes about 50 minutes, often over an hour with the queue, and the prompt cache lasts an hour; resuming a long Fable agent then rereads its whole context at full price (700,000 to 800,000 tokens a resume, as measured).
+- The prompt cache lasts an hour, so resuming a long session after testing can cost the full price of reading its context again.
 - A Fable agent idle for more than an hour is never resumed; a fresh agent starts from its note.
-- Reviews split the same way: a Fable checker reviews and fixes, requests the train, and hands off to an Opus agent that waits.
 
 ## One brief per task
 <!-- id: one-brief-per-task; keys: brief, wave, launch message, origin/main, shared contract, core branch, issuelib assign; src: .claude/skills/issue-library/scripts/issuestore.py -->
@@ -43,8 +41,9 @@ When the user asks for a Fable agent to build or review, it hands off before any
 After an agent reports:
 - write the merge message to a file;
 - note the agent's unverified items and its documentation wording where the next documentation pass will find them (`AGENT-NOTES-2026-10-04.md` is the current such file);
-- then run `Scripts/agents/merge-chain.sh <branch>:<message-file>` in the background;
-- on a green suite, record the merge in the TODO with `Scripts/agents/record-merge.py`:
+- run the full suite on the merged tree through [the shared list](../developer/testing-github-list.md#the-request-with-a-list).
+  `Scripts/agents/merge-chain.sh` runs hosted tests locally, so leave it out of a GitHub run.
+- Once the suite passes, follow [the merge rules](../../AGENTS.md#the-users-standing-rules) and record the merge in the TODO with `Scripts/agents/record-merge.py`.
   - `--entry` puts the `- [x]` entry before `**Open follow-ups noted by the September 28 agents**`.
   - Each record follows the last on the verification paragraph's counts line.
   - Give exact `--counts` (`After the … merge: **N tests, S skipped, 0 failures**.`).
@@ -76,7 +75,8 @@ The load-sensitive tests are:
 ## When an issue file stops a merge
 <!-- id: issue-file-stops-merge; keys: ISSUES_CHECK_FAILED, merge driver, conflict markers, issues-merge-driver, issuelib check; src: Scripts/agents/merge-chain.sh, .claude/skills/issue-library/scripts/issuemerge.py, Makefile -->
 
-`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it they merge as text, and `issuelib resolve` settles a conflict.
+`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree uses for `Issues/*.md`.
+Without it they merge as text, and `issuelib resolve` settles a conflict.
 `make project-merge-driver` does so for `project.yml`'s file lists.
 Two things can still stop a merge at an issue file:
 - A conflict: one header field, one description line, or one older comment changed both ways.
@@ -130,14 +130,19 @@ Then write a new `Where things stand` of at most 1,400 bytes, without dates.
 
 **The version.**
 The user's rule is one bump for each day on which main gains bug fixes or small backward-compatible features.
-After the day's last merge, and before the user's next install, run `make bump-patch`.
+After the day's last merge, run `make check` on this Mac and send [the release candidate to GitHub](../developer/building-release.md#the-release-candidate-on-github).
+They can run together and must pass on the same commit.
+Then update the version lines, changelog, other pages and issue files without a second candidate.
+Any other change requires both checks again.
+
+Before the user's next install, run `make bump-patch`.
 Run `make bump-minor` instead when that day holds a change that is not backward compatible (an older TextMouth cannot open the library, every book is read again, a stored format changes, or a setting, shortcut, or file is removed or renamed).
 - Commit the bump on its own;
 - add the day's dated section to the top of `docs/user/changelog.md` with one plain sentence per change (a MINOR section first says what an older TextMouth can no longer do with the library);
 - in an item the iPhone lacks, say why; while a new feature's iPhone half is only not built yet, hold the bump and the push (the rule is in `AGENTS.md`);
-- tag the commit the user is to install as `vX.Y.Z` with an annotated tag (the orchestrator pushes tags only at a stable release, with main, as AGENTS.md says);
+- After the usual release checks, make the annotated tag `vX.Y.Z` on the commit the user is to install and push it with main.
 - run `make release-goldens` before the user installs, and after a change to the Release build settings (`Scripts/size_settings.py`), through `Scripts/agents/run_locked.py` while other agents work ([The Release golden tests](../developer/building-release.md#the-release-golden-tests)).
-  On a Mac it tests the light profile; the full build's golden tests wait for a GitHub job (TL22);
+  On a Mac it tests the light profile.
 - never build the full profile on the Mac (`make install`, `make release`, `SIZE_PROFILE=full`): its link takes several GB of memory and once froze the user's Mac, and installing is the user's;
 - never run `make install-ios` or its script without `--dry-run`: it signs with the user's Apple ID and installs on their iPhone, and is the user's;
 - and record the bump in the TODO.
@@ -145,22 +150,17 @@ Run `make bump-minor` instead when that day holds a change that is not backward 
 MAJOR stays 0 until the user calls TextMouth released.
 Versions in `docs/developer/building.md` has the rules and the cases they leave open.
 
-## Builds go through the build train
-<!-- id: builds-go-through-build-train; keys: freeze, 8 GB, hourly build, pooled builds, CPU; src: Scripts/agents/build-train.py -->
+## Builds on GitHub
+<!-- id: builds-github; keys: shared list, TestBuild, runner skips, workflow guard, paired test; src: Scripts/agents/mac-list.py, Scripts/agents/github_run.py, Scripts/agents/runner-skips.conf, .github/workflows/test-build.yml -->
 
-**Builds go through the build train.**
-The Mac has 8 GB of memory and froze under the agents' own builds, so agents do not build on their own: builds go one at a time, on a schedule, with the agents' work pooled into each.
-
-### Start the train
-<!-- id: start-train; keys: loop, release flag, hold slots, --remote, --soon, heavy-work lock; src: Scripts/agents/hold-build-slots.sh, Scripts/agents/build-train.py, Scripts/agents/heavy_lock.py, Scripts/agents/run_locked.py, Scripts/agents/run_suite.py -->
-
-**Start it.**
-While agents work, the orchestrator runs two background tasks.
-`Scripts/agents/hold-build-slots.sh <release flag>` holds every build slot, so no agent builds on its own.
-`python3 -I Scripts/agents/build-train.py loop --hours <N>` runs a train every hour, on the hour; with `--remote` the trains build and test on GitHub Actions instead of this Mac (see **Builds on GitHub** below), and `--remote --soon <minutes>` sends one that many minutes after a request comes.
-Run it with `--base main`, so each train tests a branch merged onto main's tip, as its merge will be: the default base, `train/base`, can be an old commit, which tests each branch without main's newer commits.
-Every heavy job takes the heavy-work lock (`Scripts/agents/heavy_lock.py`), so one runs at a time: the trains, the type-checks, `run_suite.py`, and anything run through `run_locked.py`, simulator runs included.
-The jobs that wait go first come, first served: a waiting job takes a ticket in `heavy-lock-line/` beside the lock, and takes the lock only when no live older ticket remains; the train's first-in-line mark still goes ahead of every ticket.
+Use [the shared list](../developer/testing-github-list.md#how-to-use-a-list) for agents' parts and the merged tree's full suite.
+For a deliberate break, put the broken and corrected versions on the same list under distinct names, each with its own commit and the same tests.
+Read each result as it comes and send it to the agent responsible.
+A compile failure belongs to that part's version and leaves the other parts free to run.
+A test in `Scripts/agents/runner-skips.conf` has no verdict there.
+See [what runs where](../developer/testing-github.md#what-runs-where) for the push queue.
+The workflow guard refuses changes to `.github/workflows/` or `.github/actions/` until they are on GitHub's main.
+After each list, correct the list page for any new limit or measured time.
 
 ### The helper scripts
 <!-- id: helper-scripts; keys: heavy lock, exit status, xcodebuild, pbxproj, make generate; src: Scripts/agents/run_locked.py, Scripts/agents/run_suite.py, Scripts/agents/copy_phases.py, Scripts/agents/regenerate-project.py -->
@@ -168,101 +168,13 @@ The jobs that wait go first come, first served: a waiting job takes a ticket in 
 **The helpers** are in `Scripts/agents/`, each found from its own location, so they work from any checkout.
 `python3 -I Scripts/agents/run_locked.py NAME COMMAND...` runs one command under the lock and exits with its status.
 `python3 -I Scripts/agents/run_suite.py NAME LOG` runs the full hosted suite under the lock from the checkout to test (as a background task), ends an xcodebuild that outlives its tests, prints the log's Executed line, and exits 0 only when every test passed.
-`run_suite.py --remote COMMIT NAME LOG` runs the same suite on GitHub for COMMIT's tree, takes no heavy-work lock, writes the run's log to LOG, and judges it the same way (exit 4: the push or the run failed, not the tests; exit 3: a train held TestBuild throughout).
-It also measures the iPhone app's size, as the release check; `--no-ios-size` after COMMIT leaves that out for a merge's gate, whose branches each measured it on their last train.
-The size job makes that measurement beside the other jobs, as a full suite's sixth macOS job, which waits for a runner; how much sooner a gate without it ends is not yet measured.
-It never asks for the Mac app's size, which the gate of every push of main already holds to the limits; a train with `--mac-size` measures it.
-It asks the runner to fail the run on any Swift warning (`"no_warnings"`), as `make check` and every train do, and lists each warning once.
-Its build starts from the runner's cache, the build of the day's first run whose build finished, so it sees the warnings of the files changed since that run's tree and of those that depend on them; `check.yml`'s build from nothing sees the rest.
+`run_suite.py --remote COMMIT NAME LOG` is a standalone suite in the same push queue.
+It writes the Mac log to LOG, returns 4 if it cannot get a verdict and reports the iPhone results separately.
+It requests the iPhone app's size unless given `--no-ios-size` after COMMIT and fails on Swift warnings in the Mac build.
 `python3 -I Scripts/agents/copy_phases.py A.pbxproj B.pbxproj` says whether two projects copy the same files to the same places.
 `Scripts/agents/regenerate-project.py` is what `make generate` runs.
 `project_sources.py` reads a target's sources in `project.yml` (TL61).
 Their tests are in `Scripts/agents/tests`.
-
-### An agent's part in a train
-<!-- id: agent-part-train; keys: request, classes, areas, results file, wait-for-result; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py -->
-
-**An agent's part.**
-It commits, then queues `build-train.py request --agent <name> --branch <branch> --classes <A,B> --areas <x,y>`.
-It waits for its board message or for `build/orchestrator/train/results/<name>.md`.
-The train tests the commit the branch was at when the agent asked, so an agent that commits a fix before the train leaves asks again; the newest request for a branch wins.
-Every brief points the agent at Making each train count, in `docs/agents/working-with-agents.md`.
-
-### What each train does
-<!-- id: what-each-train-does; keys: train/base, lock queue, conflict, summary.md, free disk, run-area, Swift warnings; src: Scripts/agents/build-train.py, Scripts/agents/heavy_lock.py, Scripts/test/run-area.py, Scripts/agents/swift_warnings.py -->
-
-**Each train:**
-- it waits for the heavy-work lock first in line, ahead of every ticket, so no other job takes the lock before it, for up to 50 minutes, and never runs without it; a train that waited in vain leaves its requests queued for the next one and tells the orchestrator who held the lock;
-- it then takes every waiting request, those made while it waited included, and merges the commit each one names onto `train/base` in `.claude/worktrees/train`, leaving out a branch that conflicts anywhere but project.pbxproj and telling its agent;
-- it builds once, with two jobs.
-  If the build fails to compile only in files some merged branches change, it builds again without those branches, and merges again, in the order of the requests, every branch it had left out for a conflict: one that now merges cleanly is taken back, and the summary says so;
-- it runs the union of the tests asked for, dropping and reporting any name `Scripts/test/run-area.py` does not know;
-- it fails on any Swift warning in its build's log, as `make check` does, by the same rule, and lists each one ([what a result says](working-with-agents.md#read-the-whole-result-first));
-- it writes `build/orchestrator/train/trains/<id>/summary.md`;
-- it waits for the next hour while under 3 GB is free.
-
-### An integration's full suite
-<!-- id: integration-full-suite; keys: integration branch, train/base, --areas all, summary file; src: Scripts/agents/build-train.py -->
-
-**An integration's full suite.**
-Point `train/base` at the integration branch, then queue `--agent orchestrator --branch <integration> --areas all`.
-The loop does not exit when a train ends, so wait for that summary with a background task that exits when the file appears.
-
-### Look at the train and finish
-<!-- id: look-at-train-finish; keys: status, release flag, stop the loop, queue, heavy_lock status; src: Scripts/agents/build-train.py, Scripts/agents/hold-build-slots.sh, Scripts/agents/heavy_lock.py -->
-
-**Look and finish.**
-`build-train.py status` shows the next train, what a running train is doing (waiting for the lock and for whom, or which branches it builds), and the queue.
-`python3 -I -B Scripts/agents/heavy_lock.py status` prints the lock's holder and how long it has held it, the first-in-line mark, and the line of waiting jobs in order; it changes nothing.
-When the agents are done, stop the loop and `touch` the release flag.
-
-### Builds on GitHub
-<!-- id: builds-github; keys: TestBuild, GitHub Actions, runner, shard, force push, runner skips, workflow guard; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/test_command.py, Scripts/agents/run-on-runner.py, Scripts/agents/shard.py, Scripts/agents/merge_shards.py, Scripts/agents/restore_mtimes.py, Scripts/agents/runner-skips.conf, Scripts/agents/run-ios-build.py -->
-
-**Builds on GitHub.**
-The testing and compiling can run on GitHub Actions instead of this Mac's CPU.
-`.github/workflows/test-build.yml` runs only for a push to the branch `TestBuild` of the public repository (`AERobertAI/TextMouth`), with a read-only token, no secrets, and GitHub's own pinned actions.
-A remote train (`build-train.py run --remote`, or `loop --remote`) merges the requests here as always, then pushes the merged tree plus `.github/test-request.json` to `TestBuild` with `--force`.
-Nothing else is ever pushed (`Scripts/agents/github_run.py` builds the refspec itself and refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`).
-It waits for that commit's run, found by its SHA, for up to 300 minutes, downloads the run's artifact into the train's folder (`run.log`, `run-summary.txt`, `remote-N/`), and reports from it exactly as a local train does.
-The test command is made in one place, `Scripts/agents/test_command.py`, which the local train, `run_suite.py`, and the runner script (`Scripts/agents/run-on-runner.py`) all call.
-A remote train takes no heavy-work lock, skips the disk check and the iOS census, and shares the train's own lock with a remote suite, since a newer push to `TestBuild` cancels the older run.
-On push or run failure, the train requeues all but branches left out for compile errors and tells agents and the orchestrator.
-The loop waits 15 minutes.
-A lost connection is only a missed poll, and the next train collects a run this one could not (see [A remote train and a lost connection](../developer/testing-tools.md#a-remote-train-and-a-lost-connection)).
-Restart the loop between trains (`status` says "running now: no"): killed while a train is on GitHub, its requests are stranded in its folder with no record.
-A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals the classes out; `merge_shards.py` joins the results into the one artifact the Mac reads), and build products are cached between runs (`restore_mtimes.py`).
-When the only errors of a train's iPhone build are [cache failures](../developer/building-ios.md#a-cache-made-on-another-runner-image), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
-The runner cannot start the audio engine and has other limits, so `Scripts/agents/runner-skips.conf` lists the tests and classes it does not run, each with its reason.
-Each remote result says which of an agent's requested tests were among them ("Not run on GitHub, no verdict").
-A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
-**The workflow guard is on**: a push to `TestBuild` refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, so a change to them runs there only after it is on GitHub's main.
-Trains, remote suites and hand-sent runs queue in arrival order ([What runs where](../developer/testing-github.md#what-runs-where)).
-A train's result and `run_suite.py --remote` list its errors by file, and the iPhone build's errors never change the tests' verdict.
-The train's verdict does count the iPhone tests ("FAILED (iPhone tests)"), and the board post counts the agent's Mac and iPhone failures apart.
-A test that fails on the runner with a timing, and passes here, is flaky there, not a reason to raise its limit or add it to the list.
-Testing TextMouth (Tests on GitHub Actions) has how to read a run, what differs from the Mac, and the flaky tests.
-
-### A list of parts for several Macs
-<!-- id: list-parts-several-macs; keys: mac-list, scarce Macs, mailbox, TL95, status; src: Scripts/agents/mac-list.py -->
-
-**When Macs are scarce, or work comes in pieces,** send one list of parts and not several requests: [how to use a list](../developer/testing-github-list.md#how-to-use-a-list).
-- `Scripts/agents/mac-list.py send` runs as a background task, `add` gives the running list more work, and `status` says how it stands.
-- `TestBuild` has one run at a time, so any other request waits until the list has ended: add its work as a part where it can be one.
-- Read each result as it comes, and decide the next part by it.
-- **After each list, correct that page** from what it taught: a limit that is gone, a time that was measured, a claim that was seen on a Mac.
-
-### Type-checks between trains
-<!-- id: type-checks-between-trains; keys: typecheck-mac, typecheck-ios, typecheck-tests, SwiftPM, CENSUS, iOS errors; src: Makefile, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
-
-**Type-checks between trains.**
-`make typecheck-mac` compiles and links the committed Mac app with SwiftPM in about 96 seconds, without xcodebuild, and `make typecheck-ios` does the same for the iOS target (`CENSUS=1` counts every AppKit use left).
-`make typecheck-tests [REF=<commit>]` adds the Mac's hosted test target (`TextMouthProductionTests`), so a test file that does not compile is found before a train does; an agent runs it before every train request.
-All take `Scripts/agents/heavy_lock.py`'s lock, as each train does around its build and tests, so no two heavy jobs run at once on the 8 GB Mac.
-Each train result also counts the iOS errors in the agent's own files.
-For a train that carries a change to interface text, `python3 -I -B Scripts/l10n/l10n.py reach --base main` names the Mac test classes to request; `l10n.py sync` reads the code in about two seconds and takes no lock.
-An agent waits for its result with `Scripts/agents/wait-for-result.py --agent <slug>` in the background.
-
 
 ## Two branches can fail together
 <!-- id: two-branches-can-fail-together; keys: rebase, merged tree, final suite, combined failure; src: -->
@@ -320,12 +232,11 @@ For a wave of small tasks, the orchestrator can launch team leads in place of ta
 - An agent in an isolated worktree cannot write the main checkout, so scratch folders and reports go elsewhere, and the report is the agent's final message.
 - A translator must not run `check`: `apply` checks every string it writes, and the orchestrator runs `check` on the merged catalog (see [Translating TextMouth](../developer/translation.md#translating-at-scale)).
 
-### Trains and builds
-<!-- id: lessons-trains-and-builds; keys: train base, zsh status, build-train, shared base; src: Scripts/agents/build-train.py -->
+### Builds
+<!-- id: lessons-builds; keys: zsh status, shared base, pending results; src: Scripts/agents/github_run.py -->
 
-- When branches conflict, make one shared base early (`build-train.py loop --base <branch>`) and have each agent request its real branch: a private train copy of a branch tangles with other agents' commits.
-- An agent that writes that it is waiting on a train, and has no background `wait-for-result.py` running, has ended its turn and is never woken: message it to start one (`AGENTS.md`, How a task agent works), or read `build/orchestrator/train/results/<agent>.md` yourself when it appears.
-- When a sender of a remote run dies on the API's 403, the run goes on: its results are still there to download afterward (`gh run download <run id> -R AERobertAI/TextMouth -n test-build-results`, as `download` in `Scripts/agents/github_run.py` does).
+- Give branches that would conflict a common base early, and check the merged tree as well.
+- A sender that loses its connection can [resume collection](../developer/testing-github-list.md#continuing-a-list-with-newer-tools) in the same folder.
 - Never assign `status` in a zsh script that waits on a suite: it is read-only there, so the script dies after the suite and reports a failure; use another name.
 
 ### Reviews and merges
@@ -339,10 +250,9 @@ For a wave of small tasks, the orchestrator can launch team leads in place of ta
   Merge two conflicting team branches there, in a scratch worktree, and fast-forward main once the suite is green.
 - Scout conflicts before merging with `git merge-tree --write-tree --name-only main <branch>`, or with a trial merge made with `git commit-tree` while the reviews run: neither touches the working tree.
 - Run `Scripts/agents/regenerate-project.py` after every merge, clean or not: a clean textual merge of `project.pbxproj` can leave out a branch's new file when the branch never listed it.
-- Run a full suite in the lead's worktree while the review runs, to find full-suite-only failures early; three `TranscriptionFixtureTests` skip there, since their TestData zips are untracked.
-- Start `Scripts/agents/merge-chain.sh` with the Bash tool's background mode: a shell `&` gives no notice when the merge ends.
-- **The Mac suite's exit status is the gate.**
-  Read `Scripts/agents/run_suite.py`'s exit status, not the Executed line: "1 failure (0 unexpected)" is a real failure.
+- A suite on a lead's version can reveal failures early, but three `TranscriptionFixtureTests` skip when their TestData zips are untracked.
+- **Check every part of the merged tree's suite.**
+  Read each verdict and the counts, since "1 failure (0 unexpected)" is a real failure.
 
 ### Usage, disk, and the Mac
 <!-- id: lessons-usage-disk-and-the-mac; keys: disk, icon cache, usage override, weekly reset, stall-watch, login expiry, scratchpad, 403; src: Scripts/agents/stall-watch.py, Scripts/agents/wait-for-usage-reset.py, Scripts/agents/usage-watch-unscoped.py -->

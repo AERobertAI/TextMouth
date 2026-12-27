@@ -360,6 +360,17 @@ class CheckTests(TemporaryCase):
         self.assertEqual(len(problems), 1, "French: one covers 0, so the number stays")
         self.assertIn("(plural.one)", problems[0])
 
+    def test_arabic_zero_two_and_hebrew_two_may_omit_the_number(self):
+        arabic = plural(zero=unit("لا كتب"), one=unit("كتاب واحد"), two=unit("كتابان"),
+                        few=unit("%lld كتب"), many=unit("%lld كتابًا"), other=unit("%lld كتاب"))
+        hebrew = plural(one=unit("ספר אחד"), two=unit("שני ספרים"), other=unit("%lld ספרים"))
+        self.assertEqual(self.problems({"%lld books": entry(ar=arabic, he=hebrew)}, languages=["ar", "he"]), [])
+        bad_ar = plural(zero=unit("لا كتب"), one=unit("كتاب واحد"), two=unit("كتابان"),
+                        few=unit("كتب"), many=unit("%lld كتابًا"), other=unit("%lld كتاب"))
+        problems = self.problems({"%lld books": entry(ar=bad_ar)}, languages=["ar"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("(plural.few)", problems[0])
+
     def test_a_plural_form_the_english_has_is_the_one_compared(self):
         strings = {"%lld books": entry(en=plural(one=unit("%lld book"), other=unit("%lld books")),
                                        es=plural(one=unit("%lld libro"), many=unit("%lld de libros"), other=unit("libros")))}

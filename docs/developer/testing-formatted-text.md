@@ -15,12 +15,13 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
 - The `phone` area includes `PhoneReaderControlsTests`, `PhoneAudioEditorTests` and `PhoneReaderModelTests`.
   `PhoneReaderModelTests` checks that Go to Spoken Passage waits for the menu to close and still belongs to the same book.
   See also [Testing where VoiceOver lands](testing-voiceover.md#testing-where-voiceover-lands) and the interface test `ReaderUITests`.
-  The iPhone's own unit tests run `FormattedTextAlignmentTests` too; its other phase 5 classes host a web view, and run on the Mac alone.
+  Both apps run `FormattedTextAlignmentTests` and `FormattedBookSourceTests`.
+  The Mac's `FormattedTextOwnMarkupTests` also host the reader's coordinator.
 - `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
-- Some tests print lines that are not log lines, for reading in a train's result:
+- Some tests print lines that are not log lines, for reading in the test log:
   - `FORMATTED_MEASURE`, a line for each of five page sizes (20,000 to 10,000,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
     `FormattedTextMeasurementTests` runs on GitHub only, so no page of millions of characters loads on this Mac.
     It asserts that each size loads, that its map holds, and that the highlight updates change nothing else in the page, but no time, since a busy runner moves the numbers.
@@ -31,7 +32,8 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   The host xcodebuild starts holds it neither on this Mac nor on GitHub's runner, so they are left out there too (see [Tests left out](testing-github.md#tests-left-out)).
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
 - The first responder test for Control-Tab in `FormattedTextCommandsTests` runs only on GitHub because it can move VoiceOver.
-- `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
+- `FormattedTextVoiceOverUITests` turns VoiceOver on, so ordinary suites skip it.
+  [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
 - `FORMATTED_FOCUS` on the iPhone is read by the VoiceOver tests alone.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
 
@@ -75,6 +77,7 @@ The classes of the area `formatted` that phase 2 added or grew:
   A try whose key reached the app twice (Q75) is left out and counted.
   With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
   After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
+  One more test (`formatted-way-pages`) turns the page by a skip's key while VoiceOver is on a control, and moves VoiceOver back from there to the new page's paragraph (B357).
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.
@@ -139,14 +142,14 @@ Nothing here opens a browser or a mail app, and nothing speaks.
   `WebLinkOpener.open` opens nothing in a test's process and logs `FORMATTED_LINK_NOT_OPENED`, pinned in `LogContentPolicyTests`.
 - `FeedShowNotesFormattedTests` (9 tests) holds the notes:
   - read from their Markdown with its structure, or as plain text when the Markdown is empty;
-  - no feed HTML in the page, and Show Description's and Feed Info's sources;
+  - no feed HTML in the page, and Show Description's and Feed Settings' sources;
   - a page with no place and no highlight, and a pressed link that asks;
   - focus taken once on the first paragraph, or left where the person moved it.
 - `FeedUICommandsTests` hosts the real sheets.
   A hosted description is written by the view's own `.task`, so its test awaits it with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts (see [the hosted test sandbox](../architecture/state/hosted-test-views.md#a-hosted-views-work-during-a-wait)).
 - Return and Escape in Show Description…: a hosted window is never key, so the test presses both with the keyboard outside the text.
-  From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in a train's result, and asserts nothing; that the keys close the sheet from the text is a hand check.
-- Left out of every train, as before (FU42): `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
+  From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in the test log, and asserts nothing; that the keys close the sheet from the text is a hand check.
+- The runner skips two entries (FU42), `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
 - The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it (FU46).
 
 ## Tests of a book's own document
@@ -161,8 +164,10 @@ Nothing here reads the user's library: every book is made by the test or is in `
 - `FormattedTextAlignmentTests` (no web view, on both apps): the alignment and its scores, and a shared document's chapters lined up together.
   It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; and the navigation rule for a document.
   And TextMouth's style sheet for one, whose text size rule is the iPhone's alone, and the map cache's key, read fresh.
-- `FormattedBookSourceTests` (no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
+- `FormattedBookSourceTests` checks each format's map and files, the document size before extraction, a folder that serves nothing outside it, DAISY 2.02 reading order, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
   That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
+  WebKit tests on both platforms check spoken words marked `aria-hidden` and a book element named `tm-wait`.
+  Both platforms check that the publisher's viewport follows TextMouth's, and the iPhone checks that a book cannot turn off pinch zoom in the view's configuration.
 - `FormattedTextOwnMarkupTests` hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
   - the document shown and painted, its pictures named, its footnote link said, and nothing loaded but the book's files, its script never run;
   - the hidden-word rule against a class's rule, an id's important rule, and an element's own important style;

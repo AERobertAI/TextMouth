@@ -3,11 +3,12 @@ import os
 import XCTest
 @testable import TextMouth
 
-/// Settings' Preview Voice on the phone: it pauses a playing book while it
-/// speaks and resumes it once, at the end, however previews follow one
+/// Preview Voice, in Book Settings and the iPhone's Settings: it pauses a
+/// playing book, when it is given one, while it speaks and resumes it once, at
+/// the end, however previews follow one
 /// another. Every preview here speaks into a recorder, which plays nothing.
 @MainActor
-final class PhoneSettingsVoicePreviewTests: XCTestCase {
+final class VoicePreviewTests: XCTestCase {
     /// A book that counts its pauses and resumes, standing in for the reader
     /// `PhoneSession` holds. On the main actor, as the preview's `PauseBook`
     /// and the closure it returns are: a nested class isn't the test case's
@@ -39,12 +40,12 @@ final class PhoneSettingsVoicePreviewTests: XCTestCase {
 
     /// A preview over `book`, speaking into the recorders it makes, which
     /// `recorders` collects.
-    private func makePreview(over book: Book?, recorders: Recorders) -> PhoneSettingsVoicePreview {
-        var pauseBook: PhoneSettingsVoicePreview.PauseBook?
+    private func makePreview(over book: Book?, recorders: Recorders) -> VoicePreview {
+        var pauseBook: VoicePreview.PauseBook?
         if let book {
             pauseBook = { book.pauseForPreview() }
         }
-        return PhoneSettingsVoicePreview(pauseBook: pauseBook, makingSynthesizersWith: { recorders.make() })
+        return VoicePreview(pauseBook: pauseBook, makingSynthesizersWith: { recorders.make() })
     }
 
     /// The recorders a preview made, in the order made.
@@ -218,7 +219,7 @@ final class PhoneSettingsVoicePreviewTests: XCTestCase {
         let book = Book(isPlaying: true)
         let recorders = Recorders()
         var asked = 0
-        let preview = PhoneSettingsVoicePreview(
+        let preview = VoicePreview(
             pauseBook: { book.pauseForPreview() },
             audioMayStart: {
                 asked += 1
@@ -241,7 +242,7 @@ final class PhoneSettingsVoicePreviewTests: XCTestCase {
     func testARefusedAudioSessionPausesAndSpeaksNothing() {
         let book = Book(isPlaying: true)
         let recorders = Recorders()
-        let preview = PhoneSettingsVoicePreview(
+        let preview = VoicePreview(
             pauseBook: { book.pauseForPreview() },
             audioMayStart: { false },
             makingSynthesizersWith: { recorders.make() }
@@ -262,7 +263,7 @@ final class PhoneSettingsVoicePreviewTests: XCTestCase {
         let recorders = Recorders()
         // Read by the preview's closure and changed here: under a lock, since the closure is Sendable.
         let allowed = OSAllocatedUnfairLock(initialState: true)
-        let preview = PhoneSettingsVoicePreview(
+        let preview = VoicePreview(
             pauseBook: { book.pauseForPreview() },
             audioMayStart: { allowed.withLock { $0 } },
             makingSynthesizersWith: { recorders.make() }

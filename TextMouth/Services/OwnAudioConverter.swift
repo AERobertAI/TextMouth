@@ -91,7 +91,7 @@ enum OwnAudioConverter {
         guard !DatalessFiles.isDataless(url), let bytes = OwnAudioBytes(path: url.path) else { return nil }
         guard let format = OwnAudioFormat.of(bytes) else {
             if OwnAudioFormat.wavPack.fileExtensions.contains(url.pathExtension.lowercased()),
-               OwnAudioLittleEndian.holds(bytes.readUpTo(at: 0, count: 4), "RIFF", at: 0) {
+               bytes.readUpTo(at: 0, count: 4).holds("RIFF") {
                 throw ImportAudioConverter.Failure.notRead(
                     fileName: url.lastPathComponent, problem: .unsupported(reason: OwnAudioWording.wavPackOld))
             }
@@ -296,6 +296,13 @@ enum OwnAudioConverter {
     /// left out, and the file names no number rather than a wrong one. "stik" 2 says that the file is an audiobook,
     /// without which a movement is a piece of music's, and its name no series (`AudiobookTags`).
     static func detailItems(for details: NamedDetails) -> [AVMetadataItem] {
+        detailFields(for: details).compactMap { key, value in
+            AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
+        }
+    }
+
+    /// The same iTunes names, values and integer widths for the writer and the tags added after conversion.
+    static func detailFields(for details: NamedDetails) -> [(String, NSCopying & NSObjectProtocol)] {
         var fields: [(String, NSCopying & NSObjectProtocol)] = []
         if !details.narrator.isEmpty { fields.append(("©nrt", details.narrator as NSString)) }  // l10n: no (an MPEG-4 tag's name)
         if !details.series.isEmpty {
@@ -305,9 +312,7 @@ enum OwnAudioConverter {
             }
         }
         if !fields.isEmpty { fields.append(("stik", NSNumber(value: Int8(2)))) }  // l10n: no (an MPEG-4 tag's name)
-        return fields.compactMap { key, value in
-            AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
-        }
+        return fields
     }
 
     // MARK: - Sample Buffers
@@ -327,7 +332,7 @@ enum OwnAudioConverter {
             allocator: nil, asbd: &basic, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
             extensions: nil, formatDescriptionOut: &description
         )
-        guard status == noErr, let description else { throw osFailure(status) }
+        guard status == noErr, let description else { throw AudioEditError.osStatus(status) }
         return description
     }
 
@@ -341,30 +346,19 @@ enum OwnAudioConverter {
         sampleRate: Int,
         description: CMAudioFormatDescription
     ) throws -> CMSampleBuffer {
-        var block: CMBlockBuffer?
-        var status = CMBlockBufferCreateWithMemoryBlock(
-            allocator: nil, memoryBlock: nil, blockLength: bytes.count, blockAllocator: nil, customBlockSource: nil,
-            offsetToData: 0, dataLength: bytes.count, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
-        )
-        guard status == noErr, let block else { throw osFailure(status) }
-        status = bytes.withUnsafeBytes { raw -> OSStatus in
+        let block = try AudioEditRenderer.blockBuffer(length: bytes.count)
+        let copied = bytes.withUnsafeBytes { raw -> OSStatus in
             guard let base = raw.baseAddress else { return kCMBlockBufferBadPointerParameterErr }
             return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
-        guard status == noErr else { throw osFailure(status) }
+        try AudioEditError.check(copied)
         var buffer: CMSampleBuffer?
-        status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        let status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
             allocator: nil, dataBuffer: block, formatDescription: description, sampleCount: frames,
             presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(clamping: sampleRate)),
             packetDescriptions: nil, sampleBufferOut: &buffer
         )
-        guard status == noErr, let buffer else { throw osFailure(status) }
+        guard status == noErr, let buffer else { throw AudioEditError.osStatus(status) }
         return buffer
-    }
-
-    /// A Core Media call's failure `status`, named by its domain and code
-    /// as every render failure is.
-    private static func osFailure(_ status: OSStatus) -> AudioEditError {
-        .renderFailed("\(NSOSStatusErrorDomain) \(status)")
     }
 }

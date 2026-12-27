@@ -60,6 +60,22 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
     }
 
+    /// With the first part's end missing in the sample, the old cache put
+    /// Part Two at level two and its first chapter at level three.
+    func testAGroupWithoutItsEndKeepsLaterPartsInTheCachedContents() throws {
+        let file = try copyOfFormatSample("fb2/tariff-office.fb2")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let boundary = "</section>\n<section>\n<title><p>Part Two"
+        let range = try XCTUnwrap(source.range(of: boundary))
+        let broken = source.replacingCharacters(in: range, with: String(boundary.dropFirst("</section>".count)))
+        try Data(broken.utf8).write(to: file)
+        let book = try importedForTest(file).book
+        let saved = try openedContent(of: book)
+        XCTAssertTrue(headingLines(of: saved).contains("1: Part Two. Outward"))
+        XCTAssertTrue(headingLines(of: saved).contains("2: 3"))
+        XCTAssertTrue(allText(of: saved).contains("still unweighed."))
+    }
+
     /// A zipped book (`.fb2.zip`), as most FictionBooks come, opens as an
     /// archive of one book, and those among an archive's other files are
     /// books of the batch, whatever the capitals of their extension and

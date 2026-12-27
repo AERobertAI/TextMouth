@@ -4,6 +4,14 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthExport
 
+extension SheetConfirmations {
+    /// Follow the Mac window itself. Changing tabs leaves its confirmations
+    /// alone, and closing a window SwiftUI keeps alive cancels them.
+    var windowObserver: WindowAccessor {
+        WindowAccessor(onWindowFound: { self.window = $0 }, onWindowWillClose: close)
+    }
+}
+
 /// The Settings window: one tab for each of `SettingsTab`'s cases, in their
 /// order, each shown as `SettingsTabPage` shows it.
 struct SettingsView: View {
@@ -160,9 +168,8 @@ struct VoiceSettingsView: View {
     @EnvironmentObject var settingsViewModel: SettingsViewModel
     /// Speaks Preview Voice's sample: a `StoppableSynthesizer` (FU38), so a
     /// second press while the first has yet to start speaks the second at
-    /// once, never after the first, and a preview still speaking when the
-    /// view is freed stops.
-    @State private var previewSynthesizer = StoppableSynthesizer()
+    /// once, never after the first. A test supplies a silent one.
+    @State var previewSynthesizer = StoppableSynthesizer()
 
     var body: some View {
         Form {
@@ -225,9 +232,7 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel(SettingsWording.defaultSpeedLabel)
                     .accessibilityValue(SettingsWording.wordsPerMinuteValue(Int(settingsViewModel.wordsPerMinute)))
 
-                    Text(SettingsWording.defaultSpeedExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.defaultSpeedExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.defaultSpeedHeader)
@@ -250,9 +255,7 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel(SettingsWording.defaultPitchLabel)
                     .accessibilityValue(SpeechService.pitchLabel(settingsViewModel.pitchMultiplier))
 
-                    Text(SettingsWording.defaultPitchExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.defaultPitchExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.defaultPitchHeader)
@@ -262,10 +265,19 @@ struct VoiceSettingsView: View {
         // The pickers offer the shared voice list (TODO PERF07), which the
         // first Library window has asked for; ask too, should this come first.
         .onAppear { settingsViewModel.voiceCatalog.loadIfNeeded() }
+        // SwiftUI can keep the window and its tab alive after closing it.
+        .background(WindowAccessor(onWindowFound: { _ in }, onWindowWillClose: stopPreview))
+        .onDisappear(perform: stopPreview)
     }
 
-    private func previewVoice() {
+    /// Stop the sample when leaving Voice or starting another preview.
+    private func stopPreview() {
         previewSynthesizer.stopSpeaking(at: .immediate)
+    }
+
+    /// Speak the sample with this tab's current voice, speed and pitch.
+    private func previewVoice() {
+        stopPreview()
         let utterance = AVSpeechUtterance(string: "Hello! This is TextMouth, ready to read for you.")
         utterance.voice = settingsViewModel.selectedVoice
         utterance.rate = SpeechService.rateForWPM(settingsViewModel.wordsPerMinute)
@@ -280,10 +292,7 @@ struct PlaybackSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker(SettingsWording.skipForwardTitle, selection: Binding(
-                    get: { settingsViewModel.skipForwardUnit },
-                    set: { settingsViewModel.skipForwardUnit = $0 }
-                )) {
+                Picker(SettingsWording.skipForwardTitle, selection: $settingsViewModel.skipForwardUnit) {
                     ForEach(SkipUnit.allCases, id: \.self) { unit in
                         Text(unit.title).tag(unit)
                     }
@@ -291,10 +300,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.skipForwardLabel)
                 .accessibilityHint(SettingsWording.skipForwardHint)
 
-                Picker(SettingsWording.skipBackwardTitle, selection: Binding(
-                    get: { settingsViewModel.skipBackwardUnit },
-                    set: { settingsViewModel.skipBackwardUnit = $0 }
-                )) {
+                Picker(SettingsWording.skipBackwardTitle, selection: $settingsViewModel.skipBackwardUnit) {
                     ForEach(SkipUnit.allCases, id: \.self) { unit in
                         Text(unit.title).tag(unit)
                     }
@@ -306,10 +312,7 @@ struct PlaybackSettingsView: View {
             }
 
             Section {
-                Picker(SettingsWording.shiftSkipForwardTitle, selection: Binding(
-                    get: { settingsViewModel.shiftSkipForwardUnit },
-                    set: { settingsViewModel.shiftSkipForwardUnit = $0 }
-                )) {
+                Picker(SettingsWording.shiftSkipForwardTitle, selection: $settingsViewModel.shiftSkipForwardUnit) {
                     ForEach(SkipUnit.allCases, id: \.self) { unit in
                         Text(unit.title).tag(unit)
                     }
@@ -317,10 +320,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.shiftSkipForwardLabel)
                 .accessibilityHint(SettingsWording.shiftSkipForwardHint)
 
-                Picker(SettingsWording.shiftSkipBackwardTitle, selection: Binding(
-                    get: { settingsViewModel.shiftSkipBackwardUnit },
-                    set: { settingsViewModel.shiftSkipBackwardUnit = $0 }
-                )) {
+                Picker(SettingsWording.shiftSkipBackwardTitle, selection: $settingsViewModel.shiftSkipBackwardUnit) {
                     ForEach(SkipUnit.allCases, id: \.self) { unit in
                         Text(unit.title).tag(unit)
                     }
@@ -328,18 +328,13 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.shiftSkipBackwardLabel)
                 .accessibilityHint(SettingsWording.shiftSkipBackwardHint)
 
-                Text(SettingsWording.shiftSkipExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.shiftSkipExplanation).secondaryCaption()
             } header: {
                 Text(SettingsWording.shiftSkipHeader)
             }
 
             Section {
-                Picker(SettingsWording.rewindToTitle, selection: Binding(
-                    get: { settingsViewModel.rewindOnResumeUnit },
-                    set: { settingsViewModel.rewindOnResumeUnit = $0 }
-                )) {
+                Picker(SettingsWording.rewindToTitle, selection: $settingsViewModel.rewindOnResumeUnit) {
                     ForEach(RewindUnit.allCases, id: \.self) { unit in
                         Text(unit.title).tag(unit)
                     }
@@ -358,22 +353,13 @@ struct PlaybackSettingsView: View {
                             // once, as the stepper's value (TODO A10).
                             Text(SettingsWording.minimumPauseText(Int(settingsViewModel.rewindSmartThreshold)))
                                 .accessibilityHidden(true)
-                            // The stepper's own label is empty: a hidden
-                            // title would be spoken before the accessibility
-                            // label ("Seconds, Minimum pause threshold").
-                            Stepper(
-                                value: $settingsViewModel.rewindSmartThreshold,
-                                in: 5...600,
-                                step: 5
-                            ) {
-                                EmptyView()
-                            }
-                            .accessibilityLabel(SettingsWording.minimumPauseLabel)
-                            .accessibilityValue(CountWording.seconds(Int(settingsViewModel.rewindSmartThreshold)))
+                            UnlabeledStepper(
+                                value: $settingsViewModel.rewindSmartThreshold, in: 5...600, step: 5,
+                                label: SettingsWording.minimumPauseLabel,
+                                spokenValue: CountWording.seconds(Int(settingsViewModel.rewindSmartThreshold))
+                            )
 
-                            Text(SettingsWording.minimumPauseExplanation)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(SettingsWording.minimumPauseExplanation).secondaryCaption()
                         }
                     }
                 }
@@ -400,9 +386,7 @@ struct PlaybackSettingsView: View {
                     .accessibilityLabel(SettingsWording.pauseLevelLabel)
                     .accessibilityValue(levelName)
 
-                    Text(SettingsWording.punctuationLevelsExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.punctuationLevelsExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.punctuationHeader)
@@ -415,19 +399,13 @@ struct PlaybackSettingsView: View {
 
                 // The hint for the eye; VoiceOver hears it once, as the
                 // checkbox's hint (TODO A10).
-                Text(SettingsWording.autoPlayExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                SettingHint(SettingsWording.autoPlayExplanation)
             } header: {
                 Text(SettingsWording.navigationHeader)
             }
 
             Section {
-                Picker(SettingsWording.whenBookEndsTitle, selection: Binding(
-                    get: { settingsViewModel.endOfBookBehavior },
-                    set: { settingsViewModel.endOfBookBehavior = $0 }
-                )) {
+                Picker(SettingsWording.whenBookEndsTitle, selection: $settingsViewModel.endOfBookBehavior) {
                     ForEach(EndOfBookBehavior.allCases, id: \.self) { behavior in
                         Text(behavior.title).tag(behavior)
                     }
@@ -435,25 +413,18 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.endOfBookLabel)
                 .accessibilityHint(SettingsWording.endOfBookHint)
 
-                Text(SettingsWording.continueNextExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.continueNextExplanation).secondaryCaption()
 
                 // What Play does on a finished book with each choice that
                 // stops there (TODO P07).
-                Text(EndOfBookWording.playOnAFinishedBookCaption)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(EndOfBookWording.playOnAFinishedBookCaption).secondaryCaption()
 
                 // Where the next book opens when listening goes on from one
                 // book to another (0.2.5), below the captions of "When book
                 // ends", which stay under their picker. The label is spoken
                 // from the control itself; its hint says what the choices
                 // do, once.
-                Picker(NextBookWindowWording.globalLabel, selection: Binding(
-                    get: { settingsViewModel.nextBookWindow },
-                    set: { settingsViewModel.nextBookWindow = $0 }
-                )) {
+                Picker(NextBookWindowWording.globalLabel, selection: $settingsViewModel.nextBookWindow) {
                     // Each choice by its localized name; the raw value is
                     // what config.json keeps (FR35).
                     ForEach(NextBookWindow.allCases, id: \.self) { choice in
@@ -463,10 +434,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(NextBookWindowWording.globalLabel)
                 .accessibilityHint(NextBookWindowWording.globalHint)
 
-                Text(NextBookWindowWording.globalHint)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                SettingHint(NextBookWindowWording.globalHint)
             } header: {
                 Text(SettingsWording.endOfBookHeader)
             }
@@ -478,22 +446,13 @@ struct PlaybackSettingsView: View {
                     // does (TODO A10).
                     Text(SettingsWording.fadeOutLine(Self.fadeOutText(settingsViewModel.sleepFadeOutDuration)))
                         .accessibilityHidden(true)
-                    // The stepper's own label is empty: a hidden title
-                    // would be spoken before the accessibility label
-                    // ("Seconds, Fade out duration").
-                    Stepper(
-                        value: $settingsViewModel.sleepFadeOutDuration,
-                        in: 0...10,
-                        step: 1
-                    ) {
-                        EmptyView()
-                    }
-                    .accessibilityLabel(SettingsWording.fadeOutLabel)
-                    .accessibilityValue(Self.fadeOutText(settingsViewModel.sleepFadeOutDuration))
+                    UnlabeledStepper(
+                        value: $settingsViewModel.sleepFadeOutDuration, in: 0...10, step: 1,
+                        label: SettingsWording.fadeOutLabel,
+                        spokenValue: Self.fadeOutText(settingsViewModel.sleepFadeOutDuration)
+                    )
 
-                    Text(SettingsWording.fadeOutExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.fadeOutExplanation).secondaryCaption()
                 }
 
                 Toggle(SettingsWording.autoCloseTitle, isOn: $settingsViewModel.sleepTimerAutoClose)
@@ -504,10 +463,7 @@ struct PlaybackSettingsView: View {
             }
 
             Section {
-                Picker(SettingsWording.navigationUnitControlsTitle, selection: Binding(
-                    get: { settingsViewModel.playbackNavigationUnitControlMode },
-                    set: { settingsViewModel.playbackNavigationUnitControlMode = $0 }
-                )) {
+                Picker(SettingsWording.navigationUnitControlsTitle, selection: $settingsViewModel.playbackNavigationUnitControlMode) {
                     ForEach(PlaybackNavigationUnitControlMode.allCases, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
@@ -515,118 +471,81 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.navigationUnitControlsLabel)
                 .accessibilityHint(SettingsWording.navigationUnitControlsHint)
 
-                // Use an explicit binding so the SettingsViewModel setter
-                // publishes a playback-bar refresh. AppStorage's projected
-                // binding writes its storage directly and can bypass didSet.
-                Toggle(SettingsWording.showBookmarkTitle, isOn: Binding(
-                    get: { settingsViewModel.showBookmarkInPlaybackControls },
-                    set: { settingsViewModel.showBookmarkInPlaybackControls = $0 }
-                ))
+                // Binding through the model calls its setter, which refreshes open readers.
+                Toggle(SettingsWording.showBookmarkTitle, isOn: $settingsViewModel.showBookmarkInPlaybackControls)
                     .accessibilityLabel(SettingsWording.showBookmarkLabel)
                     .accessibilityHint(SettingsWording.showBookmarkHint)
 
-                Toggle(SettingsWording.showSpeedTitle, isOn: Binding(
-                    get: { settingsViewModel.showSpeedInPlaybackControls },
-                    set: { settingsViewModel.showSpeedInPlaybackControls = $0 }
-                ))
+                Toggle(SettingsWording.showSpeedTitle, isOn: $settingsViewModel.showSpeedInPlaybackControls)
                     .accessibilityLabel(SettingsWording.showSpeedLabel)
                     .accessibilityHint(SettingsWording.showSpeedHint)
 
-                Text(SettingsWording.navigationMenuExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.navigationMenuExplanation).secondaryCaption()
             } header: {
                 Text(SettingsWording.playbackControlsHeader)
             }
 
             // Times (P08): whether the reader names the speed that time
-            // left and total time count at. An explicit binding, so the
-            // model's setter publishes the change to open readers.
+            // left and total time count at.
             Section {
                 hintedToggle(
                     ReaderTimeWording.settingTitle,
                     hint: ReaderTimeWording.settingHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.includeSpeedWithTimes },
-                        set: { settingsViewModel.includeSpeedWithTimes = $0 }
-                    )
+                    isOn: $settingsViewModel.includeSpeedWithTimes
                 )
             } header: {
                 Text(ReaderTimeWording.settingSection)
             }
 
             // Pages (PG03): whether the reader screen shows the page being
-            // read. An explicit binding, so the model's setter publishes
-            // the change to open readers.
+            // read.
             Section {
                 hintedToggle(
                     ReaderPageWording.showInReaderTitle,
                     hint: ReaderPageWording.showInReaderHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.showsPageInReader },
-                        set: { settingsViewModel.showsPageInReader = $0 }
-                    )
+                    isOn: $settingsViewModel.showsPageInReader
                 )
 
                 // Whether Where Am I?'s summaries say the page (PG04).
                 hintedToggle(
                     ReaderPageWording.sayInWhereAmITitle,
                     hint: ReaderPageWording.sayInWhereAmIHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.saysPageInWhereAmI },
-                        set: { settingsViewModel.saysPageInWhereAmI = $0 }
-                    )
+                    isOn: $settingsViewModel.saysPageInWhereAmI
                 )
             } header: {
                 Text(ReaderPageWording.settingSection)
             }
 
             // Formatted Text (FR78): how the formatted Book content follows
-            // the speech. Explicit bindings, so the model's setters publish
-            // the changes to open readers.
+            // the speech.
             Section {
                 hintedToggle(
                     BookContentWording.highlightEachWordTitle,
                     hint: BookContentWording.highlightEachWordHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.highlightsEachWord },
-                        set: { settingsViewModel.highlightsEachWord = $0 }
-                    )
+                    isOn: $settingsViewModel.highlightsEachWord
                 )
                 hintedToggle(
                     BookContentWording.moveVoiceOverTitle,
                     hint: BookContentWording.moveVoiceOverHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.movesVoiceOverToSpokenParagraph },
-                        set: { settingsViewModel.movesVoiceOverToSpokenParagraph = $0 }
-                    )
+                    isOn: $settingsViewModel.movesVoiceOverToSpokenParagraph
                 )
                 hintedToggle(
                     BookContentWording.playFromVoiceOverTitle,
                     hint: BookContentWording.playFromVoiceOverHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.playsFromVoiceOverPlace },
-                        set: { settingsViewModel.playsFromVoiceOverPlace = $0 }
-                    )
+                    isOn: $settingsViewModel.playsFromVoiceOverPlace
                 )
                 // Web links (phase 4), in a book's formatted text and in a
                 // feed's description.
                 hintedToggle(
                     BookContentWording.askBeforeOpeningLinksTitle,
                     hint: BookContentWording.askBeforeOpeningLinksHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.asksBeforeOpeningWebLinks },
-                        set: { settingsViewModel.asksBeforeOpeningWebLinks = $0 }
-                    )
+                    isOn: $settingsViewModel.asksBeforeOpeningWebLinks
                 )
                 // The book's own style (phase 5), in a book's own document.
                 hintedToggle(
                     BookContentWording.useBookStyleTitle,
                     hint: BookContentWording.useBookStyleHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.usesBookStyle },
-                        set: { settingsViewModel.usesBookStyle = $0 }
-                    )
+                    isOn: $settingsViewModel.usesBookStyle
                 )
             } header: {
                 Text(BookContentWording.settingsSection)
@@ -635,10 +554,7 @@ struct PlaybackSettingsView: View {
             // The reader's toolbar (FR05): File > Export… is always there;
             // this adds a button for it beside the reader's other tools.
             Section {
-                Toggle(BookExportWording.settingTitle, isOn: Binding(
-                    get: { settingsViewModel.showExportInReaderToolbar },
-                    set: { settingsViewModel.showExportInReaderToolbar = $0 }
-                ))
+                Toggle(BookExportWording.settingTitle, isOn: $settingsViewModel.showExportInReaderToolbar)
                     .accessibilityLabel(BookExportWording.settingLabel)
                     .accessibilityHint(BookExportWording.settingHint)
             } header: {
@@ -647,7 +563,7 @@ struct PlaybackSettingsView: View {
 
             // Audiobooks (FR74, FR81): the speed and pitch of every audiobook
             // without its own, which Save to Global Settings in a book's
-            // Audio Settings sets too. One slider each, on the player's
+            // Book Settings sets too. One slider each, on the player's
             // steps: never a slider and a stepper for one setting.
             Section {
                 audiobookDefaultSlider(
@@ -677,16 +593,12 @@ struct PlaybackSettingsView: View {
             documentsSection
 
             // Spreadsheets (FR58): whether each cell is read after its
-            // column's name. An explicit binding, so the model's setter
-            // writes the preference the library follows.
+            // column's name.
             Section {
                 hintedToggle(
                     SpreadsheetWording.namesColumns,
                     hint: SpreadsheetWording.namesColumnsHint,
-                    isOn: Binding(
-                        get: { settingsViewModel.namesSpreadsheetColumns },
-                        set: { settingsViewModel.namesSpreadsheetColumns = $0 }
-                    )
+                    isOn: $settingsViewModel.namesSpreadsheetColumns
                 )
             } header: {
                 Text(SpreadsheetWording.settingsTitle)
@@ -723,10 +635,7 @@ struct PlaybackSettingsView: View {
                 spokenValue: spokenValue,
                 hint: explanation
             )
-            Text(explanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
+            SettingHint(explanation)
         }
     }
 
@@ -740,33 +649,23 @@ struct PlaybackSettingsView: View {
 
 extension PlaybackSettingsView {
     /// Documents: headers, footers, slide numbers (DR16) and comments
-    /// (DR15). Explicit bindings, so the model's setters
-    /// write the preferences the library follows.
+    /// (DR15).
     private var documentsSection: some View {
         Section {
             hintedToggle(
                 DocumentWording.readsHeadersAndFooters,
                 hint: DocumentWording.readsHeadersAndFootersHint,
-                isOn: Binding(
-                    get: { settingsViewModel.readsHeadersAndFooters },
-                    set: { settingsViewModel.readsHeadersAndFooters = $0 }
-                )
+                isOn: $settingsViewModel.readsHeadersAndFooters
             )
             hintedToggle(
                 DocumentWording.readsComments,
                 hint: DocumentWording.readsCommentsHint,
-                isOn: Binding(
-                    get: { settingsViewModel.readsDocumentComments },
-                    set: { settingsViewModel.readsDocumentComments = $0 }
-                )
+                isOn: $settingsViewModel.readsDocumentComments
             )
             hintedToggle(
                 DocumentWording.readsSlideNumbers,
                 hint: DocumentWording.readsSlideNumbersHint,
-                isOn: Binding(
-                    get: { settingsViewModel.readsSlideNumbers },
-                    set: { settingsViewModel.readsSlideNumbers = $0 }
-                )
+                isOn: $settingsViewModel.readsSlideNumbers
             )
         } header: {
             Text(DocumentWording.settingsTitle)
@@ -780,10 +679,7 @@ extension PlaybackSettingsView {
     func hintedToggle(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
         Toggle(title, isOn: isOn)
             .accessibilityHint(hint)
-        Text(hint)
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .accessibilityHidden(true)
+        SettingHint(hint)
     }
 }
 

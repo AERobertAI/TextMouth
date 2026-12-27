@@ -27,6 +27,10 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     let author: String
     /// When the book was removed.
     let removedAt: Date
+    /// A packed folder and an ordinary file can look identical in the
+    /// package. Keep the checksum to verify which one the import used.
+    /// Earlier markers have no checksum.
+    @LenientOptional var md5Hash: String? = nil
     /// The braille table the book was read with when it was removed (FMT21),
     /// by its stored value as `Book.brailleTable` keeps it ("mac:" before
     /// the file name of one of this Mac's tables), or nil for a book that is
@@ -122,6 +126,7 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
         brailleTableVersion = book.brailleTableVersion
         textEncoding = book.textEncoding
         // The wrapped fields last, once every stored constant is set.
+        md5Hash = book.md5Hash
         brailleFileCode = book.brailleFileCode
         textEncodingSource = book.textEncodingSource
         brailleTableOrigin = book.brailleTableOrigin
@@ -165,20 +170,15 @@ extension RemovedFromLibraryMarker {
     /// is atomic, so the file is either absent or complete. Throws when the
     /// marker could not be written, and then the package is not retired.
     func write(into package: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(self)
+        let data = try StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true).encode(self)
         try SavedFile.write(data, to: TextMouthPaths.removedFromLibraryMarkerPath(in: package))
     }
 
     /// Reads the marker in `package`. Throws when there is none or when it
     /// cannot be decoded.
     static func read(in package: URL) throws -> RemovedFromLibraryMarker {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
         let data = try Data(contentsOf: TextMouthPaths.removedFromLibraryMarkerPath(in: package))
-        return try decoder.decode(RemovedFromLibraryMarker.self, from: data)
+        return try StoredJSON.decoder(isoDates: true).decode(RemovedFromLibraryMarker.self, from: data)
     }
 
     /// Deletes the marker from `package` for a deliberate return of its
@@ -229,7 +229,7 @@ extension RemovedFromLibraryMarker {
     /// Records a Remove from Library Only event for `book` as a storage
     /// event, naming the book by the start of its ID.
     static func log(_ message: String, for book: Book) {
-        DiagnosticLog.event(.storage, "LIBRARY_REMOVAL: book \(book.id.uuidString.prefix(8)): \(message)")
+        DiagnosticLog.event(.storage, "LIBRARY_REMOVAL: book \(book.id.logTag): \(message)")
     }
 }
 

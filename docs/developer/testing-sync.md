@@ -132,7 +132,7 @@ Sync writes only a few lines, as events in the `storage` category of textmouth_d
 - `SYNC_MERGE: …`: a placeholder couldn't be made for a book (named by the first 8 characters of its ID), a removal didn't happen, or the merge's moves were refused.
 
 A run that works writes nothing: read the status line, and the counts a test reads from `SyncExchangeResult`.
-A new log tag in sync code needs `LogContentPolicyTests` named in the train request.
+A new log tag in sync code needs `LogContentPolicyTests` on the [test list](testing-github-list.md#an-agents-parts).
 
 ## Testing on real cloud drives
 <!-- id: testing-real-cloud-drives; keys: File Provider, evict, dataless file, cloud fetch, real drive, sync service; src: TextMouthProductionTests/CloudDriveIntegrationTests.swift, TextMouthProductionTests/CloudDriveTestSupport.swift, TextMouthProductionTests/CloudDriveTestSupportTests.swift, TextMouthProductionTests/LibraryCloudFetchTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouth/Services/BookCloudStorageService.swift, research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md -->

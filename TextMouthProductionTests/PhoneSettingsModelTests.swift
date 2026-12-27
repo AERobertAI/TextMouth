@@ -374,7 +374,10 @@ final class PhoneSettingsModelTests: XCTestCase {
                 .hideSkipButtons, "Hide skip buttons from VoiceOver", "Hide skip buttons from VoiceOver",
                 "Adjusting Play makes the same moves.", true
             ),
-            (.confirmBeforeRemoving, "Confirm before removing a book", "Confirm before removing a book", nil, false),
+            (
+                .confirmBeforeRemoving, "Confirm before removing a book", "Confirm before removing a book",
+                "When sync is on, removing a book here can delete it on your other devices.", false
+            ),
         ]
         for entry in expected {
             XCTAssertEqual(entry.item.title, entry.title)
@@ -547,7 +550,7 @@ final class PhoneSettingsModelTests: XCTestCase {
     /// With no voices at all, the row says so, and doesn't open an empty sheet.
     func testWithNoVoicesTheRowSaysSoAndDoesntOpen() {
         let offer = PhoneSettingsVoiceOffer(current: nil, forLanguage: [], installed: [], hasListed: true)
-        XCTAssertEqual(offer.rowValue, PhoneVoiceWording.noVoices)
+        XCTAssertEqual(offer.rowValue, BookSettingsWording.noVoices)
         XCTAssertFalse(offer.canOpen)
         XCTAssertTrue(offer.choices.isEmpty)
     }
@@ -561,7 +564,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             installed: [Self.personal],
             hasListed: true
         )
-        XCTAssertEqual(offer.rowValue, PhoneVoiceWording.noVoices)
+        XCTAssertEqual(offer.rowValue, BookSettingsWording.noVoices)
         XCTAssertFalse(offer.canOpen)
     }
 
@@ -604,7 +607,7 @@ final class PhoneSettingsModelTests: XCTestCase {
         guard let voice = AVSpeechSynthesisVoice.speechVoices().first else {
             throw XCTSkip("This Mac has no voices")
         }
-        let read = PhoneVoiceOption(voice)
+        let read = VoiceOption(voice)
         XCTAssertEqual(read.identifier, voice.identifier)
         XCTAssertEqual(read.name, voice.name)
         XCTAssertEqual(read.qualityLabel, voice.qualityLabel)
@@ -662,7 +665,7 @@ final class PhoneSettingsModelTests: XCTestCase {
     // MARK: - Support
 
     /// A voice of the language chosen.
-    private static let samantha = PhoneVoiceOption(
+    private static let samantha = VoiceOption(
         identifier: "samantha",
         name: "Samantha",
         qualityLabel: "Enhanced",
@@ -670,7 +673,7 @@ final class PhoneSettingsModelTests: XCTestCase {
         isPersonalVoice: false
     )
     /// A voice of another language.
-    private static let thomas = PhoneVoiceOption(
+    private static let thomas = VoiceOption(
         identifier: "thomas",
         name: "Thomas",
         qualityLabel: "Standard",
@@ -678,7 +681,7 @@ final class PhoneSettingsModelTests: XCTestCase {
         isPersonalVoice: false
     )
     /// The person's own voice.
-    private static let personal = PhoneVoiceOption(
+    private static let personal = VoiceOption(
         identifier: "personal",
         name: "My Voice",
         qualityLabel: "Standard",

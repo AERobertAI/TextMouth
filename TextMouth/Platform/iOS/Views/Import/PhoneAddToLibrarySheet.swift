@@ -81,7 +81,7 @@ struct PhoneAddToLibrarySheet: View {
             .navigationTitle(AddToLibraryWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: AddToLibraryWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
             }
             .fileImporter(
                 isPresented: $isPickerPresented,

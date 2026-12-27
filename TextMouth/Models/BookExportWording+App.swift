@@ -489,27 +489,10 @@ extension BookExportWording {
         InterfaceText.line("bookExport.shareFolderFailed", "Couldn't prepare the files to share.")
     }
 
-    /// The button that stops an export under way, and its hint.
-    static var stopTitle: String {
-        // Translators: The button in the Export dialog that stops an export under way.
-        InterfaceText.line("common.stop", "Stop")
-    }
+    /// What the Stop button does to an export under way.
     static var stopHint: String {
         // Translators: The hint of the Stop button in the Export dialog.
         InterfaceText.line("bookExport.stopHint", "Stops the export. The file being made is not kept.")
-    }
-
-    /// The button that closes the dialog without exporting.
-    static var cancelTitle: String {
-        // Translators: The button in the Export dialog that closes it without exporting.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
-    /// The button that closes the dialog after an export that did not do
-    /// everything asked, whose words stay in it.
-    static var closeTitle: String {
-        // Translators: The button in the Export dialog that closes it after an export that did not do everything asked.
-        InterfaceText.line("common.close", "Close")
     }
 
     /// The progress of an export under way: "Exporting 3 of 40 items…", or
@@ -639,8 +622,9 @@ extension BookExportWording {
 
     /// What an export says once it ends, `outcome`, into the folder named
     /// `folderName`: how many items it wrote, as in "Exported 3 items to
-    /// Documents.", then whether it was stopped, the pictures it left out,
-    /// what it could not write and why, and the books it left in the cloud.
+    /// Documents.", then whether it was stopped, the pictures and chapters
+    /// it left out, the books with plain paragraphs, what it could not write
+    /// and why, and the books it left in the cloud.
     /// Each part is a sentence of its own; an export that wrote nothing and
     /// met nothing says so.
     /// `folderName` is nil for files written for sharing (FR72), which the sentence says went to the share sheet.
@@ -668,6 +652,14 @@ extension BookExportWording {
         }
         sentences += picturesLeftOut(outcome.pictureLosses)
         sentences += chaptersLeftOut(outcome.chapterLosses)
+        if !outcome.booksWithPlainChapters.isEmpty {
+            // Give every title, including those covered by one answer
+            // earlier in the export. Count books, not chapters or files.
+            let books = outcome.booksWithPlainChapters
+            let titles = CountWording.list(books.map { $0.title.nonBlank ?? untitled })
+            // Translators: Export finished. %1$lld counts books and %2$@ lists their titles. In chapters nested too deeply, signs such as > for a quote or * for emphasis remain as characters in plain paragraphs.
+            sentences.append(InterfaceText.line("bookExport.finished.asWritten", "In \(number: books.count) books (\(titles)), deeply nested text was saved as plain paragraphs with its formatting marks."))
+        }
         if let failures = failureSentence(outcome.failures) {
             sentences.append(failures)
         }

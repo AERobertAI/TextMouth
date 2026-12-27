@@ -1,55 +1,8 @@
 import SwiftUI
 import TextMouthBase
 
-/// Append Kept Copies to the existing facts section of either kind of Book
-/// Information. The section stays mounted even when there's no row yet.
-struct PhoneInfoDetails<Details: View>: View {
-    let book: Book
-    let library: LibraryViewModel
-    var readingAgain = false
-    @ViewBuilder let details: () -> Details
-    @State private var summary: String?
-    @State private var showing = false
-    @AccessibilityFocusState private var focused: Bool
-
-    var body: some View {
-        Section {
-            details()
-            if let summary {
-                Button { showing = true } label: {
-                    PhoneValueRow(name: KeptCopyWording.title, value: summary)
-                }
-                .accessibilityLabel(KeptCopyWording.title)
-                .accessibilityValue(summary)
-                .accessibilityFocused($focused)
-                .disabled(readingAgain)
-                // On the row and never on the section, whose modifiers SwiftUI gives to each of its rows: five sheets
-                // for one state closed this one as it opened, and Book Information with it.
-                .sheet(isPresented: $showing, onDismiss: {
-                    Task {
-                        await refresh()
-                        // The state as it is now, not the words this row was made with.
-                        if self.summary != nil { PhoneListFocus.focus($focused) }
-                    }
-                }) {
-                    PhoneKeptCopies(book: book, library: library)
-                }
-            }
-        }
-        // This one does run once for each row, and finds the same count each time. The row itself may not be there yet.
-        .task(id: readingAgain) { if !readingAgain { await refresh() } }
-    }
-
-    /// A re-read or a deletion can change the count while this form is up. While the copies show, the row stays as it
-    /// is: their sheet would close with it, and the row goes with the last copy.
-    private func refresh() async {
-        let summary = await KeptCopiesModel.summary(of: book)
-        if !Task.isCancelled && !showing { self.summary = summary }
-    }
-}
-
 /// A fresh listing, never the snapshots used for the row's count.
-private struct PhoneKeptCopies: View {
+struct PhoneKeptCopies: View {
     typealias Words = KeptCopyWording
     /// What the list shows and does, as on the Mac.
     @StateObject private var model: KeptCopiesModel
@@ -100,13 +53,13 @@ private struct PhoneKeptCopies: View {
                         .accessibilityFocused($focus, equals: .title)
                         .accessibilityIdentifier(Self.titleIdentifier)
                 }
-                PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !model.isWorking) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done, isEnabled: !model.isWorking) { dismiss() }
             }
             .task { await reload() }
             .alert(model.question?.title ?? "", isPresented: .droppingRepeats(
                 get: { model.question != nil }, set: { if !$0 { model.question = nil } }
             ), presenting: model.question) { request in
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
                 Button(request.answer, role: request.isDeleting ? .destructive : nil) { perform(request) }
             } message: { request in
                 Text(request.message)
@@ -114,7 +67,7 @@ private struct PhoneKeptCopies: View {
             .alert(PhoneAppWording.errorTitle, isPresented: .droppingRepeats(
                 get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
             )) {
-                Button(PhoneAppWording.errorDismiss, role: .cancel) { Task { await reload(returningTo: pressed) } }
+                Button(CommonWording.ok, role: .cancel) { Task { await reload(returningTo: pressed) } }
             } message: { Text(model.problem ?? "") }
             .sheet(isPresented: $sharing, onDismiss: finishSharing) {
                 PhoneShareSheet(files: shareFiles) { sharing = false }

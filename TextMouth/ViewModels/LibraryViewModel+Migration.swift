@@ -387,10 +387,10 @@ extension LibraryViewModel {
     /// Whether `url` is the package of `book` in the library, or lies in it,
     /// with no symbolic link there nor on the way from the library's folder:
     /// behind one could be the listener's own file, which stays locked.
-    private nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
+    nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
         let library = TextMouthPaths.libraryDir.standardizedFileURL
         let package = book.tmbDirectory.standardizedFileURL.path, path = url.standardizedFileURL.path
-        guard package.hasPrefix(library.path + "/"), path == package || path.hasPrefix(package + "/") else { return false }
+        guard package.hasPrefix(library.path + "/"), Library.isPath(path, inTreeAt: package) else { return false }
         return url.resolvingSymlinksInPath().path == library.resolvingSymlinksInPath().path + path.dropFirst(library.path.count)
     }
 
@@ -516,17 +516,15 @@ extension LibraryViewModel {
         // destroys the user's only known-good library.
         do {
             let data = try Data(contentsOf: containerRoot.appendingPathComponent("library.json"))
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let oldLibrary = try decoder.decode(Library.self, from: data)
+            let oldLibrary = try StoredJSON.decoder(isoDates: true).decode(Library.self, from: data)
             _ = try DataDirectoryMigrator.prepareMigration(
                 from: containerRoot,
                 to: defaultRoot,
                 library: oldLibrary
             )
-            print("Copied and validated .TextMouth from sandbox container to \(defaultRoot.path); source retained")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATED: copied and verified the library, kept the original")
         } catch {
-            print("Failed to migrate from sandbox container: \(error)")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATION_FAILED: \(error.logSummary)")
         }
     }
 
@@ -539,9 +537,9 @@ extension LibraryViewModel {
     /// and a book listed before the move is then analyzed in the new data
     /// directory.
     ///
-    /// A book whose files are in the cloud is left as it is (FR02), and the
-    /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
-    /// `commitStatistics(of:access:skips:)`).
+    /// A book whose files are in the cloud is left as it is (FR02). Only
+    /// books known to need analysis count in `MAINTENANCE_SKIPPED_IN_CLOUD` (see
+    /// `commitStatistics(of:access:skips:recovery:pagesOnly:inCloudLibrary:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
     /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
@@ -555,17 +553,24 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let booksNeedingStats = library.books.filter {
-            Self.needsContentAnalysis($0) || Self.mayHoldOldWordCount($0)
+        let converting = oggConversion.pendingBookIDs
+        let recovery = BookContentAnalysisService.AudioPageRecovery.maintenance(audioEditActivity, conversions: oggConversion)
+        let booksNeedingStats = library.books.filter { book in
+            guard Self.needsContentAnalysis(book) || Self.mayHoldOldWordCount(book) else { return false }
+            return !book.format.isAudio || (!converting.contains(book.id) && !isPackageBeingWritten(book.id))
         }
         guard !booksNeedingStats.isEmpty else {
             completion?()
             return
         }
 
+        let storage = CloudServices.bookStorage
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let boundary = StorageBoundary.shared
             let skips = CloudSkips(.statistics)
+            // One lookup on the worker, even for a thousand books.
+            let inCloudLibrary = booksNeedingStats.contains(where: BookContentAnalysisService.couldHaveAudioPages)
+                && storage.libraryLocation().isCloud
             defer {
                 // Once the pass ends, however it ends. Queued behind every
                 // summary the pass sent the main queue: the summaries still
@@ -577,13 +582,24 @@ extension LibraryViewModel {
                 }
             }
             for listedBook in booksNeedingStats {
+                // A shared folder keeps a complete 1.0.0 clock. Without
+                // an original ZIP this pass cannot add to its manifest
+                // either. Leave that package for the reader, which can
+                // still use any pages another device put there.
+                let pagesOnly = BookContentAnalysisService.couldHaveAudioPages(listedBook)
+                    && listedBook.totalWordCount != nil && listedBook.totalCharacterCount != nil
+                    && listedBook.audioDuration != nil
+                if pagesOnly && inCloudLibrary && listedBook.sourceFilePath == nil { continue }
                 let shouldContinue = autoreleasepool {
                     boundary.perform(.contentAnalysis) { _ -> Bool in
                         // The book as listed when the pass began, with its
                         // paths in the data directory in use now.
                         let book = boundary.rebasedToCurrent(listedBook)
                         guard let self = self else { return false }
-                        guard let summary = Self.commitStatistics(of: book, access: access, skips: skips) else {
+                        guard let summary = Self.commitStatistics(
+                            of: book, access: access, skips: skips, recovery: recovery,
+                            pagesOnly: pagesOnly, inCloudLibrary: inCloudLibrary
+                        ) else {
                             return true
                         }
                         // The book's record holds its analysis now; its row
@@ -604,9 +620,9 @@ extension LibraryViewModel {
     /// commits the analysis to the book's record; returns the analysis
     /// fields its package now records, or nil when nothing was committed.
     ///
-    /// A book is left as it is, and counted in `skips`, when any of its
-    /// files is in the cloud (FR02): the pass can read its record, its text
-    /// cache, and its content, which for an audiobook is every track. Every
+    /// A book is left as it is when any of its files is in the cloud
+    /// (FR02). The pass can read its record, its text cache, and its
+    /// content, which for an audiobook is every track. Every
     /// read runs with dataless files left in the cloud, and a read refused
     /// because it met a dataless file leaves the book the same way, as does
     /// a file that went to the cloud while the book was read: nothing read in
@@ -615,16 +631,30 @@ extension LibraryViewModel {
     nonisolated private static func commitStatistics(
         of book: Book,
         access: MaintenanceFileAccess,
-        skips: CloudSkips
+        skips: CloudSkips,
+        recovery: BookContentAnalysisService.AudioPageRecovery,
+        pagesOnly: Bool,
+        inCloudLibrary: Bool
     ) -> ContentAnalysisSummary? {
         // A book whose text is being edited in the user's editor is left to
         // its edit session (FR05): a load here would read an edit not taken
         // as it is, when its rebuild is refused, and commit its analysis.
         // Its analysis is committed as its edit is taken, or as it opens.
         guard !BookTextEditSessions.shared.isEditing(book.id) else { return nil }
+        guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
+        var analysisStarted = false
         do {
-            try access.requireOnThisMac(book, reading: .all)
+            // An otherwise complete 1.0.0 recording came here for pages
+            // only. Its manifest names every track the check must see.
+            try access.requireOnThisMac(book, reading: pagesOnly ? .record : .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
+            if pagesOnly {
+                let folder = book.bookFileURL
+                let manifest = folder.appendingPathComponent(AudioManifest.fileName, isDirectory: false)
+                guard !access.isDataless(folder), !access.isDataless(manifest),
+                      access.presence(of: manifest) == .present,
+                      SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: folder) == nil else { return nil }
+            }
             // An audiobook the analyzer refuses launch after launch is left
             // until it, TextMouth, or the system changes (B105).
             guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
@@ -632,25 +662,48 @@ extension LibraryViewModel {
             guard !ReadingNotes.closedTextMouth(book) else { return nil }
             return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
-                let analysis = try BookContentAnalysisService.load(
-                    book: book,
-                    hasher: access.hasher,
-                    isDataless: access.isDataless
-                )
+                analysisStarted = true
+                let index: BookContentIndex
+                let original: BookContentIndex?
+                let cacheVersion: String?
+                let movedPlaces: MovedPlaces?
+                if pagesOnly {
+                    guard let check = BookContentAnalysisService.savedAudioIndex(
+                        of: book, at: book.bookFileURL, for: recovery, isDataless: access.isDataless
+                    ), check.original != nil else { return nil }
+                    index = check.index
+                    original = check.original
+                    cacheVersion = nil
+                    movedPlaces = nil
+                } else {
+                    let analysis = try BookContentAnalysisService.load(
+                        book: book, hasher: access.hasher, isDataless: access.isDataless, audioPages: recovery
+                    )
+                    index = analysis.index
+                    original = analysis.originalAudioIndex
+                    cacheVersion = analysis.cacheFormatVersion
+                    movedPlaces = analysis.movedPlaces
+                }
+                // The page map is now in the manifest. In a cloud folder,
+                // leave the shared 1.0.0 clock alone. Otherwise each old
+                // app would rebuild it after every new app's page check.
+                // TextMouth Sync keeps separate indexes on local disks.
+                if pagesOnly && inCloudLibrary { return nil }
                 try access.requireOnThisMac(book, reading: .all)
                 // `book` is the row as it was when this pass began. The
                 // result lands on the book's latest state; a dropped one
                 // leaves the row alone, so a later pass tries again.
+                guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
                 guard let committed = try LibraryPersistenceService.saveContentAnalysis(
-                    for: book,
-                    index: analysis.index,
-                    cacheFormatVersion: analysis.cacheFormatVersion,
-                    movedPlaces: analysis.movedPlaces
+                    for: book, index: index, cacheFormatVersion: cacheVersion, movedPlaces: movedPlaces,
+                    replacingAudioIndex: original
                 ) else { return nil }
-                return ContentAnalysisSummary(committed: committed, movedPlaces: analysis.movedPlaces)
+                return ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)
             } }
         } catch where DatalessFiles.isDownloadRefusal(error) {
-            skips.record(book)
+            // A low word count alone can bring a complete book here every
+            // launch. Count only work the row or the index has confirmed.
+            if analysisStarted || rowNeedsAnalysis(book) { skips.record(book) }
             return nil
         } catch {
             // A book that fails to parse is skipped, and parsed when it is
@@ -662,7 +715,7 @@ extension LibraryViewModel {
     }
 
     /// Bring every book's row and text up to date. Before anything else, on
-    /// the calling thread, each re-read from Book Information that a stop
+    /// the calling thread, each re-read from Book Settings that a stop
     /// left half-way has its book put back as it was, unless its record
     /// already holds the new reading (`settleStoppedRereads(access:)`,
     /// `RereadJournal`), and each conversion of audio that a stop left with a
@@ -736,15 +789,23 @@ extension LibraryViewModel {
         }
     }
 
+    /// Whether this row needs an analysis. A compatible older index still
+    /// accounts for all of a text book and a recording's measured length.
+    /// Converted DAISY books live in the package's audio folder. A 1.0.0
+    /// index there needs one check for printed pages (PG14).
     nonisolated static func needsContentAnalysis(_ book: Book) -> Bool {
-        // The cheap checks first; those that look at the file last: for its
-        // protection (FR41), and for a refusal that still stands (B79).
-        (book.contentIndexVersion != BookContentIndex.currentVersion
+        rowNeedsAnalysis(book) && !book.isPasswordProtected && !book.isRefusedAsItIs
+    }
+
+    /// Work evident from the library row alone. After a download refusal
+    /// even checking protection or a previous refusal could look at a file.
+    nonisolated private static func rowNeedsAnalysis(_ book: Book) -> Bool {
+        !BookContentIndex.supports(book.contentIndexVersion)
+            || BookContentAnalysisService.couldHaveAudioPages(book)
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)
-            || needsTextCacheFingerprint(book))
-            && !book.isPasswordProtected && !book.isRefusedAsItIs
+            || needsTextCacheFingerprint(book)
     }
 
     /// Whether `book`'s row holds so few words for its length that they may
@@ -1704,7 +1765,7 @@ extension LibraryViewModel {
             logChangedTextKept(of: book)
         }
         // Nil leaves the record's own page reader, for a book not behind.
-        let stamp: String?? = behindInPages ? .some(PageReaderVersions.current(for: book.format)) : nil
+        let stamp: String?? = behindInPages ? .some(PageReaderVersions.stampKeepingEdit(of: book)) : nil
         return settledText(of: book, pageReaderVersion: stamp, access: access)
     }
 
@@ -1719,7 +1780,7 @@ extension LibraryViewModel {
     nonisolated private static func keptChangedText(of book: Book, access: MaintenanceFileAccess) -> ContentAnalysisSummary? {
         logChangedTextKept(of: book)
         return settledText(
-            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: book.format)), recordingEdit: true, access: access
+            of: book, pageReaderVersion: .some(PageReaderVersions.stampKeepingEdit(of: book)), recordingEdit: true, access: access
         )
     }
 

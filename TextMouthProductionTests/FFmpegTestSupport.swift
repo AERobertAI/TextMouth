@@ -25,8 +25,8 @@ enum FFmpegTestStream {
         (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
-    /// HEAD of protocol `version` (1, the one the app reads).
-    static func head(version: UInt32 = 1) -> [UInt8] {
+    /// HEAD of protocol `version` (3, the one the app reads).
+    static func head(version: UInt32 = 3) -> [UInt8] {
         record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
     }
 
@@ -57,9 +57,12 @@ enum FFmpegTestStream {
         record("PCM ", samples.flatMap(littleEndian))
     }
 
-    /// END, counting `frames`, and the packets and frames the decoder refused.
-    static func end(frames: UInt64, refusedPackets: UInt32 = 0, refusedFrames: UInt32 = 0) -> [UInt8] {
-        record("END ", littleEndian(frames) + littleEndian(refusedPackets) + littleEndian(refusedFrames))
+    /// END, counting frames and refusals, packet ends in microseconds and timed gaps.
+    static func end(frames: UInt64, refusedPackets: UInt32 = 0, refusedFrames: UInt32 = 0,
+                    soundEnd: UInt64 = 0, pictureEnd: UInt64 = 0, filledGaps: UInt32 = 0) -> [UInt8] {
+        let counts = littleEndian(frames) + littleEndian(refusedPackets) + littleEndian(refusedFrames)
+        let times = littleEndian(soundEnd) + littleEndian(pictureEnd)
+        return record("END ", counts + times + littleEndian(filledGaps))
     }
 
     /// The INFO of wma/tones-wma1.wma as the helper writes it in a probe:
@@ -244,20 +247,28 @@ extension XCTestCase {
     /// decoder took, which leave no silence. Without `statingLength` nothing
     /// says how long the sample lasts before it is decoded. `missing` seconds
     /// of the sound never come, and no count says so. With `inFilm` the file
-    /// holds a picture too.
+    /// holds a picture too. The sound's declared length and the last
+    /// packet of each track can differ from the amount actually decoded.
     func standInOfTwoSeconds(
-        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false,
+        soundLength: TimeInterval = 2, soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2
     ) throws -> FFmpegTestHelper {
         let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: length, in:
+                FFmpegTestStream.replacing("duration", with: statingLength ? String(soundLength) : nil, in:
                     FFmpegTestStream.replacing("format_duration", with: length, in:
                         FFmpegTestStream.replacing("more_than_sound", with: inFilm ? "1" : "0", in: FFmpegTestStream.wmaInfo)))))
-        let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
-            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: frames))
-            + FFmpegTestStream.end(frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames)
+        let end = FFmpegTestStream.end(
+            frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames,
+            soundEnd: UInt64((soundEnd ?? (2 - missing)) * 1_000_000), pictureEnd: inFilm ? UInt64(pictureEnd * 1_000_000) : 0
+        )
+        let decode = joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(info),
+            FFmpegTestStream.pcm16([Int16](repeating: 0, count: frames)),
+            end
+        )
         return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
     }
 
@@ -378,7 +389,7 @@ extension XCTestCase {
         let dataSize = 1 + samples
         var bytes: [UInt8] = Array("FLV".utf8) + [0x01, 0x04] + bigEndian(9, bytes: 4)  // version 1, audio only
         bytes += bigEndian(0, bytes: 4)  // the size of the tag before the first: none
-        bytes += [0x08] + bigEndian(dataSize, bytes: 3) + bigEndian(0, bytes: 4) + bigEndian(0, bytes: 3)  // audio, time 0, stream 0
+        bytes += joinedBytes([0x08], bigEndian(dataSize, bytes: 3), bigEndian(0, bytes: 4), bigEndian(0, bytes: 3))  // audio, time 0, stream 0
         // Linear PCM, little-endian (3), 44 kHz (3), 8 bits (0), mono (0); or G.711 A-law (7), 16 bits decoded (1).
         bytes.append(aLaw ? 0x72 : 0x3C)
         bytes += [UInt8](repeating: aLaw ? 0xD5 : 128, count: samples)
@@ -406,21 +417,25 @@ extension XCTestCase {
         }
         /// An element: its ID, its size as an eight-byte EBML number, and `payload`.
         func element(_ id: [UInt8], _ payload: [UInt8]) -> [UInt8] {
-            id + [0x01] + bigEndian(UInt64(payload.count), bytes: 7) + payload
+            joinedBytes(id, [0x01], bigEndian(UInt64(payload.count), bytes: 7), payload)
         }
         /// An unsigned integer element of eight bytes.
         func unsigned(_ id: [UInt8], _ value: Int) -> [UInt8] { element(id, bigEndian(UInt64(value), bytes: 8)) }
         /// A string element.
         func string(_ id: [UInt8], _ value: String) -> [UInt8] { element(id, Array(value.utf8)) }
-        let header = element([0x1A, 0x45, 0xDF, 0xA3], unsigned([0x42, 0x86], 1) + unsigned([0x42, 0xF7], 1)
-            + unsigned([0x42, 0xF2], 4) + unsigned([0x42, 0xF3], 8) + string([0x42, 0x82], "matroska")
-            + unsigned([0x42, 0x87], 4) + unsigned([0x42, 0x85], 2))
+        let header = element([0x1A, 0x45, 0xDF, 0xA3], joinedBytes(
+            unsigned([0x42, 0x86], 1), unsigned([0x42, 0xF7], 1),
+            unsigned([0x42, 0xF2], 4), unsigned([0x42, 0xF3], 8), string([0x42, 0x82], "matroska"),
+            unsigned([0x42, 0x87], 4), unsigned([0x42, 0x85], 2)
+        ))
         let info = element([0x15, 0x49, 0xA9, 0x66], unsigned([0x2A, 0xD7, 0xB1], 1_000_000)
             + string([0x4D, 0x80], "TextMouth tests") + string([0x57, 0x41], "TextMouth tests"))
         let audio = element([0xE1], element([0xB5], bigEndian(Double(48_000).bitPattern, bytes: 8))
             + unsigned([0x9F], channels) + unsigned([0x62, 0x64], 16))
-        let tracks = element([0x16, 0x54, 0xAE, 0x6B], element([0xAE], unsigned([0xD7], 1) + unsigned([0x73, 0xC5], 1)
-            + unsigned([0x83], 2) + string([0x86], "A_PCM/INT/LIT") + audio))
+        let tracks = element([0x16, 0x54, 0xAE, 0x6B], element([0xAE], joinedBytes(
+            unsigned([0xD7], 1), unsigned([0x73, 0xC5], 1),
+            unsigned([0x83], 2), string([0x86], "A_PCM/INT/LIT"), audio
+        )))
         // Track 1, at time 0 of the cluster, a key frame; then the samples.
         let block = element([0xA3], [0x81, 0x00, 0x00, 0x80] + [UInt8](repeating: 0, count: framesPerChannel * channels * 2))
         let cluster = element([0x1F, 0x43, 0xB6, 0x75], unsigned([0xE7], 0) + block)

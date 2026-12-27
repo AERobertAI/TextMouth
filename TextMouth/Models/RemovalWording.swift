@@ -90,6 +90,18 @@ enum RemovalText {
             : InterfaceText.line("removal.openBooksClose", "\(number: count) open books close")
     }
 
+    /// An open episode or article closes when its download goes.
+    static func openDownloadsClose(_ count: Int) -> String {
+        // Translators: Part of a removal question. %lld is the number of downloaded episodes or articles that are open in readers and will close.
+        InterfaceText.line("removal.openDownloadsClose", "\(number: count) open downloads close")
+    }
+
+    /// A conversion of a downloaded episode stops only if its files go.
+    static func downloadConversionsStop(_ count: Int) -> String {
+        // Translators: Clause of a removal question. %lld counts the downloaded episodes whose audio conversion stops if the listener deletes their files.
+        InterfaceText.line("removal.downloadConversionsStop", "audio conversion stops for \(number: count) downloads")
+    }
+
     /// The clause for the conversion of `count` books' audio, or, when only
     /// one book is removed, `ofOneBook`, of that one's.
     static func conversionsStop(_ count: Int, ofOneBook: Bool) -> String {
@@ -425,6 +437,13 @@ struct RemovalWording: Equatable {
         return InterfaceText.line("removal.confirmationMessage", "\(named) will be removed from the library.")
     }
 
+    /// A listener may switch confirmation off before setting up sync.
+    /// Shared packages can keep a removal local, so say what can happen.
+    static var syncExplanation: String {
+        // Translators: In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.
+        InterfaceText.line("removal.settings.sync", "When sync is on, removing a book here can delete it on your other devices.")
+    }
+
     /// Questions about removing books, folders or feeds end with this warning
     /// while sync is on. Each device deletes its own copy according to its
     /// settings, including the phone's own recovery period.
@@ -468,11 +487,12 @@ struct RemovalChoiceWording: Equatable {
     let deletion: RemovalWording
     /// Remove from Library Only.
     let keeping: RemovalWording
-    /// The words of Delete Download, which the confirmation speaks instead
-    /// when every book is a feed item; nil otherwise.
-    let feedDownloads: FeedDownloadRemovalWording?
-    /// Whether any of the books is a feed item.
-    private let holdsDownloads: Bool
+    /// The downloads in the selection, counted separately from books.
+    private let downloads: FeedDownloadRemovalWording?
+    /// Delete Download replaces the book choices only for downloads alone.
+    var feedDownloads: FeedDownloadRemovalWording? {
+        deletion.count == 0 ? downloads : nil
+    }
     /// Whether the confirmation offers to delete the files: not when all of
     /// them stay for other books that use them, and only Remove from Library
     /// Only says what happens.
@@ -483,11 +503,12 @@ struct RemovalChoiceWording: Equatable {
     /// (`LibraryViewModel.allFilesStay(removing:)`).
     init(books: [Book], movesToTrash: Bool, filesStay: Bool = false) {
         offersDeletion = !filesStay
-        holdsDownloads = books.contains(where: \.isFeedItem)
+        let own = books.filter { !$0.isFeedItem }
+        let items = books.filter(\.isFeedItem)
         let mode = RemovalMode.deleting(movesToTrash: movesToTrash)
-        deletion = RemovalWording(mode, books: books)
-        keeping = RemovalWording(.keepFiles, books: books)
-        feedDownloads = !books.isEmpty && books.allSatisfy(\.isFeedItem) ? FeedDownloadRemovalWording(mode, items: books) : nil
+        deletion = RemovalWording(mode, books: own)
+        keeping = RemovalWording(.keepFiles, books: own)
+        downloads = items.isEmpty ? nil : FeedDownloadRemovalWording(mode, items: items)
     }
 
     /// Whether the confirmation offers Remove from Library Only: not when
@@ -496,13 +517,15 @@ struct RemovalChoiceWording: Equatable {
         feedDownloads == nil
     }
 
-    /// "Remove Book?" or "Remove 3 Books?"; for feed items alone, "Delete
-    /// Download?" or "Delete 3 Downloads?".
+    /// The iPhone menu and both questions name each operation, with its count.
+    var mixedTitle: String? {
+        guard let downloads, deletion.count > 0 else { return nil }
+        return SentenceWording.joined([Self.bookTitle(deletion.count), downloads.confirmationTitle])
+    }
+
+    /// "Remove Book?", "Delete 3 Downloads?", or both.
     var title: String {
-        if let feedDownloads {
-            return feedDownloads.confirmationTitle
-        }
-        return Self.bookTitle(deletion.count)
+        mixedTitle ?? feedDownloads?.confirmationTitle ?? Self.bookTitle(deletion.count)
     }
 
     /// The question a selection of library books asks, including duplicates.
@@ -551,14 +574,17 @@ struct RemovalChoiceWording: Equatable {
         }
         let plural = deletion.count != 1
         let subject = deletion.subject
-        let choices = [
+        var choices = [
             // Translators: First sentence of the confirmation that asks how to remove books. %@ is what is removed, such as "“Notes”" or "3 books".
             InterfaceText.line("removalChoice.message", "Choose how to remove \(subject) from the library."),
             RemovalChoiceWording.optionSentence(deleteButtonTitle, deletion.mode.filesClause(plural: plural)),
             RemovalChoiceWording.optionSentence(keepButtonTitle, keeping.mode.filesClause(plural: plural)),
         ]
+        if let downloads {
+            choices.append(downloads.besideBooks(deleteButtonTitle))
+        }
         return SentenceWording.joined(
-            choices + RemovalWording.syncSentences(syncIsOn: syncIsOn, besideDownloads: holdsDownloads)
+            choices + RemovalWording.syncSentences(syncIsOn: syncIsOn, besideDownloads: downloads != nil)
         )
     }
 
@@ -655,6 +681,13 @@ struct FeedDownloadRemovalWording: Equatable {
             willBeDeleted = InterfaceText.line("feedDownloadRemoval.confirmation.downloads", "\(number: count) downloads will be deleted.")
         }
         return SentenceWording.joined([willBeDeleted, mode.filesSentence(plural: isPlural), keptSentence])
+    }
+
+    /// Remove from Library Only leaves the selected downloads in their feeds.
+    func besideBooks(_ button: String) -> String {
+        // Translators: A Mac question about removing books and downloads together. %1$@ is a button name, Move to Trash or Delete Permanently. %2$@ is "the download of “Title”" or "3 downloads". The other button leaves downloads alone.
+        let choice = InterfaceText.line("feedDownloadRemoval.besideBooks", "Only \(button) removes \(subject).")
+        return SentenceWording.joined([choice, keptSentence])
     }
 
     /// What deleting the downloads keeps: "Its place, bookmarks, and
@@ -904,7 +937,7 @@ struct FolderRemovalWording: Equatable {
     /// The titles of the feeds whose own folder this one is, when it holds
     /// more than their items, in the order said (REV14 feeds 7). Whichever
     /// way the folder goes, each feed stays, with its downloads, but no
-    /// folder lists them until Feed Info gives the feed another.
+    /// folder lists them until Feed Settings gives the feed another.
     var ownFeedTitles: [String] = []
     /// How many books a newer TextMouth added the folder and its subfolders
     /// hold (kept rows, V03), which no list shows. Neither choice deletes
@@ -933,11 +966,11 @@ struct FolderRemovalWording: Equatable {
     /// A folder holding feeds' folders says, last, what happens to each feed
     /// (FR14): its folder moves with Move Contents Out; with Delete
     /// Everything the feed stays, its downloads with it, which no folder
-    /// edit touches (FR11), but no folder lists them until Feed Info gives
+    /// edit touches (FR11), but no folder lists them until Feed Settings gives
     /// it another; and Delete Feed… is what deletes a feed. "It holds the
     /// folder of the feed “Finish It!”. With Move Contents Out, the feed's
     /// folder moves with the rest. With Move Everything to Trash, the feed
-    /// stays, with its downloads, but no folder lists them until Feed Info
+    /// stays, with its downloads, but no folder lists them until Feed Settings
     /// gives the feed another folder; Delete Feed… on the feed's row deletes
     /// a feed."
     ///
@@ -992,15 +1025,15 @@ struct FolderRemovalWording: Equatable {
     /// The choice message's sentence about the feeds whose own folder this
     /// is (REV14 feeds 7); none when there are none. "It is the folder of
     /// the feed “Finish It!”: whichever you choose, the feed stays, with its
-    /// downloads, but no folder lists them until Feed Info gives the feed
+    /// downloads, but no folder lists them until Feed Settings gives the feed
     /// another folder; Delete Feed… on the feed's row deletes a feed."
     private var ownFeedsChoiceSentences: [String] {
         guard let feeds = Self.quoted(ownFeedTitles) else { return [] }
         return [ownFeedTitles.count == 1
-            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of one feed. %@ is the feed's title in quotation marks. "Feed Info" and "Delete Feed…" name a sheet and a command.
-            ? InterfaceText.line("folderRemoval.ownFeedsChoiceSentences.downloads", "It is the folder of the feed \(feeds). Either way, the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it.")
-            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of several feeds. %@ is a list of the feeds' titles in quotation marks. "Feed Info" and "Delete Feed…" name a sheet and a command.
-            : InterfaceText.line("folderRemoval.ownFeedsChoiceSentences.their", "It is the folder of the feeds \(feeds). Either way, the feeds and their downloads stay, listed in no folder until Feed Info gives each another; Delete Feed… on a feed's row deletes it.")]
+            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of one feed. %@ is the feed's title in quotation marks. "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            ? InterfaceText.line("folderRemoval.ownFeedChoice", "It is the folder of the feed \(feeds). Either way, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.")
+            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of several feeds. %@ is a list of the feeds' titles in quotation marks. "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            : InterfaceText.line("folderRemoval.ownFeedsChoice", "It is the folder of the feeds \(feeds). Either way, the feeds and their downloads stay, listed in no folder until Feed Settings gives each another; Delete Feed… on a feed's row deletes it.")]
     }
 
     /// The choice message's sentences about the feeds inside; none when
@@ -1014,8 +1047,8 @@ struct FolderRemovalWording: Equatable {
                 InterfaceText.line("folderRemoval.feedsChoiceSentences.holds", "It holds the folder of the feed \(feeds)."),
                 // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. "Move Contents Out" is the name of one of its buttons.
                 InterfaceText.line("folderRemoval.feedsChoiceSentences.moves", "With Move Contents Out, the feed's folder moves with the rest."),
-                // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Info" and "Delete Feed…" name a sheet and a command.
-                InterfaceText.line("folderRemoval.feedsChoiceSentences.downloads", "With \(button), the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it."),
+                // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Settings" and "Delete Feed…" name a sheet and a command.
+                InterfaceText.line("folderRemoval.feedChoice", "With \(button), the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it."),
             ]
         }
         return [
@@ -1023,8 +1056,8 @@ struct FolderRemovalWording: Equatable {
             InterfaceText.line("folderRemoval.feedsChoiceSentences.folders", "It holds the folders of the feeds \(feeds)."),
             // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. "Move Contents Out" is the name of one of its buttons.
             InterfaceText.line("folderRemoval.feedsChoiceSentences.contents", "With Move Contents Out, their folders move with the rest."),
-            // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Info" and "Delete Feed…" name a sheet and a command.
-            InterfaceText.line("folderRemoval.feedsChoiceSentences.each", "With \(button), the feeds and their downloads stay, listed in no folder until Feed Info gives each another; Delete Feed… on a feed's row deletes it."),
+            // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            InterfaceText.line("folderRemoval.feedsChoice", "With \(button), the feeds and their downloads stay, listed in no folder until Feed Settings gives each another; Delete Feed… on a feed's row deletes it."),
         ]
     }
 
@@ -1052,7 +1085,7 @@ struct FolderRemovalWording: Equatable {
     /// to the Trash, where you can recover them until the Trash is emptied."
     /// The feeds whose own folder it is, then those inside, named, stay
     /// (FR14, REV14 feeds 7): "The feed “Finish It!” stays, with its
-    /// downloads, without a folder until Feed Info gives it another." Books
+    /// downloads, without a folder until Feed Settings gives it another." Books
     /// a newer TextMouth added are named last, as kept with every folder
     /// holding one (`keptBookCount`).
     var confirmationMessage: String {
@@ -1080,10 +1113,10 @@ struct FolderRemovalWording: Equatable {
         let staying = ownFeedTitles + feedTitles
         if let feeds = Self.quoted(staying) {
             sentences.append(staying.count == 1
-                // Translators: Sentence of the second confirmation that deletes a folder: one feed stays. %@ is the feed's title in quotation marks. "Feed Info" names a sheet.
-                ? InterfaceText.line("folderRemoval.confirmationMessage.stays", "The feed \(feeds) stays, with its downloads, without a folder until Feed Info gives it another.")
-                // Translators: Sentence of the second confirmation that deletes a folder: several feeds stay. %@ is a list of the feeds' titles in quotation marks. "Feed Info" names a sheet.
-                : InterfaceText.line("folderRemoval.confirmationMessage.folders", "The feeds \(feeds) stay, with their downloads, without folders until Feed Info gives each another."))
+                // Translators: Sentence of the second confirmation that deletes a folder: one feed stays. %@ is the feed's title in quotation marks. "Feed Settings" names a sheet.
+                ? InterfaceText.line("folderRemoval.feedStays", "The feed \(feeds) stays, with its downloads, without a folder until Feed Settings gives it another.")
+                // Translators: Sentence of the second confirmation that deletes a folder: several feeds stay. %@ is a list of the feeds' titles in quotation marks. "Feed Settings" names a sheet.
+                : InterfaceText.line("folderRemoval.feedsStay", "The feeds \(feeds) stay, with their downloads, without folders until Feed Settings gives each another."))
         }
         return SentenceWording.joined(sentences + keptBooksConfirmationSentences)
     }
@@ -1153,6 +1186,7 @@ struct RemovalPreferences: Equatable {
             // Translators: First sentence of the explanation in Storage settings of what removing a book does. %@ says what happens to the book's files, such as "its files go to the Trash, where you can recover them until the Trash is emptied".
             InterfaceText.line("removalPreferences.deletionSummary", "When a book is deleted, \(deleted)."),
             RemovalChoiceWording.optionSentence(keeping.buttonTitle(), keeping.filesClause(plural: false)),
+            RemovalWording.syncExplanation,
         ])
     }
 
@@ -1165,6 +1199,7 @@ struct RemovalPreferences: Equatable {
             InterfaceText.line("removalPreferences.confirmation.whether", "When on, removing a book first asks whether to \(deleting) or keep them in the TextMouth library folder."),
             // Translators: Second sentence of the hint of the setting that confirms before removing a book. %@ is what deleting does, such as "move the files to the Trash".
             InterfaceText.line("removalPreferences.confirmationExplanation.once", "When off, removing a book will \(deleting) at once."),
+            RemovalWording.syncExplanation,
         ])
     }
 

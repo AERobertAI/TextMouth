@@ -9,6 +9,24 @@ import XCTest
 /// lines are written too, and read what actually reached the logs.
 final class LogContentPolicyTests: XCTestCase {
 
+    /// A file error can name a book in its description and its path.
+    /// The short form in a shared log keeps only the domain and code.
+    func testErrorSummaryLeavesOutFileDetails() {
+        let error = NSError(domain: "reader", code: -17, userInfo: [
+            NSFilePathErrorKey: "/library/secret.txt", NSLocalizedDescriptionKey: "Could not read secret.txt"
+        ])
+        XCTAssertEqual(error.logSummary, "reader -17")
+    }
+
+    /// A trace names an owner by its first eight characters, preserving
+    /// leading zeroes and the UUID's capitalization. No owner has its own word.
+    func testLogTagForAPresentOrMissingOwner() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "00a1b2c3-0000-4000-8000-000000000000"))
+        XCTAssertEqual(id.logTag, "00A1B2C3")
+        XCTAssertEqual(Optional(id).logTag, id.logTag)
+        XCTAssertEqual(Optional<UUID>.none.logTag, "none")
+    }
+
     // MARK: - Speech
 
     /// Speech's transition lines describe a chunk by its offsets and
@@ -277,10 +295,10 @@ final class LogContentPolicyTests: XCTestCase {
         "CONTENT_INDEX_REJECTED", "EPUB_INCOMPLETE_CONTENT", "FOLDER_REPAIR", "IMPORT_FAILED",
         "LEGACY_MIGRATION", "READING_STATS_DAY_KEYS", "STORED_VALUE_REPAIRED", "TEXT_ENCODING_FALLBACK",
         // A text file's encoding guessed at its import (FMT16), and a book read again in the encoding the
-        // listener chose in Book Information, or automatically (encodingchoice).
+        // listener chose in Book Settings, or automatically (encodingchoice).
         "TEXT_ENCODING_GUESS", "TEXT_ENCODING_CHANGED",
         // A braille book read again with the braille file characters the listener chose in Book
-        // Information (braillecodes), and with the braille table (its braille code) the listener chose
+        // Settings (braillecodes), and with the braille table (its braille code) the listener chose
         // there.
         "BRAILLE_FILE_CODE_CHANGED", "BRAILLE_TABLE_CHANGED",
         // An HTML book read again in another reading, reader mode's article or the whole page; a
@@ -482,6 +500,10 @@ final class LogContentPolicyTests: XCTestCase {
         // A package left unadopted because its record names a book the library lists in another package, and one
         // found in another folder than its row named, which the row then follows.
         "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "PACKAGE_FOLLOWED",
+        // Repairs count the changes and give only the domain and code on failure.
+        "SHARED_PACKAGE_SEPARATE_FAILED", "SHARED_PACKAGE_INVALIDATE_FAILED", "SHARED_PACKAGE_SEPARATED",
+        "PACKAGE_RELOCATE_FAILED", "PACKAGES_RELOCATED", "ORPHANS_ADOPTED", "LEGACY_MIGRATION_FAILED",
+        "SANDBOX_MIGRATED", "SANDBOX_MIGRATION_FAILED",
         // Search Library's background preparation (November 13, 2026): how a pass ended, with its counts
         // and seconds.
         "LIBRARY_SEARCH_PREPARATION",
@@ -492,6 +514,8 @@ final class LogContentPolicyTests: XCTestCase {
         // markers or Ogg comments gave (FMT17), and an audio editor's WAVE, AIFF, or CAF file written without
         // its chapter markers (FMT11), each with why.
         "AUDIO_CHAPTERS_NOT_KEPT", "AUDIO_MARKERS_NOT_WRITTEN",
+        // A conversion kept its checked audio without the book's tags. Only the error domain and code.
+        "AUDIO_TAGS_NOT_KEPT",
         // The FFmpeg helper's decoder refused packets or frames of a damaged file it converted all the same
         // (FMT50), with how many of each.
         "AUDIO_DECODER_REFUSED",

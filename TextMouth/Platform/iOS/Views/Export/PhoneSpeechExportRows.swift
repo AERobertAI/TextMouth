@@ -53,16 +53,9 @@ struct PhoneSpeechExportRows: View {
         private func draw(_ row: PhoneExportOffer.SpeechRow) -> some View {
             switch row.control {
             case .choice(let which):
-                Button {
-                    open(which)
-                } label: {
-                    PhoneValueRow(name: row.label, value: row.value ?? "")
-                }
-                .disabled(isExporting)
-                .accessibilityLabel(row.label)
-                .accessibilityValue(row.value ?? "")
-                .accessibilityHint(row.hint)
-                .accessibilityFocused(focus, equals: .speech(which))
+                PhoneValueRow(name: row.label, value: row.value ?? "")
+                    .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
+                    .accessibilityFocused(focus, equals: .speech(which))
             case .speed:
                 slider(
                     row, value: $state.wordsPerMinute,

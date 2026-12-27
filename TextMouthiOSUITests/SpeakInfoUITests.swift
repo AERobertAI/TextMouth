@@ -29,7 +29,7 @@ final class SpeakInfoUITests: TextMouthUITestCase {
             app.buttons["Speak Full Info"].waitForExistence(timeout: Self.patience),
             "The row's menu has no Speak Full Info:\n\(app.debugDescription)"
         )
-        assertOrder(["Book Info", "Export…"] + Self.commands, in: try elementsInOrder(of: app))
+        assertOrder(["Book Settings", "Export…"] + Self.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Library row with Speak Info")
     }
 }

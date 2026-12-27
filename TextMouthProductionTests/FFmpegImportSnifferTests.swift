@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @testable import TextMouthParsers
 
 /// The containers only ffmpeg reads, told from their first bytes (FMT31,
-/// FMT32), and the protection check of Windows Media files: pure Swift on
+/// FMT32), and the protection checks before conversion: pure Swift on
 /// the repository's samples and on bytes made here, so every test runs on
 /// GitHub's runners, which have no ffmpeg.
 final class FFmpegImportSnifferTests: XCTestCase {
@@ -21,16 +21,22 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("wma/tones-wma1.wma", .asf),
             ("wma/three-tones-chapters.wma", .asf),
             ("wmv/tones.wmv", .asf),
+            ("wmv/early.wmv", .asf),
             ("webm/tones-opus.webm", .matroska),
             ("webm/tones-vorbis.weba", .matroska),
             ("mka/tones-2tracks.mka", .matroska),
             ("mka/tones-5.1-ac3.mka", .matroska),
             ("mka/tones-aac.mka", .matroska),
+            ("mka/delayed.mka", .matroska),
             ("mkv/three-tones-flac.mkv", .matroska),
             ("avi/tones-mp3.avi", .avi),
             ("flv/tones-aac.flv", .flv),
+            ("flv/early.flv", .flv),
             ("rm/tones.ra", .realMedia),
+            ("rm/timed.rm", .realMedia),
+            ("mpc/tone.mpc", .musepack8),
             ("spx/tones.spx", .oggSpeex),
+            ("spx/wide.spx", .oggSpeex),
         ]
         var mismatches: [String] = []
         for (sample, container) in expected {
@@ -72,7 +78,13 @@ final class FFmpegImportSnifferTests: XCTestCase {
 
     // MARK: - Signatures Made Here
 
-    /// The signatures without a sample of their own: Musepack's two stream
+    /// The fixture builder keeps every byte, including repeated and empty fields.
+    func testJoinedHeaderBytesKeepTheirOrder() {
+        let header = joinedBytes(Array("RIFF".utf8), [0xFF, 0], [], [0xFF, 0], Array("AVI ".utf8))
+        XCTAssertEqual(header, [82, 73, 70, 70, 255, 0, 255, 0, 65, 86, 73, 32])
+    }
+
+    /// The shortest signatures that tell a format, including Musepack's two stream
     /// versions (7 in the low four bits of "MP+"'s fourth byte, 7.1 too,
     /// and "MPCK"), an old RealAudio file, and an AVI's RIFF form; a
     /// Musepack header of another version is not taken.
@@ -84,6 +96,46 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertEqual(FFmpegContainer.of(Array(".ra".utf8) + [0xFD, 0, 4]), .realMedia)
         XCTAssertEqual(FFmpegContainer.of(joinedBytes(Array("RIFF".utf8), [1, 2, 3, 4], Array("AVI LIST".utf8))), .avi)
         XCTAssertNil(FFmpegContainer.of(joinedBytes(Array("RIFF".utf8), [1, 2, 3, 4], Array("WAVEfmt ".utf8))))
+    }
+
+    /// The SV8 stream header counts 198,450 stereo samples. A cut packet,
+    /// a bad checksum or an unending size must never supply a length.
+    func testMusepackLengthNeedsAWholeCheckedHeader() throws {
+        /// Use the same bounded packet reads as the converter.
+        func duration(_ bytes: [UInt8]) -> TimeInterval? {
+            FFmpegContainer.musepack8Duration(in: OwnAudioBytes(bytes))
+        }
+        let source = try formatSampleURL("mpc/tone.mpc")
+        let bytes = try XCTUnwrap(AudioContentSniffer.firstBytes(of: source, upTo: 18))
+        XCTAssertEqual(duration(bytes), 4.5)
+        XCTAssertNil(duration(Array(bytes.dropLast())))
+        XCTAssertNil(duration(Array(bytes.dropLast()) + [0]))
+        XCTAssertNil(duration(Array("MPCKSH".utf8) + Array(repeating: 0xFF, count: 10)))
+        // Do not skip an oversized packet or read past audio or the stream end.
+        XCTAssertNil(duration(joinedBytes(Array("MPCKEX".utf8), Array(repeating: 0xFF, count: 8), [0x7F])))
+        for key in ["AP", "SE", "00"] {
+            XCTAssertNil(duration(joinedBytes(Array("MPCK".utf8), Array(key.utf8), [3], Array(bytes.dropFirst(4)))), key)
+        }
+        // The CRC is right, but 2^42 samples at 44.1 kHz would give a
+        // cue sheet a section over three years long.
+        let tooLong = joinedBytes(Array("MPCKSH".utf8), [18, 0xCA, 0xAD, 0xF9, 0xBB],
+                                  [8, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 0, 0, 0])
+        XCTAssertNil(duration(tooLong))
+    }
+
+    /// An optional 512-byte packet puts the stream header beyond the
+    /// window used to identify the container. Its size includes the key.
+    func testMusepackChecksItsLengthBeyondTheSniffingWindow() throws {
+        let file = try copyOfFormatSample("mpc/tone.mpc")
+        let source = try Data(contentsOf: file)
+        var prefixed = Data(source.prefix(4))
+        prefixed.append(contentsOf: [0x45, 0x58, 0x84, 0x00]) // EX, size 512
+        prefixed.append(Data(repeating: 0, count: 508))
+        prefixed.append(source.dropFirst(4))
+        try prefixed.write(to: file)
+        XCTAssertEqual(FFmpegContainer.of(fileAt: file), .musepack8)
+        let recipe = FFmpegAudioConverter.Recipe.ffmpegImport
+        XCTAssertEqual(recipe.statedLength(of: file, as: .musepack8, reported: 3.343673), 4.5)
     }
 
     /// Each container only ffmpeg reads names the demuxer ffmpeg knows it by
@@ -365,6 +417,30 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertFalse(ASFHeader.isCopyProtected(header: Array(repeating: 0, count: 64)))
     }
 
+    /// Only the MIME field of a RealMedia stream names protected sound.
+    /// The same bytes as a stream name, or a locked picture, must not
+    /// prevent the import of an ordinary sound track.
+    func testRealMediaProtectionComesFromTheSoundStreams() throws {
+        let file = try makeSandboxDirectory("RealMedia").appendingPathComponent("Book.rm")
+        let locked = "audio/x-pn-realaudio-encrypted"
+        let plain = "audio/x-pn-realaudio"
+        let picture = "video/x-pn-realvideo-encrypted"
+        let cases: [([String], Bool)] = [
+            ([locked], true), ([picture, locked], true), ([locked, plain], false),
+            ([plain, locked], false), ([picture], false), ([plain], false), ([locked + "-other"], false),
+        ]
+        for (types, protected) in cases {
+            try Data(realMediaFile(types, name: locked)).write(to: file)
+            XCTAssertEqual(FFmpegAudioConverter.isCopyProtected(file, container: FFmpegContainer.of(fileAt: file)),
+                           protected, "\(types)")
+        }
+        let cut = realMediaFile([locked]).dropLast()
+        try Data(cut).write(to: file)
+        XCTAssertFalse(FFmpegAudioConverter.isCopyProtected(file, container: .realMedia))
+        let sample = try formatSampleURL("rm/tones.ra")
+        XCTAssertFalse(FFmpegAudioConverter.isCopyProtected(sample, container: .realMedia))
+    }
+
     // MARK: - Matroska and WebM Copy Protection (B19)
 
     /// None of the repository's Matroska or WebM samples is protected, and
@@ -396,11 +472,32 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5), MatroskaTrack(type: 2, encryption: 1)])))
     }
 
+    /// A track list can follow even a cluster of unknown size when SeekHead
+    /// gives its position from the start of the segment's body (RFC 9559 §6).
+    /// A sized cluster can also be skipped directly, even without an index.
+    func testEncryptedSoundListedAfterTheClustersIsStillProtected() {
+        let locked = MatroskaTrack(type: 2, encryption: 5)
+        XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: matroskaFile(tracks: [locked], clusterFirst: true)))
+        for doctype in ["matroska", "webm"] {
+            for unknown in [false, true] {
+                let file = matroskaFile(tracks: [locked], doctype: doctype, unknownSegmentSize: unknown,
+                                        leading: indexedCluster())
+                XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: file), "\(doctype), unknown size \(unknown)")
+            }
+        }
+        let mixed = matroskaFile(tracks: [locked, MatroskaTrack(type: 2)], leading: indexedCluster())
+        XCTAssertFalse(MatroskaHeader.isCopyProtected(bytes: mixed))
+        // Never follow a wrapped position or trust a SeekID without checking its target.
+        for offset in [0, 1, UInt64.max] {
+            let broken = matroskaFile(tracks: [locked], leading: indexedCluster(tracksAt: offset))
+            XCTAssertFalse(MatroskaHeader.isCopyProtected(bytes: broken), "bad position \(offset)")
+        }
+    }
+
     /// A good file is never called protected: an algorithm of 0 ("not
     /// encrypted"), a compression of the track's headers (which many good
     /// files carry), a picture track alone encrypted, a plain sound track
-    /// beside an encrypted one, a file with no sound track or none at all,
-    /// and a protection mark that comes only after the first cluster.
+    /// beside an encrypted one, or a file with no sound track or none at all.
     func testAGoodMatroskaFileIsNeverCalledProtected() {
         let plain = MatroskaTrack(type: 2)
         let cases: [(String, [UInt8])] = [
@@ -412,7 +509,7 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("a plain sound track beside an encrypted one", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5), plain])),
             ("no sound", matroskaFile(tracks: [MatroskaTrack(type: 1, encryption: 5)])),
             ("no tracks", matroskaFile(tracks: [])),
-            ("tracks after a cluster", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5)], clusterFirst: true)),
+            ("plain sound after a cluster", matroskaFile(tracks: [plain], clusterFirst: true)),
             // RFC 9559: a ContentEncryption counts only when its encoding's type is 1, and the type's default is 0.
             ("an encryption in a compression's encoding", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5, encodingType: 0)])),
             ("an encryption with no encoding type", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5, encodingType: nil)])),
@@ -448,8 +545,8 @@ final class FFmpegImportSnifferTests: XCTestCase {
     }
 
     /// The file check reads the file: protected bytes written as a file are
-    /// protected, and the container is still Matroska. RealMedia has no mark
-    /// to look for, so the one check says no of it, and of no container.
+    /// protected, and the container is still Matroska. The wrong container
+    /// or no container must never identify this file as protected.
     func testTheMatroskaFileCheckReadsTheFile() throws {
         let file = try makeSandboxDirectory("FFmpegSniffMatroska").appendingPathComponent("Locked.mka")
         try Data(matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5)])).write(to: file)
@@ -498,12 +595,6 @@ extension XCTestCase {
         return asfObject(ASFHeader.headerExtensionID, body: fields + objects)
     }
 
-    /// `parts` joined in order: one array of bytes, made without a chain of
-    /// `+`, whose many literals the type checker can take too long to settle.
-    func joinedBytes(_ parts: [UInt8]...) -> [UInt8] {
-        parts.flatMap { $0 }
-    }
-
     /// The ASF file `bytes` with `object` added at the end of its Header
     /// object, the header's size and count raised to match, and the packets
     /// after it as they were: the new header, and the whole new file.
@@ -528,6 +619,31 @@ extension XCTestCase {
         let extended = try XCTUnwrap(ASFHeader.protectionObjectIDs.dropFirst().first, "No Extended Content Encryption identifier")
         let object = asfObject(extended, body: [0, 0, 0, 0])
         return try asfFile([UInt8](try Data(contentsOf: url)), adding: object).file
+    }
+}
+
+// MARK: - RealMedia Files Made Here
+
+extension XCTestCase {
+    /// The RMFF header and one Media Properties chunk for each stream.
+    /// No packets are needed to recognize a protected file.
+    func realMediaFile(_ types: [String], name: String = "Sound") -> [UInt8] {
+        /// An RMFF object includes its own ten-byte header in its big-endian size.
+        func object(_ id: String, _ body: [UInt8]) -> [UInt8] {
+            let size = UInt32(clamping: body.count + 10).bigEndian
+            return joinedBytes(Array(id.utf8), withUnsafeBytes(of: size, Array.init), [0, 0], body)
+        }
+        /// A one-byte length and the bytes of a stream name or MIME type.
+        func field(_ string: String) -> [UInt8] {
+            let bytes = Array(string.utf8.prefix(255))
+            return [UInt8(clamping: bytes.count)] + bytes
+        }
+        var file = object(".RMF", [0, 0, 0, 0, 0, 0, 0, UInt8(clamping: types.count)])
+        for (number, mime) in types.enumerated() {
+            let fixed = [0, UInt8(clamping: number)] + [UInt8](repeating: 0, count: 28)
+            file += object("MDPR", joinedBytes(fixed, field(name), field(mime), [0, 0, 0, 0]))
+        }
+        return file
     }
 }
 
@@ -564,6 +680,19 @@ extension XCTestCase {
         ebmlElement(identifier, [UInt8(value)])
     }
 
+    /// A SeekHead followed by a cluster of unknown size. Its index points
+    /// just beyond the cluster, unless the test supplies a broken position.
+    func indexedCluster(tracksAt position: UInt64? = nil) -> [UInt8] {
+        let cluster: [UInt8] = [0x1F, 0x43, 0xB6, 0x75, 0xFF, 0xE7, 0x81, 0]
+        /// Keeping SeekPosition eight bytes wide makes the index length independent of its value.
+        func index(_ offset: UInt64) -> [UInt8] {
+            let id = ebmlElement([0x53, 0xAB], [0x16, 0x54, 0xAE, 0x6B])
+            let location = ebmlElement([0x53, 0xAC], withUnsafeBytes(of: offset.bigEndian, Array.init))
+            return ebmlElement([0x11, 0x4D, 0x9B, 0x74], ebmlElement([0x4D, 0xBB], id + location))
+        }
+        return index(position ?? UInt64(index(0).count + cluster.count)) + cluster
+    }
+
     /// The bytes of a Matroska file as the specification lays its elements
     /// out: the EBML header of `doctype`, then a segment of a Void element
     /// (or `leading`'s bytes, as they are), the tracks, and a cluster; no
@@ -594,6 +723,6 @@ extension XCTestCase {
         let tracksElement = tracks.isEmpty ? [] : ebmlElement([0x16, 0x54, 0xAE, 0x6B], entries)
         let children = clusterFirst ? padding + cluster + tracksElement : padding + tracksElement + cluster
         let segmentSize: [UInt8] = unknownSegmentSize ? [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF] : ebmlSize(children.count)
-        return header + [0x18, 0x53, 0x80, 0x67] + segmentSize + children
+        return joinedBytes(header, [0x18, 0x53, 0x80, 0x67], segmentSize, children)
     }
 }

@@ -78,7 +78,7 @@ final class FeedItemIndexListTests: FeedItemIndexTestCase {
         XCTAssertEqual(listing.entries.map(\.id), ["book:" + item.id.uuidString])
     }
 
-    /// Feed Info's change of folder takes the feed's items along, though no
+    /// Feed Settings' change of folder takes the feed's items along, though no
     /// row changes: the list of each folder is derived again.
     @MainActor
     func testAFeedsItemsFollowItToAnotherFolder() async throws {

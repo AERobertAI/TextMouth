@@ -68,17 +68,14 @@ enum FFmpegAudioConverter {
     /// Whether the file at `url`, whose bytes are of `container`, is
     /// copy-protected, as its container's own header says: a Windows Media
     /// file with a protection object (`ASFHeader.isCopyProtected`), or a
-    /// Matroska or WebM file whose every sound track is encrypted
-    /// (`MatroskaHeader.isCopyProtected`, B19). No converter could help
-    /// either: the one check `convert` makes before anything runs, and the
-    /// iPhone's import before it refuses any other format
-    /// (`PhoneImportRefusal.refuseConversion`, FU-FFMPEG). RealMedia's DRM
-    /// has no mark in its public format description to look for, so a
-    /// protected RealMedia file still ends as a damaged one (B19).
+    /// Matroska, WebM or RealMedia file whose every sound track is encrypted
+    /// (B19). Both `convert` and the iPhone's `PhoneImportRefusal.refuseConversion`
+    /// make this check before starting a session.
     static func isCopyProtected(_ url: URL, container: FFmpegContainer?) -> Bool {
         switch container {
         case .asf: return ASFHeader.isCopyProtected(fileAt: url)
         case .matroska: return MatroskaHeader.isCopyProtected(fileAt: url)
+        case .realMedia: return RealMediaHeader.isCopyProtected(fileAt: url)
         default: return false
         }
     }
@@ -145,12 +142,8 @@ enum FFmpegAudioConverter {
         /// - its container is `FFmpegContainer.ofAppleConverted(fileAt:)`'s;
         /// - AAC is written at the rate afconvert is given: the file's bytes
         ///   over its length (`ImportAudioConverter.target(for:bytes:)`);
-        /// - the .m4a carries no tags, as afconvert's carries none (measured
-        ///   on December 12, 2026, macOS 27.2: an Ogg file's title and artist
-        ///   are not in the .m4a afconvert writes); a book is named from its
-        ///   source before the conversion, on both;
-        /// - its chapters are those the Mac's conversion keeps
-        ///   (`chaptersTheMacKeeps(of:as:)`), not FFmpeg's reading.
+        /// - both apps add the source tags to the checked file and keep the
+        ///   chapters read by `ImportAudioConverter.convertedMetadata(of:as:)`.
         case afconvert
 
         /// The container the session reads the file at `source` as; nil
@@ -197,35 +190,15 @@ enum FFmpegAudioConverter {
         /// the length (measured on December 12, 2026 with the iPhone's FFmpeg
         /// 9.0.2 built for the Mac: 1.5 seconds for a 3-second HE-AAC file
         /// afconvert wrote, and for an HE-AAC v2 one, which then decoded to
-        /// over 3 seconds and failed the check). Every other file, and a CAF
-        /// whose chunks state no length, keeps FFmpeg's.
+        /// over 3 seconds and failed the check). Musepack SV8's header
+        /// counts the final partial packet. Otherwise keep FFmpeg's length.
         func statedLength(of source: URL, as container: FFmpegContainer, reported: TimeInterval?) -> TimeInterval? {
+            if container == .musepack8 {
+                return FFmpegContainer.musepack8Duration(fileAt: source) ?? reported
+            }
             guard self == .afconvert, container == .caf,
                   let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
             return own
-        }
-    }
-
-    /// The chapters the Mac's conversion keeps of the file at `source`, read
-    /// as `container`, which afconvert's recipe keeps on the iPhone: an Ogg
-    /// file's CHAPTER comments (`OggHeaderReader`), a CAF file's and an
-    /// AIFF or AIFF-C file's markers (`CAFMarkerReader`, DR29;
-    /// `AIFFMarkerReader`), which the Mac has from afinfo, and an MPEG-4
-    /// file's chapter track or Nero list (`NeroChapterReader.chaptersToKeep(of:)`).
-    /// Each is read from the file's own bytes, by hand. None for any other
-    /// container: afinfo lists no markers of them.
-    static func chaptersTheMacKeeps(of source: URL, as container: FFmpegContainer) -> [NeroChapterReader.Chapter] {
-        switch container {
-        case .ogg:
-            return OggHeaderReader.read(at: source)?.tags.chapters ?? []
-        case .caf:
-            return CAFMarkerReader.read(at: source).map { AudioMarkerList.chapters(of: $0.markers, sampleRate: $0.sampleRate) } ?? []
-        case .aiff:
-            return AIFFMarkerReader.read(at: source).map { AudioMarkerList.chapters(of: $0.markers, sampleRate: $0.sampleRate) } ?? []
-        case .mpeg4, .threeGPP:
-            return NeroChapterReader.chaptersToKeep(of: source)
-        default:
-            return []
         }
     }
 
@@ -570,7 +543,7 @@ enum FFmpegAudioConverter {
         guard converts(url), let container = FFmpegContainer.of(fileAt: url),
               let report = try? await probe(url, as: container, kind: FFmpegImportWording.kindName(of: url, container: container), using: tool),
               report.isUsableSound else { return nil }
-        return (report.bookTags(in: container), report.duration)
+        return (report.bookTags(in: container), Recipe.ffmpegImport.statedLength(of: url, as: container, reported: report.duration))
     }
 
     /// How long the sound of the file at `url` lasts, as the helper reads it,
@@ -651,7 +624,7 @@ enum FFmpegAudioConverter {
         /// the format.
         case helperMissing(kind: String)
         /// The file is copy-protected: a Windows Media file with a protection
-        /// object, or a Matroska or WebM file whose every sound track is
+        /// object, or a Matroska, WebM or RealMedia file whose every sound track is
         /// encrypted (`isCopyProtected(_:container:)`).
         case copyProtected
         /// The file's bytes are not of the format `kind` its name says, or
@@ -763,7 +736,7 @@ enum FFmpegAudioConverter {
     ///
     /// In order: a file that is missing or only in the cloud is unreadable;
     /// one whose bytes are of no container only FFmpeg reads is not
-    /// recognized; a copy-protected file (Windows Media, Matroska, or WebM,
+    /// recognized; a copy-protected file (Windows Media, Matroska, WebM or RealMedia,
     /// `isCopyProtected(_:container:)`) is refused; an app
     /// whose helper is missing refuses; a CAF file whose packet table FFmpeg
     /// refuses is copied for it to read (`readableCopy(of:as:)`), the copy
@@ -842,16 +815,23 @@ enum FFmpegAudioConverter {
         }
         let lasts: TimeInterval
         let written: ImportAudioConverter.Target
-        let refused: Refused
+        let losses: Losses
         let isShort: Bool
         do {
-            (written, lasts, refused, isShort) = try await decode(
+            (written, lasts, losses, isShort) = try await decode(
                 source, readingCopy: copy, as: container, kind: kind, at: located, into: staged, limits: limits, tool: tool,
                 // FFmpeg's estimate of a raw stream's length is no length to hold the .m4a to.
                 stated: container.statesItsLength ? stated : nil,
                 following: recipe, sizeAverage: sizeAverage
             )
-            let chapters = recipe == .afconvert ? chaptersTheMacKeeps(of: source, as: container) : report.chapterMarks
+            let chapters: [NeroChapterReader.Chapter]
+            if recipe == .afconvert {
+                let metadata = ImportAudioConverter.convertedMetadata(of: source, as: container)
+                ImportAudioConverter.keepTags(metadata.tags.filling(from: report.bookTags(in: container)), in: staged)
+                chapters = metadata.chapters
+            } else {
+                chapters = report.chapterMarks
+            }
             if keepingChapters, !chapters.isEmpty {
                 try await ImportAudioConverter.keepChapters(chapters, in: staged, lasting: lasts, from: name)
             }
@@ -859,8 +839,9 @@ enum FFmpegAudioConverter {
             try? FileManager.default.removeItem(at: staged)
             throw onlyAMacDecodes(error, of: container, fileName: name)
         }
-        // The length of a film may be the picture's, which goes on after the sound.
-        let lacksSound = isShort && (!report.holdsMoreThanSound || container.statesEachTracksLength)
+        // Windows Media can have time with no packet to decode. Keep the
+        // source and tell the listener even if every packet was readable.
+        let silence = losses.packets > 0 || losses.gaps > 0
         var conversion = ImportAudioConverter.Conversion(
             source: source,
             converted: staged,
@@ -869,8 +850,8 @@ enum FFmpegAudioConverter {
             bytesBefore: bytesBefore,
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
-            partlyDecoded: refused.packets > 0 || refused.frames > 0 || lacksSound,
-            keepsSilence: refused.packets > 0 && !lacksSound
+            partlyDecoded: silence || losses.frames > 0 || isShort,
+            keepsSilence: silence && !isShort
         )
         if naming {
             do {
@@ -911,8 +892,7 @@ enum FFmpegAudioConverter {
             try handle.write(contentsOf: withUnsafeBytes(of: count.packets.bigEndian) { Data($0) })
         } catch {
             try? FileManager.default.removeItem(at: copy)
-            let reason = error as NSError
-            DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(reason.domain) \(reason.code)")
+            DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
             throw ImportAudioConverter.Failure.unreadable(fileName: source.lastPathComponent)
         }
         return copy
@@ -922,10 +902,9 @@ enum FFmpegAudioConverter {
     /// CAF file's place could not be made (`readableCopy(of:as:)`).
     static let readableCopyLogTag = "AUDIO_READABLE_COPY_FAILED"
 
-    /// How much of a source's sound the decoder refused, as END counts it
-    /// (`FFmpegHelperStream.refusedPackets`): the packets it did not take,
-    /// and the frames it failed to give of packets it took.
-    private typealias Refused = (packets: UInt32, frames: UInt32)
+    /// END counts refused packets, failed frames and intervals that had
+    /// no packets at all. The import keeps the original in all three cases.
+    private typealias Losses = (packets: UInt32, frames: UInt32, gaps: UInt32)
 
     /// Runs the session's decode of `source`, read as `container`, where
     /// `located` says, under `limits`, writing its samples into `staged` as
@@ -933,12 +912,12 @@ enum FFmpegAudioConverter {
     /// decoded are what it describes, which may differ from the probe's, as
     /// HE-AAC's rate does), with the file's tags (`FFmpegReport.bookTags(in:)`);
     /// then checks the .m4a (`check(_:against:from:)`). Returns what was
-    /// written, how long the .m4a lasts, what the decoder refused, and
+    /// written, how long the .m4a lasts, what sound was missing, and
     /// whether the .m4a is short of the length stated.
     /// `copy`, `recipe`, and `sizeAverage` are `convert`'s: the session
     /// reads `copy`, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
-    /// size's average and writes no tags (`Recipe.afconvert`).
+    /// size's average and adds tags only after the check (`Recipe.afconvert`).
     /// - Throws: as `convert` does; a writer's failure as
     ///   `ImportAudioConverter.Failure.notWritten`.
     private static func decode(
@@ -953,14 +932,15 @@ enum FFmpegAudioConverter {
         stated: TimeInterval?,
         following recipe: Recipe,
         sizeAverage: Double?
-    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, refused: Refused, isShort: Bool) {
+    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, losses: Losses, isShort: Bool) {
         let name = source.lastPathComponent
         let (ending, read) = try await runSession(
             .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
-        ) { nextPiece -> (target: ImportAudioConverter.Target, refused: Refused) in
+        ) { nextPiece -> (target: ImportAudioConverter.Target, losses: Losses, length: TimeInterval?) in
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
             let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
+            // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
             let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
             do {
                 try await OwnAudioConverter.writeBlocks(
@@ -979,14 +959,16 @@ enum FFmpegAudioConverter {
             if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
                 DiagnosticLog.event(.storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
             }
-            return (target, (stream.refusedPackets, stream.refusedFrames))
+            // Only END can tell whether the picture continued beyond the sound.
+            let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
+            return (target, (stream.refusedPackets, stream.refusedFrames, stream.filledGaps), length)
         }
         if let failure = failure(of: ending, read: read, fileName: name, kind: kind, limits: limits, logTag: "AUDIO_CONVERSION_KILLED") {
             throw failure
         }
-        let (target, refused) = try read.get()
-        let (lasts, isShort) = try await check(staged, against: stated, from: name)
-        return (target, lasts, refused, isShort)
+        let (target, losses, length) = try read.get()
+        let (lasts, isShort) = try await check(staged, against: length, from: name)
+        return (target, lasts, losses, isShort)
     }
 
     /// `error`, a failure of the conversion of the file named `fileName`,
