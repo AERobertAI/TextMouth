@@ -480,14 +480,14 @@ extension StoreFetch {
         try Self.write(carried, in: new)
     }
 
-    /// Whether a replacement of the book `bookID` can carry `pointer`, which its package held, without taking a file from
-    /// the other devices that the new copy doesn't replace.
+    /// Whether a replacement can carry `pointer`, which the old package held, without taking a file from the other devices
+    /// that the new copy doesn't replace.
     ///
     /// Remove Download leaves the book's own file or tracks away. The new copy supplies those, but its first backup would
     /// drop any other missing file from every device, even a whole originals folder that the package's listing cannot show
     /// (B125, FU76). A placeholder whose manifest hasn't supplied its files yet proves nothing of them either.
-    static func canCarry(_ pointer: StorePointer, of bookID: UUID) -> Bool {
-        pointer.bookID == bookID && !pointer.manifest.isEmpty && !pointer.files.isEmpty && pointer.files.allSatisfy(isReplaced)
+    static func canCarry(_ pointer: StorePointer) -> Bool {
+        !pointer.manifest.isEmpty && !pointer.files.isEmpty && pointer.files.allSatisfy(isReplaced)
     }
 
     /// Whether a replacement stands in for `file` of the old copy: one that was here, or one of the book's own that is away.
