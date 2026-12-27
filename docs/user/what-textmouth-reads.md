@@ -1,5 +1,5 @@
 # What TextMouth reads: EPUB, FictionBook, and word-processor documents
-<!-- id: reads-documents; keys: supported formats, file types, own readers, textutil, import; src: TextMouth/Models/Book.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
+<!-- id: reads-documents; keys: supported formats, file types, own readers, import; src: TextMouth/Models/Book.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
@@ -32,7 +32,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## FictionBook files
 <!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
 
-- TextMouth reads a FictionBook (.fb2, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
+- TextMouth reads a FictionBook (.fb2 or .xml) on the Mac and iPhone.
+  You can also open a zipped FictionBook (.fb2.zip or .fbz) directly.
 - Its title, author, and first series (with its number) come from the book's own description and appear in Book Settings.
 - A titled section is a chapter, and the titles in it are headings one level lower.
   A book with no titled section gets a chapter for each section.
@@ -41,7 +42,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   The marks that point to a note, and the number it stands under, aren't read.
 - A picture is read as its description, or its title if it has none; one with neither, or only its file's name, reads "Image, no description."
   See [Where a description shows](describing-pictures.md#where-a-description-shows).
-  A FictionBook already in the library stays silent for undescribed pictures until Redo Text Extraction.
+  Choose [Describe Pictures…](describing-pictures.md) to have TextMouth describe pictures stored in the book.
+  If you added the book before 0.6.13, use Redo Text Extraction to hear where pictures lack a description.
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.
@@ -49,7 +51,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
   If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
   For a book already in your library with later parts one level too deep, use Redo Text Extraction.
-- FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
+- FictionBook 3 isn't read.
 
 ## Word documents and Word templates
 <!-- id: word-documents-word-templates; keys: .docx, .dotx, .docm, .dotm, macro, vbaProject.bin, Office Open XML; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Models/Book.swift -->
@@ -62,8 +64,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 - Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text, its templates, and flat files (.odt, .ott, .fodt), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
-  TextMouth reads them the same on the Mac as on iOS, where Apple's textutil tool does not exist.
-- Word 6 and Word 95 documents, which textutil read on the Mac until version 0.4.1, are described below.
+  TextMouth reads them the same on the Mac as on iOS.
+- Word 6 and Word 95 documents are described below.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - An .rtfd is a package that the Finder shows as one file, and it imports as one book: TextMouth reads the text file in it, TXT.rtf, and what is attached to it, each at its place (since 0.6.14):
   - A picture is read as a picture in a Word document is; rich text keeps no description of it, so it reads "Image, no description.", and the Pictures read setting applies.
@@ -155,7 +157,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   One in the line of text is read where it stands, and a floating one right after its paragraph.
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
-  Word's labels "Title:" and "Description:" are left out.
+  TextMouth skips Word's labels "Title:" and "Description:" and the note Office adds after an automatic description in English and other recognized languages.
   In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
@@ -231,10 +233,10 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Rich text is read in the code page the file names: Windows-1252 for \ansi, Mac Roman for \mac, code page 437 for \pc and 850 for \pca, any other that \ansicpg gives, and the code page of a font's character set for the text set in that font.
 - A character that takes two bytes, as in Shift-JIS (Japanese), GBK (Simplified Chinese), Big5 (Traditional Chinese), and Korean, is read whole, and Unicode characters written \u are read as themselves.
 - A byte that is not valid in its code page is read as Windows-1252, so no word is lost.
-- A file that begins {\rtf with no version number, which textutil refused, is read.
+- A file that begins {\rtf with no version number is read.
 
 ### The content decides, not the extension
-<!-- id: content-decides-not-extension; keys: sniffing, wrong extension, Save as RTF, .doc is HTML, XMLDocumentSniffer; src: TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
+<!-- id: content-decides-not-extension; keys: sniffing, wrong extension, Save as RTF, .doc is HTML, XMLDocumentSniffer; src: TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
 
 - A file whose content is rich text is read as rich text whatever its name, so a .doc that Word saved with "Save as RTF" is read as rich text.
 - A .doc that is really a web page is read as what it is, by TextMouth's own HTML reader.
@@ -242,11 +244,12 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - A file named .rtf or .doc that is none of these is refused (see [Import progress and errors](import-progress-and-errors.md)).
 
 ## Word 6 and Word 95 documents
-<!-- id: word-6-word-95-documents; keys: .doc, .dot, WinWord 6, compound file, own reader, textutil; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentLegacyText.swift -->
+<!-- id: word-6-word-95-documents; keys: .doc, .dot, WinWord 6, compound file, own reader, older than Word 6, two Word versions; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentLegacyText.swift -->
 
 - TextMouth reads Word 6 and Word 95 documents (.doc and .dot) with code of its own since version 0.4.1, the same on the Mac as on iOS, as it reads a Word 97-2003 one.
 - The format has no published description, so the layout was worked out from real files.
-- For a file with an unexpected version number, see [Documents that Apple's textutil tool still reads](#documents-that-apples-textutil-tool-still-reads).
+- A compound Word file that gives a version number earlier than Word 6 is refused as unreadable (see [Import progress and errors](import-progress-and-errors.md)).
+- A file that identifies itself as Word 6 in one place and Word 97 or later in another is read by the Word 97-2003 layout, or by the older one when that does not fit.
 - TextMouth tells a Word 6 or Word 95 document from a Word 97-2003 one by the file's own bytes, not its name.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - No helper process runs.
@@ -256,7 +259,7 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 
 - Headings are the document's own heading styles (Heading 1 to 9, Title, Subtitle, and outline levels), and a document that names even one keeps exactly the headings it names.
 - A document that names none gets its headings guessed from font sizes and bold, as in the other Word formats.
-- Text in a table or a list is never a heading, so a few documents have fewer headings than textutil guessed.
+- Text in a table or a list is never a heading, not even one that is larger or bold.
 
 ### Word 6 and Word 95 text and code pages
 <!-- id: word-6-word-95-text; keys: code page, Cyrillic, Greek, Central European, double-byte, Far East, Symbol font; src: TextMouth/Parsers/WordDocumentLegacyCodePages.swift, TextMouth/Parsers/WordDocumentLegacyText.swift -->
@@ -292,34 +295,6 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Import progress and errors](import-progress-and-errors.md)).
 
 ### Word 6 and Word 95 file type
-<!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
+<!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->
 
 - The content decides, not the extension, as for a Word 97-2003 document.
-
-## Documents that Apple's textutil tool still reads
-<!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
-
-- On the Mac, TextMouth tries textutil for a compound Word file that gives a version number earlier than Word 6.
-  A Word 1 or Word 2 document has a different structure and neither app reads it.
-- It also tries textutil when a file identifies itself as Word 6 in one place and Word 97 or later in another.
-- The iPhone [tells you which problem it found](import-progress-and-errors.md#documents-on-ios) and suggests adding the file on the Mac.
-
-### How textutil is run
-<!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->
-
-- textutil runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in Apple's readers costs that process and never TextMouth or the import.
-- It loads nothing that the document links to and fetches nothing from the network.
-- It converts the document once for each import, and the book's title and author come from that same run.
-  A second run reads the page breaks (see [Pages](reads-pages-and-limits.md)).
-- Cancel in the import overlay stops it at once (see [Import progress and errors](import-progress-and-errors.md)).
-- [Helper programs](helper-programs.md#textutil-for-the-oldest-word-documents) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
-
-### Headings in a document textutil reads
-<!-- id: headings-document-textutil-reads; keys: font size, bold, heading guess, textutil HTML; src: TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
-
-- Headings in such a document are found from font sizes and bold, since textutil writes every heading as an ordinary paragraph.
-- The body size is the commonest size, counted by characters.
-- A paragraph of at most 120 characters that is larger than the body is a heading, and so is one that is bold throughout at the body's size, unless more than half of the body is bold.
-- A heading's level comes from its size's rank, the largest size being level 1, in at most six levels, and a heading found from bold follows the larger sizes.
-- Text in a table or a list is never a heading.
-- Bold and italic keep their emphasis, pictures are silent, and a field's instruction is never read.

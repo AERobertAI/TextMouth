@@ -143,7 +143,7 @@ private struct PrintBlockMaker {
             // of this item's own lines of text; any other first block (a
             // heading or a list inside it) leaves the number a line alone,
             // on the page that begins with the item.
-            let mark = "\(number)."
+            let mark = WordProcessorLook.mark(of: number, in: list)
             if made.count > before, made[before].block.isListItem(atDepth: depth) {
                 made[before] = made[before].prefixed(with: "\(mark) ")
             } else {

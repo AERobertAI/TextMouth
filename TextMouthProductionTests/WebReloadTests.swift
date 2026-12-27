@@ -55,15 +55,19 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         )
     }
 
-    /// Adds the page at `path` through the sheet's model and waits for its
-    /// import; the book as the library holds it.
-    private func addPage(_ path: String, to model: LibraryViewModel, addsToReadingList: Bool = false) async throws -> Book {
+    /// Adds the page or file at `path` through the sheet's model and waits
+    /// for the import of the `count` books it brings; the last of them as
+    /// the library holds it.
+    @discardableResult
+    private func addPage(
+        _ path: String, to model: LibraryViewModel, addsToReadingList: Bool = false, bringing count: Int = 1
+    ) async throws -> Book {
         let before = model.library.books.count
         let sheet = makeSheet(for: model, addsToReadingList: addsToReadingList)
         sheet.address = server.url(path).absoluteString
         await sheet.add()?.value
         XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
-        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + 1 }
+        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + count }
         return try XCTUnwrap(model.library.books.last)
     }
 
@@ -144,9 +148,108 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         let member = try await addPage("/records.zip", to: model, addsToReadingList: true)
 
         XCTAssertNotNil(file.webSource)
-        XCTAssertNil(member.webSource, "A ZIP member cannot be reloaded from the archive's address")
+        XCTAssertNil(member.sourceFilePath, "the working copy is swept after import")
+        // The library's row and the book's own record both name the file inside the archive.
+        for source in [member.webSource, try BookInfo.load(from: member.tmbDirectory).metadata.webSource] {
+            XCTAssertEqual(source?.address, server.url("/records.zip"))
+            XCTAssertEqual(source?.archiveMember, ["Invoices.txt"])
+        }
         XCTAssertEqual([file.folderPath, member.folderPath], [folderPath, folderPath])
         XCTAssertEqual(model.readingList.bookIDs, [file.id, member.id])
+    }
+
+    /// A ZIP in a server reply. A nested archive's temporary directory
+    /// changes between requests, even when every member has the same name.
+    private func archive(_ entries: [String: Data]) throws -> StubResponse {
+        let file = try makeTemporaryZip(prefix: "WebReload", entries: entries)
+        defer { try? FileManager.default.removeItem(at: file) }
+        return StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: file))
+    }
+
+    /// Only the book asked for is reloaded, by its whole path through
+    /// both archives. A namesake must never take a missing book's place.
+    func testReloadFindsOneBookInsideTheSameNestedArchive() async throws {
+        let path = "/rounds.zip"
+        let first = try archive(["Shop/Orders.txt": Data("Seven parcels arrived.".utf8)])
+        let second = try archive(["Shop/Orders.txt": Data("Nine parcels arrived.".utf8)])
+        let other = Data("Four crates on order.".utf8)
+        server.serve(path,
+            try archive(["North.zip": first.body]),
+            try archive(["North.zip": second.body, "Shop/Orders.txt": other]),
+            try archive(["South.zip": first.body, "Shop/Orders.txt": other]))
+        let model = makeLibrary()
+        let book = try await addPage(path, to: model)
+        XCTAssertEqual(book.webSource?.address, server.url(path))
+        let result = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .updated = result else { return XCTFail("the new orders were not read: \(result)") }
+        let updated = try current(book, in: model)
+        XCTAssertTrue(try cachedText(of: updated).contains("Nine parcels arrived"))
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+
+        let missing = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept = missing else { return XCTFail("another file replaced the missing book") }
+        let kept = try current(book, in: model)
+        XCTAssertEqual(kept.webSource?.lastProblem, WebSourceWording.missingArchiveBook)
+        XCTAssertEqual(kept.tmbDirectoryName, updated.tmbDirectoryName)
+        XCTAssertEqual(kept.webSource?.digest, updated.webSource?.digest)
+        XCTAssertTrue(try cachedText(of: kept).contains("Nine parcels arrived"))
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+    }
+
+    /// An archive changes with any of its books. One whose own file is the
+    /// same keeps its package, with an edit of its text, and isn't said to
+    /// be updated. The next request sends the new archive's validators.
+    func testABookStaysWhenOnlyAnotherInItsArchiveChanged() async throws {
+        let path = "/rounds.zip", orders = Data("Seven parcels arrived.".utf8)
+        var changed = try archive(["Orders.txt": orders, "Rota.txt": Data("Late shift on Friday.".utf8)])
+        changed.headers["ETag"] = "\"v2\""
+        server.serve(path, try archive(["Orders.txt": orders, "Rota.txt": Data("Early shift on Friday.".utf8)]), changed, changed)
+        let model = makeLibrary()
+        try await addPage(path, to: model, bringing: 2)
+        let same = try XCTUnwrap(model.bookAdded(fromWebAddress: server.url(path), archiveMember: ["Orders.txt"]))
+        let other = try XCTUnwrap(model.bookAdded(fromWebAddress: server.url(path), archiveMember: ["Rota.txt"]))
+
+        let kept = await model.reloadFromWeb(bookID: same.id, network: network)
+        XCTAssertEqual(kept, .unchanged(WebSourceWording.unchanged(bookTitle: same.title)))
+        let after = try current(same, in: model)
+        XCTAssertEqual(after.tmbDirectoryName, same.tmbDirectoryName, "the same file took the book's place")
+        XCTAssertEqual(after.webSource?.etag, "\"v2\"")
+        XCTAssertNotEqual(after.webSource?.digest, same.webSource?.digest, "the archive's new digest was not kept")
+        XCTAssertEqual(after.webSource?.lastChanged, same.webSource?.lastChanged)
+
+        let updated = await model.reloadFromWeb(bookID: other.id, network: network)
+        XCTAssertEqual(updated, .updated(WebSourceWording.updated(bookTitle: other.title)))
+        XCTAssertTrue(try cachedText(of: try current(other, in: model)).contains("Late shift"))
+        XCTAssertEqual(model.library.books.count, 2)
+    }
+
+    /// A reload already cancelled in the queue must not try to open the
+    /// downloaded file. It may already have been swept.
+    func testCancelledArchiveReloadStopsBeforeOpeningTheFile() throws {
+        let file = try makeSandboxDirectory("Cancelled archive").appendingPathComponent("gone.zip")
+        let origin = try WebImportOrigin(source: WebSource(address: server.url("/gone.zip"))).inArchive(at: [])
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try FileImportService.reloadArchive(at: file, web: origin, toFolder: "", observer: nil)
+        }) { XCTAssertTrue($0 is ImportCancelled) }
+    }
+
+    /// A whole DAISY ZIP and a batch of books are different sources,
+    /// including when one of the batch's books is another DAISY book.
+    func testAnArchiveOfOneDAISYBookKeepsItsAddressAndRefusesABatch() async throws {
+        let daisy = try archive(DAISYPackageFixtures.packageBook.mapValues { Data($0.utf8) })
+        server.serve("/times.zip", daisy, daisy, try archive(["Notes.txt": Data("Office hours.".utf8)]))
+        let model = makeLibrary()
+        let book = try await addPage("/times.zip", to: model)
+        XCTAssertEqual(book.format, .daisy)
+        XCTAssertEqual(book.webSource?.address, server.url("/times.zip"))
+        let same = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = same else { return XCTFail("the same archive was read again: \(same)") }
+        let batch = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept = batch else { return XCTFail("a batch replaced the DAISY book: \(batch)") }
+        XCTAssertEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
     /// A page is named by its own title, its white space run together, not
@@ -421,6 +524,55 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     // MARK: - Reload: Changed
+
+    /// Cancel Download goes away when the transfer ends. The book must
+    /// still turn away a second reload while the first copy is importing.
+    func testASecondReloadWaitsThroughImport() async throws {
+        let path = "/harbour/ferry"
+        let changed = page(WebTestPages.article(about: "the return voyage"), headers: ["ETag": "\"v2\""])
+        server.serve(path, page(WebTestPages.article()), changed, StubResponse(status: 304))
+        let model = makeLibrary()
+        let book = try await addPage(path, to: model)
+        let gate = WorkGate()
+        gate.arm()
+        let queue = model.importOperationQueue
+        queue.stepObserver = { step, _ in if step == .copying { gate.pass() } }
+        defer { queue.stepObserver = nil }
+        let first = Task { await model.reloadFromWeb(bookID: book.id, network: self.network) }
+        await waitFor("the changed copy begins importing") { gate.wasReached }
+        XCTAssertNil(model.cancelWebDownload(for: book.id))
+        let second = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+        gate.release()
+        let result = await first.value
+        XCTAssertEqual(second, .kept(""))
+        XCTAssertEqual(server.requests(to: path).count, 2, "only Add and the first reload should ask")
+        guard case .updated = result else { return XCTFail("the first reload did not finish: \(result)") }
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: book.title)))
+    }
+
+    /// The response carries the old schedule. It cannot put an hourly
+    /// reload back after the listener asked for manual reloads.
+    func testClearingAScheduleDuringDownloadKeepsItCleared() async throws {
+        let gate = WorkGate()
+        gate.arm()
+        var changed = page(WebTestPages.article(about: "the return voyage"))
+        changed.answerGate = gate
+        server.serve("/harbour/ferry", page(WebTestPages.article()), changed)
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let settings = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
+        settings.setReloadChoice(.everyHour)
+        let first = Task { await model.reloadFromWeb(bookID: book.id, network: self.network, origin: .scheduled) }
+        await waitFor("the hourly request arrives") { gate.wasReached }
+        settings.setReloadChoice(.onlyWhenAsked)
+        gate.release()
+        let result = await first.value
+        XCTAssertEqual(result, .kept(""))
+        let after = try current(book, in: model)
+        XCTAssertNil(after.webSource?.reloadHours)
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName)
+    }
 
     /// A changed page replaces the book's copy under the same ID, read as
     /// the book was read, and the web record says when it changed.

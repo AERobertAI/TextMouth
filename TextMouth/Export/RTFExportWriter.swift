@@ -14,7 +14,7 @@ import TextMouthBase
 ///
 /// The sizes also rank the headings by themselves (22, 19, 17, 15, 14, and
 /// 13 points over a 12 point body, all bold), so a reader that ignores styles
-/// (`textutil`, and TextMouth's own reader) still finds levels 1 to 6.
+/// (Apple's `textutil`, and TextMouth's own reader) still finds levels 1 to 6.
 ///
 /// The text is pure ASCII: every other character is written as a Unicode
 /// escape (`escaped(_:)`), so the file does not depend on a code page.

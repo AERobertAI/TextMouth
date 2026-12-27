@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The file that holds the markers, content.md, is in [Text caches and content indexes](text-caches.md).
 
 ## Page markers in content.md
-<!-- id: page-markers-content-md; keys: page break, page label, Go to Page, print page, pagination, comment marker; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownMarkerWriter.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift -->
+<!-- id: page-markers-content-md; keys: page break, page label, Go to Page, print page, pagination, comment marker; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownMarkerWriter.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/PageBreakMarkup.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 Pictures and comic book archives write a marker for every picture and TIFF page (PageImageText, page reader 1.1.0).
 Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment that names a page of the book and adds no reading text, so writing, moving, or deleting one moves no saved place.
@@ -56,7 +56,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   After a hard break it is written at the end of the line before; and on a line indented four columns or more it is a block of its own at the margin.
 
 ### Which converters write page markers
-<!-- id: page-markers-converters; keys: converters, form feed pages, page limit, page list, includesPages; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift -->
+<!-- id: page-markers-converters; keys: converters, form feed pages, page limit, page list, includesPages; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift -->
 
   These converters write them:
 
@@ -66,7 +66,6 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   - PDFTextParser,
   - DOCXParser (DOCXPageTracker),
   - DAISYParser,
-  - TextutilDocumentReader (TextutilPageBreaks runs textutil again for [the Word files left to it](imports-textutil.md)),
   - RTFDocumentReader and WordDocumentReader (the page-break spans of their own HTML; see Own readers of rich text and Word 97-2003, in [Imports](imports-rtf-and-word.md)),
   - BrailleBookReader (the braille pages of a file that marks them, a PEF's or a BRF's, BrailleBookReader+Pages.swift, PG12: Braille files, in [Imports](imports-braille.md)), and
   - PlainTextParser (the pages of form feeds, PG13).
@@ -74,7 +73,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   PlainTextParser.pagedBlocks(in:) finds a form feed's page: a form feed (U+000C) ends a line as it always did, so the reading text is the same with pages and without them.
   A form feed also begins a page at the first line after it that is read, a heading or a paragraph's line, not an empty line and not the underline a setext heading took.
   Several form feeds before one line begin a page each there, a blank page kept in its order; one with no words before it or none after it begins none.
-  A book has at most MarkdownPageMarker.maximumPagesPerBook (100,000) pages, page 1 among them, the limit textutil's reader keeps (TextutilPageBreaks.maximumPages).
+  A book has at most MarkdownPageMarker.maximumPagesPerBook (100,000) pages, page 1 among them, the limit the document readers keep (PageBreakMarkup.maximumPages).
   Past it a form feed begins no page, though it still ends its line, so the text is unchanged, and a megabyte of form feeds between two words cannot write a million pages.
   Page 1 stands at the book's start and the markers are labelled 1, 2, 3 on from it, a block of their own before the block a page begins and, inside a paragraph, at the end of the line before.
   A text whose form feeds begin no page, and a read without pages (includesPages: false; the direct parse reads no pages either), write what cache format 3.0.7 wrote.
@@ -85,7 +84,8 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 ### How page markers are read
 <!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
-- How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
+- MarkdownParser turns each marker into a PageBreak in Chapter.pages at the first whole word it stands before or in.
+  `String.firstWordStarts(at:checking:)` handles ordered places in one pass, checking Cancel, moving forward over spaces and back to a word's start by the same rule as a single move.
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
   The exports leave markers out (ExportDocumentWalker, which every export writer reads, the Markdown writer included).
   An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.readHTMLBlock, ST05).
@@ -101,33 +101,51 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 The page reader's version (PG09): which page reader wrote a book's content.md.
 - Owner: the package record and the library row, as Book.pageReaderVersion (BookInfo.state.pageReaderVersion), an analysis-owned field (Book.ContentAnalysisFields, in [Package records](package-records.md)) that is nil until a generation stamps it.
   PageReaderVersions.current(for:) gives each format's version, and its comments say what each bump changed and which books it read again.
-  EPUB is at "1.0.5" and HTML at "1.0.7".
+  EPUB is at "1.0.6" and HTML at "1.0.8".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX and [braille](imports-braille.md#the-reader-version) are at "1.6.0", RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
-  RTF's, RTFD's and ODT's newest keep links, tables and list numbers (FR125), so all are read again once; DOCX's (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
-  MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
+  Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
+  DOCX is at "1.6.1", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.1".
+  Only a picture description ending in a known localized Office note needs the source for that change, also in slide decks and iWork books (FU118).
+  Slide decks at "1.1.1" gain automatic numbers in PowerPoint 2000 lists (FU127).
+  Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.
+  The preceding RTF, RTFD and ODT versions keep links, tables and list numbers (FR125), so each earlier book is read again once.
+  DOCX's "1.6.0" (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
+  MOBI is at "1.1.5".
+  TextMouth reads a book from before "1.1.2" again (B73, B81), and one from before "1.1.4" with a page file in its package (B82).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
   A book one version behind those is read again only where its stored text has such a row, such a picture, or a numbered list (`toldByText`, `changeToldByText(of:)`); the others are stamped.
+  For the next change, letters and Roman numerals (FU127), a numbered list in the stored text of a book of `decimalReaders` asks for the source.
+  An EPUB or a DAISY 2.02 book is read again only if one of its documents letters a list (`mayLetterLists(in:)`); a web page, a Kindle book, or a PowerPoint XML deck with a numbered list always is.
+  The same versions of EPUB, HTML, MOBI and DAISY also check for a space between Chinese or Japanese characters on one saved line, since only the original tells a space from a line break (FU96).
+  HTML's "1.0.8" also searches the saved page again for an Article only book still at "1.0.5", the version that shipped with the first article finder (FU36).
+  The stored text cannot show whether that finder skipped the search or chose a different article.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
-  A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have ("1.1.0").
+  A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have.
+  These and Keynote are at "1.1.1" for Arabic and Persian digits in numeric cells.
+  This change of digits only needs files in regions that use those digits and where the stored paragraphs hold Latin digits.
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
   A braille book due only for print names keeps its text when it has no pages or is eBraille.
   A plain text book with no form feed between words is read again once with identical text.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
-- Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
-  When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
-  This can happen to [a Word file read by textutil](imports-textutil.md), a scanned PDF or a book of pictures (B56, B225).
+
+### When a book records a page reader's version
+<!-- id: page-reader-version-write; keys: failed-once, pages-unread, unread-kept, refusalStamp, text recognition; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/BookTextEditing.swift -->
+
+Each generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)).
+- When the reading of the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
+  This can happen to a scanned PDF or a book of pictures (B56, B225).
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
   With text, the stamp keeps the failed source's fingerprint (even for DAISY, DOCX and iWork ZIP checksum errors), and without text it depends on cache and page reader versions, source absence or size and modification time, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
   Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.
   `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
-  When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
+  When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as above: "1.1.0+failed-once", then "1.1.0+failed".
   Each page left unread when recognition stops (B252) keeps any words it had, and "+pages-unread" warns the reader and schedules another try each launch.
   Fresh words after a stop (`TextRecognitionStop.worksAgain`), even from checking an earlier page when only the last failed (`PDFExtractionDiagnostics.checkLastPageStop`), limit retries to one.
   After an edit or a retry that still misses a page, even for a different reason, "+unread-kept" keeps the warning and the reader names Redo Text Extraction (`MissingBookFiles.pagesNeedRedo`).
@@ -154,7 +172,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Any other text, which nothing can tell from an edit made before B12-OCT, is copied beside content.md as `content.md.edited-<UTC time>` (PageUpgradeCopies, through BookTextEditSessions.keepCopy), logging PAGES_REPLACED_TEXT, and read again with pages, its places relocated.
   When no copy can be made, it is kept, recorded as edited (Book.editedText, B12-OCT) and stamped, logging PAGES_SKIPPED_CHANGED_TEXT.
   `leftUnread` logs `TEXT_CACHE_FAILED` with the reason and the launch's retry decision.
-  A read with pages whose textutil run failed never matches: a content.md changed since its record is then left unstamped for the next launch (PAGES_DEFERRED).
+  A read with pages that failed never matches: a content.md changed since its record is then left unstamped for the next launch (PAGES_DEFERRED).
   A changed source, or a content.md changed since its record that is not the text with pages, is left to the stale-cache and FR05 checks.
   A book a reader has open gets its new text handed over (ST01): the batch reads open books first (LibraryViewModel.openBooksFirst(_:open:)).
   The batch's updateTextCache returns a TextCacheUpdate: its summary and, for a book open in a reader (asked of the worker through AudioEditActivity.isOpenInReader), its textForOpenReader, the text parsed and indexed as it was written.

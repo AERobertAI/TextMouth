@@ -140,6 +140,13 @@ final class SyncPlaceholderTests: XCTestCase {
         XCTAssertThrowsError(
             try SyncPlaceholder.makePackage(for: makeNewBook(packageName: "../up.tmb"), storeID: UUID(), libraryDirectory: library)
         ) { XCTAssertEqual($0 as? SyncPlaceholder.Failure, .invalidPackageName) }
+        // A web book has no store pointer. Its names have the same checks.
+        XCTAssertThrowsError(
+            try SyncPlaceholder.makeWebPackage(for: makeNewBook(folderPath: "../Escape").book, libraryDirectory: library)
+        ) { XCTAssertEqual($0 as? SyncPlaceholder.Failure, .invalidFolderPath) }
+        XCTAssertThrowsError(
+            try SyncPlaceholder.makeWebPackage(for: makeNewBook(packageName: "../up.tmb").book, libraryDirectory: library)
+        ) { XCTAssertEqual($0 as? SyncPlaceholder.Failure, .invalidPackageName) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: library.path))
     }
 }

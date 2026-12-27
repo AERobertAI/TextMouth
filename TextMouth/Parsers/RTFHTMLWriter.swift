@@ -5,15 +5,15 @@ import TextMouthBase
 
 /// Writes the HTML document of a Rich Text Format document that was read
 /// (FMT47), in the form `OwnDocumentReaders` describes, every text escaped,
-/// and, when pages are wanted, with the empty page-break spans
-/// `TextutilPageBreaks` writes into textutil's.
+/// and, when pages are wanted, with empty page-break spans
+/// (`PageBreakMarkup`).
 package enum RTFHTMLWriter {
 
     /// The HTML document of `document`.
     /// - Parameter includesPages: whether page-break spans are written. They
     ///   are not written for a document with more breaks than
-    ///   `TextutilPageBreaks.maximumPages` allows, nor, as for textutil's,
-    ///   for one that holds no letter or digit.
+    ///   `PageBreakMarkup.maximumPages` allows, nor for one that holds no
+    ///   letter or digit.
     /// - Parameter firstPageNumber: the number of the page that begins at
     ///   the start of the body: 1 for a document, whose pages are counted,
     ///   and the first slide's own number for a slide deck, whose pages are
@@ -32,11 +32,11 @@ package enum RTFHTMLWriter {
         // The first page begins at the start of the body of a document with
         // words; the later pages' spans are already among the paragraphs'
         // content.
-        let writesPages = includesPages && document.pageBreaks < TextutilPageBreaks.maximumPages
+        let writesPages = includesPages && document.pageBreaks < PageBreakMarkup.maximumPages
         // The notes follow the body and begin no page of their own.
         let allBlocks = document.blocks + document.notes
         if writesPages, hasLetterOrDigit(allBlocks) {
-            output += TextutilPageBreaks.pageBreakSpan(firstPageNumber)
+            output += PageBreakMarkup.pageBreakSpan(firstPageNumber)
         }
         var writer = BlockWriter(writesPages: writesPages)
         for block in allBlocks {
@@ -50,10 +50,10 @@ package enum RTFHTMLWriter {
     // MARK: Pages
 
     /// Whether any paragraph of `blocks` holds a letter or a digit, as
-    /// `TextutilPageBreaks` counts them.
+    /// `PageBreakMarkup` counts them.
     private static func hasLetterOrDigit(_ blocks: [RTFBlock]) -> Bool {
         paragraphs(of: blocks).contains { paragraph in
-            paragraph.plainText.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
+            paragraph.plainText.unicodeScalars.contains(where: PageBreakMarkup.isCounted)
         }
     }
 
@@ -82,6 +82,7 @@ package enum RTFHTMLWriter {
         /// next item has when it counts on.
         private struct OpenList {
             let numbered: Bool
+            let style: NumberedListParts.Style?
             var next: Int
 
             /// The tags that close the list and the item open in it.
@@ -151,7 +152,8 @@ package enum RTFHTMLWriter {
                 output += openLists.removeLast().closing
             }
             let open = openLists.count > depth ? openLists[depth] : nil
-            if let open, open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
+            if let open, open.numbered == numbered, open.style == paragraph.numberStyle,
+               !numbered || (paragraph.listNumber ?? open.next) == open.next {
                 // The next item of the same list.
                 output += "</li>\n"
                 openLists[depth].next += 1
@@ -163,8 +165,8 @@ package enum RTFHTMLWriter {
                     output += open.closing
                 }
                 let start = paragraph.listNumber ?? 1
-                openLists.append(OpenList(numbered: numbered, next: start + 1))
-                output += !numbered ? "<ul>\n" : start == 1 ? "<ol>\n" : "<ol start=\"\(start)\">\n"
+                openLists.append(OpenList(numbered: numbered, style: paragraph.numberStyle, next: start + 1))
+                output += numbered ? NumberedListParts.opening(style: paragraph.numberStyle, start: start) + "\n" : "<ul>\n"
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
         }
@@ -260,7 +262,7 @@ package enum RTFHTMLWriter {
                 case .pageBreak(let number):
                     if writesPages {
                         changeLink(to: nil)
-                        html += TextutilPageBreaks.pageBreakSpan(number)
+                        html += PageBreakMarkup.pageBreakSpan(number)
                     }
                 }
             }

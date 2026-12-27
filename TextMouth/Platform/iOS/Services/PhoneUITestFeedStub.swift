@@ -4,8 +4,8 @@ import Foundation
 // neither the type nor the host it answers.
 #if DEBUG
 
-/// The one feed, and its one episode file, that an interface test of the iPhone app can subscribe to without the
-/// network (FR53): a stand-in server, in the app's own process, that answers two addresses and nothing else.
+/// The feed, its episode file and the web page an iPhone interface test can fetch
+/// without the network (FR53, FU37). The server runs in the app's own process.
 ///
 /// The Mac's tests reach their feeds through a stub protocol of their own (`FeedStubProtocol`), which lives in the test
 /// target. A UI test drives the app from another process, so the app itself carries the stand-in, only in a debug
@@ -17,6 +17,7 @@ import Foundation
 ///   naming an audio file of the same host.
 /// - `https://feeds.textmouth.test/audio/<name>.wav` serves the file the launch named
 ///   (`PhoneLaunchRequest.feedEpisodeVariable`), a few kilobytes of tone from the test bundle, whichever name is asked.
+/// - `https://feeds.textmouth.test/hours.html` serves a page for Add from URL.
 final class PhoneUITestFeedStub: URLProtocol {
     /// The host the stand-in answers.
     static let host = "feeds.textmouth.test"
@@ -74,7 +75,7 @@ final class PhoneUITestFeedStub: URLProtocol {
         request
     }
 
-    /// Answers the feed, or the episode file, whole and at once; a failure for anything else.
+    /// Answers the feed, page or episode file in full. All other requests fail.
     override func startLoading() {
         guard let url = request.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -82,6 +83,9 @@ final class PhoneUITestFeedStub: URLProtocol {
         }
         if url.path == "/atlas.xml" {
             deliver(Data(Self.feedDocument.utf8), type: "application/rss+xml", for: url)
+        } else if url.path == "/hours.html" {
+            let page = "<html><head><title>Depot hours</title></head><body><p>The depot closes at six on weekdays.</p></body></html>" // l10n: no (test page)
+            deliver(Data(page.utf8), type: "text/html; charset=utf-8", for: url)
         } else if url.path.hasPrefix("/audio/"), let file = PhoneLaunchRequest.feedEpisodeFile(ProcessInfo.processInfo.environment),
                   let bytes = try? Data(contentsOf: file) {
             deliver(bytes, type: "audio/x-wav", for: url)

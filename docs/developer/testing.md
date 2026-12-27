@@ -38,7 +38,7 @@ The system reuses process numbers, so a sandbox counts as left behind once no pr
 With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to look inside, with a KEPT-SANDBOX.txt file in it that keeps later sweeps away; a later run given the same process number moves it aside, adding -kept- and a short suffix to its name.
 
 ### Where a hosted test's preferences are kept
-<!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift; status: incomplete; issues: B288 -->
+<!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
 `TextMouthRuntime.sandboxedPreferences(named:in:)` makes every store of the hosted tests, the process's own and those a test gets from `makeSandboxedPreferences(_:)`.
 A test never calls `UserDefaults(suiteName:)` with a name of its own.
@@ -57,6 +57,7 @@ When the two happen to be equal, the copy counts as current, and its old value c
 Nothing is lost: the store read as a whole, and its file, hold what was written.
 Tests of the iPhone suite failed by it (Q76).
 The Mac's stores have the same fault: measured side by side on GitHub, 21 of 40 named by a path returned an old value, and none of 40 with a plain name (B288).
+They keep their path all the same, so that a run leaves nothing in your Library folder: the alarm below went off in none of about 130 kept logs of the Mac's tests.
 A relative path is no way out: from either folder, one that leads to the temporary directory passes the root, and ends at the same file.
 
 **The alarm.**
@@ -151,6 +152,10 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   Keyboard navigation is off there until `Scripts/agents/runner_settings.py` turns it on, so most tests that need it run.
   So the kinds of test above that read accessibility skip rather than fail, as do the opt-in tests and benchmarks.
   The performance baselines tests skip too, since their baselines belong to the development Mac's model (so a request for strict baselines checks no baseline on a runner).
+- **Read the gate's result after each push to main**: `gh run list --branch main` names the run, and its artifact `test-build-results` holds `run-summary.txt`, the joined result.
+  A job that GitHub had no Mac for ends as cancelled after 15 minutes and fails the whole run, though no test failed.
+  Once no list of parts is at work, `gh run rerun RUN --failed` asks for those jobs again.
+  Every test that `run-summary.txt` names as FAILED is a fault to file.
 
 ### A test that may crash the host
 <!-- id: test-may-crash-host; keys: skipUnlessGitHubRunner, isGitHubRunner, TEXTMOUTH_TEST_TIME_SCALE, Objective-C exception, stack overflow, crash report, no-crash rule; src: TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/ObjCExceptionTests.swift, TextMouthProductionTests/AudioEditRenderingTests+WideSamples.swift, TextMouthModuleTests/MarkdownDepthLimitTests.swift, TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift, Scripts/agents/run-on-runner.py, TextMouthProductionTests/StackProbe.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift, TextMouthiOSTests/BrailleBatchLimitsTests.swift, TextMouth/Services/BrailleTranslator.swift -->

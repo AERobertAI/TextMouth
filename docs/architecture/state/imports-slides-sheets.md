@@ -12,15 +12,21 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 
 - `SlideDeckReader` picks the reader by the file's bytes: `PPTXDeckReader` for an Office Open XML package, `ODPDeckReader` for an OpenDocument ZIP or a flat file, and `LegacyPowerPointSlides` for a compound file.
   Each fills one `SlideDeck`, and `SlideBookWriter` is the only place that decides what is heard of it (headings, pages, notes, tables, picture descriptions).
+  `localizedNoteStart(in:)` recognizes a whole Office note at the end of a picture description (FU118).
+  Microsoft quotes the notes in each language's [PowerPoint accessibility guide](https://support.microsoft.com/fr-fr/accessibility/powerpoint/make-your-powerpoint-presentations-accessible-to-people-with-disabilities).
+  The [Reading Order guide](https://support.microsoft.com/ja-jp/powerpoint/make-slides-easier-to-read-by-using-the-reading-order-pane) gives more forms of the note.
+  Variants with a confidence level appear in pictures in the [Power Apps guide](https://learn.microsoft.com/pt-br/power-apps/maker/data-platform/import-export-data).
+  The [Surface guide](https://learn.microsoft.com/fr-fr/surface/service-guides/surface-pro-11-and-pro-10-business/surface-pro-11-and-pro-10-business-device-information-and-service-parts) gives a second French form.
   Change the writer, never a reader, to change the wording of a deck.
-- `PPTXTextInheritance` finds a paragraph's bullet where PowerPoint does: the paragraph, its shape, the layout's placeholder, the master's, then the master's text styles.
-  Each part names one parent, so the search has at most four steps, and a part that can't be read loses only its bullets.
+- `PPTXTextInheritance` looks for a bullet in the paragraph, its shape, the layout's placeholder, the master's, the master's text styles and finally the presentation's default text style.
+  An explicit choice of no bullet ends the search.
   `PPTXListCounter` counts the numbers of one shape.
 - `SlideDeckLimits` and `SlideReadingBudget` (in `SlideDeck.swift`) hold the deck to 10,000 slides and to the document's byte limit.
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
   A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.
-  Automatic numbers (the PowerPoint 2000 records) are not read, so such an item has a bullet.
+  For automatic numbers, the PowerPoint 2000 tag gives each group of character runs a style, on the shape or in the document for a placeholder.
+  The same counter serves both PowerPoint readers.
 - `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
   `SlideBookWriter` uses `SlideWording.heading(number:title:)` for numbered headings, including Keynote's.
   With slide numbers off it keeps the title or uses `SlideWording.untitled`.
@@ -39,6 +45,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.
 - `SheetCellFormatter` and `SheetNumberFormat` write a number by its format code in the interface language's locale, with `SheetEpoch` for the 1900 or 1904 date system; every reader uses them, Numbers' too, so one workbook reads the same saved as .xls, .xlsx, .ods, or .numbers.
   A `Double` holds 15 digits at most, so a reader that has the number's own digits passes them as `exactly`.
+  The formatter substitutes Arabic or Persian digits after rounding, and leaves text and the literal parts of a format alone.
 - A `.xls` is read by `LegacyExcelWorkbookReader` from BIFF records (`LegacyExcelRecords`), with its own password handling in `LegacyExcelEncryption`.
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 

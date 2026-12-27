@@ -123,7 +123,7 @@ package struct MarginText: Equatable, Sendable {
                 bytesLeft -= part.utf8.count
                 guard bytesLeft >= 0 else { break linesLoop }
                 let words = Self.words(of: part, pageNumber: "")
-                if words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) {
+                if words.unicodeScalars.contains(where: PageBreakMarkup.isCounted) {
                     kept.append(part)
                     inline = inline || part.unicodeScalars.contains(Self.pageStart)
                 } else if separate == nil, let start = part.range(of: Self.pageNumberStart),

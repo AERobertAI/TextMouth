@@ -30,13 +30,11 @@ package enum HTMLReaderMode {
     /// longer page is read whole, as a page without an article is, unless
     /// the listener asked for the search (`longestChosenPageCharacters`).
     ///
-    /// Every limit here was measured on November 30, 2026 in a build like
-    /// the app's Release build, on an 8 GB Apple silicon Mac, after the
-    /// extractor's steps that grew with the square of a page were fixed
-    /// (FU23, research/READER-MODE-SPEED-2026-11-30.md): its time and memory
-    /// now grow as the page does. A news page of 2.0 million characters and
-    /// 18,000 elements took 0.8 seconds and 64 MB; before, 400,000
-    /// characters of the same page took 3.7 seconds and 256 MB.
+    /// The limits come from Release-like builds on an 8 GB Apple silicon
+    /// Mac (FU23). After SwiftSoup began allocating room for attributes
+    /// as needed, the news page of two million characters took 15.8 MB
+    /// for its tree and 51 MB at the peak. The November 30 research
+    /// predates that change and the longer search below (FU36).
     package static let longestPageCharacters = 2_000_000
 
     /// The most text a page may hold for the extractor to be run on it when
@@ -53,12 +51,10 @@ package enum HTMLReaderMode {
 
     /// The most steps SwiftSoup may be set by the taking of nodes out of
     /// one parent (`ExtractorWork.siblingSteps`): about 0.6 seconds. Taking
-    /// a child out moves every child after it along, and the extractor
-    /// takes out the white space between a div's blocks node by node, and
-    /// the line breaks of a div of lines: 12,800 paragraphs with a line
-    /// break between them in one div (330 million steps by this count) took
-    /// 0.15 seconds there, and as many pairs of `<br>` in one div (980
-    /// million) 0.57.
+    /// a child out moves every child after it along. Blank text between
+    /// a div's blocks is removed in one pass (FU36), but line breaks and
+    /// runs of inline elements can still cost those steps. Pairs of `<br>`
+    /// in one div, 12,800 pairs (980 million steps), took 0.57 seconds.
     package static let mostSiblingSteps = 1_000_000_000
 
     /// The most text the extractor may be set to read again
@@ -195,9 +191,9 @@ package enum HTMLReaderMode {
         // The body's text is counted and let go at once, not held through the search.
         guard let document = try? MarkupGuard.parse(html, baseURI: request.sourceURL?.absoluteString ?? ""),
               let bodyCharacters = (try? document.body()?.text())?.utf16.count, bodyCharacters <= longest,
-              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest) else { return nil }
+              ExtractorWork(of: document).fits(pagesUpTo: longest) else { return nil }
         let title = keepingPageTitle ? pageTitle(of: document) : nil
-        guard let found = ReaderArticle.extract(from: document),
+        guard let found = ReaderArticle.extract(from: document, onlyIfReaderable: true),
               found.textLength >= minimumArticleCharacters else { return nil }
         return (Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html), title)
     }

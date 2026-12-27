@@ -6,12 +6,20 @@ import Foundation
 /// from speech.
 package enum MarkdownMarkerWriter {
 
-    /// Whether `markdown`, a book's stored text, has a numbered list from
-    /// before FU113, when each began at 1: a line that opens with "1. ", in a
-    /// quotation or another list's item too. A paragraph's own "1." is escaped.
-    package static func hasNumberedList(in markdown: String) -> Bool {
+    /// Whether `markdown`, a book's stored text, has a numbered list: one that
+    /// begins at 1, as each did before FU113, or, with `anyStart`, at any
+    /// number CommonMark allows. The number opens a line, in a quotation or
+    /// another list's item too. A paragraph's own number has its stop escaped.
+    ///
+    /// It reads bytes, since the launch after an update asks this of every
+    /// book, and a pattern takes some twenty times as long.
+    package static func hasNumberedList(in markdown: String, anyStart: Bool = false) -> Bool {
         markdown.utf8.split(separator: UInt8(ascii: "\n")).contains { line in
-            line.drop { " \t>-".utf8.contains($0) }.starts(with: "1. ".utf8)
+            let item = line.drop { " \t>-".utf8.contains($0) }
+            guard anyStart else { return item.starts(with: "1. ".utf8) }
+            let number = item.prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+            let rest = item[number.endIndex...]
+            return (1...9).contains(number.count) && (rest.starts(with: ". ".utf8) || rest.starts(with: ") ".utf8))
         }
     }
 
@@ -73,7 +81,7 @@ package enum MarkdownMarkerWriter {
     ///   - inline: Whether the marker names a place inside running text
     ///     rather than the start of a block.
     ///   - keepingWordsApart: For a source whose page break joined two words
-    ///     (a DOCX page `w:br`, textutil's HTML): within a line, a space is
+    ///     (a DOCX page `w:br`): within a line, a space is
     ///     written beside the marker unless the words are apart already
     ///     (`spaceSide(keepingWordsApartAfter:in:)`).
     ///   - continuationAtMargin: Whether the caller writes each line of a

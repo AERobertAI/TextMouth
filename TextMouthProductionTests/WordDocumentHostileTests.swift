@@ -13,7 +13,7 @@ final class WordDocumentHostileTests: XCTestCase {
     typealias Paragraph = WordDocumentBuilder.Paragraph
     typealias Run = WordDocumentBuilder.Run
 
-    private let unreadable = TextutilConverter.Failure.unreadable(.doc)
+    private let unreadable = DocumentReadFailure.unreadable(.doc)
 
     /// A document with every structure the reader reads: headings, runs of
     /// emphasis, a table, a field, page and section breaks, and three pieces.
@@ -41,7 +41,7 @@ final class WordDocumentHostileTests: XCTestCase {
     private func assertUnreadable(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, unreadable, message, file: file, line: line)
+            XCTAssertEqual(error as? DocumentReadFailure, unreadable, message, file: file, line: line)
         }
         XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, message, file: file, line: line)
     }
@@ -54,7 +54,7 @@ final class WordDocumentHostileTests: XCTestCase {
             do {
                 _ = try WordDocumentReader.html(from: data, includesPages: true)
             } catch {
-                let known = error is TextutilConverter.Failure || error is PasswordProtectedDocument || error is DocumentTooLargeError
+                let known = error is DocumentReadFailure || error is PasswordProtectedDocument || error is DocumentTooLargeError
                 XCTAssertTrue(known, "\(message): \(error)", file: file, line: line)
             }
         }
@@ -84,7 +84,7 @@ final class WordDocumentHostileTests: XCTestCase {
     // MARK: - The Undamaged Document
 
     func testTheRichDocumentReads() throws {
-        let html = try XCTUnwrap(WordDocumentReader.html(from: richDocument().build(), includesPages: true))
+        let html = try WordDocumentReader.html(from: richDocument().build(), includesPages: true)
         XCTAssertTrue(html.contains("<h1>Chapter one</h1>"), html)
         XCTAssertTrue(html.contains("<strong>bold</strong>"), html)
         XCTAssertTrue(html.contains("<table>"), html)
@@ -168,7 +168,7 @@ final class WordDocumentHostileTests: XCTestCase {
         builder.piecePrms = [0, WordDocumentBuilder.prm1(0)]
         for index in [1, 0x7FFF] {
             builder.piecePrms = [0, WordDocumentBuilder.prm1(index)]
-            let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: true), "index \(index)")
+            let html = try WordDocumentReader.html(from: builder.build(), includesPages: true)
             XCTAssertTrue(html.contains("Chapter one"), "index \(index)")
         }
     }
@@ -196,13 +196,13 @@ final class WordDocumentHostileTests: XCTestCase {
         let data = richDocument().build { word, _, _ in
             word.replaceSubrange(64 + 12..<64 + 16, with: WordDocumentBuilder.le32(0xFFFF_FFFF))
         }
-        let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true))
+        let html = try WordDocumentReader.html(from: data, includesPages: true)
         XCTAssertTrue(html.contains("Second section."), html)
         // And zero: a main story with no words reads the rest of the text, so nothing is lost.
         let none = richDocument().build { word, _, _ in
             word.replaceSubrange(64 + 12..<64 + 16, with: WordDocumentBuilder.le32(0))
         }
-        XCTAssertTrue(try XCTUnwrap(WordDocumentReader.html(from: none, includesPages: true)).contains("Second section."))
+        XCTAssertTrue(try WordDocumentReader.html(from: none, includesPages: true).contains("Second section."))
     }
 
     func testStoryLengthsThatDoNotFitTheTextAreCutNotTrusted() throws {
@@ -276,7 +276,7 @@ final class WordDocumentHostileTests: XCTestCase {
                 table.replaceSubrange(layout.styleSheet..<layout.styleSheet + 2, with: [0xFF, 0xFF])
             }),
         ] {
-            let html = try XCTUnwrap(WordDocumentReader.html(from: damaged(builder, table: damage), includesPages: true), message)
+            let html = try WordDocumentReader.html(from: damaged(builder, table: damage), includesPages: true)
             XCTAssertTrue(html.contains("Chapter one"), message)
             XCTAssertEqual(html.contains("<h1>"), keepsHeadings, message)
         }
@@ -312,7 +312,7 @@ final class WordDocumentHostileTests: XCTestCase {
     func testStyleIndexesOfNoStyleAreBodyText() throws {
         var builder = WordDocumentBuilder()
         builder.paragraphs = [Paragraph("none", style: 0x0FFF)]
-        XCTAssertTrue(try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false)).contains("<p>none</p>"))
+        XCTAssertTrue(try WordDocumentReader.html(from: builder.build(), includesPages: false).contains("<p>none</p>"))
     }
 
     // MARK: - Properties
@@ -407,7 +407,7 @@ final class WordDocumentHostileTests: XCTestCase {
         let depth = 5_000
         builder.paragraphs = [Paragraph(String(repeating: "\u{13}x\u{14}", count: depth) + "deep" + String(repeating: "\u{15}", count: depth))]
         let (html, elapsed) = try ThreadCPUClock.measure {
-            try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: true))
+            try WordDocumentReader.html(from: builder.build(), includesPages: true)
         }
         XCTAssertTrue(html.contains("deep"), html)
         XCTAssertLessThan(elapsed, 1.0)
@@ -516,7 +516,7 @@ final class WordDocumentHostileTests: XCTestCase {
     /// Asserts that reading `data` takes under `seconds` and gives HTML.
     private func assertReadsWithin(_ seconds: Double, _ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
         let (html, elapsed) = try ThreadCPUClock.measure {
-            try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line)
+            try WordDocumentReader.html(from: data, includesPages: true)
         }
         XCTAssertLessThan(elapsed, seconds, message, file: file, line: line)
         return html
@@ -567,7 +567,7 @@ final class WordDocumentHostileTests: XCTestCase {
             var html = ""
             for _ in 0..<2 where fastest >= bound {
                 let measured = try ThreadCPUClock.measure {
-                    try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true))
+                    try WordDocumentReader.html(from: data, includesPages: true)
                 }
                 html = measured.result
                 fastest = min(fastest, measured.seconds)

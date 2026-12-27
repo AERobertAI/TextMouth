@@ -207,6 +207,15 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(headings(of: book), [["1: Chapter 1. Who Goes? Pilar"]])
     }
 
+    /// Line breaks inside a single XML paragraph are layout. A real
+    /// paragraph break and a space in running text still separate words.
+    func testSourceBreaksInsideAHeadingAndAParagraph() throws {
+        let part = section("出\n発", "<p>停\n  车<emphasis>场</emphasis>。</p><p>旅 行</p>")
+        let book = try read(fictionBook("<body>", part, "</body>"))
+        XCTAssertEqual(titles(of: book), ["出発"])
+        XCTAssertEqual(lines(of: book), [["出発", "停车场。", "旅 行"]])
+    }
+
     // MARK: - Notes
 
     /// A note's mark is read neither in the text nor before the note, and

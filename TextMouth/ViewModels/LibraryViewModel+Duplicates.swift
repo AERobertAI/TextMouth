@@ -96,7 +96,7 @@ extension LibraryViewModel {
         if book.format.isAudio, !book.md5Hash.isEmpty,
            let edited = others.first(where: { $0.format.isAudio && $0.audioImportHash == book.md5Hash }) { return edited }
         return others.first(where: isFromSameSource)
-            ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
+            ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, archiveMember: $0.archiveMember, besides: book.id) }
     }
 
     /// Looks at the files of the library's books whose rows have `checksum`, before an import compares by it, and gives each

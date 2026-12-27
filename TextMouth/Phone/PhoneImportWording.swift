@@ -38,7 +38,9 @@ enum PhoneImportWording {
             // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
             return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
         }
-        return importing(urls.map(displayName(of:)))
+        // A page file chosen with its Kindle book is already known to
+        // belong to it, before the first download or scratch copy.
+        return importing(KindlePageFile.droppingPageFilesChosenWithTheirBooks(urls).map(displayName(of:)))
     }
 
     /// What VoiceOver says once, as the Add to Library sheet has closed or a
@@ -166,23 +168,6 @@ enum PhoneImportWording {
     /// tracks needs.
     static func undecodedSoundRefusal(fileName: String) -> String {
         SentenceWording.joined([FFmpegImportWording.soundNotDecoded(fileName: fileName), refusalNextStep])
-    }
-
-    /// The refusal of a Word document older than Word 6, which only textutil
-    /// reads: "“Notes” is a Word document older than Word 6, which TextMouth
-    /// on iPhone can't read. Add it on your Mac, then send the book here."
-    static func wordOlderThanSixRefusal(_ name: String?) -> String {
-        // Translators: First sentence of the refusal of a Word document older than Word 6, which the iPhone can't read. %@ is the file's quoted name, or "This file".
-        let refusal = InterfaceText.line("phoneImport.wordOlderThanSixRefusal", "\(subject(name)) is a Word document older than Word 6, which TextMouth on iPhone can't read.")
-        return SentenceWording.joined([refusal, refusalNextStep])
-    }
-
-    /// The Word identifier and version disagree. The Mac's converter
-    /// can still read some such files (B87).
-    static func conflictingWordVersionsRefusal(_ name: String?) -> String {
-        // Translators: The Word file names two different file format versions. %@ is its quoted name, or "This file".
-        let refusal = InterfaceText.line("phoneImport.conflictingWordVersionsRefusal", "\(subject(name)) lists two different versions of Word.")
-        return SentenceWording.joined([refusal, refusalNextStep])
     }
 
     /// The refusal of a braille book that needs one of a Mac's own braille

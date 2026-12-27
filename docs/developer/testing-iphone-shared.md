@@ -19,7 +19,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   - their helpers, `MarkdownMarkerSupport`, `WordsInOrderSupport`, `EPUBRoundTripSupport`, `DeepMarkdown`, and `StackProbe`;
   - `PhoneExportFolderTests`, `PhoneExportMemoryCheckTests`, `PhoneExportOfferTests`, `PhoneExportQuestionTests`, and `PhoneExportSpeechTests` (the spoken audio rows, the bar, the card, the task's mirror, Share…) are shared too;
   - the speech export's own suites and the session's tests (`SpeechExportDialogTests`) are Mac-only: their fakes make audio buffers, and the iPhone's unit bundle takes a file that names `AVAudio` or `AVSpeech` only when an allowance names it (above);
-  - the Mac-only parts of a shared class are fenced with `#if os(macOS)` (the RTF tests' textutil reads, the braille tests' Mac-table halves).
+  - the Mac-only parts of a shared class are fenced with `#if os(macOS)` (the braille tests' Mac-table halves).
   - Not shared, because they build a library with `makeIntegrationWorld`: `PhoneExportModelTests`, `BookExportServiceTests`, `BookExportConversionTests`, `BookExportConvertToTests`, and `BookExportNestingTests`.
   - The iPhone's own: `PhoneExportSheetTests` (the real sheet hosted over a book, no export run), `PhoneBrailleExportOptionsTests`, and `PhoneExportPeakMemoryTests`.
 - **The peak-memory test** exports a large fixture through each writer and logs a `PHONE_EXPORT_PEAK writer=… fixture=… text=… peak=… factor=… figure=…` line for each, and one `writer=engine fixed=…` line for the braille engine's tables.

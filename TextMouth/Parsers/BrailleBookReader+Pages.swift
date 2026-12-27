@@ -20,8 +20,9 @@ import Foundation
 /// - a page that begins inside a paragraph, as one that goes on over a page
 ///   does, splits the paragraph's Markdown into lines there, each its own
 ///   literal with its own emphasis, the marker after the words of the line
-///   before (`MarkdownMarkerWriter`). The lines are one paragraph still, read
-///   with one space where they meet, as the paragraph read without pages;
+///   before (`MarkdownMarkerWriter`). The lines are one paragraph still.
+///   `MarkdownNode.isReadAsSpace` keeps the space except where a wrapped
+///   line of Chinese or Japanese goes on (B159);
 /// - a heading is never split, being one line: a page that begins inside a
 ///   heading is a marker before it.
 ///
@@ -428,7 +429,7 @@ extension BrailleBookReader {
     /// each after the one before.
     ///
     /// The space must be exactly one space (U+0020) between words: the
-    /// reader writes a line break there, which reads as one space.
+    /// reader replaces it with a soft break, read as `MarkdownNode.isReadAsSpace` says.
     package static func places(ofCutsIn whole: [Unicode.Scalar], pieces: [[Unicode.Scalar]]) -> [Int?] {
         let cutCount = max(pieces.count - 1, 0)
         var places = [Int?](repeating: nil, count: cutCount)

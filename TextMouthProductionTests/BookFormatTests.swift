@@ -10,9 +10,9 @@ import AppKit
 final class BookFormatTests: XCTestCase {
     /// Legacy binary Word documents are not Office Open XML archives and cannot
     /// be parsed by DOCXParser, so they must never be detected as DOCX input.
-    /// They are read by textutil instead (FMT13): a .doc is its own format, and
+    /// They have their own reader instead (FMT13): a .doc is its own format, and
     /// the Open Book panel offers the Word 97-2003 type.
-    func testLegacyDocIsReadByTextutilNeverAsDOCX() {
+    func testLegacyDocHasItsOwnReaderNeverDOCXs() {
         let legacyURL = URL(fileURLWithPath: "/tmp/legacy.doc")
 
         XCTAssertEqual(BookFormat.detect(from: legacyURL), .doc)

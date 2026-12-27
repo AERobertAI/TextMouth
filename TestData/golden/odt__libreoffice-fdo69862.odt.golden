@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-fdo69862.odt
+format: odt
+title: Documento Padrão do Writer para o BNDES
+author: Unknown
+chapters: 1
+words: 6
+text length: 33
+text checksum: bd2018cc50e1971b
+first 300: A1, B1\n\nA2, B2\n\nHello.\n\nFootnote.
+last 300: A1, B1\n\nA2, B2\n\nHello.\n\nFootnote.
+page: 1 | 0:0 | A1, B1\n\nA2, B2\n\nHello.\n\n

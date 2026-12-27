@@ -4,7 +4,6 @@
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 Both apps use the same readers and limits for pages and tables.
-The iPhone refuses [the Word files that the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios).
 
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
@@ -102,18 +101,10 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
 - In Word 2003 XML, pages are the page breaks the author wrote, paragraphs set to start a page, and sections that start a page, numbered from 1.
 
 ### Pages in Word 6 and Word 95 documents
-<!-- id: pages-word-6-word-95; keys: continuous section break, textutil page break; src: TextMouth/Parsers/WordDocumentSections.swift -->
+<!-- id: pages-word-6-word-95; keys: continuous section break; src: TextMouth/Parsers/WordDocumentSections.swift -->
 
 - In Word 6 and Word 95 documents, a page break, a section that starts a page, and a paragraph set to start a page begin pages, as in a Word 97-2003 document.
-- A continuous section break begins none, where textutil began a page.
-
-### Pages in Word files read by textutil
-<!-- id: pages-word-document-older-than; keys: textutil second run, page break, field instructions, dropped break; src: TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
-
-- For [the Word documents it reads](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads), textutil reports page breaks in a second run on the Mac.
-  TextMouth numbers the pages from 1 and separates words textutil ran together at a break.
-- A break whose surroundings differ in textutil's two readings is dropped, never placed wrongly.
-- A Word field such as a table of contents or a link does not put the two readings out of step, since the breaks are placed before textutil's field instructions are removed.
+- A continuous section break begins none.
 
 ### Pages in braille files
 <!-- id: pages-braille-files; keys: braille page number, form feed, print page, preliminary page, p1; src: TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BraillePageAnalyzer.swift -->
@@ -153,7 +144,7 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
 ### Pages in MOBI books
 <!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Base/WordRange.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; -->
 
-- A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
+- A Kindle book in the MOBI format keeps its printed page numbers in a separate .apnx file beside the book or in the matching .sdr folder.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
 - [Go to Page](reader-pages.md#go-to-page) takes you to where a page of the .apnx file begins.
@@ -167,13 +158,14 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
   On the Mac, after Remove from Library Only, opening the package again brings the book back with its printed pages.
   Sync carries the page file and updates it even if only the pages changed.
   A book an older version backed up with its page file downloads as the book.
-- On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
+- On the Mac, choosing the book alone finds a downloaded .apnx file beside it.
+  Choose both files to have TextMouth open a page file still in iCloud.
   If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.
 - On the iPhone, choose the book and its .apnx file together in Files.
   A book chosen alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 - With an .apnx file that is damaged, or whose pages all fall outside the book, the book reads as it does without one.
-  An alert after the import names a file that couldn't be read.
+  An alert after the import names a file that couldn't be read, including an empty page list.
 - An .apnx file counts places in one half of a book that holds both MOBI 6 and KF8: TextMouth reads the KF8 half, so an .apnx file made for the MOBI 6 half is passed over.
 - A KFX book doesn't read an .apnx file: its pages are its own print page list.
 

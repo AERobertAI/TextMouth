@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app_log_lines  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import mac_size  # noqa: E402
+import test_results  # noqa: E402
 import test_tries  # noqa: E402
 import merge_ios_shards  # noqa: E402
 
@@ -96,7 +97,7 @@ def read_shard(folder):
     passed = False
     if summary is not None:
         lines = [line.strip() for line in summary.splitlines() if line.strip()]
-        passed = bool(lines) and lines[-1].startswith("PASSED")
+        passed = test_results.summarize(summary)[0] == "PASSED"
         for line in reversed(lines):
             match = EXECUTED.search(line)
             if match:

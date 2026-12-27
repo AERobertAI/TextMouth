@@ -10,6 +10,7 @@ skipped.
 """
 import os
 import random
+import re
 import subprocess
 import sys
 import unittest
@@ -77,6 +78,13 @@ class ThePatch(unittest.TestCase):
 
 class TheCopy(unittest.TestCase):
     """The committed copy and its patch."""
+
+    def test_a_cache_lookup_never_hashes_a_whole_subtree(self):
+        """The port's fallback mutation token read all text again on each lookup, outside ReaderWork (FU36)."""
+        sources = make_vendor.DEFAULT_OUTPUT / make_vendor.PACKAGE_SOURCES
+        for path in sources.glob("*.swift"):
+            text_hash = re.search(r"textContentPreservingWhitespace\([^)]*\)\s*\.hashValue\b", path.read_text(encoding="utf-8"))
+            self.assertIsNone(text_hash, path.name)
 
     def test_the_patch_is_in_version_control_and_names_only_copied_files(self):
         result = subprocess.run(["git", "ls-files", "--error-unmatch", make_vendor.PATCH.name],

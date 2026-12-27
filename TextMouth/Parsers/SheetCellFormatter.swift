@@ -29,6 +29,8 @@ package final class SheetCellFormatter {
     private let decimalSeparator: String
     /// What the locale puts between thousands.
     private let groupingSeparator: String
+    /// The locale's digits in place of the ASCII ones, once per workbook.
+    private let replacements: [Character: Character]?
     /// The format codes read so far.
     private var formats: [String: SheetNumberFormat] = [:]
     /// The date formatters made so far, by template.
@@ -63,6 +65,24 @@ package final class SheetCellFormatter {
         self.locale = locale
         decimalSeparator = locale.decimalSeparator ?? "."
         groupingSeparator = locale.groupingSeparator ?? ","
+        replacements = Self.localDigits(in: locale).map { Dictionary(uniqueKeysWithValues: zip("0123456789", $0)) }
+    }
+
+    /// The region and an explicit choice of digits both matter. Persian
+    /// in the United States, for instance, can call for Latin digits.
+    package static func localDigits(in locale: Locale = InterfaceLanguage.current.locale) -> String? {
+        switch locale.numberingSystem.identifier {
+        case "arab": return "٠١٢٣٤٥٦٧٨٩"
+        case "arabext": return "۰۱۲۳۴۵۶۷۸۹"
+        default: return nil
+        }
+    }
+
+    /// Substitute only digits the formatter wrote, after rounding and
+    /// padding, without passing an exact number through a Double.
+    private func local(_ text: String) -> String {
+        guard let replacements else { return text }
+        return String(text.map { replacements[$0] ?? $0 })
     }
 
     // MARK: Cells
@@ -93,7 +113,7 @@ package final class SheetCellFormatter {
         case .date(let parts):
             return date(serial: value, showing: parts) ?? general(value, exactly: exact)
         case .elapsed(let unit, let showsSeconds):
-            return elapsed(serial: value, in: unit, showsSeconds: showsSeconds)
+            return local(elapsed(serial: value, in: unit, showsSeconds: showsSeconds))
         case .number:
             return pictured(value, exactly: exact, by: section, isForNegatives: isForNegatives)
         }
@@ -175,13 +195,13 @@ package final class SheetCellFormatter {
         let isWrittenOut = size < Self.largestWrittenOut || (exact != nil && (16...38).contains(digits.count) && digits.beforePoint <= 38)
         guard isWrittenOut, size == 0 || digits.beforePoint >= -8 else { return scientific(value, digits: shown) }
         let halves = Self.halves(of: Self.rounded(size, to: max(0, shown - digits.beforePoint)))
-        return (value < 0 ? "-" : "") + halves.integer + (halves.fraction.isEmpty ? "" : decimalSeparator + halves.fraction)
+        return local((value < 0 ? "-" : "") + halves.integer + (halves.fraction.isEmpty ? "" : decimalSeparator + halves.fraction))
     }
 
     /// `value` in scientific notation, to `digits` significant digits at
     /// most: "1.5E+21".
     private func scientific(_ value: Double, digits: Int) -> String {
-        String(format: "%.\(min(digits, 15))G", locale: Self.posix, value).replacingOccurrences(of: ".", with: decimalSeparator)
+        local(String(format: "%.\(min(digits, 15))G", locale: Self.posix, value).replacingOccurrences(of: ".", with: decimalSeparator))
     }
 
     /// The locale whose numbers are plain: digits and a full stop. The
@@ -265,10 +285,10 @@ package final class SheetCellFormatter {
                     ? max(whole.count - (wholePlacesLeft - 1), 0)
                     : (whole.count >= wholePlacesLeft ? 1 : 0)
                 if take > 0 {
-                    output += String(whole.prefix(take))
+                    output += local(String(whole.prefix(take)))
                     whole.removeFirst(take)
                 } else if required {
-                    output += "0"
+                    output += local("0")
                 }
                 wholePlacesLeft -= 1
             case .digit where index < pointIndex:
@@ -284,14 +304,14 @@ package final class SheetCellFormatter {
                 // the point ("#.00") still reads better with its zero. With
                 // no decimals the places stay empty, as Excel leaves them.
                 if text.isEmpty, !fractionPlaces.isEmpty { text = "0" }
-                output += groups ? grouped(text) : text
+                output += local(groups ? grouped(text) : text)
             case .digit:
                 // The decimals, written once at the first place after the point.
-                if !wroteFraction { output += fraction }
+                if !wroteFraction { output += local(fraction) }
                 wroteFraction = true
             case .decimalPoint:
                 // A picture with no whole place (".00") still has its zero.
-                if wholePlaces.isEmpty { output += whole.isEmpty ? "0" : String(whole) }
+                if wholePlaces.isEmpty { output += local(whole.isEmpty ? "0" : String(whole)) }
                 if !fraction.isEmpty { output += decimalSeparator }
             case .percent:
                 output += "%"

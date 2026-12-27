@@ -1,0 +1,15 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-ooo77837-1.odt
+format: odt
+title: libreoffice-ooo77837-1
+author: Stephen Corlett
+chapters: 1
+words: 388
+text length: 2830
+text checksum: d4d5a1a3e1da8d03
+first 300: Demo of bug\n\nOpenOffice 2.2.0 on Windows XP crashes when this file is closed, or when the bibliography is deleted, or when an attempt is made to delete forward from the end of the next paragraph.\n\nParagraph preceding footnote:\n\nText preceding the footnote\n\nFootnote text.\n\nReferences\n\nBishop (1967/19
+last 300: ment Object Model (DOM) Level 1 Specification, Version 1.0 – at http://www.w3.org/TR/1998/REC-DOM-Level-1-19981001/\n\nMain index\n\nBlister spaces 3.7.16\n\nInfluence 3.8.2\n\nJoins\n\nNatural 4.3.4\n\n2.4\n\nNeuroscope, toy 3.6.8\n\nPrimary space 1.1.1\n\n2.Scopes 2\n\nAbstracting 2.7.7\n\nSearch 3.7.12\n\nSubnets 3.6.11
+heading: 1 | Demo of bug
+heading: 1 | References
+heading: 1 | Main index
+page: 1 | 0:0 | Demo of bug\n\nOpenOffice 

@@ -584,6 +584,61 @@ final class MarkupGuardTests: XCTestCase {
 
     // MARK: - Size
 
+    /// The two searches documented for reader mode use the same limits
+    /// on both platforms, with each work measure scaled by page length.
+    func testReaderModeLimitsForWebAndChosenLocalPages() {
+        XCTAssertEqual(HTMLReaderMode.longestPageCharacters, 2_000_000)
+        XCTAssertEqual(HTMLReaderMode.longestChosenPageCharacters, 5_000_000)
+        XCTAssertEqual(HTMLReaderMode.mostElements, 100_000)
+        XCTAssertEqual(HTMLReaderMode.mostSiblingSteps, 1_000_000_000)
+        XCTAssertEqual(HTMLReaderMode.mostNestedTextBytes, 30_000_000)
+    }
+
+    /// A negative result at the finder's own check must stop the search
+    /// before even the first change to the tree (FU36).
+    func testAPageWithoutAnArticleStopsBeforePreparation() throws {
+        let page = try MarkupGuard.parse("<body><script>let x = 1</script><p>Short.</p></body>")
+        let before = try page.outerHtml()
+        XCTAssertNil(ReaderArticle.extract(from: page, onlyIfReaderable: true))
+        XCTAssertEqual(try page.outerHtml(), before)
+    }
+
+    /// Every newline in a div of blocks used to shift all later siblings.
+    /// A single pass moves each following paragraph at most once (FU36).
+    func testTheArticleFinderMovesBlocksPastTheirWhiteSpaceTogether() throws {
+        let count = 200
+        let blocks = (1...count).map { "<p>Entry \($0) reports which boats left the east pier that morning.</p>" }
+        /// Extract the same stored page with and without white space between its blocks.
+        func article(separatedBy gap: String) throws -> ReaderArticle {
+            let html = "<body><div id='content'>\(blocks.joined(separator: gap))</div></body>"
+            let document = try MarkupGuard.parse(html)
+            return try XCTUnwrap(ReaderArticle.extract(from: document))
+        }
+        let spaced = try article(separatedBy: "\n  ")
+        XCTAssertGreaterThan(spaced.work.childNodesShifted, 0)
+        XCTAssertLessThan(spaced.work.childNodesShifted, count)
+        let plain = try article(separatedBy: "")
+        XCTAssertEqual(try MarkupGuard.parse(spaced.html).text(), try MarkupGuard.parse(plain.html).text())
+        XCTAssertTrue(spaced.html.contains("Entry 1 reports"))
+        XCTAssertTrue(spaced.html.contains("Entry 200 reports"))
+    }
+
+    /// One link contributes to the scores of the paragraph's ancestors.
+    /// Its words count against each candidate's own length (FU36).
+    func testARepeatedLinkKeepsItsWordsInANestedArticle() throws {
+        let link = "the east pier"
+        /// Both articles have the same words. Only one links the pier.
+        func reading(_ pier: String) throws -> String {
+            let entries = (1...16).map { "<p>Entry \($0) lists every departure from \(pier) before noon, in time order.</p>" }
+            let body = "<main><article><section>\(entries.joined())</section></article></main>"
+            let found = try XCTUnwrap(HTMLReaderMode.article(inPage: body))
+            return try MarkupGuard.parse(found.contentHTML).text()
+        }
+        let linked = try reading("<a href='#east'>\(link)</a>")
+        XCTAssertEqual(linked, try reading(link))
+        XCTAssertTrue(linked.contains("Entry 16 lists every departure from the east pier"))
+    }
+
     /// The limit on tags counts everything that takes a node in the tree.
     func testTheLimitOnTagsCountsWhatTakesMemory() throws {
         let limits = MarkupGuard.Limits(deepestNesting: 256, mostMemoryUnits: 1_000, mostAttributesOnATag: 100, mostWork: .max)
@@ -615,6 +670,9 @@ final class MarkupGuardTests: XCTestCase {
         XCTAssertFalse(refused(String(repeating: "<i a></i>", count: 300), as: .html))
         XCTAssertTrue(refused(String(repeating: "<i a></i>", count: 301), as: .html))
         XCTAssertEqual(try inspected("<i a b c d>", as: .html).memoryUnits, 1 + 2 + 1)
+        // A link's allocation shrank in FU23. The tree guard's units did not.
+        let links = String(repeating: "<a href='#door'>Door</a>", count: 3)
+        XCTAssertEqual(try inspected(links, as: .html).memoryUnits, 10)
         // Formatting made again costs what its element costs: 100 for each of 12 paragraphs, with their own.
         let formatting = "<p>" + (0..<100).map { "<b n=\($0)>" }.joined() + "</p>"
         XCTAssertTrue(refused(formatting + String(repeating: "<p>x</p>", count: 12), as: .html))

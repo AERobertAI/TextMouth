@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: rtf__libreoffice-tdf146489.rtf
+format: rtf
+title: libreoffice-tdf146489
+author: Unknown
+chapters: 1
+words: 12
+text length: 76
+text checksum: bfd15ee95acb91c7
+first 300: numbered para\n\nunnumbered\n\nFootnote caller in body text is large, red color.
+last 300: numbered para\n\nunnumbered\n\nFootnote caller in body text is large, red color.
+page: 1 | 0:0 | numbered para\n\nunnumbere

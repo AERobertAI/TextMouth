@@ -1,0 +1,14 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-space.odt
+format: odt
+title: libreoffice-space
+author: Unknown
+chapters: 1
+words: 229
+text length: 1561
+text checksum: 952cb5752bfd4ba0
+first 300: According the ODF 1.2 specification, consecutive whitespace characters (space, tab, newline) should be collapsed to one space within <text:p> and <text:h> elements. The <text:s> element is not considered for collapsing. In this document, several combinations of spaces, text and <text:span> elements 
+last 300: pan> b</span> 3\n\na b <span>a</span><s/> <span> b</span> 2\n\nthree spaces\n\na b <span>a</span> <s/> <span> b</span> 3\n\na b <span>a </span><s/> <span> b</span> 3\n\na b <span>a </span> <s/><span> b</span> 3\n\na b <span>a </span> <s/> <span>b</span> 3\n\nfour spaces\n\na b <span>a </span> <s/> <span> b</span> 3
+heading: 1 | Simple spaces
+heading: 1 | Spaces and <s/>
+page: 1 | 0:0 | According the ODF 1.2 sp

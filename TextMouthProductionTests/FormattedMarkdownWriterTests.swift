@@ -306,6 +306,19 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertTrue(made.page.blocks.allSatisfy { $0.kind == .paragraph })
     }
 
+    /// Keep the label in the list, outside the words read aloud. The
+    /// descending parts belong together, but the next alphabetic list
+    /// stands apart even when it starts above one.
+    func testLettersAndRomanNumeralsBelongToTheListAlone() throws {
+        let source = #"<ol type="I" reversed><li>Tea</li><li>Coffee</li></ol><ol type="a" start="3"><li>Milk</li></ol>"#
+        let markdown = try HTMLToMarkdownConverter.convert(source)
+        let whole = try written(markdown)
+        XCTAssertEqual(whole.chapter.text, "Tea\n\nCoffee\n\nMilk", markdown)
+        XCTAssertEqual(body(whole.page), "<ol type=\"I\"><li value=\"2\">" + block(0, "Tea")
+            + "</li><li value=\"1\">" + block(1, "Coffee") + "</li></ol><ol type=\"a\"><li value=\"3\">"
+            + block(2, "Milk") + "</li></ol>", markdown)
+    }
+
     /// A numbered list that starts elsewhere says its first number, and a
     /// window that cuts a list writes the items it holds with their own
     /// numbers; a block cut by the window holds only its part.

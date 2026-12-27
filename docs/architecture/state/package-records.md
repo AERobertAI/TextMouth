@@ -90,7 +90,6 @@ The metadata reader's version: which reader last read a book's file for its titl
   It is "1.1.0" for the formats that may name a series or a narrator (`detailsReaderVersion`: EPUB, FictionBook, comics, DAISY, and audio) and "1.0.0" for the others.
   Braille's is "1.2.0" (`brailleReaderVersion`), for a BRF's braille title page and an eBraille book's details.
   ImportedFileMetadata.read opens EPUB, Word, PDF, DAISY, and audio files, and, through TextMouth's own readers, rich text, RTFD, Word 6 to Word 2003, OpenDocument, and Word 2003 XML documents and KFX books.
-  On the Mac it also reads a compound-file Word document older than Word 6 through textutil; an import leaves the textutil run out and takes their names from the conversion that reads their text (see [Imports](imports-textutil.md)).
   It reads a PEF braille file's head (BrailleFileReader.pefMetadata(of:)) and a BRF's braille title page (BrailleTitlePage.names(ofFileAt:table:fileCode:)); a BRL names neither title nor author, so it is read for nothing.
   It never reads a plain text, Markdown, HTML, web archive, or SSML file (readsFile(of:)).
   The version is stamped on the row as Book.metadataReaderVersion and, with the book's next save, in its record (BookMetadata.metadataReaderVersion), so a library rebuilt from its records reads again only the books saved before that.

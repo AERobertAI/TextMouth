@@ -27,7 +27,8 @@ A picture the computer found nothing to say about reads "Image, no description."
 The description of a picture in a heading is read after the heading.
 TextMouth before 0.6.13 passed over such a picture: choose Describe Pictures… again in a book it described.
 
-Only EPUB books can be described so far.
+You can describe pictures in EPUB and FictionBook files.
+In a FictionBook, TextMouth uses only pictures stored in the book itself.
 A book whose text you edited with Edit Text can't be described yet: the command says so.
 Edit its descriptions by hand instead (see below).
 The Book menu item is dimmed for other formats.

@@ -77,8 +77,8 @@ struct WebDownload: Equatable, Sendable {
     /// Whether the file is a web page, which is read in reader mode and
     /// compared by its text.
     var isPage: Bool
-    /// Whether the file is an archive of books, each of which is imported
-    /// for itself and carries no web address.
+    /// Whether the file is an archive. Each book in it is imported for
+    /// itself, and records its path there (`WebSource.archiveMember`).
     var isArchive: Bool
     /// The page read for its digest, kept through a reload's confirmation.
     var page: WebPageText.Reading?

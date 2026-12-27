@@ -557,10 +557,11 @@ private struct SyncApplier {
         booksToAdd = offered.map { $0.new }
         // A web address this library already holds a book of stays one book here, as a feed's address stays
         // one feed; of two new books of one address the older, then the lower ID, is added, on every device.
-        var seenAddresses = Set(source.books.compactMap { $0.webSource?.comparisonKey })
+        // Siblings in an archive have one address but separate books.
+        var seenBooks = Set(source.books.compactMap { $0.webSource?.bookKey })
         let offeredWeb = webCandidates
             .sorted { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
-            .filter { candidate in candidate.book.webSource.map { seenAddresses.insert($0.comparisonKey).inserted } ?? false }
+            .filter { candidate in candidate.book.webSource.map { seenBooks.insert($0.bookKey).inserted } ?? false }
         for candidate in offeredWeb { keepNoted(candidate.keys, candidate.records) }
         webBooksToAdd = offeredWeb.map(\.book)
         if !booksToAdd.isEmpty || !webBooksToAdd.isEmpty { movesPackages = true }

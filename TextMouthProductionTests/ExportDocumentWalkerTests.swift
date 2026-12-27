@@ -319,6 +319,30 @@ final class ExportDocumentWalkerTests: XCTestCase {
         XCTAssertEqual(braille, numbers)
     }
 
+    /// The label stays a list property through the web and Markdown round
+    /// trips. Printed labels use the same alphabet as HTML after Z.
+    func testLettersAndRomanNumeralsSurviveExport() throws {
+        let source = #"<ol type="A" start="27"><li>Left</li><li>Right</li></ol><ol type="i" start="4"><li>Wait</li></ol>"#
+        let markdown = try HTMLToMarkdownConverter.convert(source)
+        let document = try walk(markdown)
+        let html = try HTMLExportWriter.page(of: document)
+        XCTAssertTrue(html.contains(#"<ol type="A" start="27">"#), html)
+        XCTAssertTrue(html.contains(#"<ol type="i" start="4">"#), html)
+        XCTAssertEqual(try walk(HTMLToMarkdownConverter.convert(html)).blocks, document.blocks)
+        XCTAssertEqual(try walk(MarkdownExportWriter.markdown(of: document)).blocks, document.blocks)
+        let rtf = try RTFExportWriter.rtf(of: document)
+        for mark in ["AA", "AB", "iv"] { XCTAssertTrue(rtf.contains("\(mark).\\tab"), rtf) }
+        let lines = BrailleExportBlocks.blocks(of: document).compactMap { block -> String? in
+            guard case .listItem(_, let words) = block else { return nil }
+            return words
+        }
+        XCTAssertEqual(lines, ["AA. Left", "AB. Right", "iv. Wait"])
+        // Editing away the newline after a style must not hide the words.
+        let joined = "3. <!--list:a-->Keep this"
+        XCTAssertEqual(try MarkdownDocParser.parseChapterWithStructure(markdown: joined, title: "List").chapter.text, "Keep this")
+        XCTAssertEqual(try walk(joined).blocks.map(\.plainText), ["Keep this"])
+    }
+
     /// A list of twenty thousand items that runs backwards, in twenty thousand
     /// parts, is converted, joined, and exported in good time.
     func testALongCountdownIsExportedInGoodTime() throws {

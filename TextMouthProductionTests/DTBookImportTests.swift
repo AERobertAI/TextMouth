@@ -264,8 +264,7 @@ final class DTBookImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), [])
     }
 
-    /// An XML file whose root is neither a DTBook's nor Word's is refused
-    /// by name, before anything is copied.
+    /// An XML file whose root is unknown is refused by name before anything is copied.
     func testAnotherKindOfXMLIsRefusedByName() throws {
         let folder = try makeSandboxDirectory("DTBookImport")
         let catalog = folder.appendingPathComponent("catalog.xml")
@@ -280,8 +279,8 @@ final class DTBookImportTests: XCTestCase {
             )
             XCTAssertEqual(
                 error.localizedDescription,
-                "Could not import “catalog.xml”. Checking its format failed: This XML file is not a DTBook book, "
-                    + "a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+                "Could not import “catalog.xml”. Checking its format failed: TextMouth reads XML books "
+                    + "in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only."
             )
         }
         XCTAssertEqual(try folderEntries(), [])

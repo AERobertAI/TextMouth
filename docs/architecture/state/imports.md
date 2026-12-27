@@ -257,7 +257,7 @@ AudioPlaybackService.metadataAssetOptions(for:) refuses a file that holds Ogg, O
 A file with no text to read: FileImportError.noTextToRead ("This file has no text to read.") is thrown by FileImportService.readableContent(of:run:refusingBlankText:) when all of these hold:
 
 - refusingBlankText is set,
-- refusesBlankText(_:) holds for the book (formatsRefusedWhenBlank, under Refusals in [Imports: documents textutil reads](imports-textutil.md), which includes the Word documents), and
+- refusesBlankText(_:) holds for the book (formatsRefusedWhenBlank, under Refusals in [Imports: the document formats](imports-documents.md), which includes the Word documents), and
 - no chapter of the generated content holds a character that is not white space.
 
 Then the .readingText step fails and no silent, empty book is published.

@@ -824,16 +824,20 @@ final class OnDiskContractTests: XCTestCase {
                 // A rich text package's attachments (DR17) took .rtfd to 1.4.0. Links, tables, and lists'
                 // numbers as a Word document's (FR125) took rich text to 1.4.0 and 1.5.0, OpenDocument text to 1.3.0.
                 // The space at the ends of a link's words (B344) took DOCX to 1.6.0, for books whose text lacks it.
+                // The next steps keep styled list labels and local digits (FU127), strip translated Office notes
+                // from picture descriptions (FU118), join Chinese and Japanese lines (FU96) and check the first
+                // HTML article finder's work (FU36). PageReaderVersions.changeToldByText limits each rereading.
                 let raised = [
-                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.4.0", "rtfd": "1.5.0", "doc": "1.4.0",
-                    "docx": "1.6.0", "odt": "1.3.0", "wordml": "1.4.0", "slides": "1.1.0",
+                    "epub": "1.0.6", "html": "1.0.8", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
+                    "docx": "1.6.1", "odt": "1.3.1", "wordml": "1.4.1", "slides": "1.1.1",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
-                    "txt": "1.1.0",
+                    // 1.1.1 recognizes numbered Chinese, Japanese and Korean chapter lines (FU96).
+                    "txt": "1.1.1",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
-                    "daisy": "1.0.3",
+                    "daisy": "1.0.4",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -864,7 +868,7 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.6.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.4",
+                    "mobi": "1.1.5",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
@@ -872,9 +876,9 @@ final class OnDiskContractTests: XCTestCase {
                     // listener is asked as a scan opens (FU98, `ScanReadAgainTests`).
                     "pdf": "1.1.0",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
-                    "iworkKeynote": "1.1.0",
+                    "iworkKeynote": "1.1.1",
                     // Pictures marked as pictures (B258), and numbers with every digit (FU16).
-                    "iworkPages": "1.1.0", "iworkNumbers": "1.1.0", "spreadsheet": "1.1.0",
+                    "iworkPages": "1.1.1", "iworkNumbers": "1.1.1", "spreadsheet": "1.1.1",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

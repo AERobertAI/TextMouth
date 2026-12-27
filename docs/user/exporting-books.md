@@ -247,6 +247,8 @@ It has a backslash only where Markdown needs one:
 - and before the first character of a line that would begin a heading, a list, a quote, or a numbered item.
 
 A numbered list that counts backwards or skips numbers is written as several lists, since Markdown takes only a list's first number, and every other one has ")" after its numbers in place of ".".
+A lettered or Roman list keeps its style in a comment on the first item of each part.
+Other Markdown readers may show digits.
 
 A comma, period, colon, question mark, quotation mark, or apostrophe has none, so a sentence stands in the file as it reads, where content.md may put a backslash before each of them.
 The Transcript's Markdown is written the same way.
@@ -288,7 +290,7 @@ The document's properties hold the book's title, its author when the library has
   One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, textutil, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
 
 Word 97-2003 (.doc) is made by Apple's writer from TextMouth's RTF, so it holds the same text.
 Its headings are larger and bold but plain text, so Word's navigation pane does not list them.

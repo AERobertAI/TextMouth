@@ -108,7 +108,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 - Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
   It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
-- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
+- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB or FictionBook, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
@@ -203,8 +203,8 @@ Plain text, until you choose, is the text described under Book content above.
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
 
-- A list is shown as a list, and a list inside a list inside it.
-  A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
+- Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
+  Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A part of a long chapter that begins inside a table shows them again.

@@ -128,8 +128,8 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
             do {
                 let html = try WordDocumentReader.html(from: data, includesPages: true)
                 // Whatever it read is a document, never text outside the markup.
-                if let html { XCTAssertTrue(html.hasPrefix("<!DOCTYPE html>"), name) }
-            } catch is TextutilConverter.Failure {
+                XCTAssertTrue(html.hasPrefix("<!DOCTYPE html>"), name)
+            } catch is DocumentReadFailure {
                 // "This document could not be read": the sentence a listener can act on.
             } catch is PasswordProtectedDocument {
             } catch is DocumentTooLargeError {

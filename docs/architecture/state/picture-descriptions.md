@@ -3,7 +3,8 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The user's side is [Describing pictures](../../user/describing-pictures.md).
-Phase 1 reads EPUB pictures only (`LibraryViewModel.canDescribePictures(of:)`); the other formats are later phases, and a book with a taken text edit is refused (`PictureWording.textEdited`).
+Describe Pictures reads EPUB and FictionBook files (`LibraryViewModel.canDescribePictures(of:)`).
+It refuses a book with a taken text edit (`PictureWording.textEdited`).
 
 ## The evidence engine
 <!-- id: picture-evidence-engine; keys: PictureEvidence, PictureKind, Vision, classifier, tables, QR code; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureEvidenceReader.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift, TextMouth/Models/PictureWording.swift -->
@@ -12,7 +13,8 @@ Phase 1 reads EPUB pictures only (`LibraryViewModel.canDescribePictures(of:)`); 
 Rules (`PictureEvidenceRules.standard`) turn the observations into `PictureEvidence`: a `PictureKind`, labels, text, table rows, and codes.
 Nothing leaves the device and no model is downloaded.
 `PictureDescriptionText` writes the template description from the evidence alone, in the interface language, with the words in `PictureWording`; it is what stands whenever no model sentence does.
-`PictureDescriber` loads one picture at a time (a book's pictures are never all in memory) and stops at `maximumPicturesPerRun`, 1,000; the rest are counted as left.
+`PictureDescriber` decodes one picture at a time and stops at `maximumPicturesPerRun`, 1,000.
+It counts the rest as left.
 Tests replace the reader, so no test but `PictureVisionSmokeTests` runs Vision.
 
 ## The model sentence and its check
@@ -43,7 +45,8 @@ A description edited while a run goes on is kept, not written over.
 ## The picture marker and Chapter.pictures
 <!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, PictureNoteMark, PictureNoteMixer, BookPictureCount, none, content.md; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PictureDescription.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/Pictures/PictureNote.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift -->
 
-`HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source (`PictureMarkdown`, `EPUBPictures`).
+`HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source.
+`BookPictureSource` matches descriptions by the digest of the bytes at an EPUB path or a [FictionBook binary ID](imports-kindle.md#fictionbook).
 A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited|none <digest16> <check8> -->`.
 The marker `none` (`PictureDescriptionSource.undescribed`) marks TextMouth's note that a picture has no description (FR62); its 16 digits hold how many adjacent pictures the note stands for.
 `PictureMarkdown.notingUndescribed` writes the note, leaving out decoration and ornaments (`ornamentCount`, 3) and merging adjacent undescribed pictures; `PictureMarkdown.words` drops a description that is only a picture file's name (FU116).

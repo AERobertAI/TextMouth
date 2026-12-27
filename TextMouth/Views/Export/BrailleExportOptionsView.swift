@@ -353,7 +353,7 @@ struct BrailleTableCheckContext: Sendable {
     /// context's verdicts and folder.
     func verdict(for tableID: String) async -> MacBrailleTableCheck.Verdict {
         await MacBrailleTableCheck.$verdicts.withValue(verdicts ?? MacBrailleTableCheck.verdicts) {
-            await TextutilDocumentReader.$temporaryRoot.withValue(temporaryRoot ?? TextutilDocumentReader.temporaryRoot) {
+            await WorkingFolder.$root.withValue(temporaryRoot ?? WorkingFolder.root) {
                 await MacBrailleTableCheck.verdictOffTheMainThread(for: tableID)
             }
         }

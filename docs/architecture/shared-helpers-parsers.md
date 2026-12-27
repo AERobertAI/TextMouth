@@ -7,7 +7,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 <!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check, finishingImport; src: TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouthProductionTests/PackageImportCancellationTests.swift, TextMouth/Base/ImportCancellation.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
 
 ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
-It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
+It throws ImportCancelled and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
 `PackageSAXParser.stopIfCancelled(_:every:)` is the exception: it reads `ImportCancellation.current` itself and aborts parsing every 1,024 start tags in Word and ComicInfo, every 1,024 events in a FictionBook, or every 256 starts and ends in DTBook.
@@ -60,11 +60,11 @@ A book's markup is untrusted, and three things in it took the whole app down, or
 - An element takes a kilobyte or two of memory however few bytes its tag has, so a limit on bytes is no limit on memory.
 
 ## MarkupGuard entry points
-<!-- id: markupguard-entry-points; keys: parser entry, lenient XML, body fragment, policy test, guard bypass; src: TextMouth/Parsers/MarkupGuard.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: markupguard-entry-points; keys: parser entry, lenient XML, body fragment, policy test, guard bypass; src: TextMouth/Parsers/MarkupGuard.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/DocumentHTMLReader.swift -->
 
 MarkupGuard's entry points are `parse(_:baseURI:deepestNesting:)`, which picks SwiftSoup's XML parser when the markup opens with `<?xml` (by `opensAsXML`, SwiftSoup's own idea of whitespace) and its HTML parser otherwise, `parseXML(_:baseURI:deepestNesting:)`, and `parseBodyFragment(_:)`.
 `MarkupGuardTests.testEveryParseGoesThroughTheGuard` fails on any `SwiftSoup.parse`, `Parser.parse`, `Parser.xmlParser`, `Parser.htmlParser`, `.parseInput(`, or `XmlTreeBuilder(` in the app's sources outside MarkupGuard.swift, so a new reader cannot leave the guard behind.
-The readers that ask it are the EPUB, HTML, DAISY, Kindle (through HTMLToMarkdownConverter), and TextutilDocumentReader paths, the portable XML tree's lenient reader, and the feed code's discovery, article, and title reads.
+The readers that ask it are the EPUB, HTML, DAISY, Kindle (through HTMLToMarkdownConverter), and DocumentHTMLReader paths, the portable XML tree's lenient reader, and the feed code's discovery, article, and title reads.
 
 ## MarkupGuard's two layers of depth guard
 <!-- id: markupguard-two-layers-depth-guard; keys: nesting depth, HTML5 tree builder, stack overflow, linear pass; src: TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkupNesting.swift, TextMouth/Parsers/MarkupScanner.swift -->
@@ -121,7 +121,9 @@ A test binds others with `MarkupGuard.$limits.withValue(_:operation:)`, a task-l
   The deepest real book nests 12 levels and the deepest web page tried 36.
   The converter's recursion reads at least 552 levels in a Release build (nested quotes, where the Markdown parser runs out), 862 of lists, and about 1,190 of most other shapes, and a tree can go twice as deep as the count, and two more, so the deepest tree at 128 is 258 levels.
   A debug build reads only 108 levels of lists and 117 of divisions, so a hostile file nested 108 to 128 deep can overflow a developer's debug build and never the app.
-- Memory, 1,000,000 units (`mostMemoryUnits`), where a unit is `tags + 2 * tagsWithAttributes + attributes / 3` (about 800 bytes of SwiftSoup's tree for a node with text).
+- Memory, 1,000,000 units (`mostMemoryUnits`), counted as `tags + 2 * tagsWithAttributes + attributes / 3`.
+  Three links with one attribute each count as ten units.
+  Since FU23 SwiftSoup makes room for attributes as they come, so a unit on a page of links can take much less memory than one on a page of plain paragraphs.
   The most in a real document is 431,296, Webster's Unabridged Dictionary as one 32 MB HTML file.
 - Attributes on one tag, 1,000 (`mostAttributesOnATag`).
   No real tag has more than 7; SwiftSoup's time grows with the square of them.

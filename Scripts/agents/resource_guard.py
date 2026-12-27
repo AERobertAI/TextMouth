@@ -40,6 +40,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Its own folder isn't on the path, neither here nor in a script that loads this file by its place.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import process_groups  # noqa: E402
+
 # The most any local job was measured to need on this 8 GB Mac on December 5,
 # 2026 (TL47). Disk: a Debug build of the app and its tests from an empty
 # DerivedData wrote 2.2 GB of DerivedData and grew swap by 0.3 GB. Memory:
@@ -173,16 +177,7 @@ def is_unknown(now, limits):
 
 def _end_group(child):
     """Stops the child's whole process group: SIGTERM, then SIGKILL after KILL_GRACE_SECONDS."""
-    for sent, wait in ((signal.SIGTERM, KILL_GRACE_SECONDS), (signal.SIGKILL, KILL_GRACE_SECONDS)):
-        try:
-            os.killpg(child.pid, sent)
-        except ProcessLookupError:
-            break
-        try:
-            child.wait(timeout=wait)
-            break
-        except subprocess.TimeoutExpired:
-            continue
+    process_groups.end_group(child, ((signal.SIGTERM, KILL_GRACE_SECONDS), (signal.SIGKILL, KILL_GRACE_SECONDS)))
 
 
 def guard_process(child, read=None, say=None):

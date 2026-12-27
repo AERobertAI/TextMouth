@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 /// How an HTML element separates the words around it when a book is read.
 ///
@@ -49,8 +50,9 @@ package enum HTMLReadingBoundary: Equatable {
 ///   which it leaves out of the body text too (PG05, ST02).
 /// - An image contributes its alt text, read like any other text, unless that
 ///   is only the name of the picture's file (`alternativeText(of:)`).
-/// - In the flowing layout each run of ASCII whitespace in text is read as
-///   one space (`collapsingWhitespace`), and a space never follows
+/// - In the flowing layout a source break inside Chinese or Japanese goes
+///   (`joinLines`). Other ASCII whitespace runs read as one space
+///   (`collapsingWhitespace`), and a space never follows
 ///   whitespace already read. Text inside an element that preserves
 ///   whitespace (`pre`, `textarea`) is read exactly.
 /// - At every boundary (`HTMLReadingBoundary`), before the element and again
@@ -142,6 +144,76 @@ package struct HTMLReadingText {
             return words
         }
         return HTMLToMarkdownConverter.attributeText(of: image).map(collapsingWhitespace).flatMap(described)
+    }
+
+    /// Undo wrapping in flowing text before the direct and Markdown walks
+    /// take it apart (CSS Text 3, section 4.1.2). Keep a node ending in a
+    /// break until its neighbour is known, even across an inline tag. The
+    /// walk costs one visit per node, also for long runs of styled words.
+    static func joinLines(in root: Element, flow: PublicationSemantics.ReadingFlow) {
+        guard flow.mayJoinLines else { return }
+        var previous = ""
+        var waiting: (node: TextNode, text: String, before: String)?
+
+        /// A boundary supplies no neighbouring word. A text node supplies
+        /// the right neighbour and may itself need the next one's first word.
+        func receive(_ node: TextNode?) {
+            let text = node?.getWholeText() ?? ""
+            if let line = waiting {
+                let joined = joiningLines(line.text, before: line.before, after: text)
+                if joined != line.text { _ = line.node.text(joined) }
+                waiting = nil
+            }
+            if let node, text.containsUTF8Byte(10) || text.containsUTF8Byte(13) {
+                waiting = (node, text, previous)
+            }
+            previous = text
+        }
+
+        // Walk on an explicit stack, as for the narration of an EPUB.
+        // A nil entry is the closing boundary of a block or forced break.
+        var stack: [Node?] = [root]
+        while let next = stack.popLast() {
+            guard let node = next else { receive(nil); continue }
+            if let text = node as? TextNode { receive(text); continue }
+            guard let element = node as? Element else { continue }
+            let tag = element.tagName().lowercased()
+            guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
+            if tag == "img" || element.tag().preserveWhitespace() {
+                receive(nil)
+                continue
+            }
+            if HTMLReadingBoundary.of(element, tag: tag) != .none {
+                receive(nil)
+                stack.append(nil)
+            }
+            for child in element.getChildNodes().reversed() { stack.append(child) }
+        }
+        receive(nil)
+    }
+
+    /// Drop a run of source whitespace only when it contains a line
+    /// ending and both sides join without a space. Unlike a plain text
+    /// line, an HTML text node can be short just because a tag divides it.
+    static func joiningLines(_ text: String, before: String = "", after: String = "") -> String {
+        let bytes = text.utf8
+        var start = bytes.startIndex, cursor = start
+        var result = ""
+        while let line = bytes[cursor...].firstIndex(where: { $0 == 10 || $0 == 13 }) {
+            let left = bytes[cursor..<line].lastIndex(where: { !XMLEscaping.isWhitespace($0) }).map { bytes.index(after: $0) } ?? cursor
+            let right = bytes[line...].firstIndex(where: { !XMLEscaping.isWhitespace($0) }) ?? bytes.endIndex
+            // Both ends of a run of ASCII bytes are scalar boundaries.
+            let preceding = left == bytes.startIndex ? before[...] : text[..<left]
+            let following = right == bytes.endIndex ? after[...] : text[right...]
+            if !preceding.takesSpace(before: following) {
+                result += text[start..<left]
+                start = right
+            }
+            cursor = right
+        }
+        if start == bytes.startIndex { return text }
+        result += text[start...]
+        return result
     }
 
     /// Each run of HTML's ASCII whitespace (tab, line feed, form feed,

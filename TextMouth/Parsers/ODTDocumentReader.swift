@@ -9,10 +9,10 @@ import ZIPFoundation
 /// files, the `.ott` template, which is the same package under another
 /// media type, and the flat `.fodt` (FMT59), which is the same markup in one
 /// XML file. It turns a document into the HTML `OwnDocumentReaders`
-/// describes, and runs in both apps, with no `textutil` and no AppKit.
+/// describes, and runs in both apps, with no AppKit.
 ///
-/// Compared with textutil's reading, which this reader replaces where
-/// `isOn` says so:
+/// Compared with the reading of Apple's textutil, which this reader
+/// replaced:
 /// - the headings are the document's own: `text:h` with its
 ///   `text:outline-level`, and a paragraph whose style has
 ///   `style:default-outline-level`. A document that names none keeps the
@@ -41,18 +41,9 @@ import ZIPFoundation
 /// were maps of the format only, and none of their code is used.
 ///
 /// A document is untrusted input. One that cannot be read ends the read
-/// with `TextutilConverter.Failure.unreadable(.odt)`, the sentence the
-/// textutil reader gives for a document it cannot read.
+/// with `DocumentReadFailure.unreadable(.odt)`, the sentence for a
+/// document that cannot be read.
 package enum ODTDocumentReader {
-
-    // MARK: The Switch
-
-    /// Whether this platform reads OpenDocument text with this reader: iOS,
-    /// which has no textutil, always, and the Mac since the reader was
-    /// checked against textutil's reading of every sample
-    /// (`ODTTextutilComparisonTests`: the same words but for the named
-    /// differences, and at least textutil's headings).
-    package static var isOn: Bool { true }
 
     // MARK: Reading
 
@@ -67,7 +58,7 @@ package enum ODTDocumentReader {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for a file, `content.xml`, or text past
     ///   `DocumentByteLimit`, the file system's error for a file that cannot
-    ///   be read, and `TextutilConverter.Failure.unreadable` for a file that
+    ///   be read, and `DocumentReadFailure.unreadable` for a file that
     ///   is neither an OpenDocument text package nor a flat text document, or
     ///   whose content is damaged. In a package only `content.xml` refuses
     ///   the book.
@@ -78,7 +69,7 @@ package enum ODTDocumentReader {
     ) throws -> String {
         try checkSize(of: url)
         // A package is a ZIP archive, which never begins as markup does.
-        guard !TextutilSourceCheck.beginsAsMarkup(url) else {
+        guard !DocumentSourceCheck.beginsAsMarkup(url) else {
             return try html(ofFlatDocument: try DocumentByteLimit.contents(of: url), includesPages: includesPages)
         }
         let package = try Package(at: url)
@@ -117,7 +108,7 @@ package enum ODTDocumentReader {
             reportDamagedPart(ODTPartDamage(file: Package.stylesPath, error: error))
         }
         guard let content = try package.part(Package.contentPath) else {
-            throw TextutilConverter.Failure.unreadable(.odt)
+            throw DocumentReadFailure.unreadable(.odt)
         }
         let reader = ODTContentReader(
             data: content,
@@ -148,7 +139,7 @@ package enum ODTDocumentReader {
     /// The HTML document of the flat document `data` (FMT59): one XML file
     /// that holds what a package keeps in its parts, the metadata and the
     /// styles before the body that uses them, so one pass reads it all.
-    /// - Throws: `TextutilConverter.Failure.unreadable(.odt)` for one that is
+    /// - Throws: `DocumentReadFailure.unreadable(.odt)` for one that is
     ///   damaged anywhere, or that has no text document's body (a flat
     ///   spreadsheet under this name, or any other XML), and
     ///   `DocumentTooLargeError`.
@@ -161,7 +152,7 @@ package enum ODTDocumentReader {
             limit: DocumentByteLimit.current
         )
         try reader.read()
-        guard reader.hasTextBody else { throw TextutilConverter.Failure.unreadable(.odt) }
+        guard reader.hasTextBody else { throw DocumentReadFailure.unreadable(.odt) }
         return RTFHTMLWriter.html(of: try reader.finish(), includesPages: includesPages)
     }
 
@@ -226,7 +217,7 @@ package enum ODTDocumentReader {
         /// A nil `mediaType` opens any ZIP package and checks no media type:
         /// an Office Open XML package (FMT35) states none, and is read
         /// through the same bounds.
-        /// - Throws: `unreadable` (`TextutilConverter.Failure.unreadable(.odt)`
+        /// - Throws: `unreadable` (`DocumentReadFailure.unreadable(.odt)`
         ///   for a text document) for a file that is not a ZIP archive, or
         ///   whose media type, when it states one, is that of another kind
         ///   of OpenDocument document (a spreadsheet with an `.odt` name,
@@ -237,7 +228,7 @@ package enum ODTDocumentReader {
         package init(
             at url: URL,
             mediaType: String? = Package.textMediaType,
-            unreadable: Error = TextutilConverter.Failure.unreadable(.odt)
+            unreadable: Error = DocumentReadFailure.unreadable(.odt)
         ) throws {
             self.unreadable = unreadable
             // A password-protected package is refused in words that say so (B27).

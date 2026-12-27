@@ -78,6 +78,7 @@ package enum PPTXDeckReader {
 
         var deck = SlideDeck()
         var styles = StyleParts(package: package, budget: budget)
+        styles.defaults = presentation.defaults.style
         for (index, relationshipID) in presentation.slideRelationshipIDs.enumerated() {
             // Cancel is heard between the slides of a long deck.
             try ImportCancellation.throwIfCancelled()
@@ -205,6 +206,8 @@ package enum PPTXDeckReader {
     private struct StyleParts {
         let package: ODTDocumentReader.Package
         let budget: SlideReadingBudget
+        /// The presentation's list style, including for slides with no layout.
+        var defaults = PPTXListStyle()
         /// The parts read so far, by path, and the paths of their masters.
         private var parts: [String: PPTXPartStyles?] = [:]
         private var masterPaths: [String: String?] = [:]
@@ -216,10 +219,10 @@ package enum PPTXDeckReader {
 
         /// What a slide whose layout is at `path` inherits.
         mutating func inheritance(ofLayoutAt path: String?) throws -> PPTXTextInheritance {
-            guard let path else { return PPTXTextInheritance() }
+            guard let path else { return PPTXTextInheritance(defaults: defaults) }
             let layout = try styles(at: path)
             let master = try masterPath(of: path, kind: RelationshipKind.slideMaster).map { try styles(at: $0) }
-            return PPTXTextInheritance(layout: layout, master: master ?? nil)
+            return PPTXTextInheritance(layout: layout, master: master ?? nil, defaults: defaults)
         }
 
         /// The styles of the notes master of the notes slide at `path`.
@@ -355,13 +358,22 @@ package final class PPTXPresentationReader: PPTXXMLReader {
 
     /// Whether the slide list is open.
     private var inSlideList = false
+    /// The same paragraph properties as a shape's list style.
+    private(set) var defaults = PPTXListStyleCollector()
+    private var inDefaults = false
 
     /// An element starts: the root, the slide list, or a slide of it.
     package override func startElement(_ name: String, attributes: [String: String]) {
+        if inDefaults {
+            defaults.start(name, attributes: attributes)
+            return
+        }
         switch name {
         case "p:presentation" where depth == 1:
             isPresentation = true
             firstSlideNumber = SlideDeckLimits.firstNumber(attributes["firstSlideNum"].flatMap { Int($0) })
+        case "p:defaultTextStyle" where depth == 2:
+            inDefaults = true
         case "p:sldIdLst":
             inSlideList = true
         case "p:sldId" where inSlideList:
@@ -376,8 +388,10 @@ package final class PPTXPresentationReader: PPTXXMLReader {
         }
     }
 
-    /// An element ends: the slide list closes.
+    /// Close the slide list or the default style's paragraph properties.
     package override func endElement(_ name: String) {
+        if name == "p:defaultTextStyle" { inDefaults = false }
+        if inDefaults { defaults.end(name) }
         if name == "p:sldIdLst" { inSlideList = false }
     }
 }
@@ -829,7 +843,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             let number = counter.number(of: bullet, atLevel: paragraph.level)
             guard !paragraph.text.isEmpty else { return nil }
             return .block(.paragraph(SlideParagraph(
-                text: paragraph.text, level: paragraph.level, list: bullet.listKind, number: number
+                text: paragraph.text, level: paragraph.level, list: bullet.listKind, number: number, numberStyle: bullet.numberStyle
             )))
         }
     }

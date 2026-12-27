@@ -23,6 +23,10 @@ struct PPTDeckBuilder {
         /// The paragraph runs of a StyleTextPropAtom: how many characters,
         /// the indent level, and whether the run says it has a bullet.
         var runs: [(count: Int, level: Int, hasBullet: Bool?)] = []
+        /// Character runs and their PowerPoint 2000 formatting group.
+        var groups: [(count: Int, group: Int)] = []
+        /// The extra styles of a text box or a slide-list placeholder.
+        var styles9: [UInt8] = []
         /// The positions of field characters, each given by a field record.
         var fieldPositions: [Int] = []
 
@@ -159,8 +163,16 @@ struct PPTDeckBuilder {
                     data += LegacyOfficeBytes.u32(0x0000_0800) + LegacyOfficeBytes.u16(0)
                 }
             }
-            // One character run for the whole text, with no properties.
-            data += LegacyOfficeBytes.u32(text.string.utf16.count + 1) + LegacyOfficeBytes.u32(0)
+            if text.groups.isEmpty {
+                // One character run for the whole text, with no properties.
+                data += LegacyOfficeBytes.u32(text.string.utf16.count + 1) + LegacyOfficeBytes.u32(0)
+            } else {
+                for run in text.groups {
+                    // Font style and size, to exercise skipping a field after the group.
+                    data += LegacyOfficeBytes.u32(run.count) + LegacyOfficeBytes.u32(0x0002_0400)
+                    data += LegacyOfficeBytes.u16(run.group << 10) + LegacyOfficeBytes.u16(18)
+                }
+            }
             records += record(PPTRecordType.styleTextPropAtom, data)
         }
         for position in text.fieldPositions {
@@ -236,6 +248,12 @@ struct PPTDeckBuilder {
         return container(PPTRecordType.clientData, record(PPTRecordType.placeholderAtom, LegacyOfficeBytes.u32(0) + [UInt8(kind), 0, 0, 0]))
     }
 
+    /// A PowerPoint 2000 tag around a shape's or the document's extra records.
+    private static func tag9(_ records: [UInt8]) -> [UInt8] {
+        let tag = record(0x0FBA, LegacyOfficeBytes.utf16("___PPT9"))
+        return container(0x1388, container(0x138A, tag + record(0x138B, records)))
+    }
+
     /// The records of `shape`.
     static func shapeRecords(_ shape: Shape) -> [UInt8] {
         switch shape {
@@ -244,9 +262,10 @@ struct PPTDeckBuilder {
             return container(PPTRecordType.shapeContainer, shapeRecord() + placeholderData(placeholder) + textbox)
         case .textbox(let text, let placeholder, let isHidden):
             let textbox = container(PPTRecordType.clientTextbox, textRecords(text))
+            let extra = text.styles9.isEmpty ? [] : container(0xF011, tag9(record(0x0FAC, text.styles9)))
             // 0x03BF holds the group flags: hidden, and the bit that says the flag is set here.
             let flags = isHidden ? properties(simple: [(0x03BF, 0x0002_0002)], strings: [], type: PPTRecordType.shapeProperties) : []
-            return container(PPTRecordType.shapeContainer, joinedBytes(shapeRecord(type: 202), flags, placeholderData(placeholder), textbox))
+            return container(PPTRecordType.shapeContainer, joinedBytes(shapeRecord(type: 202), flags, placeholderData(placeholder), extra, textbox))
         case .described(let description, let isPicture):
             // 0x4104 is the picture's property with its flag for a picture
             // kept in the file; 0x0381 the description.
@@ -400,6 +419,7 @@ struct PPTDeckBuilder {
 
         // The document record: its atom, then the lists of slides and notes.
         var slideList: [UInt8] = []
+        var outline: [UInt8] = []
         var notesList: [UInt8] = []
         for (position, slide) in slides.enumerated() {
             // The persist identifier, flags, a count of texts, the slide's identifier, a reserved field.
@@ -408,6 +428,10 @@ struct PPTDeckBuilder {
                 LegacyOfficeBytes.u32(0x100 + position), LegacyOfficeBytes.u32(0)
             ))
             slideList += slide.listTexts.flatMap { Self.textRecords($0) }
+            for (index, text) in slide.listTexts.enumerated() where !text.styles9.isEmpty {
+                let header = LegacyOfficeBytes.u32(0x100 + position) + LegacyOfficeBytes.u32(text.type)
+                outline += Self.record(0x0FAF, instance: index, header) + Self.record(0x0FAC, text.styles9)
+            }
             if slide.notesShapes != nil {
                 notesList += Self.record(PPTRecordType.slidePersistAtom, joinedBytes(
                     LegacyOfficeBytes.u32(notesPersistIdentifier(position)), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
@@ -423,6 +447,7 @@ struct PPTDeckBuilder {
         layout.documentOffset = bytes.count
         entries.append((1, bytes.count))
         var documentChildren = documentAtom + Self.container(PPTRecordType.slideListWithText, instance: 0, slideList)
+        if !outline.isEmpty { documentChildren += Self.container(0x07D0, Self.tag9(Self.container(0x0FAE, outline))) }
         if !documentStyles.isEmpty { documentChildren += Self.container(0x03F2, documentStyles.flatMap { Self.masterStyle($0) }) }
         if !masterList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 1, masterList) }
         if !notesList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 2, notesList) }

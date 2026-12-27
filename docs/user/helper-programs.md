@@ -1,5 +1,5 @@
 # Helper programs TextMouth watches
-<!-- id: helper-programs-textmouth-watches; keys: subprocess, watchdog, killed, limits, time and memory; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/BrailleTranslator.swift -->
+<!-- id: helper-programs-textmouth-watches; keys: subprocess, watchdog, killed, limits, time and memory; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BrailleTranslator.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -102,30 +102,6 @@ An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the imp
   Switching to another app in the middle of an import does not use up its time.
   It keeps at least 512 MB of the app's memory free, or half of what was free when the conversion began if that is less, and the sentences when it stops are in [What TextMouth reads](reads-audiobooks.md#on-the-iphone).
 
-## textutil, for the oldest Word documents
-<!-- id: textutil-oldest-word-documents; keys: Word 97, .doc, antique documents, import refused; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
-
-On the Mac, TextMouth tries Apple's textutil for [Word files with an unexpected version number](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads).
-It runs textutil as a separate process and watches it.
-Every other kind of document, Word 6 and Word 95 documents since version 0.4.1 and OpenDocument text and Word 2003 XML since version 0.4.0 among them, is read inside TextMouth by its own code, which starts no process and is never stopped this way.
-TextMouth stops textutil when it runs longer than 30 seconds plus one more for each million bytes of the document, grows past 1 GB of memory, or uses more than four times the time allowed in processor time, which the Mac itself enforces.
-A document it stopped fails to import with "TextMouth stopped reading this document because ...", and the debug log records TEXTUTIL_KILLED, with the file's name and the reason.
-When textutil fails by itself, because it could not start, ended with an error, or ended without writing anything, which is what it does when it cannot read a file, the debug log records TEXTUTIL_FAILED, with the file's name and which of those happened.
-Cancel in the import overlay stops it at once, and for any import that Cancel stops the debug log records IMPORT_CANCELLED, with the file's name and where the import stopped, as in "while reading its text", "after 3 of 10 books", or "before it started".
-
-### Where textutil writes
-<!-- id: textutil-output-location; keys: hidden output file, temporary folder, reread text; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift -->
-
-While an import runs, textutil writes its output as a hidden file in the package the import is building, which goes with that package should the import fail or be cancelled.
-When TextMouth reads again the text of a book already in the library, it writes it in a new folder named TextMouth-textutil- followed by an ID, in the Mac's temporary folder, and removes the folder when the conversion ends.
-
-### When textutil ends
-<!-- id: when-textutil-ends; keys: orphan, leftover process, temporary folder; src: TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift -->
-
-textutil ends with TextMouth in the same three cases as the Ogg converter.
-At each launch TextMouth also stops any textutil an earlier run left behind, touching only one that is writing one of TextMouth's own hidden output files, and removes the TextMouth-textutil- folders in the temporary folder that are more than an hour old.
-The debug log records TEXTUTIL_LEFTOVERS_SWEPT, with how many processes it stopped and how many folders it removed, when it did either.
-
 ## TextMouthBraille, the braille helper
 <!-- id: textmouthbraille-braille-helper; keys: liblouis, braille translation, print to braille, helper limits, Mac tables; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouthBraille/main.c; status: incomplete; issues: FU02 -->
 
@@ -159,16 +135,18 @@ A crash in liblouis, which the Mac's helper survives, would end the iPhone app (
 ### Where the braille helper writes
 <!-- id: where-braille-helper-writes; keys: braille-in, braille-out, scratch files, temporary folder; src: TextMouth/Services/BrailleTranslator.swift -->
 
-The helper reads a hidden file and writes another, named with a dot, an ID, and .braille-in.txt or .braille-out.txt, in the places textutil's output goes:
+The helper reads a hidden file and writes another, named with a dot, an ID, and .braille-in.txt or .braille-out.txt, in these places:
 
 - in the package an import is building,
-- and, when TextMouth reads again the text of a braille book already in the library, in a TextMouth-textutil- folder in the Mac's temporary folder.
+- and, when TextMouth reads again the text of a braille book already in the library, in a new folder named TextMouth-work- followed by an ID, in the Mac's temporary folder.
 
-An export's are in its scratch folder, and the check of one of this Mac's tables chosen in Settings or in Export's braille options makes its files in a TextMouth-textutil- folder too.
+An export's are in its scratch folder, and the check of one of this Mac's tables chosen in Settings or in Export's braille options makes its files in such a folder too.
 They are removed however the translation ends.
 
 ### When the braille helper ends
 <!-- id: when-braille-helper-ends; keys: orphan, force-quit, leftover helper; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 The helper ends with TextMouth in the same three cases as the Ogg converter.
-Unlike textutil, the helper is not looked for at launch, but the removal of old TextMouth-textutil- folders, above, covers a braille folder too.
+The helper is not looked for at launch.
+At each launch TextMouth removes the TextMouth-work- folders in the temporary folder that are more than an hour old, and the TextMouth-textutil- folders that an earlier version left there.
+The debug log records WORKING_FOLDERS_SWEPT, with how many it removed, when it removed any.

@@ -747,7 +747,7 @@ private struct Walk {
         for item in items {
             exportItems.append(ExportListItem(blocks: try blocks(in: item, nesting: nesting + 1, listDepth: listDepth + 1)))
         }
-        return [.list(ExportList(isOrdered: isOrdered, start: start, depth: listDepth, items: exportItems))]
+        return [.list(ExportList(isOrdered: isOrdered, start: start, depth: listDepth, items: exportItems, style: list.numberStyle))]
     }
 
     // MARK: Tables

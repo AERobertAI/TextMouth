@@ -35,9 +35,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
     /// would add a silent, empty book. An import refuses it
     /// (`FileImportService.readableContent(of:run:refusingBlankText:)`).
     case noTextToRead
-    /// An .xml file whose root element is not a DTBook's, Word 2003 XML's, or
-    /// a PEF's: XML is a container for countless things, and TextMouth reads
-    /// only those three kinds (`XMLDocumentSniffer`, FMT04, FMT13, and FMT20).
+    /// An .xml file whose root element no book reader claims (`XMLDocumentSniffer`).
     case unsupportedXML
 
     package var errorDescription: String? {
@@ -84,8 +82,8 @@ package enum FileImportError: LocalizedError, LogDescribing {
             // Translators: Why a text, Markdown, or HTML file was refused at import: it is empty or holds only white space or markup.
             return InterfaceText.line("fileImportError.noTextToRead", "This file has no text to read.")
         case .unsupportedXML:
-            // Translators: Why an XML file was refused at import: its root element is not one of the three kinds TextMouth reads. DTBook, Word 2003 XML, and PEF are format names.
-            return InterfaceText.line("fileImportError.unsupportedXML", "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads.")
+            // Translators: An XML file was refused at import. Leave all six format names as written.
+            return InterfaceText.line("fileImportError.unsupportedXML", "TextMouth reads XML books in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only.")
         }
     }
 
@@ -120,7 +118,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
         case .archivePathOutside: return "The archive holds a file whose path leads outside it, which is never extracted." // l10n: no (debug log)
         case .archiveNameTaken: return "Duplicate destination in archive." // l10n: no (debug log)
         case .noTextToRead: return "This file has no text to read." // l10n: no (debug log)
-        case .unsupportedXML: return "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file." // l10n: no (debug log)
+        case .unsupportedXML: return "This XML file has no recognized book root." // l10n: no (debug log)
         }
     }
 }

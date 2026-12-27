@@ -43,8 +43,9 @@ package struct PageImagePageText: Equatable, Sendable {
 /// and paragraphs are told apart by the space between them, and a book
 /// page's paragraphs by their indented first lines, so a new paragraph
 /// begins where either is seen (`paragraphs(of:)`). Each line is written as
-/// a line of Markdown, so the reader speaks a line break as a space, and a
-/// paragraph break as one.
+/// a line of Markdown. A soft break reads as a space except where a wrapped
+/// line of Chinese or Japanese goes on (`MarkdownNode.isReadAsSpace`).
+/// A blank line keeps the paragraphs apart.
 package enum PageImageText {
     /// How far apart two rows must be, measured from the foot of one to the
     /// top of the next, in the page's usual line height, for the second to

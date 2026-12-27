@@ -182,11 +182,11 @@ def of_macs(jobs, lost, marks, now):
                and shared_list.holder(claim.part, claim.turn, marks) == claim]
         if job["name"] in lost:
             told.append(f"Mac {number} never came: GitHub had none free.")
-        elif job["status"] == "completed":
+        elif shared_list.mac_state(job) == "ended":
             why = "nothing was left for it" if job["conclusion"] == "success" else f"GitHub says {job['conclusion']}"
             told.append(f"Mac {number} ended at {clock(seconds_of(job['completed_at']))}: {why}.")
             told += [f"It was at {claim.part}, which another Mac can take from {clock(claim.until)} on." for claim in has if now < claim.until]
-        elif job["status"] != "in_progress":
+        elif shared_list.mac_state(job) == "waiting":
             told.append(f"Mac {number} isn't there yet.")
         elif has:
             claim = max(has, key=lambda claim: claim.at)

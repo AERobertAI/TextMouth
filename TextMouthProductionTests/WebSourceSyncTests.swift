@@ -203,6 +203,39 @@ final class WebSourceSyncTests: XCTestCase {
         XCTAssertEqual(backward.webBooksToAdd.map(\.id), [theirs.id])
     }
 
+    /// The scheduled books of a collection share an address. The first
+    /// book on the receiving device only accounts for its own member.
+    func testAnArchiveSendsEachMemberOnceWithItsWholePath() throws {
+        var one = webBook(reloadEvery: 6)
+        one.webSource?.archiveMember = ["Week.zip", "North/Log.txt"]
+        var two = webBook(reloadEvery: 12)
+        two.webSource?.archiveMember = ["Week.zip", "South/Log.txt"]
+        let entries = recorded(Fixtures.library(books: [one, two]), wall: 5_000, device: "mac")
+        let applied = SyncMerge.apply(Fixtures.registers(entries), to: Fixtures.library(books: [one]), voices: nil)
+        XCTAssertEqual(applied.webBooksToAdd.map(\.id), [two.id])
+        let copy = try XCTUnwrap(applied.webBooksToAdd.first?.webSource)
+        XCTAssertEqual(copy.archiveMember, two.webSource?.archiveMember)
+        XCTAssertEqual(copy.address, Self.address)
+        XCTAssertNil(copy.etag)
+        XCTAssertTrue(copy.awaitsFirstLoad)
+    }
+
+    /// An older TextMouth sends an interval without the path, which stays.
+    /// A book replaced on another device by a file with an address of its
+    /// own must lose it, or every reload here would refuse that file.
+    func testAPathInAnArchiveStaysOnlyWithItsAddress() throws {
+        var book = webBook(reloadEvery: 6)
+        book.webSource?.archiveMember = ["North/Log.txt"]
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: Self.address, reload: 24)), in: &book))
+        XCTAssertEqual(book.webSource?.archiveMember, ["North/Log.txt"], "an older device's interval took the path")
+        XCTAssertEqual(book.webSource?.reloadHours, 24)
+
+        let file = try XCTUnwrap(URL(string: "https://news.example/log.txt"))
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: file, reload: 24)), in: &book))
+        XCTAssertEqual(book.webSource?.address, file)
+        XCTAssertNil(book.webSource?.archiveMember, "a plain file kept the path in the archive before it")
+    }
+
     /// The interval a person sets on one device reaches the book on the
     /// other: manual to scheduled takes it off that device's backup too,
     /// and back to manual puts it on again; its own server's record stays.

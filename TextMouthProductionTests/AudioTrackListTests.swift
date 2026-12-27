@@ -40,6 +40,16 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertTrue(plan.tracks.allSatisfy { $0.pauseAfter == 0 })
     }
 
+    /// A workbook can write its Order cells in the interface's digits.
+    /// Sorting and duplicate detection still compare their integer values.
+    func testOrderInArabicAndPersianDigits() throws {
+        let manifest = try XCTUnwrap(list("File,Order\na.wav,١٠\nb.wav,۲"))
+        let plan = AudioTrackPlan(arranging: ["a.wav", "b.wav"], by: manifest)
+        XCTAssertEqual(plan.tracks.map(\.name), ["b.wav", "a.wav"])
+        XCTAssertNil(try list("File,Order\na.wav,١\nb.wav,1"))
+        XCTAssertNil(try list("File,Order\na.wav,١٫٥\nb.wav,2"))
+    }
+
     /// Explicit paths can distinguish discs. A file name without a folder
     /// must be unique, and the manifest always uses the on-disk spelling.
     func testListRelativePathsAndUniqueShortNames() throws {
