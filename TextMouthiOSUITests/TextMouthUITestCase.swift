@@ -220,8 +220,9 @@ class TextMouthUITestCase: XCTestCase {
         case emptyLibrary
     }
 
-    /// The app a test handed back, with the class and the screen it is good for.
-    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication)?
+    /// A touch belongs to the launch too. An animated menu needs no preliminary tap if the previous
+    /// test already touched the screen.
+    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication, tapped: Bool)?
 
     /// The app on `screen`, for a test that only reads: the one that the test before it handed back, or a new launch, which
     /// takes 11 to 16 seconds on GitHub's simulator.
@@ -244,6 +245,7 @@ class TextMouthUITestCase: XCTestCase {
             }
         }
         continueAfterFailure = false
+        hasTappedSinceLaunch = waiting.tapped
         // An app that ended by itself is a fault to report, not a reason for a quiet new launch.
         XCTAssertEqual(waiting.app.state, .runningForeground, "The app ended after the test before this one had left it on its first screen")
         return waiting.app
@@ -258,7 +260,7 @@ class TextMouthUITestCase: XCTestCase {
         }
         // Never pass on the app if XCTest continued after recording a failure.
         guard testRun?.totalFailureCount == 0 else { return }
-        Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
+        Self.handedBack = (ObjectIdentifier(Self.self), screen, app, hasTappedSinceLaunch)
     }
 
     /// Closes the sheet titled `title` with `button`, one of its bar's, and waits until it is gone.

@@ -161,7 +161,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// Escape belongs to the parent after the list has finished closing.
     func testEscapeClosesOnlyTheFrontSheet() throws {
         try requireSound("Sending Escape to a choice list")
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         _ = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
         let button = app.buttons["Heading info display mode"]
         let previous = button.value as? String
@@ -176,6 +176,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         try pressHardwareEscape()
         XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
+        handBack(app, on: .reader)
     }
 
     /// A web link in a book asks before it opens the browser, and that
@@ -220,7 +221,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// look like a dismissal.
     func testEscapeDoesNotCloseHeadingsBehindItsContextMenu() throws {
         try requireSound("Sending Escape to a heading's menu")
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let rows = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
         let display = try XCTUnwrap(rows.firstIndex { $0.label == "Heading info display mode" })
         let row = try XCTUnwrap(rows.dropFirst(display + 1).first { $0.type == .button })
@@ -239,6 +240,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         try pressHardwareEscape()
         XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience), "Escape stopped working after the menu closed")
+        handBack(app, on: .reader)
     }
 
     /// Sounds used to depend on a separate SwiftUI key handler. Escape
@@ -663,13 +665,14 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// separate a keyboard problem from one in the sheet's own controls.
     func testEscapeClosesSleepTimerOpenedFromBookActions() throws {
         try requireSound("Sending Escape to Sleep Timer")
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         _ = try openReaderSheet("Sleep Timer", titled: "Sleep Timer", waitingFor: "Close", in: app)
         let timer = app.navigationBars["Sleep Timer"]
         assertStaysOpen(timer, in: app)
         try pressHardwareEscape()
         XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Escape left the timer open")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience))
+        handBack(app, on: .reader)
     }
 
     /// Three different panel buttons have the same key. The reader and its
