@@ -2593,6 +2593,11 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 			}
 			memset(&part, 0, sizeof part);
 			numbers.marks_end = i;
+			/* liblouis can take the bracket of "=f'(x)" or "=f''(x)"
+			   for a digit. Three apostrophes are an ellipsis (I §7). */
+			int bracket = i;
+			while (bracket < end && bracket - i < 2 && cells[bracket] == CELL_3) bracket++;
+			if (bracket < end && cells[bracket] == CELL_2356) numbers.marks_end = bracket;
 			continue;
 		}
 		if (cells[i] == RAISES || cells[i] == LOWERS) {

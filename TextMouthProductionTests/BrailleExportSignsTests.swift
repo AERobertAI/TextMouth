@@ -897,13 +897,16 @@ final class BrailleExportSignsTests: XCTestCase {
                 (".cat’s", "_+.CAT'S_:"), ("(.exe's)", "7_+.EXE'S_:7"),
                 (".a_b-like", "_+.A__B-LIKE_:"), (".git_config", "_+.GIT__CONFIG_:"),
                 (".a-b-c", "_+.A-B-C_:"), ("=c++", "_+=C++_:"),
+                // An apostrophe or two before a bracket mustn't turn it into 7.
+                ("=f'(x)", "_+=F_:'7;X7"), ("=f''(x)", "_+=F_:''7;X7"),
             ], table)
             // A trailing ellipsis stays outside the name.
             try assertWrites([(".a_b...", "_+.A__B_:'''")], table, readsAs: [".a_b. . ."])
         }
         try assertWrites([
             (".a_b--again", "_+.A__B_:--AG"), ("(=c++)-thing", "7_+=C++_:7-?+"),
-        ], contracted, readsAs: [".a_b -- again", "(=c++)-thing"])
+            ("(.a')-thing", "7_+.A_:'7-?+"),
+        ], contracted, readsAs: [".a_b -- again", "(=c++)-thing", "(.a')-thing"])
     }
 
     /// Join the two codes where computer braille ends with a capital.
