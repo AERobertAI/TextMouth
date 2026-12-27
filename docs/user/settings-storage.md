@@ -14,6 +14,7 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
 <!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - In Settings under Removal Behavior, Confirm before removing a book controls removal from a single book's row.
+  Its hint and the text below the settings explain that sync can also delete the book on other devices.
   Edit Mode and Find Duplicate Books always ask.
 - Keep Removed Books For starts at 30 days.
   Choose 7, 30 or 90 days, or Until I Delete Them.
@@ -82,6 +83,7 @@ On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on
 
 - Confirm before removing a book asks first, and offers Remove from Library Only, which keeps the files.
   When it is off, removing a book deletes its files at once, as the next checkbox says.
+  The hint and the text below the checkboxes warn that [sync can also delete the book on other devices](syncing-your-library.md#saving-space-on-this-mac).
 - Move to Trash instead of deleting sends a deleted book's files to the Trash.
   When it is off, they are deleted permanently and cannot be recovered.
 

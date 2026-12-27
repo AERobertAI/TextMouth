@@ -337,7 +337,8 @@ struct PhoneSettingsView: View {
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
             ChoicePicker(RecentlyDeletedWording.keep, selection: $retention, choices: PhoneSettingsModel.retentionChoices)
             .accessibilityHint(RecentlyDeletedWording.warning(retention))
-            readableCaption(RecentlyDeletedWording.warning(retention))
+            // Keep the warning available with hints off and on a braille display.
+            readableCaption(SentenceWording.joined([RecentlyDeletedWording.warning(retention), RemovalWording.syncExplanation]))
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)

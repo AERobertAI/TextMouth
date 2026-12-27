@@ -425,6 +425,13 @@ struct RemovalWording: Equatable {
         return InterfaceText.line("removal.confirmationMessage", "\(named) will be removed from the library.")
     }
 
+    /// A listener may switch confirmation off before setting up sync.
+    /// Shared packages can keep a removal local, so say what can happen.
+    static var syncExplanation: String {
+        // Translators: In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.
+        InterfaceText.line("removal.settings.sync", "When sync is on, removing a book here can delete it on your other devices.")
+    }
+
     /// Questions about removing books, folders or feeds end with this warning
     /// while sync is on. Each device deletes its own copy according to its
     /// settings, including the phone's own recovery period.
@@ -1153,6 +1160,7 @@ struct RemovalPreferences: Equatable {
             // Translators: First sentence of the explanation in Storage settings of what removing a book does. %@ says what happens to the book's files, such as "its files go to the Trash, where you can recover them until the Trash is emptied".
             InterfaceText.line("removalPreferences.deletionSummary", "When a book is deleted, \(deleted)."),
             RemovalChoiceWording.optionSentence(keeping.buttonTitle(), keeping.filesClause(plural: false)),
+            RemovalWording.syncExplanation,
         ])
     }
 
@@ -1165,6 +1173,7 @@ struct RemovalPreferences: Equatable {
             InterfaceText.line("removalPreferences.confirmation.whether", "When on, removing a book first asks whether to \(deleting) or keep them in the TextMouth library folder."),
             // Translators: Second sentence of the hint of the setting that confirms before removing a book. %@ is what deleting does, such as "move the files to the Trash".
             InterfaceText.line("removalPreferences.confirmationExplanation.once", "When off, removing a book will \(deleting) at once."),
+            RemovalWording.syncExplanation,
         ])
     }
 

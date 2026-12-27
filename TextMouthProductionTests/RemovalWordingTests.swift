@@ -315,30 +315,32 @@ final class RemovalWordingTests: XCTestCase {
     /// removals use: what deleting does in the mode in force, that Remove
     /// from Library Only keeps the files, and what each toggle changes.
     func testStorageSettingsExplanations() {
+        let sync = "When sync is on, removing a book here can delete it on your other devices."
+        XCTAssertEqual(PhoneSettingsSwitch.confirmBeforeRemoving.hint, sync)
         let trash = RemovalPreferences(confirmsFirst: true, movesToTrash: true)
         XCTAssertEqual(
             trash.deletionSummary,
             "When a book is deleted, its files go to the Trash, where you can recover them until the Trash is emptied. "
-                + "With Remove from Library Only, its files stay in the TextMouth library folder."
+                + "With Remove from Library Only, its files stay in the TextMouth library folder. " + sync
         )
         XCTAssertEqual(
             trash.confirmationExplanation,
             "When on, removing a book first asks whether to move the files to the Trash "
                 + "or keep them in the TextMouth library folder. "
-                + "When off, removing a book will move the files to the Trash at once."
+                + "When off, removing a book will move the files to the Trash at once. " + sync
         )
 
         let permanent = RemovalPreferences(confirmsFirst: false, movesToTrash: false)
         XCTAssertEqual(
             permanent.deletionSummary,
             "When a book is deleted, its files are deleted permanently and cannot be recovered. "
-                + "With Remove from Library Only, its files stay in the TextMouth library folder."
+                + "With Remove from Library Only, its files stay in the TextMouth library folder. " + sync
         )
         XCTAssertEqual(
             permanent.confirmationExplanation,
             "When on, removing a book first asks whether to delete the files permanently "
                 + "or keep them in the TextMouth library folder. "
-                + "When off, removing a book will delete the files permanently at once."
+                + "When off, removing a book will delete the files permanently at once. " + sync
         )
         XCTAssertEqual(
             RemovalPreferences.trashPreferenceExplanation,
