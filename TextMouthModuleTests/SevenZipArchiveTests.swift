@@ -77,6 +77,20 @@ final class SevenZipArchiveTests: XCTestCase {
         XCTAssertThrowsError(try short.number()) { XCTAssertEqual($0 as? SevenZipError, .damaged(.header)) }
     }
 
+    /// Failed field reads leave the next byte in place and keep the
+    /// format's damage reason, including a RAR slice with a nonzero start.
+    func testShortHeaderFieldsKeepTheirPositionAndError() throws {
+        var cursor = SevenZipCursor([1, 2])
+        XCTAssertEqual(try cursor.byte(), 1)
+        XCTAssertThrowsError(try cursor.skip(.max)) { XCTAssertEqual($0 as? SevenZipError, .damaged(.header)) }
+        XCTAssertThrowsError(try cursor.move(toEndAt: 0))
+        XCTAssertThrowsError(try cursor.bytes(Int.max))
+        XCTAssertEqual(try cursor.byte(), 2)
+        var rar = RARBytes([1, 2].dropFirst(), shortError: .damaged(.fileHeader))
+        XCTAssertThrowsError(try rar.uint16()) { XCTAssertEqual($0 as? RARError, .damaged(.fileHeader)) }
+        XCTAssertEqual(try rar.byte(), 2)
+    }
+
     func testStoredFilesFoldersAndEmptyFilesAreListedAndUnpacked() throws {
         let bytes = SevenZipBuilder.archive(
             [.stored(threeFiles)], emptyFiles: ["docs/empty.txt"], directories: ["docs", "caf\u{E9}"])

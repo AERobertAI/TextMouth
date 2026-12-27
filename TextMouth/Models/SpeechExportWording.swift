@@ -309,7 +309,7 @@ enum SpeechExportWording {
     /// space, and none left at either end. Empty for text of white space
     /// alone.
     static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 
     /// The sentence of a refusal, as the export would show it.

@@ -161,7 +161,10 @@ final class ZipDecryptorTests: XCTestCase {
         let original = [UInt8](try Data(contentsOf: url))
         // The first entry's data starts after its 30-byte header, name, and extra field:
         // a 16-byte salt, a 2-byte check, and then the ciphertext.
-        let dataStart = 30 + Int(original.u16(26)) + Int(original.u16(28))
+        let nameLength = try XCTUnwrap(original.littleEndian(UInt16.self, at: 26))
+        let extraLength = try XCTUnwrap(original.littleEndian(UInt16.self, at: 28))
+        let dataStart = 30 + Int(nameLength) + Int(extraLength)
+        guard original.count - dataStart >= 20 else { return XCTFail("The ZIP fixture lacks the first entry's data") }
         var ciphertext = original
         ciphertext[dataStart + 16 + 2 + 1] ^= 0xFF
         let damaged = folder.appendingPathComponent("damaged.zip")

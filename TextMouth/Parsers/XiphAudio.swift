@@ -62,7 +62,7 @@ package enum XiphAudio {
             // A CAF file names its codec at the end of the fixed fields of its
             // first chunk, which must be `desc`: the file's header takes 8
             // bytes, the chunk's 12, and the sample rate 8.
-            return !head.dropFirst(8).starts(with: Array("desc".utf8))
+            return !head.holds("desc", at: 8)
                 || ["opus", "vorb"].contains { head.dropFirst(28).elementsEqual($0.utf8) }
         case .wave, .aiff, .aifc, .au, .wave64:
             // No MPEG-4 file starts so, and hours of plain samples could read
@@ -85,7 +85,7 @@ package enum XiphAudio {
         var start = 0
         for _ in 0...mostLeadingTags {
             let head = file.readUpTo(at: start, count: 32)
-            let tag = OwnAudioLeadingTag.id3v2Length(in: head, countsFooter: false)
+            let tag = ID3v2Header.leadingLength(in: head, countsFooter: false)
             guard tag > 0 else { return head }
             start += tag
         }

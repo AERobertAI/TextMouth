@@ -347,9 +347,7 @@ package enum BrailleTableCatalog {
         // A key is one word; "#- some remark: of this kind" is a comment.
         guard !key.isEmpty, key.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
         // Each run of white space becomes one space, and the ends go.
-        let value = body[body.index(after: colon)...]
-            .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
+        let value = body[body.index(after: colon)...].whitespaceCollapsed
         guard !value.isEmpty else { return nil }
         return (key, value)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Gapless Playback
@@ -38,8 +39,7 @@ struct MP3GaplessInfo: Equatable, Sendable {
 
     /// `value` in upper-case hexadecimal, zero-padded to `digits` digits.
     private static func hex(_ value: Int64, digits: Int) -> String {
-        let text = String(UInt64(clamping: value), radix: 16, uppercase: true)
-        return String(repeating: "0", count: max(0, digits - text.count)) + text
+        UInt64(clamping: value).zeroPadded(toDigits: digits, hexadecimal: true)
     }
 
     /// Nothing yet: what the tag holds until the encoder knows the numbers.

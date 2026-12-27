@@ -137,16 +137,16 @@ package struct RARVolumeCursor {
 
 // MARK: - A header's fields
 
-/// The bytes of one header, read field by field (rardecode's `readBuf`).
-/// Every read checks what is left and throws instead of trapping.
-package struct RARBytes {
+/// A RAR or 7z header, read field by field. Keep the slice's own indices
+/// and the format's error for a short read. Take a fixed field in full or leave it.
+package struct ArchiveHeaderBytes<Failure: Error> {
     /// The bytes not yet read.
     package private(set) var rest: ArraySlice<UInt8>
     /// What a read past the end throws: each header kind has its own.
-    private let shortError: RARError
+    private let shortError: Failure
 
     /// A reader over `bytes`, whose short reads throw `shortError`.
-    package init(_ bytes: ArraySlice<UInt8>, shortError: RARError = .damaged(.header)) {
+    package init(_ bytes: ArraySlice<UInt8>, shortError: Failure) {
         rest = bytes
         self.shortError = shortError
     }
@@ -161,18 +161,32 @@ package struct RARBytes {
         return rest.prefix(count)
     }
 
-    /// The next `count` bytes as a little-endian number; `count` is 1 to 8.
-    private mutating func littleEndian(_ count: Int) throws -> UInt64 {
-        try RARBytes.littleEndian(bytes(count))
+    /// Take one byte without making a second slice for it.
+    package mutating func byte() throws -> UInt8 {
+        guard let byte = rest.popFirst() else { throw shortError }
+        return byte
+    }
+
+    /// The next `count` bytes as a little-endian number, up to eight bytes.
+    package mutating func littleEndian(_ count: Int) throws -> UInt64 {
+        try Self.littleEndian(bytes(count))
     }
 
     /// `bytes`, at most eight, as a little-endian number.
     package static func littleEndian(_ bytes: ArraySlice<UInt8>) -> UInt64 {
         bytes.littleEndian(at: bytes.startIndex, count: min(bytes.count, 8))
     }
+}
 
-    /// The next byte.
-    package mutating func byte() throws -> UInt8 { UInt8(truncatingIfNeeded: try littleEndian(1)) }
+/// RAR's header reader (rardecode's `readBuf`).
+package typealias RARBytes = ArchiveHeaderBytes<RARError>
+
+extension ArchiveHeaderBytes where Failure == RARError {
+    /// A RAR header without a more specific damage reason.
+    package init(_ bytes: ArraySlice<UInt8>) {
+        self.init(bytes, shortError: .damaged(.header))
+    }
+
     /// The next two bytes as a number.
     package mutating func uint16() throws -> UInt16 { UInt16(truncatingIfNeeded: try littleEndian(2)) }
     /// The next four bytes as a number.
@@ -216,10 +230,19 @@ package struct RARBytes {
 // MARK: - Little-endian words in a buffer
 
 extension Array where Element == UInt8 {
-    /// The little-endian 32-bit word at `index`: the one reader of such
-    /// words in a filter's stretch or in the RAR 3 virtual machine's memory
-    /// (Go's `binary.LittleEndian.Uint32`, as rardecode calls it). The
-    /// caller keeps four bytes at `index`.
+    /// A ZIP header's 16-bit word. The caller has checked the whole header.
+    func littleEndianWord16(at index: Int) -> UInt16 {
+        UInt16(self[index]) | UInt16(self[index + 1]) << 8
+    }
+
+    /// A ZIP64 field whose eight bytes the caller has checked.
+    func littleEndianWord64(at index: Int) -> UInt64 {
+        UInt64(littleEndianWord32(at: index)) | UInt64(littleEndianWord32(at: index + 4)) << 32
+    }
+
+    /// The little-endian 32-bit word at `index` in a ZIP header, a filter's
+    /// stretch or the RAR 3 virtual machine's memory (Go's `binary.LittleEndian.Uint32`).
+    /// The caller keeps four bytes at `index`.
     package func littleEndianWord32(at index: Int) -> UInt32 {
         UInt32(self[index]) | UInt32(self[index + 1]) << 8 | UInt32(self[index + 2]) << 16 | UInt32(self[index + 3]) << 24
     }

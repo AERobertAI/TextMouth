@@ -249,6 +249,12 @@ It wraps the ObjCExceptionCatcher static library in Vendor/, built as LAME is, w
 ObjCException.making(_:) runs a call that makes a value through an API that raises for arguments it refuses (the initializers of AVAssetWriterInput and AVAssetReaderAudioMixOutput do, for a sample depth they don't take), and throws ObjCException.Raised instead.
 Raised holds the exception's name and reason, and its summary is `<name>: <reason>` for the debug log and for AudioEditError.renderFailed ([The sample depth of a render](state/audio-edits.md)).
 
+## BinaryInteger.zeroPadded
+<!-- id: zeropadded; keys: leading zeros, hexadecimal, fixed width, stored keys, locale; src: TextMouth/Base/StringSpelling.swift -->
+
+`BinaryInteger.zeroPadded(toDigits:hexadecimal:)` (Base/StringSpelling.swift) writes ASCII digits for file formats and stored keys, whatever the locale.
+A number with more digits keeps them all.
+
 ## XMLEscaping
 <!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Base/XMLEscaping.swift -->
 

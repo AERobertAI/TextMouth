@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - A Book's Chapters, for a Chapter List
@@ -161,7 +162,7 @@ package enum CueSheetWriter {
                 lines.append("FILE \(quoted(entry.file)) \(fileType(of: entry.file))")
                 currentFile = entry.file
             }
-            lines.append("  TRACK \(twoDigits(number + 1)) AUDIO") // l10n: no (CUE sheet file syntax)
+            lines.append("  TRACK \((number + 1).zeroPadded(toDigits: 2)) AUDIO") // l10n: no (CUE sheet file syntax)
             lines.append("    TITLE \(quoted(entry.title))")
             lines.append("    INDEX 01 \(time(entry.start))") // l10n: no (CUE sheet file syntax)
         }
@@ -183,12 +184,9 @@ package enum CueSheetWriter {
             : 0
         let frames = total % CueSheet.framesPerSecond
         let wholeSeconds = total / CueSheet.framesPerSecond
-        return "\(twoDigits(wholeSeconds / 60)):\(twoDigits(wholeSeconds % 60)):\(twoDigits(frames))"
-    }
-
-    /// `value` in at least two digits.
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
+        let minutes = (wholeSeconds / 60).zeroPadded(toDigits: 2)
+        let secondsPart = (wholeSeconds % 60).zeroPadded(toDigits: 2)
+        return "\(minutes):\(secondsPart):\(frames.zeroPadded(toDigits: 2))"
     }
 
     /// A name a FILE line can reproduce. Players, including TextMouth,
