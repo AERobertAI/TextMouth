@@ -295,13 +295,12 @@ extension LibraryViewModel {
         }
         switch result {
         case .notModified(let permanentURL):
-            noteChecked(bookID, at: now) { checked in
+            return unchanged(book, holding: source.digest, at: now) { checked in
                 // The address every permanent redirect led to is the book's from now on.
                 if let permanentURL {
                     checked.address = permanentURL
                 }
             }
-            return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
         case .download(let download):
             return await weigh(download, against: book, now: now, host: host, origin: origin)
         }
@@ -424,15 +423,7 @@ extension LibraryViewModel {
         }
         if !isFirstLoad, let digest = fetched.source.digest, digest == (ownDigest ?? book.webSource?.digest) {
             WebFetcher.discard(download)
-            // The same copy under new validators: they are kept for the next reload.
-            let source = fetched.source
-            noteChecked(book.id, at: now) { checked in
-                checked.address = source.address
-                checked.finalAddress = source.finalAddress
-                checked.etag = source.etag
-                checked.lastModified = source.lastModified
-            }
-            return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
+            return unchanged(book, as: fetched.source, at: now)
         }
         // A page that may not be the book's is asked about first.
         if download.isPage, let doubt = Self.doubt(about: fetched.page, replacing: book) {
@@ -510,7 +501,11 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page)
+        let web = WebImportOrigin(
+            source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
+            // A book this device has yet to fetch holds no file to compare.
+            heldChecksum: isFirstLoad ? nil : book.audioTrackSourceHash
+        )
         var copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
@@ -522,6 +517,8 @@ extension LibraryViewModel {
         case .failure(let error) where origin == .scheduled && error is ImportCancelled:
             // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
             return .kept("")
+        case .failure(is UnchangedArchiveBook):
+            return outdatedReload(of: book, origin: origin) ?? unchanged(book, as: source, at: now)
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }
@@ -635,18 +632,34 @@ extension LibraryViewModel {
         return .kept(book.awaitsFirstWebLoad ? reason : WebSourceWording.notReloaded(bookTitle: book.title, reason: reason))
     }
 
-    /// Records that the address of the book `bookID` was asked at `now` and
-    /// answered with the copy the book holds: the check's time, no problem,
-    /// and whatever `change` sets besides.
-    private func noteChecked(_ bookID: UUID, at now: Date, _ change: (inout WebSource) -> Void) {
-        updateBook(id: bookID) { book in
-            guard var source = book.webSource else { return }
+    /// Records that the address of `book` was asked at `now` and answered
+    /// with the copy the book holds: the check's time, no problem, and
+    /// whatever `change` sets besides. `digest` is that of the file the
+    /// answer is about: an archive can change while this book in it stays.
+    private func unchanged(
+        _ book: Book, holding digest: String?, at now: Date, _ change: (inout WebSource) -> Void
+    ) -> WebReloadOutcome {
+        updateBook(id: book.id) { row in
+            guard var source = row.webSource else { return }
             source.lastChecked = now
             source.lastProblem = nil
             source.failedReloads = nil
             source.lastFailed = nil
+            if source.archiveMember != nil { source.digest = digest }
             change(&source)
-            book.webSource = source
+            row.webSource = source
+        }
+        return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
+    }
+
+    /// The same of a copy that was fetched as `source`, whose validators are
+    /// kept for the next reload.
+    private func unchanged(_ book: Book, as source: WebSource, at now: Date) -> WebReloadOutcome {
+        unchanged(book, holding: source.digest, at: now) { checked in
+            checked.address = source.address
+            checked.finalAddress = source.finalAddress
+            checked.etag = source.etag
+            checked.lastModified = source.lastModified
         }
     }
 

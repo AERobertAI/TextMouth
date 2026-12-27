@@ -202,7 +202,7 @@ final class WebReloadScheduler {
                 // A failing address waits a whole interval, through relaunches too (`WebSource.lastFailed`).
                 library.updateBook(id: book.id) { $0.webSource?.lastFailed = now }
             case .unchanged, .updated, .asks:
-                // A reload that reached the address cleared the failures with its record (`noteChecked`, `replace`).
+                // A reload that reached the address cleared the failures with its record (`unchanged`, `replace`).
                 break
             }
         }

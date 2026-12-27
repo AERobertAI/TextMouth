@@ -192,6 +192,43 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
+    /// Adds the archive at `path`, which holds `count` books, and returns them as the library holds them.
+    private func addArchive(_ path: String, of count: Int, to model: LibraryViewModel) async throws -> [Book] {
+        let sheet = makeSheet(for: model)
+        sheet.address = server.url(path).absoluteString
+        await sheet.add()?.value
+        XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
+        await waitFor("the archive's books are imported", timeout: 60) { model.library.books.count == count }
+        return model.library.books
+    }
+
+    /// An archive changes with any of its books. One whose own file is the
+    /// same keeps its package, with an edit of its text, and isn't said to
+    /// be updated. The next request sends the new archive's validators.
+    func testABookStaysWhenOnlyAnotherInItsArchiveChanged() async throws {
+        let path = "/rounds.zip", orders = Data("Seven parcels arrived.".utf8)
+        var changed = try archive(["Orders.txt": orders, "Rota.txt": Data("Late shift on Friday.".utf8)])
+        changed.headers["ETag"] = "\"v2\""
+        server.serve(path, try archive(["Orders.txt": orders, "Rota.txt": Data("Early shift on Friday.".utf8)]), changed, changed)
+        let model = makeLibrary()
+        let added = try await addArchive(path, of: 2, to: model)
+        let same = try XCTUnwrap(added.first { $0.webSource?.archiveMember == ["Orders.txt"] })
+        let other = try XCTUnwrap(added.first { $0.webSource?.archiveMember == ["Rota.txt"] })
+
+        let kept = await model.reloadFromWeb(bookID: same.id, network: network)
+        XCTAssertEqual(kept, .unchanged(WebSourceWording.unchanged(bookTitle: same.title)))
+        let after = try current(same, in: model)
+        XCTAssertEqual(after.tmbDirectoryName, same.tmbDirectoryName, "the same file took the book's place")
+        XCTAssertEqual(after.webSource?.etag, "\"v2\"")
+        XCTAssertNotEqual(after.webSource?.digest, same.webSource?.digest, "the archive's new digest was not kept")
+        XCTAssertEqual(after.webSource?.lastChanged, same.webSource?.lastChanged)
+
+        let updated = await model.reloadFromWeb(bookID: other.id, network: network)
+        XCTAssertEqual(updated, .updated(WebSourceWording.updated(bookTitle: other.title)))
+        XCTAssertTrue(try cachedText(of: try current(other, in: model)).contains("Late shift"))
+        XCTAssertEqual(model.library.books.count, 2)
+    }
+
     /// A reload already cancelled in the queue must not try to open the
     /// downloaded file. It may already have been swept.
     func testCancelledArchiveReloadStopsBeforeOpeningTheFile() throws {

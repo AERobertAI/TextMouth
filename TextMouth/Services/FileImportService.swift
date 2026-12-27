@@ -53,6 +53,10 @@ struct WebImportOrigin: Equatable, Sendable {
     /// A reload has no batch alert in which to report a partial book.
     /// Refuse such a replacement before its staged package is published.
     var reloadingArchive = false
+    /// The checksum of the file that a reloaded book was made from. Its
+    /// archive changes with any of its books, and this one stays as it is,
+    /// an edit of its text included, while its own file is the same.
+    var heldChecksum: String?
 
     /// On Add, remember which member came from this address. On Reload,
     /// refuse a collection that became one DAISY book or one audiobook
@@ -3116,7 +3120,14 @@ enum FileImportService {
                     throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
                 }
                 if isCancelled() { throw ImportCancelled() }
-                let copy = try importFileWithReport(from: file, checksum: nil, toFolder: folderPath, web: web)
+                let checksum = try? importHash(of: file)
+                // A DAISY or BARD package is known by its files' names and
+                // sizes, so there only a file's own bytes say it is the same.
+                if let checksum, checksum == web?.heldChecksum,
+                   checksum == (try? contentChecksum(of: file, format: BookFormat.detect(from: file))) {
+                    throw UnchangedArchiveBook()
+                }
+                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: web)
                 return ZipImportResult(books: [copy.book], failures: [])
             }
             let imported = importSupportedFiles(

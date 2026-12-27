@@ -105,10 +105,15 @@ struct ArchiveCompanions {
     }
 }
 
+/// Ends the reload of a book whose archive changed and whose own file in it did not (`WebImportOrigin.heldChecksum`).
+struct UnchangedArchiveBook: Error {}
+
 extension FileImportService {
     /// Read one book again, using the same archive checks, nesting limits
     /// and recognition as Add from URL. A reload may run unattended, so a
     /// protected archive is refused without a password prompt.
+    /// - Throws: `UnchangedArchiveBook` when the book's own file is the same;
+    ///   otherwise why the book can't be read from the archive.
     static func reloadArchive(at url: URL, web: WebImportOrigin, toFolder folder: String, observer: ImportStepObserver?) throws -> Book {
         guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
         var web = web
