@@ -568,6 +568,29 @@ class StaleCacheTests(RunnerTestCase):
         self.assertIn("Reader.swift:3: expected declaration", summary)
         self.assertNotIn("Module caches:", summary)
 
+    def test_a_source_error_past_the_summary_limit_still_rules_out_a_retry(self):
+        """A screenful of missing scans must not hide the next compiler diagnostic."""
+        scans = "".join(SCAN_LOG.replace("example.scan", f"module{n}.scan") for n in range(runner.testkit.MAX_ERRORS_SHOWN))
+        # More scans alone still qualify for a clean build.
+        only_scans = scans + SCAN_LOG
+        _, _, _, errors, _ = test_results.summarize(self.build_summary(only_scans))
+        self.assertEqual(runner.build_failure(only_scans, errors), (runner.runner_module_cache.MISSING_SCAN_MARKER, None))
+        text = scans + "/src/Reader.swift:4:1: error: expected declaration\n"
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(text), text, status=1)):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        summary = (self.out / "summary.md").read_text()
+        self.assertNotIn("Module caches:", summary)
+        self.assertIn("Reader.swift:4: expected declaration", summary)
+
+    def test_a_test_started_on_a_joined_line_still_rules_out_a_retry(self):
+        """The app's output can run into the line that starts a test."""
+        started = "Test Case '-[Module.ReaderTests testRead]' started (Iteration 1 of 3).\n"
+        app = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] interrupted\n"
+        for line in ("app output " + started, started.replace("Test", "Te" + app + "st", 1)):
+            with self.subTest(line=line):
+                self.assertEqual(runner.build_failure(line + SCAN_LOG, []), (None, None))
+
     def stale_then(self, second_log, second_printed):
         """A command whose first run fails with the stale-module error (and prints a failed summary) and whose later runs
         write `second_log` and print `second_printed`; each run notes whether the module cache was there when it began.
@@ -626,7 +649,7 @@ class StaleCacheTests(RunnerTestCase):
 
     def test_a_run_that_needed_no_retry_leaves_one_bundle_and_no_first_try_bundle(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)), \
-                mock.patch.object(runner, "cache_failure_before_tests", return_value=None):
+                mock.patch.object(runner, "build_failure", return_value=(None, None)):
             self.run_main()
         self.assertEqual((self.out / "result.xcresult" / "Info.plist").read_text(), "first")
         self.assertFalse((self.out / runner.FIRST_TRY_BUNDLE).exists())

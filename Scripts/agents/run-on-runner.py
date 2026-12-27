@@ -65,6 +65,7 @@ sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import alert_sounds  # noqa: E402  (the path above must be set first)
+import app_log_lines  # noqa: E402
 import github_run  # noqa: E402
 import runner_audio_probe  # noqa: E402
 import runner_goldens  # noqa: E402
@@ -274,13 +275,20 @@ MINIMUM_RETRY_MINUTES = 5.0
 RETRY_NOTE = 'Module caches: the first try ended before any test with "{marker}", so {action} and the run went again'
 
 
-def cache_failure_before_tests(text, errors):
-    """A cache error may explain the build only before a test starts and in the absence of other errors."""
-    if errors and not runner_module_cache.stale_cache_only(errors):
-        return None
-    if re.search(r"^Test (?:Suite|Case) ", text, re.MULTILINE):
-        return None
-    return runner_module_cache.cache_failure(text)
+def build_failure(text, errors):
+    """Return the cache failure eligible for a retry, or the other error that rules it out."""
+    for error in errors:
+        if not runner_module_cache.cache_failure(error):
+            return None, error
+    # run-area.py prints only the first errors. A long list of absent scans can crowd out a source error.
+    if len(errors) >= testkit.MAX_ERRORS_SHOWN:
+        for file, line, message in testkit.summarize_log(text, ROOT).errors[testkit.MAX_ERRORS_SHOWN:]:
+            if not runner_module_cache.cache_failure(message):
+                return None, f"{file}:{line}: {message}" if file else message
+    # Test output can share a line with an app message or be cut in two by it.
+    if re.search(r"Test (?:Suite|Case) ", app_log_lines.rejoin(text)):
+        return None, None
+    return runner_module_cache.cache_failure(text), None
 
 
 # What the first try's result bundle is called once the retry has taken its place (a number follows if that name is taken).
@@ -413,7 +421,7 @@ def run_tests(request, out, limit_minutes, derived):
     verdict, _, failures, errors, crashed = test_results.summarize(output)
     if timed_out or left < MINIMUM_RETRY_MINUTES or not log.exists() or verdict == "PASSED" or failures or crashed:
         return output, timed_out
-    failure = cache_failure_before_tests(log.read_text(encoding="utf-8", errors="replace"), errors)
+    failure, _ = build_failure(log.read_text(encoding="utf-8", errors="replace"), errors)
     if failure:
         started_over = runner_module_cache.reset_for_retry(derived, ROOT)
         if started_over is None:
@@ -456,11 +464,11 @@ def unexplained_failure(output, log):
         return "the tests did not pass"
     text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
     # Xcode can name no source file for a missing scan. Keep the cause visible even on the final try.
-    failure = cache_failure_before_tests(text, errors)
+    failure, other = build_failure(text, errors)
     if failure and not crashed:
         return f"the module cache failed the build ({failure})"
     if errors:
-        return f"no test failed, but the log holds an error: {errors[0][:240]}"
+        return f"no test failed, but the log holds an error: {(other or errors[0])[:240]}"
     if crashed:
         line = next((l.strip() for l in output.splitlines() if l.strip().startswith("CRASH")), "CRASH")
         return f"no test failed, but {line[:240]}"
