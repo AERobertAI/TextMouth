@@ -2186,4 +2186,40 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole)
         XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, heir.id)
     }
+
+    /// Replace Existing of a book that shares its package. The new copy takes the package's pointer along, which names the
+    /// other book, and the next sync makes it the replaced book's (FU80). So it goes up as that one's next version, an
+    /// ordinary one for every device, unless another device changed the book meanwhile: then both files are kept. The
+    /// other book's package isn't touched.
+    func testACopyThatReplacesOneBookOfASharedPackageGoesUpAsItsNextVersion() async throws {
+        let page = "The page, loaded again from its address.", theirs = "The book, corrected elsewhere."
+        for isChangedElsewhere in [false, true] {
+            let world = try await makeWorld(), heir = try addSharingBook(to: world), elsewhere = try await download(heir, in: world)
+            var newest = heir.version
+            if isChangedElsewhere {
+                newest = try nextVersion(of: heir.id, in: elsewhere, by: world.secondBackup) { try self.write(theirs, as: Name.book, in: $0) }
+                    .manifestName
+            }
+            let former = try XCTUnwrap(StoreFetch.storedPointer(in: world.first)), new = try makeSandboxDirectory("replaced-shared")
+            try write(page, as: "page.html", in: new)
+            try write("{\"title\":\"First\"}", as: Name.record, in: new)
+            try handOn(StoreFetch.pointer(in: world.first), to: new)
+
+            try await world.fetch.handOver(new, to: heir.id, holding: isChangedElsewhere ? nil : newest, newest: newest)
+            _ = try await world.fetch.update(package: new, to: newest, takesDerivedText: false)
+            XCTAssertFalse(StoreFetch.isMissingFiles(new), "the new copy is whole")
+            XCTAssertNil(text(of: Name.book, in: new), "the replaced file came back")
+            XCTAssertEqual(try keptFiles(in: new), isChangedElsewhere ? [theirs] : [])
+            let next = try world.backup.back(up: new, bookID: heir.id)
+            XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), ["page.html"])
+
+            let outcome = try await world.fetch.update(package: elsewhere, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(text(of: "page.html", in: elsewhere), page)
+            XCTAssertNil(text(of: Name.book, in: elsewhere))
+            XCTAssertEqual(outcome.keptBothFiles, isChangedElsewhere)
+            XCTAssertEqual(try keptFiles(in: elsewhere), isChangedElsewhere ? [theirs] : [])
+            XCTAssertEqual(StoreFetch.storedPointer(in: world.first), former)
+            XCTAssertEqual(text(of: Name.book, in: world.first), "The book, as it was first imported.")
+        }
+    }
 }
