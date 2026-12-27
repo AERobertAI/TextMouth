@@ -71,7 +71,16 @@ enum TrackPlaces {
             copy.chapterIndex = chapter
             return copy
         }
+        return updatingSkips(in: moved, from: old, to: new, map: map)
+    }
 
+    /// Follow changed headings without touching the position or bookmarks.
+    /// With no chapter map the audio layout did not change. A group still
+    /// at its old place then takes precedence over another of the same name.
+    static func updatingSkips(
+        in places: PlaceRelocator.Places, from old: BookContentIndex, to new: BookContentIndex, map: [Int: Int]? = nil
+    ) -> PlaceRelocator.Places {
+        var moved = places
         var skipped: [SkippedHeading] = []
         var waiting = places.waitingSkippedHeadings
         for skip in places.skippedHeadings {
@@ -102,12 +111,13 @@ enum TrackPlaces {
     /// its chapter's start, follows the track; a group heading follows its
     /// label. A skip `old` does not hold, as one saved against an older
     /// arrangement, stays as it was when its chapter cannot be mapped.
-    private static func movedSkip(_ skip: SkippedHeading, from old: BookContentIndex, to new: BookContentIndex, map: [Int: Int]) -> MovedSkip {
+    private static func movedSkip(_ skip: SkippedHeading, from old: BookContentIndex, to new: BookContentIndex, map: [Int: Int]?) -> MovedSkip {
         guard old.chapters.indices.contains(skip.chapterIndex) else { return .named(skip) }
         let headings = old.chapters[skip.chapterIndex].headings.filter { $0.characterOffset == skip.characterOffset }
         let isTrackHeading = headings.last.map { $0.level == skip.level && $0.text == skip.label } ?? false
         if isTrackHeading {
-            guard let chapter = map[skip.chapterIndex], let heading = new.chapters[chapter].headings.last else {
+            let target = map == nil ? skip.chapterIndex : map?[skip.chapterIndex]
+            guard let chapter = target, new.chapters.indices.contains(chapter), let heading = new.chapters[chapter].headings.last else {
                 return .named(skip)
             }
             var moved = skip
@@ -116,6 +126,11 @@ enum TrackPlaces {
             moved.level = heading.level
             moved.label = heading.text
             return .named(moved)
+        }
+        // A track can inherit a former group's ID, so match only a group.
+        if map == nil, new.chapters.indices.contains(skip.chapterIndex),
+           new.chapters[skip.chapterIndex].headings.dropLast().contains(where: { $0.id == skip.id }) {
+            return .named(skip)
         }
         // A group heading: the first of its label in the new arrangement,
         // a heading before its chapter's track heading.

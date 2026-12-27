@@ -442,6 +442,31 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// Of several books that stay in a shared package, the one added first
+    /// gets its record, wherever its row is, and of two added within one
+    /// second the one with the lower ID: a relaunch and other devices know
+    /// no more of the date. The sync gives the package's pointer to the
+    /// same one, on every device (B328).
+    func testTheBookAddedFirstTakesASharedPackagesRecord() throws {
+        let going = try makePackagedBook("Atlas")
+        let ids = [UUID(), UUID()].sorted { $0.uuidString < $1.uuidString }
+        /// A book that uses the same package, added `seconds` after 1970.
+        func sharer(_ id: UUID, addedAt seconds: TimeInterval) -> Book {
+            var book = going.withID(id)
+            book.dateAdded = Date(timeIntervalSince1970: seconds)
+            return book
+        }
+        for (dates, heir) in [([2_000, 1_000], ids[0]), ([2_000.1, 2_000.9], ids[0]), ([1_000, 2_000], ids[1])] as [([TimeInterval], UUID)] {
+            let model = LibraryViewModel(initializeServices: false)
+            let rows = [sharer(ids[1], addedAt: dates[0]), sharer(ids[0], addedAt: dates[1])]
+            // The last removal gave the record to one of them.
+            try going.saveBookInfoThrowing()
+            model.library = Library(books: [going] + rows)
+            XCTAssertTrue(model.removeBooksAndDeleteReturningOutcome([going]) { _ in XCTFail("Took the files of both") }.succeeded)
+            XCTAssertEqual(try BookInfo.load(from: going.tmbDirectory).metadata.bookID, heir)
+        }
+    }
+
     // MARK: - Duplicate Finder
 
     /// With "Confirm before removing a book" on, the Duplicate Finder asks

@@ -40,7 +40,9 @@ The same module serves all three sides: the plan (plan_shards.py), the job (runn
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
 import contextlib
+import datetime
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -96,6 +98,27 @@ PART_FILE = "part.json"
 NO_SIMULATOR = "NO SIMULATOR"
 # The runners a list's jobs ask for.
 MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
+# The names of a list's jobs on GitHub (tests.yml), each of which is a Mac of its own.
+JOB_NAME = re.compile(r"work through the list \(job (\d+) of \d+\)$")
+# How many minutes each Mac of a new run needs for its first build before its first part's tests run (TL108).
+FIRST_BUILD_MINUTES = 10
+
+
+class ActiveMac(NamedTuple):
+    """One Mac still alive in a running list: minutes left on its current part (0 if idle/queued), and minutes left of
+    LIST_MINUTES from now."""
+
+    busy: float
+    left: float
+
+
+class MailDecision(NamedTuple):
+    """Whether added parts finish sooner if mailed to the running jobs or kept for the next run (TL108), with both
+    estimated finish times in minutes from now."""
+
+    mail: bool
+    mailed_minutes: float
+    kept_minutes: float
 
 
 class Part(NamedTuple):
@@ -236,7 +259,7 @@ def sentence(listed, jobs):
 
 # The name of a mark's file: what it says of which part, and the numbers of the turn, the job, the run's attempt, and the job's round.
 MARK_FILE = re.compile(rf"mark-(?P<says>claim|done)-(?P<part>{NAME.pattern})"
-                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.\d+\.json")
+                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.(?P<round>\d+)\.json")
 
 
 class Claim(NamedTuple):
@@ -325,47 +348,191 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 
 
 # ---------------------------------------------------------------------------
+# Deciding whether to mail added parts or keep them for the next run (TL108).
+# ---------------------------------------------------------------------------
+
+def seconds_of(stamp):
+    """The seconds since 1970 of an ISO-8601 timestamp as GitHub writes it."""
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+
+def marks_of(artifacts, listed):
+    """What the names of a run's `artifacts` say of the parts `listed`, as Marks. A claim counts from its upload time here, which can be
+    the same second for two jobs. The one that then took another part has left the first to the other, so each job's last claim counts."""
+    minutes = {part.name: part.minutes + MARGIN_MINUTES for part in listed}
+    claims, done = {}, set()
+    for artifact in artifacts:
+        found = MARK_FILE.fullmatch(artifact.get("name", "") + ".json")
+        if found and found["says"] == "done":
+            done.add(found["part"])
+        elif found and found["part"] in minutes and artifact.get("created_at"):
+            at = seconds_of(artifact["created_at"])
+            turn, job, attempt, round_number = (int(found[number]) for number in ("turn", "job", "attempt", "round"))
+            claim = Claim(found["part"], turn, job, attempt, at, at + 60 * minutes[found["part"]])
+            claims[job, attempt] = max(claims.get((job, attempt), (0,)), (round_number, claim))
+    return Marks(frozenset(claim for _, claim in claims.values()), frozenset(done))
+
+
+def active_macs(jobs, marks, listed, now):
+    """The Macs still alive in a run whose GitHub `jobs` and `marks` describe `listed` at `now` (seconds since 1970):
+    ([ActiveMac], at_work part names, total_jobs). Returns None when `jobs` lists no list job yet."""
+    list_jobs = [(int(found[1]), job) for job in jobs if (found := JOB_NAME.search(job.get("name", "")))]
+    if not list_jobs:
+        return None
+    minutes_by_name = {part.name: part.minutes for part in listed}
+    macs, at_work = [], []
+    for number, job in sorted(list_jobs):
+        if job.get("status") == "completed":
+            continue
+        if job.get("status") != "in_progress":
+            macs.append(ActiveMac(0.0, float(LIST_MINUTES)))
+            continue
+        job_claims = [claim for claim in marks.claims if claim.job == number]
+        active = [claim for claim in job_claims if claim.part not in marks.done
+                  and holder(claim.part, claim.turn, marks) == claim]
+        started = seconds_of(job["started_at"]) if job.get("started_at") else min((claim.at for claim in job_claims), default=now)
+        left = max(0.0, LIST_MINUTES - max(0.0, (now - started) / 60.0))
+        if active:
+            claim = max(active, key=lambda item: item.at)
+            busy = max(0.0, minutes_by_name.get(claim.part, 0) - max(0.0, (now - claim.at) / 60.0))
+            at_work.append(claim.part)
+        else:
+            busy = 0.0
+        macs.append(ActiveMac(busy, left))
+    return macs, at_work, len(list_jobs)
+
+
+def _run_once(workers, queue, *, first_build=0.0, start=0.0):
+    """Simulates one run of `workers` (ActiveMacs) over `queue` (part durations in minutes), choosing the first part
+    that fits each worker's remaining budget as `choose` does. Returns (run_end, leftovers)."""
+    remaining = list(queue)
+    pool = [[max(start, mac.busy), max(start, mac.left), first_build == 0.0] for mac in workers]
+    ended = start
+    while pool:
+        index = min(range(len(pool)), key=lambda i: pool[i][0])
+        at, limit, built = pool[index]
+        ended = max(ended, at)
+        extra = 0.0 if built else first_build
+        chosen = next((i for i, minutes in enumerate(remaining) if at + extra + minutes <= limit), None)
+        # On a fresh run, guarantee progress even if a part's minutes plus build slightly exceed LIST_MINUTES.
+        if chosen is None and remaining and not built and at == start:
+            chosen = 0
+        if chosen is None:
+            pool.pop(index)
+            continue
+        done_at = at + extra + remaining.pop(chosen)
+        pool[index] = [done_at, limit, True]
+        ended = max(ended, done_at)
+    return ended, remaining
+
+
+def _finish_followups(start, queue, new_jobs, build_minutes):
+    """When fresh runs of `new_jobs` Macs starting at `start` finish all of `queue` (minutes each)."""
+    now, remaining = start, list(queue)
+    jobs = max(1, int(new_jobs))
+    while remaining:
+        fresh = [ActiveMac(now, now + LIST_MINUTES) for _ in range(min(jobs, len(remaining)))]
+        now, remaining = _run_once(fresh, remaining, first_build=build_minutes, start=now)
+    return now
+
+
+def mail_or_keep(macs, waiting, added, new_jobs, *, before=None, build_minutes=FIRST_BUILD_MINUTES):
+    """Decides whether `added` (minutes each) finish sooner if mailed to `macs` (ActiveMacs of the present run, which
+    already has `waiting` minutes queued) or kept for a next run of `new_jobs` Macs (each needing `build_minutes` for
+    its first build). When `before` places `added` ahead of waiting parts, compares when `added` finishes so a short
+    urgent part is not held back behind a long queue; otherwise compares when all parts finish."""
+    if not added:
+        return MailDecision(False, 0.0, 0.0)
+    workers = [mac if isinstance(mac, ActiveMac) else ActiveMac(*mac) for mac in macs]
+    place = len(waiting) if before is None else max(0, min(before, len(waiting)))
+    ahead, behind = waiting[:place], waiting[place:]
+    kept_end, kept_left = _run_once(workers, waiting) if workers else (0.0, list(waiting))
+    if behind:
+        mailed_end, mailed_left = _run_once(workers, [*ahead, *added]) if workers else (0.0, [*ahead, *added])
+        ahead_left = kept_left[:max(0, len(kept_left) - len(behind))]
+        kept = _finish_followups(kept_end, [*ahead_left, *added], new_jobs, build_minutes)
+    else:
+        mailed_end, mailed_left = _run_once(workers, [*waiting, *added]) if workers else (0.0, [*waiting, *added])
+        kept = _finish_followups(kept_end, [*kept_left, *added], new_jobs, build_minutes)
+    mailed = _finish_followups(mailed_end, mailed_left, new_jobs, build_minutes)
+    return MailDecision(mailed < kept, mailed, kept)
+
+
+def mail_reason(decision, active, wanted):
+    """One plain phrase giving the Mac counts and both estimated finish times for `decision`."""
+    macs = "Mac" if wanted == 1 else "Macs"
+    mailed, kept = round(decision.mailed_minutes), round(decision.kept_minutes)
+    if decision.mail:
+        return f"{active} of {wanted} {macs} at work: about {mailed} minutes if mailed vs {kept} in a new run"
+    return f"{active} of {wanted} {macs} at work: about {kept} minutes in a new run vs {mailed} if mailed"
+
+
+# ---------------------------------------------------------------------------
 # The results, as the sender downloads them.
 # ---------------------------------------------------------------------------
+
+def published_results(folder):
+    """Yield (artifact folder, verdict) in folder order, skipping recordings and an old sender's scratch copies."""
+    root = Path(folder)
+    for directory, children, files in os.walk(root):
+        children.sort()
+        if PART_FILE not in files:
+            continue
+        place = Path(directory)
+        # A caller can give one artifact or a folder of artifacts directly. Deeper results must have reached
+        # run-N/NAME/part-NAME.…, not run-N/tmp…/part-NAME.… (the older sender's unfinished download).
+        if place != root and place.parent != root and place.parent.name != part_of(place.name):
+            children.clear()
+            continue
+        try:
+            content = json.loads((place / PART_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(content, dict) and isinstance(content.get("name"), str):
+            # Everything else under a result belongs to it, even if a recording also contains a part.json.
+            children.clear()
+            yield place, content
+
 
 def results(folder):
     """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
     twice the first stays, by the folders' order, or the first that didn't pass (a pass must not hide a failure, TL39), except
     that any result that actually ran tests supersedes NO_SIMULATOR and NO_SIMULATOR never hides PASSED (TL103)."""
     found = {}
-    for path in sorted(Path(folder).rglob(PART_FILE)):
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(content, dict) and isinstance(content.get("name"), str):
-            earlier = found.get(content["name"])
-            if earlier is None or (
-                content.get("verdict") != NO_SIMULATOR
-                and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
-                and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
-            ):
-                found[content["name"]] = content
+    for _, content in published_results(folder):
+        earlier = found.get(content["name"])
+        if earlier is None or (
+            content.get("verdict") != NO_SIMULATOR
+            and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
+            and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
+        ):
+            found[content["name"]] = content
     return found
 
 
 def no_simulator_retries(folder):
     """The parts in `folder` whose only result so far is a single NO_SIMULATOR (tested nothing, and not yet tried again, TL103)."""
-    counts = {}
-    for path in sorted(Path(folder).rglob(PART_FILE)):
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(content, dict) and isinstance(content.get("name"), str):
-            counts.setdefault(content["name"], []).append(content.get("verdict"))
-    return {name for name, verdicts in counts.items() if verdicts == [NO_SIMULATOR]}
+    first, retry = {}, set()
+    for place, content in published_results(folder):
+        # A job may upload its result twice or an old sender may collect it twice. Both copies have the same
+        # start time on the same Mac. For older reports without a start time, keep counting each folder.
+        name = content["name"]
+        attempt = (content.get("began", place), content.get("job"))
+        if name not in first:
+            first[name] = attempt
+            if content.get("verdict") == NO_SIMULATOR:
+                retry.add(name)
+        elif first[name] != attempt or content.get("verdict") != NO_SIMULATOR:
+            retry.discard(name)
+    return retry
 
 
 def result_line(content):
-    """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log."""
+    """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log. It says so if the Mac
+    worked at half its speed or less (runner_list.Job.slowness), since a test of a time may have failed for that alone."""
     before = ", ".join(content.get("after", [])) or "nothing"
     version = f", version {content['version'][:9]}" if content.get("version") else ""
     mail = f"; {content['mail']}" if content.get("mail") else ""
+    slower = f"; this Mac worked {content['slower']} times slower than at its start" if content.get("slower", 1) >= 2 else ""
     return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, on Mac {content.get('job')}, "
-            f"after {before}{version}{mail}")
+            f"after {before}{version}{mail}{slower}")

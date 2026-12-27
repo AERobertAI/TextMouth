@@ -23,6 +23,7 @@ package class ODTXMLReader: OfficeXMLReader {
         "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0": "number",
         "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0": "presentation",
         "http://purl.org/dc/elements/1.1/": "dc",
+        "http://www.w3.org/1999/xlink": "xlink",
     ]
 
     /// Prepares to read `data`, the part at `file` in the package, ending the

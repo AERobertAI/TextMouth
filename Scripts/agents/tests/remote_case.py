@@ -14,12 +14,14 @@ Nothing here reaches GitHub. A test gets:
 - github_run's clock and pause replaced, so that no test waits for real: the
   pause advances a pretend clock.
 """
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 AGENTS = Path(__file__).resolve().parents[1]
@@ -34,8 +36,7 @@ import github_run  # noqa: E402  (imported by path, after sys.path is set)
 #   "view":     the answers to `run view`, the same way
 #   "download": the answers to `run download`, the same way: {"files": {name: text}},
 #               or {"fail": true} (with "message": what gh says; "no artifact" unless given)
-#   "artifacts": {run's id: {artifact's name: {file: text}}}, for the list of a run's artifacts (`gh api`) and `run download -n NAME`,
-#               which unpacks the artifact right into the folder, and as the real gh writes over no file
+#   "artifacts": {run's id: {artifact's name: {file: text}}}. gh_state packs them and writes the index for gh api and its ranges.
 #   "break_off": {artifact's name: N}: its first N downloads break off
 #   "fail":     a command word (such as "list") to answer with an error
 #   "fail_first": {command word: N}: that word's first N calls fail, and the rest are answered as usual
@@ -77,9 +78,22 @@ if state.get("fail") == word:
 if arguments[:1] == ["api"]:
     # `gh api repos/R/actions/runs/ID/jobs...`: the next queued {"jobs": [...]}; `gh api repos/R/check-runs/ID/annotations`:
     # state["annotations"][ID], a list of messages (none by default); `gh api repos/R/actions/runs/ID/artifacts...`: their names.
-    if "/artifacts" in word:
+    if "/artifacts/" in word and word.endswith("/zip"):
+        # Return exactly the requested bytes of this artifact, including binary data.
+        number = int(word.split("/")[-2])
+        name = next(item["name"] for items in state["index"].values() for item in items if item["id"] == number)
+        if state.get("break_off", {}).get(name, 0) > 0:
+            state["break_off"][name] -= 1
+            print("connection reset by peer", file=sys.stderr)
+            finish(1)
+        header = arguments[arguments.index("-H") + 1]
+        first, last = map(int, header.removeprefix("Range: bytes=").split("-"))
+        with (here / f"{number}.zip").open("rb") as archive:
+            archive.seek(first)
+            sys.stdout.buffer.write(archive.read(last - first + 1))
+    elif "/artifacts" in word:
         run_id = word.split("/runs/")[1].split("/")[0]
-        print(json.dumps({"artifacts": [{"name": name} for name in state.get("artifacts", {}).get(run_id, {})]}))
+        print(json.dumps({"artifacts": state.get("index", {}).get(run_id, [])}))
     elif "/annotations" in word:
         job_id = word.split("/check-runs/")[1].split("/")[0]
         print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
@@ -105,19 +119,6 @@ if word == "list":
     print(json.dumps([{**run, "headSha": sha if run.get("headSha") == "@SHA" else run.get("headSha")} for run in runs]))
 elif word == "view":
     print(json.dumps(next_answer("view") or {}))
-elif word == "download" and arguments[arguments.index("-n") + 1] in state.get("artifacts", {}).get(arguments[2], {}):
-    name, folder = (arguments[arguments.index(option) + 1] for option in ("-n", "-D"))
-    if state.get("break_off", {}).get(name, 0) > 0:
-        state["break_off"][name] -= 1
-        print(f"error downloading {name}: connection reset by peer", file=sys.stderr)
-        finish(1)
-    for path, text in state["artifacts"][arguments[2]][name].items():
-        target = Path(folder) / path
-        if target.exists():
-            print(f"error downloading {name}: error extracting: file exists", file=sys.stderr)
-            finish(1)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
 elif word == "download":
     answer = next_answer("download") or {"fail": True}
     if answer.get("fail"):
@@ -146,6 +147,15 @@ FAILING_LOG = ("Test Suite 'Selected tests' failed at 2026-11-09 10:00:00.000.\n
 def results(summary, log):
     """A `gh run download` answer holding the runner's two files."""
     return {"files": {"run-summary.txt": summary, "run.log": log}}
+
+
+def zip_bytes(files):
+    """Pack a stand-in artifact once, so every range reads from the very same ZIP."""
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, content in files.items():
+            archive.writestr(str(path), content)
+    return data.getvalue()
 
 
 class RemoteTestCase(unittest.TestCase):
@@ -187,7 +197,7 @@ class RemoteTestCase(unittest.TestCase):
         self.now = 0.0
         self.pauses = []
         self.patch_github(PUSH_REMOTE=str(self.remote), GH=str(self.gh), CLOCK=lambda: self.now,
-                          SLEEP=self.pause)
+                          WALL_TIME=lambda: self.now, SLEEP=self.pause)
         # The real remote and the real gh must be out of reach, whatever a test does.
         self.assertTrue(github_run.PUSH_REMOTE.startswith(str(self.folder)))
         self.assertTrue(github_run.GH.startswith(str(self.folder)))
@@ -208,7 +218,17 @@ class RemoteTestCase(unittest.TestCase):
         self.patch_github(dealt=lambda cwd, source, asked: {part.name: list(names) for part in asked})
 
     def gh_state(self, state):
-        """Writes the fake gh's state (see FAKE_GH)."""
+        """Writes the fake gh's state and the ZIPs its artifact endpoint can serve (see FAKE_GH)."""
+        index, number = {}, 0
+        for run, artifacts in state.get("artifacts", {}).items():
+            index[run] = []
+            for name, files in artifacts.items():
+                number += 1
+                data = zip_bytes(files)
+                (self.gh.parent / f"{number}.zip").write_bytes(data)
+                index[run].append({"id": number, "name": name, "size_in_bytes": len(data)})
+        if index:
+            state = {**state, "index": index}
         (self.gh.parent / "state.json").write_text(json.dumps(state))
 
     def gh_calls(self):

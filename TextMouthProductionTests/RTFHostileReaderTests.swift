@@ -111,8 +111,11 @@ final class RTFHostileReaderTests: XCTestCase {
         let source = """
             {\\rtf1\\ansi\\ansicpg\(big)\\deff\(big){\\fonttbl{\\f\(big)\\fcharset\(big) A;}{\\f\(huge)\\cpg\(huge) B;}}
             {\\stylesheet{\\s\(big)\\sbasedon\(big)\\outlinelevel\(big) heading 1;}}
+            {\\*\\listtable{\\list{\\listlevel\\levelnfc\(big)\\levelstartat\(big)}\\listid\(big)}}
+            {\\*\\listoverridetable{\\listoverride\\listid\(big)\\ls\(big)}}
             \\pard\\s\(big)\\ls\(big)\\ilvl\(big)\\outlinelevel\(big)\\fs\(big)\\uc\(big)\\f\(big) Words\\u\(big)? here\\par
-            \\itap\(big)\\intbl In a table\\cell\\row
+            \\itap\(big)\\intbl Deep\\nestcell\\nestrow In a table\\cell\\row
+            \\pard\\ls\(big) One\\par Two\\par{\\pntext \(huge).\\tab}{\\*\\pn\\pnlvlbody\\pndec\\pnstart\(big)}Three\\par
             \\pard\\fs-\(big)\\ilvl-\(big)\\uc-5 Negative\\par}
             """
         let html = try XCTUnwrap(read(source, "large numbers"))

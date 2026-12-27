@@ -585,7 +585,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
-        // A rejected package never enters the library that makeLibrary cleans up.
+        // A rejected package never enters the library that makeLibraryForImports cleans up.
         defer {
             for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
@@ -601,9 +601,39 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
     }
 
+    /// A track list can hold notes which never went into the audiobook.
+    /// Even when the import preference does not apply, the sent archive
+    /// must stay in the Inbox and the alert must say which sheet was used.
+    func testASentArchiveStaysWhenItsOnlyOtherFileIsTheTrackList() throws {
+        let model = try makeLibraryForImports()
+        model.offersTranscription = { _ in false }
+        let archive = try makeSheetPackage(named: "Recording.zip", bytes: [
+            "01.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000),
+            "Index.csv": Data("File,Title,Notes\n01.wav,Welcome,Check page five".utf8)
+        ])
+        let imported = try FileImportService.importAudioZipWithReport(from: archive)
+        try verifyArchiveStays(archive, in: model) {
+            model.completeSingleImportedBook(
+                imported, originalURL: archive, request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+        }
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+        XCTAssertEqual(imported.archiveLeftovers?.trackList, "Index.csv")
+        XCTAssertEqual(model.errorMessage?.components(separatedBy: "Index.csv").count, 2)
+    }
+
+    /// Complete a sent archive of several books through the batch importer.
+    private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
+        try verifyArchiveStays(archive, in: model) {
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+        }
+    }
+
     /// Run the same handover and settlement as the iPhone copier. The alert
     /// must offer the archive and the cleanup list must leave it alone.
-    private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
+    private func verifyArchiveStays(_ archive: URL, in model: LibraryViewModel, completing: () -> Void) throws {
         let files = try receive(archive.lastPathComponent)
         let original = try XCTUnwrap(files.first)
         try Data(contentsOf: archive).write(to: original)
@@ -613,9 +643,7 @@ final class PhoneSentFilesTests: XCTestCase {
             let originals = sources.compactMap { sent.ended($0, wholeIn: books) }
             return books == nil ? originals : []
         }
-        model.completeZIPImport(
-            result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
-        )
+        completing()
         XCTAssertEqual(gone(&sent), [])
         XCTAssertTrue(eventually { model.showError })
         XCTAssertEqual(model.errorFiles, files)
@@ -1035,6 +1063,28 @@ final class PhoneSentFilesTests: XCTestCase {
             PhoneImportWording.alertMessage("", keeping: ["Dune.epub", "Emma.epub"]),
             "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage."
         )
+    }
+
+    /// After Try Again the alert says first that the same file failed again, and then why (B318). About a file that wasn't
+    /// tried again, or of which something came, it says the reason alone.
+    func testTheAlertAfterTryAgainSaysThatItFailedAgain() throws {
+        let model = try makeLibraryForImports()
+        let (dune, emma) = (URL(fileURLWithPath: "/tmp/Inbox/Dune.epub"), URL(fileURLWithPath: "/tmp/Inbox/Emma.epub"))
+        let nothing = ImportProgressWording.nothingImportedTitle
+        model.filesTriedAgain = ["Dune.epub"]
+        for (title, files, words) in [
+            (nothing, [dune], "It failed again. It is damaged."),
+            (nothing, [emma], "It is damaged."),
+            (nothing, [dune, emma], "It is damaged."),
+            (nothing, [], "It is damaged."),
+            (ImportProgressWording.bookImportedTitle, [dune], "It is damaged."),
+        ] {
+            model.presentAlert("It is damaged.", title: title, keeping: files)
+            XCTAssertTrue(eventually { model.showError }, "no alert about \(files)")
+            XCTAssertEqual(model.errorMessage, words, "\(title), \(files.map(\.lastPathComponent))")
+            model.showError = false
+            XCTAssertTrue(eventually { !model.isAlertUp })
+        }
     }
 
     /// What Remove deleted is said by its name, and several files by their number (B325).

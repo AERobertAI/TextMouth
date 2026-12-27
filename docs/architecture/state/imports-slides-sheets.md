@@ -34,6 +34,8 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - Every reader feeds rows to one `SheetBookWriter` (`beginSheet`, `addRow` while `wantsMoreRows`, `endSheet`, `finish`), which writes Markdown literals, so no cell is markup, and never holds a row.
 - When requested, `ExcelPrintMargins` reads the printed words in XML or BIFF and `ODSReader` follows the sheet style to its master page.
   `SheetBookWriter` adds those lines before the first row it writes, so an empty or hidden sheet contributes nothing.
+- For an audiobook's track list (`AudioTrackList`), `SheetBookWriter` hands each row's visible cells to a closure instead of writing a book.
+  The file, each expanded part and the cells of all sheets are then held to 4 MiB each, and a damaged or cut sheet gives no list.
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.
 - `SheetCellFormatter` and `SheetNumberFormat` write a number by its format code in the interface language's locale, with `SheetEpoch` for the 1900 or 1904 date system; every reader uses them, Numbers' too, so one workbook reads the same saved as .xls, .xlsx, .ods, or .numbers.
   A `Double` holds 15 digits at most, so a reader that has the number's own digits passes them as `exactly`.

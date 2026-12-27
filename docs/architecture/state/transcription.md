@@ -39,7 +39,7 @@ The import hears the first seconds of a talking book's chapters to name them (FM
 - The stretch (`SpeechAnalyzerEngine.sentences(inFileAt:from:lasting:locale:)`, macOS 26 or iOS 26) decodes the `duration` seconds from `start` into one buffer in the file's format.
   It converts the buffer to the format the analyzer asks for (SpeechAnalyzer's bestAvailableAudioFormat) and yields it as one input.
   Nothing is written or played, and a stretch past the file's end has nothing to hear and ends with no results.
-  A file `isNeverDecodedInApp` throws `unreadableFile` before Apple's decoder sees it.
+  A file that `ObjCException.openAudioFile(forReading:)` refuses throws `unreadableFile` ([the guard](imports-audio.md#which-files-apples-frameworks-may-open)).
 - `ChapterNameFrames` turns seconds and a sample rate into frame positions and counts, checked as `Double` before the conversion that traps when a number does not fit.
   A SMIL clip time may be "inf", "nan", or "1e400", and a CAF file may claim any rate.
   `stretch(from:lasting:rate:length:)` cuts the count at the file's end and returns nil for no frame; `convertedCapacity(of:from:to:)` sizes the converter's output with 1,024 frames of room.
@@ -139,7 +139,7 @@ The iPhone's transcription (DR27): the Mac's presenter, center, service, and sto
   An end gets a card when a card showed it, when iOS stopped it, or when the app was not active; a failure the open sheet shows gets none.
   Its events are the export card's (`PhoneExportSession.CardEvent`), so `PhoneExportCardFocus` moves focus for both.
 - How others observe it: `closedBooks` names the book and the screen its command came from (`PhoneTranscriptionClosing.Origin`), and only that screen returns VoiceOver's focus, to the row or to Book Actions.
-  `PhoneLibraryRows` rebuilds when `TranscribedBooks` changes, and the hub looks for transcripts when the number of books changes and when the app becomes active.
+  `PhoneLibraryRows` builds a book's row again when `TranscribedBooks` changes for it, and the hub looks for transcripts when the number of books changes and when the app becomes active.
   `TranscriptionJobCenter.announcesMilestones` is false on the iPhone (`PhoneTranscriptionWiring`), so only the start and the end are said.
 - An interface test's launch can script a missing speech model (`PhoneLaunchRequest.speechModelVariable`, debug builds only).
 

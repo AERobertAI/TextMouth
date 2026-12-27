@@ -92,7 +92,7 @@ Before installing a change under the same name, both an update and a full fetch 
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
-- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked, since that of a file locked in Finder could be neither renamed nor deleted (B205);
+- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked and made writable: a locked one could be neither renamed nor deleted (B205), a read-only one not replaced (B340);
 - the locked copies that earlier versions left in `Staging/` and in the book's folder go at the book's next backup (`removeLockedCopies`): only a locked one, under such a copy's name, whose SHA-256 is that of a blob the package or the folder holds whole; any other stays;
 - a blob already in the folder isn't copied again, and nothing is written over a file (R4), except a [damaged blob](library-sync.md#damaged-copies-in-the-sync-folder);
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);

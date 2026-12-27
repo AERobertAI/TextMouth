@@ -81,11 +81,10 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - split_word_signs: a run of two or more of the word signs ⠯ ⠿ ⠷ ⠮ ⠾ ⠁, each with the capital sign it may have, at least one of them not "a", and nothing but the marks that may end a word, is spaced into words.
     The pairs are ⠷⠮ "of the", ⠯⠮ "and the", ⠷⠁ "of a", ⠾⠁ "with a", ⠿⠮ "for the", and ⠾⠮ "with the", read as words where the table read the unit as "ofthe".
     A capitalized "the" and "a", ⠠⠮⠁, is the name Thea and is not split.
-  - spell_still: ⠌⠲, with a capital sign or without and the marks that may end a word, is spelled "still" and its period, unless it can be "St.".
+  - spell_still: ⠌⠲, which the table always read as "St.", with a capital sign or without and the marks that may end a word, is spelled "still" and its period, unless it can be "St.".
     A capital sign, and either the next word capitalized ("St. Paul") or the word before it a capitalized one that does not end a sentence.
     (follows_unfinished_capitalized_word: its last cell, before closing quotation marks and parentheses, is no period, exclamation mark, or question mark, as in "Main St.").
     A capitalized "Still." that follows a sentence's end, or is the whole record, is read as "Still."
-    The table read ⠌⠲ always as "St."
   - `is_initial` and `is_numeral` (DR12): a letter with a full stop is an initial or an outline's letter where the words around it say so, and V, X, L, or C after "chapter" and the like is a numeral; both get ⠰.
     `M. Waldman` was `More. Waldman`, and `Go. Leave me.` stays.
   - spell_inside_word: `spell_be` spells ⠆⠋ and ⠆⠎ at the start of a word, or of its part after a hyphen, as "bef" and "bes" where more of the word follows: "befuddled" was "beforeuddled", and "besieged" "besideieged".
@@ -93,6 +92,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
     `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
+  - `end_letter_signs` ends a letter sign's reach at a hyphen or a dash with a word after it (B338): "al-always" was "al-alw", and "vitamin C--that" was "vitamin C--t".
   - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
@@ -125,7 +125,7 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
 - Of 102 numbers and phrases that liblouis wrote, 96 read back right in contracted EBAE and 94 in uncontracted, where 44 did before.
 
 ## Contracted British braille
-<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, ebaeTableID, en_GB.tbl, en-gb-g1.utb, ITALIC_BEGINS, British Braille 2004, B155; status: incomplete; issues: FU85; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
+<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, ebaeTableID, en_GB.tbl, en-gb-g1.utb, ITALIC_BEGINS, British Braille 2004, B155; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
 
 liblouis's contracted British table (`en_GB.tbl`, system bauk) writes British braille and reads it badly: 82 words in 100 of three novels came back right (B155).
 The code shares its contractions, punctuation, and letter sign with EBAE, so `BrailleTranslator.translate` reads it with the contracted EBAE table, once `BritishBraille.inEBAE(_:)` has rewritten what the two write differently, by the rules of *British Braille* (2004): 99.9 in 100 are right so.

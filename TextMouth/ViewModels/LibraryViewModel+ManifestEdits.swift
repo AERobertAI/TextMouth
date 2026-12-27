@@ -266,8 +266,8 @@ extension LibraryViewModel {
         guard let row = bookByID(bookID), title != nil || author != nil || !details.isEmpty else { return nil }
         let newTitle = title ?? row.title
         let newAuthor = author ?? row.author
-        let newDetails = details.filter { $0.value != row.details[$0.key] ?? "" }
-        if newTitle != row.title || newAuthor != row.author || !newDetails.isEmpty {
+        let newDetails = details.filter { !$0.value.hasSameSpelling(as: row.details[$0.key] ?? "") }
+        if !newTitle.hasSameSpelling(as: row.title) || !newAuthor.hasSameSpelling(as: row.author) || !newDetails.isEmpty {
             updateBook(id: bookID) { book in
                 book.title = newTitle
                 book.author = newAuthor

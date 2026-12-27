@@ -286,6 +286,7 @@ Not yet checked:
 - A manifest.json in the ZIP, at its top level or inside the one folder that holds everything, as Finder's Compress command makes it, can name the book, its author, its series and its narrator.
   It can also put the tracks in your order with titles of their own, group them under headings, and set the pauses between them.
 - An import whose manifest has a mistake stops and says what is wrong and where (see [The audiobook manifest](audiobook-manifest.md)).
+- A spreadsheet in the ZIP can give the order and the titles instead (see [A spreadsheet as a track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list)).
 
 ## A DAISY audio book in a ZIP
 <!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, heading levels, talking book, chapter names, D2; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Parsers/ChapterNameRules.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Services/FileImportService+ChapterNaming.swift; status: incomplete; issues: FMT63 -->

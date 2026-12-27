@@ -144,22 +144,20 @@ struct PhoneGoToModel {
     }
 
     /// Takes `text` from `field`, by the Mac's rule (`JumpFieldOutcome`):
-    /// the text the field started at closes the sheet without moving,
-    /// unless `submitsUnchanged` says it's an answer, as a page label the
-    /// book uses twice is; anything else goes to `submit`, the reader's
-    /// jump, which returns nil once it has jumped or the refusal. A refusal
-    /// is kept for its field, and any other field's is forgotten, so one
-    /// sentence shows at a time.
+    /// the text the field started at closes the sheet without moving, except
+    /// the page's, which goes to that page's start; anything else goes to
+    /// `submit`, the reader's jump, which returns nil once it has jumped or
+    /// the refusal. A refusal is kept for its field, and any other field's is
+    /// forgotten, so one sentence shows at a time.
     mutating func take(
         _ text: String,
         from field: PhoneGoToField,
-        submitsUnchanged: Bool = false,
         submit: @MainActor (String) -> String?
     ) -> JumpFieldOutcome {
         let outcome = JumpFieldOutcome.taking(
             text,
             startedAt: startingText(of: field),
-            submitsUnchanged: submitsUnchanged,
+            submitsUnchanged: field == .page,
             submit: submit
         )
         refusals = [:]
@@ -193,12 +191,7 @@ extension PhoneGoToModel {
     mutating func take(_ text: String, from field: PhoneGoToField, in reader: ReaderViewModel) -> JumpFieldOutcome {
         switch field {
         case .page:
-            return take(
-                text,
-                from: field,
-                submitsUnchanged: reader.goToPageLabelIsRepeated(text),
-                submit: reader.goToPage(typed:)
-            )
+            return take(text, from: field, submit: reader.goToPage(typed:))
         case .percent:
             return take(text, from: field, submit: reader.goToPercent(typed:))
         case .time:

@@ -13,7 +13,7 @@ extension ReaderViewModel {
     static let speechSpeedStep: Double = 25
 
     /// How far one step of a pitch slider moves a voice's pitch.
-    static let speechPitchStep: Double = 0.1
+    static let speechPitchStep = SettingsPolicy.pitchStep
 
     /// Use the same step for keyboard commands, menus, and playback buttons.
     /// Audio multipliers and speech WPM are different units: audio books move

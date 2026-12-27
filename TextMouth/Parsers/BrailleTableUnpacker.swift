@@ -152,7 +152,7 @@ package final class BrailleTableUnpacker: Sendable {
         if verified.contains(entry.name) { return true }
         fileHashed(entry.name)
         guard let data = try? Data(contentsOf: destination, options: .alwaysMapped),
-              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == entry.sha256
+              SHA256.hash(data: data).lowercaseHex == entry.sha256
         else { return false }
         verified.insert(entry.name)
         return true

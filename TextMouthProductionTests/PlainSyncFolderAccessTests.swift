@@ -100,6 +100,20 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
     }
 
+    /// The copy of a book from a CD could be read-only here too (B340). One that is damaged is replaced all the same.
+    func testAReadOnlyCopyIsReplaced() throws {
+        let (access, folder) = try makeAccess()
+        let copy = folder.appendingPathComponent("a.bin"), whole = folder.deletingLastPathComponent().appendingPathComponent("whole.bin")
+        try Data("dam".utf8).write(to: copy)
+        try Data("whole".utf8).write(to: whole)
+        XCTAssertEqual(chmod(copy.path, 0o444), 0)
+
+        try access.copyIn(whole, to: copy, replacing: true)
+
+        XCTAssertEqual(try Data(contentsOf: copy), Data("whole".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [copy.lastPathComponent])
+    }
+
     /// What counts as a deleted folder, and that the access reports one as missing.
     func testAFolderInATrashIsMissing() async throws {
         XCTAssertTrue(SyncFolderIO.isDeleted(URL(fileURLWithPath: "/Users/reader/.Trash/TextMouth Sync")))

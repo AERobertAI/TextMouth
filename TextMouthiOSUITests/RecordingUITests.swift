@@ -29,7 +29,7 @@ final class RecordingUITests: TextMouthUITestCase {
     /// time, and the level, in that order; each control that has a value says
     /// it; and Stop and Add Marker are dimmed until a take is under way.
     func testTheNewRecordingScreenHasItsOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         openNewRecording(in: app)
 
         let elements = try elementsOfSheet(titled: "New Recording", in: app)

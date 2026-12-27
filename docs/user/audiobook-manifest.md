@@ -7,6 +7,7 @@ A ZIP of audio tracks becomes one audiobook in TextMouth, with a heading for eac
 Without a manifest, each heading is its track's file name without the extension, in the order Finder sorts the names, counting numbers as numbers ("Track 2" before "Track 10"); tracks in folders inside the ZIP count too.
 A file named manifest.json in the ZIP lets you name the book, put the tracks in your own order, give each track a proper title, group tracks under headings of their own, and set the pauses between tracks.
 Without a manifest, a CUE sheet in the ZIP gives the tracks it names their headings (see [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#cue-sheets-and-label-files)), and a manifest.json always takes its place.
+Without either, a spreadsheet in the ZIP can list the tracks (see [A spreadsheet as a track list](#a-spreadsheet-as-a-track-list)).
 
 This document is the complete reference.
 It is written so you can also hand it to an assistant, with your list of file names, and ask it to write the manifest for you.
@@ -14,8 +15,9 @@ It is written so you can also hand it to an assistant, with your list of file na
 ## What works in which version
 <!-- id: manifest-versions; keys: older build, 0.2.0, 0.6.14, narrator, series, Ogg import, compatibility; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
 
-- **In version 0.6.14 or later:** everything this document describes.
-- **From version 0.2.0 to 0.6.13:** the same without the keys series, seriesNumber, and narrator.
+- **In version 0.6.15 or later:** everything this document describes.
+- **In version 0.6.14:** the same without a spreadsheet as a track list.
+- **From version 0.2.0 to 0.6.13:** also without the keys series, seriesNumber, and narrator.
   These versions don't know the three keys, and refuse to import a manifest that holds one.
   They can edit an imported audiobook's manifest where it is, and import a plain folder of tracks.
 - **In an older build:** TextMouth reads only title, author, order, and chapters.
@@ -173,6 +175,38 @@ The import checks:
 - Or unzip the tracks into a folder, put manifest.json in that folder, and compress the folder with Finder.
 - TextMouth takes the title, author, series, number in series, narrator, order, titles, and headings when it imports the ZIP, and reads the pauses again each time the book opens.
   To change a book you have already imported, edit its manifest with Edit Manifest in Default Editor, or edit it in Finder (both below); there is no need to import it again.
+
+## A spreadsheet as a track list
+<!-- id: track-list-spreadsheet; keys: CSV, TSV, Excel, OpenDocument, File, Order, Chapter, FR59; src: TextMouth/Parsers/AudioTrackList.swift, TextMouth/Services/FileImportService.swift -->
+
+One spreadsheet in the ZIP, or in another archive of tracks, can arrange them when there is neither a manifest.json nor a cue sheet that does.
+It is a CSV, TSV, Excel, or OpenDocument file with the list on one visible sheet.
+Its first row names the columns, in English whatever language TextMouth speaks, and every further row is a track:
+
+```csv
+File,Order,Title,Chapter,Book,Author
+01.wav,2,Questions,Friday,At the till,Jo Patel
+02.wav,1,Demonstration,Friday,,
+```
+
+Here Friday becomes a heading with Demonstration and Questions beneath it, in that order.
+
+- **File:** the track's file name with its extension.
+  When two folders hold a track of the same name, write the folder too, as in `Disc 2/01.wav`.
+- **Order:** a whole number from zero up, a different one for each track.
+  Without this column the tracks play in the order of the rows.
+- **Title:** the track's heading.
+- **Chapter:** a heading above the tracks that follow each other with the same one.
+  Without a Title column it is the track's own heading.
+- **Book** and **Author:** the book's title and author, once or in every row.
+  Where the rows disagree, the book gets the one it would have without the list.
+
+Only File is needed.
+A sheet that is a single column of file names, without a row for the column's name, gives the order alone.
+Tracks that the list leaves out play after the others, in Finder's order, and no pauses are added.
+
+If a file isn't there or is listed twice, a number is missing, or there are two lists, the tracks import in their usual order.
+TextMouth keeps the archive, so you can still open the whole spreadsheet.
 
 ## Editing an imported book's manifest
 <!-- id: manifest-edit-imported; keys: Edit Manifest in Default Editor, Edit Manifest With…, Manifest updated, Manifest not updated, Show Package Contents, .tmb package, Go to Folder; src: TextMouth/Models/BookManifestEditWording.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/ViewModels/ReaderViewModel+ManifestEdit.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Phone/PhoneBookManifestEditing.swift; status: incomplete; issues: DR33 -->

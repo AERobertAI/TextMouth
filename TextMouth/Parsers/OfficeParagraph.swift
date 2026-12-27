@@ -12,6 +12,8 @@ package struct OfficeRun: Equatable {
     /// Whether the text is hidden (a paragraph style hides its text, and a
     /// span can show it again): hidden text is not kept.
     package var hidden = false
+    /// Destination of the enclosing link, inherited by its styled spans.
+    package var link: String?
 
     /// This run with the properties given put over it; a nil one is
     /// inherited. `size` is in half points.
@@ -37,8 +39,9 @@ package enum OfficePiece {
     case text(String, OfficeRun)
     /// `text:line-break`.
     case lineBreak
-    /// A picture in the line, with the words it is read as (DR35).
-    case picture(String)
+    /// A picture in the line, with the words it is read as (DR35), and the
+    /// destination of the link around it.
+    case picture(String, link: String?)
     /// A page begins here (a hard break, or a break before the paragraph),
     /// and, if no letter or digit has been read, no page begins yet.
     case pageStart
@@ -81,6 +84,9 @@ package struct OfficeOpenParagraph {
     /// a span shows some of its words again.
     package var isHiddenByStyle = false
 
+    /// Whether its style draws a line above or below it (`RTFBlock.line`).
+    var hasLine = false
+
     /// Whether the paragraph's fields hide it altogether.
     package var isHidden: Bool { hidingFields > 0 && shownFields == 0 }
 
@@ -120,6 +126,14 @@ package struct OfficeOpenParagraph {
     /// reads a run of white space in the markup as one space, and none at
     /// the start of a paragraph or after a line break.
     private var followsSpace = true
+    /// Whether a shape that is read after the paragraph stood here last.
+    private var followsShape = false
+
+    /// Whether what comes next would touch the text so far.
+    private var endsInText: Bool {
+        guard case .text(let before, _)? = pieces.last, let last = before.unicodeScalars.last else { return false }
+        return !last.properties.isWhitespace
+    }
 
     package init(kind: RTFBlockBuilder.Kind, run: OfficeRun) {
         self.kind = kind
@@ -148,6 +162,10 @@ package struct OfficeOpenParagraph {
     package mutating func addCharacters(_ characters: String) -> Int {
         // Hidden text is not kept, and does not change the spacing around it.
         guard !run.hidden else { return 0 }
+        if followsShape, let first = characters.unicodeScalars.first {
+            followsShape = false
+            if endsInText, TextutilPageBreaks.isCounted(first) { add(" ") }
+        }
         var text = ""
         for scalar in characters.unicodeScalars {
             switch scalar {
@@ -206,9 +224,13 @@ package struct OfficeOpenParagraph {
     /// Adds a picture read as `words` where it stands.
     package mutating func addPicture(_ words: String) {
         guard !run.hidden else { return }
-        pieces.append(.picture(words))
+        pieces.append(.picture(words, link: run.link))
         followsSpace = false
     }
+
+    /// Marks that a shape stands here in its line, though it is read after the
+    /// paragraph: a letter or digit that comes next begins a word of its own.
+    mutating func partWords() { followsShape = true }
 
     /// Marks that a page begins here. A hard break between words that touch
     /// (Word writes `and`, a page break, `continues` in one run) keeps them
@@ -216,8 +238,7 @@ package struct OfficeOpenParagraph {
     /// joins nothing. The layout's own break (`soft`) adds no space: it
     /// falls between words, and not inside one.
     package mutating func addPageStart(soft: Bool = false) {
-        if !soft, case .text(let before, _)? = pieces.last, let last = before.unicodeScalars.last,
-           !last.properties.isWhitespace {
+        if !soft, endsInText {
             add(" ")
             followsSpace = true
         }
@@ -276,6 +297,37 @@ package struct OfficeOpenList {
     /// that paragraph is the item's; the item's others are paragraphs of
     /// the text.
     package var awaitsFirstParagraph = false
+    /// The restart written on this item and the most recent number in
+    /// this list. Other paragraphs and nested lists use neither up.
+    var itemStart: Int?
+    var lastNumber: Int?
+    /// An item may choose a different list style for its own mark.
+    var itemStyle: String?
+    /// A later list can continue this one by name. A continuation without
+    /// a name needs the style of the preceding list at the same depth.
+    var id: String?
+    var continuesPrevious = false
+    /// In the older numbered-paragraph representation the element is a
+    /// one-item list at a stated depth. Its list id groups the paragraphs.
+    var paragraphLevel: Int?
+    var paragraphList: String?
+
+    /// Counts left by finished lists in one text flow. A note or a text
+    /// box neither continues the outer list nor changes its counts.
+    struct Counts {
+        var named: [String: Int] = [:]
+        var previous: [Int: (style: String?, number: Int?)] = [:]
+        var paragraphs: [String: [Int: (style: String?, number: Int?)]] = [:]
+    }
+}
+
+/// A table being read.
+package struct OfficeOpenTable {
+    /// Whether its style ends its page (`fo:break-after`).
+    let startsPageAfter: Bool
+    /// The paragraphs of the cell open, if a file repeats the cell, to be
+    /// read again for each repeat.
+    var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
 }
 
 /// Where paragraphs are being collected: the main text, or the notes that
@@ -285,14 +337,8 @@ package final class OfficeFlow {
     /// Builds the blocks: it gathers the words, places the pages, groups
     /// the cells of a table, and keeps the budget (`RTFBlockBuilder`).
     package var builder: RTFBlockBuilder
-    /// How many tables are open: a table inside a cell is read into the
-    /// cell around it.
-    package var tableDepth = 0
-    /// Whether each open table's style ends its page (`fo:break-after`).
-    package var tablesStartPageAfter: [Bool] = []
-    /// The paragraphs of the cell open, if a file repeats the cell, to be
-    /// read again for each repeat.
-    package var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
+    /// The tables open, outermost first.
+    var tables: [OfficeOpenTable] = []
     /// The notes of the paragraphs written in this flow, in file order: the
     /// notes of a note follow it.
     package var committedNotes: [OfficeFlow] = []
@@ -304,7 +350,8 @@ package final class OfficeFlow {
     /// The lists open, outermost first, and the lists open outside each
     /// text box that is open (a text box starts lists of its own).
     package var lists: [OfficeOpenList] = []
-    package var listsOutsideTextBoxes: [[OfficeOpenList]] = []
+    var listCounts = OfficeOpenList.Counts()
+    var listsOutsideTextBoxes: [(open: [OfficeOpenList], counts: OfficeOpenList.Counts)] = []
     /// The paragraphs open, outermost first: a text box in a paragraph
     /// holds paragraphs of its own.
     package var paragraphs: [OfficeOpenParagraph] = []

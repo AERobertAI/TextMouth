@@ -240,7 +240,7 @@ final class FLACEncoder {
     /// Core Audio finds no sound in a file with no other frame (measured on
     /// macOS 27.2.1). Rates without a code are given in Hz up to 65,535, and
     /// only those above are left to STREAMINFO.
-    private static func verbatimFrame(_ samples: Data, channels: Int, width: Int, sampleRate: Int) -> Data {
+    static func verbatimFrame(_ samples: Data, channels: Int, width: Int, sampleRate: Int) -> Data {
         let frameBytes = channels * width
         let inHertz = rateCodes[sampleRate] == nil && sampleRate <= UInt16.max
         let rate = rateCodes[sampleRate] ?? (inHertz ? 13 : 0)
@@ -280,7 +280,7 @@ final class FLACEncoder {
 
     /// The four bytes before a metadata block: whether it is the last one, its
     /// type, and its size in 24 bits.
-    private static func blockHeader(_ type: UInt8, size: Int, isLast: Bool = false) -> Data {
+    static func blockHeader(_ type: UInt8, size: Int, isLast: Bool = false) -> Data {
         Data([type | (isLast ? 0x80 : 0)]) + bigEndian(UInt64(size), bytes: 3)
     }
 
@@ -288,14 +288,35 @@ final class FLACEncoder {
     /// but the last hold as many; the smallest and the largest FLAC frame in
     /// bytes; the sample rate in 20 bits, the channels less one in 3, the bits
     /// a sample less one in 5, and the length in frames in 36; the checksum.
+    static func streamInfo(
+        blockSize: Int,
+        frameSizes: ClosedRange<Int>?,
+        sampleRate: Int,
+        channels: Int,
+        bitsPerSample: Int,
+        frames: Int64,
+        checksum: Data
+    ) -> Data {
+        let block = UInt64(blockSize)
+        let sound = UInt64(sampleRate) << 44 | UInt64(channels - 1) << 41
+            | UInt64(bitsPerSample - 1) << 36 | UInt64(frames)
+        return bigEndian(block, bytes: 2) + bigEndian(block, bytes: 2)
+            + bigEndian(UInt64(frameSizes?.lowerBound ?? 0), bytes: 3) + bigEndian(UInt64(frameSizes?.upperBound ?? 0), bytes: 3)
+            + bigEndian(sound, bytes: 8) + checksum
+    }
+
+    /// This encoder's STREAMINFO block, once all frames are written.
     private func streamInfo() -> Data {
         let stream = input.streamDescription.pointee
-        let block = UInt64(framesInAFLACFrame)
-        let sound = UInt64(stream.mSampleRate.rounded()) << 44 | UInt64(stream.mChannelsPerFrame - 1) << 41
-            | UInt64(stream.mBitsPerChannel - 1) << 36 | UInt64(framesEncoded)
-        return Self.bigEndian(block, bytes: 2) + Self.bigEndian(block, bytes: 2)
-            + Self.bigEndian(UInt64(frameSizes?.lowerBound ?? 0), bytes: 3) + Self.bigEndian(UInt64(frameSizes?.upperBound ?? 0), bytes: 3)
-            + Self.bigEndian(sound, bytes: 8) + Data(checksum.finalize())
+        return Self.streamInfo(
+            blockSize: framesInAFLACFrame,
+            frameSizes: frameSizes,
+            sampleRate: Int(stream.mSampleRate.rounded()),
+            channels: Int(stream.mChannelsPerFrame),
+            bitsPerSample: Int(stream.mBitsPerChannel),
+            frames: framesEncoded,
+            checksum: Data(checksum.finalize())
+        )
     }
 
     /// The last `bytes` bytes of `value`, the greatest first.

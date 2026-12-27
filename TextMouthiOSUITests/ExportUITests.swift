@@ -52,7 +52,7 @@ final class ExportUITests: TextMouthUITestCase {
     /// folder. Share… can be pressed at once. The sheet passes Apple's audit,
     /// and Cancel closes it, which returns the reader's control.
     func testTheSheetHasTheSpecsOrderPassesTheAuditAndCancels() throws {
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
 
         let elements = try openTheSheet(in: app)
 
@@ -165,7 +165,7 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["PEF"].appears(within: Self.patience), "No PEF among the choices:\n\(app.debugDescription)")
         let choices = try elementsOfSheet(titled: "Convert to", in: app)
         assertOrder(
-            ["Convert to", "Cancel", "Markdown", "HTML", "RTF", "Word (.docx)", "OpenDocument Text (.odt)", "EPUB", "BRF", "PEF"],
+            ["Convert to", "Cancel", "Markdown", "HTML", "RTF", "Word (.docx)", "OpenDocument Text (.odt)", "EPUB", "PDF", "BRF", "PEF"],
             in: choices
         )
         XCTAssertTrue(app.buttons["Markdown"].isSelected, "Markdown, the current choice, is not marked selected")
@@ -272,6 +272,16 @@ final class ExportUITests: TextMouthUITestCase {
 
     // MARK: - An Audiobook's Audio
 
+    /// Both audio exports read the choices and the files written. Keep motion in the tests of the share sheet,
+    /// the Library's context menu and the scrolled-away rows at the largest size.
+    private func openAudioExport(of book: String, to folder: URL) throws -> XCUIApplication {
+        var environment = Self.withoutAnimations
+        environment["TEXTMOUTH_EXPORT_TO"] = folder.path
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: environment)
+        _ = try openReaderSheet("Export this book", titled: "Export \(Self.audiobookTitle)", waitingFor: "Cancel", in: app)
+        return app
+    }
+
     /// An audiobook's Audio, switched on from the start, is followed by its Convert audio to row, valued Unchanged. It
     /// opens the formats, Cancel first, which Cancel leaves with nothing chosen. Choosing FLAC puts FLAC in the row and
     /// in the switch; a book of one file gets no switch for joining tracks. Export then writes that one file, named after
@@ -281,8 +291,7 @@ final class ExportUITests: TextMouthUITestCase {
             .appendingPathComponent("ExportUITests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 4)
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
-        _ = try openReaderSheet("Export this book", titled: "Export \(Self.audiobookTitle)", waitingFor: "Cancel", in: app)
+        let app = try openAudioExport(of: book, to: folder)
         XCTAssertTrue(kindSwitch("Audio", in: app).appears(within: Self.patience), "No Audio switch:\n\(app.debugDescription)")
         let row = app.buttons["Convert audio to"]
         XCTAssertTrue(row.appears(within: Self.patience), "No Convert audio to row:\n\(app.debugDescription)")
@@ -330,9 +339,8 @@ final class ExportUITests: TextMouthUITestCase {
             try files.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
         }
         let folder = parent.appendingPathComponent("Converted", isDirectory: true)
-        let app = try launchIntoTheReader(sendingBookAt: book.path, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+        let app = try openAudioExport(of: book.path, to: folder)
         let title = "Export \(Self.audiobookTitle)"
-        _ = try openReaderSheet("Export this book", titled: title, waitingFor: "Cancel", in: app)
         let row = app.buttons["Convert audio to"]
         let join = "Join the tracks into one file"
         XCTAssertTrue(row.appears(within: Self.patience))
@@ -392,7 +400,11 @@ final class ExportUITests: TextMouthUITestCase {
         let convert = app.buttons["Convert to"]
         try scrollTo(convert, in: app)
         tap(convert, until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["BRF"].tap()
+        // The list of formats is longer than the screen at this size, and a row below the screen is made only when the list
+        // is scrolled to it, by a finger or by VoiceOver's swipes.
+        let braille = app.buttons["BRF"]
+        try scrollTo(braille, in: app)
+        braille.tap()
         XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
 
         // Scroll down until the last braille row shows and the first has left the list.

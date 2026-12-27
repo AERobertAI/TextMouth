@@ -261,6 +261,8 @@ final class AppleConvertedContainerTests: XCTestCase {
             let before = try Data(contentsOf: source)
             let count = try XCTUnwrap(CAFMarkerReader.read(at: source)?.unstatedPacketCount, sample)
             XCTAssertEqual(count.packets, packets, sample)
+            // As one from a CD is (B340). TextMouth writes into the copy.
+            XCTAssertEqual(chmod(source.path, 0o444), 0)
 
             let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)

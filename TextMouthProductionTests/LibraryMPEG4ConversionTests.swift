@@ -546,6 +546,20 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         try assertTranscriptIsShown(of: book, describing: paths)
     }
 
+    /// A file from a CD was as read-only in the library, and couldn't be
+    /// replaced (B340). It is converted like any other.
+    func testAReadOnlyFileIsConvertedInItsPlace() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Read-Only")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        XCTAssertEqual(chmod(file.path, 0o444), 0)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertEqual(try Data(contentsOf: file), aac)
+    }
+
     // MARK: - A Stop During the Commit
 
     /// A conversion that ends leaves no note for the next launch, and a note

@@ -423,6 +423,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             (",S-,T-,O-,P", "S-T-O-P"), ("C-H-E-E-S-E", "c-h-e-e-s-e"), ("A-B-C", "a-b-c"), ("0A-B-C", "by a-b-c"),
             // Without a vowel too: "T-H-G" is Rule II.13.b's own.
             (",T-,H-,G", "T-H-G"), (",N-,B-,C NEWS", "N-B-C news"), (",H-M-M1", "H-m-m,"), ("R-S-V-P", "r-s-v-p"), ("/-/ILL", "st-still"),
+            // The letters of a short form, which a word with a vowel goes on with: liblouis read "blind-blood" and "friend-from" (B338).
+            ("BL-BLOOD", "bl-blood"), ("8,BL-BL-BLUE1", "\"Bl-bl-blue,"), ("FR-FROM", "fr-from"), (",8FR-FROM0'", "'fr-from'"), (",,BL-,,BLOOD", "BL-BLOOD"),
         ])
         // Compounds of words, and letters with their letter signs.
         try assertUnchanged([
@@ -430,6 +432,42 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("_W-WIDE WEB", "world-wide web"), ("_M-M9D$ M5", "many-minded men"), ("H-HIS-C>CASE", "have-his-carcase"),
             ("J-L-T", "just-like-that"), (",W-,I-D", "Will-I-do"),
             ("/-/&+", "still-standing"), ("TAKEN-F-FILES", "taken-from-files"), (";X-RAY", "x-ray"), ("N-?ELESS", "not-theless"),
+            // Short forms beside each other, and inside a compound.
+            ("FR-FRLY", "friend-friendly"), ("HM-HMF", "him-himself"), ("FR-F-HELL", "friend-from-hell"),
+        ])
+    }
+
+    /// A stammer in italics is italic, also at the beginning of a quotation. The cells of its letters are TextMouth's own, and the
+    /// sign for italics before them was read as none (B338).
+    func testAnItalicStammerIsItalic() throws {
+        let samples: [(braille: String, print: String, italic: String)] = [
+            (".W-WILL Y", "w-will you", "w-will"), (".BL-BLOOD &", "bl-blood and", "bl-blood"), (",8.C-CD Y0'", "'c-could you'", "c-could"),
+        ]
+        for (sample, reading) in zip(samples, try readings(samples.map(\.braille), contracted)) {
+            XCTAssertEqual(reading.text, sample.print, sample.braille)
+            let italic = zip(reading.text.unicodeScalars, reading.emphasis).filter { $0.1 == .italic }.map(\.0)
+            XCTAssertEqual(String(String.UnicodeScalarView(italic)), sample.italic, sample.braille)
+        }
+    }
+
+    /// A letter sign holds up to a hyphen or a dash with a word after it (British 5.6.7), for letters that go on there have a sign of
+    /// their own (Rule II.12.a(4)). liblouis took it on to the blank: "vitamin C -- t is" (B338).
+    func testALetterSignEndsBeforeTheNextWord() throws {
+        try assertFixed([
+            (";X-B", "x-but"), (";,AL-AL", "Al-also"), (";AL-ALW", "al-always"), ("VITAM9 ;,C--T IS", "vitamin C -- that is"),
+            ("HA';AF--B N", "ha'af -- but not"), (",8;,AL0'--T IS", "'Al' -- that is"), ("8;,AL10--B M", "\"Al,\" -- but more"),
+            (",,*APT] ;,V--,,:", "CHAPTER V -- WHICH"), (";,N--N S", "N -- not so"), ("'N--;N--N A", "'n -- n -- not a"),
+            (";,W--,W Y", "W -- Will you"), (",MR4 ;,C--,T M", "Mr. C -- That more"),
+            // An apostrophe among the letters parts them from no dash (B334).
+            (";Y'LL--B N", "y'll -- but not"), (";,,Y'LL--,,B ,,N", "Y'LL -- BUT NOT"), (",,HA';AF--,,B", "HA'AF -- BUT"), ("! ;P'S--T", "the p's -- that"),
+        ])
+        // Letters drawn out have no sign of their own (Rule II.13.b), and TextMouth signs capitals after a hyphen. ⠰ begins "-tion" too.
+        try assertUnchanged([
+            ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), ("FR5-;N-*", "fren-n-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
+            // liblouis writes a letter with a full stop without the sign (Rule II.12.b(1)).
+            ("! ;X-Y4", "the x-y."), (";,A-B4", "A-b."), (";,F--,J4", "F -- J."), ("8;,L--,Z40", "\"L -- Z.\""),
+            // The hyphen that begins a word is "com".
+            ("-;TS--& M", "comments -- and more"), ("8,-;T-B", "\"Comment-but"), (",,-;TATOR--,,&", "COMMENTATOR -- AND"), ("-;Y--N", "comity -- not"),
         ])
     }
 

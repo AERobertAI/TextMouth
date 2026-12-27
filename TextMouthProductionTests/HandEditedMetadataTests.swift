@@ -142,6 +142,35 @@ final class HandEditedMetadataTests: XCTestCase {
         )
     }
 
+    /// An edit that only changes how an accent is stored (composed vs
+    /// decomposed) counts as a change and updates the book's stored scalars
+    /// (B339); saving the exact same form is still no change.
+    func testAnEditThatOnlyChangesHowAnAccentIsStoredCountsAsAChange() throws {
+        let composed = "Caf\u{00E9}"
+        let decomposed = "Cafe\u{0301}"
+        XCTAssertEqual(composed, decomposed, "precondition: Swift equality treats both forms as equal")
+        XCTAssertFalse(BookFolder.spellingsMatch(composed, decomposed))
+
+        let toComposed = Book.MetadataEdit(
+            opened: [.title: decomposed, .author: composed],
+            saved: [.title: composed, .author: composed]
+        )
+        XCTAssertEqual(Array(toComposed.changes.keys), [.title])
+        XCTAssertTrue(BookFolder.spellingsMatch(try XCTUnwrap(toComposed.changes[.title]), composed))
+
+        let toDecomposed = Book.MetadataEdit(
+            opened: [.title: composed, .author: composed],
+            saved: [.title: composed, .author: decomposed]
+        )
+        XCTAssertEqual(Array(toDecomposed.changes.keys), [.author])
+        XCTAssertTrue(BookFolder.spellingsMatch(try XCTUnwrap(toDecomposed.changes[.author]), decomposed))
+
+        var book = Self.makeBook()
+        book.title = decomposed
+        book.applyMetadataEdit(toComposed)
+        XCTAssertTrue(BookFolder.spellingsMatch(book.title, composed))
+    }
+
     /// The EPUB and the audio editors' edits are made of the values each
     /// shows (`Book.MetadataField.values(in:)`), as it opened with them and
     /// as they were saved.

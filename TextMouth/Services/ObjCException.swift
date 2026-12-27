@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import ObjCExceptionCatcher
 
@@ -64,5 +65,35 @@ enum ObjCException {
     /// reason, or "no reason given" when the exception has none.
     static func logLine(tag: String, for exception: NSException) -> String {
         "\(tag): \(Raised(exception).summary)"
+    }
+
+    /// Opens the audio file at `url` for reading and asks for its position
+    /// once inside `catching(_:)`, so Core Audio builds its decoder where an
+    /// Objective-C exception can be caught instead of ending the app (B331).
+    ///
+    /// `AVAudioFile(forReading:)` opens a FLAC file whose header names a tiny
+    /// block size (1 to 16 samples) and reports its length, then raises an
+    /// Objective-C exception (`'fmt?'`) the first time `framePosition` is
+    /// asked for. Probing `framePosition` here turns that raise into `Raised`,
+    /// and later position changes and reads reuse the decoder that succeeded.
+    /// Formats the import converts (Ogg above all) are refused before Core
+    /// Audio sees the file.
+    ///
+    /// - Throws: `CocoaError(.fileReadCorruptFile)` for a format never decoded
+    ///   in the app, AVFoundation's open error, or `Raised` when asking for
+    ///   `framePosition` raised an Objective-C exception.
+    static func openAudioFile(forReading url: URL) throws -> AVAudioFile {
+        // Never decode a format the import converts (B09, FMT09): Apple's
+        // Vorbis decoder once spun forever.
+        guard !ImportAudioConverter.isNeverDecodedInApp(url) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let file = try AVAudioFile(forReading: url) // lint-ok: ImportAudioConverter.isNeverDecodedInApp refuses every format the import converts first
+        // Core Audio builds the decoder on the first framePosition read; a
+        // tiny-block FLAC raises an Objective-C exception ('fmt?') here.
+        if let exception = catching({ _ = file.framePosition }) {
+            throw Raised(exception)
+        }
+        return file
     }
 }

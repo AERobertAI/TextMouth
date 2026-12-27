@@ -4,6 +4,54 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.15 (December 27, 2026)
+
+Update TextMouth on every device together.
+After the update, your rich text and OpenDocument books are read once more, and so are your books in contracted American, British and Hungarian braille.
+Word books with links, numbered lists or tables are compared with their files, and only those that now read differently are written anew.
+Bookmarks, notes and your place stay at their words.
+
+### New
+
+- Convert to, in the Export dialog, offers PDF: a tagged PDF whose headings, lists, tables, links and picture descriptions a screen reader finds, with the headings as its outline.
+- Rich text and OpenDocument books keep their links, tables and list numbers, as Word documents do.
+- A spreadsheet in the ZIP with your recordings can set their playing order, name the chapters and give the book its title and author.
+
+### VoiceOver
+
+- Go to Page with the number of the page you are on goes to that page's first paragraph and says so, as with any other page.
+  Before, the panel closed, and on the Mac VoiceOver was left on the window's toolbar.
+- On the Mac, after Cancel or Escape in Go to Page, VoiceOver goes back to the paragraph it came from in Formatted Text.
+  In Plain Text it goes back to the text, whether you jump or cancel.
+- On the iPhone, when a file sent to TextMouth fails again after Try Again, the alert begins with "It failed again."
+- On the iPhone, while the Library is open, a row says at once that its book is locked, couldn't be reloaded or is being read, and no longer that it is new once another device has opened it.
+
+### Documents
+
+- In Word documents, the words before and after a link no longer run together.
+- Numbered lists in Word documents go on after other text, two lists side by side stay two, and links written as fields keep their addresses.
+- In Word and rich text tables, the cells after a wide cell stand under their own headings.
+- Words no longer run together at pictures in rich text and OpenDocument, and exports keep the lines drawn between two parts.
+
+### Braille
+
+- Books can be exported in Persian, Cantonese, Taiwanese, mainland Chinese and Ethiopic braille whatever marks or Latin letters they hold.
+- Contracted Hungarian braille is read with far fewer wrong words, such as "kicsi", which came out as "kicsakis".
+- In American and British braille files, a word after a letter and a dash is read whole: "vitamin C—that" came out as "vitamin C—t".
+  Stammers such as "al-always" are right too, exported quotations no longer end at a dropped letter, as in "ha' been", and "ha'af" no longer reads as "ha'after".
+- British braille exports write names such as O'Dowd and O'Leary rightly. They came out as "O'dOwd" and "O'lEary".
+
+### Library and sync
+
+- Books that you add from a CD, a disk image or another read-only place can be synced, converted, edited and deleted like any others, and so can those you added before.
+- When two books use the same files and you remove one of them, the other goes on syncing, and no device loses its own file. A download no longer makes one of them open the other's file.
+- Remove Download leaves a book's files alone while another book that uses the same files is open, in use or kept, and tells you which one. It works from either of the two books.
+- An edit that only changes how an accented letter is stored is now saved: in Book Information, in the EPUB file, in an audiobook's list of tracks, and in Rename Folder.
+- On the Mac, importing an unpacked book folder stops and names a folder inside it that can't be opened. Before, the book came in without those files.
+- Reading chapter names from a rare kind of FLAC file, or transcribing one, no longer closes TextMouth. It says that it can't read the file's audio.
+- On the iPhone, typing a title in the Library works while a book downloads, and the Library answers sooner meanwhile.
+- The iPhone app takes almost half a megabyte less space.
+
 ## 0.6.14 (December 26, 2026)
 
 Update TextMouth on every device together.

@@ -28,7 +28,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 - **Still on this Mac:** type-checks (`make typecheck-mac`, `make typecheck-ios`), lints, `make check`, anything needing this Mac's voices, accessibility session, or signing identity, and tests the runner leaves out (below).
 
 ## How a run goes
-<!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
+<!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/alert_sounds.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
 
 1. **The request.**
    A train or a suite pushes a commit of the tree to test plus `.github/test-request.json`: `areas`, `classes`, `full`, and `shards`.
@@ -48,6 +48,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    In a job with both kinds, a class that was asked for and never ran fails the job, unless a test of it is left out by name.
    Each uploads its log and summary as `shard-results-N`.
    When the request has `"no_warnings": true`, as the merge gate's full suite (`run_suite.py --remote`) and `check.yml` send, a shard whose build shows a Swift warning fails by `make check`'s rule, though every test passed.
+   At the end of a Mac job, `alert_sounds.py` checks `systemsoundserverd`'s log for the test host and fails the run naming the test if it beeped (`"alert_sound_probe": true` plays one beep on purpose to test it, TL105).
 4. **Size** (macOS, beside the shards), when the request asks for `ios_size`, `mac_size`, or both: it measures each app asked for as it ships (see [the iPhone app's size](building-ios.md#the-iphone-apps-size) and [the Mac app's size](building-release.md#the-mac-apps-size-on-github)).
    A measurement that fails is one `Size: not measured:` line, never a failed job.
    It takes a macOS job from the Mac's shards, and is a full suite's sixth, which waits for a runner.
@@ -173,6 +174,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
   `voiceover_probe` asks whether VoiceOver starts, moves, and speaks in a test ([VoiceOver tests on GitHub](testing-voiceover.md)).
+  `flac_block_size_probe` lets `FLACEncoderTests` open files that end the test host if the app's guard against them fails (B331).
   `update_goldens` (with `no_skips`, as one shard) records `DocumentGoldenTests`' goldens on the runner and prints them into `run.log`, from which `runner_goldens.py extract` takes them ([Recording new goldens](testing-goldens.md)).
   It records, answers no question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.

@@ -25,8 +25,11 @@ A request sent by hand may carry "update_goldens": true (with "no_skips": true, 
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
 otherwise, since it costs about 72 seconds and its findings are settled), "speech_stop_probes": true, which does the same
-for the probes of SpeechStopSameTurnProbeTests (48 seconds), or "large_benchmarks": true, which lets the benchmarks run
-that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+for the probes of SpeechStopSameTurnProbeTests (48 seconds), "flac_block_size_probe": true, which lets the tiny-block
+FLAC test of FLACEncoderTests run (B331), "alert_sound_probe": true, which lets the intentional beep probe of
+HostedTestIsolationTests run (TL105), or "large_benchmarks": true, which lets the benchmarks run
+that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). A part of a shared list that names classes
+compiles only the test files they need, unless it says "every_test_file": true (compiles_only_needed). One may also ask for the
 VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
 whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
 verdict on the tests.
@@ -66,7 +69,8 @@ sys.dont_write_bytecode = True
 
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
-import github_run  # noqa: E402  (the path above must be set first)
+import alert_sounds  # noqa: E402  (the path above must be set first)
+import github_run  # noqa: E402
 import runner_audio_probe  # noqa: E402
 import runner_goldens  # noqa: E402
 import runner_ax_probe  # noqa: E402
@@ -135,7 +139,9 @@ def runner_environment(request):
     runner's time scale), and, for a request that asks for strict performance baselines,
     TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, for one that asks for the type-select probe,
     TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, for one that asks for the probes of how speech stops,
-    TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES=1, or, for one that asks for the large benchmarks,
+    TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES=1, for one that asks for the tiny-block FLAC probe,
+    TEST_RUNNER_TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE=1, for one that asks for the alert-sound probe,
+    TEST_RUNNER_TEXTMOUTH_ALERT_SOUND_PROBE=1, or, for one that asks for the large benchmarks,
     TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
     (as `make test PERFORMANCE_STRICT=1` does for the gate on the Mac)."""
     environment = dict(os.environ)
@@ -148,6 +154,10 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
     if request.get("speech_stop_probes"):
         environment["TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES"] = "1"
+    if request.get("flac_block_size_probe"):
+        environment["TEST_RUNNER_TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE"] = "1"
+    if request.get("alert_sound_probe"):
+        environment["TEST_RUNNER_TEXTMOUTH_ALERT_SOUND_PROBE"] = "1"
     if request.get("large_benchmarks"):
         environment["TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"] = "1"
     if request.get("update_goldens") is True:
@@ -307,6 +317,14 @@ def set_first_try_bundle_aside(bundle):
     return target
 
 
+def compiles_only_needed(request, environment):
+    """Whether the run compiles only the test files that its classes need (run-area.py --needed-files). A part of a shared list that
+    names classes and nothing else does (LIST_JOB is set by the list's workflow), unless it says "every_test_file": true. A train, an
+    area and a slice of the suite compile them all, since their verdict stands for the whole test bundle."""
+    return ("LIST_JOB" in environment and bool(request["classes"])
+            and not any(request.get(key) for key in ("areas", "full", "shard", "every_test_file")))
+
+
 def execute(train, command, sink_log, request, log, limit_minutes):
     """Runs `command` once under the train's watchdog and the time limit; returns (the printed result, whether the time
     limit stopped it). `sink_log` is True for the full suite, whose whole output is its log and whose result is
@@ -368,6 +386,7 @@ def run_tests(train, request, out, limit_minutes):
     else:
         command = test_command.area_command(request["areas"], request["classes"], derived, log,
                                             jobs=RUNNER_JOBS, beside=True,
+                                            needed_files=compiles_only_needed(request, os.environ),
                                             extra=runner_arguments(request, read_skips())
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):
@@ -454,6 +473,41 @@ def enforce_no_warnings(request, output, passed, log):
     return output, False
 
 
+def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
+    """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
+    in the summary and fails the run, unless a test that runs on GitHub's Macs only may have made it, being under way then or a
+    moment before; an unreadable log is noted without changing `passed`. The run's log says when each sound came."""
+    if not log.exists():
+        return output, passed
+    text = log.read_text(encoding="utf-8", errors="replace")
+    pids = alert_sounds.host_pids(text)
+    if not pids:
+        return output, passed
+    began = time.monotonic()
+    try:
+        events, elapsed = (query or alert_sounds.query_sound_log)(start=started_wall - 1, end=ended_wall + 1)
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        elapsed = time.monotonic() - began
+        print(f"run-on-runner: alert-sound log check failed after {elapsed:.2f}s: {error}", flush=True)
+        return output + f"\nAlert sounds: log could not be read ({error})\n", passed
+    hits = [when for when, pid in events if pid in pids]
+    print(f"run-on-runner: alert-sound log check took {elapsed:.2f}s ({len(hits)} sound(s) for host PID(s) "
+          f"{','.join(map(str, sorted(pids)))})", flush=True)
+    for when in hits:
+        print(f"  at {alert_sounds.clock(when)}: {alert_sounds.describe_time(text, when)}", flush=True)
+    if not hits:
+        return output, passed
+    here = alert_sounds.github_only_tests(text)
+    faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when))]
+    if meant := len(hits) - len(faults):
+        output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
+    if not faults:
+        return output, passed
+    summary = ", ".join(dict.fromkeys(alert_sounds.describe_time(text, when) for when in faults))
+    output += f"\nAlert sounds: {len(faults)} from test host ({summary})\nFAILED: alert sound played: {summary}\n"
+    return output, False
+
+
 def write_results(train, request, out, output, passed, seconds, left_out=0):
     """Writes request.json, run-summary.txt and summary.md into `out`. The page uses the train's own
     reading of the Executed line, failed tests and errors, so both count the same failures."""
@@ -471,8 +525,8 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
              f"- Runner: macOS {platform.mac_ver()[0]}, {platform.machine()}",
              f"- Left out on the runner: {left_out} tests or classes (Scripts/agents/runner-skips.conf)",
              f"- Failures and errors: {len(failed)}", *[f"  - {line}" for line in failed[:40]]]
-    # A run that went twice because of a stale module cache says so (run_tests puts the note first in the output).
-    lines += [f"- {line.strip()}" for line in output.splitlines() if line.startswith("Module caches:")]
+    # Notes on stale module caches and alert-sound checks (TL105) go into summary.md as top-level bullets.
+    lines += [f"- {line.strip()}" for line in output.splitlines() if line.startswith(("Module caches:", "Alert sounds:"))]
     # Tests that passed or skipped on a later try (test_tries.py): no failure, but listed under separate headings (TL78).
     retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
     passed_retry, skipped_retry = test_tries.split_retried(retried)
@@ -534,12 +588,14 @@ def main(argv):
         # request that names only the iPhone's probe class leaves this shard no class to run.
         runner_voiceover_probe.probe(out / "voiceover-probe")
     request = sliced(request, args.shard, args.of)
+    started_wall = time.time()
     started = time.monotonic()
     # A request may ask for a shorter limit than the default (never a longer one), as a trial run does.
     limit = min(args.limit_minutes, float(request.get("limit_minutes", args.limit_minutes)))
     output, timed_out = run_tests(train, request, out, limit)
     output, passed = judge(train, output, out / "run.log", timed_out, limit)
     output, passed = enforce_no_warnings(request, output, passed, out / "run.log")
+    output, passed = check_alert_sounds(output, passed, out / "run.log", started_wall, time.time())
     if request.get("update_goldens") is True:
         # A request sent by hand records the document goldens; the log carries them back to the Mac (runner_goldens.py).
         print(f"run-on-runner: {runner_goldens.emit(ROOT, out / 'run.log')} goldens written into run.log", flush=True)

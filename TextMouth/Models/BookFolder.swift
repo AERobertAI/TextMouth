@@ -112,6 +112,22 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
     /// hides a normalization-only change such as a decomposed é becoming
     /// composed; renames and repairs need this exact comparison to see it.
     static func spellingsMatch(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.unicodeScalars.elementsEqual(rhs.unicodeScalars)
+        lhs.hasSameSpelling(as: rhs)
+    }
+
+    /// Whether `typed` can rename a folder presently named `currentName`:
+    /// `typed` normalizes to a valid folder name, and neither `typed` itself
+    /// nor the normalized name it would be saved as is spelled like
+    /// `currentName` (B339).
+    ///
+    /// Shared by the Mac's `RenameFolderSheet` and the iPhone's
+    /// `PhoneFolderSheetModel`: checking `typed` keeps Rename off when the
+    /// sheet opens on an older decomposed folder name before anything is
+    /// typed, while typing the composed accent enables it; checking the
+    /// normalized name keeps trailing spaces and already-composed re-entries
+    /// disabled.
+    static func canRename(to typed: String, from currentName: String) -> Bool {
+        guard let saved = normalizedName(typed) else { return false }
+        return !typed.hasSameSpelling(as: currentName) && !saved.hasSameSpelling(as: currentName)
     }
 }

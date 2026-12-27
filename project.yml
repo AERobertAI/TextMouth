@@ -1606,6 +1606,7 @@ targets:
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
+      - TextMouthProductionTests/AudioTrackListTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift
       - TextMouthProductionTests/BardBrailleTests.swift
       - TextMouthProductionTests/BookAuthorPlaceholderTests.swift
@@ -1617,6 +1618,7 @@ targets:
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
+      - TextMouthModuleTests/BoxedTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
       - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift
@@ -1826,6 +1828,8 @@ targets:
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
       - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
+      - TextMouthProductionTests/PDFExportWriterTests.swift
+      - TextMouthProductionTests/PDFStructureReader.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageImportCancellationTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
@@ -1908,6 +1912,8 @@ targets:
       - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthModuleTests/RTFMarginTests.swift
+      - TextMouthProductionTests/ReadOnlyFileTests.swift
+      - TextMouthModuleTests/RichDocumentMarkupTests.swift
       - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift

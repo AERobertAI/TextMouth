@@ -149,7 +149,7 @@ struct ImportedBook {
     /// the text beside a talking book's audio, a narrated EPUB's pictures and
     /// a folder's other files don't keep it.
     var holdsAllOfOriginal: Bool {
-        !keepsOriginal && !lacksSound && !leftOutCompanion && archiveLeftovers?.otherBooks.isEmpty != false
+        !keepsOriginal && !lacksSound && !leftOutCompanion && archiveLeftovers?.hasOtherFiles != true
     }
 
     /// What the reader is told when "After Importing a Book" would have
@@ -224,12 +224,18 @@ struct ArchiveLeftovers: Equatable {
     var holdsText = false
     /// Whether the import saved any of that text alongside the recording.
     var importedTimedText = false
+    /// The spreadsheet that arranged the recording. Its other cells and
+    /// sheets are still only readable by opening the original separately.
+    var trackList: String?
     /// The names of the files and DAISY folders beside the book that TextMouth
     /// could import, and didn't.
     var otherBooks: [String]
 
+    /// A spreadsheet used as a list still counts for an iPhone Inbox copy.
+    var hasOtherFiles: Bool { trackList != nil || !otherBooks.isEmpty }
+
     /// Whether the archive holds nothing the import left behind.
-    var isEmpty: Bool { !holdsText && otherBooks.isEmpty }
+    var isEmpty: Bool { !holdsText && !hasOtherFiles }
 }
 
 /// The files a SMIL document's text elements name, which tell whether a
@@ -2060,8 +2066,9 @@ enum FileImportService {
     /// link would point out of the package, to a place that may change or
     /// vanish. An audio file keeps today's handling (team audiofmt owns it).
     ///
-    /// Nothing copied stays locked, though the listener's file may be: a
-    /// locked copy could be neither changed nor removed (B205).
+    /// Nothing copied stays locked or read-only, though the listener's file
+    /// may be: a locked copy could be neither changed nor removed (B205), a
+    /// read-only one not replaced (B340).
     private static func stageContent(
         of source: URL,
         format: BookFormat,
@@ -2081,7 +2088,7 @@ enum FileImportService {
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             SavedFile.unlockAll(in: directory)
-            // Only now, for nothing can be removed from a locked folder.
+            // Only now, for nothing can be removed from a locked or read-only folder.
             if isText { try removeSymbolicLinks(in: stagedFile) }
             return stagedFile
         }
@@ -2304,7 +2311,7 @@ enum FileImportService {
     /// (`requireRoom(forCopying:onVolumeOf:)`), so a folder or playlist too
     /// big for the disk is refused before a byte is written, as an archive
     /// is (`ArchiveBudget.admit`), and not after minutes of copying. No copy
-    /// is locked, though its track may be (B205).
+    /// is locked or read-only, though its track may be (B205, B340).
     /// Internal so a test can show the disk is asked before the first copy.
     /// - Throws: `CocoaError.fileWriteOutOfSpace` when the disk lacks room,
     ///   which an import's failure words as a full disk
@@ -3451,9 +3458,13 @@ enum FileImportService {
     /// Delete a book's entire .tmb package.
     /// Respects the "Move to Trash" setting — uses Trash when enabled,
     /// permanent deletion otherwise.
+    ///
+    /// Earlier versions kept a folder from a CD, such as an RTFD document, as
+    /// read-only as it was there, and nothing in it could be deleted (B340).
     @MainActor
     static func deleteBookPackage(_ book: Book) throws {
         let tmbDir = try managedPackageURLForDeletion(book)
+        DatalessFiles.withoutDownloading { SavedFile.forAll(in: tmbDir, SavedFile.makeWritable) }
         try removeItemRespectingTrashSetting(at: tmbDir)
     }
 
@@ -4098,16 +4109,9 @@ enum FileImportService {
             try run.begin(.extractingArchive, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
             try extract(audioDirectory)
-            // Looked for before a conversion gives the tracks other names.
-            let others = booksLeftOut(
-                besideDAISYBook: nil, in: try FolderContents.allRegularFilePaths(in: audioDirectory), under: audioDirectory
-            ) { path in
-                guard let format = formatByName(of: path) else { return false }
-                return format == .audio || format.captionFormat != nil
-            }
-
-            // A transcript file in the archive lies beside its track.
-            var imported = try publishTracks(
+            // List the archive before a conversion gives tracks other names
+            // or a cue sheet supplies a manifest of our own.
+            return try publishTracks(
                 titled: zipName,
                 in: audioDirectory,
                 of: staging,
@@ -4117,12 +4121,47 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 source: shown,
                 pairingIn: audioDirectory,
+                archiveFiles: try FolderContents.allRegularFilePaths(in: audioDirectory),
                 run: &run
             )
-            imported.tookOnlyPartOfOriginal = !others.isEmpty || imported.leftOutCompanion
-            imported.archiveLeftovers = ArchiveLeftovers(archiveName: shown.lastPathComponent, isOfDAISYBook: false, otherBooks: others)
-            return imported
         }
+    }
+
+    /// Account for every readable file beside the recordings (B268). A
+    /// sheet used as a list is named separately, since calling it unused
+    /// would be misleading. Its archive stays just as an unused one's does.
+    private static func audioArchiveLeftovers(
+        named name: String, files: [String], in directory: URL
+    ) throws -> ArchiveLeftovers {
+        let list = try arrangeByTrackList(among: files, in: directory)
+        let others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
+            if path == list { return true }
+            guard let format = formatByName(of: path) else { return false }
+            return format == .audio || format.captionFormat != nil
+        }
+        return ArchiveLeftovers(archiveName: name, isOfDAISYBook: false, trackList: list, otherBooks: others)
+    }
+
+    /// A manifest, including one made from a cue sheet, always wins. With
+    /// one spreadsheet beside the tracks, try its visible rows (FR59).
+    /// Write only a fresh manifest in the private staging folder. The
+    /// ordinary checks, conversion and saved index then use it unchanged.
+    private static func arrangeByTrackList(among files: [String], in directory: URL) throws -> String? {
+        let candidates = files.filter { path in
+            guard !DAISYParser.isHiddenPackagePath(path) else { return false }
+            let format = formatByName(of: path)
+            return format == .csv || format == .spreadsheet
+        }
+        guard candidates.count == 1, let path = candidates.first,
+              AudioManifestLocation.find(in: directory) == nil else { return nil }
+        let location = AudioManifestLocation.forNewManifest(in: directory)
+        guard !FileManager.default.fileExists(atPath: location.url.path) else { return nil }
+        let tracks = try AudioBookParser.trackPaths(in: directory, scan: .importing)
+        guard let manifest = try AudioTrackList.manifest(
+            at: directory.appendingPathComponent(path), named: path, tracks: tracks, relativeTo: location
+        ) else { return nil }
+        try BookManifestFile.encoded(manifest).write(to: location.url, options: .withoutOverwriting)
+        return path
     }
 
     /// The last steps of every import of a folder of tracks, from a ZIP or
@@ -4144,8 +4183,9 @@ enum FileImportService {
     /// FMT24), and the book returned carries the notice of what they left
     /// out; should the book's reading find one of their sections past its
     /// file's end after all, the tracks import without them
-    /// (`publishingWithoutSheetsOnMisfit`). Internal so a cue sheet's import
-    /// ends as every other does (`importCueSheetWithReport`).
+    /// (`publishingWithoutSheetsOnMisfit`). Only an archive supplies
+    /// `archiveFiles`, for a spreadsheet track list and the files left over.
+    /// Internal so a cue sheet's import ends as every other does (`importCueSheetWithReport`).
     static func publishTracks(
         titled title: String,
         in audioDirectory: URL,
@@ -4156,9 +4196,13 @@ enum FileImportService {
         dateAdded: Date,
         source: URL,
         pairingIn transcriptFolder: URL,
+        archiveFiles: [String]? = nil,
         run: inout ImportRun
     ) throws -> ImportedBook {
         let sheets = try arrangeByCueSheets(in: audioDirectory)
+        let leftovers = try archiveFiles.map {
+            try audioArchiveLeftovers(named: source.lastPathComponent, files: $0, in: audioDirectory)
+        }
         return try publishingWithoutSheetsOnMisfit(sheets) { sheetNotice in
             var title = title
             var author = Book.unknownAuthor
@@ -4190,6 +4234,10 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: pairing)
+            if let leftovers {
+                imported.tookOnlyPartOfOriginal = !leftovers.isEmpty || imported.leftOutCompanion
+                imported.archiveLeftovers = leftovers
+            }
             imported.notice = joinedNotices(imported.notice, sheetNotice)
             return imported
         }

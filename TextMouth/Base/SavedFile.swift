@@ -65,6 +65,19 @@ package enum SavedFile {
         }
     }
 
+    /// Moves `from` to `to`, over the file there if there is one, whose creation date and tags stay, as they don't with
+    /// `renameReplacing(_:_:)`. Both files are TextMouth's own, in its library or in its folder for the sync, so it moves and
+    /// replaces read-only ones too, as the copies of files on a CD are (B340). Never use it for a place that the listener
+    /// chose: a file that they protected must stay as it is.
+    /// - Throws: Why the file could not be moved. The file at `to` stays then.
+    package static func moveReplacing(_ from: URL, _ to: URL) throws {
+        // Or the file at `to` would be read-only from now on, and couldn't take the old one's tags.
+        makeWritable(from)
+        guard FileManager.default.fileExists(atPath: to.path) else { return try FileManager.default.moveItem(at: from, to: to) }
+        makeWritable(to)
+        _ = try FileManager.default.replaceItemAt(to, withItemAt: from)
+    }
+
     // MARK: TextMouth's own copies of a book's file
 
     // The copy of a symbolic link is a link to the listener's own file. So these look at and change only the item at the URL
@@ -75,19 +88,37 @@ package enum SavedFile {
         flags(of: url) & UInt32(UF_IMMUTABLE) != 0
     }
 
-    /// Unlocks the file at `url`, which TextMouth made. A copy of a file locked in the Finder is locked too, and can't be
-    /// changed, renamed, or deleted. Where this fails, the file's next use says why.
+    /// Unlocks the file at `url`, which TextMouth made, and makes it writable. A copy of a file locked in the Finder is locked
+    /// too, and can't be changed, renamed, or deleted. Where this fails, the file's next use says why.
     package static func unlock(_ url: URL) {
         if isLocked(url) { lchflags(url.path, flags(of: url) & ~UInt32(UF_IMMUTABLE)) }
+        makeWritable(url)
     }
 
-    /// Unlocks everything in `folder`, such as a package an import is copying the listener's files into.
+    /// Gives the owner of the file or folder at `url`, which TextMouth made, the right to read and write it. A copy has the
+    /// permissions of what was copied, and on a CD nobody may write (B340): `FileManager.replaceItemAt` refuses to replace such
+    /// a file, and nothing in such a folder can be deleted. The dates and tags stay as they are, so a sync doesn't take the
+    /// file for changed. A locked file keeps its permissions.
+    package static func makeWritable(_ url: URL) {
+        var item = stat()
+        guard lstat(url.path, &item) == 0 else { return }
+        // A folder has to be entered too.
+        let needed = S_IRUSR | S_IWUSR | (item.st_mode & S_IFMT == S_IFDIR ? S_IXUSR : 0)
+        if item.st_mode & needed != needed { lchmod(url.path, item.st_mode & ~S_IFMT | needed) }
+    }
+
+    /// Unlocks everything in `folder` and makes it writable, such as a package an import is copying the listener's files into.
     package static func unlockAll(in folder: URL) {
-        FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.forEach { if let item = $0 as? URL { unlock(item) } }
+        forAll(in: folder, unlock)
     }
 
-    /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, and dated now. By the book's
-    /// own date it would pass for one that a stop left long ago.
+    /// Does `change`, such as `makeWritable(_:)`, to everything in `folder`, but not to the folder itself.
+    package static func forAll(in folder: URL, _ change: (URL) -> Void) {
+        FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.forEach { if let item = $0 as? URL { change(item) } }
+    }
+
+    /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, writable, and dated now. By the
+    /// book's own date it would pass for one that a stop left long ago.
     package static func prepareCopy(at url: URL) {
         unlock(url)
         utimensat(AT_FDCWD, url.path, nil, AT_SYMLINK_NOFOLLOW)

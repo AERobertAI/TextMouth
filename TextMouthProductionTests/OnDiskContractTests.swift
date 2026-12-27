@@ -792,10 +792,12 @@ final class OnDiskContractTests: XCTestCase {
                 // and table styles' symbol fonts (DR20) took rich text to 1.3.0, DOCX to 1.5.0, and Word 6
                 // to Word 2003 and Word 2003 XML to 1.4.0; the same mark for OpenDocument text and
                 // slide decks (B257) took them to 1.2.0 and 1.1.0.
-                // A rich text package's attachments (DR17) took .rtfd to 1.4.0.
+                // A rich text package's attachments (DR17) took .rtfd to 1.4.0. Links, tables, and lists'
+                // numbers as a Word document's (FR125) took rich text to 1.4.0 and 1.5.0, OpenDocument text to 1.3.0.
+                // The space at the ends of a link's words (B344) took DOCX to 1.6.0, for books whose text lacks it.
                 let raised = [
-                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.3.0", "rtfd": "1.4.0", "doc": "1.4.0",
-                    "docx": "1.5.0", "odt": "1.2.0", "wordml": "1.4.0", "slides": "1.1.0",
+                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.4.0", "rtfd": "1.5.0", "doc": "1.4.0",
+                    "docx": "1.6.0", "odt": "1.3.0", "wordml": "1.4.0", "slides": "1.1.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
@@ -825,8 +827,11 @@ final class OnDiskContractTests: XCTestCase {
                     // (December 25, 2026) raised and lowered numbers, British
                     // signs of arithmetic, and more words are read right
                     // (B276, B277, B282); 1.4.0 shipped in 0.6.13, so 0.6.14
-                    // reads each braille book again once more.
-                    "braille": "1.5.0",
+                    // reads each braille book again once more. At 1.5.1
+                    // contracted Hungarian reads "kicsi" as written (B317), and
+                    // contracted American and British "vitamin C--that" (B338);
+                    // only a book in one of those three tables is read again.
+                    "braille": "1.5.1",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.4",

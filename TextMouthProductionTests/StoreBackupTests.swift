@@ -1158,6 +1158,24 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(SavedFile.isLocked(file), "the listener's own file stays locked")
     }
 
+    /// The copies of a book whose file is read-only, as one from a CD was, aren't read-only in the sync folder (B340). That
+    /// the file becomes writable is no change to the book, so nothing is sent again.
+    func testAReadOnlyBookIsSentOnceAndItsCopiesAreWritable() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-read-only")
+        let package = try makePackage(in: sandbox), file = package.appendingPathComponent("book.epub")
+        let (backup, _) = makeBackup(sandbox), bookFolder = backup.folder.bookFolder(bookID)
+        XCTAssertEqual(chmod(file.path, 0o444), 0)
+
+        let sent = try backup.back(up: package, bookID: bookID)
+        try backup.markUploaded(package: package, bookID: bookID, result: sent)
+
+        let copies = sent.uploadNames.map { bookFolder.appendingPathComponent($0).path }
+        XCTAssertEqual(copies.count, 4)
+        XCTAssertEqual(copies.filter { !FileManager.default.isWritableFile(atPath: $0) }, [])
+        XCTAssertEqual(chmod(file.path, 0o644), 0)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+    }
+
     /// The locked copies that an older TextMouth left of a book, in `Staging/` and in the book's folder, go once the book is
     /// backed up (B205). One with other bytes stays, and so do a copy that another device is making and a blob that is locked.
     func testLockedCopiesOfAnOlderVersionGoOnceTheBookIsBackedUp() throws {

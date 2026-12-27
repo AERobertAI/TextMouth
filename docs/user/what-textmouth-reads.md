@@ -11,7 +11,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
 ## EPUB books with a recorded narration
-<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; status: incomplete; issues: FU83; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
+<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
@@ -108,11 +108,18 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Bold and italic text keeps its emphasis, as in the other text formats, and the marks that show it are never spoken.
 - A list is a list, and the number or bullet it shows is not read as one of its words.
 - In rich text, a paragraph in a list, or one that begins with a bullet and a tab, is an item, numbered or bulleted as the list says.
+- In rich text and OpenDocument text, as in a Word document, an item keeps its own number, which formatted text and exports show.
+  A list goes on with its numbers after other text where the document does.
 - In a Word 97-2003 document, a paragraph that begins with a bullet character and a space is a bulleted item (a dash or an asterisk counts only before a tab).
   A paragraph that Word numbers or bullets through its own list definitions is a real list item too, numbered or bulleted as the list says, with its number in the book's stored text, so an export shows it.
 - As in every format, the number is not read aloud, and a numbered heading reads its words alone.
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
-  In a nested table, the words stay in the cell around it.
+  In rich text and OpenDocument text, as in a Word document, a nested table's rows are read between the words of the row around it.
+  In Word 97-2003 and Word 2003 XML documents, its words stay in the cell around it.
+- In rich text, OpenDocument text, or a Word document, the cells after one that is several columns wide stand under their own headings.
+- In rich text and OpenDocument text, as in a Word document, a link to a web or mail address is a link in formatted text and exports.
+  Only its words are read aloud.
+- A line drawn between two parts of a rich text, OpenDocument text, or Word document is in its exports, and is neither read nor shown.
 - A picture, chart, or shape is read as its description, or its title if it has no description (see What every document reader reads, below).
   An embedded object in rich text or a Word 97-2003 document is silent.
 - A field is read for its result, as Word shows it, and never for its instruction: the result of a table of contents or a link is read, and its code (TOC, HYPERLINK, PAGE, MERGEFORMAT) is not.
@@ -212,8 +219,6 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - A flat .fodt file holds in one XML file what an .odt keeps in several, and is read the same way.
   Its first bytes tell it from an .odt, not its name, and damage anywhere in it makes it unreadable.
 - OpenOffice 1.x .sxw files are not read.
-- In OpenDocument text, hyperlink addresses are not read, only the links' words.
-- In OpenDocument text, a merged table cell leaves no cell of its own.
 - In OpenDocument text, the title and author come from the document's own information, so an .odt's author is read.
 - In an .odt, a damaged styles or information part loses only itself, and the body is read.
   Only the content part, or the ZIP, makes the document unreadable.

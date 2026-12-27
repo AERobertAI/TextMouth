@@ -18,7 +18,8 @@ package enum ContentChecksum {
     /// an RTFD is checked by it (`FileImportService.inspectContent`, `reconstructedBook`).
     package static func contentChecksum(of url: URL, format: BookFormat?) throws -> String {
         guard format == .rtfd, FolderContents.isFolder(url) else { return try md5Hash(of: url) }
-        return try folderHash(of: FolderContents.regularFilePaths(in: url), in: url)
+        let paths = try FolderContents.allRegularFilePaths(in: url)
+        return try folderHash(of: paths, in: url)
     }
 
     /// The checksum a folder of tracks is known by: the MD5 of each file's

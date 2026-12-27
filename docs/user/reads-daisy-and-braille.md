@@ -65,7 +65,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Add it on your Mac, then send the book here."
   The iPhone stops a translation by the same limits as the Mac, and one that runs 5 seconds past its limit is abandoned.
   Every later translation then says "TextMouth stopped the braille translation earlier because it took too long, and won't try again until TextMouth is closed and opened again."
-- When a new version reads braille better, its first launch reads every braille book again, once, and your places follow their words (see [Braille books read again](book-packages.md#braille-books-read-again)).
+- When a new version reads braille better, its first launch reads again, once, every braille book that gains by it, and your places follow their words (see [Braille books read again](book-packages.md#braille-books-read-again)).
 - An eBraille book is read as described in eBraille books, below.
 
 ### Guessing the braille code when a book is added
@@ -145,7 +145,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A row of dashes or other rule marks that sets the heading off is never part of its words.
 
 ### Lists and divided words
-<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
+<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
 
 These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself what its lists are, and lists inside lists are kept there too.
 
@@ -200,6 +200,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
   Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
   Contracted Unified English Braille and contracted British braille have fixes of their own (below).
+  Contracted Hungarian is read with fixes for its short words and endings, such as "kicsi", which came back as "kicsakis".
   Every other table is read as liblouis reads it.
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".

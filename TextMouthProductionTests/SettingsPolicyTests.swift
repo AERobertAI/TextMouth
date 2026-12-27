@@ -28,6 +28,7 @@ final class SettingsPolicyTests: XCTestCase {
             XCTAssertEqual(rule.defaultValue, defaultValue, rule.key)
             XCTAssertTrue(rule.range.contains(rule.defaultValue), rule.key)
         }
+        XCTAssertEqual(SettingsPolicy.pitchStep, 0.1)
     }
 
     /// The double-press time (FR12) is half a second until the user picks

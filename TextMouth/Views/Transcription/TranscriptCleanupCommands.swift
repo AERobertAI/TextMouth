@@ -5,19 +5,12 @@ import SwiftUI
 // key takes (`ReaderBookCommandsSupport`), and that reader says whether
 // its book has a transcript to clean up.
 
-/// Whether the book of the reader whose window is key is a transcribed
-/// audiobook, whose transcript Clean Up Transcript (Experimental)… can
-/// clean up. The reader publishes it as a scene value
-/// (`ReaderBookCommandsSupport`).
-struct CanCleanUpBookTranscriptKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var canCleanUpBookTranscript: Bool? {
-        get { self[CanCleanUpBookTranscriptKey.self] }
-        set { self[CanCleanUpBookTranscriptKey.self] = newValue }
-    }
+    /// Whether the book of the reader whose window is key is a transcribed
+    /// audiobook, whose transcript Clean Up Transcript (Experimental)… can
+    /// clean up. The reader publishes it as a scene value
+    /// (`ReaderBookCommandsSupport`).
+    @Entry var canCleanUpBookTranscript: Bool?
 }
 
 extension Notification.Name {

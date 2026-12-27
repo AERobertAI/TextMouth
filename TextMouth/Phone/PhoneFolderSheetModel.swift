@@ -476,8 +476,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolder, .newFolderForMove:
             return BookFolder.normalizedName(name) != nil
         case .renameFolder(let folder):
-            guard let typed = BookFolder.normalizedName(name) else { return false }
-            return typed != folder.name
+            return BookFolder.canRename(to: name, from: folder.name)
         case .moveFolder(let folder):
             return destination != folder.parentPath
         case .moveBooks, .moveToLibrary, .deleteFolder:

@@ -300,7 +300,11 @@ extension BookContentSentenceIndex: Codable {
 /// audio cursor counts `ReaderViewModel.audioCharsPerSecond` characters a
 /// second), which `textOffset(atAudioOffset:inChapter:)` and
 /// `audioOffset(atTextOffset:inChapter:)` convert.
-package struct TranscriptText: Sendable {
+///
+/// An object, though it is used as a value: nothing in it ever changes, so
+/// every holder can share one, and the many types that hold a document's
+/// content copy one reference for it and not the twenty of its index (R08).
+package final class TranscriptText: Sendable {
     /// Each chapter's reading text, parsed from content.md, in the order of
     /// the audio's chapters.
     package let chapters: [Chapter]

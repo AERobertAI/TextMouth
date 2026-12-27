@@ -72,7 +72,8 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// books that gained pages (PG05 to PG08) were recorded again with their
     /// pages; the two audio books last, in a checkout that holds them.
     /// alice.docx was recorded again with B159, which keeps the line breaks
-    /// of a Word document, and with DR35, which reads its cover's description.
+    /// of a Word document, with DR35, which reads its cover's description, and
+    /// with FR125, which keeps the two lines drawn between its parts.
     ///
     /// test_book.docx was recorded again when the DOCX reader's emphasis went
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
@@ -83,7 +84,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// the three DAISY 3 books (Lathe, Hyperion, and Are You Ready?) with
     /// their words as the files have them and the numbers of their lists.
     private static let recordedCaches: [String: String] = [
-        "alice.docx": "75969e3bff2a0c4a",
+        "alice.docx": "f6980098e06865eb",
         "alice.epub": "7693c954870e8e27",
         "are-you-ready-d3-audio.zip": "9783baedc22b2f4b",
         "converted-12.epub": "65ea3c4fb57ed662",

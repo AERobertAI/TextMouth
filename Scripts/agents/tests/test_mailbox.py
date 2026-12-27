@@ -201,6 +201,7 @@ class GitHub:
         """The runs have `jobs` jobs each. Without `honours_skip` a push starts a run whatever its message says."""
         self.case, self.jobs, self.honours_skip = case, jobs, honours_skip
         self.runs, self.tip = [], None
+        self.index, self.archives = {}, {}
 
     def stamp(self, seconds):
         """The time `seconds` as GitHub writes one."""
@@ -247,6 +248,21 @@ class GitHub:
                 "conclusion": ended if run.ended is not None else "", "createdAt": self.stamp(run.began),
                 "startedAt": self.stamp(run.began), "updatedAt": self.stamp(run.ended if run.ended is not None else self.case.now)}
 
+    def artifact(self, run, name, files):
+        """A part has a stable id and a ZIP of its own throughout a run. Only mark names are needed."""
+        if not name.startswith("part-"):
+            return {"name": name}
+        key = (run.number, name)
+        if key not in self.index:
+            number = len(self.index) + 1
+            self.archives[number] = remote_case.zip_bytes(files)
+            self.index[key] = {"name": name, "id": number, "size_in_bytes": len(self.archives[number])}
+        return self.index[key]
+
+    def part_range(self, number, start, stop, *, retry_progress):
+        """Serve one byte range without touching GitHub."""
+        return self.archives[number][start:stop]
+
     def call(self, args, final=None):
         """Stands in for github_run.gh_call."""
         self.advance()
@@ -257,11 +273,8 @@ class GitHub:
             answer = next(self.seen(run) for run in self.runs if str(run.number) == args[2])
         elif "/artifacts" in words:
             run = next(run for run in self.runs if f"/runs/{run.number}/" in words)
-            answer = {"artifacts": [{"name": name} for name in run.world.artifacts.seen("*", self.case.now)]}
-        elif args[:2] == ["run", "download"]:
-            run = next(run for run in self.runs if str(run.number) == args[2])
-            run.world.artifacts.download(args[args.index("-n") + 1], Path(args[args.index("-D") + 1]), self.case.now)
-            answer = {}
+            visible = run.world.artifacts.seen("*", self.case.now)
+            answer = {"artifacts": [self.artifact(run, name, files) for name, files in visible.items()]}
         else:
             answer = {"jobs": []}
         return types.SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
@@ -278,7 +291,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
         """Puts the made-up GitHub in place of `gh`."""
         self.hub = GitHub(self, jobs, **more)
         self.events = []
-        self.patch_github(gh_call=self.hub.call)
+        self.patch_github(gh_call=self.hub.call, part_range=self.hub.part_range)
 
     def pause(self, seconds):
         """The sender's pauses: the time in which the runs go on, and in which others do what `events` holds, as (time, function)."""
@@ -312,6 +325,27 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertLess(self.minute("short: PASSED"), 6)
         self.assertGreater(self.minute("long: PASSED"), 60)
         self.assertEqual([text for _, text in self.said if "PASSED" in text].count("short: PASSED in 2.0 minutes, on Mac 1, after nothing"), 1)
+
+    def test_a_result_that_never_comes_does_not_stop_a_letter_or_the_other_results(self):
+        """TL104: while the first download fails every time, a job must still get the letter and do its part."""
+        self.github()
+        folder = self.folder / "results"
+        self.events = [(5 * MINUTE, lambda: self.assertTrue(self.add(practice("new", 1))))]
+
+        def answer(number, start, stop, *, retry_progress):
+            """Lose the connection to just the first artifact, even after the job ends."""
+            if number == 1:
+                raise github_run.RemoteFailure("download timed out")
+            return self.hub.part_range(number, start, stop, retry_progress=retry_progress)
+
+        self.patch_github(part_range=answer)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "download timed out"):
+            self.send(practice("first", 1), practice("second", 7))
+        self.assertEqual((len(self.hub.runs), self.pushes()), (1, 2), "one run, then a letter")
+        self.assertEqual(sorted(shared_list.results(folder)), ["new", "second"])
+        self.assertEqual(github_run.read_record(folder / github_run.PENDING_FILE)["mailed"], ["new"])
+        self.assertGreater(sum("download timed out" in line for _, line in self.said), 1)
+        self.assertLess(self.minute("mailed to the run: new"), self.minute("second: PASSED"))
 
     def test_parts_that_are_added_are_mailed_and_done_in_the_same_run_with_their_own_version(self):
         self.github(jobs=2)
@@ -605,6 +639,104 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertEqual(len(done), len(set(done)), "no part is done twice")
         self.assertEqual(set(outcome["done"]), {*NAMES[:15], *(entry["name"] for entry in more)})
         self.assertEqual({name: res["mail"] for name, res in outcome["done"].items() if res["mail"]}, {})
+
+    def test_parts_kept_for_the_next_run_are_not_mailed_and_run_in_the_next_run(self):
+        """TL108: when most Macs have ended and keeping is faster, no letter is pushed and the next run takes the parts."""
+        self.github(jobs=1)
+        # Pretend GitHub shows 1 of 5 Macs still at work (started 130m ago, 40m to go on `busy`, 200m left of 330).
+        hub_call = self.hub.call
+        epoch = int(datetime.datetime(2026, 12, 24, tzinfo=datetime.timezone.utc).timestamp())
+
+        def with_jobs(args, final=None):
+            result = hub_call(args, final)
+            if "/runs/7001/jobs" in " ".join(args):
+                now_stamp = self.hub.stamp(self.now - 130 * MINUTE)
+                jobs = [{"name": "tests / work through the list (job 1 of 5)", "id": 1, "status": "in_progress",
+                         "conclusion": None, "started_at": now_stamp, "steps": [{}]}]
+                jobs += [{"name": f"tests / work through the list (job {n} of 5)", "id": n, "status": "completed",
+                          "conclusion": "success" if n < 5 else "cancelled", "steps": [{}] if n < 5 else []}
+                         for n in range(2, 6)]
+                return types.SimpleNamespace(returncode=0, stdout=json.dumps({"jobs": jobs}), stderr="")
+            if "/runs/7001/artifacts" in " ".join(args):
+                data = json.loads(result.stdout)
+                for item in data.get("artifacts", []):
+                    if item["name"].startswith("mark-claim-busy"):
+                        item["created_at"] = self.hub.stamp(self.now - 20 * MINUTE)
+                return types.SimpleNamespace(returncode=0, stdout=json.dumps(data), stderr="")
+            return result
+
+        self.patch_github(gh_call=with_jobs, WALL_TIME=lambda: epoch + self.now)
+        # Keep the 12 parts short in pretend seconds so the rehearsal finishes quickly, with 40m budgets for the decision.
+        twelve = [{"name": f"s{i:02}", "kind": "practice", "minutes": 40, "request": {"seconds": 60}} for i in range(1, 13)]
+        busy = {"name": "busy", "kind": "practice", "minutes": 60, "request": {"seconds": 6 * MINUTE}}
+        self.events = [(3 * MINUTE, lambda: self.assertIs(self.add(*twelve), True))]
+        self.said = []
+        outcome = github_run.run_list(
+            self.repo, self.head, {"list_jobs": 5, "list": [busy]}, self.folder / "results", "Test build: list",
+            progress=lambda text: self.said.append((round(self.now / 60), text)),
+        )
+        self.assertEqual((outcome["missing"], len(self.hub.runs)), ([], 2))
+        self.assertEqual([name for name, *_ in self.hub.runs[0].world.done], ["busy"])
+        self.assertEqual(sorted(name for name, *_ in self.hub.runs[1].world.done), [e["name"] for e in twelve])
+        self.assertEqual([e["name"] for e in json.loads(self.hub.runs[0].world.tip)["list"]], ["busy"],
+                         "no [skip ci] letter was pushed to run 1 for the kept parts")
+        self.assertTrue(any("kept for the next run:" in text and "1 of 5 Macs at work" in text for _, text in self.said), self.said)
+
+    def test_tl109_workflow_guard_refuses_tampered_letter_new_version_and_old_new_run(self):
+        """TL109 security: letters cannot alter workflow files, bring an unpublished altered version, or start a new run."""
+        old_main = self.commit(github_run.WORKFLOW_FILE, "old workflow")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", old_main)
+        tip = github_run.commit_with_request(self.repo, old_main, {"list": [practice("a")]}, "run 1")
+        self.git("push", "-q", "--force", str(self.remote), f"{tip}:refs/heads/TestBuild")
+        # Move origin/main to a newer workflow, and create a rogue branch with a third workflow.
+        new_main = self.commit(github_run.WORKFLOW_FILE, "new workflow")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", new_main)
+        rogue = self.commit(github_run.WORKFLOW_FILE, "rogue workflow")
+
+        # 1. A letter commit that changes a workflow file (matches neither tip nor origin/main) is refused.
+        tampered = github_run.commit_with_request(self.repo, rogue, {"mail_to": "7001", "list": [practice("a")]}, "letter [skip ci]")
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.check_push(self.repo, tampered, also_allowed=(tip,))
+
+        # 2. A letter naming a new version with changed workflow files not reachable from tip is refused.
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.mail(self.repo, 7001, tip, [practice("a"), practice("b", version=rogue)], {}, "letter")
+
+        # 3. A new run starting from the old workflow commit is refused by check_push and by _send_until_done.
+        old_run = github_run.commit_with_request(self.repo, old_main, {"list": [practice("a")]}, "new run")
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.check_push(self.repo, old_run)
+        self.github()
+        self.head = old_main
+        outcome = self.send(practice("a", 1))
+        self.assertEqual((outcome["missing"], len(self.hub.runs)), (["a"], 0))
+        self.assertTrue(any("send the rest (a) as a new list from a version with main's workflow files" in text
+                            for _, text in self.said), self.said)
+
+    def test_tl109_letter_passes_after_main_changes_and_next_run_stops_with_instruction(self):
+        """TL109: once origin/main's workflow changes mid-run, letters still go through, while a second run stops cleanly."""
+        self.github(jobs=1)
+        old_main = self.commit(github_run.WORKFLOW_FILE, "old workflow")
+        old_part_ver = self.commit("old_part.txt", "before push")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", old_main)
+        self.head = old_main
+
+        def main_moves_and_adds():
+            """Advance origin/main's workflow while run 1 is running, then add a part on the new main."""
+            new_main = self.commit(github_run.WORKFLOW_FILE, "new workflow")
+            self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", new_main)
+            self.assertTrue(self.add(practice("added", 1, version=new_main)))
+
+        # First part uses old_part_ver (published on TestBuild by run 1); b (170m) keeps run 1 alive for the letter;
+        # leftover (170m) cannot fit in run 1's remaining 330m budget, so the sender would try a second run for it.
+        self.events = [(2 * MINUTE, main_moves_and_adds)]
+        outcome = self.send(practice("a", 1, version=old_part_ver), practice("b", 170), practice("leftover", 170))
+        self.assertEqual(len(self.hub.runs), 1, "run 1 finished the mailed part, and no second run was started")
+        self.assertEqual(sorted(outcome["done"]), ["a", "added", "b"])
+        self.assertEqual(outcome["missing"], ["leftover"])
+        self.assertTrue(any("mailed to the run: added" in text for _, text in self.said), self.said)
+        self.assertTrue(any("send the rest (leftover) as a new list from a version with main's workflow files" in text
+                            for _, text in self.said), self.said)
 
 
 class VersionTests(remote_case.RemoteTestCase):

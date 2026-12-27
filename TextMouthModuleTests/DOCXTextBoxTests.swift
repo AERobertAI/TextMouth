@@ -383,15 +383,16 @@ final class DOCXTextBoxTests: XCTestCase {
 
     /// A paragraph of pictures alone, as a screenshot between the steps of a
     /// guide, doesn't start the numbers again, with a description or without,
-    /// nor when a page begins at it. Words beside the picture do.
+    /// nor when a page begins at it. Words beside the picture did in the text
+    /// of before pages; now nothing does (B345).
     func testAPictureBetweenItemsKeepsTheNumbers() throws {
-        let page = "<w:r><w:lastRenderedPageBreak/></w:r>"
-        for (paragraph, next) in [
-            (drawing(""), "\n\n2. Press"), (drawing("descr=\"A window\""), "\n\n2. Press"), (page + drawing(""), "\n\n2. Press"),
-            (drawing("") + docxRun(" It opens."), "\n1. Press"),
+        let page = "<w:r><w:lastRenderedPageBreak/></w:r>", described = drawing("descr=\"A window\""), words = docxRun(" It opens.")
+        for (paragraph, includesPages, next) in [
+            (drawing(""), true, "\n\n2. Press"), (described, true, "\n\n2. Press"), (page + drawing(""), true, "\n\n2. Press"),
+            (drawing("") + words, true, "\n2. Press"), (described, false, "\n2. Press"), (described + words, false, "\n1. Press"),
         ] {
             let markdown = try docxMarkdown(
-                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: true
+                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: includesPages
             )
             XCTAssertTrue(markdown.contains("1. Open\n"), markdown)
             XCTAssertTrue(markdown.contains(next), markdown)
@@ -407,6 +408,7 @@ final class DOCXTextBoxTests: XCTestCase {
         for (content, label, text) in [
             (drawing("") + docxRun(" Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
             (docxRun("Moor") + drawing("") + docxRun("ings") + drawing(""), "Moorings", "Moorings\n\n2 images\n\nWords."),
+            (drawing("") + "<w:r><w:br/></w:r>" + docxRun("Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
             (drawing(""), "", "\(note)\n\nWords."),
             (drawing("descr=\"A pier\"") + docxRun(" Moorings"), "A pier Moorings", "A pier Moorings\n\nWords."),
         ] {
@@ -423,6 +425,19 @@ final class DOCXTextBoxTests: XCTestCase {
         let body = item(docxRun("One")) + item(docxRun("Two") + textBoxAlternate("Side")) + item(docxRun("Three"))
         let markdown = try docxMarkdown(body: body, numbering: numbering)
         XCTAssertEqual(compact(markdown), "1. One\n2. Two\n\nSide\n\n3. Three")
+    }
+
+    /// A box that begins with an item is a list of its own, whatever its first
+    /// number: no number is read as a word of the paragraph before it.
+    func testABoxThatBeginsWithAnItemIsAList() throws {
+        let box = "<w:r><w:pict><w:txbxContent>\(item(docxRun("Two")))</w:txbxContent></w:pict></w:r>"
+        for (body, expected) in [
+            (item(docxRun("One")) + docxParagraph(docxRun("Words") + box), "One\n\nWords\n\nTwo"),
+            (item(docxRun("One") + box) + docxParagraph(docxRun("Words")), "One\n\nTwo\n\nWords"),
+        ] {
+            let markdown = try docxMarkdown(body: body, numbering: numbering, includesPages: true)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, expected, markdown)
+        }
     }
 
     /// A box anchored in a table cell is read in the cell, after the words of

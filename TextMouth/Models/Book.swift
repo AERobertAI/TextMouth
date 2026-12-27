@@ -597,9 +597,10 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// rebuild of its content.md reads its tables so, one of a content.md
     /// that was lost, emptied, or left in the cloud included
     /// (`MarkdownCacheService`). Nil for every book that records none, which
-    /// reads one space between cells, as every book did before B26. Only such
-    /// a reading sets it, and nothing clears it but Replace Existing, whose
-    /// new copy brings its own.
+    /// reads one space between cells, as every book did before B26, or commas
+    /// where its format always has them (`BookFormat.alwaysReadsTableCommas`).
+    /// Only such a reading sets it, and nothing clears it but Replace Existing,
+    /// whose new copy brings its own.
     ///
     /// A spreadsheet's says whether each cell is read after its column's
     /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets
@@ -1826,12 +1827,13 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// package's record does, so a row an older index or build left without
     /// its reading doesn't lose its columns' names. (Any other book's
     /// content.md says the same of itself, `ContentMarkdown.tableMarker`.)
+    /// Rich text and OpenDocument have commas in any case (FR125).
     ///
     /// `changesRows` is whether that reads a spreadsheet's rows another way
     /// than its text now has them, which the record describes until the new
     /// text is committed: the places then go by their cells (`SheetCellMap`).
     func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
-        guard format.isSpreadsheet else { return (tableReading, false) }
+        guard format.isSpreadsheet else { return (format.alwaysReadsTableCommas ? .commas : tableReading, false) }
         let recorded = ownStoredMetadata()?.tableReading
         let reading = tableReading ?? recorded
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
@@ -2403,16 +2405,20 @@ extension Book {
         /// editor typed it, so a field of nothing but blanks over an empty
         /// one is no change, and "Press " is saved as "Press". A field is
         /// a change only when what was typed differs from what the editor
-        /// opened with, and so does the trimmed value: a value the editor
-        /// opened with and the user left alone is never rewritten, even
-        /// when it keeps blanks an earlier version saved.
+        /// opened with, and so does the trimmed value, comparing stored
+        /// Unicode scalars so an accent changed between composed and
+        /// decomposed forms is kept (B339): a value the editor opened with
+        /// and the user left alone is never rewritten, even when it keeps
+        /// blanks an earlier version saved.
         var changes: MetadataValues {
             var changed: MetadataValues = [:]
             for (field, typed) in saved {
                 if field == .title, Self.isBlank(typed) { continue }
                 let before = opened[field] ?? ""
                 let value = Self.trimmed(typed)
-                if typed != before, value != before { changed[field] = value }
+                if !typed.hasSameSpelling(as: before), !value.hasSameSpelling(as: before) {
+                    changed[field] = value
+                }
             }
             return changed
         }

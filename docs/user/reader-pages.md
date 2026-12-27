@@ -47,13 +47,16 @@ A page that begins in a section you skip, or after the book's last word, is pass
 Each move keeps the place it began at for the toolbar's Return button, which VoiceOver calls "Return to previous reading position".
 
 ## Go to Page
-<!-- id: reader-go-page; keys: goToPage, jump to page, page panel, repeated label, goToPageLabelIsRepeated; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: reader-go-page; keys: goToPage, jump to page, page panel, repeated label; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 Go to Page… (Option-Command-G) opens a panel below the status row with one field, labelled "Page", whose hint says how many pages the book has and what to type, as in "This book has 300 pages, from i to 300.
 Type a page as the book numbers it, such as 12 or xii."
 (a book of one page names it: "This book's only page is 1.")
 The field starts at the label of the page being read, empty before the first page, and has the keyboard.
 Return, or Jump, goes to the start of the page typed and says "Jumped to page 12."; Escape, or Cancel, closes the panel.
+On the page you are on already, Return goes to its first paragraph and says the same.
+If you came from Formatted Text, VoiceOver goes back into it: after a jump to the page's first paragraph, and after Cancel to the paragraph you came from.
+If you came from Plain Text, it goes back to the text, which begins at your place in the book.
 Capitals and spaces around the page don't matter: "XII" is page xii.
 A label that more than one page has, such as "2" on the plates and in the text, goes to the first such page after the page being read, or to the first in the book when none comes after it, and the jump says which of them it reached, counting from the first in book order:
 
@@ -61,8 +64,7 @@ A label that more than one page has, such as "2" on the plates and in the text, 
 - "Jumped to page 2, the first page labelled 2." after the wrap.
 
 The count is in words up to the tenth and in figures after, as in "the 11th page labelled 2".
-Return while the field still holds the label it started at closes the panel, leaving the place where it is and saying nothing, unless another page of the book carries that label too.
-Then Return goes to that label's next page, and after the last page that carries it, to the first, so Return on the starting label steps through the pages of a repeated label.
+So on a label that several pages share, each Return goes on to the next of them.
 
 ## Where Go to Page puts the cursor
 <!-- id: reader-where-go-page-puts-cursor; keys: jumpAnnouncement, page has no words, skipped section, cursor is on page; src: TextMouth/Models/ReaderPageWording.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift -->
