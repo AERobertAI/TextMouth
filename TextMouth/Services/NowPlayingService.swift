@@ -1501,6 +1501,27 @@ final class NowPlayingService {
 
     // MARK: - Audio Device Change Monitoring
 
+    #if os(macOS)
+    /// Listeners and queries use the same global property on the main element.
+    private static func globalAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    /// Device IDs and transport types are both UInt32. A failed query
+    /// leaves the choice of fallback to the caller.
+    private static func globalUInt32(_ selector: AudioObjectPropertySelector, on object: AudioObjectID) -> UInt32? {
+        var address = globalAddress(selector)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
+        return status == noErr ? value : nil
+    }
+    #endif
+
     /// Listen for audio device changes via CoreAudio. Two complementary
     /// listeners run side-by-side; see the class doc comment for the
     /// reasoning behind each.
@@ -1527,21 +1548,13 @@ final class NowPlayingService {
         refreshPreviousDeviceInfo()
 
         #if os(macOS)
-        var defaultOutputAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var defaultOutputAddress = Self.globalAddress(kAudioHardwarePropertyDefaultOutputDevice)
 
         let defaultOutputBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.handleDefaultOutputChange()
         }
 
-        var devicesAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var devicesAddress = Self.globalAddress(kAudioHardwarePropertyDevices)
 
         let devicesBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.handleDeviceListChange()
@@ -1758,22 +1771,7 @@ final class NowPlayingService {
             return defaultOutputDeviceProvider()
         }
         #if os(macOS)
-        var deviceID = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            0,
-            nil,
-            &size,
-            &deviceID
-        )
-        return status == noErr ? deviceID : nil
+        return Self.globalUInt32(kAudioHardwarePropertyDefaultOutputDevice, on: AudioObjectID(kAudioObjectSystemObject))
         #else
         // No device query on iOS yet: report no default output device.
         return nil
@@ -1790,22 +1788,7 @@ final class NowPlayingService {
             return bluetoothDeviceProvider(deviceID)
         }
         #if os(macOS)
-        var transportType: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyTransportType,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            deviceID,
-            &address,
-            0,
-            nil,
-            &size,
-            &transportType
-        )
-        guard status == noErr else { return true }
+        guard let transportType = Self.globalUInt32(kAudioDevicePropertyTransportType, on: deviceID) else { return true }
         return RemoteMediaCommandPolicy.isBluetoothTransport(transportType)
         #else
         // No transport query on iOS yet: no device is known to be Bluetooth.
@@ -1868,11 +1851,7 @@ final class NowPlayingService {
             return audioDeviceIDsProvider()
         }
         #if os(macOS)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        var address = Self.globalAddress(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         let sizeStatus = AudioObjectGetPropertyDataSize(
             AudioObjectID(kAudioObjectSystemObject),
@@ -1908,6 +1887,7 @@ final class NowPlayingService {
         #endif
     }
 
+    /// Remove each listener that was successfully registered on the main queue.
     private func stopDeviceChangeListener() {
         guard isListeningForDeviceChanges else {
             diagnostic("listener stop ignored reason=not-listening")
@@ -1918,11 +1898,7 @@ final class NowPlayingService {
         // The dispatch queue must match the one used in
         // startDeviceChangeListener(), otherwise the unregistration fails.
         if let block = deviceChangeListenerBlock {
-            var defaultOutputAddress = AudioObjectPropertyAddress(
-                mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
+            var defaultOutputAddress = Self.globalAddress(kAudioHardwarePropertyDefaultOutputDevice)
             AudioObjectRemovePropertyListenerBlock(
                 AudioObjectID(kAudioObjectSystemObject),
                 &defaultOutputAddress,
@@ -1933,11 +1909,7 @@ final class NowPlayingService {
         }
 
         if let block = deviceListListenerBlock {
-            var devicesAddress = AudioObjectPropertyAddress(
-                mSelector: kAudioHardwarePropertyDevices,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
+            var devicesAddress = Self.globalAddress(kAudioHardwarePropertyDevices)
             AudioObjectRemovePropertyListenerBlock(
                 AudioObjectID(kAudioObjectSystemObject),
                 &devicesAddress,
