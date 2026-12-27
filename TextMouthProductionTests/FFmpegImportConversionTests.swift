@@ -353,7 +353,7 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
-    /// An encrypted Matroska or WebM file is refused as copy-protected too
+    /// Encrypted Matroska, WebM and RealMedia files are refused as copy-protected too
     /// (B19), as a Windows Media file is: with the helper or without, before
     /// anything runs, and not told as damaged. A file of the same containers
     /// that is not encrypted still goes on to the session (the sample imports
@@ -367,7 +367,12 @@ final class FFmpegImportConversionTests: XCTestCase {
             try Data(matroskaFile(tracks: tracks, doctype: doctype, leading: name == "Locked.mkv" ? indexedCluster() : nil))
                 .write(to: folder.appendingPathComponent(name))
         }
-        for (name, _) in locked {
+        try Data(realMediaFile(["audio/x-pn-realaudio-encrypted"])).write(to: folder.appendingPathComponent("Locked.rm"))
+        let expected = locked.map(\.0) + ["Locked.rm"]
+        for name in expected {
+            XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: [folder.appendingPathComponent(name)])) {
+                XCTAssertEqual($0 as? FFmpegAudioConverter.Failure, .copyProtected, name)
+            }
             for helper in [try bundledFFmpegHelper(), nil] {
                 let (tool, starts) = countingSessionStarts(of: ffmpegTool(helper: helper))
                 do {
@@ -379,7 +384,7 @@ final class FFmpegImportConversionTests: XCTestCase {
                 XCTAssertEqual(starts(), 0, "\(name): the session ran before the copy protection was told")
             }
         }
-        XCTAssertEqual(try names(in: folder), ["Locked.mka", "Locked.mkv", "Locked.webm"])
+        XCTAssertEqual(try names(in: folder), expected.sorted())
     }
 
     /// Importing a copy-protected Windows Media file, alone or as a track of

@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The rest of the audio import is in [Imports: audio](imports-audio.md).
 
 ## Which files go to FFmpeg
-<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, B19, FU05 -->
+<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, FU05 -->
 
 - Which files: FFmpegAudioConverter.converts(_:) is true for a file in either of two cases, whatever its name.
   - Its extension is in FFmpegAudioConverter.extensions (15 of them, joined to ImportAudioConverter.convertedExtensions so the reader guards keep them from Apple's decoders; "mpp" is not one, since Microsoft Project uses it).
@@ -18,7 +18,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
   ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
   When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
-  RealMedia with DRM still ends as damaged (B19).
+  `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
+  A plain audio stream in the same file still goes to the converter.
   An encrypted default sound track beside a plain one is decoded (FU05).
   Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.

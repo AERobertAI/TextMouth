@@ -167,7 +167,7 @@ Not yet checked:
   While one converts, the app's memory is watched as FFmpeg's is (see below), and a file that needs more is stopped with "Converting NAME was stopped because the app's memory grew by more than N MB while it ran."
 
 ## Formats only ffmpeg reads
-<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, B19, FU05 -->
+<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, FU05 -->
 
 - TextMouth converts, as it is imported, the audio of these formats, which macOS cannot read, with the converter it carries inside the app, so nothing needs installing:
   - Windows Media Audio (.wma, .asf), and the sound of Windows Media video (.wmv);
@@ -194,7 +194,7 @@ Not yet checked:
   Before reading the file, the Mac's converter [shuts off access to other files and the network](helper-programs.md#textmouths-own-converter-for-audio-macos-cannot-read).
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
   The same goes for a Matroska or WebM file whose sound tracks are all encrypted, even when the file lists them after the sound.
-  A RealMedia file with copy protection is refused as damaged.
+  TextMouth gives the same message when a RealMedia file marks all its sound tracks as encrypted.
   A file with an encrypted default sound track beside a plain one is decoded.
 - A damaged copy of TextMouth that has lost its converter refuses the file with "TextMouth can't convert WMA files because its converter is missing from the app.
   Install TextMouth again, then import the file again."
@@ -225,7 +225,7 @@ Not yet checked:
 
 - The iPhone imports every format above, with the same converter, built into the app, and each file becomes the same book as on the Mac: WMA and WMV, Matroska and WebM, AVI, Flash video, RealMedia, and Speex.
   Musepack is accepted, with the limit named above.
-- A copy-protected Windows Media file is told first, with "TextMouth cannot open copy-protected files.", before any other file of the import is refused.
+- The iPhone checks for [copy protection](#formats-only-ffmpeg-reads) before it starts converting any of the files.
 - The converter's time limits count only the time TextMouth is running.
   Switching to another app in the middle of an import no longer stops it for taking too long.
 - The converter also watches the app's memory, so that iOS never ends TextMouth in the middle of a book.

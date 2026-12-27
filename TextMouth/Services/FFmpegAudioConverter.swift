@@ -68,17 +68,14 @@ enum FFmpegAudioConverter {
     /// Whether the file at `url`, whose bytes are of `container`, is
     /// copy-protected, as its container's own header says: a Windows Media
     /// file with a protection object (`ASFHeader.isCopyProtected`), or a
-    /// Matroska or WebM file whose every sound track is encrypted
-    /// (`MatroskaHeader.isCopyProtected`, B19). No converter could help
-    /// either: the one check `convert` makes before anything runs, and the
-    /// iPhone's import before it refuses any other format
-    /// (`PhoneImportRefusal.refuseConversion`, FU-FFMPEG). RealMedia's DRM
-    /// has no mark in its public format description to look for, so a
-    /// protected RealMedia file still ends as a damaged one (B19).
+    /// Matroska, WebM or RealMedia file whose every sound track is encrypted
+    /// (B19). Both `convert` and the iPhone's `PhoneImportRefusal.refuseConversion`
+    /// make this check before starting a session.
     static func isCopyProtected(_ url: URL, container: FFmpegContainer?) -> Bool {
         switch container {
         case .asf: return ASFHeader.isCopyProtected(fileAt: url)
         case .matroska: return MatroskaHeader.isCopyProtected(fileAt: url)
+        case .realMedia: return RealMediaHeader.isCopyProtected(fileAt: url)
         default: return false
         }
     }
@@ -624,7 +621,7 @@ enum FFmpegAudioConverter {
         /// the format.
         case helperMissing(kind: String)
         /// The file is copy-protected: a Windows Media file with a protection
-        /// object, or a Matroska or WebM file whose every sound track is
+        /// object, or a Matroska, WebM or RealMedia file whose every sound track is
         /// encrypted (`isCopyProtected(_:container:)`).
         case copyProtected
         /// The file's bytes are not of the format `kind` its name says, or
@@ -736,7 +733,7 @@ enum FFmpegAudioConverter {
     ///
     /// In order: a file that is missing or only in the cloud is unreadable;
     /// one whose bytes are of no container only FFmpeg reads is not
-    /// recognized; a copy-protected file (Windows Media, Matroska, or WebM,
+    /// recognized; a copy-protected file (Windows Media, Matroska, WebM or RealMedia,
     /// `isCopyProtected(_:container:)`) is refused; an app
     /// whose helper is missing refuses; a CAF file whose packet table FFmpeg
     /// refuses is copied for it to read (`readableCopy(of:as:)`), the copy

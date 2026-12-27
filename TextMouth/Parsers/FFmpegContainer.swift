@@ -4,7 +4,7 @@ import TextMouthBase
 /// The containers only ffmpeg reads (FMT31, FMT32), told from a file's first
 /// bytes alone, so the import names ffmpeg's demuxer itself (`-f`) and ffmpeg
 /// never guesses a format from bytes it cannot trust; and whether a Windows
-/// Media file, or a Matroska or WebM file, is copy-protected, which is refused
+/// Media, RealMedia, Matroska or WebM file is copy-protected, which is refused
 /// before any program runs.
 ///
 /// Nothing here uses an Apple audio API or decodes a sample: the bytes are
@@ -401,6 +401,63 @@ package enum ASFHeader {
     }
 }
 
+private extension OwnAudioBytes {
+    /// Open once for a walk over a local file's headers. A look at a cloud
+    /// placeholder must never start a download.
+    convenience init?(localFile url: URL) {
+        guard !DatalessFiles.isDataless(url) else { return nil }
+        self.init(path: url.path)
+    }
+}
+
+// MARK: - The RealMedia Header
+
+/// A protected RealAudio stream names its encryption in its Media
+/// Properties (MDPR) MIME type. The Properties flag PN_SAVE_ENABLED
+/// controls saving a stream and says nothing about encryption.
+package enum RealMediaHeader {
+    /// Walk RMFF objects up to the packets. As in Matroska, a plain sound
+    /// track can still be read even if another stream is protected.
+    package static func isCopyProtected(fileAt url: URL) -> Bool {
+        guard let file = OwnAudioBytes(localFile: url),
+              file.readUpTo(at: 0, count: 4).holds(".RMF") else { return false }
+        var position = 0
+        var encrypted = false
+        // Each length includes the ten-byte object header. Limit the walk
+        // even when a file has thousands of tiny objects before its packets.
+        for _ in 0..<10_000 {
+            if position == file.count { return encrypted }
+            let header = file.readUpTo(at: position, count: 10)
+            if header.holds("DATA") { return encrypted }
+            guard header.count == 10, let size = header.bigEndian(UInt32.self, at: 4),
+                  size >= 10, Int(size) <= file.count - position else { return false }
+            if header.holds("MDPR") {
+                guard header.bigEndian(UInt16.self, at: 8) == 0,
+                      let type = mimeType(in: file, at: position, size: Int(size)) else { return false }
+                if type == "audio/x-pn-realaudio-encrypted" { encrypted = true }
+                else if type.hasPrefix("audio/") { return false }
+            }
+            position += Int(size)
+        }
+        return false
+    }
+
+    /// In an MDPR v0 the stream number and seven 32-bit fields end at
+    /// byte 40. Two byte-counted strings follow, then a 32-bit length and
+    /// codec data. Never take a MIME type from the name or a later object.
+    private static func mimeType(in file: OwnAudioBytes, at start: Int, size: Int) -> String? {
+        guard size >= 46 else { return nil }
+        let fields = file.readUpTo(at: start + 40, count: min(size - 40, 2 * 256 + 4))
+        guard let nameLength = fields.first else { return nil }
+        let typeAt = 2 + Int(nameLength)
+        guard typeAt <= fields.count else { return nil }
+        let end = typeAt + Int(fields[typeAt - 1])
+        guard let extra = fields.bigEndian(UInt32.self, at: end),
+              Int(extra) <= size - 40 - end - 4 else { return nil }
+        return String(decoding: fields[typeAt..<end], as: UTF8.self).lowercased()
+    }
+}
+
 // MARK: - The Matroska Header
 
 /// What TextMouth reads of a Matroska or WebM file's header (B19): only
@@ -486,7 +543,7 @@ package enum MatroskaHeader {
     /// it is not such a file or cannot be read. Reads the headers of the
     /// elements before Tracks, and Tracks whole (`maximumTracksBytes`).
     package static func isCopyProtected(fileAt url: URL) -> Bool {
-        guard !DatalessFiles.isDataless(url), let file = OwnAudioBytes(path: url.path) else { return false }
+        guard let file = OwnAudioBytes(localFile: url) else { return false }
         return isCopyProtected(in: file)
     }
 

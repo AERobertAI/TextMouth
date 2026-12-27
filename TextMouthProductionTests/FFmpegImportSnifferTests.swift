@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @testable import TextMouthParsers
 
 /// The containers only ffmpeg reads, told from their first bytes (FMT31,
-/// FMT32), and the protection check of Windows Media files: pure Swift on
+/// FMT32), and the protection checks before conversion: pure Swift on
 /// the repository's samples and on bytes made here, so every test runs on
 /// GitHub's runners, which have no ffmpeg.
 final class FFmpegImportSnifferTests: XCTestCase {
@@ -365,6 +365,30 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertFalse(ASFHeader.isCopyProtected(header: Array(repeating: 0, count: 64)))
     }
 
+    /// Only the MIME field of a RealMedia stream names protected sound.
+    /// The same bytes as a stream name, or a locked picture, must not
+    /// prevent the import of an ordinary sound track.
+    func testRealMediaProtectionComesFromTheSoundStreams() throws {
+        let file = try makeSandboxDirectory("RealMedia").appendingPathComponent("Book.rm")
+        let locked = "audio/x-pn-realaudio-encrypted"
+        let plain = "audio/x-pn-realaudio"
+        let picture = "video/x-pn-realvideo-encrypted"
+        let cases: [([String], Bool)] = [
+            ([locked], true), ([picture, locked], true), ([locked, plain], false),
+            ([plain, locked], false), ([picture], false), ([plain], false), ([locked + "-other"], false),
+        ]
+        for (types, protected) in cases {
+            try Data(realMediaFile(types, name: locked)).write(to: file)
+            XCTAssertEqual(FFmpegAudioConverter.isCopyProtected(file, container: FFmpegContainer.of(fileAt: file)),
+                           protected, "\(types)")
+        }
+        let cut = realMediaFile([locked]).dropLast()
+        try Data(cut).write(to: file)
+        XCTAssertFalse(FFmpegAudioConverter.isCopyProtected(file, container: .realMedia))
+        let sample = try formatSampleURL("rm/tones.ra")
+        XCTAssertFalse(FFmpegAudioConverter.isCopyProtected(sample, container: .realMedia))
+    }
+
     // MARK: - Matroska and WebM Copy Protection (B19)
 
     /// None of the repository's Matroska or WebM samples is protected, and
@@ -469,8 +493,8 @@ final class FFmpegImportSnifferTests: XCTestCase {
     }
 
     /// The file check reads the file: protected bytes written as a file are
-    /// protected, and the container is still Matroska. RealMedia has no mark
-    /// to look for, so the one check says no of it, and of no container.
+    /// protected, and the container is still Matroska. The wrong container
+    /// or no container must never identify this file as protected.
     func testTheMatroskaFileCheckReadsTheFile() throws {
         let file = try makeSandboxDirectory("FFmpegSniffMatroska").appendingPathComponent("Locked.mka")
         try Data(matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5)])).write(to: file)
@@ -549,6 +573,31 @@ extension XCTestCase {
         let extended = try XCTUnwrap(ASFHeader.protectionObjectIDs.dropFirst().first, "No Extended Content Encryption identifier")
         let object = asfObject(extended, body: [0, 0, 0, 0])
         return try asfFile([UInt8](try Data(contentsOf: url)), adding: object).file
+    }
+}
+
+// MARK: - RealMedia Files Made Here
+
+extension XCTestCase {
+    /// The RMFF header and one Media Properties chunk for each stream.
+    /// No packets are needed to recognize a protected file.
+    func realMediaFile(_ types: [String], name: String = "Sound") -> [UInt8] {
+        /// An RMFF object includes its own ten-byte header in its big-endian size.
+        func object(_ id: String, _ body: [UInt8]) -> [UInt8] {
+            let size = UInt32(clamping: body.count + 10).bigEndian
+            return joinedBytes(Array(id.utf8), withUnsafeBytes(of: size, Array.init), [0, 0], body)
+        }
+        /// A one-byte length and the bytes of a stream name or MIME type.
+        func field(_ string: String) -> [UInt8] {
+            let bytes = Array(string.utf8.prefix(255))
+            return [UInt8(clamping: bytes.count)] + bytes
+        }
+        var file = object(".RMF", [0, 0, 0, 0, 0, 0, 0, UInt8(clamping: types.count)])
+        for (number, mime) in types.enumerated() {
+            let fixed = [0, UInt8(clamping: number)] + [UInt8](repeating: 0, count: 28)
+            file += object("MDPR", joinedBytes(fixed, field(name), field(mime), [0, 0, 0, 0]))
+        }
+        return file
     }
 }
 
