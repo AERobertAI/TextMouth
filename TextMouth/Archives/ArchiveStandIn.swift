@@ -183,9 +183,12 @@ package enum ArchiveStandIn {
             forms.append(form)
         }
         var refusal: any Error = RARError.wrongPassword
+        // A typed password gets a fresh allowance for all its forms.
+        // Remembered passwords already share the automatic allowance.
+        let budget = ArchiveKeyBudget.forAttempt()
         for form in forms {
             do {
-                return try body(form)
+                return try budget.sharing { try body(form) }
             } catch let error as any OwnArchiveError
                 where error.refusal == .wrongPassword || error.refusal == .wrongPasswordOrDamaged {
                 refusal = error

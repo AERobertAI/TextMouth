@@ -296,6 +296,23 @@ final class CollectionImportTests: XCTestCase {
 
     // MARK: - A Protected RAR Collection (FR65)
 
+    /// A tight allowance for automatic attempts must leave the password
+    /// panel usable, even if a remembered password would have opened it.
+    func testACollectionAsksOnceWhenRememberedPasswordsUseTheAllowance() throws {
+        let url = try rar(twoBookMembers, named: "Ledger.rar", protected: true)
+        store.remember(Secret(password), forBook: "another book")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        let automatic = ArchiveKeyBudget(rounds: 1)
+        let collection = try automatic.sharing {
+            try CollectionArchive(of: url, questions: questions, isCancelled: { false })
+        }
+        defer { collection.remove() }
+        XCTAssertTrue(automatic.refused)
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(questions.finishedCalls, [true])
+        XCTAssertEqual(batchTitles(try importing(collection, chosen: url)), ["first", "second"])
+    }
+
     func testAProtectedRARBatchImportsAfterOnePasswordPrompt() throws {
         let url = try rar(twoBookMembers, named: "Locked Books.rar", protected: true)
         let questions = ScriptedCollectionQuestions(passwords: [typed("wrong"), typed(password)])

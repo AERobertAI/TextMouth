@@ -27,7 +27,7 @@ package final class RARKeys {
     /// salts (`rar3RoundCost`). Real archives name one salt, or a few; a
     /// hostile one that names a new salt for each of 100,000 members is
     /// refused here instead of hashing for hours.
-    package static let standardRoundBudget: Int64 = 1 << 26
+    package static let standardRoundBudget = ArchiveKeyBudget.standardRounds
     /// What one RAR 3 key costs of the budget: its 262,144 rounds each hash
     /// a few dozen bytes with SHA-1, about a quarter of an HMAC-SHA256 round.
     private static let rar3RoundCost: Int64 = 0x40000 / 4
@@ -40,13 +40,13 @@ package final class RARKeys {
     /// RAR 5 keys by salt, iteration exponent, and which of the three.
     private var rar5: [[UInt8]: [UInt8]] = [:]
     /// The rounds this archive's keys may still cost.
-    private var roundsLeft: Int64
+    private let budget: ArchiveKeyBudget
 
     /// The keys for `password`, which may cost `roundBudget` hash rounds in
     /// all (tests give a small one).
     package init(password: String?, roundBudget: Int64 = RARKeys.standardRoundBudget) {
         self.password = password.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(Self.maxPasswordLength))) }
-        roundsLeft = roundBudget
+        budget = ArchiveKeyBudget.forAttempt(rounds: roundBudget)
     }
 
     /// Overwrites every derived key before the keys are freed. Swift may
@@ -75,8 +75,7 @@ package final class RARKeys {
     /// Takes `rounds` from the budget before they are spent.
     /// - Throws: `tooLarge(.keyDerivations)` when too few are left.
     private func spend(_ rounds: Int64) throws {
-        guard rounds <= roundsLeft else { throw RARError.tooLarge(.keyDerivations) }
-        roundsLeft -= rounds
+        guard budget.spend(rounds) else { throw RARError.tooLarge(.keyDerivations) }
     }
 
     /// Whether a password was given.

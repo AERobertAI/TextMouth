@@ -413,20 +413,20 @@ package final class SevenZipKeys {
     /// the highest power, or 128 at 7-Zip's own. A hostile archive that
     /// names a new salt for each of many folders is refused here instead of
     /// hashing for hours.
-    package static let standardRoundBudget: Int64 = 1 << 26
+    package static let standardRoundBudget = ArchiveKeyBudget.standardRounds
 
     /// The password as 7z hashes it, in UTF-16LE; nil when none was given.
     private var password: Secret?
     /// Keys by cost and salt.
     private var cache: [[UInt8]: [UInt8]] = [:]
     /// The rounds this archive's keys may still cost.
-    private var roundsLeft: Int64
+    private let budget: ArchiveKeyBudget
 
     /// The keys for `password`, which may cost `roundBudget` hash rounds in
     /// all (tests give a small one).
     package init(password: String?, roundBudget: Int64 = SevenZipKeys.standardRoundBudget) {
         self.password = password.map { Secret(bytes: PasswordEncoding.utf16LittleEndian($0)) }
-        roundsLeft = roundBudget
+        budget = ArchiveKeyBudget.forAttempt(rounds: roundBudget)
     }
 
     deinit { wipe() }
@@ -466,10 +466,9 @@ package final class SevenZipKeys {
         if power == Self.unhashedPower {
             key = Array((salt + password + [UInt8](repeating: 0, count: kCCKeySizeAES256)).prefix(kCCKeySizeAES256))
         } else {
-            guard power <= Self.maxCyclesPower, 1 << Int64(power) <= roundsLeft else {
+            guard power <= Self.maxCyclesPower, budget.spend(1 << power) else {
                 throw SevenZipError.tooLarge(.keyDerivations)
             }
-            roundsLeft -= 1 << Int64(power)
             key = Self.hashedKey(salt: Array(salt), password: password, rounds: 1 << power)
         }
         cache[name] = key

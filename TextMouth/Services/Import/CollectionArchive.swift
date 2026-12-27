@@ -344,10 +344,15 @@ final class CollectionArchive {
             if key == nil { key = try? FileImportService.md5Hash(of: source) }
             return key
         }
+        let remembered = ArchiveKeyBudget.forAttempt()
         for var candidate in store.candidates(forBook: collectionKey()) {
             defer { candidate.wipe() }
             do {
-                return try attempt(candidate)
+                return try remembered.sharing { try attempt(candidate) }
+            } catch let error as any OwnArchiveError where remembered.refused && error.refusal == .tooLarge {
+                // An automatic search can run out even when the password
+                // a listener types will open the collection on its own.
+                break
             } catch let error where wrongPasswordWording(for: error) != nil {
                 continue
             }
@@ -359,7 +364,7 @@ final class CollectionArchive {
             }
             defer { choice.password.wipe() }
             do {
-                let made = try attempt(choice.password)
+                let made = try ArchiveKeyBudget().sharing { try attempt(choice.password) }
                 if choice.remember, let key = collectionKey() {
                     _ = CredentialStores.writes.sync { store.remember(choice.password, forBook: key) }
                 }

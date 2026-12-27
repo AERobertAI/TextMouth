@@ -1,5 +1,49 @@
 import Foundation
+import os
 import TextMouthBase
+
+/// Automatic password attempts for one book reopen its archive. Share
+/// only the work allowance across those opens, never passwords or keys.
+package struct ArchiveKeyBudget: Sendable {
+    /// The existing per-archive limit of both readers.
+    package static let standardRounds: Int64 = 1 << 26
+    @TaskLocal private static var current: ArchiveKeyBudget?
+    private let state: OSAllocatedUnfairLock<(left: Int64, refused: Bool)>
+
+    /// Tests can reduce the allowance to a few rounds.
+    package init(rounds: Int64 = standardRounds) {
+        state = OSAllocatedUnfairLock(initialState: (min(rounds, Self.standardRounds), false))
+    }
+
+    /// Join an existing attempt without replenishing it or exceeding a
+    /// stricter reader limit. A stand-alone reader starts its own counter.
+    package static func forAttempt(rounds: Int64 = standardRounds) -> Self {
+        guard let current else { return Self(rounds: rounds) }
+        current.state.withLock { $0.left = min($0.left, rounds) }
+        return current
+    }
+
+    /// Readers opened for this attempt keep the same counter through
+    /// extraction, even after the password prompt has closed.
+    package func sharing<Value>(_ attempt: () throws -> Value) rethrows -> Value {
+        try Self.$current.withValue(self, operation: attempt)
+    }
+
+    /// Whether automatic attempts should give way to a typed password.
+    package var refused: Bool { state.withLock { $0.refused } }
+
+    /// Reserve the work before starting it. Cache hits spend nothing.
+    func spend(_ rounds: Int64) -> Bool {
+        state.withLock { remaining in
+            guard rounds >= 0, rounds <= remaining.left else {
+                remaining.refused = true
+                return false
+            }
+            remaining.left -= rounds
+            return true
+        }
+    }
+}
 
 // MARK: - An Archive TextMouth Unpacks Itself
 

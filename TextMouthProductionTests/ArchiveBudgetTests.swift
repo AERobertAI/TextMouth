@@ -14,6 +14,29 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Each automatic attempt opens a new reader. Resetting the allowance
+    /// at that boundary would make a long list of remembered passwords
+    /// multiply the work for one book.
+    func testReopeningAnArchiveKeepsTheWorkAlreadySpent() throws {
+        let rar = ArchiveKeyBudget(rounds: 1)
+        try rar.sharing {
+            _ = try RARKeys(password: "a").rar5Key(.cipher, salt: [1], exponent: 0)
+        }
+        XCTAssertThrowsError(try rar.sharing {
+            try RARKeys(password: "b").rar5Key(.cipher, salt: [1], exponent: 0)
+        }) { XCTAssertEqual($0 as? RARError, .tooLarge(.keyDerivations)) }
+        XCTAssertTrue(rar.refused)
+
+        let seven = ArchiveKeyBudget(rounds: 1)
+        try seven.sharing { _ = try SevenZipKeys(password: "a").cipher(forProperties: [0]) }
+        XCTAssertThrowsError(try seven.sharing {
+            try SevenZipKeys(password: "b").cipher(forProperties: [0])
+        }) { XCTAssertEqual($0 as? SevenZipError, .tooLarge(.keyDerivations)) }
+        XCTAssertTrue(seven.refused)
+        // A new decision by the listener starts a fresh allowance.
+        XCTAssertNoThrow(try SevenZipKeys(password: "b").cipher(forProperties: [0]))
+    }
+
     /// The 7z reader must forget its own encoded password with its cache.
     /// An intentionally empty password still differs from a cleared one.
     func testClearingSevenZipKeysAlsoForgetsThePassword() throws {

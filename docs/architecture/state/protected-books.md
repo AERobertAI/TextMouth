@@ -33,7 +33,7 @@ A book whose own file has a password opens through the person's password, from m
 ## Unlocking
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
-- A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
+- A reader of a locked book tries remembered passwords (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
   On the iPhone the panel scrolls in [PhoneFieldScrollView](../platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
 - A wrong password is spoken and shown, and the field takes focus again, emptied.
   Every outcome has its own sentence, and the attempt is announced as it begins.
@@ -52,6 +52,8 @@ A book whose own file has a password opens through the person's password, from m
   `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
   RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
   For a comic, the Unlock panel reports a size limit as such and a missing volume as a split comic, since the library keeps only single-file comics.
+  For a RAR or 7z collection or comic, `ArchiveKeyBudget` counts password work across all the files opened to try remembered passwords and the extraction that follows.
+  The limit ends automatic attempts and each password the listener types gets its own allowance.
   Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
 - Passwords are `Secret`s: they print "redacted", are never logged or written to a file or record, and are wiped where they are held.
   A copy of a `Secret` keeps its own bytes until it is wiped too.

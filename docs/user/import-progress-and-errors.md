@@ -326,7 +326,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
-  Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
+  Remember this password keeps it in the Keychain, and TextMouth tries remembered passwords before asking you.
+  If checking them takes too much work for a RAR or 7z archive, TextMouth asks you to enter the password.
   Once opened, the archive imports as an unprotected one does.
   Cancel ends the import and adds nothing.
 - A protected ZIP of several books or an audiobook's tracks is unpacked to disk.
