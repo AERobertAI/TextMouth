@@ -3301,7 +3301,7 @@ spell_shortform_inside(const widechar *cells, int lead, int i, int end, cell_lis
  */
 static int
 spell_chapter(const widechar *cells, int start, int lead, int end, int n, cell_list *out) {
-	if (!spells(cells, lead + (cells[lead] == CELL_6), end, "*4") || end == n || !is_number_at(cells, end + 1, n)) return 0;
+	if (end == n || !spells(cells, lead + (cells[lead] == CELL_6), end, "*4") || !is_number_at(cells, end + 1, n)) return 0;
 	put_cells(out, cells, start, end - 2);
 	put_letters(out, "ch4");
 	return 1;
