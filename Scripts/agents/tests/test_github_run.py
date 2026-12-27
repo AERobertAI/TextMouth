@@ -274,6 +274,21 @@ class PushSafetyTests(RemoteTestCase):
 class FindingTheRunTests(RemoteTestCase):
     """The run is found by its commit's SHA and its workflow's name, with a limit."""
 
+    def test_polls_give_the_same_answers_without_a_new_process_for_each_one(self):
+        """Compare the fast path with the executable, including a failed call and the repeated last answer."""
+        state = {"fail_first": {"list": 1}, "list": [[], [STARTED]], "view": [STARTED]}
+        listing = [str(self.gh), "run", "list", "--commit", "e" * 40]
+        commands = [listing] * 4 + [[str(self.gh), "run", "view", "7001"]]
+        self.gh_state(state)
+        expected = [subprocess.run(cmd, capture_output=True, text=True) for cmd in commands]
+        calls = self.gh_calls()
+        self.gh_state(state)
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("a new process for a poll")):
+            for cmd, answer in zip(commands, expected):
+                got = github_run.call(cmd)
+                self.assertEqual((got.returncode, got.stdout, got.stderr), (answer.returncode, answer.stdout, answer.stderr))
+        self.assertEqual(self.gh_calls(), calls)
+
     def test_the_run_is_found_once_github_has_started_it(self):
         self.gh_state({"list": [[], [], [STARTED]]})
         run = github_run.find_run("a" * 40)

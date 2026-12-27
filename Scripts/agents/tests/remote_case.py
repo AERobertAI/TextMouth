@@ -25,104 +25,11 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import fake_gh
+
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import github_run  # noqa: E402  (imported by path, after sys.path is set)
-
-# The stand-in for `gh`. It reads state.json beside itself:
-#   "list":     the answers to `run list --commit SHA`, one per call (the last repeats); "@SHA" in a
-#               run's headSha stands for the commit the call asked for
-#   "active":   the answers to `run list` without --commit, which a push asks to see whether TestBuild
-#               is idle; the same way, and empty (idle) unless a test says otherwise
-#   "view":     the answers to `run view`, the same way
-#   "download": the answers to `run download`, the same way: {"files": {name: text}},
-#               or {"fail": true} (with "message": what gh says; "no artifact" unless given)
-#   "artifacts": {run's id: {artifact's name: {file: text}}}. gh_state packs them and writes the index for gh api and its ranges.
-#   "break_off": {artifact's name: N}: its first N downloads break off
-#   "fail":     a command word (such as "list") to answer with an error
-#   "fail_first": {command word: N}: that word's first N calls fail, and the rest are answered as usual
-# and appends each call's arguments to "calls".
-FAKE_GH = r'''#!/usr/bin/env python3
-import json, sys
-from pathlib import Path
-
-here = Path(__file__).resolve().parent
-state = json.loads((here / "state.json").read_text())
-arguments = sys.argv[1:]
-state.setdefault("calls", []).append(arguments)
-
-
-def next_answer(key):
-    """The next queued answer for `key`; the last one is answered again and again."""
-    queue = state.get(key, [])
-    if not queue:
-        return None
-    if len(queue) > 1:
-        state[key] = queue[1:]
-    return queue[0]
-
-
-def finish(code):
-    (here / "state.json").write_text(json.dumps(state))
-    sys.exit(code)
-
-
-word = arguments[1] if len(arguments) > 1 else ""
-first_failures = state.setdefault("fail_first", {})
-if first_failures.get(word, 0) > 0:
-    first_failures[word] -= 1
-    print("error connecting to api.github.com", file=sys.stderr)
-    finish(1)
-if state.get("fail") == word:
-    print("gh: simulated failure", file=sys.stderr)
-    finish(1)
-if arguments[:1] == ["api"]:
-    # `gh api repos/R/actions/runs/ID/jobs...`: the next queued {"jobs": [...]}; `gh api repos/R/check-runs/ID/annotations`:
-    # state["annotations"][ID], a list of messages (none by default); `gh api repos/R/actions/runs/ID/artifacts...`: their names.
-    if "/artifacts/" in word and word.endswith("/zip"):
-        # Return exactly the requested bytes of this artifact, including binary data.
-        number = int(word.split("/")[-2])
-        name = next(item["name"] for items in state["index"].values() for item in items if item["id"] == number)
-        if state.get("break_off", {}).get(name, 0) > 0:
-            state["break_off"][name] -= 1
-            print("connection reset by peer", file=sys.stderr)
-            finish(1)
-        header = arguments[arguments.index("-H") + 1]
-        first, last = map(int, header.removeprefix("Range: bytes=").split("-"))
-        with (here / f"{number}.zip").open("rb") as archive:
-            archive.seek(first)
-            sys.stdout.buffer.write(archive.read(last - first + 1))
-    elif "/artifacts" in word:
-        run_id = word.split("/runs/")[1].split("/")[0]
-        print(json.dumps({"artifacts": state.get("index", {}).get(run_id, [])}))
-    elif "/annotations" in word:
-        job_id = word.split("/check-runs/")[1].split("/")[0]
-        print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
-    else:
-        print(json.dumps({"jobs": next_answer("jobs") or []}))
-    finish(0)
-if arguments[:2] == ["run", "rerun"]:
-    if state.get("rerun_fail"):
-        print("HTTP 403: Workflow is already running", file=sys.stderr)
-        finish(1)
-    finish(0)
-if word == "list":
-    sha = arguments[arguments.index("--commit") + 1] if "--commit" in arguments else ""
-    runs = next_answer("list" if sha else "active") or []
-    print(json.dumps([{**run, "headSha": sha if run.get("headSha") == "@SHA" else run.get("headSha")} for run in runs]))
-elif word == "view":
-    print(json.dumps(next_answer("view") or {}))
-elif word == "download":
-    answer = next_answer("download") or {"fail": True}
-    if answer.get("fail"):
-        print(answer.get("message", "no artifact"), file=sys.stderr)
-        finish(1)
-    folder = Path(arguments[arguments.index("-D") + 1])
-    folder.mkdir(parents=True, exist_ok=True)
-    for name, text in answer["files"].items():
-        (folder / name).write_text(text)
-finish(0)
-'''
 
 # A run as `gh run list` shows one that has just started, and as it shows it done.
 STARTED = {"databaseId": 7001, "status": "in_progress", "conclusion": "", "headSha": "@SHA",
@@ -198,13 +105,24 @@ class RemoteTestCase(unittest.TestCase):
             shutil.copytree(saved, self.folder, dirs_exist_ok=True)
         self.gh = self.folder / "bin" / "gh"
         self.gh.parent.mkdir()
-        self.gh.write_text(FAKE_GH)
+        shutil.copyfile(fake_gh.__file__, self.gh)
         self.gh.chmod(0o755)
         self.gh_state({})
+        # The sender polls over a thousand times in test_github_run. Reuse this interpreter
+        # for those text answers only. Git, missing commands and downloads still run as children.
+        real_call = github_run.call
+
+        def call(command, *args, **options):
+            """Keep the sender's exact command and the fake program's queue and call log."""
+            if (not args and not options and len(command) >= 3
+                    and command[:2] == [str(self.gh), "run"] and command[2] in ("list", "view")):
+                return fake_gh.answer(command)
+            return real_call(command, *args, **options)
+
         # Pretend time: each pause moves the clock on, and nothing really waits.
         self.now = 0.0
         self.pauses = []
-        self.patch_github(PUSH_REMOTE=str(self.remote), GH=str(self.gh), CLOCK=lambda: self.now,
+        self.patch_github(PUSH_REMOTE=str(self.remote), GH=str(self.gh), call=call, CLOCK=lambda: self.now,
                           WALL_TIME=lambda: self.now, SLEEP=self.pause)
         # The real remote and the real gh must be out of reach, whatever a test does.
         self.assertTrue(github_run.PUSH_REMOTE.startswith(str(self.folder)))
@@ -226,7 +144,7 @@ class RemoteTestCase(unittest.TestCase):
         self.patch_github(dealt=lambda cwd, source, asked: {part.name: list(names) for part in asked})
 
     def gh_state(self, state):
-        """Writes the fake gh's state and the ZIPs its artifact endpoint can serve (see FAKE_GH)."""
+        """Writes the fake gh's state and the ZIPs its artifact endpoint can serve (see fake_gh.py)."""
         index, number = {}, 0
         for run, artifacts in state.get("artifacts", {}).items():
             index[run] = []
