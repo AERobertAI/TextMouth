@@ -181,6 +181,24 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: found.filePath, encoding: .utf8), "other content")
         XCTAssertNil(found.cacheFormatVersion)
 
+        // Neither row in the old index has an edit. The copy gained one
+        // and a bookmark since it was made. A later save from that index
+        // would replace the only record of both.
+        var newer = found
+        let words = Data("Words saved in the new package".utf8)
+        newer.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: "Start here")]
+        newer.editedText = EditedText(cacheDigest: MaintenanceFileAccess.live.hasher.digestOfData(words), takenAt: Date())
+        try newer.makeBookInfo().save(to: earlier)
+        var stale = Library(books: [other, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &stale, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(stale.books, [other, owner])
+        XCTAssertEqual(try BookInfo.load(from: earlier).bookmarks.map(\.id), newer.bookmarks.map(\.id))
+        try words.write(to: TextMouthPaths.contentMarkdownPath(in: earlier))
+        try found.makeBookInfo().save(to: earlier)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &stale, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.contentMarkdownPath(in: earlier)), words)
+        try FileManager.default.removeItem(at: TextMouthPaths.contentMarkdownPath(in: earlier))
+
         try ownerInfo.save(to: earlier)
         var foreign = Library(books: [other, owner])
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &foreign, libraryDirectory: libraryDirectory), 0)

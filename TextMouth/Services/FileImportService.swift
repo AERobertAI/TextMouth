@@ -1162,7 +1162,6 @@ enum FileImportService {
         }
     }
 
-
     /// Validate a .tmb package without trusting paths from its metadata.
     /// Package symlinks are rejected so copied content cannot continue to
     /// depend on files outside the managed library.
@@ -4694,11 +4693,12 @@ enum FileImportService {
                     break
                 case .present:
                     // A run that stopped before the index was saved made this
-                    // book's package whole, and moved it here last. Its row
-                    // takes it, when the record in it names the book.
+                    // book's package whole, and moved it here last. Check
+                    // even a pair without an edit in the old index. The
+                    // copy might have gained an edit in the meantime.
                     if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
                        made.id == book.id,
-                       !edited || isUnchangedVolume(made, in: destination, of: repaired, access: access) {
+                       isUnchangedVolume(made, in: destination, of: repaired, from: sharedPackage, access: access) {
                         repaired.filePath = made.filePath
                         library.books[index] = repaired
                         separated += 1
@@ -4783,17 +4783,26 @@ enum FileImportService {
     /// After a stop the copy can have changed independently. Adopt only
     /// the unchanged second volume. Compare the whole record as saved,
     /// including settings, places and any keys this version cannot read.
-    private static func isUnchangedVolume(_ copy: Book, in package: URL, of book: Book, access: MaintenanceFileAccess) -> Bool {
+    private static func isUnchangedVolume(
+        _ copy: Book, in package: URL, of book: Book, from original: URL, access: MaintenanceFileAccess
+    ) -> Bool {
         let record = TextMouthPaths.bookInfoPath(in: package)
         guard copy.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent,
               !isSymbolicLink(package), !isSymbolicLink(copy.bookFileURL), access.itemInCloud(package) == nil,
               access.isGone(TextMouthPaths.contentMarkdownPath(in: package)),
               access.isGone(TextMouthPaths.contentIndexPath(in: package)), access.isGone(EditedTextTravel.url(in: package)),
-              !isSymbolicLink(record), let data = try? access.read(record, { try Data(contentsOf: record) }),
-              data == (try? book.makeBookInfo().encodedRecord()) else { return false }
+              !isSymbolicLink(record), let data = try? access.read(record, { try Data(contentsOf: record) }) else { return false }
+        var expected = book.makeBookInfo()
+        if data != (try? expected.encodedRecord()) {
+            // B84 also finds an older spelling by its ID suffix. The
+            // record may still have the usual name after a rename.
+            expected.state.tmbDirectoryName = TextMouthPaths.tmbName(
+                title: book.title, author: book.author, dateAdded: book.dateAdded, bookID: book.id
+            )
+            guard expected.state.tmbDirectoryName != book.tmbDirectoryName, data == (try? expected.encodedRecord()) else { return false }
+        }
         // Only the record and the two derived files differ by design.
         // Check every companion too, including any hidden sync pointer.
-        let original = book.bookFileURL.deletingLastPathComponent()
         let derived = [PackageFileNames.contentMarkdownFileName, PackageFileNames.contentIndexFileName]
         guard let before = packageItems(in: original), let after = packageItems(in: package),
               Set(before.keys).subtracting(derived) == Set(after.keys) else { return false }
