@@ -703,23 +703,20 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
-    /// A DAISY audio book that lacks a track it plays is refused naming it
-    /// (B189). One whose archive holds the track in another folder than the
-    /// book says imports.
+    /// A missing DAISY track stops the import even when another folder
+    /// holds a recording with the same name. Neither source may change.
     func testDAISYAudioBookThatLacksATrackIsRefusedNamingIt() throws {
-        let book = try makeDAISYAudioBook("Harbor Soundings", track: "part2.wav")
-        assertImportFails(
-            book.archive,
-            at: .convertingAudio,
-            because: "The file “part1.wav” in this book is damaged or incomplete: the book's package lists it, but it is not "
-                + "there. Get a fresh copy of the book, then import it again."
-        ) {
-            _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        for track in ["part2.wav", "Sound/part1.wav"] {
+            let book = try makeDAISYAudioBook("Harbor Soundings", track: track)
+            assertImportFails(
+                book.archive,
+                at: .convertingAudio,
+                because: "The file “part1.wav” in this book is damaged or incomplete: the book's package lists it, but it is not "
+                    + "there. Get a fresh copy of the book, then import it again."
+            ) {
+                _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+            }
         }
-
-        let misplaced = try makeDAISYAudioBook("Harbor Soundings", track: "Sound/part1.wav")
-        let imported = try FileImportService.importDAISYAudioZipWithReport(from: misplaced.archive, toFolder: folderPath)
-        XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.map(\.title), ["Leadline Readings"])
     }
 
     /// A DAISY audio book with a damaged file is refused naming it, before
