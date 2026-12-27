@@ -961,6 +961,11 @@ main() {
   read_simulation_settings
   require_tools
   cd "$ROOT" || setup_error "cannot enter the repository root: $ROOT"
+  # Treat even a leading dash as part of the value. Refuse a bad profile
+  # before replacing the previous logs or starting either comparison build.
+  local primary other=full other_mac other_iphone
+  primary=$(python3 -I -B Scripts/size_settings.py --which --profile="${SIZE_PROFILE-auto}") ||
+    setup_error "Scripts/size_settings.py could not resolve SIZE_PROFILE"
   mkdir -p "$LOG_DIR" || setup_error "cannot create $LOG_DIR"
   rm -f "$LOG_DIR"/*.log "$COMMITTED_COPY"
 
@@ -1008,9 +1013,6 @@ main() {
   fi
 
   begin_step 3 "build the Release app"
-  local primary other=full other_mac other_iphone
-  primary=$(python3 -I -B Scripts/size_settings.py --which --profile "${SIZE_PROFILE-auto}") ||
-    setup_error "Scripts/size_settings.py could not resolve SIZE_PROFILE"
   if (( compare_sizes )); then
     # Build the requested profile last so its app is the one left in build/.
     [[ $primary == full ]] && other=light

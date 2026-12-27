@@ -972,6 +972,13 @@ refusal_cases() {
 
 # profile_cases: the sizes must be of the builds named in the report (TL90).
 profile_cases() {
+  begin_case "a help flag in place of a profile never starts the full comparison build"
+  run_gate SIZE_PROFILE=--help -- --compare-sizes --dry-run
+  expect_status 2
+  expect_report "could not resolve SIZE_PROFILE"
+  refute_report "would run: make build"
+  end_case
+
   begin_case "an explicit profile reaches both Release builds and both size lines"
   copy_makefile
   run_gate --via-make -- SIZE_PROFILE=full CHECK_ARGS=--without-tests
