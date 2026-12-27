@@ -15,6 +15,8 @@ DAISY 3 books of several DTBook files, and SMIL clocks: DAISYParser reads the pa
 A SMIL file that is missing or damaged orders nothing, so the files it would have pointed at come last, and a single file has no order to find, so no SMIL file is read.
 For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFileProvider.readFileIfPresent(at:)` returns nil only for `DAISYParserError.missingContent`.
 `extractDAISY202Fragments`, `DAISY202SMILCache.references(at:)` and `DAISYAudioConverter.cachedAudioSMIL` pass over missing files and propagate damage.
+`extractDAISY202Fragments` joins the lines of Chinese and Japanese in the page itself (FU96), since a sentence read as plain words has none left.
+It then has the page's parts written out as the file has them: SwiftSoup's printer begins a line at each tag in a `div`, and that line's end is none of the file's.
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's path (`PackageDamage.missingFile`).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
@@ -34,7 +36,8 @@ The DTBook converter writes a picture and a link as the HTML converter does (`Pi
 Written as the file has them, a bracket in a description or a space in an address ended the form early, and all of it was read aloud (B194).
 
 - Every character of the file is a Markdown literal, each run of white space one space, and each block a paragraph (B201).
-  A run that holds a line's end between two characters of Chinese or Japanese is no space, as in HTML (`HTMLReadingText.joiningLines`, B360).
+  A run that holds a line's end between two characters of Chinese or Japanese is no space (B360).
+  `WhiteSpaceRun` decides that here and for HTML (`HTMLReadingText.joinLines(in:flow:)`), and takes the white space on both sides of a tag as one run.
   Text is gathered up to the next tag, and the last words are remembered across the tags inside a sentence (`phraseElements`), since a line can end beside one.
   Any other tag, a page number, and an element that keeps its white space (`xml:space`, `code`, `samp`) end the sentence.
   Items, quotations, comma-table cells, and notes are written in a Markdown of their own (`setMarkdownAside()`), so indentation never makes code.
@@ -111,6 +114,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `DAISYAudioConverter` also returns `phrases`, a clip and the words of the element it reads, from each text document the played SMIL files name.
   They keep the SMIL's own times where the player joins clips.
 - An NCC is navigation and never a transcript, and an element read by several clips gives its words once, at the first.
+- A DTBook's `pagenum` is no word of them, as it is none of the book's text, so a place in one is found in the other; its clip still plays.
 - References are looked up as the audio's are (`ArchiveFileProvider.memberPath(for:)`), so each document is parsed once, whatever its case.
 - `NarrationTranscript.attach` writes them as it does an EPUB's, with `TranscriptSource.daisyNarration`.
   A text that can't be read costs only the transcript: the audiobook still imports.
