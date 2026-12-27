@@ -104,7 +104,7 @@ final class ImportEndUITests: TextMouthUITestCase {
     func testASentFileThatFailedIsTriedAgainKeptAndRemoved() throws {
         let name = "Broken Log.epub"
         let file = URL(fileURLWithPath: try writeFileToSend(named: name, data: Data("This is no EPUB.".utf8)))
-        let app = try launch(sendingBookAt: file.path, environment: Self.inbox(of: file))
+        let app = try launch(sendingBookAt: file.path, environment: Self.inbox(of: file), settingsAt: .storage)
         let alert = app.alerts["Nothing Imported"]
         /// The words of the alert that says the file stays, once it is up and says something else than `heard`.
         func words(after heard: String = "") -> String {
