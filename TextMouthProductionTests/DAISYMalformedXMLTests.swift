@@ -1011,6 +1011,28 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(metadata.author, "Odile Marchetti")
     }
 
+    /// A DAISY 2.02 book is read in the encoding its files declare, as older
+    /// ones in Windows' encodings are (B353): the names of its chapters, its
+    /// title and its text.
+    func testDAISY202BookIsReadInTheEncodingItsFilesDeclare() throws {
+        let start = "<?xml version=\"1.0\" encoding=\"windows-1250\"?>"
+        let ncc = Self.ncc.replacingOccurrences(of: "Harbor Soundings", with: "Přístav – “hlubiny”")
+            .replacingOccurrences(of: "Leadline Readings", with: "Měření")
+            .replacingOccurrences(of: "<?xml version=\"1.0\" encoding=\"utf-8\"?>", with: start)
+        let text = start + Self.contentHTML.replacingOccurrences(of: "Leadline Readings", with: "Měření")
+            .replacingOccurrences(of: "nine fathoms", with: "devět sáhů")
+        var entries = Self.daisy202Package().mapValues { Data($0.utf8) }
+        entries["ncc.html"] = try XCTUnwrap(ncc.data(using: .windowsCP1250))
+        entries["text.html"] = try XCTUnwrap(text.data(using: .windowsCP1250))
+        let zip = try makeTemporaryZip(prefix: "TextMouthDAISYTest", entries: entries, compressionMethod: .deflate)
+        defer { try? FileManager.default.removeItem(at: zip) }
+
+        XCTAssertEqual(try XCTUnwrap(DAISYParser.readMetadata(from: zip)).title, "Přístav – “hlubiny”")
+        let spoken = try Self.spokenText(of: DAISYParser.extractMarkdown(from: zip))
+        XCTAssertTrue(spoken.contains("Měření"), spoken)
+        XCTAssertTrue(spoken.contains("The first sounding came up at devět sáhů."), spoken)
+    }
+
     /// The bundled NCC fixtures keep exactly the navigation the XML parser
     /// gave them: every title, author, level, label, and destination.
     func testNCCFixturesKeepTheirNavigation() throws {

@@ -478,7 +478,7 @@ package struct DAISYPackageInventory {
         of entryPath: String,
         into collector: inout PackageFileCollector
     ) throws -> String? {
-        let html = decodedText(data)
+        let html = TextFileDecoder.markupText(data)
         let navigation: SwiftSoup.Document
         do {
             // Read as the reader reads it first, so a copy cut short counts
@@ -534,7 +534,7 @@ package struct DAISYPackageInventory {
             let textData = try DirectoryFileProvider.contents(ofFileAt: text, named: textPath)
             let document: SwiftSoup.Document
             do {
-                document = try MarkupGuard.parse(decodedText(textData))
+                document = try MarkupGuard.parse(TextFileDecoder.markupText(textData))
             } catch {
                 return error.localizedDescription
             }
@@ -580,12 +580,6 @@ package struct DAISYPackageInventory {
             try visit(element)
             try forEachElement(under: element, visit)
         }
-    }
-
-    /// `data` decoded as the reader decodes DAISY 2.02 files: as UTF-8 when
-    /// it is valid UTF-8, otherwise as ISO Latin 1, which decodes any bytes.
-    private static func decodedText(_ data: Data) -> String {
-        String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
     }
 
     // MARK: Whole Folder

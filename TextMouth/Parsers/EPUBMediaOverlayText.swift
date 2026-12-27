@@ -78,7 +78,7 @@ struct EPUBNarratedDocument {
                 throw EPUBParserError.copyProtected
             }
             try self.init(
-                html: EPUBParser.decodedText(bytes), narrated: narrated, alsoPlacing: alsoPlacing,
+                html: TextFileDecoder.markupText(bytes), narrated: narrated, alsoPlacing: alsoPlacing,
                 firstParagraph: firstParagraph
             )
         } catch let error as EPUBParserError {

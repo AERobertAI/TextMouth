@@ -309,7 +309,7 @@ package enum EPUBPackageEditor {
     ///   `EPUBParserError.writeFailed` when its markup cannot be followed or
     ///   the result does not read back as written.
     package static func edited(_ document: Data, file: String, taking metadata: EPUBMetadata) throws -> Data {
-        let text = try EPUBParser.decodedText(document)
+        let text = TextFileDecoder.markupText(document)
         let (changes, series) = try EPUBParser.readingXML(text, file: file) { tree in
             (plan(for: metadata, in: tree),
              metadata.seriesToWrite.map { EPUBParser.seriesEdits(for: $0, in: XMLElementIndex(tree)) } ?? [])
@@ -324,7 +324,7 @@ package enum EPUBPackageEditor {
 
         // Nothing is written unless the tree reader finds every value where
         // it was put, reading as it was meant to.
-        let resultText = try EPUBParser.decodedText(result)
+        let resultText = TextFileDecoder.markupText(result)
         let readsBack = try EPUBParser.readingXML(resultText, file: file) { document in
             let index = XMLElementIndex(document)
             if let wanted = metadata.seriesToWrite, !series.isEmpty, !EPUBParser.packageNames(wanted, in: index) { return false }
