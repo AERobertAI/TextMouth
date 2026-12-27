@@ -1308,6 +1308,15 @@ class FullSuiteTests(RunnerTestCase):
         self.assertNotIn(flag, runner.runner_arguments({"full": True}, []))
         self.assertNotIn(flag, runner.size_settings.testable())
 
+    def test_only_the_mac_candidate_adds_the_ffmpeg_helpers_test_modes_to_release(self):
+        """Four Mac tests need confinement, formcheck and signalcheck. Leave the shipped helper and iPhone alone."""
+        flag = "OTHER_CFLAGS=$(inherited) -DTMFF_TEST_MODES=1"
+        self.write_request({"candidate": "mac"})
+        self.assertIn(flag, runner.runner_arguments(runner.read_request(self.request), []))
+        self.assertNotIn(flag, runner.runner_arguments({"full": True}, []))
+        self.assertNotIn(flag, runner.size_settings.testable(runner.size_settings.FULL))
+        self.assertNotIn(flag, runner.size_settings.settings(profile=runner.size_settings.FULL))
+
     def test_the_candidate_cannot_start_a_full_link_on_a_development_mac(self):
         """Fail before any build or system settings. No test ever runs the command."""
         self.write_request({"candidate": "mac"})

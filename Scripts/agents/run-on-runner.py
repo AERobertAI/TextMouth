@@ -208,8 +208,10 @@ def runner_arguments(request, skips):
     release = []
     if request.get("candidate") == "mac":
         release = size_settings.testable(size_settings.FULL)
-        # Only the hosted view tests need the counter. Keep all other Debug code out of Release.
+        # The hosted view tests need the counter, and four Mac tests drive the helper's
+        # test modes. Keep DEBUG off in the app and the audio and braille libraries.
         release.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_COUNT_VIEW_BODIES")
+        release.append("OTHER_CFLAGS=$(inherited) -DTMFF_TEST_MODES=1")
     return (release + time_limit_arguments(request) + parallel_arguments(request) + iteration_arguments(request)
             + skip_arguments(chosen, inventory))
 
