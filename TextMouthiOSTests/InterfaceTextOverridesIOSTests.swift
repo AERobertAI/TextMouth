@@ -100,6 +100,33 @@ final class InterfaceTextOverridesIOSTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "an export never writes the data directory's file")
     }
 
+    /// Leaving Settings retires a plain save. The count of ignored lines
+    /// still matters, even if Settings left before the cover dismissed.
+    func testAnIgnoredLineIsStillReportedAfterLeavingSettings() async throws {
+        let screen = SheetConfirmations()
+        let hub = PhoneFileEditorHub()
+        hub.confirmations = screen
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+        let ignored = InterfaceTextOverridesWording.ignored(1)
+        for notice in [false, true] {
+            let words = notice ? ignored : InterfaceTextOverridesWording.inUse(1)
+            let document = PhoneFileEditorDocument(
+                kind: .interfaceText, title: "Interface", text: "One",
+                save: { _ in .saved(announcement: words, includesNotice: notice) }, close: {}
+            )
+            await hub.open(from: .settings) { .success(document) }
+            let editor = try XCTUnwrap(hub.screen)
+            await editor.save("Two")
+            screen.close()
+            hub.screenDismissed()
+        }
+        screen.say("Next visit")
+        let delivered = await eventually(timeout: 5) { heard.messages.contains("Next visit") }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, [ignored, "Next visit"])
+    }
+
     // MARK: - The exporter
 
     /// What the exporter reports becomes one of three outcomes: saved (by name), cancelled (which says nothing), or failed (by
