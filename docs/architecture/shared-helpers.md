@@ -174,6 +174,7 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 
 `OffMainWork` runs a blocking operation, such as copying a folder on a network drive, on a dispatch queue.
 `run` and `runThrowing` use a global background queue unless the caller supplies one.
+`runDetached` gives each call its own serial queue at the caller's priority (`callerQoS`), which the session lease also uses when it removes its file.
 
 ## Archive extraction, budget, and reader
 <!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->

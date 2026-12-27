@@ -234,8 +234,7 @@ final class LibrarySessionLease {
         guard !roots.isEmpty else { return }
         let macID = macID
         let removed = DispatchSemaphore(value: 0)
-        let waiter = DispatchQoS(qosClass: SyncFolderIO.callerQoS(), relativePriority: 0)
-        diskQueue.async(qos: waiter, flags: .enforceQoS) {
+        diskQueue.async(qos: OffMainWork.callerQoS(), flags: .enforceQoS) {
             for root in roots {
                 Self.removeFile(of: macID, in: root)
             }
