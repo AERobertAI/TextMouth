@@ -45,7 +45,7 @@ struct SyncSettingsSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(statusSentence)
                 ForEach(Array(details.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption).foregroundColor(.secondary)
+                    Text(line).secondaryCaption()
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
