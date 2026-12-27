@@ -24,6 +24,8 @@ struct SynthesizerQueue<System: AnyObject, Utterance: AnyObject> {
         var letGoAt: UInt64?
         /// The first stop that reached it, distinct from any later stop.
         var stoppedBy: UInt64?
+        /// A refusal at a late start can follow an earlier acceptance.
+        var latestStopTaken = false
     }
 
     /// Whether ending one utterance needs special treatment by its delegate.
@@ -54,18 +56,22 @@ struct SynthesizerQueue<System: AnyObject, Utterance: AnyObject> {
         return true
     }
 
-    /// The system took a stop. A later one cannot claim the same words.
-    mutating func tookStop(on system: System) {
-        lastStop &+= 1
-        for index in entries.indices where entries[index].synthesizer === system && entries[index].stoppedBy == nil {
-            entries[index].stoppedBy = lastStop
+    /// The latest answer governs retries. The first acceptance still
+    /// identifies which queued utterances a single end report retires.
+    mutating func recordStop(_ accepted: Bool, on system: System) {
+        if accepted { lastStop &+= 1 }
+        for index in entries.indices where entries[index].synthesizer === system {
+            entries[index].latestStopTaken = accepted
+            if accepted && entries[index].stoppedBy == nil {
+                entries[index].stoppedBy = lastStop
+            }
         }
     }
 
     /// A word proves an abandoned utterance is still being spoken.
     func needsStop(atWordOf utterance: Utterance, on system: System) -> Bool {
         guard let index = index(of: utterance, on: system) else { return false }
-        return entries[index].letGoAt != nil && entries[index].stoppedBy == nil
+        return entries[index].letGoAt != nil && !entries[index].latestStopTaken
     }
 
     /// A report identifies both the object handed over and its system.
@@ -251,7 +257,7 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// - Returns: Whether it took the stop.
     func stop(_ synthesizer: AVSpeechSynthesizer, at boundary: AVSpeechBoundary) -> Bool {
         let stopped = synthesizer.stopSpeaking(at: boundary)
-        if stopped { queue.tookStop(on: synthesizer) }
+        queue.recordStop(stopped, on: synthesizer)
         return stopped
     }
 

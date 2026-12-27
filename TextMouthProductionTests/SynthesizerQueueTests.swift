@@ -35,9 +35,9 @@ final class SynthesizerQueueTests: XCTestCase {
         let next = NSObject()
         queue.hand(first, to: system)
         queue.hand(NSObject(), to: system)
-        queue.tookStop(on: system)
+        queue.recordStop(true, on: system)
         queue.hand(second, to: system)
-        queue.tookStop(on: system)
+        queue.recordStop(true, on: system)
         queue.hand(next, to: system)
 
         XCTAssertEqual(queue.ended(first, on: system, cancelled: false), .clearedAtFinish)
@@ -82,7 +82,11 @@ final class SynthesizerQueueTests: XCTestCase {
         XCTAssertEqual(queue.entries.map(\.utterance), [live, late])
         XCTAssertFalse(queue.needsStop(atWordOf: live, on: current))
         XCTAssertTrue(queue.needsStop(atWordOf: late, on: old))
-        queue.tookStop(on: old)
+        queue.recordStop(true, on: old)
+        XCTAssertFalse(queue.needsStop(atWordOf: late, on: old))
+        queue.recordStop(false, on: old)
+        XCTAssertTrue(queue.needsStop(atWordOf: late, on: old))
+        queue.recordStop(true, on: old)
         XCTAssertFalse(queue.needsStop(atWordOf: late, on: old))
     }
 }

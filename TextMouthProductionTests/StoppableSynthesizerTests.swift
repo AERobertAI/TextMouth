@@ -37,9 +37,15 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertEqual(heard, [1, 2])
     }
 
-    /// The system can refuse both the original stop and the one at the
-    /// start. The next word proves the old text is still being spoken.
+    /// Whatever the first stop answered, a start and a word can still
+    /// follow. The latest refusal has to trigger a retry at that word.
     func testAStopRefusedAtTheStartIsSentAtTheNextWordOnlyUntilTaken() throws {
+        try checkRefusalAtStart(firstStopTaken: false)
+        try checkRefusalAtStart(firstStopTaken: true)
+    }
+
+    /// Refuse the stop at the start and accept the retry at the word.
+    private func checkRefusalAtStart(firstStopTaken: Bool) throws {
         let systems = SilentSystemSynthesizers()
         let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
         let ears = OwnerEars()
@@ -47,7 +53,9 @@ final class StoppableSynthesizerTests: XCTestCase {
         let words = Self.utterance("one two")
         preview.speak(words)
         let system = try XCTUnwrap(systems.made.first)
-        XCTAssertFalse(preview.stopSpeaking(at: .immediate))
+        system.takesStops = firstStopTaken
+        XCTAssertEqual(preview.stopSpeaking(at: .immediate), firstStopTaken)
+        system.takesStops = false
         report(.start, of: words, on: system)
         XCTAssertEqual(system.stops, 2)
         system.takesStops = true
