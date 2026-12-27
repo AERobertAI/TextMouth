@@ -207,10 +207,6 @@ package struct KFXContainer {
         return try whole.window(headerLength, whole.count - headerLength, "a fragment's payload")
     }
 
-    /// The raw bytes of a resource entity (`$417` media, `$418` font): the
-    /// file itself, not Ion.
-    package func rawBytes(of entity: Entity) throws -> KFXView { try payload(of: entity) }
-
     /// Every entity that is not a raw resource, decoded.
     /// - Parameter budget: How many Ion values may still be read, for all
     ///   the containers of a book; it goes down by those read.

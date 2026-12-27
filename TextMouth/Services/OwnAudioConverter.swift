@@ -327,7 +327,7 @@ enum OwnAudioConverter {
             allocator: nil, asbd: &basic, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
             extensions: nil, formatDescriptionOut: &description
         )
-        guard status == noErr, let description else { throw osFailure(status) }
+        guard status == noErr, let description else { throw AudioEditError.osStatus(status) }
         return description
     }
 
@@ -341,30 +341,19 @@ enum OwnAudioConverter {
         sampleRate: Int,
         description: CMAudioFormatDescription
     ) throws -> CMSampleBuffer {
-        var block: CMBlockBuffer?
-        var status = CMBlockBufferCreateWithMemoryBlock(
-            allocator: nil, memoryBlock: nil, blockLength: bytes.count, blockAllocator: nil, customBlockSource: nil,
-            offsetToData: 0, dataLength: bytes.count, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
-        )
-        guard status == noErr, let block else { throw osFailure(status) }
-        status = bytes.withUnsafeBytes { raw -> OSStatus in
+        let block = try AudioEditRenderer.blockBuffer(length: bytes.count)
+        let copied = bytes.withUnsafeBytes { raw -> OSStatus in
             guard let base = raw.baseAddress else { return kCMBlockBufferBadPointerParameterErr }
             return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
-        guard status == noErr else { throw osFailure(status) }
+        try AudioEditError.check(copied)
         var buffer: CMSampleBuffer?
-        status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        let status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
             allocator: nil, dataBuffer: block, formatDescription: description, sampleCount: frames,
             presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(clamping: sampleRate)),
             packetDescriptions: nil, sampleBufferOut: &buffer
         )
-        guard status == noErr, let buffer else { throw osFailure(status) }
+        guard status == noErr, let buffer else { throw AudioEditError.osStatus(status) }
         return buffer
-    }
-
-    /// A Core Media call's failure `status`, named by its domain and code
-    /// as every render failure is.
-    private static func osFailure(_ status: OSStatus) -> AudioEditError {
-        .renderFailed("\(NSOSStatusErrorDomain) \(status)")
     }
 }

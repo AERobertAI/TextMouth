@@ -27,7 +27,7 @@ final class OggChapterCommentTests: XCTestCase {
         for stream in [Builder.vorbisStream(comments: comments), Builder.opusStream(comments: comments)] {
             let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
             XCTAssertEqual(header.tags.chapters, expected)
-            XCTAssertEqual(header.tags.title, "Tides")
+            XCTAssertEqual(header.tags.book.title, "Tides")
         }
     }
 
@@ -36,7 +36,7 @@ final class OggChapterCommentTests: XCTestCase {
     func testAStreamWithoutChapterCommentsHasNone() throws {
         let stream = Builder.vorbisStream(comments: ["TITLE=Plain", "CHAPTERS=not a chapter", "CHAPTER=nor this"])
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags, OggHeaderReader.Tags(title: "Plain"))
+        XCTAssertEqual(header.tags, OggHeaderReader.Tags(book: OwnAudioTags(title: "Plain")))
     }
 
     /// A chapter's time is HH:MM:SS with an optional fraction, the hours in

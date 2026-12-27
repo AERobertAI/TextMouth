@@ -57,6 +57,17 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// rendered; saving again starts from that one, or refuses it.
     static let fileChanged = AudioEditError.renderFailed("the book's file changed while its edits were rendered") // l10n: no (for the debug log: AudioEditError.renderFailed)
 
+    /// The Core Media domain and code for the render log, even when a
+    /// call reported success but failed to supply its output.
+    static func osStatus(_ status: OSStatus) -> Self {
+        .renderFailed("\(NSOSStatusErrorDomain) \(status)")
+    }
+
+    /// Check a call that reports its outcome by status alone.
+    static func check(_ status: OSStatus) throws {
+        guard status == noErr else { throw osStatus(status) }
+    }
+
     /// What `audioInCloud` says, on the iPhone or the Mac.
     static func audioIsInCloud(isPhone: Bool = ThisDevice.isPhone) -> String {
         SentenceWording.joined([

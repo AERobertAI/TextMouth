@@ -13,17 +13,17 @@ final class MoveBackTests: XCTestCase {
     private let sentences = ["0:0", "0:5", "0:11", "0:18", "2:0", "2:6", "2:12", "2:19"]
     private let paragraphs = ["0:0", "0:11", "2:0", "2:12"]
 
-    /// A stopped reader of two chapters, each of two paragraphs of two sentences, with a chapter of no words between.
-    private func makeReader() -> ReaderViewModel {
+    /// A blank chapter between two with words. Only the forward boundary test needs another at the end.
+    private func makeReader(trailing: [Chapter] = []) -> ReaderViewModel {
         let reader = makePagedReader(pages: [])
         reader.content = DocumentContent(
             title: "Two Chapters",
             author: "Tester",
             chapters: [
                 Chapter(title: "One", text: "One. Two.\n\nThree. Four."),
-                Chapter(title: "Picture", text: " \n"),
+                Chapter(title: "Picture", text: " \n\u{00A0}\u{2028}"),
                 Chapter(title: "Two", text: "Five. Six.\n\nSeven. Eight."),
-            ]
+            ] + trailing
         )
         return reader
     }
@@ -110,6 +110,15 @@ final class MoveBackTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// There is no next unit or announcement beyond the last words, even with a blank chapter after them.
+    func testForwardAtTheLastWordsStaysPut() {
+        let reader = makeReader(trailing: [Chapter()])
+        defer { reader.close() }
+        put(reader, at: "2:19")
+        XCTAssertEqual(press(.sentence, forward: true, in: reader), "2:19")
+        XCTAssertEqual(press(.paragraph, forward: true, in: reader), "2:19")
     }
 
     /// A heading without a full stop is a sentence of its own (B158): Next goes from it to the first sentence after it,

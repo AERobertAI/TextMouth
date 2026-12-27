@@ -51,60 +51,16 @@ final class LegacyNavigationAlgorithmTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.snappedWordStart(in: "Hello world", at: 6), 6)
     }
 
-    /// One forward word skip should land at the next word's start.
-    func testSkipForwardOneWordFromStart() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello world test", from: 0, wordCount: 1), 6)
-    }
-
-    /// Multiple forward skips should count word starts rather than characters.
-    func testSkipForwardThreeWordsFromStart() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "one two three four five", from: 0, wordCount: 3), 14)
-    }
-
-    /// A forward skip beyond available words should clamp to the UTF-16 end.
-    func testSkipForwardPastTextEndClamps() {
-        let text = "Hello world"
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: text, from: 0, wordCount: 10), text.utf16.count)
-    }
-
-    /// One backward word skip from the end should find the final word's start.
-    func testSkipBackwardOneWord() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello world test", from: 16, wordCount: -1), 12)
-    }
-
-    /// Multiple backward skips should traverse exact word starts.
-    func testSkipBackwardTwoWordsFromMiddle() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "one two three four five", from: 18, wordCount: -2), 8)
-    }
-
-    /// A backward skip beyond available words should clamp to zero.
-    func testSkipBackwardPastTextStartClamps() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello world", from: 6, wordCount: -10), 0)
-    }
-
-    /// Starting inside a word should first consume the rest of that word.
-    func testSkipForwardFromMiddleOfWord() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello world test", from: 3, wordCount: 1), 6)
-    }
-
-    /// Empty text should always yield the only valid offset.
-    func testSkipInEmptyTextReturnsZero() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "", from: 0, wordCount: 5), 0)
-    }
-
-    /// Word counting should include each word start in a complete range.
-    func testCountWordsBetweenCompleteRange() {
-        XCTAssertEqual(ReaderViewModel.countWordsBetween(in: "one two three four", from: 0, to: 18), 4)
-    }
-
-    /// Word counting should respect a partial UTF-16 range.
-    func testCountWordsBetweenPartialRange() {
-        XCTAssertEqual(ReaderViewModel.countWordsBetween(in: "one two three four", from: 4, to: 14), 2)
-    }
-
-    /// Forward scanning should consume runs of whitespace as one separator.
-    func testSkipForwardAcrossMultipleSpaces() {
-        XCTAssertEqual(ReaderViewModel.offsetAfterSkippingWords(in: "Hello   world   test", from: 0, wordCount: 1), 8)
+    /// Overshooting a book stops at its edge, even when that chapter is empty.
+    /// An exact boundary instead belongs to the following nonempty chapter.
+    func testSkipAcrossEmptyChaptersAndPastEitherEnd() {
+        let book = DocumentContent(title: "Skips", author: "", chapters: ["", "😀", "", "abc"].map { Chapter(text: $0) })
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: .min, in: book), TextPlace(chapter: 0, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: -2, in: book), TextPlace(chapter: 1, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 1, offset: 2, in: book), TextPlace(chapter: 3, offset: 0))
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 3, offset: .max, in: book), TextPlace(chapter: 3, offset: 2))
+        let trailing = DocumentContent(title: "Skips", author: "", chapters: book.chapters + [Chapter()])
+        XCTAssertEqual(ReaderViewModel.normalizedPlace(chapterIndex: 1, offset: 6, in: trailing), TextPlace(chapter: 4, offset: 0))
     }
 
     /// The production time formula should change displayed remaining time by 15 seconds.

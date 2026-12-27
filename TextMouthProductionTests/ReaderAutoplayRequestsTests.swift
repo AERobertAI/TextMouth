@@ -242,7 +242,19 @@ final class ReaderAutoplayRequestsTests: XCTestCase {
         XCTAssertTrue(store.isHolding(nextBook))
     }
 
-    // MARK: - One Store for Both Kinds
+    // MARK: - Stores by Request Kind
+
+    /// Every caller sees the same store for its kind, even when the same
+    /// book could have all four requests waiting at once.
+    func testEachRequestKindHasItsOwnSharedStore() {
+        let stores: [AnyObject] = [ReaderAutoplayRequests.shared, ReadingListOpenRequests.shared,
+                                   LibrarySearchJumpRequests.shared, WindowSwitchRequests.shared]
+        XCTAssertEqual(Set(stores.map(ObjectIdentifier.init)).count, 4)
+        XCTAssertTrue(ReaderAutoplayRequests.shared === ReaderAutoplayRequests.shared)
+        XCTAssertTrue(ReadingListOpenRequests.shared === ReadingListOpenRequests.shared)
+        XCTAssertTrue(LibrarySearchJumpRequests.shared === LibrarySearchJumpRequests.shared)
+        XCTAssertTrue(WindowSwitchRequests.shared === WindowSwitchRequests.shared)
+    }
 
     /// The autoplay requests and the reading list's are kept by one store
     /// shape (`ReaderRequestStore`), each kind in a store of its own: a

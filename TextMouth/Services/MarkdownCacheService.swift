@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftSoup
 import TextMouthBase
 import TextMouthParsers
@@ -224,13 +225,6 @@ enum MarkdownCacheService {
     }
 
     // MARK: - Cache Generation
-
-    /// Generate and write the content.md cache file for a book.
-    /// Returns true if the cache was successfully created.
-    @discardableResult
-    static func generateCache(for book: Book) -> Bool {
-        generateCacheContent(for: book) != nil
-    }
 
     /// Generate the cache and its reading content together, with the book's
     /// places moved to the new text, treating any failure as no cache.
@@ -743,11 +737,6 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The Markdown of `extractedText(for:includesPages:)`.
-    static func extractedMarkdown(for book: Book, includesPages: Bool) throws -> String? {
-        try extractedText(for: book, includesPages: includesPages)?.markdown
-    }
-
     /// Copies the book's old content.md aside with its saved places, before
     /// a rebuild replaces it (T06's branch D), so the places can be moved to
     /// the new text. Nil, with nothing copied, unless all of these hold,
@@ -868,27 +857,7 @@ enum MarkdownCacheService {
         )
     }
 
-    /// Generate a cache and advance the stored format version, with the
-    /// statistics and fingerprints recorded alongside it, only after the
-    /// cache file has been written successfully.
-    @discardableResult
-    static func generateCacheAndStampVersion(for book: inout Book) -> Bool {
-        generateCacheAnalyzeAndStamp(for: &book) != nil
-    }
-
-    /// Variant that also computes the persisted navigation index while
-    /// already executing on a background queue, treating any failure as no
-    /// cache. Cache rebuilds use it: they log omissions but never alert.
-    static func generateCacheAnalyzeAndStamp(for book: inout Book) -> BookContentIndex? {
-        do {
-            return try generateReportedCacheAnalyzeAndStamp(for: &book)?.content.contentIndex
-        } catch {
-            logGenerationFailure(error, for: book)
-            return nil
-        }
-    }
-
-    /// Import-time variant: write the cache, stamp `book` with the cache
+    /// Write the cache, stamp `book` with the cache
     /// version and its index summary, and return the content with the report
     /// of chapters the source could not supply.
     /// With `adoptingDocumentNames`, `book` also takes the title and author
@@ -974,23 +943,12 @@ enum MarkdownCacheService {
     /// content.md goes and before it reads the source, on the thread doing
     /// the work; nil in the app. Tests set it to hold a rebuild there.
     static var extractionObserver: (@Sendable (Book) -> Void)? {
-        get {
-            extractionObserverLock.lock()
-            defer { extractionObserverLock.unlock() }
-            return storedExtractionObserver
-        }
-        set {
-            extractionObserverLock.lock()
-            storedExtractionObserver = newValue
-            extractionObserverLock.unlock()
-        }
+        get { storedExtractionObserver.withLock { $0 } }
+        set { storedExtractionObserver.withLock { $0 = newValue } }
     }
 
-    /// Guards `storedExtractionObserver`, which any cache generation reads.
-    private static let extractionObserverLock = NSLock()
-    // Access is confined by extractionObserverLock. `nonisolated(unsafe)`
-    // documents that contract to Swift's global-state checker.
-    nonisolated(unsafe) private static var storedExtractionObserver: (@Sendable (Book) -> Void)?
+    /// A generation takes a copy under the lock and calls it after unlocking.
+    private static let storedExtractionObserver = OSAllocatedUnfairLock<(@Sendable (Book) -> Void)?>(initialState: nil)
 
     // MARK: - Generation Diagnostics
 
@@ -1071,12 +1029,6 @@ enum MarkdownCacheService {
     static func cacheExists(for book: Book) -> Bool {
         guard !book.tmbDirectoryName.isEmpty else { return false }
         return FileManager.default.fileExists(atPath: cacheURL(for: book).path)
-    }
-
-    /// Delete the cached content.md for a book (used before re-extraction).
-    static func deleteCache(for book: Book) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        try? FileManager.default.removeItem(at: cacheURL(for: book))
     }
 
     // MARK: - Cache Loading

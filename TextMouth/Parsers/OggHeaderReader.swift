@@ -19,10 +19,9 @@ package enum OggHeaderReader {
     /// The tags of the stream's comment packet; a field the file does not
     /// carry is empty.
     package struct Tags: Equatable, Sendable {
-        package var title = "", artist = "", album = "", genre = "", date = ""
-        /// The series, the book's number there, and the narrator (FR110,
-        /// FR114), by `AudiobookTags`' rule.
-        package var details = NamedDetails()
+        /// Book fields shared with the other audio readers, including the
+        /// series and narrators named in the comments.
+        package var book = OwnAudioTags()
         /// The chapters its CHAPTERnnn comments list (FMT17), in their
         /// numbers' order, each with its CHAPTERnnnNAME (empty when it has
         /// none); see `chapters(in:)`.
@@ -709,9 +708,9 @@ package enum OggHeaderReader {
             texts.append((name, value))
         }
 
-        let named = OwnAudioTags(vorbisComments: values)
-        return Tags(title: named.title, artist: named.artist, album: named.album, genre: named.genre, date: named.date,
-                    details: AudiobookTags.details(of: texts, author: named.artist), chapters: chapters(in: values))
+        var book = OwnAudioTags(vorbisComments: values)
+        book.details = AudiobookTags.details(of: texts, author: book.artist)
+        return Tags(book: book, chapters: chapters(in: values))
     }
 
     // MARK: - Chapters (FMT17)
