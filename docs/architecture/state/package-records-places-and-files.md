@@ -49,7 +49,9 @@ It tries these, in order:
 3. Every spot where the first four words after the place, or the last four before it, stand, scored 2 for each word after that agrees, in order, and 1 for each word before, a candidate needing 8.
    Equal best spots are settled by nearness to where the place was, and a best spot far from it (more than 5% of the book, and more than 3,000 units) yields to a near one scoring 8 or more, both silent best guesses.
 4. A tolerant second search, lining the quote's words up with the book's around every spot where three of them stand together.
-5. Last, the same share of the place's chapter, at a word start, when the chapter's old length is known, or else its saved offset held within the chapter (for a chapter the book no longer has, its share of the whole book).
+5. Last, the same share of the place's chapter, when the chapter's old length is known, or else its saved offset held within the chapter (for a chapter the book no longer has, its share of the whole book).
+   It lands at the start of the sentence there, or of the word when no sentence begins within 3,000 units before it (FU63).
+   In a chapter exactly as long as it was, as when its file is read with another encoding of one byte to a letter, it stays at its word.
 
 TextAnchorFinder.findHeading names a skipped heading only by the direct check, or when all the skip's saved words after the heading match from a heading's first word, within its chapter, with at least sectionProofWords (four) of them past the label, ties settled by the skip's label (REV16 F1).
 Otherwise it returns nil so the skip waits.
