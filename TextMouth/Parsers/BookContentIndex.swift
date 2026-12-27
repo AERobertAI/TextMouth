@@ -943,7 +943,7 @@ extension BookContentAudioChapterIndex {
         clips = try fields.decodeIfPresent([BookContentAudioClipIndex].self, forKey: .clips)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
         do {
-            pages = try fields.decodeIfPresent([PageBreak].self, forKey: .pages)
+            pages = try fields.decodeIfPresent([WithUnknownKeys<PageBreak>].self, forKey: .pages)?.map(\.value)
         } catch {
             unknownKeys.unreadable["pages"] = try? fields.decode(JSONValue.self, forKey: .pages)
         }
@@ -958,7 +958,7 @@ extension BookContentAudioChapterIndex {
         try fields.encode(startTime, forKey: .startTime)
         try fields.encode(duration, forKey: .duration)
         try fields.encodeIfPresent(clips, forKey: .clips)
-        if let pages { try fields.encode(pages, forKey: .pages) }
+        if let pages { try fields.encode(pages.map(WithUnknownKeys.init), forKey: .pages) }
         else { try fields.encodeIfPresent(unknownKeys.unreadable["pages"], forKey: .pages) }
     }
 

@@ -383,7 +383,8 @@ final class BookContentIndexTests: XCTestCase {
     /// Saving an audio chapter keeps unknown keys, even when a future
     /// reader has made its page list a kind this reader cannot use yet.
     func testAudioChapterKeepsUnknownFieldsAndUnreadablePages() throws {
-        for pages in [#"[{"label":"iv","chapterIndex":0,"characterOffset":1}]"#, #"{"future":true}"#] {
+        let readable = #"[{"label":"iv","chapterIndex":0,"characterOffset":1,"publisher":{"otherLabel":"4"}}]"#
+        for pages in [readable, #"{"future":true}"#] {
             let input = """
             {"relativeFilePath":"part.mp3","startTime":1,"duration":3,
              "pages":\(pages),"futureTiming":{"notes":["a",2]}}

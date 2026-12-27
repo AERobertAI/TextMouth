@@ -5,7 +5,7 @@ import TextMouthBase
 /// names it ("12", "xii", "A-3") and the place in the reading text where its
 /// first word starts. A page is a navigation unit like a heading: it names a
 /// place and adds no text, so it moves no saved position.
-package struct PageBreak: Codable, Equatable, Hashable, Sendable {
+package struct PageBreak: Equatable, Hashable, Sendable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// The page's label, never empty.
     package var label: String
     /// The chapter holding the page's first word. A parse leaves it 0 in
@@ -15,6 +15,14 @@ package struct PageBreak: Codable, Equatable, Hashable, Sendable {
     /// UTF-16 offset into the chapter's reading text, at the start of the
     /// page's first word.
     package var characterOffset: Int
+    /// A later audio index can store another field on an individual page.
+    /// Keep it beside the page when the chapter is written back (PG14).
+    package var unknownKeys = UnknownKeys()
+
+    /// The fields synthesized coding reads from the stored page.
+    package static func isCodingKey(_ name: String) -> Bool {
+        CodingKeys(stringValue: name) != nil
+    }
 
     package init(label: String, chapterIndex: Int = 0, characterOffset: Int) {
         self.label = label
