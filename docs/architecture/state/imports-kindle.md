@@ -62,15 +62,14 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 ## Kindle MOBI 6 and KF8 books
 <!-- id: kindle-mobi-6-kf8-books; keys: Mobipocket, AZW3, PRC, PalmDOC, Amazon Kindle, kindlegen, e-book, DRM; src: TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/BookParser.swift -->
 
-Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the same in both apps, with no helper process and no textutil.
+Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the same in both apps, with no helper process.
 
 ### The format
-<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
+<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
 
 The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)", extensions mobi, prc, azw, and azw3) is written into library.json and bookInfo.json and never changed.
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
-TextutilInputFormat has no case for it, so it never reaches textutil.
 `PageReaderVersions.current(for: .mobi)` is "1.1.5" and [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
 A change is for .azw3, .azw and .prc books too.
