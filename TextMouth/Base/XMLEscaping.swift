@@ -101,16 +101,16 @@ package enum XMLEscaping {
         }
     }
 
-    /// XML allows these four bytes between tokens. HTML also allows form feed.
+    /// Widen the byte so decoded text needs no conversion or range check.
     @inlinable
     package static func isWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+        isWhitespace(Unicode.Scalar(byte))
     }
 
-    /// The same test on decoded text, without narrowing a non-ASCII scalar.
+    /// XML allows these four characters between tokens. HTML also allows form feed.
     @inlinable
     package static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.isASCII && isWhitespace(UInt8(scalar.value))
+        scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r"
     }
 
     /// Whether XML 1.0 forbids `scalar` in a document: U+0000 to U+0008,

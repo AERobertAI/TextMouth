@@ -857,9 +857,6 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
     /// The text of the Dublin Core element being read, nil outside one.
     private var metadataText: String?
 
-    /// The white space a row ignores: a PEF's rows are indented and wrapped.
-    private static let rowWhitespace: Set<Unicode.Scalar> = [" ", "\t", "\r", "\n"]
-
     init(stopsAfterHead: Bool = false) { self.stopsAfterHead = stopsAfterHead }
 
     /// The width a `cols` attribute declares: a whole number written in digits
@@ -906,11 +903,11 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
         path.append(entry(elementName, namespaceURI))
     }
 
+    /// Keep metadata as written. Only XML whitespace can indent or wrap a row.
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         if metadataText != nil { metadataText?.append(string) }
         guard inRow else { return }
-        for scalar in string.unicodeScalars {
-            if Self.rowWhitespace.contains(scalar) { continue }
+        for scalar in string.unicodeScalars where !XMLEscaping.isWhitespace(scalar) {
             if BrailleCells.usesEightDots(scalar) { return refuse(.eightDotBraille, parser) }
             // Only the six-dot patterns remain a braille row may hold.
             guard BrailleCells.isPattern(scalar) else { return refuse(.damagedPEF, parser) }
