@@ -763,8 +763,11 @@ struct SyncCenterEnvironment {
             recordWantedAfterApply = true
             return false
         }
+        // A storage operation may finish on another thread just after
+        // the host sees it. Count releases before asking the host.
+        let seen = StorageBoundary.shared.releases
         guard host.maySyncNow else {
-            recorder?.retryAfterHold()
+            recorder?.retryAfterHold(after: seen)
             return false
         }
         return true

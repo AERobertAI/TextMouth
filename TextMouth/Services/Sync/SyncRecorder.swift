@@ -39,10 +39,10 @@ import Foundation
 
     /// A storage hold can end without another edit. Index recovery and a
     /// returning directory start their own sync, so they need no timer.
-    func retryAfterHold() {
+    func retryAfterHold(after seen: Int) {
         let boundary = StorageBoundary.shared
-        let seen = boundary.releases
-        guard boundary.heldFor != nil else { return }
+        // If release raced the host's refusal, waitForRelease returns at once.
+        guard boundary.heldFor != nil || boundary.releases != seen else { return }
         schedule { await boundary.waitForRelease(after: seen) }
     }
 
