@@ -18,7 +18,8 @@ package struct DOCXStyles {
 
     /// The list and the level in it that each style's paragraphs are numbered
     /// in (`w:numPr`), by the style's own properties or those of the style it
-    /// is based on. The headings of such a style count in the list (B345).
+    /// is based on, "0" for none. The headings of such a style count in the
+    /// list (B345).
     var lists: [String: (numId: String, level: Int)] = [:]
 
     /// Style IDs whose paragraphs begin a new page (PG07): the style's own
@@ -249,7 +250,7 @@ package class DOCXStylesParser: DOCXSAXParser {
     package func parse() throws -> DOCXStyles {
         try parseDocument()
         styles.headingLevels = Self.headingLevels(of: declarations)
-        styles.lists = Self.inherited(through: declarations, own: \.ownList).filter { $0.value.numId != "0" }
+        styles.lists = Self.inherited(through: declarations, own: \.ownList)
         styles.pageBreakBeforeStyles = Self.pageBreakBeforeStyles(of: declarations)
         styles.lineStyles = Set(Self.inherited(through: declarations, own: \.ownLine).filter(\.value).keys)
         let hiding = Self.inherited(through: declarations, own: \.ownHidden)

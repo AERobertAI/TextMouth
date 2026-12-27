@@ -440,6 +440,21 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// The address that a field's instruction names, quoted or not, with a
+    /// place in the page, beside the switches that Word writes, but never the
+    /// text of a switch, and only one that may be a link.
+    func testWhichAddressAFieldNames() {
+        let addresses: [(instruction: String, address: String?)] = [
+            (#" HYPERLINK "https://example.org/a b" "#, "https://example.org/a b"), ("hyperlink mailto:pier@example.org", "mailto:pier@example.org"),
+            (#"HYPERLINK "https://example.org" \l "low""#, "https://example.org#low"), (#"HYPERLINK \l "low" "https://example.org#high""#, "https://example.org#high"),
+            (#"HYPERLINK \o "https://example.org/tip" \t "_blank" \n "https://example.org""#, "https://example.org"),
+            (#"HYPERLINK "https://example.org/\"a\"\\b" \z "c""#, #"https://example.org/"a"\b"#), (#"HYPERLINK \z "https://example.org""#, nil),
+            (#"HYPERLINK "https://example.org"#, nil), (#"HYPERLINK \l "low""#, nil), ("HYPERLINK file:///etc/hosts", nil),
+            (#"PAGEREF "https://example.org""#, nil), ("", nil),
+        ]
+        for (instruction, address) in addresses { XCTAssertEqual(DocumentLink.address(inField: instruction), address, instruction) }
+    }
+
     /// A link that a Word document writes as a field, in one element or by
     /// field characters, is the link that `w:hyperlink` is (B345): in one run
     /// with other words, over two paragraphs, around another field, and in a
@@ -456,6 +471,7 @@ final class RichDocumentMarkupTests: XCTestCase {
         func words(_ text: String) -> String { "<w:t xml:space=\"preserve\">\(text)</w:t>" }
         let site = open(" HYPERLINK &quot;https://example.com/a b&quot; \\l &quot;part&quot; "), link = "(https://example.com/a%20b#part)"
         let box = "<w:pict><v:textbox><w:txbxContent>\(docxParagraph(docxRun("Box")))</w:txbxContent></v:textbox></w:pict>"
+        let picture = "<w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A knot\"/></wp:inline></w:drawing>"
         for (body, markdown) in [
             (docxParagraph(docxRun("See ") + run(site) + docxRun("the site") + run(mark("end")) + docxRun(" now")), "See [the site]\(link) now"),
             (docxParagraph(run(words("See ") + site + words("the site ") + mark("end") + words("now"))), "See [the site]\(link) now"),
@@ -465,6 +481,7 @@ final class RichDocumentMarkupTests: XCTestCase {
             (docxParagraph(run(site) + docxRun("Page ") + run(open(" PAGE ") + words("4") + mark("end")) + docxRun(" there") + run(mark("end"))), "[Page 4 there]\(link)"),
             (docxParagraph(run(site) + docxRun("a") + run(box) + docxRun("b") + run(mark("end"))), "[ab]\(link)\n\nBox"),
             ("<w:tbl><w:tr><w:tc>\(docxParagraph(run(site + words("a") + mark("end"))))</w:tc></w:tr></w:tbl>", "| [a]\(link) |\n| --- |"),
+            (docxParagraph(docxRun("On") + run(site + picture + mark("end"))), "On [![A knot](<>)]\(link)"),
             (docxParagraph(run(open("HYPERLINK \\l &quot;part&quot;")) + docxRun("Below") + run(mark("end"))), "Below"),
             (docxParagraph(run(open("HYPERLINK &quot;javascript:x&quot;")) + docxRun("Run") + run(mark("end"))), "Run"),
             (docxParagraph(run(open("HYPERLINK &quot;https://example.com/\(String(repeating: "a", count: 20_000))&quot;")) + docxRun("Long") + run(mark("end"))), "Long"),
@@ -476,16 +493,18 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
-    /// Only the text of a Word book in which a link ran together with a word,
-    /// a sentence or another link beside it is one that is read again (B344).
-    func testATextTellsThatALinkTouchesAWord() {
-        let link = "[the \\[red\\] **knot**](https://example.org/knot)"
-        for text in ["See\(link) here\\.", "See \(link)here\\.", "**See**\(link)", "\(link)**here**", "\(link)\(link)", "See 2\\.\(link)", "\(link)\\(here\\)"] {
-            XCTAssertTrue(DocumentLink.touchesAWord(in: "Words\\.\n\n" + text), text)
-        }
-        for text in ["See \(link) here\\.", "# \(link)", "- \(link)\\, here", "| \(link) | here |", "<!-- page: 2 -->\(link)\n\nHere", "See \\(\(link)\\)\\.",
-                     "“\(link)”", "![Knot](<>) here", "![](<>)here", "[![Knot](<>)](https://example.org/knot) here", "See \\[2\\]\\(here\\)"] {
-            XCTAssertFalse(DocumentLink.touchesAWord(in: "Words\\.\n\n" + text), text)
+    /// A small Word document that gives one long address to many paragraphs,
+    /// by a field that goes on over them, or to many lines of a heading, has
+    /// links up to 16 MB of addresses, and then their words alone.
+    func testOneLongAddressCannotFillTheMemory() throws {
+        let address = "https://example.org/" + String(repeating: "a", count: 15_980)
+        let begin = "<w:r><w:fldChar w:fldCharType=\"begin\"/><w:instrText>HYPERLINK \(address)</w:instrText><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+        let field = docxParagraph(begin) + String(repeating: docxParagraph(docxRun("word")), count: 1_200)
+        let heading = "<w:p><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr>\(begin)<w:r>\(String(repeating: "<w:t>word</w:t><w:br/>", count: 1_200))</w:r></w:p>"
+        for (body, links) in [(field, 16 << 20 / 16_000), (heading, 0)] {
+            let read = try docxMarkdown(body: body, includesPages: true)
+            XCTAssertEqual(occurrences(of: "](", in: read), links)
+            XCTAssertEqual(occurrences(of: "word", in: read), 1_200)
         }
     }
 

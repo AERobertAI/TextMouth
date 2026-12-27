@@ -291,6 +291,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// was ever in that text.
     private var keepsLinksApart: Bool { keepsLineBreaks || marginFields != nil }
 
+    /// How many bytes the addresses of links may still take. A small file can
+    /// give one long address to every line of a long text; past this, a link
+    /// is its words alone.
+    private var addressBytesLeft = 16 << 20
+
     /// Whether this converter reads a notes part (`word/footnotes.xml`,
     /// `word/endnotes.xml`, or `word/comments.xml`): its text is never a
     /// heading, the notes that only separate the others are skipped, and so
@@ -1548,20 +1553,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard start < end else { return }
 
         let text = String(label[start..<end])
-        if let target = paragraph.linkTarget, !target.isEmpty {
+        var labels = [text]
+        // A heading ends at a line break, which would cut a link in two, so there is one on each side of it
+        if keepsLineBreaks, paragraphHeadingLevel != nil {
+            labels = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        if let target = paragraph.linkTarget, !target.isEmpty, target.utf8.count * labels.count <= addressBytesLeft {
+            addressBytesLeft -= target.utf8.count * labels.count
             // Escape parentheses in URLs to avoid breaking markdown link syntax
             var escapedTarget = target
                 .replacingOccurrences(of: "(", with: "%28")
                 .replacingOccurrences(of: ")", with: "%29")
-            var labels = [text]
             if keepsLineBreaks {
                 // White space would end the address, and its marks would be read aloud
                 escapedTarget = escapedTarget.trimmingCharacters(in: .whitespacesAndNewlines)
                     .components(separatedBy: .whitespacesAndNewlines).joined(separator: "%20")
-                // A heading ends at a line break, which would cut a link in two, so there is one on each side of it
-                if paragraphHeadingLevel != nil {
-                    labels = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                }
             }
             paragraph.line.appendFixed(labels.map { "[\($0)](\(escapedTarget))" }.joined(separator: "\n"))
         } else {
