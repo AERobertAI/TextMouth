@@ -212,6 +212,31 @@ final class FFmpegHelperStreamTests: XCTestCase {
 
     // MARK: - What the Report Believes
 
+    /// A late Matroska track can give either its end or its elapsed time.
+    /// Count the starting offset once, and keep chapters on the sound.
+    func testMatroskaDistinguishesAnEndTimeFromATrackLength() throws {
+        let fields = ["codec": "flac", "sample_rate": "22050", "channels": "1", "format": "matroska,webm",
+                      "start_time": "2", "format_duration": "6"]
+        let chapters = [FFmpegReport.Chapter(start: 0, end: 3, title: "First"),
+                        FFmpegReport.Chapter(start: 3, end: 6, title: "Second")]
+        /// Ask for a report with this producer's timing fields.
+        func report(_ tags: [(String, String)], changing changes: [String: String] = [:]) throws -> FFmpegReport {
+            try XCTUnwrap(FFmpegReport(info: fields.merging(changes) { _, new in new }, fileTags: [("ENCODER", "Lavf61")],
+                                        streamTags: tags, chapters: chapters))
+        }
+        let tagged = try report([("DURATION", "00:00:06.000000000")])
+        XCTAssertEqual(tagged.duration, 4)
+        XCTAssertEqual(tagged.chapterMarks.map(\.start), [0, 1])
+        XCTAssertEqual(try report([]).duration, 4)
+        XCTAssertEqual(try report([("DURATION-eng", "00:00:04.000000000")]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:06")], changing: ["format_duration": "9"]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:06")], changing: ["duration": "4"]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:04"), ("_STATISTICS_WRITING_APP", "mkvmerge")]).duration, 4)
+        XCTAssertEqual(try report([], changing: ["duration": "4"]).duration, 4)
+        XCTAssertEqual(try report([], changing: ["start_time": "-0.007"]).duration, 6)
+        XCTAssertEqual(try report([], changing: ["format": "avi"]).duration, 6)
+    }
+
     /// Numbers a header can lie about are believed only when plausible: no
     /// rate above 768 kHz or of nothing, no channels past 64 or none, no
     /// length past a year or of nothing, no bit rate past 100 Mbit/s.

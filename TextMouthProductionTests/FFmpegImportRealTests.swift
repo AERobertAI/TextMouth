@@ -64,6 +64,7 @@ final class FFmpegImportRealTests: XCTestCase {
             Expected(sample: "mka/tones-5.1-ac3.mka", codec: "aac", channels: 2, chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             // AAC in Matroska (FMT54): decoded and written again as AAC, as every lossy source is.
             Expected(sample: "mka/tones-aac.mka", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "mka/delayed.mka", codec: "alac", chapters: ["delayed"], title: "delayed", author: Book.unknownAuthor),
             Expected(sample: "mka/tones-2tracks.mka", codec: "aac", chapters: ["First chapter", "Second chapter"],
                      title: "Tones in Matroska", author: "TextMouth tests"),
             // A title of 6,004 bytes, cut at 4 KB, between two characters (the TODO's FU-FFMPEG item).
@@ -174,6 +175,12 @@ final class FFmpegImportRealTests: XCTestCase {
     /// continues that long. Holding the book to it refused all three seconds.
     func testAFilmWithThreeSecondsOfPictureAfterTheSound() async throws {
         try await checkSound("wmv/early.wmv", seconds: 3)
+    }
+
+    /// The first timestamp is two seconds, the end six seconds. The file
+    /// has four seconds of FLAC, with no leading samples to decode.
+    func testALateMatroskaStartIsNotMissingSound() async throws {
+        try await checkSound("mka/delayed.mka", seconds: 4, accuracy: 0.01)
     }
 
     /// A file only FFmpeg reads is measured by the FFmpeg session the app

@@ -36,6 +36,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
   In protocol 2, `INFO` gives the start of the chosen sound and `END` gives the furthest packet times for sound and moving pictures.
+  For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
+  A track length that already measures the sound stays as given.
   The session reads the picture packets for their timestamps alone.
   When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
   If both tracks stop early, the [usual length check](imports-audio.md#what-watches-a-conversion) still applies.

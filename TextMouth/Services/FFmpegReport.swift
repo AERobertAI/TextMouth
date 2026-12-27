@@ -206,10 +206,22 @@ struct FFmpegReport: Equatable, Sendable {
         sampleRate != nil && channels != nil && sampleFormat != nil
     }
 
-    /// How long the sound lasts: the stream's own length, else the file's;
-    /// nil when neither is known.
+    /// The Matroska segment clock can start before the first sound packet.
+    /// Conversion writes the sound from its first sample, with no delay.
+    private var matroskaDelay: TimeInterval {
+        formatName.split(separator: ",").contains("matroska") ? streamStart : 0
+    }
+
+    /// A segment's length and the DURATION tag written by Lavf give end
+    /// times on that clock. A separate stream length (including mkvmerge's
+    /// statistics) already measures just the sound.
     var duration: TimeInterval? {
-        streamDuration ?? formatDuration
+        guard let length = streamDuration ?? formatDuration else { return nil }
+        let delay = matroskaDelay
+        guard delay > 0, delay < length else { return length }
+        let taggedEnd = Self.matroskaDuration(streamTags["duration"]) == length && tags["encoder"]?.hasPrefix("Lavf") == true
+            && streamTags["_statistics_writing_app"] == nil
+        return length == formatDuration || taggedEnd ? length - delay : length
     }
 
     /// Some films state only the length of the whole film. Use the span
@@ -273,9 +285,10 @@ struct FFmpegReport: Equatable, Sendable {
     /// each start that is a finite number from zero on, in order, titled by
     /// its own title.
     var chapterMarks: [NeroChapterReader.Chapter] {
-        chapters
+        let delay = matroskaDelay
+        return chapters
             .filter { $0.start.isFinite && $0.start >= 0 }
             .sorted { $0.start < $1.start }
-            .map { NeroChapterReader.Chapter(title: $0.title, start: $0.start) }
+            .map { NeroChapterReader.Chapter(title: $0.title, start: max(0, $0.start - delay)) }
     }
 }
