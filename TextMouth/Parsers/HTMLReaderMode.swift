@@ -53,12 +53,10 @@ package enum HTMLReaderMode {
 
     /// The most steps SwiftSoup may be set by the taking of nodes out of
     /// one parent (`ExtractorWork.siblingSteps`): about 0.6 seconds. Taking
-    /// a child out moves every child after it along, and the extractor
-    /// takes out the white space between a div's blocks node by node, and
-    /// the line breaks of a div of lines: 12,800 paragraphs with a line
-    /// break between them in one div (330 million steps by this count) took
-    /// 0.15 seconds there, and as many pairs of `<br>` in one div (980
-    /// million) 0.57.
+    /// a child out moves every child after it along. Blank text between
+    /// a div's blocks is removed in one pass (FU36), but line breaks and
+    /// runs of inline elements can still cost those steps. Pairs of `<br>`
+    /// in one div, 12,800 pairs (980 million steps), took 0.57 seconds.
     package static let mostSiblingSteps = 1_000_000_000
 
     /// The most text the extractor may be set to read again

@@ -95,7 +95,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The limit is 5,000,000 (`longestChosenPageCharacters`) for a file of the listener's own set to Article only (`HTMLArticleRequest.searchesLongPages`).
   A page is read whole too when it passes `ExtractorWork`'s measures.
   Those are 100,000 elements, 1,000,000,000 sibling steps, and 30,000,000 bytes of nested text.
-  The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`); the extractor's own work and memory grow with the page, not with its square (`research/READER-MODE-SPEED-2026-11-30.md`).
+  The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`).
+  Blank text between the blocks of a div comes out in one pass (FU36).
+  Removing pairs of `<br>` or runs of inline elements can still shift the same siblings repeatedly, so the limit on sibling steps stays.
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
 - `HTMLReaderMode.webReading(of:as:)` takes the title from the original page before the extractor changes it.
   If extraction fails, conversion starts from the original HTML so that anything the extractor removed is still read.

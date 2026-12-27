@@ -537,6 +537,7 @@ final class ArticleGrabber: ProcessorBase {
         // square of its nodes; from the back, a run costs its nodes times
         // what follows the run, which is nothing for a div that is all text.
         let children = div.getChildNodes()
+        var hasLooseWhiteSpace = false
         // One past the last child not yet looked at.
         var end = children.count
         while end > 0 {
@@ -549,13 +550,8 @@ final class ArticleGrabber: ProcessorBase {
             while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
                 start -= 1
             }
-            var fragment = children[start..<end]
-            for node in fragment.reversed() {
-                // Taking a node out moves every node after it along one place.
-                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
-                _ = try? node.remove()
-            }
-
+            let run = children[start..<end]
+            var fragment = run
             while let first = fragment.first, isWhitespace(first) {
                 fragment = fragment.dropFirst()
             }
@@ -563,6 +559,19 @@ final class ArticleGrabber: ProcessorBase {
                 fragment = fragment.dropLast()
             }
 
+            // TextMouth (FU36): keep the blank text between blocks until
+            // all other text has gone into paragraphs. Removing each gap
+            // here would shift every block after it once for every gap.
+            if fragment.isEmpty, run.allSatisfy({ $0 is TextNode }) {
+                hasLooseWhiteSpace = true
+                end = start
+                continue
+            }
+            for node in run.reversed() {
+                // Taking a node out moves every node after it along one place.
+                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
+                _ = try? node.remove()
+            }
             if !fragment.isEmpty, let p = try? doc.createElement("p") {
                 for n in fragment {
                     _ = try? p.appendChild(n)
@@ -574,6 +583,9 @@ final class ArticleGrabber: ProcessorBase {
                 _ = try? div.insertChildren(start, [p])
             }
             end = start
+        }
+        if hasLooseWhiteSpace {
+            work.childNodesShifted += div.removeInterblockWhiteSpace()
         }
     }
 

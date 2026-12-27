@@ -46,7 +46,7 @@
                                linkDensityCache: LinkDensityCache) -> [Element] {
          var elementsToScore: [Element] = []
          var node: Element? = doc.body()
-@@ -521,42 +528,52 @@
+@@ -521,42 +528,64 @@
          guard let doc = div.ownerDocument() else { return }
          var phrasingCache: [ObjectIdentifier: Bool] = [:]
  
@@ -95,6 +95,7 @@
 +        // square of its nodes; from the back, a run costs its nodes times
 +        // what follows the run, which is nothing for a div that is all text.
 +        let children = div.getChildNodes()
++        var hasLooseWhiteSpace = false
 +        // One past the last child not yet looked at.
 +        var end = children.count
 +        while end > 0 {
@@ -107,13 +108,8 @@
 +            while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
 +                start -= 1
 +            }
-+            var fragment = children[start..<end]
-+            for node in fragment.reversed() {
-+                // Taking a node out moves every node after it along one place.
-+                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
-+                _ = try? node.remove()
-+            }
-+
++            let run = children[start..<end]
++            var fragment = run
 +            while let first = fragment.first, isWhitespace(first) {
 +                fragment = fragment.dropFirst()
 +            }
@@ -121,6 +117,19 @@
 +                fragment = fragment.dropLast()
 +            }
 +
++            // TextMouth (FU36): keep the blank text between blocks until
++            // all other text has gone into paragraphs. Removing each gap
++            // here would shift every block after it once for every gap.
++            if fragment.isEmpty, run.allSatisfy({ $0 is TextNode }) {
++                hasLooseWhiteSpace = true
++                end = start
++                continue
++            }
++            for node in run.reversed() {
++                // Taking a node out moves every node after it along one place.
++                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
++                _ = try? node.remove()
++            }
 +            if !fragment.isEmpty, let p = try? doc.createElement("p") {
 +                for n in fragment {
 +                    _ = try? p.appendChild(n)
@@ -132,10 +141,13 @@
 +                _ = try? div.insertChildren(start, [p])
 +            }
 +            end = start
++        }
++        if hasLooseWhiteSpace {
++            work.childNodesShifted += div.removeInterblockWhiteSpace()
          }
      }
  
-@@ -701,36 +718,6 @@
+@@ -701,36 +730,6 @@
          return 1 - distanceB
      }
  
@@ -172,7 +184,7 @@
      private func isElementWithoutContent(node: Element) -> Bool {
          let textBlank = !hasNonWhitespaceText(node)
          if !textBlank { return false }
-@@ -769,14 +756,14 @@
+@@ -769,14 +768,14 @@
      private func scoreElements(elementsToScore: [Element],
                                 options: ArticleGrabberOptions,
                                 timing: TimingSink? = nil,
@@ -189,7 +201,7 @@
              if textLengthCache[key] == nil {
                  textLengthCache[key] = innerText.count
              }
-@@ -820,7 +807,7 @@
+@@ -820,7 +819,7 @@
  
      private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
          let readability = ReadabilityObject()
@@ -198,7 +210,7 @@
  
          switch node.tagNameUTF8() {
          case ReadabilityUTF8Arrays.div: readability.contentScore += 5
-@@ -880,8 +867,8 @@
+@@ -880,8 +879,8 @@
  
      private func textLength(of element: Element,
                              normalizeSpaces: Bool,
@@ -209,7 +221,7 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -928,7 +915,10 @@
+@@ -928,7 +927,10 @@
                                              length: inout Int,
                                              lastWasWhitespace: inout Bool) {
          for scalar in text.unicodeScalars {
@@ -221,7 +233,7 @@
                  lastWasWhitespace = true
                  continue
              }
-@@ -945,7 +935,7 @@
+@@ -945,7 +947,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -230,7 +242,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1059,7 @@
+@@ -1069,7 +1071,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -239,7 +251,7 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1218,7 +1208,7 @@
+@@ -1218,7 +1220,7 @@
                  if shareRegex.firstMatch(in: matchString, options: [], range: range) == nil {
                      return false
                  }
@@ -248,7 +260,7 @@
                  return self.isTextLengthLessThan(text, shareElementThreshold)
              }
          }
-@@ -1747,8 +1737,15 @@
+@@ -1747,8 +1749,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -265,7 +277,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1811,22 @@
+@@ -1814,10 +1823,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -292,7 +304,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1851,10 @@
+@@ -1842,8 +1863,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -304,7 +316,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1901,8 @@
+@@ -1890,7 +1913,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -314,7 +326,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1912,7 @@
+@@ -1900,7 +1924,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -323,7 +335,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2080,10 @@
+@@ -2068,17 +2092,10 @@
          return nextNode
      }
  
@@ -344,7 +356,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2104,15 @@
+@@ -2099,15 +2116,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {

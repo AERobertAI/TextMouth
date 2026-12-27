@@ -584,6 +584,26 @@ final class MarkupGuardTests: XCTestCase {
 
     // MARK: - Size
 
+    /// Every newline in a div of blocks used to shift all later siblings.
+    /// A single pass moves each following paragraph at most once (FU36).
+    func testTheArticleFinderMovesBlocksPastTheirWhiteSpaceTogether() throws {
+        let count = 200
+        let blocks = (1...count).map { "<p>Entry \($0) reports which boats left the east pier that morning.</p>" }
+        /// Extract the same stored page with and without white space between its blocks.
+        func article(separatedBy gap: String) throws -> ReaderArticle {
+            let html = "<body><div id='content'>\(blocks.joined(separator: gap))</div></body>"
+            let document = try MarkupGuard.parse(html)
+            return try XCTUnwrap(ReaderArticle.extract(from: document))
+        }
+        let spaced = try article(separatedBy: "\n  ")
+        XCTAssertGreaterThan(spaced.work.childNodesShifted, 0)
+        XCTAssertLessThan(spaced.work.childNodesShifted, count)
+        let plain = try article(separatedBy: "")
+        XCTAssertEqual(try MarkupGuard.parse(spaced.html).text(), try MarkupGuard.parse(plain.html).text())
+        XCTAssertTrue(spaced.html.contains("Entry 1 reports"))
+        XCTAssertTrue(spaced.html.contains("Entry 200 reports"))
+    }
+
     /// The limit on tags counts everything that takes a node in the tree.
     func testTheLimitOnTagsCountsWhatTakesMemory() throws {
         let limits = MarkupGuard.Limits(deepestNesting: 256, mostMemoryUnits: 1_000, mostAttributesOnATag: 100, mostWork: .max)
