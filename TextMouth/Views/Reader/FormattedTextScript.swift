@@ -231,10 +231,11 @@ enum FormattedTextScript {
     ///   elements it showed.
     /// - `goToAnchor(name)`: scrolls to the element a link within the book
     ///   names, by its id or name, and focuses the block that holds it or
-    ///   follows it; with no name, the page's first block. It answers
-    ///   `{found, block}`, and for a place in a part of the document that is
-    ///   not shown, or whose words are, not found, with `at`: where the first
-    ///   words there or after it begin in the page's text (-1 with none).
+    ///   follows it, or the last one; with no name, the page's first block.
+    ///   It answers `{found, block}`. A place in a part of the document that
+    ///   is not shown, or whose words are, is not found, and `at` says where
+    ///   the first words there or after it begin in the page's text (the
+    ///   text's length with none). A name no element has gets no `at`.
     /// - `focusLink(n)`: focuses the page's link `n`, which Go Back
     ///   returns to. It answers whether the link took focus.
     ///
@@ -410,10 +411,19 @@ enum FormattedTextScript {
         return ((element.getAttribute('epub:type') || '') + ' ' + (element.getAttribute('role') || '')).toLowerCase();
       }
 
-      // The element a link within the page names, by id or by name.
+      // Whether an element stands in a part of the document not shown.
+      const isOut = (element) => element.closest('[data-tm-outside]') !== null;
+
+      // The element a link within the page names, by id or by name. Of
+      // several with that name, as where each chapter numbers its notes
+      // from 1, the first one shown is meant before one in another chapter.
       function anchorElement(name) {
         if (!name) { return null; }
-        return document.getElementById(name) || document.querySelector('[name="' + CSS.escape(name) + '"]');
+        const quoted = '="' + CSS.escape(name) + '"]';
+        const first = document.getElementById(name) || document.querySelector('[name' + quoted);
+        if (!first || !isOut(first)) { return first; }
+        const named = Array.from(document.querySelectorAll('[id' + quoted + ',[name' + quoted));
+        return named.find((element) => !isOut(element)) || first;
       }
 
       // Whether a link goes to a footnote: it says so (`noteref`), it goes
@@ -609,7 +619,7 @@ enum FormattedTextScript {
           blockNumber.set(element, index);
           indexOfBlock.set(map[3 * index], index);
         }
-        aligned = {words: words, starts: starts, cuts: cutsStart || cutsEnd};
+        aligned = {words: words, starts: starts, length: length, cuts: cutsStart || cutsEnd};
         blocks.forEach((block, index) => listen(block.element, index));
 
         // Which kept nodes hold a word that lined up, and each block's nodes.
@@ -798,7 +808,6 @@ enum FormattedTextScript {
       // has in the whole list.
       function keepNumbers(list) {
         const items = Array.from(list.children).filter((element) => element.localName === 'li');
-        const isOut = (item) => item.hasAttribute('data-tm-outside');
         if (!items.some(isOut)) { return; }
         const step = list.hasAttribute('reversed') ? -1 : 1;
         let number = list.hasAttribute('start') ? list.start : (step < 0 ? items.length : 1);
@@ -852,30 +861,31 @@ enum FormattedTextScript {
       function goToAnchor(name) {
         if (!aligned || blocks.length === 0) { return {found: false, block: -1}; }
         const target = anchorElement(name);
+        if (name && !target) { return {found: false, block: -1}; }
         // A place in a part of the document that is not shown is no place of
-        // this page's; it may be one of another page of the chapter, as is
+        // this page's; it is one of another page or another chapter, as is
         // one whose first words are there: a paragraph that began on the
-        // page before, or an empty mark where the next page begins.
-        const isOut = (element) => element.closest('[data-tm-outside]') !== null;
-        if (target && (aligned.cuts || isOut(target))) {
+        // page before, or an empty mark where the next chapter begins.
+        if (target) {
           const next = kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
           if (isOut(target) || (next >= 0 && isOut(kept[next].parentElement))) {
-            return {found: false, block: -1, at: next < 0 ? -1 : aligned.starts[next]};
+            return {found: false, block: -1, at: next < 0 ? aligned.length : aligned.starts[next]};
           }
         }
-        if (name && !target) { return {found: false, block: -1}; }
         let index = 0;
         if (target) {
-          // The block that holds the place, or the first inside or after it.
+          // The block that holds the place, or the first inside or after it;
+          // a picture after them all has the last one beside it.
           index = blockOf(target);
           for (let block = 0; index < 0 && block < blocks.length; block++) {
             const position = target.compareDocumentPosition(blocks[block].element);
             if (position & Node.DOCUMENT_POSITION_FOLLOWING) { index = block; }
           }
+          if (index < 0) { index = blocks.length - 1; }
         }
         ownScroll = performance.now();
         if (target) { target.scrollIntoView(); } else { window.scrollTo(0, 0); }
-        if (index >= 0) { blocks[index].element.focus({preventScroll: true}); }
+        blocks[index].element.focus({preventScroll: true});
         return {found: true, block: index};
       }
 

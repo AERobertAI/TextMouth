@@ -75433,6 +75433,162 @@
         }
       }
     },
+    "bookContent.link.leadsNowhere" : {
+      "comment" : "Announced by VoiceOver when a link pressed in a book's text, such as a footnote's number or an entry of the contents page, points to a place that the book doesn't have, so nothing happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وجهة هذا الرابط غير موجودة في نص الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই লিঙ্কের গন্তব্য বইয়ের লেখায় নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Ziel dieses Links kommt im Text des Buchs nicht vor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link's destination isn't in the book's text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El destino de este enlace no está en el texto del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مقصد این پیوند در متن کتاب نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destination de ce lien ne se trouve pas dans le texte du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "היעד של הקישור הזה אינו נמצא בטקסט הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस लिंक का गंतव्य पुस्तक के टेक्स्ट में नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tujuan tautan ini tidak ada di teks buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destinazione di questo link non è nel testo del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このリンクの移動先はブックのテキストにありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 링크의 대상이 책 텍스트에 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestemming van deze link staat niet in de tekst van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Miejsca, do którego prowadzi to łącze, nie ma w tekście książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O destino deste link não está no texto do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Места, на которое ведёт эта ссылка, нет в тексте книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Länkens mål finns inte i bokens text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปลายทางของลิงก์นี้ไม่อยู่ในข้อความของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu bağlantının hedefi kitabın metninde yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Місця, на яке веде це посилання, немає в тексті книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس لنک کی منزل کتاب کے متن میں نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đích của liên kết này không có trong văn bản của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此链接的目标不在图书文本中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此連結的目的地不在書籍文字中。"
+          }
+        }
+      }
+    },
     "bookContent.link.mailQuestion" : {
       "comment" : "Title of an alert, asked when an email link is pressed in a book's text. %@ is the email address the link writes to, such as \"someone@example.com\". The alert's buttons are \"Cancel\" and \"Open\".",
       "extractionState" : "manual",
