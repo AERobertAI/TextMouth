@@ -964,12 +964,25 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(files.urls.map(\.lastPathComponent), ["Book 1.rar"])
 
         let parts = try folder(of: ["Book 1.rar": rar(0x111), "Book 2.rar": rar(0x11)])
+        let numbered = [parts.appendingPathComponent("Book 2.rar"), parts.appendingPathComponent("Book 1.rar")]
+        XCTAssertEqual(try PhoneImportCopyPlan.numberedSets(in: numbered, from: numbered), [Array(numbered.reversed())])
         let set = try RARArchive(volumes: RARFileVolumes(first: parts.appendingPathComponent("Book 1.rar")))
         XCTAssertEqual(set.laterFiles.map(\.lastPathComponent), ["Book 2.rar"])
         // Even beside a set, a whole archive or the first of another set
         // must never count as a later volume for After Importing.
         for other: UInt16 in [0x10, 0x111] {
             XCTAssertThrowsError(try RARSamples.open(volumeBytes: [rar(0x111), rar(other)])) {
+                XCTAssertEqual($0 as? RARError, .missingVolume)
+            }
+        }
+    }
+
+    /// The first RAR 5 volume asks for another without splitting a file.
+    /// An unnumbered neighbor is either standalone or another first.
+    func testRAR5RequiresTheNextNumberBeforeTakingANeighbor() throws {
+        let first = RAR5Builder.signature + RAR5Builder.header(type: 1, fields: [1]) + RAR5Builder.header(type: 5, fields: [1])
+        for other in [RAR5Builder.archive([]), RAR5Builder.archive([], archiveFlags: 1)] {
+            XCTAssertThrowsError(try RARSamples.open(volumeBytes: [first, other])) {
                 XCTAssertEqual($0 as? RARError, .missingVolume)
             }
         }
@@ -1183,6 +1196,18 @@ final class PhoneSentFilesTests: XCTestCase {
         let later = try XCTUnwrap(files.last)
         XCTAssertEqual(names(PhoneSentFiles.withVolumes([later], in: inbox)), ["Art-1.r00", "Art-1.rar"])
         XCTAssertEqual(PhoneSentFiles.withVolumes(files, in: inbox), files)
+    }
+
+    /// Try Again from any numbered part can use the volumes sent earlier.
+    /// A neighboring book stays out, and the Inbox names never change.
+    func testRetryFindsNumberedVolumesByTheirHeaders() throws {
+        let files = try receive("Book 1.rar", "Book 2.rar", "Book 3.rar", "Book 4.rar")
+        let volumes = RAR5Builder.volumes("Text.txt", data: Array("Report to the committee".utf8), count: 3)
+        for (file, bytes) in zip(files, volumes + [RAR5Builder.archive([])]) { try Data(bytes).write(to: file) }
+        let chosen = try XCTUnwrap(files.dropFirst().first)
+        let retry = PhoneSentFiles.withCompanions([chosen], in: inbox)
+        XCTAssertEqual(names(retry), ["Book 1.rar", "Book 2.rar", "Book 3.rar"])
+        XCTAssertEqual(names(try FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)), names(files))
     }
 
     /// Volumes sent one by one, each while the one before still imports: every import but the last can only fail, and the

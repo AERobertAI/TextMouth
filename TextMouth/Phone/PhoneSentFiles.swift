@@ -317,7 +317,15 @@ struct PhoneSentFiles {
             let copies = PhoneImportCopyPlan.bookCopies(urls, cancellation: ImportCancellation())
             return Set(LibraryViewModel.bookSources(copies).books)
         }
-        let companions = books(among: others).subtracting(books(among: files + others))
+        var companions = books(among: others).subtracting(books(among: files + others))
+        // A volume sent alone can be tried again after its partners
+        // arrive. Check their local headers here, off the main thread.
+        if files.contains(where: { $0.pathExtension.lowercased() == "rar" }) {
+            let all = files + others
+            let selected = Set(files)
+            let sets = try? PhoneImportCopyPlan.numberedSets(in: all, from: all)
+            for set in sets ?? [] where !selected.isDisjoint(with: set) { companions.formUnion(set) }
+        }
         return files + others.filter(companions.contains)
     }
 }

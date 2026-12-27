@@ -567,6 +567,46 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: old), Data())
     }
 
+    /// A number alone proves nothing. Only the set marked as volumes
+    /// joins, even when the picker gives its last volume first.
+    func testNumberedRARFilesJoinOnlyWhenTheirHeadersAgree() throws {
+        let folder = try makeSandboxDirectory("Numbered")
+        let volumes = RAR5Builder.volumes("Accounts.txt", data: Array("A short list of purchases.".utf8), count: 3)
+        let whole = RAR5Builder.archive([])
+        let names = ["Accounts 01.rar", "Accounts 02.rar", "Accounts 03.rar", "Accounts 04.rar", "Notes 1.rar", "Notes 2.rar"]
+        let files = try zip(names, volumes + [whole, whole, whole]).map { name, bytes in
+            let file = folder.appendingPathComponent(name)
+            try Data(bytes).write(to: file)
+            return file
+        }
+        let run = PhoneImportCopyRun(
+            sources: Array(files.reversed()), temporaryDirectory: try makeSandboxDirectory("copies"), availableBytes: { _ in .max })
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else {
+            return XCTFail("The selected files were not copied")
+        }
+        let sources = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(Set(sources.books.map(\.lastPathComponent)), ["Accounts 01.rar", "Accounts 04.rar", "Notes 1.rar", "Notes 2.rar"])
+        let first = try XCTUnwrap(sources.books.first { $0.lastPathComponent == "Accounts 01.rar" })
+        let read = try OwnArchives.open(at: first).laterFiles
+        XCTAssertEqual(read.count, 2)
+        XCTAssertEqual(Set(read), Set(sources.laterVolumes[first] ?? []))
+        XCTAssertEqual(copies, run.copies, "Every file is still accounted for in selection order")
+        for (file, copy) in zip(files.reversed(), run.copies) {
+            XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: copy))
+        }
+    }
+
+    /// Checking a large selection also hears Cancel before any move.
+    func testCancelWhileCheckingNumberedVolumes() throws {
+        let folder = try makeSandboxDirectory("Numbered")
+        let files = ["Text 1.rar", "Text 2.rar"].map { folder.appendingPathComponent($0) }
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try PhoneImportCopyPlan.joiningNumberedVolumes(files, from: files)
+        }) { XCTAssertTrue($0 is ImportCancelled) }
+    }
+
     /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
     /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
     /// plain ".rar" numbered like a volume stays where it is.

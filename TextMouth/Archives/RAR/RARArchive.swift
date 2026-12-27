@@ -72,6 +72,12 @@ package final class RARArchive {
         case rar4
         /// RAR 5 and 7.
         case rar5
+
+        /// Reuse one reader for the set. RAR 4 tracks whether a first
+        /// volume has already appeared.
+        func reader(keys: RARKeys) -> any RARHeaderReader {
+            self == .rar4 ? RARHeaders4(keys: keys) : RARHeaders5(keys: keys)
+        }
     }
 
     /// The marker every RAR archive since 1.5 starts with; a seventh byte
@@ -142,7 +148,7 @@ package final class RARArchive {
         self.limits = limits
         guard let first = try provider.volume(at: 0, oldNames: false) else { throw RARError.notRAR }
         let (format, start) = try Self.findSignature(in: first)
-        var reader: any RARHeaderReader = format == .rar4 ? RARHeaders4(keys: keys) : RARHeaders5(keys: keys)
+        var reader = format.reader(keys: keys)
 
         var volumes: [any ArchiveVolume] = []
         var members: [RARMember] = []
@@ -270,6 +276,41 @@ package final class RARArchive {
             searchFrom = found + 1
         }
         throw RARError.notRAR
+    }
+
+    /// Two consecutive numbers may belong to independent books. Check
+    /// just the archive block of each selected file before placing it
+    /// beside the first. The import still verifies every block.
+    package static func numberedVolumes(from first: URL, next: (URL) -> URL?) throws -> [URL] {
+        var found: [URL] = []
+        var file: URL? = first
+        var format: Format?
+        var reader: (any RARHeaderReader)?
+        while let current = file, found.count < ArchiveReaderLimits.standard.volumes {
+            try ImportCancellation.throwIfCancelled()
+            // Unconfirmed files keep their names and their own import,
+            // which can report the precise read or numbering failure.
+            guard let volume = try? ArchiveFileVolume(url: current),
+                  let signature = try? findSignature(in: volume) else { break }
+            if reader == nil {
+                format = signature.format
+                reader = signature.format.reader(keys: RARKeys(password: nil))
+            }
+            guard format == signature.format else { break }
+            var cursor = RARVolumeCursor(volume: volume, offset: signature.start)
+            do {
+                if let number = try reader?.openVolume(&cursor), number != found.count { break }
+            } catch RARError.passwordRequired where format == .rar4 {
+                // RAR 4 checks the flags before asking for a password.
+                // RAR 5 may hide the entire archive block.
+            } catch {
+                break
+            }
+            guard reader?.isMultiVolume == true, reader?.usesOldVolumeNames == false else { break }
+            found.append(current)
+            file = next(current)
+        }
+        return found
     }
 
     /// Whether the file at `url` starts with a RAR signature, or holds one

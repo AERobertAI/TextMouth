@@ -50,6 +50,9 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   Names alone only group the files: `RARArchive.laterFiles` are the volumes it was read from, and any other file of the group is imported by itself afterwards (`LibraryViewModel.importZipAsync`).
   On the iPhone, `PhoneSentFiles.volumeSelection` restores a resent volume's name in the scratch folder when its earlier copy is still in the Inbox with a partner.
   A complete set with its own numbered names takes precedence, and the record of files read always uses the actual Inbox names.
+  For numbered files without `.part`, the phone checks the archive headers off the main thread, after copying or on Try Again in the Inbox.
+  Only later parts with matching headers take temporary `.r00`, `.r01` names beside the first, so the shared import still accounts for each one.
+  RAR 5 omits the number on a first or sole volume, so `RARHeaders5` returns zero for it and the reader refuses it as a continuation.
   A later volume is never an archive of its own: RAR 5 numbers it, and RAR 3 marks the first (`RARHeaders4`).
   When a RAR 4 file has no end block, only a volume set looks for a file beside it, and a whole archive or a new first volume cannot continue that set.
   A volume's file is open only while it is read, so a thousand volumes hold no thousand files.

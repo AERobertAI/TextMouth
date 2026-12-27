@@ -67,7 +67,7 @@ package struct RARHeaders4: RARHeaderReader {
     package private(set) var usesOldVolumeNames = false
     package private(set) var headersAreEncrypted = false
     /// Whether the archive has more than one volume.
-    private var isMultiVolume = false
+    package private(set) var isMultiVolume = false
     /// Whether a volume has been opened.
     private var hasOpenedVolume = false
     /// Whether a member's first block has been read, in any volume.
