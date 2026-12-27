@@ -398,24 +398,30 @@ extension LibraryViewModel: FeedLibraryHost {
     func makeFeedFolder(
         named title: String, inParentPath parentPath: String, groups: [String] = []
     ) throws(FeedFolderError) -> UUID {
-        // A parent path naming no folder would leave the new folder outside
-        // the library's tree.
-        guard parentPath.isEmpty || library.existingFolder(equivalentTo: parentPath) != nil else {
+        // The listener can move the chosen parent between subscriptions.
+        let rule = FolderPathEquivalence.library
+        feedFolderLookup.refresh(library.folders, revision: listCache.contentRevision, rule: rule)
+        let existing = feedFolderLookup.folder(at: parentPath)
+        guard parentPath.isEmpty || existing != nil else {
             throw FeedFolderError(message: FeedFolderNaming.parentMissingMessage)
         }
-        // Plan the whole path in a copy. No empty OPML groups are
-        // published if the feed's own folder cannot be made.
+        // Validate just the new part of this single descending path.
+        // Known parents supply their stored spelling. Each new component
+        // is deeper than the previous ones, so none can be its sibling.
         let names = FeedFolderNaming.names(for: title, groups: groups, in: parentPath)
-        var proposed = library
-        var parent = parentPath
+        var additions: [BookFolder] = []
+        var parent = existing?.fullPath ?? ""
         for name in names.groups {
-            parent = try feedFolder(named: name, under: parent, in: &proposed, isGroup: true).fullPath
+            parent = try feedFolder(named: name, under: parent, in: &additions, isGroup: true).fullPath
         }
-        let folder = try feedFolder(named: names.leaf, under: parent, in: &proposed, isGroup: false)
+        let folder = try feedFolder(named: names.leaf, under: parent, in: &additions, isGroup: false)
+        var proposed = library
+        proposed.folders.append(contentsOf: additions)
         do {
             // Names from a feed or an OPML file must never direct a
             // subscription through a link into another book or folder.
             try publishFolder(folder, in: proposed, followingLinks: false)
+            feedFolderLookup.published(additions, revision: listCache.contentRevision)
         } catch {
             throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
         }
@@ -426,24 +432,63 @@ extension LibraryViewModel: FeedLibraryHost {
     /// rules. A feed's own folder is always private, even after Unsubscribe.
     /// Skip occupied names just as Add Feed does.
     private func feedFolder(
-        named name: String, under parent: String, in proposed: inout Library, isGroup: Bool
+        named name: String, under parent: String, in additions: inout [BookFolder], isGroup: Bool
     ) throws(FeedFolderError) -> BookFolder {
         let base = isGroup ? FeedFolderNaming.groupName(for: name) : FeedFolderNaming.baseName(for: name)
         for name in FeedFolderNaming.candidates(for: base) {
+            let folder: BookFolder
             do {
-                return try proposed.createFolderThrowing(name: name, parentPath: parent)
+                folder = try Library.folderForCreation(name: name, parentPath: parent)
             } catch {
-                guard case .nameInUse(_, let path) = error else {
-                    let outcome = FolderCreationFailure.refused(error).outcome
-                    throw FeedFolderError(message: outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
-                }
-                if isGroup, let existing = proposed.folders.first(where: { $0.fullPath == path }),
-                   feeds.feed(inFolder: existing.id) == nil {
-                    return existing
-                }
+                let outcome = FolderCreationFailure.refused(error).outcome
+                throw FeedFolderError(message: outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
             }
+            if let existing = feedFolderLookup.folder(at: folder.fullPath) {
+                if isGroup, feeds.feed(inFolder: existing.id) == nil { return existing }
+                continue
+            }
+            additions.append(folder)
+            return folder
         }
         throw FeedFolderError(message: FeedFolderNaming.notMadeMessage)
+    }
+}
+
+/// One lookup for successive subscriptions. Recomputing the full library's
+/// stored spellings for every group and leaf made large imports quadratic.
+@MainActor
+final class FeedFolderLookup {
+    private var revision: Int?
+    private var rule = FolderPathEquivalence.caseInsensitive
+    private var byPath: [String: BookFolder] = [:]
+
+    /// Start over after any other library edit or change of volume rules.
+    func refresh(_ folders: [BookFolder], revision: Int, rule: FolderPathEquivalence) {
+        guard self.revision != revision || self.rule != rule else { return }
+        self.rule = rule
+        byPath.removeAll(keepingCapacity: true)
+        include(folders, revision: revision)
+    }
+
+    /// Publishing one path advances the revision once. If an observer
+    /// made another change too, let the next refresh read the whole tree.
+    func published(_ additions: [BookFolder], revision: Int) {
+        guard let previous = self.revision, revision == previous &+ 1 else { return }
+        include(additions, revision: revision)
+    }
+
+    /// Keep the first matching row, as Library.existingFolder does.
+    private func include(_ folders: [BookFolder], revision: Int) {
+        for folder in folders {
+            let key = rule.comparisonKey(for: folder.fullPath)
+            if byPath[key] == nil { byPath[key] = folder }
+        }
+        self.revision = revision
+    }
+
+    /// The stored spelling and identity, including any chosen parent.
+    func folder(at path: String) -> BookFolder? {
+        byPath[rule.comparisonKey(for: path)]
     }
 }
 

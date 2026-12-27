@@ -646,6 +646,19 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
 
     // MARK: - Folder Operations
 
+    /// Validate one new folder before checking whether its name is taken.
+    /// A caller walking an indexed path can supply the stored parent
+    /// directly. Other callers resolve its spelling after validation.
+    static func folderForCreation(
+        name: String, parentPath: String, resolveParent: (String) -> String = { $0 }
+    ) throws(FolderOperationConflict) -> BookFolder {
+        guard let name = BookFolder.normalizedName(name) else { throw .invalidName }
+        guard BookFolder.isValidLibraryPath(parentPath) else { throw .invalidPath(parentPath) }
+        let folder = BookFolder(name: name, parentPath: resolveParent(parentPath))
+        guard folder.depth <= BookFolder.maxDepth else { throw .tooDeep(folder.fullPath) }
+        return folder
+    }
+
     /// Creates a folder, or throws the conflict that prevents it. A parent
     /// path given in another spelling adopts the stored spelling of the
     /// existing folder it names, and a name equivalent to a folder already at
@@ -656,13 +669,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         parentPath: String = "",
         equivalence: FolderPathEquivalence = .library
     ) throws(FolderOperationConflict) -> BookFolder {
-        guard let name = BookFolder.normalizedName(name) else { throw .invalidName }
-        guard BookFolder.isValidLibraryPath(parentPath) else { throw .invalidPath(parentPath) }
-        let folder = BookFolder(
-            name: name,
-            parentPath: storedSpelling(of: parentPath, equivalence: equivalence)
-        )
-        guard folder.depth <= BookFolder.maxDepth else { throw .tooDeep(folder.fullPath) }
+        let folder = try Self.folderForCreation(name: name, parentPath: parentPath) {
+            storedSpelling(of: $0, equivalence: equivalence)
+        }
         if let existing = existingFolder(equivalentTo: folder.fullPath, equivalence: equivalence) {
             throw .nameInUse(proposedPath: folder.fullPath, existingPath: existing.fullPath)
         }

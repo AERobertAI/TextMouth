@@ -422,6 +422,54 @@ final class FeedUIOPMLTests: XCTestCase {
         }
     }
 
+    /// Each subscription can add a path, but a rename by another window,
+    /// a volume change, or another edit during publication invalidates it.
+    func testAGroupLookupTracksTheLibraryBetweenSubscriptions() {
+        let lookup = FeedFolderLookup()
+        let original = BookFolder(name: "Café")
+        var folders = [original, BookFolder(name: "CAFÉ")]
+        lookup.refresh(folders, revision: 0, rule: .caseInsensitive)
+        XCTAssertEqual(lookup.folder(at: "CAFE\u{301}")?.id, original.id)
+        for revision in 1...3_000 {
+            let group = BookFolder(name: "Series \(revision)")
+            let leaf = BookFolder(name: "Daily", parentPath: group.name)
+            folders.append(contentsOf: [group, leaf])
+            lookup.published([group, leaf], revision: revision)
+            lookup.refresh(folders, revision: revision, rule: .caseInsensitive)
+            XCTAssertEqual(lookup.folder(at: leaf.fullPath.lowercased())?.id, leaf.id)
+        }
+        XCTAssertEqual(lookup.folder(at: "Series 1")?.name, "Series 1")
+        lookup.refresh(folders, revision: 3_000, rule: .caseSensitive)
+        XCTAssertNil(lookup.folder(at: "series 1"))
+        XCTAssertNotEqual(lookup.folder(at: "CAFÉ")?.id, original.id)
+
+        // Two edits since refresh. Trust the library's final spelling.
+        let moved = BookFolder(name: "Moved")
+        lookup.published([BookFolder(name: "Stale")], revision: 3_002)
+        lookup.refresh([moved], revision: 3_002, rule: .caseSensitive)
+        XCTAssertNil(lookup.folder(at: "Stale"))
+        XCTAssertNil(lookup.folder(at: "Café"))
+        XCTAssertEqual(lookup.folder(at: "Moved")?.id, moved.id)
+    }
+
+    /// An adopted spelling applies to all descendants too. A change to
+    /// the chosen parent while a feed is fetched still refuses the path.
+    func testOPMLReusesTheStoredParentUntilItIsRemoved() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLSpelling")
+        let parent = world.folder.path
+        try FolderPathEquivalence.withLibraryRule(.caseInsensitive) {
+            let id = try world.library.makeFeedFolder(
+                named: "Weekly", inParentPath: parent.uppercased(), groups: ["Archives"]
+            )
+            XCTAssertEqual(world.library.feedFolderPath(forFolderID: id), "\(parent)/Archives/Weekly")
+            world.library.library.folders.removeAll()
+            XCTAssertThrowsError(try world.library.makeFeedFolder(
+                named: "Monthly", inParentPath: parent, groups: ["Archives"]
+            ))
+            XCTAssertTrue(world.library.library.folders.isEmpty)
+        }
+    }
+
     /// Eighty characters can cost more than a directory name permits.
     /// Keep whole characters and space for the number of a second feed.
     func testOPMLFolderNamesFitOnDiskWithTheirNumber() throws {
