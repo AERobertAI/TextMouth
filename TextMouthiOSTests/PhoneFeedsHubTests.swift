@@ -185,6 +185,30 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertNil(hub.presenter.addFeed, "The same choice opened the sheet twice")
     }
 
+    /// Back can change the Library beneath the cover while Add Feed
+    /// closes. Only a subscription on the new visit can confirm there.
+    func testSubscriptionBelongsToTheVisitBeforeDismissal() async throws {
+        let model = library(folders: [])
+        let presenter = LibraryFeedsPresenter()
+        let screen = SheetConfirmations()
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+        let url = try XCTUnwrap(URL(string: "https://feeds.textmouth.test/podcasts.xml"))
+        var feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: Date())
+        feed.title = "First subscription"
+        presenter.addFeedSubscribed(feed, canConfirm: screen.stillOpen)
+        screen.close()
+        presenter.addFeedDidClose(in: nil, center: model.feeds)
+
+        feed.title = "Second subscription"
+        presenter.addFeedSubscribed(feed, canConfirm: screen.stillOpen)
+        presenter.addFeedDidClose(in: nil, center: model.feeds)
+        let expected = FeedWording.subscribed(title: feed.title, counts: model.feeds.counts(of: feed.id))
+        let delivered = await eventually(timeout: 5) { heard.messages.contains(expected) }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, [expected])
+    }
+
     /// A folder the sheet can't put a feed in, a feed's own or one that has gone, gives the top.
     func testAFolderThatCannotHoldAFeedGivesTheTop() {
         let model = library(folders: ["Podcasts"])

@@ -29,7 +29,8 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   A Library row only hands its command to the hub, which runs it through the Mac's `FeedCommandRunner` with a `FeedCommandContext` that has no window.
 - Add Feed… closes the Add to Library sheet first and opens its own once that has closed (`requestAddFeed(parentPath:)`, `showRequestedAddFeed(in:)`), since a sheet opened while another closes is refused.
   The feed's folder goes in the folder the Library showed when that can hold one, else at the top (`AddFeedPlaces.initialParent`).
-  Leaving that screen retires the subscription confirmation, even on a quick return (`PhoneAppModel.screenConfirmations`).
+  Add Feed remembers the screen before dismissal starts (`PhoneAppModel.screenConfirmations`).
+  Leaving that screen retires the subscription confirmation, even on a quick return.
   The warning about an unencrypted feed still appears.
 - The presenter's announcements go to `PhoneAnnouncer`, queued after VoiceOver's own speech.
 - Feed Info's Unsubscribe and Delete Feed… each ask in an alert of the sheet's own, and the runner says what was done once it has closed.

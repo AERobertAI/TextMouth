@@ -75,8 +75,8 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
 
     /// The feed subscribed to through the Add Feed sheet that just closed,
-    /// which `addFeedDidClose(in:center:canConfirm:)` then tells the listener about.
-    private(set) var justSubscribed: Feed?
+    /// which `addFeedDidClose(in:center:)` then tells the listener about.
+    private var justSubscribed: (feed: Feed, canConfirm: @MainActor () -> Bool)?
 
     /// Opens the Add Feed sheet subscribing through `center`, its feed's
     /// folder going in the folder at `parentPath` until the listener
@@ -87,10 +87,10 @@ final class LibraryFeedsPresenter: ObservableObject {
         addFeed = AddFeedModel(center: center, parentPath: parentPath)
     }
 
-    /// Closes the Add Feed sheet once its subscription is made, keeping the
-    /// feed for `addFeedDidClose(in:center:canConfirm:)`.
-    func addFeedSubscribed(_ feed: Feed) {
-        justSubscribed = feed
+    /// Capture the visit before dismissal starts. By the time SwiftUI
+    /// reports the close, the listener may have left that screen.
+    func addFeedSubscribed(_ feed: Feed, canConfirm: @escaping @MainActor () -> Bool = { true }) {
+        justSubscribed = (feed, canConfirm)
         addFeed = nil
     }
 
@@ -105,10 +105,8 @@ final class LibraryFeedsPresenter: ObservableObject {
     /// plain http shows its warning once, which says the subscription was
     /// made; any other is announced, a moment later, once VoiceOver has
     /// settled back on the library.
-    func addFeedDidClose(
-        in window: PlatformWindow?, center: FeedCenter, canConfirm: @escaping @MainActor () -> Bool = { true }
-    ) {
-        guard let feed = justSubscribed else { return }
+    func addFeedDidClose(in window: PlatformWindow?, center: FeedCenter) {
+        guard let (feed, canConfirm) = justSubscribed else { return }
         justSubscribed = nil
         // The record as the engine keeps it now, read when the feed was.
         let current = center.store.record(of: feed.id)?.feed ?? feed
@@ -236,7 +234,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                 )
             }
             .sheet(item: $presenter.addFeed, onDismiss: {
-                presenter.addFeedDidClose(in: hostWindow, center: feedFolders.center, canConfirm: canConfirm)
+                presenter.addFeedDidClose(in: hostWindow, center: feedFolders.center)
             }, content: { model in
                 AddFeedSheet(
                     model: model,
@@ -245,7 +243,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     onCreateFolder: { name, parentPath in
                         library.createFolderReturningOutcome(name: name, parentPath: parentPath)
                     },
-                    onSubscribed: { feed in presenter.addFeedSubscribed(feed) },
+                    onSubscribed: { feed in presenter.addFeedSubscribed(feed, canConfirm: canConfirm) },
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })

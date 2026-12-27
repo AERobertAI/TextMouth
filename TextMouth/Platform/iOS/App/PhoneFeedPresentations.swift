@@ -41,13 +41,15 @@ struct PhoneFeedPresentations: ViewModifier {
     private func withSheets(_ view: some View) -> some View {
         view
             .sheet(item: $presenter.addFeed, onDismiss: {
-                presenter.addFeedDidClose(in: nil, center: library.feeds, canConfirm: model.screenConfirmations.stillOpen)
+                presenter.addFeedDidClose(in: nil, center: library.feeds)
             }, content: { addFeed in
                 PhoneAddFeedSheet(
                     model: addFeed,
                     library: library.library,
                     feedFolders: LibraryFeedFolders.shared,
-                    onSubscribed: { feed in presenter.addFeedSubscribed(feed) },
+                    onSubscribed: { feed in
+                        presenter.addFeedSubscribed(feed, canConfirm: model.screenConfirmations.stillOpen)
+                    },
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })
