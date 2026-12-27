@@ -21,6 +21,9 @@ Before each part the Mac is made as it was before the first one (`make_ready`): 
 user and of VoiceOver are put back, the app's library goes, and simulators are shut down and erased. The builds stay, so a part
 compiles only what no earlier part has. Every result names the parts that ran before it on its Mac.
 
+A Mac can slow down for good after hours of work. So a fixed piece of work is timed before each part (`slowness`), and a Mac that
+takes too long for it leaves the rest of the list to others.
+
 It ends programs and replaces the user's settings, so it runs only on GitHub's machines: anywhere else it refuses at once.
 
 Usage, by the steps of the round alone: python3 -I -B Scripts/agents/runner_list.py choose|do|end
@@ -81,6 +84,14 @@ AUDIO_POLL_SECONDS = 2
 # The command that checks whether macOS's sound service answers with an output device (tests.yml asks system_profiler
 # SPAudioDataType for the devices).
 AUDIO_OUTPUT_CHECK = ("bash", "-c", 'system_profiler SPAudioDataType | grep -q "Output Channels:"')
+# What make-ready.log holds of the Mac's state before each part: how long it has been on, its room, its memory, and what takes its time.
+MACHINE_STATE = ("bash", "-c", "uptime; df -m /System/Volumes/Data; sysctl vm.swapusage; ps -Aro pid,etime,pcpu,rss,comm | head -12")
+# A fixed piece of work, about a second on a healthy Mac.
+PULSE = ("python3", "-I", "-c", "sum(number * number for number in range(20_000_000))")
+# A Mac takes no more parts once PULSE takes TOO_SLOW times as long as before its first part, PULSE_TRIES times running with
+# PULSE_PAUSE seconds between them. On December 26, 2026 three Macs slowed down after more than four hours: on one, reading the names
+# of the test classes, 2 seconds of work, hadn't ended after 20 minutes, and on another a small part was stopped while it compiled.
+TOO_SLOW, PULSE_TRIES, PULSE_PAUSE = 5, 3, 60
 # The simulators' own service, ended after an iphone-tests part so no later part inherits it across coreaudiod restarts (TL103).
 SIMULATOR_SERVICE = "com.apple.CoreSimulator.CoreSimulatorService"
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
@@ -226,8 +237,9 @@ class Job:
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
         self.state_file = self.work / "job.json"
         # The list as the job knows it, what was wrong with the last mail, when the job began its first round, how many rounds it had,
-        # what it chose last with the names of the artifacts, its last claim, and its parts so far with their kinds, verdicts, turns,
-        # results' names, how often the results were sent, and whether their mark didn't come up (`unseen`).
+        # what it chose last with the names of the artifacts, its last claim, the seconds that PULSE took before the first part and how
+        # many times longer it took last (`pulse`, `slower`), and its parts so far with their kinds, verdicts, turns, results' names,
+        # how often the results were sent, and whether their mark didn't come up (`unseen`).
         listed = json.loads((root / REQUEST_FILE).read_text(encoding="utf-8"))[shared_list.LIST_KEY]
         fresh = {"list": listed, "mail": "", "began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
@@ -272,16 +284,39 @@ class Job:
         """What the state says of a part whose results this job has sent once, and which `marks` don't call done; None without one."""
         return next((each for each in self.state["parts"] if each["sent"] == 1 and each["name"] not in marks.done), None)
 
+    def pulse(self, log):
+        """The seconds that PULSE takes now; its command is written to `log`."""
+        began = self.clock()
+        self.run(list(PULSE), READY_SECONDS, log, self.root)
+        return self.clock() - began
+
+    def slowness(self):
+        """How many times longer PULSE takes than before the job's first part. A Mac may be busy for a moment, so one that is too slow
+        is asked again, and its quickest answer counts. 1 before the first part, and where no Mac is made ready."""
+        first = self.state.get("pulse")
+        if not first:
+            return 1
+        log, times = self.work / "pulse.log", []
+        for turn in range(PULSE_TRIES):
+            if turn:
+                self.run(["sleep", str(PULSE_PAUSE)], READY_SECONDS, log, self.root)
+            times.append(self.pulse(log) / first)
+            if times[-1] < TOO_SLOW:
+                break
+        return min(times)
+
     def choose(self):
         """Chooses the next part and writes the file of the claim to it, or says that the job is over."""
         self.read_mail()
+        self.state["slower"] = round(self.slowness(), 1)
+        too_slow = self.state["slower"] >= TOO_SLOW
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
         own = {each["name"] for each in self.state["parts"]}
         no_simulator = any(each["verdict"] == shared_list.NO_SIMULATOR for each in self.state["parts"])
         others = [part for part in self.parts
-                  if part.name not in own and not (no_simulator and part.kind == "iphone-tests")]
+                  if not too_slow and part.name not in own and not (no_simulator and part.kind == "iphone-tests")]
         # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
         last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
         choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
@@ -293,6 +328,8 @@ class Job:
         if choice is None:
             open_parts = [part.name for part in self.parts if part.name not in marks.done]
             skipped = " (this Mac could not boot a simulator, so it left iPhone parts to other Macs)" if no_simulator else ""
+            if too_slow:
+                skipped = f" (it works {self.state['slower']:.0f} times slower than before its first part, so it left them to other Macs)"
             print(f"Nothing is left for this job, which has {left:.0f} minutes{skipped}. With other jobs, or too long for it: "
                   f"{', '.join(open_parts) or 'none'}.")
             self.tell("GITHUB_ENV", LIST_OVER="true")
@@ -357,7 +394,7 @@ class Job:
                          folder / "make-ready.log", self.root)
         result = {"name": name, "kind": part.kind, "verdict": verdict, "minutes": round((self.clock() - began) / 60, 1),
                   "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready,
-                  "version": part.version, "mail": self.state["mail"]}
+                  "slower": self.state["slower"], "version": part.version, "mail": self.state["mail"]}
         (folder / shared_list.PART_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
         self.write_mark(done, result)
         self.state["parts"][-1].update(verdict=verdict, sent=1)
@@ -458,6 +495,9 @@ class Job:
                 notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
         if order("pgrep", "-x", "VoiceOver") == 0:
             notes.append("VoiceOver was still on")
+        order(*MACHINE_STATE)
+        if first_part:
+            self.state["pulse"] = self.pulse(log)
         self.keep_state()
         return notes
 
@@ -471,6 +511,8 @@ class Job:
             print(f"{part['name']}: {part['verdict']}{told}")
         if any(part["verdict"] == shared_list.NO_SIMULATOR for part in self.state["parts"]):
             print("This Mac could not boot a simulator, so it took no more iPhone parts.")
+        if self.state.get("slower", 1) >= TOO_SLOW:
+            print(f"This Mac had become {self.state['slower']:.0f} times slower, so it took no more parts.")
         if not self.state["parts"]:
             print("This job did no part.")
         over = self.environment.get("LIST_OVER") == "true"
