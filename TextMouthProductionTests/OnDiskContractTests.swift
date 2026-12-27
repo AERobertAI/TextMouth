@@ -824,6 +824,9 @@ final class OnDiskContractTests: XCTestCase {
                 // A rich text package's attachments (DR17) took .rtfd to 1.4.0. Links, tables, and lists'
                 // numbers as a Word document's (FR125) took rich text to 1.4.0 and 1.5.0, OpenDocument text to 1.3.0.
                 // The space at the ends of a link's words (B344) took DOCX to 1.6.0, for books whose text lacks it.
+                // The next steps keep styled list labels and local digits (FU127), strip translated Office notes
+                // from picture descriptions (FU118), join Chinese and Japanese lines (FU96) and check the first
+                // HTML article finder's work (FU36). PageReaderVersions.changeToldByText limits each rereading.
                 let raised = [
                     "epub": "1.0.6", "html": "1.0.8", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
                     "docx": "1.6.1", "odt": "1.3.1", "wordml": "1.4.1", "slides": "1.1.1",

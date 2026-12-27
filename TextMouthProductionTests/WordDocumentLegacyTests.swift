@@ -525,8 +525,12 @@ final class WordDocumentLegacyTests: XCTestCase {
         XCTAssertNotNil(try WordDocumentReader.html(from: modern.build(), includesPages: false, readsOldLayout: false))
     }
 
-    func testTheDocPageReaderIsAtOnePointThree() {
-        XCTAssertEqual(PageReaderVersions.current(for: .doc), "1.4.0")
+    /// A reader from before Word 6 and Word 95 support needs an
+    /// upgrade. The exact current version lives in OnDiskContractTests.
+    func testTheDocReaderUpgradesReadingsFromBeforeTheLegacyLayout() throws {
+        let current = try XCTUnwrap(PageReaderVersions.current(for: .doc))
+        XCTAssertTrue(PageReaderVersions.isOutdated(format: .doc, stored: "1.2.0", tables: nil))
+        XCTAssertFalse(PageReaderVersions.isOutdated(format: .doc, stored: current, tables: nil))
     }
 
     func testWord1AndWord2DocumentsAreRefusedWithTheUnreadableSentenceAtOnce() throws {

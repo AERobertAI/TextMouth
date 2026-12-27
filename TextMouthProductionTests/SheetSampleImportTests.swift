@@ -147,7 +147,7 @@ final class SheetSampleImportTests: XCTestCase {
         XCTAssertEqual(book.format, .spreadsheet)
         XCTAssertEqual(book.title, "Harbour Library Ledger")
         XCTAssertEqual(book.author, "Odile Banerjee")
-        XCTAssertEqual(book.pageReaderVersion, "1.1.0", "so that a change of the reader reads it again")
+        XCTAssertEqual(book.pageReaderVersion, try XCTUnwrap(PageReaderVersions.current(for: .spreadsheet)))
         let content = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: content), ["1: Ledger", "1: Checks & times"])
         let heard = try heardLines(of: book)
@@ -205,7 +205,7 @@ final class SheetSampleImportTests: XCTestCase {
             XCTAssertTrue(format.isBookAmongOtherFiles, "\(format) among a ZIP's books is a book")
             XCTAssertFalse(format.isBookBesideTracks, "\(format) beside tracks leaves the archive one audiobook")
             // A workbook has no pages, but a version since its numbers have every digit (FU16).
-            XCTAssertEqual(PageReaderVersions.current(for: format), format == .csv ? nil : "1.1.0", "\(format)")
+            XCTAssertEqual(PageReaderVersions.current(for: format) != nil, format == .spreadsheet, "\(format)")
             XCTAssertFalse(format.isAudio)
         }
         XCTAssertTrue(BookFormat.csv.usesTextFileDecoder, "a delimited text records its encoding")

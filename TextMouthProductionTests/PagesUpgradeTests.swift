@@ -40,7 +40,7 @@ final class PagesUpgradeTests: XCTestCase {
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
             // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
+            // A Keynote presentation's slides are its pages (FR63).
             .iworkKeynote,
             // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
             .iworkPages, .iworkNumbers, .spreadsheet,
