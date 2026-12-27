@@ -132,7 +132,7 @@ Each page opens at its top.
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
 ### Removing the copies you select
-<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; status: incomplete; issues: FU86; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
 
 The books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
 The Mac's button for it comes with a scan's results, and is dimmed while no book is checked.
@@ -154,6 +154,8 @@ Neither app removes anything when the list you chose from is no longer right:
 
 You hear "The library changed.
 Check your selection and try again.", and a new scan shows what is left.
+On the Mac, TextMouth checks the list even when you have turned off the question.
+If sync changes while TextMouth is asking, you can check which devices will lose the books before you try again.
 On the Mac after a removal, the list shows the page now holding the group that headed the page you were on.
 
 ### Find Duplicate Books on the iPhone
