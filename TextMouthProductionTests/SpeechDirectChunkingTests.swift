@@ -130,6 +130,36 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
     // MARK: - Queueing
 
+    /// A voice that arrives while the system voice speaks must get the next
+    /// words. There used to be another 5,000 units already in the queue.
+    func testALateVoiceTakesOverAtTheEndOfTheShortPassageWithoutLosingAWord() throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let service = GatedVoiceService(naming: voice)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("LateSavedVoice")
+        defaults.set(voice.identifier, forKey: "selectedVoiceID")
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+        let recorder = UtteranceRecorder()
+        speech._directUtteranceRecorderForTesting = { recorder.utterances.append($0) }
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        report(start: first, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 1, "A long passage was queued in the system voice")
+        XCTAssertLessThan(first.speechString.utf16.count, 250, "The temporary voice took a full first passage")
+
+        service.answer()
+        XCTAssertTrue(eventually(within: 5) { speech.currentVoice === voice })
+        report(finish: first, to: speech)
+        let second = try handedOver(1, by: recorder)
+        XCTAssertEqual(second.voice?.identifier, voice.identifier)
+        let both = first.speechString + second.speechString
+        XCTAssertEqual(both, String(Self.longText.prefix(both.count)))
+        report(start: second, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 3, "The ordinary queue did not resume")
+    }
+
     /// Speech hands over the short first chunk, and the next chunk as soon
     /// as the first starts, once however often its start is reported.
     func testTheNextChunkIsQueuedWhenTheFirstStarts() throws {

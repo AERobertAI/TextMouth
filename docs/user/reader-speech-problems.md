@@ -5,6 +5,9 @@ Part of [TextMouth's documentation](../../README.md).
 
 The reader window itself and its menus are in [Reader windows](reader-windows.md).
 
+If the system takes more than three seconds to find your voice, reading can begin in the system voice.
+It reads a short passage at a time so your voice can take over at the next break once it is ready.
+
 ## Speech markup in a book's text
 <!-- id: reader-speech-markup-book-text; keys: SSML, angle brackets, speech markup, sm tag, AVSpeechSynthesizer, macOS 26.3.1; src: TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Services/SpeechService.swift -->
 

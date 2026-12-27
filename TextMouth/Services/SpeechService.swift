@@ -840,6 +840,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// and plays on in it otherwise (B29).
     @Published var currentVoice: AVSpeechSynthesisVoice? {
         didSet {
+            if currentVoice != nil { waitingForStartingVoice = false }
             // The same voice assigned again (the reader applies the settings
             // each time one changes) is no change.
             guard oldValue?.identifier != currentVoice?.identifier else { return }
@@ -972,6 +973,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// before its first word, which took 111 ms at 5,000 units and 66 ms at
     /// 1,000 (PERF06).
     static let directModeFirstChunkSize = 1_000
+    /// With a lookup still outstanding the system voice stands in for just
+    /// one short passage at a time. Let it finish its word before switching.
+    private var waitingForStartingVoice = false
+    var openingChunkSize: Int { waitingForStartingVoice ? 200 : Self.directModeFirstChunkSize }
     /// Most UTF-16 units of each later chunk, queued while the one before it
     /// speaks, so its length delays nothing. Keeps the utterances few while
     /// providing enough audio buffer for the engine to render in the
@@ -1230,11 +1235,15 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
                 currentVoice = voice
             case .waitingForTheService:
                 // Asking for US English as well would only wait on the same service again.
+                waitingForStartingVoice = true
                 return
             }
         }
         if currentVoice == nil {
-            currentVoice = voiceLookup.answeredVoice(fallback)
+            switch voiceLookup.voice(fallback) {
+            case .answered(let voice): currentVoice = voice
+            case .waitingForTheService: waitingForStartingVoice = true
+            }
         }
     }
 
@@ -1385,7 +1394,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let chunk = DirectSpeechChunk.starting(
             at: charOffset,
             in: text,
-            maximumLength: Self.directModeFirstChunkSize
+            maximumLength: openingChunkSize
         )
         directModeBaseOffset = chunk.start
         directModeChunkEnd = chunk.end
@@ -1421,7 +1430,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// that a sound comes before isn't queued either: the end of the chunk
     /// before it is when that sound begins (`speakDirect(_:fromCharOffset:)`).
     private func queueNextDirectChunk() {
-        guard usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
+        // A queued utterance keeps the voice it was made in. While waiting
+        // for the first choice, didFinish makes the next passage instead.
+        guard !waitingForStartingVoice, usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
               directModeChunkEnd < currentText.utf16Length else { return }
         let chunk = DirectSpeechChunk.starting(
             at: directModeChunkEnd,
@@ -3806,7 +3817,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             }
 
             // A chunked utterance whose successor was never queued, because
-            // its start never reached the main queue or a sound comes before
+            // a voice is pending, its start never arrived or a sound comes before
             // that successor (`queueNextDirectChunk()`), continues with a new
             // utterance from where it ended.
             if self.directModeChunked {
