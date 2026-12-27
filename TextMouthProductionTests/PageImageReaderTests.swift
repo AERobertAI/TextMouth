@@ -56,10 +56,13 @@ final class PageImageReaderTests: XCTestCase {
     /// An opaque HEIC, which ImageIO decodes with an alpha channel (measured
     /// on macOS 26: premultiplied alpha), is judged by what it says of
     /// itself: with nothing found on white, it is not read again on black.
-    func testAnOpaqueHEICIsReadOnce() throws {
+    func testAnOpaqueHEICIsReadOnce() async throws {
         let heic = try copyOfFormatSample("heic/page-one.heic")
         let script = Script([.lines([])])
 
+        // Decoding the HEIC can block even with a scripted recognizer.
+        // Run on XCTest's worker as a queued import would (FU43).
+        XCTAssertEqual(pthread_main_np(), 0, "The HEIC would be decoded on the main thread")
         XCTAssertThrowsError(try read(heic, with: script))
 
         XCTAssertEqual(script.pictures.count, 1, "an opaque HEIC is not read again on black")

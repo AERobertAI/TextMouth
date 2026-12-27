@@ -34,6 +34,31 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertTrue(PhoneSyncSettingsModel.offersSyncNowOnSummary(SyncStatus(isOn: true)))
     }
 
+    /// A sync while the listener adjusts the days sees seven, even if
+    /// the stepper is passing through one. Off always acts at once (B132).
+    func testASyncCannotActOnAShorterWaitBeingAdjusted() {
+        let store = makeSandboxedPreferences("SyncDaysBeingEdited")
+        let settings = SyncSpaceSettings(store: store, isPhone: true, announce: { _ in })
+        settings.beginRemovalsIfNeeded()
+        let saved = SyncSpaceControls(settings: settings).daysBinding
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(saved, off: 0)
+        days.wrappedValue = 1
+        XCTAssertEqual(days.wrappedValue, 1)
+        XCTAssertEqual(settings.settings.activeDays, 7)
+        XCTAssertEqual(SyncDeviceSettings.read(from: store, isPhone: true).activeDays, 7)
+        days.wrappedValue = 5
+        draft.finish(in: saved)
+        XCTAssertEqual(settings.settings.activeDays, 5)
+        days.wrappedValue = 3
+        days.wrappedValue = 0
+        XCTAssertNil(settings.settings.activeDays)
+        days.wrappedValue = 1
+        XCTAssertNil(settings.settings.activeDays)
+        draft.finish(in: saved)
+        XCTAssertEqual(settings.settings.activeDays, 1)
+    }
+
     // MARK: - The Status Line
 
     /// The section's lines are the Mac's function in the iPhone's words: this iPhone, and the Mac named as the other device.

@@ -468,6 +468,15 @@ def ready_simulator(log, quiet=False):
         if quiet:
             log.write(f"QUIET_SERVICES {quiet_simulator.switch_off(udid)}\n")
 
+    def prepare_retry(udid, *, new_device):
+        """A stuck shutdown used to cost the second boot (TL25). Log it and restart the service in that case
+        even for a new device. A second try on the same device always needs a fresh service (TL103)."""
+        log_boot_diagnostics(log)
+        shut = simctl("shutdown", udid, tolerate_timeout=True)
+        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        if not new_device or shut.returncode == 124:
+            end_simulator_service(log)
+
     switch_off_services(udid)
     try:
         wait_for_boot(udid, FIRST_BOOT_SECONDS, log)
@@ -475,9 +484,7 @@ def ready_simulator(log, quiet=False):
     except BootTimedOut as stuck:
         # The device is stuck (it prints "Waiting on BackBoard" and goes no further): shut it down and boot a new one.
         log.write(f"The boot of {udid} did not finish: {stuck}\n")
-        log_boot_diagnostics(log)
-        shut = simctl("shutdown", udid)
-        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        prepare_retry(udid, new_device=True)
         made = simctl("create", f"TextMouth {DEVICE_NAME} second try", DEVICE_TYPE, runtime["identifier"])
         udid = made.stdout.strip()
         log.write(f"$ xcrun simctl create (a new device) -> {made.returncode}: {made.stdout}{made.stderr}\n")
@@ -490,10 +497,7 @@ def ready_simulator(log, quiet=False):
         # descriptor"; ending CoreSimulatorService between parts did not stop it. Log diagnostics, shut the device down, end
         # CoreSimulatorService, wait, and boot once more (TL103).
         log.write(f"The boot of {udid} failed: {failed}\n")
-        log_boot_diagnostics(log)
-        shut = simctl("shutdown", udid)
-        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
-        end_simulator_service(log)
+        prepare_retry(udid, new_device=False)
         wait_for_boot_retry(BOOT_RETRY_WAIT_SECONDS)
         try:
             wait_for_boot(udid, BOOT_SECONDS, log)
@@ -554,6 +558,10 @@ def only_testing(classes, bundles=BUNDLES):
     classes = list(classes)  # read twice below: once for the bundles, once in order
     if not classes:
         return [f"-only-testing:{bundle}" for bundle in bundles]
+    # A planned run already has its bundle. Looking it up again in the Debug
+    # sources would give a Release-only class an empty bundle name.
+    if len(bundles) == 1:
+        return [f"-only-testing:{bundles[0]}/{name}" for name in classes]
     found = ios_ui_tests.bundles_of(classes, ROOT)
     return [f"-only-testing:{found[name]}/{name}" for name in classes]
 
@@ -1389,6 +1397,10 @@ def run_tests(command, log, limit_minutes, request=None):
     """Runs `command` with its whole output appended to `log`, in the environment `request` calls for (test_environment);
     returns (its exit status, whether the limit stopped it). A run past the limit is asked to end, then killed
     KILL_GRACE_SECONDS later."""
+    # Every invocation must find the same configuration as build-for-testing, including any retry.
+    if request == {"candidate": "unit"}:
+        command = [*command, "-configuration", "Release"]
+    print("command:", " ".join(command), flush=True)
     process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment(request))
     try:
         return process.wait(timeout=limit_minutes * 60), False
@@ -1482,7 +1494,6 @@ def try_again(log, out, since, started, udid, derived_data, limit_minutes, itera
     log.write(f"\n{RERUN_MARKER} {' '.join(tests)}: {words}\n")
     log.flush()
     command = test_command(udid, derived_data, out / RERUN_BUNDLE, [name.replace(".", "/", 1) for name in tests])
-    print("command:", " ".join(command), flush=True)
     status, timed_out = run_tests(command, log, min(limit_minutes, left() / 60), request)
     return SecondTry(tests, words, "", status, timed_out, begins)
 
@@ -1557,7 +1568,7 @@ def main(argv):
     # All classes of both bundles are one run of the two whole bundles; a subset (and any slice) names each class.
     named = [] if classes == every and not sharded else classes
     # The bundles the asked classes are in, and how many tests each must give back.
-    expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
+    expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT, release=request == {"candidate": "unit"})
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
     # All that is read of the sources is read before the boot: the simulator's first work leaves the runner no time for it.
     runs = planned_runs(named, asked, out, ROOT)
@@ -1634,7 +1645,6 @@ def main(argv):
             run_limits.append(f"Limit ({label}): {limit_minutes:.1f} minutes ({limit_why})")
             command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
                                    iterations=iterations_of(request), bundles=run.bundles)
-            print("command:", " ".join(command), flush=True)
             starts.append(log_size(log))
             run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
             if run_timed_out:

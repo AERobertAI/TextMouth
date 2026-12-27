@@ -66,7 +66,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   - PDFTextParser,
   - DOCXParser (DOCXPageTracker),
   - DAISYParser,
-  - TextutilDocumentReader (a second textutil run, TextutilPageBreaks, now only for a compound-file Word document older than Word 6, the one thing textutil still reads),
+  - TextutilDocumentReader (TextutilPageBreaks runs textutil again for [the Word files left to it](imports-textutil.md)),
   - RTFDocumentReader and WordDocumentReader (the page-break spans of their own HTML; see Own readers of rich text and Word 97-2003, in [Imports](imports-rtf-and-word.md)),
   - BrailleBookReader (the braille pages of a file that marks them, a PEF's or a BRF's, BrailleBookReader+Pages.swift, PG12: Braille files, in [Imports](imports-braille.md)), and
   - PlainTextParser (the pages of form feeds, PG13).
@@ -120,7 +120,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
 - Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
   When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
-  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
+  This can happen to [a Word file read by textutil](imports-textutil.md), a scanned PDF or a book of pictures (B56, B225).
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
   With text, the stamp keeps the failed source's fingerprint (even for DAISY, DOCX and iWork ZIP checksum errors), and without text it depends on cache and page reader versions, source absence or size and modification time, and reading choices.

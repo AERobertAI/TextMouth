@@ -102,7 +102,20 @@ struct PhoneTranscribeSheet: View {
             line(reason)
                 .accessibilityFocused($focus, equals: .reason)
         case .ready:
+            #if DEBUG
+            // A control for the audit (FU61): the same sheet, with
+            // just the system's field, caption and button. No download.
+            if let title = PhoneLaunchRequest.sampleDownloadTitle(ProcessInfo.processInfo.environment) {
+                TextField(RecordingWording.titleLabel, text: .constant(RecordingWording.defaultTitle(at: .now)))
+                    .accessibilityLabel(RecordingWording.titleLabel)
+                Text(PhoneTranscriptionWording.languageHint).font(.caption)
+                Button(title) {}
+            } else {
+                readyLines
+            }
+            #else
             readyLines
+            #endif
         case .transcribing:
             transcriptionLines
         }

@@ -156,6 +156,14 @@ final class FeedUISettingsTests: XCTestCase {
             )
             let numbers = settings.feedSettings
 
+            // Going back through one day speaks it, but a refresh must
+            // still see two. Returning to two leaves no change to apply.
+            _ = stepper(.deleteDownloadsAfterPlaying)?.accessibilityPerformDecrement()
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription() == "1 day" })
+            XCTAssertEqual(settings.feedSettings.deleteDownloadsDaysAfterPlayed, 2)
+            _ = stepper(.deleteDownloadsAfterPlaying)?.accessibilityPerformIncrement()
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription() == "2 days" })
+
             // Every box pressed, as its binding stores it: each switch turned
             // over, and each number's off value stored.
             var pressed = numbers

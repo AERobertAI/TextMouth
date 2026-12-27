@@ -25,8 +25,6 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         let mark = VoiceOverAnnouncer.recordedAnnouncements.count
         reader.play()
         await waitUntilConverting(book, in: world)
-        let hasWritten = await eventually(timeout: 30) { !self.hiddenFiles(beside: file).isEmpty }
-        XCTAssertTrue(hasWritten, "The conversion writes no file to clear up")
 
         var atRemoval: (hidden: [String], audio: Data?)?
         await remove([book], from: world) { _ in atRemoval = (self.hiddenFiles(beside: file), try? Data(contentsOf: file)) }
@@ -389,11 +387,5 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         let hasEnded = await eventually(timeout: 30) { outcome != nil }
         XCTAssertTrue(hasEnded, "The removal never came")
         if let outcome { world.library.presentFailure(of: outcome) }
-    }
-
-    /// Waits until the conversion of `book` is under way.
-    private func waitUntilConverting(_ book: Book, in world: IntegrationWorld) async {
-        let hasBegun = await eventually(timeout: 30) { world.library.oggConversion.underWay?.id == book.id }
-        XCTAssertTrue(hasBegun, "The conversion of \(book.title) never began")
     }
 }

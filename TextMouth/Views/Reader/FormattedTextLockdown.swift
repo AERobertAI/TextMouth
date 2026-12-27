@@ -65,12 +65,6 @@ enum FormattedTextLockdown {
             : "style-src 'unsafe-inline'") // l10n: no (an HTTP header)
     }
 
-    /// The most bytes a book's own document may hold and still be shown:
-    /// two megabytes (an estimate: about ten times the 200,000 characters a
-    /// page of TextMouth's own shows, for the markup around them). A larger
-    /// one is refused, and its chapter is shown as TextMouth writes it.
-    nonisolated static let maximumDocumentBytes = 2_000_000
-
     /// The rules compiled, once for the app's life: nil when WebKit could not
     /// compile or keep them, which is logged. The view then loads no page and
     /// says the text cannot be shown
@@ -108,6 +102,10 @@ enum FormattedTextLockdown {
         #if os(macOS)
         // Tab passes the page's links, so it never traps the keyboard.
         configuration.preferences.tabFocusesLinks = false
+        #elseif os(iOS)
+        // Keep the book's layout but let the reader pinch to zoom even
+        // when its viewport asks WebKit to forbid it (FU55).
+        configuration.ignoresViewportScaleLimits = true
         #endif
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: scheme)
 
@@ -175,7 +173,7 @@ final class FormattedTextSchemeHandler: NSObject, WKURLSchemeHandler {
     var files: FormattedBookFiles?
 
     /// The path inside the book of the document the view shows, which is
-    /// held to `FormattedTextLockdown.maximumDocumentBytes`.
+    /// held to `FormattedBookFiles.maximumDocumentBytes`.
     var documentPath: String?
 
     /// Whether the book's own style sheets and fonts may load
@@ -200,7 +198,7 @@ final class FormattedTextSchemeHandler: NSObject, WKURLSchemeHandler {
             fail(urlSchemeTask, with: URLError(.fileDoesNotExist))
             return
         }
-        let limit = path == documentPath ? FormattedTextLockdown.maximumDocumentBytes : Int.max
+        let limit = path == documentPath ? FormattedBookFiles.maximumDocumentBytes : Int.max
         let policy = FormattedTextLockdown.ownContentSecurityPolicy(usesBookStyle: usesBookStyle)
         // The file is read off the main actor, and WebKit may stop the task
         // meanwhile. The read holds the task until it ends: a task WebKit
@@ -208,12 +206,12 @@ final class FormattedTextSchemeHandler: NSObject, WKURLSchemeHandler {
         // next could take its identity (the key of `liveTasks`) and be
         // answered with this file. It answers only this task, while held.
         Task { [weak self] in
-            let resource = try? await files.resource(at: path)
-            guard let self, let live = self.liveTasks[id], live === urlSchemeTask else { return }
-            if let resource, resource.data.count <= limit {
-                self.answer(urlSchemeTask, at: url, with: resource.data, contentType: resource.contentType, policy: policy)
-            } else {
-                self.fail(urlSchemeTask, with: URLError(resource == nil ? .fileDoesNotExist : .dataLengthExceedsMaximum))
+            do {
+                let resource = try await files.resource(at: path, maximumBytes: limit)
+                self?.answer(urlSchemeTask, at: url, with: resource.data, contentType: resource.contentType, policy: policy)
+            } catch {
+                let tooLarge = error as? FormattedBookFiles.Refusal == .tooLarge
+                self?.fail(urlSchemeTask, with: URLError(tooLarge ? .dataLengthExceedsMaximum : .fileDoesNotExist))
             }
         }
     }

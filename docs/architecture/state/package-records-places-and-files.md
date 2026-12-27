@@ -38,7 +38,8 @@ DAISY text books (.daisy) take words like any text book; DAISY books with audio 
 <!-- id: how-others-observe-anchors; keys: find place by words, fuzzy match, word hash, word matching, place recovery; src: TextMouth/Models/TextAnchor.swift, TextMouth/Models/TextAnchorFinder.swift, TextMouth/Models/FineWords.swift -->
 
 How others observe it: TextAnchor.stands(at:in:) is the direct check, the anchor's text standing exactly around the saved numbers, compared unit for unit.
-TextAnchorFinder (Models/TextAnchorFinder.swift), a pure Sendable value built once per book's text, off the main thread and only when a direct check fails, finds a place again by its words, read as fine words (FineWords and BookWords, Models/FineWords.swift).
+TextAnchorFinder (Models/TextAnchorFinder.swift), a Sendable value built off the main thread, finds a place again by its words, read as fine words (FineWords and BookWords, Models/FineWords.swift).
+It indexes the words' positions on the first search, so a diff that settles every place can leave both texts unindexed.
 Fine words are runs of letters or digits, ending where letters meet digits and where a small letter meets a capital, compared in lower case, each keyed by a 64-bit FNV-1a hash, the one word rule every way of finding a place shares.
 In Chinese and Japanese each character is a word, compared together with the one after it (B159).
 It tries these, in order:
@@ -188,8 +189,14 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It trusts it only when the layer validates against the audio index, transcript.json and content.md match their fingerprints, and the parsed content.md lines up with the layer's index.
   The text area shows the chapter's transcript around the sentence heard at the cursor's time (ReaderViewModel.shownText).
   Where Am I? quotes that sentence, at most its first 40 words (ReaderViewModel.heardTranscriptSentence, whereAmIQuoteWordLimit), found through the same conversion of the audio cursor (TranscriptText.sentence(atAudioOffset:inChapter:), which textOffset(atAudioOffset:inChapter:) goes through too).
-  An audio file whose size or contents changed since transcription makes the transcript stale (TRANSCRIPT_STALE), and it shows no text; one only touched keeps it, its new stamp recorded.
+  An audio file whose size or sound changed since transcription makes the transcript stale (TRANSCRIPT_STALE), and it shows no text.
+  One only touched keeps it, its new stamp recorded.
   One whose size and date are as recorded, but whose status changed after transcript.json was written here, is read for its digest once (TranscriptAudioSecondLook, whose findings are in Caches).
+  For an MP3, transcription and attachment take a second digest in the same pass (`FileFingerprint.mp3PlaybackDigest`, FU108).
+  It leaves out descriptive frames in a plain ID3v2 tag, including the title, artist, narrator and series, and an ID3v1 tag after two complete MP3 frames.
+  It includes chapter times, comments such as the playback delay, and unfamiliar frames.
+  A matching second digest lets a file of the same size keep its transcript after a tag correction.
+  Older transcripts and tags the reader cannot check still need a match of the whole file.
   Before it calls a transcript stale, the load reads transcript.json again, in case another Mac has transcribed the changed audio meanwhile. transcript.json and content.md are never read while either is only in the cloud, and an audio file only in the cloud is taken on trust.
   When a book that has a transcript shows none of its text, the load says why, if it is a reason Search in Book names (Load.withheld, a TranscriptTextWithheld: transcriptInCloud, textInCloud, or audioChanged; the reader adds editHeld).
   A transcript.json that can't be used is preserved beside itself (SavedFile.preserveUnusable, TRANSCRIPT_FILE), and one of a later layout is left as it is, unread (TranscriptStore.Lookup.unsupportedVersion).

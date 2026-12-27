@@ -69,13 +69,24 @@ With version 0.6.12 or earlier on either device, a device that had already sent 
 A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
+### Your place when a recording changes
+<!-- id: sync-places-recording; keys: recording, bookmarks, Replace Existing, track order, B213, B250; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/NarratedPlaces.swift -->
+
+If you keep listening while another device cuts part of a recording or changes the order of its tracks, your place and new bookmarks follow the sound.
+A place in a part you cut goes to the join.
+Use version 0.6.16 or later on both devices for this.
+
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
 What you save in the book then goes to the other devices together with the new file.
 On a device that still has the text, you can read on until the recording comes: your place and bookmarks go to where the recording reads their words.
 A device with version 0.6.12 or earlier may not find them.
-A place in a recording can't be found in a text: when a text comes in the recording's place, a reading position or bookmark that you had just saved on another device can be at the wrong place.
+If you replace the same book on two devices and the text wins, your place and bookmarks that went from the text to the recording can go back to their words.
+A new place or bookmark you saved while listening to the recording has no words to find in the text and may be in the wrong place.
 
 Replace Existing also works with sync off, for a book that isn't downloaded there too: the new copy goes to the other devices once sync is on again.
+
+### How each device reads a book
+<!-- id: sync-reading-choices; keys: encoding choice, braille table, original audio, reload from web; src: TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 How a book is read travels as your choice.
 A book new to a device is read there as you chose, and a book that device has read is read again with your choice.
@@ -244,6 +255,8 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   Books you open or keep downloads only kept books, the reading list's, and the books you open.
 - Remove unopened downloads after: Off, or 1 to 30 days.
   It is Off on the Mac at first, and shows only under Books you open or keep.
+  A shorter wait takes effect when you leave the tab or quit TextMouth, so stepping through 1 day on the way to 7 keeps your downloads.
+  More days and Off take effect at once.
   A download goes once its book has gone unopened that long, counting from its last opening on any device, its last play here, the day its files arrived, or the day you turned this on, whichever is latest.
   Choosing Books you open or keep removes nothing at once.
   A text that [Search Library](search-library.md#books-in-the-cloud) downloaded goes after the same number of days, counted from its arrival; it is no download of the book and isn't counted in the summary.
@@ -397,4 +410,5 @@ After you go back to an older version, sync can drop the book from the Reading L
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
 - Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
-- So a book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+- A book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+  If you edit the sound in one copy and save it, both devices can then have the original and the edited copy.

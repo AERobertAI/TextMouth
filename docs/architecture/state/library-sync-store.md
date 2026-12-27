@@ -224,7 +224,7 @@ When two devices record versions before either sees the other's, the registers k
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### A stop between two steps
-<!-- id: library-sync-after-a-stop; keys: B236, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+<!-- id: library-sync-after-a-stop; keys: B236, FU126, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 `StoreFetch.update` first puts the pointer right after a stop (`afterStop`), so TextMouth's own files don't pass for a person's change (B236):
 - `recording` names the version made here that is about to be recorded.
@@ -234,6 +234,9 @@ When two devices record versions before either sees the other's, the registers k
 - `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
 An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
+
+A stop after a download can leave the library row with the old checksum.
+For a folder of edited tracks, `SyncCenter.isBehind` checks the files against the pointer and the checksum against the saved edits before updating that row (FU126).
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

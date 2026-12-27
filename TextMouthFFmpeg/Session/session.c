@@ -190,8 +190,8 @@ struct tmff_session {
     int input_position;             /* the first of its frames the resampler has not yet been given */
     unsigned int form_changes;      /* how many resamplers have been opened: the changes of form away
                                        from the first one (a return to the first form is not counted) */
-#ifdef DEBUG
-    int (*made_up)(tmff_session *session);  /* the Debug checks' decoder: frames made up in memory */
+#ifdef TMFF_TEST_MODES
+    int (*made_up)(tmff_session *session);  /* the tests' decoder: frames made up in memory */
 #endif
 
     /* The decoder's progress. */
@@ -216,7 +216,7 @@ struct tmff_session {
     int64_t silence_owed_us;
     uint64_t silence_owed_frames;
     int64_t silence_total_us;        /* all the silence owed so far, held to its bound */
-    int64_t silence_limit_us;        /* the bound, 0: the file's own (set by the Debug checks) */
+    int64_t silence_limit_us;        /* the bound, 0: the file's own (set by the tests) */
 
     /* The record being given, header and payload. */
     unsigned char *record;
@@ -884,7 +884,7 @@ static int64_t packet_length_us(const tmff_session *session, const AVPacket *pac
    counted, and its place is kept as silence (FU03); a frame it refuses is counted and skipped,
    up to MAX_ERRORS_IN_A_ROW in a row (TMFF_EXIT_DAMAGED past them). */
 static int next_frame(tmff_session *session) {
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     if (session->made_up) {
         return session->made_up(session);
     }
@@ -1550,9 +1550,9 @@ give:
     return TMFF_EXIT_DONE;
 }
 
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
 /* ---------------------------------------------------------------------------------------------
- * The Debug checks of the conversion (TMFF_MODE_FORMCHECK)
+ * The tests of the conversion (TMFF_MODE_FORMCHECK)
  * ------------------------------------------------------------------------------------------- */
 
 /* One stretch of the frames the made-up decoder gives: `times` frames, each of `samples` samples
@@ -1841,4 +1841,4 @@ int tmff_session_formcheck(char *out, size_t capacity) {
     formcheck_line(out, capacity, "changes-1001", run_changes(1001));
     return TMFF_EXIT_DONE;
 }
-#endif /* DEBUG */
+#endif /* TMFF_TEST_MODES */

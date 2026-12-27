@@ -180,24 +180,32 @@ final class ViewsAndWindowsClosedWindowTests: XCTestCase {
             .environmentObject(settings)
         )
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.5)
+        let watched = ["LibraryView.list"]
         var offset = 1_000
-        let changeOneBook: (Int) -> Void = { _ in
+
+        /// Each change gives the window a new reading position to show.
+        func changeOneBook() {
             offset += 1
             ViewsAndWindowsFixtures.move(changing, to: offset, in: model)
         }
 
-        let whileOpen = bodyRuns(of: ["LibraryView.list"], in: hosted.hostingView, changeOneBook)
-        XCTAssertGreaterThan(whileOpen["LibraryView.list", default: 0], 0, "The open window never rebuilt its list")
+        /// Let the window's transition finish, then distinguish a live list
+        /// from a closed one before measuring ten more changes.
+        func listDraws(open: Bool, openingDelay: TimeInterval = 0) -> Int {
+            XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: openingDelay))
+            XCTAssertTrue(publishUntilSteady(of: watched, in: hosted.hostingView, isSteady: {
+                ($0["LibraryView.list", default: 0] > 0) == open
+            }, changeOneBook), "The list did not settle with the window \(open ? "open" : "closed")")
+            let runs = bodyRuns(of: watched, in: hosted.hostingView) { _ in changeOneBook() }
+            return runs["LibraryView.list", default: 0]
+        }
+
+        XCTAssertGreaterThan(listDraws(open: true, openingDelay: ViewsAndWindowsFixtures.listOwnDelay), 0, "The open window never rebuilt its list")
 
         hosted.window.close()
-        settle(hosted.hostingView, seconds: 0.3)
-        let whileClosed = bodyRuns(of: ["LibraryView.list"], in: hosted.hostingView, changeOneBook)
-        XCTAssertEqual(whileClosed["LibraryView.list"], 0, "The closed window rebuilt its list")
+        XCTAssertEqual(listDraws(open: false), 0, "The closed window rebuilt its list")
 
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: hosted.window)
-        settle(hosted.hostingView, seconds: 0.3)
-        let afterReturning = bodyRuns(of: ["LibraryView.list"], in: hosted.hostingView, changeOneBook)
-        XCTAssertGreaterThan(afterReturning["LibraryView.list", default: 0], 0, "The window brought back never showed its list")
+        XCTAssertGreaterThan(listDraws(open: true), 0, "The window brought back never showed its list")
     }
 }

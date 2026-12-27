@@ -213,6 +213,28 @@ final class FormattedTextAlignmentTests: XCTestCase {
         XCTAssertEqual(Alignment.align(chapter: 6, of: chapters, page: page), Alignment.Result())
     }
 
+    /// Each place of a document several chapters were read from belongs to
+    /// the chapter of the first word that lined up there or after it, and
+    /// after them all to the last one (B351). A chapter with no word, or
+    /// none the document has, holds no place, and the answer is the same
+    /// whichever chapter is shown.
+    func testEveryPlaceOfASharedDocumentHasItsChapter() {
+        let chapters = ["“The ferry”\n\nIt left at noon.", "", "Absent altogether", "Notes\n\nBy the harbour clock."]
+        let page = makePage([
+            ("“The ferry”", 0), ("It left at noon.", 1), ("a page number", 2), ("Notes", 3), ("By the harbour clock.", 4),
+            ("Printed in Leith.", 5),
+        ])
+        let starts = Alignment.pageText(of: page).starts
+        for shown in [0, 3] {
+            let result = Alignment.align(chapter: shown, of: chapters, page: page)
+            XCTAssertEqual(starts.map(result.chapter(ofPage:)), [0, 0, 3, 3, 3, 3], "chapter \(shown) shown")
+            XCTAssertEqual(result.chapter(ofPage: result.pageLength), 3)
+            // One page of the chapter knows its neighbors as well.
+            XCTAssertEqual(result.part(in: 0..<1).chapterEnds, result.chapterEnds)
+        }
+        XCTAssertNil(Alignment.Result().chapter(ofPage: 0))
+    }
+
     /// One page of a chapter (FR95) keeps the words that begin in it and the
     /// blocks that hold them, each with its stretch cut to the page: a
     /// paragraph that runs on over the page's end is in both pages. The words
@@ -404,6 +426,17 @@ final class FormattedTextAlignmentTests: XCTestCase {
     func testTheOwnStyleSheet() {
         let styled = FormattedTextScript.ownStyleSheet(usesBookStyle: true)
         let plain = FormattedTextScript.ownStyleSheet(usesBookStyle: false)
+        // Links, focus, touch and wrapping behave alike in all three
+        // layouts. Only the two system layouts set table and body styles.
+        for (sheet, systemStyle) in [(FormattedTextScript.styleSheet, true), (plain, true), (styled, false)] {
+            for rule in ["touch-action:manipulation", "overflow-wrap:break-word", "-webkit-touch-callout:none",
+                         "[tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}"] {
+                XCTAssertEqual(sheet.components(separatedBy: rule).count, 2, rule)
+            }
+            for rule in ["border-collapse:collapse", "th,td{border:", "body{margin:0;padding:16px;"] {
+                XCTAssertEqual(sheet.contains(rule), systemStyle, rule)
+            }
+        }
         for sheet in [styled, plain] {
             XCTAssertTrue(sheet.contains("[data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}"))
             XCTAssertTrue(sheet.contains("[data-tm-outside]{display:none!important}"))

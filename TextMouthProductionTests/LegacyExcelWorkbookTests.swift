@@ -142,13 +142,13 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     func testAnEmbeddedChartsRecordsAreNotTheSheetsCells() throws {
         // A chart on a sheet is a substream inside the sheet's: a BOF, the
         // chart's records (here one that looks like a number cell), an EOF.
-        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
             LegacyOfficeBytes.u16(7), LegacyOfficeBytes.u16(7), [0, 0], LegacyOfficeBytes.double(99)
         ))
-        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
             LegacyOfficeBytes.u16(2), LegacyOfficeBytes.u16(0), [0, 0], LegacyOfficeBytes.double(5)
         ))
-        let chart = LegacyOfficeBytes.joined(
+        let chart = joinedBytes(
             BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020), chartNumber,
             BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream), afterChart
         )
@@ -272,7 +272,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         builder.cellFormats = [0, 164]
         // "Прилив" in Windows-1251, as a LABEL record's bytes.
         let cyrillic: [UInt8] = [0xCF, 0xF0, 0xE8, 0xEB, 0xE8, 0xE2]
-        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, LegacyOfficeBytes.joined(
+        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, joinedBytes(
             LegacyOfficeBytes.u16(2), [0, 0, 0, 0], LegacyOfficeBytes.u16(cyrillic.count), cyrillic
         ))
         builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Feuille", cells: [
@@ -485,7 +485,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         }
         var cellBytes = 0
         for row in 0..<cellCount {
-            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, joinedBytes(
                 LegacyOfficeBytes.u16(row), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.double(Double(row))
             ))
             cellBytes += cell.count

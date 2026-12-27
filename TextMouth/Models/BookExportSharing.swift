@@ -98,6 +98,8 @@ struct BookExportSharing {
     let preferences: UserDefaults
     /// Where the files are written for a share.
     let staging: BookExportStaging
+    /// A choice for this screen only. Otherwise use the one the listener saved.
+    var initialMode: BookExportMode?
 
     /// The running app's: its preferences and its temporary folder.
     static var live: BookExportSharing {

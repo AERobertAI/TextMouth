@@ -94,6 +94,8 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
+    /// Internal to the projection. SyncEngine splits it off before writing any change file.
+    var audioPlace: AudioEditPlaces.Mark?
 
     /// The value of `bookmark`.
     init(_ bookmark: Bookmark) {
@@ -102,14 +104,63 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
         label = bookmark.label
         dateCreated = bookmark.dateCreated
         anchor = bookmark.anchor
+        audioPlace = bookmark.audioPlace?.at == bookmark.place ? bookmark.audioPlace : nil
     }
 
     /// The bookmark this value makes, numbered `number`.
     func bookmark(id: UUID, number: Int) -> Bookmark {
-        Bookmark(
+        var mark = Bookmark(
             id: id, number: number, chapterIndex: chapterIndex, characterOffset: characterOffset,
             label: label, dateCreated: dateCreated, anchor: anchor
         )
+        mark.audioPlace = audioPlace
+        return mark
+    }
+}
+
+extension SyncKey {
+    /// 0.6.11 compares every bookmark member except the text anchor. Use
+    /// a value it preserves without applying or answering it. File it under
+    /// the bookmark's own ID. A later deletion leaves a book value behind
+    /// on older devices, where it could otherwise bring a removed book back.
+    var audioPlaceKey: SyncKey? {
+        guard case .bookmark(let book, let id) = self else { return nil }
+        return .bookValue(id, name: "audioPlace" + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+    }
+
+    /// An older version projects content through the fields it knows, so
+    /// any extra field there would be lost and sent back as a new backup.
+    static func audioChecksums(_ id: UUID) -> SyncKey {
+        .bookValue(id, name: "audioChecksums")
+    }
+
+    /// Keep the old wire fields even in the baseline.
+    func wireValue(_ value: JSONValue) -> JSONValue {
+        let name: String
+        switch self {
+        case .bookmark: name = "audioPlace"
+        case .book(_, .content): name = "audioImportHash"
+        default: return value
+        }
+        guard case .object(var fields) = value, fields[name] != nil else { return value }
+        fields[name] = nil
+        return .object(fields)
+    }
+}
+
+extension SyncContent {
+    /// Read the import checksum only for the corresponding recording.
+    /// An older device can upload a new transcript or cover without
+    /// repeating the companion. A replacement changes the audio checksum.
+    static func read(_ value: JSONValue, checksums: JSONValue?) -> SyncContent? {
+        guard var content = SyncValueCoding.decode(Self.self, from: value) else { return nil }
+        guard content.format.isAudio, let original = checksums?["audioImportHash"]?.stringValue, !original.isEmpty,
+              let file = checksums?["md5Hash"]?.stringValue, !file.isEmpty else { return content }
+        // A repair to an older backup names that manifest alone. An
+        // ordinary pair is good while this is still the same recording.
+        if original == content.md5Hash, checksums?["manifest"]?.stringValue == content.manifest { content.md5Hash = file }
+        if file == content.md5Hash { content.audioImportHash = original }
+        return content
     }
 }
 

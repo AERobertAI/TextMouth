@@ -3,7 +3,7 @@
 
 Both the Makefile's build rule (the Mac app) and Scripts/ios/app-size.py (the iPhone app's Release build) pass
 these on xcodebuild's command line, so that they reach every target and every Swift package alike: project.yml
-cannot set a package's build settings. They are for Release only; Debug, where the tests run, keeps its own.
+cannot set a package's build settings. Debug keeps its own settings. Release tests take the arguments of testable().
 
 Measured by the study of November 23, 2026 (research/SWIFT-SIZE-FLAGS-2026-11-23.md), one unsigned Release build
 with all of them against the baseline of -Osize alone: the Mac app 22,295,720 to 18,125,080 bytes, the iPhone
@@ -19,9 +19,10 @@ but its compiler takes much memory too: see LIGHT_FLAGS.
 Usage (Python 3 standard library only):
     python3 -I -B Scripts/size_settings.py          # the settings as shell-quoted words, for the Makefile
     python3 -I -B Scripts/size_settings.py --list   # one NAME=VALUE per line
-    python3 -I -B Scripts/size_settings.py --without NAME[,NAME]   # leave settings out (the goldens' build)
+    python3 -I -B Scripts/size_settings.py --without NAME[,NAME]   # leave settings out
     python3 -I -B Scripts/size_settings.py --profile full|light|auto   # the profile (default auto)
     python3 -I -B Scripts/size_settings.py --which  # the profile the build would take: full or light
+    python3 -I -B Scripts/size_settings.py --testable  # one argument per line for testing a Release build
     python3 -I -B Scripts/size_settings.py --help   # the usage
 A name --without does not know, a profile --profile does not know, or any other argument, is refused with exit
 status 2.
@@ -60,12 +61,11 @@ FRONTEND_FLAGS = (
     "-conditional-runtime-records",
     # Make public symbols internal at link time, so the optimizer may drop them. The app links no client of its own
     # public API, so nothing needs them; but the hosted test bundle links against the app's symbols and does, so
-    # Scripts/test/release-goldens.sh leaves this flag out.
+    # testable() leaves this flag out.
     "-internalize-at-link",
 )
 
-# The flags no test bundle can link against, in either profile: the goldens' build leaves these out (see
-# release-goldens.sh). No other build that takes the settings builds a test bundle.
+# The flags no test bundle can link against, in either profile (see release-goldens.sh).
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
 # The profiles a build may take (the user's decisions of November 24, 2026). Full link-time optimization's link
@@ -141,7 +141,18 @@ def settings(without=(), profile=AUTO, environ=None):
     return out
 
 
+def testable(profile=AUTO):
+    """Arguments shared by release-goldens.sh and both candidate builds. A test bundle needs the app's
+    internal declarations, exported symbols and unstripped code, even with full link-time optimization."""
+    return ["-configuration", "Release", "SWIFT_OPTIMIZATION_LEVEL=-Osize", *settings(LEFT_OUT_FOR_TESTS, profile),
+            "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES", "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO",
+            "STRIP_INSTALLED_PRODUCT=NO", "CLANG_COVERAGE_MAPPING=NO"]
+
+
 USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profile full|light|auto] [--which]
+       size_settings.py --testable
+
+--testable prints one xcodebuild argument per line to test the auto profile in Release.
 
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
 NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
@@ -175,7 +186,7 @@ def parse(argv):
     know, a --without with no name, or a name that is neither a setting nor a flag, so that no typo can leave a
     setting in without a word; a profile it does not know is refused by `resolved`. A parser of options is not
     used because the flags begin with a dash, which it would read as an option of its own:
-    `--without -internalize-at-link` is the goldens' build's command line."""
+    `--without -internalize-at-link` leaves out the same flag as testable()."""
     list_form, which, profile = False, False, AUTO
     without = []
     index = 0
@@ -208,6 +219,9 @@ def main(argv):
     nothing on standard output."""
     if "-h" in argv or "--help" in argv:
         print(USAGE)
+        return 0
+    if argv == ["--testable"]:
+        print("\n".join(testable()))
         return 0
     try:
         list_form, without, profile, which = parse(argv)

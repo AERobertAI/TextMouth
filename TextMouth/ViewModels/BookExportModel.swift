@@ -483,7 +483,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.checkSelection = checkSelection
         self.offeredKinds = offeredKinds ?? Set(BookExportKind.allCases)
         self.sharing = sharing
-        mode = sharing.map { BookExportPreferences.mode.read(from: $0.preferences) } ?? .saveToFolder
+        mode = sharing.map { $0.initialMode ?? BookExportPreferences.mode.read(from: $0.preferences) } ?? .saveToFolder
         self.isDestinationChosen = destinationIsChosen
         self.destinationName = destinationName
         self.delivery = delivery

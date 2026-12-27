@@ -1,4 +1,5 @@
 import SwiftSoup
+import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -144,7 +145,7 @@ enum FormattedOwnBookFixtures {
 // MARK: - The Tests
 
 /// A book's own files for the formatted Book content (FR78's phase 5),
-/// with no web view: which document each chapter was read from, the map
+/// including which document each chapter was read from, the map
 /// kept in the Caches folder, the files as they are served, the files that
 /// are never served (outside the book, beside a one-file book, audio), and
 /// how the documents of the books in `TestData/` line up with their
@@ -166,6 +167,156 @@ final class FormattedBookSourceTests: XCTestCase {
         } catch {
             return error as? FormattedBookFiles.Refusal
         }
+    }
+
+    // MARK: - A Document in WebKit
+
+    /// The publisher's viewport still follows ours, so it can set the
+    /// layout, but it cannot take away pinch zoom on the iPhone (FU55).
+    @MainActor
+    func testABookCannotTurnOffPinchZoom() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let publisher = "width=640, user-scalable=no, maximum-scale=1"
+        try await load("""
+            <html><head><meta name="viewport" content="\(publisher)"></head>
+            <body><p>The path crosses the bridge.</p></body></html>
+            """, reading: "The path crosses the bridge.", in: page)
+        let viewports = await page.script("""
+            return Array.from(document.querySelectorAll('meta[name=viewport]'), m => m.getAttribute('content'));
+            """) as? [String]
+        XCTAssertEqual(viewports, [FormattedTextScript.viewport, publisher])
+        #if os(iOS)
+        XCTAssertTrue(page.webView.configuration.ignoresViewportScaleLimits)
+        #endif
+    }
+
+    /// Serve one book through the app's handler and line up its actual DOM
+    /// with the spoken chapter, on both platforms (FU55).
+    @MainActor
+    private func load(
+        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
+        following: [String] = [], window: Range<Int>? = nil
+    ) async throws {
+        let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
+        try Data(html.utf8).write(to: file)
+        page.handler.files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
+        page.handler.documentPath = file.lastPathComponent
+        page.handler.usesBookStyle = styled
+        let url = try XCTUnwrap(FormattedBookSource.url(forPath: file.lastPathComponent))
+        guard await page.load(at: url) else { return XCTFail("The book's page did not load") }
+
+        let prepared = await page.script("return textmouth.prepare(options)", ["options": [
+            "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
+            "name": "Reading", "picture": "Picture", "footnote": "Note %@"
+        ]]) as? [String: Any]
+        let texts = try XCTUnwrap(prepared?["texts"] as? [String])
+        let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
+        let aligned = FormattedTextAlignment.align(chapter: 0, of: [text] + following, page: .init(texts: texts, blocks: blocks))
+        XCTAssertTrue(aligned.isGood)
+        let shown = window ?? 0..<text.utf16.count
+        let part = aligned.part(in: shown)
+        XCTAssertFalse(part.blocks.isEmpty)
+        let result = await page.script("return textmouth.setupAligned(words, map, length, trims, edges, {})", [
+            "words": part.words, "map": part.blockMap, "length": part.pageLength,
+            "trims": !following.isEmpty, "edges": aligned.edges(of: shown)
+        ]) as? [String: Any]
+        XCTAssertEqual(result?["ok"] as? Bool, true)
+    }
+
+    /// Spoken words under aria-hidden must reach VoiceOver too, even the
+    /// end of a word in a second span. Unspoken decorations stay hidden.
+    @MainActor
+    func testASpokenWordIsExposedThroughEachOfItsElements() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p aria-hidden="TRUE">We took the foot<span aria-hidden="true">bridge<a href="#top" aria-label="Up">↑</a></span>
+            <img id="rule" alt="Rule"><small> Page 2</small></p><p id="extra" aria-hidden="true">Decoration</p></body></html>
+            """, reading: "We took the footbridge", in: page)
+        let hidden = await page.script("""
+            return ['p', 'span', '#rule', '#extra', 'a', 'small'].map(s =>
+              !!document.querySelector(s).closest('[aria-hidden="true" i]'));
+            """) as? [Bool]
+        XCTAssertEqual(hidden, [false, false, true, true, true, true])
+    }
+
+    /// The last word of a shared chapter can end inside an inline element.
+    /// Keep its ending and the next picture when trimming both page edges.
+    @MainActor
+    func testTheLastPageKeepsTheWholeSpokenWordAndThePictureBetweenChapters() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let text = "Intro\nTake the footbridge"
+        try await load("""
+            <html><body><p id="before">Intro</p><p>Take the foot<em aria-hidden="true">bridge</em></p>
+            <img alt="A crossing"><p id="after">Next chapter</p></body></html>
+            """, reading: text, in: page, following: ["Next chapter"], window: 6..<text.utf16.count)
+        let shown = await page.script("""
+            return ['#before', 'em', 'img', '#after'].map(s =>
+              !document.querySelector(s).closest('[data-tm-outside], [aria-hidden="true" i]'));
+            """) as? [Bool]
+        XCTAssertEqual(shown, [false, true, true, false])
+    }
+
+    /// A span that begins with the closing marks can also hold the next
+    /// page's first word. VoiceOver and the page must get the same marks.
+    @MainActor
+    func testClosingMarksInTheNextSpanStayWithTheirWord() async throws {
+        let first = "«\u{202F}Après la passerelle.\u{202F}»"
+        let text = first + " Ensuite."
+        let turn = first.utf16.count + 1
+        for (window, expected) in [(0..<turn, first), (turn..<text.utf16.count, "Ensuite.")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <html><head><meta charset="utf-8"></head><body>
+                <p aria-hidden="true">«\u{202F}Après la passe<i>relle</i><span>.\u{202F}» Ensuite.</span></p></body></html>
+                """, reading: text, in: page, window: window)
+            let shown = await page.script("""
+                const paragraph = document.querySelector('p').cloneNode(true);
+                paragraph.querySelectorAll('[data-tm-outside]').forEach(element => element.remove());
+                const visible = paragraph.textContent.trim();
+                paragraph.querySelectorAll('[aria-hidden="true" i]').forEach(element => element.remove());
+                return [visible, paragraph.textContent.trim()];
+                """) as? [String]
+            XCTAssertEqual(shown, [expected, expected])
+        }
+    }
+
+    /// The word at a sentence's end may run through two nodes. The blank
+    /// between paragraphs paints neither word and the next mark moves on.
+    @MainActor
+    func testTheHighlightStopsAtWordAndParagraphBoundaries() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p>First <i>wo</i>rd</p><p>Next part</p></body></html>",
+                       reading: "First word\n\nNext part", in: page)
+        let ranges = await page.script("""
+            function marked(start, end, word, limit) {
+              textmouth.show(start, end, word, limit, false, true);
+              const state = textmouth.state(false);
+              return [String(state.current), ...state.sentence, ...state.word];
+            }
+            return [marked(0, 10, 6, 10), marked(10, 12, 10, 12), marked(12, 21, 12, 16)];
+            """) as? [[String]]
+        XCTAssertEqual(ranges, [["0", "First word", "word"], ["0"], ["1", "Next part", "Next"]])
+    }
+
+    /// The book may use TextMouth's former waiting-style ID. Its style
+    /// must go with the other styles and the page must come back into view.
+    @MainActor
+    func testABooksWaitIDDoesNotProtectItsStyle() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><head><style id="tm-wait">p { color: red }</style></head>
+            <body><p>The fifth bell rang.</p></body></html>
+            """, reading: "The fifth bell rang.", in: page, styled: false)
+        let ready = await page.script("""
+            return !document.getElementById('tm-wait') && getComputedStyle(document.documentElement).visibility === 'visible';
+            """) as? Bool
+        XCTAssertEqual(ready, true)
     }
 
     // MARK: - An EPUB
@@ -252,6 +403,8 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertNil(chapter, "a document of several chapters names none of them")
         let page = try await files.resource(at: "content.html")
         XCTAssertEqual(page.contentType, "text/html")
+        let refused = await refusal { try await files.resource(at: "content.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
         let picture = try await files.resource(at: "images/dot.png")
         XCTAssertEqual(picture.data, Fixtures.dot)
 
@@ -260,25 +413,83 @@ final class FormattedBookSourceTests: XCTestCase {
         let folder = await refusal { try await files.resource(at: "images") }
         XCTAssertEqual(folder, .noSuchFile)
         XCTAssertTrue(FormattedBookFiles.isDAISYContentDocument("text/part1.HTML"))
+        XCTAssertTrue(FormattedBookFiles.isDAISYContentDocument("text/ncc.notes.html"))
         XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("NCC.html"))
+        XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("book/NcC.HtM"))
         XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("master.smil"))
     }
 
-    /// As many content documents as chapters pair with them in the order
-    /// of their names, numbers counted as numbers; any other count but
-    /// one gives no map.
-    func testDAISYDocumentsPairWithChaptersByName() async throws {
-        let book = try makeSandboxDirectory("OwnDAISY")
-        for name in ["part10.html", "part2.html", "ncc.html"] {
-            try Data("<html><body><p>\(name)</p></body></html>".utf8).write(to: book.appendingPathComponent(name))
-        }
-        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: book), maps: try mapCache())
+    /// The navigation file and its SMIL point to part 10 before part 2.
+    /// Keep the two fragments of part 10 together and ignore the link
+    /// back to a navigation label. File names alone would reverse the book.
+    func testDAISYDocumentsPairWithChaptersInReadingOrder() async throws {
+        let shelf = try makeSandboxDirectory("OwnDAISY")
+        let book = shelf.appendingPathComponent("book", isDirectory: true)
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: false)
+        let navigation = book.appendingPathComponent("ncc.html")
+        let contents = """
+            <html><body><h1 id="title"><a href="start.smil#begin">Departures</a></h1>
+            <h1><a href="end.smil">Arrivals</a></h1></body></html>
+            """
+        try Data(contents.utf8).write(to: navigation)
+        try Data("""
+            <smil><body><seq><par id="begin"><text src="ncc.html#title"/></par>
+            <par><text src="part10.html#a"/></par><par><text src="part10.html#b"/></par></seq></body></smil>
+            """.utf8).write(to: book.appendingPathComponent("start.smil"))
+        try Data(#"<smil><body><par><text src="part2.html"/></par></body></smil>"#.utf8)
+            .write(to: book.appendingPathComponent("end.smil"))
+        try Data(#"<html><body><p id="a">First.</p><p id="b">Second.</p></body></html>"#.utf8)
+            .write(to: book.appendingPathComponent("part10.html"))
+        try Data("<html><body><p>Third.</p></body></html>".utf8).write(to: book.appendingPathComponent("part2.html"))
+        let source = FormattedBookSource(kind: .daisy, fileURL: book)
+        let files = FormattedBookFiles(source: source, maps: try mapCache())
         let first = await files.document(forChapter: 0, of: 2)
-        XCTAssertEqual(first, FormattedBookFiles.Document(path: "part2.html", isShared: false))
+        XCTAssertEqual(first, FormattedBookFiles.Document(path: "part10.html", isShared: false))
         let second = await files.document(forChapter: 1, of: 2)
-        XCTAssertEqual(second?.path, "part10.html")
+        XCTAssertEqual(second?.path, "part2.html")
+        let back = await files.chapterIndex(forDocument: "part10.html", of: 2)
+        XCTAssertEqual(back, 0)
         let three = await files.document(forChapter: 0, of: 3)
         XCTAssertNil(three, "two documents and three chapters do not pair")
+
+        // The importer skips headings without a file, including a link
+        // to the book's own folder. A damaged file or a link outside the
+        // book must still stop the map, even if skipping it would work.
+        let external = shelf.appendingPathComponent("outside.smil")
+        try Data(#"<smil><body><par><text src="part10.html#a"/></par></body></smil>"#.utf8).write(to: external)
+        try FileManager.default.createSymbolicLink(at: book.appendingPathComponent("link.smil"), withDestinationURL: external)
+        try FileManager.default.createDirectory(at: book.appendingPathComponent("notes"), withIntermediateDirectories: false)
+        try Data("<smil><body>".utf8).write(to: book.appendingPathComponent("damaged.smil"))
+        for (link, skipped) in [
+            ("", true), ("#title", true), ("absent.smil", true), ("notes", true),
+            ("damaged.smil", false), ("link.smil", false),
+        ] {
+            let label = link.isEmpty ? "Part I" : #"<a href="\#(link)">Part I</a>"#
+            let ncc = contents.replacingOccurrences(of: "<body>", with: "<body><h1>\(label)</h1>")
+            try Data(ncc.utf8).write(to: navigation)
+            let part = await FormattedBookFiles(source: source, maps: try mapCache()).document(forChapter: 0, of: 2)
+            XCTAssertEqual(part?.path, skipped ? "part10.html" : nil, label)
+        }
+
+        try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: navigation)
+        let unknown = await FormattedBookFiles(source: source, maps: try mapCache()).document(forChapter: 0, of: 2)
+        XCTAssertNil(unknown, "Without an order the page must not be guessed by name")
+    }
+
+    /// The chapter limit applies before extraction. If the reader opens
+    /// the entry first, it sees the bad checksum instead of the limit.
+    func testTheDocumentLimitIsCheckedBeforeUnpacking() async throws {
+        let zip = try makeTemporaryZip(prefix: "OwnLimit", orderedEntries: [
+            TestZIPEntry("chapter.html", Data("<p>A long chapter.</p>".utf8)),
+            TestZIPEntry("dot.png", Fixtures.dot)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try setRecordedChecksum(of: "chapter.html", in: zip, to: 0)
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: zip), maps: try mapCache())
+        let refused = await refusal { try await files.resource(at: "chapter.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
+        let picture = try await files.resource(at: "dot.png")
+        XCTAssertEqual(picture.data, Fixtures.dot)
     }
 
     /// A DAISY 2.02 book's ZIP archive that counts a file too few still
@@ -323,6 +534,10 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(document, FormattedBookFiles.Document(path: "story.html", isShared: false))
         let page = try await files.resource(at: "story.html")
         XCTAssertEqual(page.contentType, "text/html; charset=windows-1251")
+        let exact = try await files.resource(at: "story.html", maximumBytes: page.data.count)
+        XCTAssertEqual(exact, page)
+        let refused = await refusal { try await files.resource(at: "story.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
         let record = await refusal { try await files.resource(at: "bookInfo.json") }
         XCTAssertEqual(record, .noSuchFile)
     }
@@ -374,6 +589,27 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(FormattedBookFiles.webFileType("IMAGE/SVG+XML"), "image/svg+xml")
     }
 
+    /// The page alone counts, even in an archive larger than the limit.
+    /// A page a byte over has no map and keeps no pictures.
+    func testAWebArchiveChecksOnlyItsPageAgainstTheDocumentLimit() async throws {
+        let folder = try makeSandboxDirectory("WebPageLimit")
+        for size in [2_000_000, 2_000_001] {
+            let file = folder.appendingPathComponent("page\(size).webarchive")
+            let archive: [String: Any] = [
+                "WebMainResource": ["WebResourceData": Data(repeating: 32, count: size), "WebResourceMIMEType": "text/html"],
+                "WebSubresources": [
+                    ["WebResourceData": Fixtures.dot, "WebResourceURL": "dot.png", "WebResourceMIMEType": "image/png"]
+                ]
+            ]
+            try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
+            let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
+            let page = await files.document(forChapter: 0, of: 1)
+            let media = await files.webArchiveFiles()
+            XCTAssertEqual(page != nil, size == 2_000_000)
+            XCTAssertEqual(media != nil, size == 2_000_000)
+        }
+    }
+
     /// A web archive whose main page is plain text has no document of its
     /// own: the import reads it as plain text, and TextMouth's page shows
     /// its paragraphs, where the document would be one run of words. A page
@@ -423,7 +659,7 @@ final class FormattedBookSourceTests: XCTestCase {
     func testTestDataBooksLineUpWithTheirOwnDocuments() async throws {
         var epubChapters = 0
         var wordless: [String] = []
-        for fixture in try TextPipelineFixtures.testDataBooks() {
+        for fixture in try TextPipelineFixtures.booksInTestData() {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard let source = FormattedBookSource(book) else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")

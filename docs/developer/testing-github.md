@@ -5,6 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Agents' tests and the merged suite run on GitHub's Macs through [a shared list of parts](testing-github-list.md).
 That page covers sending the list and reading each result.
+[The release candidate](building-release.md#the-release-candidate-on-github) uses a list of its own at each version bump.
 This page covers the common push queue, standalone runs and the limits of a runner.
 
 ## What runs where
@@ -17,7 +18,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
   Only the first live sender tries the lock.
   `github_run.py` holds the lock while it waits for earlier runs to end (390-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
   Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
-  A sender watching a run keeps its place through any re-run of lost jobs, then lets the next push go before downloading.
+  A sender watching a run keeps its place through any [re-run of lost jobs](#when-no-runner-took-a-job), then lets the next push go before downloading.
 - **On GitHub** the jobs generate projects, build and test.
   Only GitHub runs the iPhone simulator.
 - **Local checks** include the quick compile, lints and the orchestrator's `make check`.
@@ -35,7 +36,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
    The job's summary and its log say in one sentence how many of the iPhone's classes the request runs ("4 of the iPhone's 419 test classes").
    The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (the gate on main) both call.
 3. **Test** (macOS, one job per shard).
-   - Each job restores the last run's build products from the cache,
+   - Each job restores the latest available Mac build for its Xcode version from the daily cache unless the request is cold,
    - restarts the audio service,
    - generates the project, and
    - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which uses `Scripts/agents/test_command.py`, sets a 2-minute limit per test and applies the skip list.
@@ -53,8 +54,13 @@ This page covers the common push queue, standalone runs and the limits of a runn
 <!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml -->
 
 5. **The iPhone app** (macOS, beside the shards).
+   A standalone run can cache a finished Simulator build per commit so the next run starts with the most recent products.
+   The device build runs in the size job, outside that cache.
+   [Shared lists](testing-github-list.md#how-to-use-a-list) reuse products within a job.
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
-   It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
+   It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing.
+   The scheme's test action builds Debug.
+   The [release candidate](building-release.md#the-release-candidate-on-github) builds the unit tests separately in Release.
    The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
    It uploads `ios-summary.txt`, `ios-errors.txt` (repository-relative `path:line:col: error: message` or `error: message`) and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
@@ -66,7 +72,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
 
    - **The iPhone tests.**
-     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the iPhone's own unit tests and those it shares with the Mac) and `TextMouthiOSUITests` (the interface tests) with `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
      The image has an iPhone 17 there, and the script makes one if it is missing.
      It does so when the request asks for them (`ios_ui_tests.py` decides):
      - every full suite,
@@ -95,8 +101,9 @@ This page covers the common push queue, standalone runs and the limits of a runn
      The script exits 1, the job turns red, and the later steps still run; the join keeps the Mac tests' verdict from `run-summary.txt`, which no iPhone test can change.
      A bundle that gives back fewer results than its asked classes hold (a unit test missing, or the whole unit bundle, though xcodebuild said it succeeded) fails the run too, with a reason that names the bundle.
      Each bundle's count is checked on its own, from the sources (`ios_ui_tests.counts_by_bundle`, which reads each folder's Swift files and subfolders as `project.yml` compiles them).
-     The methods inside `#if DEBUG` count, and so do tests written with attributes (`@MainActor func testA()`) or in an extension of a test class.
-     A Python test fails if any `func test` in either folder is left uncounted, which is how a test class that inherits another test class, not `XCTestCase` or `TextMouthUITestCase` itself, would show up, since the counter recognizes only those two parents.
+     Methods inside `#if DEBUG` count only for Debug runs.
+     The counter follows test classes that inherit from a shared base and counts methods with attributes (`@MainActor func testA()`) or in an extension.
+     A Python test fails if any `func test` in either folder is left uncounted.
      The run's page (`summary.md`) and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone-jobs.md#springboards-crash-and-the-second-try).
 
 ### Collecting and reading the results
@@ -134,6 +141,25 @@ This page covers the common push queue, standalone runs and the limits of a runn
   A failed push or a run that left no usable verdict returns 4.
   If the suite cannot write `LOG`, it returns 4 and names the downloaded log.
   An overlapping push can cancel a run, in which case the sender names the possible cause if it can.
+
+### When no runner took a job
+<!-- id: github-lost-jobs; keys: rerun_lost_jobs, runner shortage, TL39, overwrite, attempt; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/tests.yml, Scripts/agents/tests/test_github_run.py, Scripts/agents/tests/test_workflow.py -->
+
+A [shared list](testing-github-list.md#how-to-use-a-list) asks for missing parts in a new run.
+For a standalone suite, `github_run.rerun_lost_jobs` can ask GitHub once to try the lost jobs again in the same run.
+Look for `job(s) never had a runner` and `re-running them once` in the sender's progress.
+Older summaries called this “Jobs lost to GitHub's runner shortage and re-run once”.
+
+GitHub either says no runner took the job or shows it cancelled before its first step.
+A cancelled run stays cancelled.
+If any job except the join started and failed, the sender names both sets of jobs and keeps the first verdict.
+GitHub would repeat every failed job, so a second pass could hide a failure.
+The join runs again because missing results alone can make it fail.
+
+Jobs that passed keep their artifacts.
+The sender checks that the join can replace `test-build-results` (`overwrite: true`) and that its place in line lasts long enough for a whole attempt.
+To check the result, compare each repeated job's upload ID with the ID in the second join's download log.
+The join also gives the combined result a new ID.
 
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
@@ -180,9 +206,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/mac-list.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 25 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists 23 tests and one class the runner leaves out.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
-  The audio tests are no longer among them (see Audio under What differs from this Mac).
+  The audio tests that once hung in `AVAssetReader` run again.
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
   They skip themselves, as `testARefusedRenderIsRenderedAgainStrictlyGuarded` does, since the runner's voice renders the raw chunk.
   This Mac's voice does too on macOS 27, so all three skip here as well; a scripted refusal checks the engine's side (each refusal logged, the retry strictly guarded) on both, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
@@ -193,8 +219,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   - `FormattedTextAccessibilityTreeTests` (the class) and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt` (FR78): they read WebKit's accessibility tree of the formatted text as an accessibility client.
     A page's web process answers a client only if it holds the Accessibility permission, which the runner's test host lacks: train 1207-1453 saw 7 elements and no web area (the cause is read from WebKit's sources, not measured).
     They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
-  - `IntegrationPersistenceTests`, `MenuKeyShortcutTests`, and `LibraryLaunchFilesTests` (1 each): the flaky ones below.
-  A request that says `"no_skips": true` (sent by hand with `github_run.py`; ordinary suites leave it unset) runs with none of the skips, as a probe of which entries are still needed.
+  - One each from `IntegrationPersistenceTests` and `LibraryLaunchFilesTests`, described below.
+  A request sent by hand with `"no_skips": true` runs the omitted tests to check which entries are still needed.
+  Ordinary suites leave it unset.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
 - **Check the skip list** against the classes you requested.
@@ -234,7 +261,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
 
 ## Flaky or unexplained on the runner
-<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; status: incomplete; issues: Q74; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
+<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
 Mac test runs give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
 The last result counts, and `RETRIED` names tests that failed first, under "Passed on a later try" or "Skipped on a later try".
@@ -251,10 +278,10 @@ Each try counts in the `Executed` and bundle totals, and any failure fails the t
 Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` lines, and the merged page keeps each job's line.
 
 - Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
-- **Left out, cause not found:**
-  - `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` and `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange`: a 5-second wait for the main queue or SwiftUI missed in 3 of 5 and 3 of 4 full runs, the latter before FR22 (Q74).
-    Run 42881292091 recorded the failure at once, published it late.
-  - `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce`: an 8-second wait for queued reads missed in 2 of 12 runs.
+- **Cause unknown**
+  - The runner skips `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` after a five-second wait for the main queue failed in three of five full runs.
+  - It skips `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce` after queued reads took over eight seconds in two of twelve runs.
+  - Repeat the restored `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange` (Q74) with both Library menu tests, since run 51511343337 followed four edits and missed the key given back after removal.
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary` saved a take to be kept for one day under a date in October, so the sweep after each save deleted it, at times before the test looked.

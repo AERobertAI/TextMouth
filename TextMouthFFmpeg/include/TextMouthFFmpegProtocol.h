@@ -119,21 +119,21 @@
 #define TMFF_MODE_PROBE "probe"
 #define TMFF_MODE_DECODE "decode"
 
-/* A third mode, which only a Debug build of the helper has (a Release build answers it with
-   TMFF_EXIT_USAGE): it confines itself as a run does, then tries what the confinement must
+/* Only Debug and the Mac candidate have the next three modes (TMFF_TEST_MODES).
+   The shipped helper answers each with TMFF_EXIT_USAGE. */
+
+/* The helper confines itself as a run does, then tries what the confinement must
    refuse, and writes one line for each, "input=readable" (the file it opened is still read),
    "hosts=refused" (the system's hosts file is not opened), "socket=refused" (a network
    connection is not made), and "cpu=kept" (the processor features FFmpeg found before the
    confinement are still its belief), exiting TMFF_EXIT_DONE only when all four are so. */
 #define TMFF_MODE_CONFINEMENT "confinement"
 
-/* A fourth mode, which only a Debug build of the helper has (a Release build answers it with
-   TMFF_EXIT_USAGE): it opens no file (its other two arguments are ignored) and writes one line
+/* The helper opens no file (its other two arguments are ignored) and writes one line
    for each check tmff_session_formcheck makes of the conversion of sound that changes its form. */
 #define TMFF_MODE_FORMCHECK "formcheck"
 
-/* A fifth mode, which only a Debug build of the helper has (a Release build answers it with
-   TMFF_EXIT_USAGE, and carries none of its code): its second argument names a way to crash
+/* The second argument names a way to crash
    (TMFF_SIGNALCHECK_*), the helper opens no file, and then crashes that way. With its signal guard
    in place, each ends with TMFF_EXIT_CRASHED and no crash report; it is run only on GitHub's
    runners, where a failure puts no crash report in front of anyone (FU-FFMPEG2). */

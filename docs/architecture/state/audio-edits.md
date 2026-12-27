@@ -23,6 +23,8 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
 - Who may write it: only AudioEditHistoryStore, whose update reads, changes, and writes a history under one lock for the whole process, so an editing session, a render, and the original policy's sweep never write over one another.
   Then it deletes the takes that one of its edits named and none can use any more; a take that no edit names stays.
   When it could not read the history that knew the takes in use, it first copies those takes to takes-set-aside, which nothing deletes.
+  After Start Over elsewhere, sync leaves the takes of unsent edits in place (FU108).
+  If this device keeps an edit list it cannot read, it keeps every take the list might use.
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
@@ -64,22 +66,22 @@ From the list to sound: previewing, saving, and exporting edited audio.
   It writes with AVAssetWriter in one pass, no further than the edits' length, so a compressed take that ends them adds none of its last packet's padding, and MP3 with the LAME built in.
   The decoded floats are handed to MP3Encoder buffer by buffer (AudioEditRenderer.renderMP3, along an MP3Route), or, should LAME fail to start, rendered to float PCM and encoded by an installed ffmpeg (FFmpeg.encodeMP3).
   The AVAssetWriter path and LAME's share readStretches.
-- Who may write it: AudioEditSession, on the main actor, is the edit session the editor window's model works through (the editor window, below).
+- Who may write it: AudioEditSession, on the main actor, works with or without the editor window (below).
   It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.editDoesNotFit, whose English reason is for the log), and holds a use of its book while it is open.
   LibraryViewModel.saveAudioEdits refuses a book open in a reader and runs AudioEditBookRender as storage work (StorageWork.audioEditing) under a use of the book.
   Under the history's lock, an imported file never rendered into has its original kept first, a clone, unless the policy keeps none.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
-  The book's audio is then analyzed afresh (BookContentAnalysisService.analyzeAudio), and its row, record, and index saved.
-  Its bookmarks and saved reading position follow the sound (AudioEditPlaces.follow).
-  The session keeps the route from the file as last saved to the audio edited now (AudioEditSession.savedFileRoute, an AudioEditorTimeMap.Route: each edit, undo, and redo a crossing with the audio's lengths around it, an undo of the newest crossing taking it back).
-  It works the route out from the list as it opens, and knows none when the file holds edits the list no longer has.
-  The save (saveAudioEdits) reads the chapters as the reader lays them over the file before the render (BookContentAnalysisService.load), and moves each place through that layout, along the route, and through the new one.
-  A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
-  A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
-  Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
-  Everything here works without a window.
+  After BookContentAnalysisService.analyzeAudio, the row and record take the new index and [checksum](imports-duplicates.md).
+  AudioEditSession.savedFileRoute (AudioEditorTimeMap.Route) records the length before and after each edit, undo and redo, cancelling opposite steps.
+  It starts from the saved list unless the file holds edits the list has lost, in which case places stay put and AUDIO_EDITS_SAVED says why.
+  Before rendering, saveAudioEdits reads the old chapters (BookContentAnalysisService.load).
+  AudioEditPlaces.follow moves bookmarks and the saved position through the edits into the new chapters, timing each place on the whole file or on its own track.
+  `ReadingPosition.dateOnceMoved` adds a second so the move wins over the old position and loses to later reading (B197).
+  Before clearing the note, `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) (B213).
+  It refuses a symbolic link in place of the folder or the route file.
+  A stopped 0.6.14 save identifies both versions of a track but lacks the earlier book checksum needed for a single file.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
 
@@ -167,7 +169,7 @@ The originals, and the original policy.
   It writes AUDIO_ORIGINALS_SWEPT, and AUDIO_ORIGINAL_REMOVAL_FAILED for an original the next sweep tries again.
 
 ## The filter presets
-<!-- id: filter-presets; keys: audio-filters.json, Apply Filter, Filter Presets, premade presets, ffmpeg chain, AudioFilterPreset, reset to defaults; src: TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift -->
+<!-- id: filter-presets; keys: audio-filters.json, Apply Filter, Filter Presets, premade presets, ffmpeg chain, AudioFilterPreset, reset to defaults; src: TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneFilterPresetsView.swift -->
 
 The filter presets.
 
@@ -178,6 +180,7 @@ The filter presets.
   A file that can't be used is preserved beside itself.
   One that arrives from another Mac while the premade presets stand in takes their place, the change made meanwhile refused (AudioFilterPresetError.fileArrived).
   The editor's Apply Filter (AudioEditorFilterSheet) and Storage settings' Filter Presets… (AudioFilterPresetsView) each make one, reading the file as they open.
+  On the iPhone, PhoneFilterPresetEditor uses a UITextField with smart quotes and dashes off for the chain, so the keyboard preserves its syntax.
   The file is looked up at each read and write (TextMouthPaths.audioFiltersFile), unless a test chose one, so a Filter Presets pane left open through a data-directory move writes the library then in use.
   A save made while a move copies the library is provisional ([Holding storage work](data-directory.md)).
   It registers the bytes it wrote with StorageBoundary.isProvisionalSave, and the move writes them again in the moved library, even if the pane has closed, so a first save, which has no file for the copy to take, is not lost.

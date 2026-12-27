@@ -219,7 +219,7 @@ Below the settings is one button, Unsubscribe, or Unsubscribe… while it would 
 - and Done, which Escape presses.
 
 Return stays with the number fields, entering the number typed, except while the folder picker's New Folder fields are shown, when it presses their Create, and Escape closes the fields before it presses Done.
-Each change is saved as you make it.
+Each change is saved as you make it, except that [fewer days before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) take effect when you leave Feed Info.
 The feed's list follows a change of its List and download choice at once.
 And what downloads or is removed follows ten seconds after the last change, when VoiceOver says, as in "List and download for Finish It! is now in effect: Every episode listed, newest 3 downloaded."
 Once the box is checked again, VoiceOver says "List and download for Finish It! now follows the global setting: Every item listed, newest 5 downloaded."

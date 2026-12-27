@@ -520,6 +520,12 @@ class SharedListTests(unittest.TestCase):
         cls.job = cls.jobs["list"]
         cls.steps = yaml.safe_load(NEXT_PART.read_text(encoding="utf-8"))["runs"]["steps"]
 
+    def test_a_shared_list_keeps_its_build_products_on_its_own_mac(self):
+        """A new cache of the simulator build at every commit filled the repository's cache (TL09)."""
+        for step in [*self.job["steps"], *self.steps]:
+            if step.get("uses", "").startswith("actions/cache"):
+                self.assertNotIn("remote-DerivedData", step["with"]["path"], step["name"])
+
     def test_a_request_runs_either_the_list_or_the_other_jobs(self):
         self.assertEqual(self.job["if"], "${{ needs.plan.outputs.list == 'true' }}")
         self.assertEqual(self.jobs["test"]["if"], "${{ needs.plan.outputs.list != 'true' }}")

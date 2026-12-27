@@ -147,6 +147,10 @@ These keep the interface tests short (TL93).
   In five suites XCUITest waited a minute for an open menu to settle 36 times in 309 first taps and never in 131 later taps.
   With animations the helper gives the first tap to the reader's title, which has no action.
   The status bar above it would scroll the list to the top.
+  Even after the title, five launches in a later suite waited a minute on the next command.
+  These tests need animated dismissals or scrolling, so they set `holdFirstBookMenu` before launch.
+  Book Actions opens on touch-down, so after the title the helper holds it for 1.5 seconds while the menu opens.
+  Other tests, later menus and launches without animations keep their ordinary tap.
   VoiceOver tests keep their own sequence of touches.
   The long press on a text rule could cost two minutes even after earlier taps, so the test of the menu and the resulting counts runs without animations.
 - **Waits that look first.**
