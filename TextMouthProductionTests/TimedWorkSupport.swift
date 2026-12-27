@@ -73,6 +73,34 @@ final class TimedOutcome<T>: @unchecked Sendable {
     var result: Result<T, Error>?
 }
 
+/// Workers held until the test lets them through, in order of arrival.
+/// Each asks when it can go. A wait on a semaphore here led the Thread
+/// Performance Checker to report a priority inversion even though the
+/// higher-priority main thread was the one to signal it (B39).
+final class HeldThreads: Sendable {
+    private let counts = OSAllocatedUnfairLock(initialState: (arrived: 0, released: 0))
+
+    /// How many workers have reached the hold, including any released.
+    var arrived: Int { counts.withLock { $0.arrived } }
+
+    /// Hold a worker for at most `seconds`, even if the test ends early.
+    func hold(forAtMost seconds: TimeInterval) {
+        let place = counts.withLock { counts in
+            counts.arrived += 1
+            return counts.arrived
+        }
+        let deadline = DispatchTime.now() + seconds
+        while counts.withLock({ $0.released < place }), DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+    }
+
+    /// Let the next `count` workers through, even if they have yet to arrive.
+    func release(_ count: Int = 1) {
+        counts.withLock { $0.released += count }
+    }
+}
+
 // MARK: - GCD's Shared Thread Pool, Full
 
 /// GCD's shared pool of threads, filled for a test: as many blocks as the
