@@ -586,7 +586,7 @@ final class FormattedBookSourceTests: XCTestCase {
     func testTestDataBooksLineUpWithTheirOwnDocuments() async throws {
         var epubChapters = 0
         var wordless: [String] = []
-        for fixture in try TextPipelineFixtures.testDataBooks() {
+        for fixture in try TextPipelineFixtures.booksInTestData() {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard let source = FormattedBookSource(book) else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")
