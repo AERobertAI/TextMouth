@@ -1390,6 +1390,32 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// An empty leftover can have another name outside the package. Keep
+    /// that name read-only and keep the tags on the installed copy too.
+    func testReplacingAReadOnlyHardLinkLeavesItsOtherNameReadOnly() throws {
+        let root = try makeSandboxDirectory("store-linked-file")
+        let package = root.appendingPathComponent("Book.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+        let other = root.appendingPathComponent("Other.txt"), file = package.appendingPathComponent("book.txt")
+        let staged = root.appendingPathComponent("staged")
+        try Data().write(to: other)
+        let tag = KeptCopyNote(path: "book.txt", version: "a tag")
+        tag.write(on: other)
+        try FileManager.default.linkItem(at: other, to: file)
+        XCTAssertEqual(chmod(other.path, 0o444), 0)
+        defer { _ = chmod(other.path, 0o600) }
+        try Data("new".utf8).write(to: staged)
+
+        try StoreFetch.moveIn(staged, to: "book.txt", in: package)
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: other.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o444)
+        XCTAssertTrue(try Data(contentsOf: other).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), Data("new".utf8))
+        XCTAssertEqual(KeptCopyNote(on: file), tag)
+        XCTAssertTrue(FileManager.default.isWritableFile(atPath: file.path))
+    }
+
     /// The copy of a read-only file that stays beside a new version is noted with its old name, as any other is (FU104). So is
     /// one that an earlier version made, which could put no note on it.
     func testAKeptCopyOfAReadOnlyFileHasItsNote() throws {

@@ -1146,8 +1146,18 @@ struct StoreFetch: Sendable {
     /// next launch took them for a book and brought the deleted one back.
     static func moveIn(_ staged: URL, to path: String, in package: URL) throws {
         try SavedFile.flushAllToDisk(at: staged)
-        let destination = try localDestination(path, in: package, creatingFolders: true).url
-        try SavedFile.moveReplacing(staged, destination)
+        let (destination, item) = try localDestination(path, in: package, creatingFolders: true)
+        guard let item, item.st_nlink > 1 else { return try SavedFile.moveReplacing(staged, destination) }
+
+        // moveReplacing makes the old file writable. With another hard link,
+        // let it take the tags and creation date from a private copy of the
+        // metadata, then replace just this name in the package.
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW)
+        guard copyfile(destination.path, temporary.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try SavedFile.moveReplacing(staged, temporary)
+        try SavedFile.renameReplacing(temporary, destination)
     }
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.

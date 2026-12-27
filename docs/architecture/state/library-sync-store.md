@@ -140,6 +140,7 @@ A local change can remain in place for backup.
 To compare a leftover file, `StoreFetch.destination` restores owner read access only on a regular file of this user with one name and no link through the package.
 If it still cannot read the file, the download stops and the file stays.
 The download checks every folder from the package down for symbolic links before comparing a file and again before installing it.
+For a file with another hard link, the replacement takes its tags and creation date from a private copy of the metadata, so the other name keeps its permissions.
 Installation cannot recreate a package removed during the fetch.
 
 ### Files that a power cut damaged
