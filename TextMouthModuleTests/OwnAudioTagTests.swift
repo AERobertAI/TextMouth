@@ -212,7 +212,7 @@ final class OwnAudioTagTests: XCTestCase {
         func read(_ frames: [UInt8]) -> NamedDetails {
             OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(id3v2(version: 3, frames: frames))).details
         }
-        var named = frame("TXXX", [1] + wide("NARRATOR") + [0, 0] + wide("Benedikt Vandersloot"))
+        var named = frame("TXXX", joinedBytes([1], wide("NARRATOR"), [0, 0], wide("Benedikt Vandersloot")))
         named += frame("TXXX", [0] + Array("SERIES\u{0}Harbour Notices".utf8)) + frame("TXXX", [3] + Array("series-part\u{0}2".utf8))
         XCTAssertEqual(read(named), NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Benedikt Vandersloot"]))
 

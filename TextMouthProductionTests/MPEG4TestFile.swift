@@ -25,7 +25,11 @@ enum MPEG4TestFile {
     /// `box` with its size in the eight bytes after its type, as a box over
     /// 4 GB has it.
     static func widelySized(_ box: [UInt8]) -> [UInt8] {
-        words(1) + box[4..<8] + words(0, UInt32(clamping: box.count + 8)) + box[8...]
+        var result = words(1)
+        result += box.dropFirst(4).prefix(4)
+        result += words(0, UInt32(clamping: box.count + 8))
+        result += box.dropFirst(8)
+        return result
     }
 
     /// A file's type box, which names its brand.
@@ -73,8 +77,10 @@ enum MPEG4TestFile {
     /// `offset` in the file of `count` samples of `size` bytes, each `frames`
     /// long.
     static func oneChunk(of count: UInt32, lasting frames: UInt32, sized size: UInt32, at offset: UInt32) -> [UInt8] {
-        box("stts", words(0, 1, count, frames)) + box("stsc", words(0, 1, 1, count, 1))
-            + box("stsz", words(0, size, count)) + box("stco", words(0, 1, offset))
+        joinedBytes(
+            box("stts", words(0, 1, count, frames)), box("stsc", words(0, 1, 1, count, 1)),
+            box("stsz", words(0, size, count)), box("stco", words(0, 1, offset))
+        )
     }
 
     // MARK: - Sample Descriptions
@@ -235,10 +241,12 @@ enum MPEG4TestFile {
         // A run of the chunks for each: its first chunk, the samples in it, and its description.
         let runs = track.chunks.enumerated().flatMap { words(UInt32($0.offset + 1), UInt32($0.element.count), 1) }
         let listed = places.flatMap { index == .fourBytes ? words(UInt32($0)) : words(UInt32($0 >> 32), UInt32(truncatingIfNeeded: $0)) }
-        return box("stts", words(0, 1, UInt32(samples.count), track.frames))
-            + box("stsc", words(0, UInt32(track.chunks.count)), runs)
-            + box("stsz", words(0, 0, UInt32(samples.count)), samples.flatMap { words(UInt32($0.count)) })
-            + box(index.rawValue, words(0, UInt32(places.count)), listed)
+        return joinedBytes(
+            box("stts", words(0, 1, UInt32(samples.count), track.frames)),
+            box("stsc", words(0, UInt32(track.chunks.count)), runs),
+            box("stsz", words(0, 0, UInt32(samples.count)), samples.flatMap { words(UInt32($0.count)) }),
+            box(index.rawValue, words(0, UInt32(places.count)), listed)
+        )
     }
 
     /// How a fragment says what its places count from (ISO 14496-12, 8.8.7).
