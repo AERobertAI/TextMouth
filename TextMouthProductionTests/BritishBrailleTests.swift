@@ -306,10 +306,16 @@ final class BritishBrailleTests: XCTestCase {
         for cells in [",+A/B", ",+ AB,+", ",+AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
             XCTAssertEqual(BritishBraille.inEBAE(cells), cells)
         }
-        let addresses = ["ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html", "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org)."]
+        let addresses = [
+            "ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html",
+            "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org).",
+            // The caret had eight dots and the grave accent read as a quotation mark (B349).
+            "a^b@c.org", "a`b@c.org",
+        ]
         let braille = [
             ",+,ATLAS!;TRADE*<%4CO4UK,+", ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-;XML-LANG-[]=%%*4HTML,+",
             ",SEE ,+WWW4A4ORG/X+Y5Z7*&B7\"(C\")\"L\"-\";(D)\"/#1,+ OR ,+^WWW4B4ORG>4,+",
+            ",+A\"?B!C4ORG,+", ",+A\"EB!C4ORG,+",
         ]
         let written = try BrailleTranslator.translate(addresses, table: british, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(written, braille.map { brailleCells($0) })

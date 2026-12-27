@@ -433,8 +433,9 @@ package struct BritishBraille {
     private static let computerCharacters = Array(#" a,b'k;l"cif/msp e:h*o+r(djg)ntq 1?2-u<v%396_x@& 5.8>z=[$4w7!y]0"#.utf8)
     /// Those of braille ASCII, whose cells EBAE's computer braille has.
     private static let asciiCharacters = Array(#" a1b'k2l@cif/msp"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\0z7(_?w]#y)="#.utf8)
-    /// The characters of the cells after ⠐, by those they have without it (2.7).
-    private static let charactersAfterDot5 = Dictionary(uniqueKeysWithValues: zip("l[]/-".utf8, #"|{}\~"#.utf8))
+    /// The characters after ⠐ by the meanings of their cells alone (2.7).
+    /// The caret and grave accent use the cells of 4 and e (BAUK, Braille Computer Notation, 2006, table 1E).
+    private static let charactersAfterDot5 = Dictionary(uniqueKeysWithValues: zip("l[]/-4e".utf8, #"|{}\~^`"#.utf8))
 
     /// Writes the computer braille that ⠠⠬ begins at `index` and the next ⠠⠬ ends, "including over line breaks" (5.3.5), in EBAE's.
     /// ⠠ makes all letters after it capitals, up to ⠰ or a new line (5.3.4). Returns the index after it, or nil, with nothing written,
@@ -484,11 +485,12 @@ package struct BritishBraille {
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(character)
     }
 
-    /// The cells of `character` in EBAE's computer braille: ⠸ stands before a capital, and before "{", "|", "}", "~", and "_", which
-    /// share the cells of "[", "\\", "]", "^", and "_".
+    /// In American computer braille ⠸ shifts a capital or one of the second
+    /// meanings of @, [, backslash, ], ^ and _ (CBC §2.2).
     private static func computerCells(of character: UInt8, isCapital: Bool) -> [UInt8]? {
-        let isSecond = character > UInt8(ascii: "z") || character == UInt8(ascii: "_")
-        let sign = character > UInt8(ascii: "z") ? character - 0x20 : character
+        let shifted = character > UInt8(ascii: "z") || character == UInt8(ascii: "`")
+        let isSecond = shifted || character == UInt8(ascii: "_")
+        let sign = shifted ? character - 0x20 : character
         guard let cell = asciiCharacters.firstIndex(of: sign) else { return nil }
         return isSecond || (isCapital && isLetter(character)) ? [Cell.dots456, UInt8(cell)] : [UInt8(cell)]
     }

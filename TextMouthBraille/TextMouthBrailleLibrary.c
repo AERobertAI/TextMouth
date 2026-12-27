@@ -7213,9 +7213,10 @@ static int
 put_computer_sign(widechar c, int *is_capital, cell_list *out) {
 	static const char characters[] = "1234567890,;:.?!'-\"&[@]+=<>*/)_($%";
 	static const char signs[] = "*<%?:$]\\[=12345#'-@&(!)67809/>+^_.";
-	/* Those with ⠐ before their sign. */
-	static const char others[] = "|{}\\~#";
-	static const char second_signs[] = "l()/-;";
+	/* Those with ⠐ before their sign. The full list includes the caret
+	   and grave accent (BAUK, Braille Computer Notation, 2006, table 1E, p. 15). */
+	static const char others[] = "|{}\\~#^`";
+	static const char second_signs[] = "l()/-;?e";
 	const char *place;
 	if (c == OPENING_QUOTE || c == CLOSING_QUOTE) c = '\'';
 	if (c == 0x201C || c == CLOSING_DOUBLE_QUOTE) c = '"';
