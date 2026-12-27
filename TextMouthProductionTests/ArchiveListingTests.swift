@@ -310,11 +310,37 @@ final class ArchiveListingTests: XCTestCase {
             XCTAssertEqual(try read(file), expected, member)
         }
         try check(requireFile("daisy202_test.zip"), member: "content.html") { try DAISYParser.extractMarkdown(from: $0) }
-        try check(formatSampleURL("docx/libreoffice-footnote.docx"), member: "word/document.xml") {
-            try DOCXParser.extractMarkdown(from: $0)
+        // A wrong checksum in a note or a symbol's font table must not
+        // disappear with the optional part while the body still imports.
+        let word = try formatSampleURL("docx/libreoffice-footnote.docx")
+        for part in [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.fontTable] {
+            try check(word, member: part) { try DOCXParser.extractMarkdown(from: $0) }
         }
         try check(formatSampleURL("pages/allotment-minutes.pages"), member: "Index/Document.iwa") {
             try IWorkDocumentReader.extract(from: $0, format: .iworkPages).markdown
+        }
+    }
+
+    /// Only a header the listener chose to read matters to the import.
+    /// A bad checksum must name that part instead of silently dropping it.
+    func testAWordHeaderIsHeldToItsChecksumOnlyWhenRead() throws {
+        let part = "word/header1.xml"
+        let section = #"<w:sectPr><w:headerReference w:type="default" r:id="h"/></w:sectPr>"#
+        let file = try makeDOCXPackage(
+            document: docxDocumentXML(docxParagraph(docxRun("Body")) + section),
+            otherParts: [
+                DOCXParser.Part.documentRelationships: #"<Relationships><Relationship Id="h" Target="header1.xml"/></Relationships>"#,
+                part: docxNotesXML(root: "hdr", docxParagraph(docxRun("Issue number")))
+            ]
+        )
+        try setRecordedChecksum(of: part, in: file, to: 1)
+        XCTAssertTrue(try DOCXParser.extractMarkdown(from: file).contains("Body"))
+        try MarginReading.$current.withValue(.headersAndFooters) {
+            XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: file)) { error in
+                XCTAssertTrue(error.localizedDescription.contains(part))
+            }
+            let recovered = try ArchiveListing.$isEnforced.withValue(false) { try DOCXParser.extractMarkdown(from: file) }
+            XCTAssertTrue(recovered.contains("Issue number"), recovered)
         }
     }
 

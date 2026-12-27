@@ -40,7 +40,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 
   Each goes through w:basedOn within one kind of style, stopping on a loop.
   The part word/fontTable.xml is read for each font's w:charset (2 is a font of pictures).
-  Its parseFontTable catches every error but ImportCancelled, so a missing, damaged, or refused part loses only the character sets.
+  `parseFontTable` skips a malformed table but passes on cancellation and a wrong ZIP checksum.
   A w:char is up to four hexadecimal digits and nothing else (a sign once reached Unicode.Scalar and would have trapped); anything else, and a code no table settles, is a space.
   A hidden, deleted, or moved-from run's symbol is not read, and the first run of a note in the reference style (its custom mark) is skipped.
   Not done: a font that only a table style's conditional formatting names, a theme-only font, w:cs and w:eastAsia fonts.
@@ -48,7 +48,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 - Notes: footnotes.xml, then endnotes.xml, then comments.xml when the listener asks for comments, go through the same converter (readsNotes) after the body.
   It skips the separator, continuationSeparator, and continuationNotice entries, and reads only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
   Both w:customMarkFollows and a note's first run in a reference style are the mark and are not read.
-  A damaged, empty, or oversized notes part is reported through reportIncompleteContent and the body is read; one damaged before any text throws malformedXML naming the part.
+  `reportIncompleteContent` handles broken markup and oversized notes, but a wrong ZIP checksum stops the import even in notes, headers and footers.
   A w:hyperlink in a note keeps its label only; a HYPERLINK field holds its address itself.
 - Links: `endHyperlink()` writes the words of a w:hyperlink as one link, and the white space at either end of them outside it (B344).
   In a heading a link over a line break is one on each side of it, since a heading ends at the break.

@@ -16,6 +16,8 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
     /// part's path inside the package; `reason` completes the sentence "The
     /// file is damaged or incomplete: …".
     case malformedXML(file: String, reason: String)
+    /// The ZIP's own checksum disagrees, even if the XML still parses.
+    case wrongChecksum(file: String, reason: String)
     /// A part TextMouth will not read although it is not damaged: it defines
     /// entities of its own, or is written in an encoding the guard cannot see
     /// through (`XMLInputGuard`). `file` is the part's path inside the package.
@@ -32,7 +34,7 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
         case .missingEntry(let path):
             // Translators: Why a Word document (.docx) could not be imported: a part it needs is not in it. %@ is the part's path inside the document.
             return InterfaceText.line("docxParserError.missingEntry", "The DOCX file is missing required entry: \(path)")
-        case .malformedXML(let file, let reason):
+        case .malformedXML(let file, let reason), .wrongChecksum(let file, let reason):
             return PackageDamage.message(file: file, reason: reason, container: .document)
         case .unsafeXML(let file, let problem):
             return XMLInputGuard.refusalSentence(for: problem, file: file, in: .document)
@@ -46,11 +48,17 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
         case .fileNotFound(let path): return "DOCX file not found at: \(path)" // l10n: no (debug log)
         case .invalidArchive: return "The DOCX file could not be opened as a ZIP archive." // l10n: no (debug log)
         case .missingEntry(let path): return "The DOCX file is missing required entry: \(path)" // l10n: no (debug log)
-        case .malformedXML(let file, let reason):
+        case .malformedXML(let file, let reason), .wrongChecksum(let file, let reason):
             return PackageDamage.logMessage(file: file, reason: reason, container: .document)
         case .unsafeXML(let file, let problem):
             return XMLInputGuard.logRefusalSentence(for: problem, file: file, in: .document) ?? ""
         }
+    }
+
+    /// Optional parts can recover from broken markup. A checksum failure
+    /// during import must reach the listener even for those parts (FU86).
+    func refuseWrongChecksum() throws {
+        if case .wrongChecksum = self { throw self }
     }
 }
 
@@ -129,8 +137,9 @@ package enum DOCXParser {
     ///   styles, numbering, or relationships part is present but damaged,
     ///   since reading on would silently turn headings into plain paragraphs,
     ///   numbered steps into bullets, or links into bare text; or when the
-    ///   text part is damaged before any of its text. A damaged notes part
-    ///   refuses nothing: its damage is reported and its notes are left out.
+    ///   text part is damaged before any of its text. Broken notes markup
+    ///   is reported and its notes left out. `DOCXParserError.wrongChecksum`
+    ///   stops an import for any text part, including notes and margins.
     ///   `ImportCancelled` when the import running it is cancelled.
     package static func extractMarkdown(
         from url: URL,
@@ -192,9 +201,8 @@ package enum DOCXParser {
         // order its part keeps them (a Word document reads them the same way),
         // those a read reference points to, and last, when the listener asks
         // for them (DR15), the comments on the text and on its notes. A notes
-        // part that is damaged, or larger than a part may be, loses its notes
-        // and is reported, but never refuses the book: the notes change nothing
-        // about how the body reads.
+        // part with damaged markup or too many bytes loses its notes and
+        // is reported. A wrong ZIP checksum stops the import.
         var markdown = conversion.markdown
         let references = conversion.references
         var comments = references.comments
@@ -220,6 +228,7 @@ package enum DOCXParser {
             } catch let cancelled as ImportCancelled {
                 throw cancelled
             } catch let damage as DOCXParserError {
+                try damage.refuseWrongChecksum()
                 reportIncompleteContent(damage)
             } catch {
                 reportIncompleteContent(.malformedXML(file: notesPart, reason: "it could not be unpacked")) // l10n: no (a parser's damage reason)
@@ -373,6 +382,9 @@ package enum DOCXParser {
             throw DOCXParserError.malformedXML(file: path, reason: overflow.reason)
         } catch {
             let reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "DOCX_ZIP_ERROR")
+            if case Archive.ArchiveError.invalidCRC32 = error {
+                throw DOCXParserError.wrongChecksum(file: path, reason: reason)
+            }
             throw DOCXParserError.malformedXML(file: path, reason: reason)
         }
     }
@@ -402,15 +414,17 @@ package enum DOCXParser {
     }
 
     /// Extract and parse fontTable.xml for the character sets of the fonts.
-    /// A part that is missing, damaged, or refused leaves them out: a symbol
-    /// is then read in its font by name alone, and no book is lost for it.
-    /// - Throws: `ImportCancelled`, and nothing else.
+    /// A missing or malformed table leaves only the font name for symbols.
+    /// - Throws: `ImportCancelled` or a checksum failure on import.
     private static func parseFontTable(from archive: IndexedArchive) throws -> WordXMLFonts {
-        try ImportCancellation.attempt {
-            try parseOptionalPart(Part.fontTable, in: archive, absent: WordXMLFonts()) { data, path in
+        do {
+            return try parseOptionalPart(Part.fontTable, in: archive, absent: WordXMLFonts()) { data, path in
                 try DOCXFontTableParser(data: data, file: path).parse()
             }
-        } ?? WordXMLFonts()
+        } catch let damage as DOCXParserError {
+            try damage.refuseWrongChecksum()
+            return WordXMLFonts()
+        }
     }
 
     /// Extract and parse numbering.xml for list definitions
