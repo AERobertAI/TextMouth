@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthParsers
 private import TextMouthFFmpegProtocol
 private import TextMouthFFmpegSession
 
