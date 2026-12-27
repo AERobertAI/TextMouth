@@ -363,10 +363,10 @@ enum AudioEditPackage {
 }
 
 extension AudioEditHistoryStore {
-    /// Keep the exact route before clearing the stopped-save note. The lock
-    /// for edits.json covers this write too. A retry after a stop is harmless.
-    static func keepRoute(of save: AudioEditUnfinishedSave, in package: URL, bookFile: String, bookHash: String) throws {
-        guard let move = save.move, let old = move.bookHash, !old.isEmpty, !bookHash.isEmpty else { return }
+    /// The editor needs the very same step for a place arriving late as
+    /// the reader will find on disk once the save finishes.
+    private static func change(of save: AudioEditUnfinishedSave, bookFile: String, bookHash: String) -> AudioEditPlaces.Change? {
+        guard let move = save.move, let old = move.bookHash, !old.isEmpty, !bookHash.isEmpty else { return nil }
         let from: AudioEditPlaces.File, to: AudioEditPlaces.File
         if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
             from = .init(book: bookHash, track: track.before,
@@ -376,9 +376,14 @@ extension AudioEditHistoryStore {
             from = .init(book: old)
             to = .init(book: bookHash)
         }
-        guard from != to else { return }
+        return from == to ? nil : .init(from: from, to: to, route: move.route)
+    }
+
+    /// Keep the exact route before clearing the stopped-save note. The lock
+    /// for edits.json covers this write too. A retry after a stop is harmless.
+    static func keepRoute(of save: AudioEditUnfinishedSave, in package: URL, bookFile: String, bookHash: String) throws {
+        guard let change = change(of: save, bookFile: bookFile, bookHash: bookHash) else { return }
         var changes = try routes(in: package)
-        let change = AudioEditPlaces.Change(from: from, to: to, route: move.route)
         guard changes.last != change else { return }
         changes.append(change)
         try SavedFile.write(JSONEncoder().encode(changes), to: AudioEditPackage.routesURL(in: package))
@@ -397,8 +402,9 @@ extension AudioEditHistoryStore {
 
     /// Read saved times and track names only, never the audio. The reader
     /// already has the layout. A merge needs it only for a different file
-    /// or a track that may have moved in the manifest.
-    static func edition(of book: Book, index: BookContentIndex? = nil) -> AudioEditPlaces.Edition? {
+    /// or a track that may have moved in the manifest. Only the editor can
+    /// vouch for a just-written file before its save is finished.
+    static func edition(of book: Book, index: BookContentIndex? = nil, finishing audioFile: String? = nil) -> AudioEditPlaces.Edition? {
         guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         return DatalessFiles.withoutDownloading {
             // A reader already checked its layout. Sync has only the stored
@@ -406,16 +412,23 @@ extension AudioEditHistoryStore {
             guard let layout = index ?? BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil),
                   layout.kind == .audio, layout.audioLayout != .segmented else { return nil }
             let package = book.tmbDirectory
+            let hash = layout.audioLayout == .multiFile ? book.audioTrackSourceHash : book.md5Hash
+            guard var changes = try? routes(in: package) else { return nil }
             var renders: [String: String] = [:]
-            if layout.audioLayout == .multiFile {
+            if layout.audioLayout == .multiFile || audioFile != nil {
                 let folder = book.fileInPackage + "/"
                 guard case .found(let history, _) = read(fromPackage: package, bookFile: book.fileInPackage) else { return nil }
                 for list in history.files where list.audioFile.hasPrefix(folder) && list.lastRenderedAt != nil {
                     renders[String(list.audioFile.dropFirst(folder.count))] = list.file.checksum
                 }
+                // The note is still the only record of this step. Include
+                // it before moving even a place from several cuts ago.
+                if let audioFile, let save = history.list(for: audioFile)?.unfinishedSave,
+                   let step = change(of: save, bookFile: book.fileInPackage, bookHash: hash) {
+                    changes.append(step)
+                    if let track = step.to.track { renders[track] = step.to.render }
+                }
             }
-            guard let changes = try? routes(in: package) else { return nil }
-            let hash = layout.audioLayout == .multiFile ? book.audioTrackSourceHash : book.md5Hash
             return AudioEditPlaces.Edition(book: hash, index: layout, changes: changes, renders: renders)
         }
     }

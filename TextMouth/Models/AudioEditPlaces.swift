@@ -250,37 +250,37 @@ enum AudioEditPlaces {
         noted: Move? = nil,
         edition: Edition? = nil
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
-        // A place before the cut keeps its date but belongs to the new file
-        // too. Other tracks keep the render they had before this save.
-        func updated(_ saved: Mark?, from place: Place, to moved: Place) -> Mark? {
-            let old = saved?.at == place ? saved : nil
-            guard let mark = edition?.mark(at: moved, from: old?.text) else { return nil }
-            if let track, mark.file.track != track.after {
-                guard var old, old.file.track == mark.file.track else { return nil }
-                old.at = moved
-                return old
+        // The editor can open before the reader after a download. A mark
+        // names its own starting file, which may precede several saves.
+        // Leave it intact if a step is missing. Only an unmarked place
+        // is presumed to belong to the layout immediately before this save.
+        func destination(of place: Place, marked saved: Mark?) -> (at: Place, mark: Mark?)? {
+            if let saved, saved.at == place {
+                guard let now = edition?.moved(saved) else { return nil }
+                return (now.at, now)
             }
-            return mark
+            guard let moved = move(place, along: route, track: track, from: previous, to: current) else { return nil }
+            return (moved, edition?.mark(at: moved))
         }
         let movedBookmarks = bookmarks.map { bookmark -> Bookmark in
             let place = bookmark.place
             guard noted.map({ $0.bookmarks[bookmark.id.uuidString] == place }) ?? true,
-                  let moved = move(place, along: route, track: track, from: previous, to: current) else {
+                  let moved = destination(of: place, marked: bookmark.audioPlace) else {
                 return bookmark
             }
             var copy = bookmark
-            copy.chapterIndex = moved.chapter
-            copy.characterOffset = moved.offset
-            copy.audioPlace = updated(bookmark.audioPlace, from: place, to: moved)
+            copy.chapterIndex = moved.at.chapter
+            copy.characterOffset = moved.at.offset
+            copy.audioPlace = moved.mark
             return copy
         }
         let movedPosition = position.map { position -> ReadingPosition in
             let place = position.place
             guard noted.map({ $0.position == place }) ?? true,
-                  let moved = move(place, along: route, track: track, from: previous, to: current) else {
+                  let moved = destination(of: place, marked: position.audioPlace) else {
                 return position
             }
-            return position.followingSound(to: moved, in: current, mark: updated(position.audioPlace, from: place, to: moved))
+            return position.followingSound(to: moved.at, in: current, mark: moved.mark)
         }
         return (movedBookmarks, movedPosition)
     }

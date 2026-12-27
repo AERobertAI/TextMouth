@@ -243,7 +243,7 @@ extension LibraryViewModel {
             from: saved.previousLayout,
             to: analysis,
             track: AudioEditPlaces.Track.changed(from: saved.render.replacedFile ?? file, to: saved.render.audioFile, in: place.bookFile),
-            checksum: saved.render.checksum,
+            edition: saved.edition,
             noted: noted
         )
         let updated = library.books[row]
@@ -310,6 +310,9 @@ extension LibraryViewModel {
         /// how its chapters lay over the file then; nil unless asked for, or
         /// when it couldn't be read.
         let previousLayout: BookContentIndex?
+        /// All saved routes through this render, for places the reader
+        /// hasn't yet moved to the last download.
+        let edition: AudioEditPlaces.Edition?
         /// The book's file, or folder of tracks, as a full path now.
         let bookFilePath: String
         /// The edited file or set of tracks. Nil without a render or when
@@ -339,7 +342,7 @@ extension LibraryViewModel {
         let bookFile = isOneFile ? render.audioFile : place.bookFile
         let bookURL = request.package.appendingPathComponent(bookFile)
         guard render.rendered else {
-            return RenderedBook(render: render, analysis: nil, previousLayout: previousLayout, bookFilePath: bookURL.path, hash: nil)
+            return RenderedBook(render: render, analysis: nil, previousLayout: previousLayout, edition: nil, bookFilePath: bookURL.path, hash: nil)
         }
         if !isOneFile, let replaced = render.replacedFile {
             // A track of a book of several, renamed: its folder's manifest
@@ -387,10 +390,13 @@ extension LibraryViewModel {
         if hash == nil {
             DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: could not identify all edited tracks, keeping the previous checksum")
         }
+        if let hash { analyzed.takeEditedAudioHash(hash) }
+        let edition = readsLayout ? AudioEditHistoryStore.edition(of: analyzed, index: analysis.index, finishing: render.audioFile) : nil
         return RenderedBook(
             render: render,
             analysis: analysis.index,
             previousLayout: previousLayout,
+            edition: edition,
             bookFilePath: bookURL.path,
             hash: hash
         )
@@ -482,7 +488,7 @@ extension LibraryViewModel {
         from previous: BookContentIndex?,
         to current: BookContentIndex,
         track: AudioEditPlaces.Track?,
-        checksum: String?,
+        edition: AudioEditPlaces.Edition?,
         noted: AudioEditPlaces.Move?
     ) {
         let book = library.books[row]
@@ -495,8 +501,6 @@ extension LibraryViewModel {
             )
             return
         }
-        var renders: [String: String] = [:]
-        if let track { renders[track.after] = checksum }
         let moved = AudioEditPlaces.follow(
             route,
             bookmarks: book.bookmarks,
@@ -505,7 +509,7 @@ extension LibraryViewModel {
             from: previous,
             to: current,
             noted: noted,
-            edition: .init(book: track == nil ? book.md5Hash : book.audioTrackSourceHash, index: current, renders: renders)
+            edition: edition
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position

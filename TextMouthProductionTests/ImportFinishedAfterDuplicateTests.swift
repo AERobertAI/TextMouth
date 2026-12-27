@@ -963,6 +963,46 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(removedElsewhere))
     }
 
+    /// A download can bring the first cut before the listener opens the
+    /// reader. Saving a second cut must count both for a late place, and
+    /// only the second for a bookmark already in the shorter file (B213).
+    func testAnotherEditBeforeOpeningTheReaderFollowsBothCuts() async throws {
+        let folder = try makeSandboxDirectory("two-cuts")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(10)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let original = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [original])
+        let editor = try await AudioEditSession.open(bookID: original.id, audioFile: "audio/a.wav", in: model)
+        defer { editor.close() }
+        try await editor.setPolicyOverride(.keep)
+        try await editor.perform(.trimStart(to: 1))
+        var shorter = try await editor.save().book
+
+        // Both listeners stopped seven seconds into the file each had.
+        var late = ReadingPosition(characterOffset: 70)
+        late.audioPlace = .init(file: .init(book: original.md5Hash, track: "a.wav"), at: late.place)
+        var first = Bookmark(number: 1, chapterIndex: 0, characterOffset: 70)
+        first.audioPlace = late.audioPlace
+        var second = Bookmark(number: 2, chapterIndex: 0, characterOffset: 70)
+        second.audioPlace = try XCTUnwrap(AudioEditHistoryStore.edition(of: shorter)?.mark(at: second.place))
+        XCTAssertNotEqual(first.audioPlace, second.audioPlace)
+        shorter.readingPosition = late
+        shorter.bookmarks = [first, second]
+        model.library = Library(books: [shorter])
+
+        try await editor.perform(.trimStart(to: 2))
+        let edited = try await editor.save().book
+        XCTAssertEqual(edited.readingPosition?.characterOffset, 40)
+        XCTAssertEqual(edited.readingPosition?.lastUpdated, late.dateOnceMoved)
+        XCTAssertEqual(edited.bookmarks.map(\.characterOffset), [40, 50])
+        let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: edited))
+        XCTAssertEqual(edited.readingPosition?.audioPlace, edition.moved(try XCTUnwrap(late.audioPlace)))
+        for bookmark in edited.bookmarks {
+            XCTAssertEqual(bookmark.audioPlace, edition.mark(at: bookmark.place))
+        }
+    }
+
     /// Neither an edit nor a sync can replace the recording under an open
     /// reader. On reopening after each one the next save must name the
     /// render that is actually playing, or a peer applies the cut twice (B213).
