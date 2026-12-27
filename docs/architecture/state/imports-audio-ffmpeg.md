@@ -17,7 +17,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   ASFHeader.isCopyProtected walks the ASF header for the four protection objects, PlayReady's among them: every object at least 24 bytes and inside its parent, at most 10,000 objects, at most 16 MB (maximumHeaderBytes), one nested level.
   A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
   ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
-  Still open (B19): RealMedia with DRM, and a file whose Tracks follow its Clusters, end as damaged.
+  When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
+  RealMedia with DRM still ends as damaged (B19).
   An encrypted default sound track beside a plain one is decoded (FU05).
   Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.

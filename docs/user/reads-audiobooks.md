@@ -193,8 +193,8 @@ Not yet checked:
   The file may be damaged."
   Before reading the file, the Mac's converter [shuts off access to other files and the network](helper-programs.md#textmouths-own-converter-for-audio-macos-cannot-read).
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
-  A Matroska or WebM file whose every sound track is encrypted is told so too, with the same sentence.
-  A RealMedia file with copy protection, and a Matroska file that lists its tracks after its sound, are not told so: they are refused as damaged.
+  The same goes for a Matroska or WebM file whose sound tracks are all encrypted, even when the file lists them after the sound.
+  A RealMedia file with copy protection is refused as damaged.
   A file with an encrypted default sound track beside a plain one is decoded.
 - A damaged copy of TextMouth that has lost its converter refuses the file with "TextMouth can't convert WMA files because its converter is missing from the app.
   Install TextMouth again, then import the file again."

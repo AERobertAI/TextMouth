@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The containers only ffmpeg reads (FMT31, FMT32), told from a file's first
 /// bytes alone, so the import names ffmpeg's demuxer itself (`-f`) and ffmpeg
@@ -7,8 +8,8 @@ import Foundation
 /// before any program runs.
 ///
 /// Nothing here uses an Apple audio API or decodes a sample: the bytes are
-/// read with `AudioContentSniffer.firstBytes(of:upTo:from:)` (one open, a
-/// bounded read, and a close, never a download of a file only in the cloud)
+/// read with `AudioContentSniffer.firstBytes(of:upTo:from:)` or `OwnAudioBytes`
+/// (bounded reads, never a download of a file only in the cloud)
 /// and judged by hand. The signatures are each format's published magic
 /// numbers; the ASF object identifiers are those of Microsoft's ASF
 /// specification (revision 01.20.03), as the November 15 research's probe
@@ -407,7 +408,7 @@ package enum ASFHeader {
 /// RFC 9559 (Matroska Media Container Format, 2024), whose elements are
 /// EBML, RFC 8794 (Extensible Binary Meta Language, 2020): the identifiers,
 /// variable-size integers, and "unknown size" below are its. It puts an
-/// encrypted track's mark in its track entry, before any sound:
+/// encrypted track's mark in its track entry:
 /// Segment > Tracks > TrackEntry > ContentEncodings > ContentEncoding >
 /// ContentEncryption, which counts only when the ContentEncoding's
 /// ContentEncodingType (0x5033, default 0) is 1 (encryption; 0 is
@@ -421,12 +422,9 @@ package enum ASFHeader {
 /// a size of 1 to 8 bytes (the same, with the marker bit taken off; all
 /// ones means "unknown"), then the body. The walk reads each top-level
 /// element's header alone and skips its body by its size, so a large file
-/// costs a few small reads, and stops at the first Cluster (the sound
-/// itself). The specification lets Tracks follow the Clusters when a
-/// SeekHead names it, which the walk does not follow: such a file, rare
-/// since writers put Tracks first, is not told as protected and goes on to
-/// the session as it did before B19. Every read is
-/// checked against the bytes at hand, every size must end inside its
+/// costs a few small reads. When Tracks follows the first Cluster, the
+/// SeekHead gives its position even if the Cluster's size is unknown.
+/// Every read is checked against the bytes at hand, every size must end inside its
 /// parent, and the counts and sizes walked are bounded, so a damaged or
 /// hostile header costs a bounded walk and is judged by what came before it.
 ///
@@ -440,6 +438,10 @@ package enum MatroskaHeader {
     private enum ID {
         static let ebml: UInt32 = 0x1A45_DFA3
         static let segment: UInt32 = 0x1853_8067
+        static let seekHead: UInt32 = 0x114D_9B74
+        static let seek: UInt32 = 0x4DBB
+        static let seekID: UInt32 = 0x53AB
+        static let seekPosition: UInt32 = 0x53AC
         static let cluster: UInt32 = 0x1F43_B675
         static let tracks: UInt32 = 0x1654_AE6B
         static let trackEntry: UInt32 = 0xAE
@@ -484,47 +486,75 @@ package enum MatroskaHeader {
     /// it is not such a file or cannot be read. Reads the headers of the
     /// elements before Tracks, and Tracks whole (`maximumTracksBytes`).
     package static func isCopyProtected(fileAt url: URL) -> Bool {
-        isCopyProtected { offset, count in
-            AudioContentSniffer.firstBytes(of: url, upTo: count, from: Int(clamping: offset)) ?? []
-        }
+        guard !DatalessFiles.isDataless(url), let file = OwnAudioBytes(path: url.path) else { return false }
+        return isCopyProtected(in: file)
     }
 
     /// Whether `bytes`, a file's bytes, whole or in part, hold an encrypted
     /// sound: the same walk over bytes at hand (the form the tests use).
     package static func isCopyProtected(bytes: [UInt8]) -> Bool {
-        isCopyProtected { offset, count in
-            guard offset < UInt64(bytes.count) else { return [] }
-            return Array(bytes[Int(offset)..<min(bytes.count, Int(offset) + count)])
-        }
+        isCopyProtected(in: OwnAudioBytes(bytes))
     }
 
-    /// The walk over the file as `read` gives it: the bytes at an offset, up
-    /// to a count, fewer (or none) where the file ends.
-    private static func isCopyProtected(read: (UInt64, Int) -> [UInt8]) -> Bool {
+    /// Walk the segment's top-level elements without reading any cluster body.
+    private static func isCopyProtected(in file: OwnAudioBytes) -> Bool {
         /// The header of the element that starts at `offset`, nil when the
         /// bytes there are no element's header.
-        func headerAt(_ offset: UInt64) -> Header? {
-            Self.header(in: read(offset, 12), at: 0)
+        func headerAt(_ offset: Int) -> Header? {
+            Self.header(in: file.readUpTo(at: offset, count: 12), at: 0)
         }
         // The EBML header comes first, then the Segment that holds the rest.
         guard let first = headerAt(0), first.id == ID.ebml, let firstSize = first.size,
               firstSize < UInt64(maximumTracksBytes) else { return false }
-        var position = UInt64(first.bodyStart) + firstSize
-        guard let segment = headerAt(position), segment.id == ID.segment else { return false }
-        position += UInt64(segment.bodyStart)
-        for _ in 0..<maximumTopLevelElements {
-            guard let element = headerAt(position), element.id != ID.cluster, let size = element.size else { return false }
-            let bodyAt = position + UInt64(element.bodyStart)
-            if element.id == ID.tracks {
-                guard size <= UInt64(maximumTracksBytes) else { return false }
-                let body = read(bodyAt, Int(size))
-                return UInt64(body.count) == size && holdsOnlyEncryptedSound(tracks: body)
+        let segmentAt = first.bodyStart + Int(firstSize)
+        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return false }
+        let start = segmentAt + segment.bodyStart
+        let end = start + Int(min(segment.size ?? UInt64.max, UInt64(file.count - start)))
+        var position = start
+        var indexes: [Range<Int>] = []
+        var sawCluster = false
+        walk: for _ in 0..<maximumTopLevelElements {
+            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return false }
+            let bodyAt = position + element.bodyStart
+            // Open the index only for a late track list. Check its segment-relative
+            // offset before adding it, and the actual ID before following it.
+            if element.id == ID.cluster, !sawCluster {
+                sawCluster = true
+                for range in indexes {
+                    let bytes = file.readUpTo(at: range.lowerBound, count: range.count)
+                    guard let offset = tracksPosition(in: bytes), offset < UInt64(end - start),
+                          offset >= UInt64(bodyAt - start) + (element.size ?? 0),
+                          headerAt(start + Int(offset))?.id == ID.tracks else { continue }
+                    position = start + Int(offset)
+                    continue walk
+                }
             }
-            let (next, overflowed) = bodyAt.addingReportingOverflow(size)
-            guard !overflowed else { return false }
-            position = next
+            guard let size = element.size, size <= UInt64(end - bodyAt) else { return false }
+            position = bodyAt + Int(size)
+            // At most two SeekHeads are allowed, even in a very long recording.
+            if element.id == ID.seekHead, indexes.count < 2, size <= UInt64(maximumTracksBytes) {
+                indexes.append(bodyAt..<position)
+            }
+            if element.id == ID.tracks {
+                guard size <= UInt64(maximumTracksBytes),
+                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return false }
+                return holdsOnlyEncryptedSound(tracks: body)
+            }
         }
         return false
+    }
+
+    /// SeekID is the four-byte Tracks identifier. Only its own Seek
+    /// entry's SeekPosition names the track list (RFC 9559 §§5.1.1, 16).
+    private static func tracksPosition(in index: [UInt8]) -> UInt64? {
+        for entry in elements(in: index, from: 0, to: index.count) where entry.id == ID.seek {
+            let fields = elements(in: index, from: entry.start, to: entry.end)
+            guard let id = fields.first(where: { $0.id == ID.seekID }), id.end - id.start == 4,
+                  unsigned(index, id) == UInt64(ID.tracks),
+                  let offset = fields.first(where: { $0.id == ID.seekPosition }) else { continue }
+            return unsigned(index, offset)
+        }
+        return nil
     }
 
     /// Whether `tracks`, the body of a Tracks element, holds an audio track

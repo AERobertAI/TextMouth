@@ -396,11 +396,32 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5), MatroskaTrack(type: 2, encryption: 1)])))
     }
 
+    /// A track list can follow even a cluster of unknown size when SeekHead
+    /// gives its position from the start of the segment's body (RFC 9559 §6).
+    /// A sized cluster can also be skipped directly, even without an index.
+    func testEncryptedSoundListedAfterTheClustersIsStillProtected() {
+        let locked = MatroskaTrack(type: 2, encryption: 5)
+        XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: matroskaFile(tracks: [locked], clusterFirst: true)))
+        for doctype in ["matroska", "webm"] {
+            for unknown in [false, true] {
+                let file = matroskaFile(tracks: [locked], doctype: doctype, unknownSegmentSize: unknown,
+                                        leading: indexedCluster())
+                XCTAssertTrue(MatroskaHeader.isCopyProtected(bytes: file), "\(doctype), unknown size \(unknown)")
+            }
+        }
+        let mixed = matroskaFile(tracks: [locked, MatroskaTrack(type: 2)], leading: indexedCluster())
+        XCTAssertFalse(MatroskaHeader.isCopyProtected(bytes: mixed))
+        // Never follow a wrapped position or trust a SeekID without checking its target.
+        for offset in [0, 1, UInt64.max] {
+            let broken = matroskaFile(tracks: [locked], leading: indexedCluster(tracksAt: offset))
+            XCTAssertFalse(MatroskaHeader.isCopyProtected(bytes: broken), "bad position \(offset)")
+        }
+    }
+
     /// A good file is never called protected: an algorithm of 0 ("not
     /// encrypted"), a compression of the track's headers (which many good
     /// files carry), a picture track alone encrypted, a plain sound track
-    /// beside an encrypted one, a file with no sound track or none at all,
-    /// and a protection mark that comes only after the first cluster.
+    /// beside an encrypted one, or a file with no sound track or none at all.
     func testAGoodMatroskaFileIsNeverCalledProtected() {
         let plain = MatroskaTrack(type: 2)
         let cases: [(String, [UInt8])] = [
@@ -412,7 +433,7 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("a plain sound track beside an encrypted one", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5), plain])),
             ("no sound", matroskaFile(tracks: [MatroskaTrack(type: 1, encryption: 5)])),
             ("no tracks", matroskaFile(tracks: [])),
-            ("tracks after a cluster", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5)], clusterFirst: true)),
+            ("plain sound after a cluster", matroskaFile(tracks: [plain], clusterFirst: true)),
             // RFC 9559: a ContentEncryption counts only when its encoding's type is 1, and the type's default is 0.
             ("an encryption in a compression's encoding", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5, encodingType: 0)])),
             ("an encryption with no encoding type", matroskaFile(tracks: [MatroskaTrack(type: 2, encryption: 5, encodingType: nil)])),
@@ -562,6 +583,19 @@ extension XCTestCase {
     /// An unsigned-integer element of one byte.
     private func ebmlByte(_ identifier: [UInt8], _ value: Int) -> [UInt8] {
         ebmlElement(identifier, [UInt8(value)])
+    }
+
+    /// A SeekHead followed by a cluster of unknown size. Its index points
+    /// just beyond the cluster, unless the test supplies a broken position.
+    func indexedCluster(tracksAt position: UInt64? = nil) -> [UInt8] {
+        let cluster: [UInt8] = [0x1F, 0x43, 0xB6, 0x75, 0xFF, 0xE7, 0x81, 0]
+        /// Keeping SeekPosition eight bytes wide makes the index length independent of its value.
+        func index(_ offset: UInt64) -> [UInt8] {
+            let id = ebmlElement([0x53, 0xAB], [0x16, 0x54, 0xAE, 0x6B])
+            let location = ebmlElement([0x53, 0xAC], withUnsafeBytes(of: offset.bigEndian, Array.init))
+            return ebmlElement([0x11, 0x4D, 0x9B, 0x74], ebmlElement([0x4D, 0xBB], id + location))
+        }
+        return index(position ?? UInt64(index(0).count + cluster.count)) + cluster
     }
 
     /// The bytes of a Matroska file as the specification lays its elements

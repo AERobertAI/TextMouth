@@ -362,7 +362,9 @@ final class FFmpegImportConversionTests: XCTestCase {
         let folder = try makeSandboxDirectory("FFmpegProtectedMatroska")
         let locked = [("Locked.mka", "matroska"), ("Locked.webm", "webm"), ("Locked.mkv", "matroska")]
         for (name, doctype) in locked {
-            try Data(matroskaFile(tracks: [MatroskaTrack(type: 1), MatroskaTrack(type: 2, encryption: 5)], doctype: doctype))
+            // The movie's index locates its tracks beyond a cluster of unknown size.
+            let tracks = [MatroskaTrack(type: 1), MatroskaTrack(type: 2, encryption: 5)]
+            try Data(matroskaFile(tracks: tracks, doctype: doctype, leading: name == "Locked.mkv" ? indexedCluster() : nil))
                 .write(to: folder.appendingPathComponent(name))
         }
         for (name, _) in locked {
