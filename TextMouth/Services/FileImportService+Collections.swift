@@ -111,10 +111,14 @@ struct UnchangedArchiveBook: Error {}
 extension FileImportService {
     /// Read one book again, using the same archive checks, nesting limits
     /// and recognition as Add from URL. A reload may run unattended, so a
-    /// protected archive is refused without a password prompt.
+    /// protected archive is refused without a password prompt. A talking
+    /// book's chapters are named by `chapterNames`, as when it was added.
     /// - Throws: `UnchangedArchiveBook` when the book's own file is the same;
     ///   otherwise why the book can't be read from the archive.
-    static func reloadArchive(at url: URL, web: WebImportOrigin, toFolder folder: String, observer: ImportStepObserver?) throws -> Book {
+    static func reloadArchive(
+        at url: URL, web: WebImportOrigin, toFolder folder: String, observer: ImportStepObserver?,
+        chapterNames: (any ChapterNameTranscriber)? = nil
+    ) throws -> Book {
         guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
         var web = web
         web.reloadingArchive = true
@@ -126,7 +130,7 @@ extension FileImportService {
         defer { collection.remove() }
         let imported = try importCollection(
             collection, chosen: url, toFolder: folder, observers: CollectionImportObservers(book: { observer }),
-            existingBooks: { ([], []) }, isCancelled: cancelled, web: web
+            existingBooks: { ([], []) }, isCancelled: cancelled, chapterNames: chapterNames, web: web
         )
         switch imported {
         case .book(let one):

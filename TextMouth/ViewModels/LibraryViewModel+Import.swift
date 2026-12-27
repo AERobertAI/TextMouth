@@ -1056,6 +1056,8 @@ extension LibraryViewModel {
     func importWebCopy(_ download: WebDownload, as web: WebImportOrigin, toFolder folderPath: String) async -> Result<Book, Error> {
         let queue = importOperationQueue
         let progress = importProgress
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         return await withCheckedContinuation { continuation in
             enqueueImport {
                 defer { WebFetcher.discard(download) }
@@ -1065,7 +1067,7 @@ extension LibraryViewModel {
                     let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
                     if download.isArchive {
                         return try FileImportService.reloadArchive(
-                            at: download.file, web: web, toFolder: folderPath, observer: observer
+                            at: download.file, web: web, toFolder: folderPath, observer: observer, chapterNames: chapterNames
                         )
                     }
                     return try FileImportService.importFileWithReport(
