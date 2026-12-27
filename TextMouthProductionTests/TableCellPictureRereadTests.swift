@@ -385,16 +385,19 @@ final class TableCellPictureRereadTests: XCTestCase {
     }
 
     /// An EPUB with numbered lists is read again only if its file letters
-    /// one. Few do, so any other is only stamped.
+    /// one, in either encoding that EPUB allows. Few do, so any other is
+    /// only stamped.
     func testOnlyAFileThatLettersAListIsReadAgainForIt() throws {
-        for (list, isReadAgain) in [
-            ("<ol type=\"a\"><li>Rope</li></ol>", true), ("<ol class=\"kit\"\n type = 'I' start=\"4\"><li>Rope</li></ol>", true),
-            ("<ol type=i><li>Rope</li></ol>", true), ("<ol type=\"Arabic\"><li>Rope</li></ol>", false),
-            ("<ol><li>Rope</li></ol>", false), ("<ol type=\"1\"><li>Rope <a type=\"a\">coil</a></li></ol>", false),
+        for (list, encoding, isReadAgain) in [
+            ("<ol type=\"a\"><li>Rope</li></ol>", String.Encoding.utf8, true), ("<ol type=\"a\"><li>Rope</li></ol>", .utf16, true),
+            ("<ol class=\"kit\"\n type = 'I' start=\"4\"><li>Rope</li></ol>", .utf8, true), ("<OL TYPE=i><LI>Rope</LI></OL>", .utf8, true),
+            ("<ol type=\"Arabic\"><li>Rope</li></ol>", .utf8, false), ("<ol><li>Rope</li></ol>", .utf16, false),
+            ("<ol type=\"1\"><li>Rope <a type=\"a\">coil</a></li></ol>", .utf8, false),
         ] {
             let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
             let file = try PictureBookFixtures.makeEPUB(
-                documents: [(path: "text.xhtml", body: "<h1>Gear</h1><p>Take both.</p>\(list)")], files: [], addingWords: false
+                documents: [(path: "text.xhtml", body: "<h1>Gear</h1><p>Take both.</p>")],
+                files: [(path: "list.xhtml", data: try XCTUnwrap("<html><body>\(list)</body></html>".data(using: encoding)))], addingWords: false
             )
             defer { try? FileManager.default.removeItem(at: file) }
             try FileManager.default.copyItem(at: file, to: empty.bookFileURL)

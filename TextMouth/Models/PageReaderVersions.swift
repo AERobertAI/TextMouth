@@ -554,15 +554,16 @@ enum PageReaderVersions {
     /// Whether a document in `file`, an EPUB or a DAISY 2.02 book, gives a
     /// numbered list letters or Roman numerals (FU127), which a text stored
     /// before doesn't tell. Few do, and looking takes far less time than
-    /// reading the book again. True of a file that is no such package: a web
-    /// page is read again as quickly, and a Kindle book's text is packed.
+    /// reading the book again. Each is decoded as its reader decodes it, and
+    /// may have its names in capitals. True of a file that is no such package:
+    /// a web page is read again as quickly, and a Kindle book's text is packed.
     private static func mayLetterLists(in file: URL) -> Bool {
         guard let package = try? DAISYParser.makeFileProvider(from: file) else { return true }
         return package.listFiles().contains { path in
             guard ["html", "htm", "xhtml", "xht", "xml"].contains((path as NSString).pathExtension.lowercased()),
-                  let document = try? package.readFile(at: path), document.range(of: Data("<ol".utf8)) != nil else { return false }
+                  let document = try? package.readFile(at: path) else { return false }
             return TextFileDecoder.markupText(document)
-                .range(of: #"<ol\b[^>]*\btype\s*=\s*["']?[aAiI]\b"#, options: .regularExpression) != nil
+                .range(of: #"(?i)<ol\b[^>]*\btype\s*=\s*["']?[ai]\b"#, options: .regularExpression) != nil
         }
     }
 
