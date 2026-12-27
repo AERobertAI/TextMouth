@@ -162,9 +162,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let lookup = VoiceLookup(deadline: 0, askService: service.ask)
         let defaults = makeSandboxedPreferences("LateSavedVoice")
         defaults.set(voice.identifier, forKey: "selectedVoiceID")
-        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
-        let recorder = UtteranceRecorder()
-        speech._directUtteranceRecorderForTesting = { recorder.utterances.append($0) }
+        let (speech, recorder) = makeDirectSpeech(defaults: defaults, lookup: lookup)
         defer { speech.stop() }
         speech.speak(Self.longText)
         let first = try handedOver(0, by: recorder)
@@ -181,6 +179,34 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(both, String(Self.longText.prefix(both.count)))
         report(start: second, to: speech)
         XCTAssertEqual(recorder.utterances.count, 3, "The ordinary queue did not resume")
+    }
+
+    /// Two late answers of "none" send no notification. The next passage
+    /// must still regain its usual length and queue a successor (FU32).
+    func testTwoMissingVoicesEndTheWaitAndRestoreTheOrdinaryQueue() throws {
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("AbsentVoices")
+        defaults.set("missing.voice", forKey: "selectedVoiceID")
+        let (speech, recorder) = makeDirectSpeech(defaults: defaults, lookup: lookup)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        report(start: first, to: speech)
+        XCTAssertEqual(recorder.utterances.count, 1)
+
+        service.answer()
+        XCTAssertTrue(eventually(within: 5) {
+            service.questions.count == 2 && speech.openingChunkSize == SpeechService.directModeFirstChunkSize
+        })
+        report(finish: first, to: speech)
+        let second = try handedOver(1, by: recorder)
+        let next = chunk(at: first.speechString.utf16.count, size: SpeechService.directModeFirstChunkSize)
+        XCTAssertEqual(second.speechString, next.words(of: Self.longText))
+        report(start: second, to: speech)
+        let third = try handedOver(2, by: recorder)
+        XCTAssertEqual(third.speechString, chunk(at: next.end, size: SpeechService.directModeChunkSize).words(of: Self.longText))
     }
 
     /// Speech hands over the short first chunk, and the next chunk as soon
@@ -2459,8 +2485,10 @@ final class SpeechDirectChunkingTests: XCTestCase {
     /// Its watchdogs tick on `watchdogTimers`, which the test ticks by hand;
     /// without them they never tick, as for any speech handing its
     /// utterances to a recorder.
-    private func makeDirectSpeech(watchdogTimers: ManualWatchdogTimers? = nil) -> (SpeechService, UtteranceRecorder) {
-        let speech = SpeechService(userDefaults: makeSandboxedPreferences("direct-chunking"))
+    private func makeDirectSpeech(
+        watchdogTimers: ManualWatchdogTimers? = nil, defaults: UserDefaults? = nil, lookup: VoiceLookup = .standard
+    ) -> (SpeechService, UtteranceRecorder) {
+        let speech = SpeechService(userDefaults: defaults ?? makeSandboxedPreferences("direct-chunking"), voiceLookup: lookup)
         let recorder = UtteranceRecorder()
         // Weak: speech holds this closure.
         speech._directUtteranceRecorderForTesting = { [weak speech] utterance in

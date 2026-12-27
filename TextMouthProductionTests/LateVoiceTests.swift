@@ -57,6 +57,31 @@ final class LateVoiceTests: XCTestCase {
         }
     }
 
+    /// Let each question time out separately. The short passages last
+    /// through the second wait and end even when both voices are missing.
+    func testShortPassagesEndAfterTwoAnswersOfNoVoice() async {
+        let saved = GatedVoiceService(naming: nil)
+        let english = GatedVoiceService(naming: nil)
+        defer { saved.answer(); english.answer() }
+        let lookup = VoiceLookup(deadline: 0) { question in
+            (question == .identifier("missing.voice") ? saved : english).ask(question)
+        }
+        let defaults = makeSandboxedPreferences("NoLateVoice")
+        defaults.set("missing.voice", forKey: "selectedVoiceID")
+        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        saved.answer()
+        let asked = await eventually(timeout: 5) { english.questions == [.language("en-US")] }
+        XCTAssertTrue(asked)
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        english.answer()
+        let resumed = await eventually(timeout: 5) { speech.openingChunkSize == 1_000 }
+        XCTAssertTrue(resumed)
+        XCTAssertNil(speech.currentVoice)
+        XCTAssertEqual(saved.questions, [.identifier("missing.voice")])
+        XCTAssertEqual(english.questions, [.language("en-US")])
+    }
+
     /// A catalog listing can answer before a held identifier lookup. Speech
     /// must not wait for the held thread, even if it will return no voice.
     func testTheCatalogCanAnswerForTheSavedVoiceWhileTheServiceIsHeld() async throws {

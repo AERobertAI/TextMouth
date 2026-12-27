@@ -830,7 +830,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// and plays on in it otherwise (B29).
     @Published var currentVoice: AVSpeechSynthesisVoice? {
         didSet {
-            if currentVoice != nil { waitingForStartingVoice = false }
             // The same voice assigned again (the reader applies the settings
             // each time one changes) is no change.
             guard oldValue?.identifier != currentVoice?.identifier else { return }
@@ -965,7 +964,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     static let directModeFirstChunkSize = 1_000
     /// With a lookup still outstanding the system voice stands in for just
     /// one short passage at a time. Let it finish its word before switching.
-    private var waitingForStartingVoice = false
+    private var waitingForStartingVoice: Bool {
+        currentVoice == nil && voiceLookup.isWaiting(for: startingVoice, or: .language(Self.fallbackVoiceLanguage))
+    }
     var openingChunkSize: Int { waitingForStartingVoice ? 200 : Self.directModeFirstChunkSize }
     /// Most UTF-16 units of each later chunk, queued while the one before it
     /// speaks, so its length delays nothing. Keeps the utterances few while
@@ -1169,6 +1170,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// without making the main thread wait long on a speech service that does
     /// not answer.
     let voiceLookup: VoiceLookup
+    /// Keep the initial question so each passage can check for a reply
+    /// without reading preferences or asking the speech service again.
+    private let startingVoice: VoiceLookup.Question?
     /// The language of the voice speech falls back to when no voice is saved,
     /// or the saved one is not installed: US English.
     static let fallbackVoiceLanguage = "en-US"
@@ -1185,6 +1189,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     init(userDefaults: UserDefaults, voiceLookup: VoiceLookup = .standard) {
         self.userDefaults = userDefaults
         self.voiceLookup = voiceLookup
+        startingVoice = userDefaults.string(forKey: "selectedVoiceID").map(VoiceLookup.Question.identifier)
         super.init()
         synthesizerKeeper.owner = self
         synthesizerKeeper.attach(directSynth)
@@ -1219,22 +1224,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// `answeredLateNotification`).
     private func takeStartingVoice() {
         let fallback = VoiceLookup.Question.language(Self.fallbackVoiceLanguage)
-        if let voiceID = userDefaults.string(forKey: "selectedVoiceID") {
-            switch voiceLookup.voice(.identifier(voiceID), lateFallback: fallback) {
+        if let startingVoice {
+            switch voiceLookup.voice(startingVoice, lateFallback: fallback) {
             case .answered(let voice):
                 currentVoice = voice
             case .waitingForTheService:
                 // Asking for US English as well would only wait on the same service again.
-                waitingForStartingVoice = true
                 return
             }
         }
-        if currentVoice == nil {
-            switch voiceLookup.voice(fallback) {
-            case .answered(let voice): currentVoice = voice
-            case .waitingForTheService: waitingForStartingVoice = true
-            }
-        }
+        if currentVoice == nil { currentVoice = voiceLookup.answeredVoice(fallback) }
     }
 
     /// A fallback can fill an empty choice, never replace a voice the

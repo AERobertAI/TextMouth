@@ -367,6 +367,15 @@ final class VoiceLookup: Sendable {
         knowledge.withLock { $0.voices[question] }
     }
 
+    /// Both answers can be "none", in which case no notice is sent.
+    /// Check the two questions together as the reader plans each passage.
+    func isWaiting(for saved: Question?, or fallback: Question) -> Bool {
+        knowledge.withLock { state in
+            if let saved, state.unanswered.contains(saved) { return true }
+            return state.unanswered.contains(fallback)
+        }
+    }
+
     /// The voice `question` asks for: what the lookup knows at once, else the
     /// speech service's answer if it comes within `deadline`. If it answers
     /// "none" later, ask for `lateFallback` on the answering thread.
@@ -380,6 +389,11 @@ final class VoiceLookup: Sendable {
             return nil
         }
         if let known { return known }
+        return ask(question)
+    }
+
+    /// Runs the one request already marked outstanding under the lock.
+    private func ask(_ question: Question) -> Answer {
         let askService = self.askService
         // The asking thread waits for this one, so it runs at the asker's class: the main thread's own, when it asks.
         let qualityOfService: QualityOfService = Thread.isMainThread ? .userInteractive : .userInitiated
@@ -430,7 +444,13 @@ final class VoiceLookup: Sendable {
             knowledge.unanswered.remove(question)
             let fallback = knowledge.lateFallbacks.removeValue(forKey: question)
             guard knowledge.voices[question] == nil else { return (false, nil) }
-            guard let voice else { return (false, fallback) }
+            guard let voice else {
+                guard late, let fallback else { return (false, nil) }
+                if knowledge.voices[fallback] != nil { return (true, nil) }
+                // Transfer the wait without a gap. Otherwise a reader could
+                // queue a long passage just before the second question.
+                return (false, knowledge.unanswered.insert(fallback).inserted ? fallback : nil)
+            }
             knowledge.voices[question] = voice
             return (true, nil)
         }
@@ -439,7 +459,7 @@ final class VoiceLookup: Sendable {
         guard late else { return }
         if learned {
             tellOfLateAnswer()
-        } else if let fallback, answeredVoice(fallback) != nil {
+        } else if let fallback, case .answered(.some) = ask(fallback) {
             // A prompt fallback is still late for the reader. A late
             // fallback will send its own notice if it names a voice.
             tellOfLateAnswer()
