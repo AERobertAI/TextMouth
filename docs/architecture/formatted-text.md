@@ -73,14 +73,15 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   An item says its number (`value`) only where the page would give it another: after a start other than 1, a jump, or an item left out.
 - A task item gets a disabled checkbox, checked or not, which nobody can change and which has no name, so VoiceOver should say its state and then the item's words once, as their paragraph; that is not yet heard (FU45).
   Named by the words, the box made VoiceOver say them twice.
-  By the check's reading of the style sheet, the box stands on its own line above the words and the bullet stays, which is visual only (FU45).
+  The box stands beside the words (`float: inline-start`), and the item keeps its bullet: WebKit doesn't tell VoiceOver of a list without marks.
 - Not shown:
   - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
   - raw HTML, which the reading text leaves out too;
   - a link that is no web link, which is its text (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
     A book's own document keeps its links within the book ([Links within the book](formatted-text-links.md#links-within-the-book)).
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
-- A window that cuts a table loses its header row, since the map forbids words outside the window (FU45).
+- A window that cuts a table begins the table with its header row all the same, so that VoiceOver still knows the columns' names.
+  The header cells that lie outside the window are written with their words but without a block's id: the map, the speech and the highlights pass over them.
   A paragraph that a heading names is a heading only when the window shows it whole.
 - `write` answers nil for a structure that does not fit the chapter (text outside every block, runs out of order or past the end, an element left open), a bug of the observer, which the caller logs and shows plain.
 - `MarkdownNode` gained `isCheckedTask` and `tableCellSpan` for the elements (see [swift-cmark](../developer/third-party-code.md#swift-cmark-the-markdown-parser)).
