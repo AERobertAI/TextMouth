@@ -144,6 +144,7 @@ final class ZIP64SizeTests: XCTestCase {
     /// or copied, in the sentence a damaged file gets: named, with the limit it
     /// passes when it is read, and nothing is left behind by the copy.
     func testAFileDeclaringMoreThanAnInt64HoldsIsRefusedAsDamaged() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unchecked size conversion during the read or copy would trap the host")
         let provider = try archiveProvider(declaring: [member: 1 << 63])
         let reason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
         assertMemberRefusedAsDamaged(
