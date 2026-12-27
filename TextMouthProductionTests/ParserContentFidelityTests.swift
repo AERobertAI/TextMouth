@@ -445,6 +445,22 @@ final class ParserContentFidelityTests: XCTestCase {
         try XCTUnwrap(HTMLParser.parse(html: html, title: "HTML").chapters.first)
     }
 
+    /// Open Graph can supply the article's heading. The book still takes
+    /// its name from the original title element or, if missing, its file.
+    func testWebReadingKeepsTheArticleHeadingSeparateFromThePageTitle() throws {
+        let paragraph = String(repeating: "Tickets bought before Friday cover both trains, including the late one. ", count: 12)
+        let titles: [(String, String?)] = [("<title>Trains &amp; Métro</title>", "Trains & Métro"), ("", nil)]
+        for (title, expected) in titles {
+            let html = """
+            <html><head>\(title)<meta property="og:title" content="Revised timetable"></head>
+            <body><article><p>\(paragraph)</p></article></body></html>
+            """
+            let reading = try HTMLReaderMode.webReading(of: html, as: HTMLArticleRequest())
+            XCTAssertTrue(reading.text.contains("Revised timetable"))
+            XCTAssertEqual(reading.title, expected)
+        }
+    }
+
     /// Every boundary keeps the words on either side apart in the direct
     /// reading, after the element as well as before it: nested blocks, text
     /// after a block, table rows and cells, definition entries, line breaks,
