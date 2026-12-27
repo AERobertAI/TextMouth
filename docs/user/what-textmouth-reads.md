@@ -155,7 +155,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   One in the line of text is read where it stands, and a floating one right after its paragraph.
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
-  Word's labels "Title:" and "Description:" are left out.
+  TextMouth skips Word's labels "Title:" and "Description:" and the note Office adds after an automatic description in English and other recognized languages.
   In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 

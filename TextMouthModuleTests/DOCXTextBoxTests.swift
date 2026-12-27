@@ -145,6 +145,14 @@ final class DOCXTextBoxTests: XCTestCase {
             try docxReadingText(body: docxParagraph(drawing("descr=\"A dog&#10;&#10;Description automatically generated\""))),
             "A dog"
         )
+        XCTAssertEqual(
+            try docxReadingText(body: docxParagraph(drawing("descr=\"Un chien&#10;&#10;Description générée automatiquement.\""))),
+            "Un chien"
+        )
+        XCTAssertEqual(
+            try docxReadingText(body: docxParagraph(drawing("descr=\"自动生成的说明\" title=\"路线图\""))),
+            "路线图"
+        )
     }
 
     /// What Office writes by itself says nothing and is left out: the name or

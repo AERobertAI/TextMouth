@@ -31,7 +31,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   The "Pictures read" setting applies to it.
   In a PowerPoint file, a chart without a description is read by its own title, whatever the setting, or as "Image, no description." when it has none.
   In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
-  The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
+  TextMouth skips Office's note "Description automatically generated" and its known equivalents in other languages.
 - The text of a diagram (SmartArt) is read where the slide holds it.
 - With "Read headers and footers" on, you hear the slide's header, if it has one, then its saved date and footer, as in "Footer: Friday, Harbour Office".
   These follow the text and come before the speaker's notes.

@@ -12,6 +12,11 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 
 - `SlideDeckReader` picks the reader by the file's bytes: `PPTXDeckReader` for an Office Open XML package, `ODPDeckReader` for an OpenDocument ZIP or a flat file, and `LegacyPowerPointSlides` for a compound file.
   Each fills one `SlideDeck`, and `SlideBookWriter` is the only place that decides what is heard of it (headings, pages, notes, tables, picture descriptions).
+  `localizedNoteStart(in:)` recognizes a whole Office note at the end of a picture description (FU118).
+  Microsoft quotes the notes in each language's [PowerPoint accessibility guide](https://support.microsoft.com/fr-fr/accessibility/powerpoint/make-your-powerpoint-presentations-accessible-to-people-with-disabilities).
+  The [Reading Order guide](https://support.microsoft.com/ja-jp/powerpoint/make-slides-easier-to-read-by-using-the-reading-order-pane) gives more forms of the note.
+  Variants with a confidence level appear in pictures in the [Power Apps guide](https://learn.microsoft.com/pt-br/power-apps/maker/data-platform/import-export-data).
+  The [Surface guide](https://learn.microsoft.com/fr-fr/surface/service-guides/surface-pro-11-and-pro-10-business/surface-pro-11-and-pro-10-business-device-information-and-service-parts) gives a second French form.
   Change the writer, never a reader, to change the wording of a deck.
 - `PPTXTextInheritance` looks for a bullet in the paragraph, its shape, the layout's placeholder, the master's, the master's text styles and finally the presentation's default text style.
   An explicit choice of no bullet ends the search.

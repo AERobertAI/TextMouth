@@ -825,8 +825,8 @@ final class OnDiskContractTests: XCTestCase {
                 // numbers as a Word document's (FR125) took rich text to 1.4.0 and 1.5.0, OpenDocument text to 1.3.0.
                 // The space at the ends of a link's words (B344) took DOCX to 1.6.0, for books whose text lacks it.
                 let raised = [
-                    "epub": "1.0.6", "html": "1.0.8", "rtf": "1.4.0", "rtfd": "1.5.0", "doc": "1.4.0",
-                    "docx": "1.6.0", "odt": "1.3.0", "wordml": "1.4.0", "slides": "1.1.1",
+                    "epub": "1.0.6", "html": "1.0.8", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
+                    "docx": "1.6.1", "odt": "1.3.1", "wordml": "1.4.1", "slides": "1.1.1",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).

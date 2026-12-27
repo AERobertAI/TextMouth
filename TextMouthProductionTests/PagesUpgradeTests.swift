@@ -69,8 +69,14 @@ final class PagesUpgradeTests: XCTestCase {
     func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
         for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
             let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
-            InterfaceLanguage.withScope(language: "fa", region: "US") {
-                XCTAssertFalse(PageReaderVersions.isOutdated(book))
+            try InterfaceLanguage.withScope(language: "fa", region: "US") {
+                if format == .spreadsheet {
+                    XCTAssertFalse(PageReaderVersions.isOutdated(book))
+                } else {
+                    let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                    XCTAssertFalse(changed("Total, 29"))
+                    XCTAssertTrue(changed(PictureMarkdown.image("Port Description générée automatiquement.", source: "")))
+                }
             }
             try InterfaceLanguage.withScope(language: "fa", region: "IR") {
                 XCTAssertTrue(PageReaderVersions.isOutdated(book))
@@ -78,6 +84,23 @@ final class PagesUpgradeTests: XCTestCase {
                 XCTAssertTrue(changed("# Sheet 1\n\nTotal, 29"))
                 XCTAssertFalse(changed("# Sheet 1\n\nTotal, ۲۹"))
             }
+        }
+    }
+
+    /// The words must be part of a picture and end its description.
+    /// Neither the same words in prose nor another picture is a reason
+    /// to open a file again for Office's automatic descriptions.
+    func testOnlyOfficeNotesInPicturesRequireTheSource() throws {
+        let note = "Description générée automatiquement."
+        for (format, stamp) in [
+            (BookFormat.docx, "1.5.0"), (.docx, "1.6.0"), (.doc, "1.4.0"), (.wordml, "1.4.0"),
+            (.rtfd, "1.5.0"), (.rtf, "1.4.0"), (.odt, "1.3.0"), (.slides, "1.1.0"),
+        ] {
+            let book = Book(title: "Port", format: format, filePath: "/Users/reader/Port", md5Hash: "m", pageReaderVersion: stamp)
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
+            XCTAssertTrue(changed(PictureMarkdown.image("Quai " + note, source: "")))
+            XCTAssertFalse(changed(note + "\n\n" + PictureMarkdown.image("Quai", source: "")))
+            XCTAssertFalse(changed(PictureMarkdown.image(note + " Suite", source: "")))
         }
     }
 
