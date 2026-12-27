@@ -121,13 +121,25 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         let file = FeedPaths.indexFile(of: feed, in: root)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FeedIndexFiles.encoded(FeedIndex(feedID: feed, books: [])).write(to: file)
+        // A second feed has a readable index, but no version of this
+        // session can edit the newer app's rows in it.
+        let other = UUID()
+        let otherFile = FeedPaths.indexFile(of: other, in: root)
+        try FileManager.default.createDirectory(at: otherFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let first = UnreadableLibraryRow(json: .object(["title": .string("Morning")]))
+        let later = UnreadableLibraryRow(json: .object(["title": .string("Overnight")]))
+        var index = FeedIndex(feedID: other, books: [], unreadableRows: [first])
+        try FeedIndexFiles.encoded(index).write(to: otherFile)
         try sandbox.stage(.truncated, at: sandbox.indexURL)
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()
         XCTAssertTrue(model.library.feedShelf.indexedFeedIDs.contains(feed))
+        XCTAssertEqual(model.library.feedShelf.unreadableRows[other], [first])
 
         let newer = try JSONSerialization.data(withJSONObject: ["formatVersion": FeedIndex.currentFormatVersion + 1])
         try newer.write(to: file)
+        index.unreadableRows.append(later)
+        try FeedIndexFiles.encoded(index).write(to: otherFile)
         try sandbox.stageValid(Library(), at: sandbox.indexURL)
         model.retryLibraryIndex()
 
@@ -135,6 +147,7 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertTrue(model.library.feedShelf.indexesLeftAlone.contains(feed))
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
         XCTAssertEqual(try Data(contentsOf: file), newer)
+        XCTAssertEqual(FeedIndexFiles.read(feedID: other, in: root).unreadableRows, [first, later])
     }
 
     /// Failed retries and every way out of the sheet leave the index

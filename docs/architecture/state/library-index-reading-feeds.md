@@ -117,6 +117,7 @@ A library.json row sharing a joining row's ID gives way to the feed item's, whos
 Recovery prefers package records but keeps index rows for missing, unreadable or newer packages, including each episode's place.
 On Try Again or the directory's return, `feedItems(of:over:)` fills gaps in the session from the feed index.
 Try Again leaves newer and cloud-only indexes alone even for feeds already on the shelf.
+It takes rows only a newer app can read from the latest readable index.
 Once the feed engine's records load (moveFeedDownloadsOnceRecordsLoad()), LibraryViewModel+FeedItemMove.swift moves the downloads made before FR11 that a feed's record names as downloaded (FeedItemState.bookID), subscribed to or not, into their feeds' folders.
 It does so through moveDownloadsIntoTheirFeeds(records:), holding the storage work as moving books between folders does.
 It leaves a book where it is when its row names no package the library manages (FileImportService.namesManagedPackage(_:), FEED_DOWNLOAD_MOVE_REFUSED).

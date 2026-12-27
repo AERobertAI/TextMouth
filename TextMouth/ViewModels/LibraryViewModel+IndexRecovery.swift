@@ -515,6 +515,11 @@ extension LibraryViewModel {
             for feedID in loaded.feedShelf.indexesLeftAlone {
                 merged.feedShelf.leaveIndexAlone(of: feedID)
             }
+            // Try Again just read these rows from disk. The provisional
+            // library could never edit them, but a newer app could add one.
+            for (feedID, rows) in loaded.feedShelf.unreadableRows {
+                merged.feedShelf.keepUnreadableRows(rows, of: feedID)
+            }
             finishRecovery()
             library = merged
             resumeStartupWork()
