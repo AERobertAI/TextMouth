@@ -37,7 +37,7 @@ This has not been measured.
 Where Am I?, Speak Info and voice previews speak through a `StoppableSynthesizer`.
 A stop with an utterance pending sets the current system synthesizer aside and the next utterance uses a fresh one.
 If the old one starts anyway, its delegate, `SynthesizerKeeper`, sends another stop and logs LET_GO_START_STOPPED.
-If that stop is refused, the keeper makes no further attempt and the utterance can play to the end (FU70).
+If the stop at the start is refused, each word the old synthesizer reports sends another stop until it accepts one.
 The keeper forwards reports on the main thread.
 It holds each utterance until its finish, a later start, cancellation after an accepted stop or a system cancellation.
 When an owner goes away, the keeper retains itself and the synthesizer while it awaits reports.

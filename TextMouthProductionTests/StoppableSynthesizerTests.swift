@@ -18,6 +18,29 @@ final class StoppableSynthesizerTests: XCTestCase {
 
     // MARK: - A Stop Before the Start
 
+    /// The system can refuse both the original stop and the one at the
+    /// start. The next word proves the old text is still being spoken.
+    func testAStopRefusedAtTheStartIsSentAtTheNextWordOnlyUntilTaken() throws {
+        let systems = SilentSystemSynthesizers()
+        let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        preview.delegate = ears
+        let words = Self.utterance("one two")
+        preview.speak(words)
+        let system = try XCTUnwrap(systems.made.first)
+        XCTAssertFalse(preview.stopSpeaking(at: .immediate))
+        report(.start, of: words, on: system)
+        XCTAssertEqual(system.stops, 2)
+        system.takesStops = true
+        report(.word, of: words, on: system)
+        XCTAssertEqual(system.stops, 3, "The refused stop left the preview playing")
+        report(.word, of: words, on: system)
+        XCTAssertEqual(system.stops, 3, "A stop the system took was repeated")
+        report(.cancel, of: words, on: system)
+        XCTAssertTrue(ears.heard.isEmpty, "The owner heard \(ears.heard) after stopping")
+        XCTAssertNil(system.delegate)
+    }
+
     /// A stop sent before the synthesizer has started is refused; the start
     /// that follows all the same is stopped, and neither it nor the cancel
     /// reaches the owner. Done with, the synthesizer reports to no one.

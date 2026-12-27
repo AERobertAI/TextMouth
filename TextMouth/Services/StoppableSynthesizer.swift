@@ -220,6 +220,14 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         utterance: AVSpeechUtterance
     ) {
         handleOnMainThread(synthesizer, utterance) { keeper, synthesizer, utterance in
+            // A word after a refused stop proves the abandoned text is
+            // still speaking. A stop that holds marks the whole queue.
+            if synthesizer.delegate === keeper, keeper.handed.contains(where: {
+                $0.utterance === utterance && $0.synthesizer === synthesizer && $0.letGoAt != nil && !$0.isStopped
+            }) {
+                _ = keeper.stop(synthesizer, at: .immediate)
+                return
+            }
             keeper.ownerToTell(of: synthesizer)?
                 .speechSynthesizer?(synthesizer, willSpeakRangeOfSpeechString: characterRange, utterance: utterance)
         }
