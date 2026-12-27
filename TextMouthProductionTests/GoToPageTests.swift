@@ -837,7 +837,8 @@ final class GoToPageTests: XCTestCase {
 
     /// The same from inside plain text: as the panel closes, VoiceOver is asked
     /// for the text, which begins at the reading position after the jump and
-    /// after Cancel (B291).
+    /// after Cancel (B291). Asked for from a button in the window, it is asked
+    /// back to that button.
     func testThePagePanelAskedForFromPlainTextGoesBackIntoIt() throws {
         let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
         defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
@@ -874,17 +875,82 @@ final class GoToPageTests: XCTestCase {
                     VoiceOverLanding.shared.voiceOverLanded(on: isInText ? text : percent)
                     reader.requestGoToPage()
                     XCTAssertTrue(waitUntil(timeout: 5) { isOpen(in: view) }, "no panel: \(what)")
-                    // Bringing VoiceOver back looks for the text in the middle of the press.
-                    try pressButton(named: button, in: view, saysYes: !isInText)
+                    // Bringing VoiceOver back asks for its element in the middle of the press.
+                    try pressButton(named: button, in: view, saysYes: false)
                     // A turn later VoiceOver has lost the button it was on, and goes to the window's title.
-                    XCTAssertEqual(asked.isEmpty, !isInText, "asked too late, or needlessly: \(what)")
+                    XCTAssertFalse(asked.isEmpty, "asked too late: \(what)")
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
                     // On a slow Mac it is asked twice before it can follow here.
-                    let names = asked.map { $0.accessibilityIdentifier?() ?? "no identifier" }
-                    XCTAssertEqual(Set(names), isInText ? [ReaderTextArea.accessibilityID] : [], what)
+                    let names = asked.map { $0 === percent ? "the button" : $0.accessibilityIdentifier?() ?? "no identifier" }
+                    XCTAssertEqual(Set(names), [isInText ? ReaderTextArea.accessibilityID : "the button"], what)
                     VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words(in: view), "the text has gone"))
                 }
             }
+        }
+    }
+
+    /// Each panel below the status row gives VoiceOver back to what it was on
+    /// as the panel was asked for: the panel's own button, or the control on
+    /// which Go to Page's key was pressed. A listener who left the panel open
+    /// and went on elsewhere stays there (B291).
+    func testAPanelThatClosesGivesVoiceOverBackToWhereItWasAskedFor() throws {
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked: [AnyObject] = []
+        VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
+        let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
+        defer { reader.close() }
+        reader.currentCharacterOffset = 120
+        reader.refreshPlaybackUI(chapterIndex: 0, offset: 120)
+        // The buttons by their hints while no panel is open: a jump changes their labels.
+        let (percent, page, time) = (ReaderViewWording.openPercentHint, ReaderPageWording.openHint, ReaderViewWording.openTimeHint)
+        try withHostedView(
+            BookInfoBar(viewModel: reader).frame(width: 640, height: 160), size: NSSize(width: 640, height: 160),
+            until: { accessibleControls(in: $0).contains { $0.hint == page } }
+        ) { view in
+            reader.hostWindow = view.window
+            /// The button with this hint, as the app holds it.
+            @MainActor func button(_ hint: String) throws -> NSObject {
+                try XCTUnwrap(appElement(under: view) { $0.accessibilityRole?() == .button && $0.accessibilityHelp?() == hint }, "no button: \(hint)")
+            }
+            /// The open panel's field, if one is open, as AppKit names it when VoiceOver lands there: its cell.
+            @MainActor func field() -> NSCell? {
+                view.layoutSubtreeIfNeeded()
+                return editableTextFields(in: view).first?.cell
+            }
+            /// Whether VoiceOver is asked for the button with this hint, which it was on as the panel was opened, by that button or by Go to
+            /// Page's key; nil if it is asked for nothing. It had come to the panel's field, and perhaps gone on to the button `next`.
+            @MainActor func comesBack(to hint: String, byKey: Bool = false, closing: String, goneOnTo next: String? = nil) throws -> Bool? {
+                asked = []
+                let start = try button(hint), next = try next.map { try button($0) }
+                VoiceOverLanding.shared.voiceOverLanded(on: start)
+                if byKey {
+                    reader.requestGoToPage()
+                } else {
+                    _ = accessibleControls(in: view).first { $0.hint == hint }?.element.accessibilityPerformPress()
+                }
+                XCTAssertTrue(waitUntil(timeout: 5) { field() != nil }, "no panel: \(hint)")
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(field()))
+                if let next { VoiceOverLanding.shared.voiceOverLanded(on: next) }
+                try pressButton(named: closing, in: view, saysYes: false)
+                // In the middle of the press: a turn later VoiceOver has lost the button it was on (`comeBack`).
+                XCTAssertTrue(next != nil || !asked.isEmpty, "asked too late, or not at all: \(closing), \(hint)")
+                XCTAssertTrue(waitUntil(timeout: 5) { field() == nil }, "\(closing) left the panel open")
+                // On a slow Mac it is asked twice before it can follow here.
+                let isBroughtBack = asked.isEmpty ? nil : asked.allSatisfy { $0 === start }
+                VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)
+                return isBroughtBack
+            }
+            let (jump, cancel) = (JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle)
+            for closing in [jump, cancel] {
+                for hint in [percent, page, time] {
+                    XCTAssertEqual(try comesBack(to: hint, closing: closing), true, "\(closing): \(hint)")
+                }
+                XCTAssertEqual(try comesBack(to: percent, byKey: true, closing: closing), true, "\(closing), by the key")
+            }
+            XCTAssertNil(try comesBack(to: page, closing: cancel, goneOnTo: time), "fetched back")
         }
     }
 
