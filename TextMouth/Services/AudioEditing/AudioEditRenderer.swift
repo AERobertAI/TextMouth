@@ -414,25 +414,16 @@ struct AudioRenderMetadata: Equatable, Sendable {
     /// The narrator, series, and number the file names: the ones given, and
     /// what they leave out from the render's base (FU121).
     fileprivate(set) var details: NamedDetails
-    /// An export's front cover, shared by all the tag writers (FR124).
-    private(set) var cover: AudioExportCover?
-    /// A save carries existing artwork through. An export chooses its
-    /// picture up front, including when none met the format and size limits.
-    private(set) var keepsOriginalArtwork = true
+    /// A new front cover, or nil to keep the base's common artwork (FR124).
+    let cover: AudioExportCover?
 
     /// The tags of a book called `title`, by `author`, with the `details` the
     /// library knows of it; none for a render that keeps its base's.
-    init(title: String, author: String?, details: NamedDetails = NamedDetails()) {
+    init(title: String, author: String?, details: NamedDetails = NamedDetails(), cover: AudioExportCover? = nil) {
         self.title = title
         self.author = author
         self.details = details
-    }
-
-    /// Supply exactly the cover selected for an export.
-    init(title: String, author: String?, details: NamedDetails = NamedDetails(), cover: AudioExportCover?) {
-        self.init(title: title, author: author, details: details)
         self.cover = cover
-        keepsOriginalArtwork = false
     }
 }
 
@@ -792,7 +783,7 @@ enum AudioEditRenderer {
     static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async throws -> [AVMetadataItem] {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
-        if !metadata.keepsOriginalArtwork { replaced.insert(.commonKeyArtwork) }
+        if metadata.cover != nil { replaced.insert(.commonKeyArtwork) }
         var items: [AVMetadataItem] = []
         let asset = try AudioEditBase.checkedAsset(at: base, name: base.lastPathComponent, preciseTiming: false)
         let common = (try? await asset.load(.commonMetadata)) ?? []

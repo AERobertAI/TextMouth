@@ -57,6 +57,7 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
   It looks for "cover" or "folder" with the extension .jpg, .jpeg, or .png in the book's package, then in its folder of tracks.
   It skips links, pictures stored only in the cloud, other formats, larger pictures and files that changed since you opened Export.
   If neither folder has a usable picture, TextMouth looks in the recording itself, or the first recording when joining tracks.
+  When you convert a recording to M4A or M4B without a replacement picture, it keeps its existing artwork, even if it is larger or in another format.
 - If a new file has too many chapters, TextMouth writes the first ones and tells you how many it kept.
 
 ## What can go wrong

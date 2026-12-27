@@ -51,17 +51,24 @@ final class AudioExportCoverTests: XCTestCase {
             XCTAssertEqual(picture?.bytes, png, format.rawValue)
             if format == .m4a {
                 let saved = try await rendered(base, with: .init(title: "Saved", author: nil))
-                let omitted = try await rendered(base, with: .init(title: "Export", author: nil, cover: nil))
-                XCTAssertNotNil(saved.range(of: marker))
-                XCTAssertNotNil(saved.range(of: png))
-                XCTAssertNil(omitted.range(of: marker))
-                XCTAssertNil(omitted.range(of: png))
+                // No replacement, as when the embedded picture is too
+                // large to select. An export must keep it just as a save does.
+                let exported = try await rendered(base, with: .init(title: "Export", author: nil, cover: nil))
+                for kept in [saved, exported] {
+                    XCTAssertEqual(kept.ranges(of: marker).count, 1)
+                    XCTAssertNotNil(kept.range(of: png))
+                }
+                let jpeg = try Data(contentsOf: requireFile("format-samples/jpeg/page-one.jpg"))
+                let cover = try XCTUnwrap(AudioExportCover(jpeg))
+                let replaced = try await rendered(base, with: .init(title: "Changed", author: nil, cover: cover))
+                XCTAssertEqual(replaced.ranges(of: marker).count, 1)
+                XCTAssertNotNil(replaced.range(of: jpeg))
+                XCTAssertNil(replaced.range(of: png))
             }
         }
     }
 
-    /// Check the file a save or export actually writes. A save keeps
-    /// existing artwork. An export that declined it must leave it out.
+    /// Read back the file a save or export actually writes.
     private func rendered(_ base: AudioEditBase, with metadata: AudioRenderMetadata) async throws -> Data {
         let folder = base.url.deletingLastPathComponent()
         let file = folder.appendingPathComponent(metadata.title + ".m4a")

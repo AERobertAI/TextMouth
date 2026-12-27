@@ -138,7 +138,8 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
 - `AudioExportCover` keeps the original JPEG or PNG, up to 8 MiB, from the package or the first track (FR124).
   Tracks share the picture list from the offer.
   The read opens each candidate relative to the package without following links and checks its `ItemIdentity` before and after reading.
-  The package's picture replaces any common artwork in M4A and M4B.
+  For M4A and M4B, the renderer replaces the base track's common artwork only when it has a new picture.
+  Otherwise even a picture outside the size or format limits stays in the file.
   A FLAC file exposes its picture through Core Audio's album artwork property.
 - `AudioEditRenderer.DecodeShortfall` limits all the silence added across a book to `ImportAudioConverter.soundLengthError` (B266).
   A track cannot disappear entirely.
