@@ -166,39 +166,37 @@ final class LibraryCopyReaderTests: XCTestCase {
     /// A file that has not arrived from the cloud within the limit is
     /// unread, with the limit in the reason; the comparison goes on, and the
     /// wait was not longer than the limit.
-    func testAFileThatDoesNotArriveWithinTheLimitIsUnread() throws {
+    func testAFileThatDoesNotArriveWithinTheLimitIsUnread() async throws {
         let (this, other) = try makeDivergedCopies()
         let cloud = FakeCloud(onlyInCloud: ["bookInfo.json"])
-        let release = DispatchSemaphore(value: 0)
-        addTeardownBlock { for _ in 0..<8 { release.signal() } }
-        let reader = LibraryCopyReader(itemStatus: cloud, fetch: { _ in _ = release.wait(timeout: .now() + 30) }, waitLimit: 1, fetchGuard: FetchGuard())
-        let started = Date()
+        let (held, slots) = heldFetches()
+        let reader = LibraryCopyReader(itemStatus: cloud, fetch: { _ in held.hold(forAtMost: 30) }, waitLimit: 1, fetchGuard: slots)
 
-        let outcome = reader.compare(thisFolder: this, otherFolder: other)
+        let (outcome, elapsed) = await Self.timeComparison(reader, this, other)
 
         guard case .compared(let comparison) = outcome else { return XCTFail("compared: \(outcome)") }
         XCTAssertFalse(comparison.unread.isEmpty)
         XCTAssertTrue(comparison.unread.allSatisfy { $0.reason == .notArrived(seconds: 1) })
-        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "no wait outlasts its limit")
+        XCTAssertEqual(held.arrived, comparison.unread.count, "each late fetch must have started")
+        XCTAssertLessThan(elapsed, .seconds(20), "no wait outlasts its limit")
     }
 
     /// Once the whole comparison has used its time, the files not yet read are
     /// unread for that reason, and the comparison ends.
-    func testFilesLeftWhenTheWholeTimeIsUsedAreUnread() throws {
+    func testFilesLeftWhenTheWholeTimeIsUsedAreUnread() async throws {
         let (this, other) = try makeDivergedCopies()
         let cloud = FakeCloud(onlyInCloud: ["bookInfo.json"])
-        let release = DispatchSemaphore(value: 0)
-        addTeardownBlock { for _ in 0..<8 { release.signal() } }
+        let (held, slots) = heldFetches()
         let reader = LibraryCopyReader(
             itemStatus: cloud,
-            fetch: { _ in _ = release.wait(timeout: .now() + 30) },
+            fetch: { _ in held.hold(forAtMost: 30) },
             waitLimit: 30,
             overallLimit: 1,
             readSlots: 1,
-            fetchGuard: FetchGuard()
+            fetchGuard: slots
         )
 
-        let outcome = reader.compare(thisFolder: this, otherFolder: other)
+        let outcome = await OffMainWork.run { reader.compare(thisFolder: this, otherFolder: other) }
 
         guard case .compared(let comparison) = outcome else { return XCTFail("compared: \(outcome)") }
         XCTAssertEqual(comparison.unread.count, 3)
@@ -238,27 +236,21 @@ final class LibraryCopyReaderTests: XCTestCase {
     func testAFileWhoseLastFetchHasNotReturnedIsNotFetchedAgain() async throws {
         let (this, other) = try makeDivergedCopies()
         let cloud = FakeCloud(onlyInCloud: ["bookInfo.json"])
-        let release = DispatchSemaphore(value: 0)
-        addTeardownBlock { for _ in 0..<16 { release.signal() } }
+        let (held, slots) = heldFetches()
         let calls = OSAllocatedUnfairLock<[String]>(initialState: [])
         let reader = LibraryCopyReader(
             itemStatus: cloud,
             fetch: { url in
                 calls.withLock { $0.append(url.standardizedFileURL.path) }
-                _ = release.wait(timeout: .now() + 30)
+                held.hold(forAtMost: 30)
             },
             waitLimit: 1,
-            fetchGuard: FetchGuard()
+            fetchGuard: slots
         )
 
         _ = await OffMainWork.run { reader.compare(thisFolder: this, otherFolder: other) }
         let first = calls.withLock { $0 }
-        // Time the comparison itself, excluding any delay starting the worker.
-        let (outcome, elapsed) = await OffMainWork.run {
-            let started = ContinuousClock.now
-            let result = reader.compare(thisFolder: this, otherFolder: other)
-            return (result, started.duration(to: ContinuousClock.now))
-        }
+        let (outcome, elapsed) = await Self.timeComparison(reader, this, other)
 
         guard case .compared(let comparison) = outcome else { return XCTFail("compared: \(outcome)") }
         XCTAssertEqual(first.count, 3, "each stuck record was asked for once")
@@ -268,7 +260,7 @@ final class LibraryCopyReaderTests: XCTestCase {
         XCTAssertLessThan(elapsed, .milliseconds(900), "listed at once, with no wait")
 
         // Probe the guard itself so no retry can start another blocking read.
-        for _ in first { release.signal() }
+        held.release(first.count)
         let reusable = await eventually(timeout: 10) {
             first.allSatisfy { path in
                 guard reader.fetchGuard.begin(path) else { return false }
@@ -297,13 +289,12 @@ final class LibraryCopyReaderTests: XCTestCase {
     @MainActor
     func testALongComparisonSaysItIsStillGoing() async throws {
         let (this, other) = try makeDivergedCopies()
-        let release = DispatchSemaphore(value: 0)
-        addTeardownBlock { for _ in 0..<8 { release.signal() } }
+        let (held, slots) = heldFetches()
         let reader = LibraryCopyReader(
             itemStatus: FakeCloud(onlyInCloud: ["bookInfo.json"]),
-            fetch: { _ in _ = release.wait(timeout: .now() + 30) },
+            fetch: { _ in held.hold(forAtMost: 30) },
             waitLimit: 2,
-            fetchGuard: FetchGuard()
+            fetchGuard: slots
         )
         var said: [String] = []
         let model = LibraryComparisonModel(
@@ -339,6 +330,27 @@ final class LibraryCopyReaderTests: XCTestCase {
         guard case .notComparable(let unread) = outcome else { return XCTFail("compared: \(outcome)") }
         XCTAssertEqual(Set(unread.map(\.side)), [.thisCopy, .otherCopy])
         XCTAssertTrue(unread.allSatisfy { if case .cannotBeRead = $0.reason { return true } else { return false } })
+    }
+
+    /// Hold the simulated drive replies without waiting on a semaphore
+    /// that only the test signals (FU43). Release even late arrivals.
+    private func heldFetches() -> (HeldThreads, FetchGuard) {
+        let held = HeldThreads()
+        let slots = FetchGuard()
+        addTeardownBlock { held.release(slots.limit) }
+        return (held, slots)
+    }
+
+    /// Use the sheet's worker and exclude any delay before it starts.
+    private static func timeComparison(
+        _ reader: LibraryCopyReader, _ this: URL, _ other: URL
+    ) async -> (LibraryComparisonOutcome, Duration) {
+        await OffMainWork.run {
+            XCTAssertFalse(Thread.isMainThread, "A slow drive would block the interface")
+            let started = ContinuousClock.now
+            let result = reader.compare(thisFolder: this, otherFolder: other)
+            return (result, started.duration(to: ContinuousClock.now))
+        }
     }
 
     // MARK: - Fetching for the Thread That Waits (B39)
