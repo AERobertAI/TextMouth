@@ -58,6 +58,9 @@ package struct RTFInterpreter {
     private var title = ""
     private var author = ""
     private var infoText = ""
+    /// The field instruction being decoded. An oversized instruction has
+    /// no address. Nested fields in the instruction itself are skipped.
+    private var fieldInstruction: String?
 
     // MARK: Code pages and fonts
 
@@ -96,6 +99,9 @@ package struct RTFInterpreter {
     private var listMarker: String?
     /// The text of the list marker being read.
     private var markerText = ""
+    /// The right edges, `\cellxN`, of the cells of the row defined last,
+    /// `\trowd`, which is no row of a table in a cell.
+    private var cellEdges: [Int] = []
     /// The paragraph properties at the last text, for the paragraph a
     /// document ends in the middle of.
     private var lastParagraphProperties = RTFParagraphProperties()
@@ -246,9 +252,11 @@ package struct RTFInterpreter {
         // as it stands, the innermost first.
         while isReadingSideText { try finishNote() }
         let kind = paragraphKind(of: lastParagraphProperties)
-        if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
+        if case .heading = kind { hasNamedHeading = true }
         var document = RTFDocument()
-        document.blocks = try builder.finish(lastParagraph: kind, inTable: lastParagraphProperties.inTable)
+        document.blocks = try builder.finish(
+            lastParagraph: kind, depth: min(lastParagraphProperties.tableDepth, RTFBlockBuilder.deepestTable)
+        )
         // Text boxes anchored in the paragraph the document ended in
         document.blocks.append(contentsOf: pendingBoxBlocks)
         document.notes = noteBlocks + commentBlocks
@@ -365,11 +373,17 @@ package struct RTFInterpreter {
     /// - Throws: `DocumentTooLargeError`, when a note that ends takes the
     ///   text past the limit.
     private mutating func endGroup() throws {
-        guard let parent = stack.popLast() else {
+        guard var parent = stack.popLast() else {
             isFinished = true
             return
         }
         if state.destination != parent.destination {
+            // The instruction and result are siblings. Carry the address
+            // only on their enclosing field, never into the following text.
+            if state.destination == .fieldInstruction {
+                if parent.link == nil, let fieldInstruction { parent.link = DocumentLink.address(inField: fieldInstruction) }
+                fieldInstruction = nil
+            }
             try finishDestination(state.destination, parent: parent.destination)
         }
         state = parent
@@ -381,6 +395,11 @@ package struct RTFInterpreter {
     /// not known starts a skipped destination.
     private mutating func destination(named name: String, starred: Bool) -> RTFDestination? {
         if state.destination.isMargin { return marginDestination(named: name, starred: starred) }
+        if state.destination == .fieldInstruction {
+            // Keep the words of formatting groups, but never let another
+            // destination (especially a nested field result) reach the body.
+            return starred || RTFDestination.named(name) != nil ? .skipped : nil
+        }
         // The words in a shape's text box (`\shptxt`, and `\dptxbxtext` of an
         // old drawing object) are text of the document, set in a frame: they
         // are read, right after the paragraph that holds the shape's anchor (in
@@ -431,7 +450,15 @@ package struct RTFInterpreter {
             default: return .skipped
             }
         }
-        if name == "fldrslt" { state.isInFieldResult = true }
+        // A field's words are the document's, wherever they stand in it, but not its instruction.
+        switch name {
+        case "field": state.isInField = true
+        case "fldrslt": (state.isInField, state.isInFieldResult) = (false, true)
+        case "fldinst" where state.isInField: return .fieldInstruction
+        default: break
+        }
+        // The look of a nested row, which holds the word that ends the row.
+        if name == "nesttableprops" { return nil }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
     }
@@ -481,8 +508,10 @@ package struct RTFInterpreter {
     /// its anchor, as a text box is (in a note or a box, where it stands).
     private mutating func writeDescriptions(floating: Bool) throws {
         var words = PictureMarkdown.unrepeated(shapes.map(\.words))
+        let isRule = shapes.contains(where: \.isRule)
         shapes = []
         guard !state.isUnreadRun else { return }
+        if isRule { builder.noteLine() }
         // A drawing in the line is stored twice (a SHAPE field): as a shape
         // and, right after, as a picture of it, which has no need to say that
         // it has no description.
@@ -502,7 +531,7 @@ package struct RTFInterpreter {
                 pendingBoxBlocks.removeLast()
             }
             try beginWords()
-            for words in words { try builder.appendPicture(words) }
+            for words in words { try builder.appendPicture(words, link: state.link) }
         }
     }
 
@@ -515,7 +544,7 @@ package struct RTFInterpreter {
     /// description.
     private static func isUnsaid(_ block: RTFBlock) -> Bool {
         guard case .paragraph(let paragraph) = block, paragraph.inlines.count == 1,
-              case .picture(let words) = paragraph.inlines[0] else { return false }
+              case .picture(let words, _) = paragraph.inlines[0] else { return false }
         return PictureMarkdown.isUnsaid(words)
     }
 
@@ -528,6 +557,8 @@ package struct RTFInterpreter {
         }
         state.destination = destination
         switch destination {
+        case .fieldInstruction:
+            fieldInstruction = ""
         case .title, .author:
             infoText = ""
         case .propertyName:
@@ -572,6 +603,7 @@ package struct RTFInterpreter {
         listMarker = nil
         spentAtToldShape = nil
         state.paragraph = RTFParagraphProperties()
+        state.link = nil
         state.isBold = false
         state.isItalic = false
         if sideText == .comment { state.isHidden = false }
@@ -592,7 +624,7 @@ package struct RTFInterpreter {
     private var holdsNoteMark = false
 
     /// The text held while `holdsNoteMark`, in the emphasis it was set in.
-    private typealias HeldText = (text: String, bold: Bool, italic: Bool, size: Int)
+    private typealias HeldText = (text: String, bold: Bool, italic: Bool, size: Int, link: String?)
     private var heldNoteMark: [HeldText] = []
 
     /// Ends the wait for a custom mark. Text held before a `\pard` that is no
@@ -608,7 +640,7 @@ package struct RTFInterpreter {
         if isParagraphStart && length <= Self.longestNoteMark { return }
         for piece in held {
             lastParagraphProperties = state.paragraph
-            try builder.appendText(piece.text, bold: piece.bold, italic: piece.italic, size: piece.size)
+            try builder.appendText(piece.text, bold: piece.bold, italic: piece.italic, size: piece.size, link: piece.link)
         }
     }
 
@@ -632,7 +664,7 @@ package struct RTFInterpreter {
         try endNoteMarkWait(isParagraphStart: false)
         commentLead = nil
         // Whatever the note leaves open is closed as paragraphs of body text.
-        let blocks = try builder.finish(lastParagraph: .body, inTable: false)
+        let blocks = try builder.finish(lastParagraph: .body, depth: 0)
         let spent = builder.spentBytes
         builder = saved.builder
         listMarker = saved.listMarker
@@ -651,11 +683,13 @@ package struct RTFInterpreter {
 
     /// Writes the text boxes anchored in the paragraph or cell that has just
     /// ended, right after it, in its cell when it is in one.
-    /// - Parameter afterCell: whether a `\cell` ended it, so the cell is the
-    ///   last one of the row.
-    private mutating func writeBoxes(inTable: Bool, afterCell: Bool = false) {
+    /// - Parameters:
+    ///   - depth: how deep in tables that paragraph or cell is.
+    ///   - afterCell: whether a `\cell` ended it, so the cell is the last one
+    ///     of the row.
+    private mutating func writeBoxes(depth: Int, afterCell: Bool = false) throws {
         guard !isReadingSideText, !pendingBoxBlocks.isEmpty else { return }
-        builder.appendBoxBlocks(pendingBoxBlocks, inTable: inTable, afterCell: afterCell)
+        try builder.appendBoxBlocks(pendingBoxBlocks, depth: depth, afterCell: afterCell)
         pendingBoxBlocks = []
     }
 
@@ -714,7 +748,7 @@ package struct RTFInterpreter {
             // The picture is known by the file's whole name, which tells it
             // from another of the same shown name, so that three of those are
             // not taken for one ornament shown three times.
-            try builder.appendPicture(PictureMarkdown.words(description: nil, picture: file))
+            try builder.appendPicture(PictureMarkdown.words(description: nil, picture: file), link: state.link)
         } else {
             // Spaces keep the line apart from the words around it.
             try builder.appendText(
@@ -841,6 +875,7 @@ package struct RTFInterpreter {
     private var isIgnoringText: Bool {
         switch state.destination {
         case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
+        case .fieldInstruction: return fieldInstruction == nil
         default: return false
         }
     }
@@ -875,12 +910,18 @@ package struct RTFInterpreter {
             }
             let words = RTFInterpreter.readable(text)
             if holdsNoteMark {
-                heldNoteMark.append((words, state.isBold, state.isItalic, state.fontSize))
+                heldNoteMark.append((words, state.isBold, state.isItalic, state.fontSize, state.link))
                 return
             }
             lastParagraphProperties = state.paragraph
             if words.contains(where: { !$0.isWhitespace }) { try beginWords() }
-            try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize)
+            try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize, link: state.link)
+        case .fieldInstruction:
+            if let size = fieldInstruction?.utf8.count, text.utf8.count <= DocumentLink.longestAddress - size {
+                fieldInstruction?.append(text)
+            } else {
+                fieldInstruction = nil
+            }
         case .margin:
             if !state.isUnreadRun { margins.add(RTFInterpreter.readable(text)) }
         case .marginFieldCode:
@@ -1010,13 +1051,13 @@ package struct RTFInterpreter {
         case .styleEntry:
             readStyleWord(name, parameter)
         case .listTable:
-            readListWord(name, parameter)
+            listTable.read(name, parameter)
         case .margin where Self.isMarginBreak(name):
             margins.addBreak()
         case .margin where name == "chpgn":
             if !state.isUnreadRun { margins.addPageNumber() }
         case .body, .note, .box, .comment, .commentAuthor, .listText, .title, .author, .propertyName, .propertyValue,
-             .margin, .marginField, .marginFieldCode:
+             .margin, .marginField, .marginFieldCode, .fieldInstruction:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
                let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without
@@ -1032,7 +1073,7 @@ package struct RTFInterpreter {
                 state.unicodeSkip = max(parameter ?? 1, 0)
             } else if state.destination.isBody {
                 try readBodyWord(name, parameter)
-            } else if state.destination.isMargin, let word = BodyWord.byName[name] {
+            } else if state.destination.isMargin || state.destination == .fieldInstruction, let word = BodyWord.byName[name] {
                 formatCharacters(word, parameter)
             }
         }
@@ -1088,19 +1129,6 @@ package struct RTFInterpreter {
         }
     }
 
-    /// Words of the list table and the list override table.
-    private mutating func readListWord(_ name: String, _ parameter: Int?) {
-        switch name {
-        case "list": listTable.beginList()
-        case "listlevel": listTable.beginLevel()
-        case "listoverride": listTable.beginOverride()
-        case "levelnfc": if let parameter { listTable.setLevelFormat(parameter) }
-        case "listid": if let parameter { listTable.setListID(parameter) }
-        case "ls": if let parameter { listTable.setOverrideNumber(parameter) }
-        default: break
-        }
-    }
-
     /// The control words the body reads, found by name in one lookup: a
     /// document can hold millions of them, and a chain of string comparisons
     /// for each would be slow.
@@ -1108,7 +1136,8 @@ package struct RTFInterpreter {
         case ansi, mac, pc, pca, ansicpg, deff
         case plain, b, i, v, deleted, mvf, f, fs, uc
         case line, lbr, par, pard, s, outlinelevel, ls, ilvl, intbl, itap
-        case cell, row, nestcell
+        case cell, row, nestcell, nestrow, trowd, cellx
+        case brdrt, brdrb, brdrnil, brdrnone
         case page, pagebb, sect, sectd, sbkpage, sbkeven, sbkodd, sbknone, sbkcol
         case facingp, titlepg
 
@@ -1168,21 +1197,29 @@ package struct RTFInterpreter {
         case .outlinelevel: state.paragraph.outlineLevel = parameter
         case .ls: state.paragraph.listOverride = parameter
         case .ilvl: state.paragraph.listLevel = min(max(parameter ?? 0, 0), 8)
-        case .intbl: state.paragraph.inTable = true
-        case .itap: state.paragraph.inTable = (parameter ?? 1) > 0
+        case .intbl: state.paragraph.tableDepth = max(state.paragraph.tableDepth, 1)
+        case .itap: state.paragraph.tableDepth = max(parameter ?? 1, 0)
 
-        // Tables. A nested cell ends a paragraph of the cell it is in, and a
-        // nested row ends nothing: the words of a nested table stay in the
-        // cell around it.
-        case .cell:
+        // The paragraph's border, whose sides may also be named to say that they have none
+        case .brdrt, .brdrb: state.paragraph.hasLine = true
+        case .brdrnil, .brdrnone: state.paragraph.hasLine = false
+
+        // Tables. The words for a nested table's end say only that it is
+        // nested; the paragraph says how deep.
+        case .cell, .nestcell:
             try endNoteMarkWait(isParagraphStart: false)
-            try endCell()
-        case .row:
+            try endCell(depth: word == .cell ? 1 : max(state.paragraph.tableDepth, 2))
+        case .trowd, .cellx:
+            // Nothing depends on the columns of a table in a cell
+            guard state.paragraph.tableDepth < 2 else { break }
+            if word == .trowd {
+                cellEdges = []
+            } else if cellEdges.count <= Int(UInt16.max) { // No Markdown table has more columns
+                cellEdges.append(parameter ?? 0)
+            }
+        case .row, .nestrow:
             try endNoteMarkWait(isParagraphStart: false)
-            try endRow()
-        case .nestcell:
-            try endNoteMarkWait(isParagraphStart: false)
-            try endParagraph(inTable: true)
+            try endRow(depth: word == .row ? 1 : max(state.paragraph.tableDepth, 2))
 
         // Pages and sections
         case .page:
@@ -1214,10 +1251,14 @@ package struct RTFInterpreter {
         }
     }
 
-    /// What the paragraph with these properties is: a heading by its outline
-    /// level, or else its style; a list item when it has a list marker or a
-    /// list; and otherwise body text.
+    /// What the paragraph with these properties, which ends, is: a heading by
+    /// its outline level, or else its style; a list item when it has a list
+    /// marker or a list; and otherwise body text. A paragraph in a list is
+    /// counted, a heading too, but not one without words, which is dropped.
     private mutating func paragraphKind(of properties: RTFParagraphProperties) -> RTFBlockBuilder.Kind {
+        guard builder.currentParagraphHasWords else { return .body }
+        let list = properties.listOverride ?? 0
+        let counted = list > 0 ? listTable.marker(ls: list, level: properties.listLevel) : nil
         let headingLevel: Int?
         if isReadingNote {
             // A note's own text is never a heading, whatever its style says.
@@ -1231,44 +1272,55 @@ package struct RTFInterpreter {
         }
         if let headingLevel { return .heading(headingLevel) }
 
-        let list = properties.listOverride ?? 0
         guard listMarker != nil || list > 0 else { return .body }
-        let numbered: Bool
-        if list > 0, let known = listTable.isNumbered(ls: list, level: properties.listLevel) {
-            numbered = known
-        } else if let marker = listMarker {
+        // The number the file shows wins over the count of it.
+        let shown = listMarker.flatMap(Self.number(inMarker:))
+        switch counted {
+        case .bullet?:
+            return .listItem(level: properties.listLevel, numbered: false)
+        case .number(let number)?:
+            return .listItem(level: properties.listLevel, numbered: true, number: shown ?? number)
+        case nil:
             // The table does not say: a marker with a letter or digit is a
             // number, and any other (a bullet) is not.
-            numbered = marker.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-        } else {
-            numbered = false
+            let numbered = listMarker?.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) ?? false
+            return .listItem(level: properties.listLevel, numbered: numbered, number: shown)
         }
-        return .listItem(level: properties.listLevel, numbered: numbered)
+    }
+
+    /// The number of its item that the list marker `marker` shows, the last
+    /// one in it ("3.", "1.3)"): nil where that is a letter or a Roman numeral.
+    private static func number(inMarker marker: String) -> Int? {
+        ListLevelFormat.number(marker.split { !$0.isLetter && !$0.isNumber }.last.map(String.init))
     }
 
     /// `\par`: the paragraph ends.
-    private mutating func endParagraph(inTable forcedInTable: Bool = false) throws {
+    private mutating func endParagraph() throws {
         let properties = state.paragraph
         let kind = paragraphKind(of: properties)
-        // A heading that holds no words (all hidden, say) names no heading
-        if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
-        try builder.finishParagraph(kind, inTable: forcedInTable || properties.inTable)
-        writeBoxes(inTable: forcedInTable || properties.inTable)
+        if case .heading = kind { hasNamedHeading = true }
+        let depth = min(properties.tableDepth, RTFBlockBuilder.deepestTable)
+        if properties.hasLine { builder.noteLine() }
+        try builder.finishParagraph(kind, depth: depth)
+        try writeBoxes(depth: depth)
         listMarker = nil
     }
 
-    /// `\cell`: the cell ends.
-    private mutating func endCell() throws {
+    /// `\cell`, `\nestcell`: the cell of the table `depth` deep ends. In a
+    /// table too deep to be one, a paragraph of the cell around it ends.
+    private mutating func endCell(depth: Int) throws {
+        guard depth <= RTFBlockBuilder.deepestTable else { return try endParagraph() }
         // The cell's last paragraph is a paragraph of the table whatever
         // its properties say.
-        try builder.endCell(lastParagraph: paragraphKind(of: state.paragraph))
-        writeBoxes(inTable: true, afterCell: true)
+        try builder.endCell(lastParagraph: paragraphKind(of: state.paragraph), depth: depth)
+        try writeBoxes(depth: depth, afterCell: true)
         listMarker = nil
     }
 
-    /// `\row`: the row ends.
-    private mutating func endRow() throws {
-        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph))
+    /// `\row`, `\nestrow`: the row of the table `depth` deep ends.
+    private mutating func endRow(depth: Int) throws {
+        guard depth <= RTFBlockBuilder.deepestTable else { return }
+        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph), depth: depth, edges: depth == 1 ? cellEdges : [])
         listMarker = nil
     }
 }

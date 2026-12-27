@@ -21,7 +21,8 @@ package struct RTFBlockBuilder {
         /// A heading at this level, 1 to 6.
         case heading(Int)
         /// An item of a list, at this depth (0 is the outermost list).
-        case listItem(level: Int, numbered: Bool)
+        /// A known number can restart a list or resume it after a break.
+        case listItem(level: Int, numbered: Bool, number: Int? = nil)
     }
 
     // MARK: State
@@ -45,13 +46,54 @@ package struct RTFBlockBuilder {
     /// the same, so a paragraph built of many small pieces is not copied
     /// again with each. It is closed into the paragraph when anything else
     /// is added, and when the paragraph ends.
-    private var openRun: (text: String, bold: Bool, italic: Bool, size: Int)?
+    private var openRun: (text: String, bold: Bool, italic: Bool, size: Int, link: String?)?
+    /// Whether the paragraph before has a line. Paragraphs in a row share
+    /// theirs: a box around some of them has none between them.
+    private var followsLine = false
 
-    /// The table being read: its finished rows, the row's finished cells,
-    /// and the paragraphs of the cell being read.
-    private var table: RTFTable?
-    private var row: [[RTFParagraph]] = []
-    private var cell: [RTFParagraph] = []
+    /// A table being read: its finished rows, the finished cells of the row
+    /// being read, and the blocks of the cell being read.
+    private struct OpenTable {
+        var table = RTFTable()
+        var row: [[RTFBlock]] = []
+        var cell: [RTFBlock] = []
+        /// Where the cells of each finished row begin, in twips.
+        var starts: [Int: [Int]] = [:]
+
+        /// The cell being read ends.
+        mutating func endCell() {
+            row.append(cell)
+            cell = []
+        }
+
+        /// The row being read ends, if it has a cell. `edges` are the right
+        /// edges of its cells, where the document says them all.
+        mutating func endRow(edges: [Int] = []) {
+            guard !row.isEmpty else { return }
+            if edges.count == row.count { starts[table.rows.count] = [Int(Int32.min)] + edges.dropLast() }
+            table.rows.append(row)
+            row = []
+        }
+
+        /// The table ends, with any cell and row that damage left open: nil
+        /// when no cell of it holds a word (a layout grid). Where every row
+        /// says its edges, the cells after a wide one move to their columns,
+        /// which may begin some points apart: no column is that narrow.
+        mutating func end() -> RTFTable? {
+            if !cell.isEmpty { endCell() }
+            endRow()
+            if starts.count == table.rows.count { table.rows = DocumentTable.aligned(table.rows, starts: starts, slack: 100) }
+            return table.rows.contains { $0.contains { !$0.isEmpty } } ? table : nil
+        }
+    }
+
+    /// The tables being read, outermost first, each in a cell of the one before.
+    private var tables: [OpenTable] = []
+
+    /// How deep tables nest in what is read. HTML may nest 128 levels
+    /// (`MarkupGuard`): a table takes four of them, and lists some more. The
+    /// words of a table nested deeper stay in the cell around it.
+    static let deepestTable = 8
 
     // MARK: Pages
 
@@ -125,9 +167,9 @@ package struct RTFBlockBuilder {
 
     /// Adds `text` to the paragraph, in the given emphasis and size, with
     /// the page breaks that wait written right before its first letter or
-    /// digit. Text that continues a run in the same style joins it.
+    /// digit. Text that continues a run in the same style and link joins it.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int) throws {
+    package mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int, link: String? = nil) throws {
         guard !text.isEmpty else { return }
         try spend(Int64(text.utf8.count) + Self.runAllowance)
         // A section break is settled by the first words after it, not by
@@ -139,12 +181,12 @@ package struct RTFBlockBuilder {
             // The text before the first letter or digit, then the pages
             // that begin there, then the rest.
             let before = remaining[..<split]
-            if !before.isEmpty { add(String(before), bold: bold, italic: italic, size: size) }
+            try add(String(before), bold: bold, italic: italic, size: size, link: link)
             closeRun()
             paragraph.inlines.append(contentsOf: takePendingBreaks())
             remaining = remaining[split...]
         }
-        add(String(remaining), bold: bold, italic: italic, size: size)
+        try add(String(remaining), bold: bold, italic: italic, size: size, link: link)
         if !hasCountedText { hasCountedText = text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
     }
 
@@ -159,11 +201,11 @@ package struct RTFBlockBuilder {
         return breaks
     }
 
-    /// Adds a picture read as `words` where it stands, with the pages that
-    /// wait written before it, as before a word.
+    /// Adds a picture read as `words` where it stands, part of the link to
+    /// `link`, with the pages that wait written before it, as before a word.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func appendPicture(_ words: String) throws {
-        try spend(Int64(words.utf8.count) + Self.runAllowance)
+    package mutating func appendPicture(_ words: String, link: String?) throws {
+        try spend(Int64(words.utf8.count + (link?.utf8.count ?? 0)) + Self.runAllowance)
         resolveSectionBreak()
         closeRun()
         if firstCountedIndex(in: Substring(words)) != nil {
@@ -171,7 +213,7 @@ package struct RTFBlockBuilder {
             paragraph.inlines.append(contentsOf: takePendingBreaks())
             hasCountedText = true
         }
-        paragraph.inlines.append(.picture(words))
+        paragraph.inlines.append(.picture(words, link: link))
     }
 
     /// The index of the first letter or digit in `text`, or nil.
@@ -184,22 +226,24 @@ package struct RTFBlockBuilder {
         return nil
     }
 
-    /// Appends text to the open run when its style is the same, and to a
-    /// new run otherwise.
-    private mutating func add(_ text: String, bold: Bool, italic: Bool, size: Int) {
+    /// Appends text to the open run when its style and link are the same.
+    /// Charge each new anchor to the budget, including a long field repeated
+    /// on many lines and links inside repeated cells.
+    private mutating func add(_ text: String, bold: Bool, italic: Bool, size: Int, link: String?) throws {
         guard !text.isEmpty else { return }
-        if let open = openRun, open.bold == bold, open.italic == italic, open.size == size {
+        if let open = openRun, open.bold == bold, open.italic == italic, open.size == size, open.link == link {
             openRun?.text.append(text)
         } else {
+            if let link, link != openRun?.link { try spend(Int64(link.utf8.count)) }
             closeRun()
-            openRun = (text, bold, italic, size)
+            openRun = (text, bold, italic, size, link)
         }
     }
 
     /// Moves the open run into the paragraph.
     private mutating func closeRun() {
         if let open = openRun {
-            paragraph.inlines.append(.text(open.text, bold: open.bold, italic: open.italic, size: open.size))
+            paragraph.inlines.append(.text(open.text, bold: open.bold, italic: open.italic, size: open.size, link: open.link))
             openRun = nil
         }
     }
@@ -211,7 +255,7 @@ package struct RTFBlockBuilder {
     /// - Parameter bullets: the characters that are bullets.
     package mutating func takeBulletMark(from bullets: Set<Character>) -> String? {
         closeRun()
-        guard paragraph.inlines.count == 1, case .text(let text, _, _, _) = paragraph.inlines[0] else { return nil }
+        guard paragraph.inlines.count == 1, case .text(let text, _, _, _, nil) = paragraph.inlines[0] else { return nil }
         let mark = text.trimmingCharacters(in: .whitespaces)
         guard mark.count == 1, let character = mark.first, bullets.contains(character) else { return nil }
         paragraph = RTFParagraph()
@@ -222,6 +266,11 @@ package struct RTFBlockBuilder {
     package mutating func appendLineBreak() {
         closeRun()
         paragraph.inlines.append(.lineBreak)
+    }
+
+    /// A line is drawn above, below, or in the paragraph.
+    mutating func noteLine() {
+        paragraph.hasLine = true
     }
 
     // MARK: Page breaks
@@ -291,7 +340,7 @@ package struct RTFBlockBuilder {
     /// new are read before its first words. Called only where headers and
     /// footers are read. A table never goes on from one section to the next.
     mutating func beginSection(margins texts: [MarginText]) {
-        closeTable()
+        closeTables(to: 0)
         margins.begin(texts)
     }
 
@@ -313,58 +362,79 @@ package struct RTFBlockBuilder {
     // MARK: Paragraphs
 
     /// Ends the paragraph being read as `kind`. A paragraph with no words is
-    /// dropped (but ends a table that is open, unless it is in the table).
-    /// - Parameter inTable: whether the paragraph is part of a table cell.
+    /// dropped, unless it is a line outside tables, but it too ends the tables
+    /// it stands outside of.
+    /// - Parameter depth: how deep in tables the paragraph is: 0 outside
+    ///   them, 1 in a cell, 2 in a cell of a table in a cell.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func finishParagraph(_ kind: Kind, inTable: Bool) throws {
+    package mutating func finishParagraph(_ kind: Kind, depth: Int) throws {
+        try spend(Self.paragraphAllowance)
+        let finished = takeParagraph()
+        closeTables(to: depth)
+        let sharesLine = followsLine
+        followsLine = finished.hasLine
+        guard finished.hasWords else {
+            if finished.hasLine, !sharesLine, depth == 0 { blocks.append(.line) }
+            return
+        }
+        try openTables(to: depth)
+        append(finished, as: kind)
+    }
+
+    /// Takes the paragraph being read, which ends, and begins another.
+    private mutating func takeParagraph() -> RTFParagraph {
         closeRun()
         let finished = paragraph
         paragraph = RTFParagraph()
         paragraphBreakCounted = false
         settleParagraphBreak(of: finished)
-        try spend(Self.paragraphAllowance)
-        if inTable {
-            if finished.hasWords { cell.append(Self.markingListItem(finished, as: kind)) }
-            return
-        }
-        closeTable()
-        guard finished.hasWords else { return }
+        return finished
+    }
+
+    /// Writes `paragraph` as `kind`. A heading in a cell is a paragraph.
+    private mutating func append(_ paragraph: RTFParagraph, as kind: Kind) {
         switch kind {
-        case .body: blocks.append(.paragraph(finished))
-        case .heading(let level): blocks.append(.heading(finished, level: level))
-        case .listItem(let level, let numbered): blocks.append(.listItem(finished, level: level, numbered: numbered))
+        case .heading(let level) where tables.isEmpty: append(.heading(paragraph, level: level))
+        case .body, .heading: append(.paragraph(paragraph))
+        case .listItem(let level, let numbered, let number):
+            var item = paragraph
+            item.listNumber = number
+            append(.listItem(item, level: level, numbered: numbered))
+        }
+    }
+
+    /// Writes `block` into the cell being read, or outside tables into the body.
+    private mutating func append(_ block: RTFBlock) {
+        if tables.isEmpty {
+            blocks.append(block)
+        } else {
+            tables[tables.count - 1].cell.append(block)
         }
     }
 
     // MARK: Text boxes
 
     /// Adds the text of shapes' text boxes right after the paragraph or cell
-    /// that has just ended and held their anchors: as blocks of the body, or as
-    /// paragraphs of the cell (a cell holds paragraphs, not blocks). The pages
-    /// that wait begin at the first letter or digit written, the box's when
-    /// the paragraph held none of its own (a paragraph with nothing but a
+    /// that has just ended and held their anchors: as blocks of the body, or,
+    /// in a cell, as its paragraphs, with those of any table in a box. The
+    /// pages that wait begin at the first letter or digit written, the box's
+    /// when the paragraph held none of its own (a paragraph with nothing but a
     /// shape), as they would at the paragraph's.
     /// - Parameters:
-    ///   - inTable: whether the paragraph that ended is in a table's cell.
+    ///   - depth: how deep in tables the paragraph that ended is.
     ///   - afterCell: whether a `\cell` ended it, so that the cell has been
     ///     closed into its row.
-    package mutating func appendBoxBlocks(_ boxes: [RTFBlock], inTable: Bool, afterCell: Bool) {
-        var boxes = boxes
-        guard inTable else {
-            for index in boxes.indices {
-                if placePendingBreaks(in: &boxes[index]) { break }
-            }
-            blocks.append(contentsOf: boxes)
-            return
+    /// - Throws: `DocumentTooLargeError`.
+    package mutating func appendBoxBlocks(_ boxes: [RTFBlock], depth: Int, afterCell: Bool) throws {
+        var boxes = depth == 0 ? boxes : RTFHTMLWriter.paragraphs(of: boxes).filter(\.hasWords).map(RTFBlock.paragraph)
+        for index in boxes.indices {
+            if placePendingBreaks(in: &boxes[index]) { break }
         }
-        var paragraphs = RTFHTMLWriter.paragraphs(of: boxes).filter(\.hasWords)
-        for index in paragraphs.indices {
-            if placePendingBreaks(in: &paragraphs[index]) { break }
-        }
-        if afterCell, !row.isEmpty {
-            row[row.count - 1].append(contentsOf: paragraphs)
+        try openTables(to: depth)
+        if afterCell, let innermost = tables.indices.last, let ended = tables[innermost].row.indices.last {
+            tables[innermost].row[ended] += boxes
         } else {
-            cell.append(contentsOf: paragraphs)
+            for box in boxes { append(box) }
         }
     }
 
@@ -399,6 +469,8 @@ package struct RTFBlockBuilder {
             }
             block = .table(table)
             return settled
+        case .line:
+            return false
         }
     }
 
@@ -408,7 +480,7 @@ package struct RTFBlockBuilder {
             let inline = paragraph.inlines[index]
             let text: String
             switch inline {
-            case .text(let words, _, _, _), .picture(let words): text = words
+            case .text(let words, _, _, _, _), .picture(let words, _): text = words
             case .lineBreak, .pageBreak: continue
             }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
@@ -419,11 +491,11 @@ package struct RTFBlockBuilder {
                 // The text before the first letter or digit, then the pages
                 // that begin there, then the rest. A picture is not cut in two.
                 var pieces: [RTFInline] = []
-                if case .text(_, let bold, let italic, let size) = inline {
+                if case .text(_, let bold, let italic, let size, let link) = inline {
                     let before = words[..<split]
-                    if !before.isEmpty { pieces.append(.text(String(before), bold: bold, italic: italic, size: size)) }
+                    if !before.isEmpty { pieces.append(.text(String(before), bold: bold, italic: italic, size: size, link: link)) }
                     pieces += takePendingBreaks()
-                    pieces.append(.text(String(words[split...]), bold: bold, italic: italic, size: size))
+                    pieces.append(.text(String(words[split...]), bold: bold, italic: italic, size: size, link: link))
                 } else {
                     pieces = takePendingBreaks() + [inline]
                 }
@@ -437,72 +509,59 @@ package struct RTFBlockBuilder {
 
     // MARK: Tables
 
-    /// `paragraph` for a table's cell: when it is a list item, carrying its
-    /// place in the list (a heading or body paragraph carries nothing).
-    private static func markingListItem(_ paragraph: RTFParagraph, as kind: Kind) -> RTFParagraph {
-        guard case .listItem(let level, let numbered) = kind else { return paragraph }
-        var marked = paragraph
-        marked.listItem = RTFListPosition(level: level, numbered: numbered)
-        return marked
+    /// Begins tables, each in the cell being read, until they are `depth` deep.
+    /// - Throws: `DocumentTooLargeError`: a table is charged as a paragraph is.
+    private mutating func openTables(to depth: Int) throws {
+        while tables.count < depth {
+            try spend(Self.paragraphAllowance)
+            tables.append(OpenTable())
+        }
     }
 
-    /// `\cell`: the cell ends. Its paragraph, if it holds words, is the
-    /// cell's last.
-    /// - Parameter kind: what that last paragraph is, which matters when it
-    ///   is a list item: the cell then writes its number or bullet. A
-    ///   paragraph that `\cell` ends has no `\par` of its own.
+    /// Ends the tables deeper than `depth`: each goes into the cell around
+    /// it, or into the body, unless it holds no word.
+    private mutating func closeTables(to depth: Int) {
+        while tables.count > depth, var innermost = tables.popLast() {
+            if let table = innermost.end() { append(.table(table)) }
+        }
+    }
+
+    /// `\cell`: the cell of the table `depth` deep ends. Its paragraph, if it
+    /// holds words, is the cell's last.
+    /// - Parameter kind: what that last paragraph is: one that `\cell` ends
+    ///   has no `\par` of its own.
     /// - Throws: `DocumentTooLargeError`: every cell is charged to the budget,
     ///   empty or not.
-    package mutating func endCell(lastParagraph kind: Kind = .body) throws {
+    package mutating func endCell(lastParagraph kind: Kind = .body, depth: Int = 1) throws {
         // A cell costs what a paragraph does: it writes a `td`, and may write more
         try spend(Self.paragraphAllowance)
-        closeRun()
-        settleParagraphBreak(of: paragraph)
-        if paragraph.hasWords { cell.append(Self.markingListItem(paragraph, as: kind)) }
-        paragraph = RTFParagraph()
-        paragraphBreakCounted = false
-        row.append(cell)
-        cell = []
-        if table == nil { table = RTFTable() }
+        let finished = takeParagraph()
+        closeTables(to: depth)
+        try openTables(to: depth)
+        if finished.hasWords { append(finished, as: kind) }
+        followsLine = false
+        tables[depth - 1].endCell()
     }
 
-    /// `\row`: the row ends.
-    /// - Parameter kind: what the words not yet closed in a cell are.
+    /// `\row`: the row of the table `depth` deep ends.
+    /// - Parameters:
+    ///   - kind: what the words not yet closed in a cell are.
+    ///   - edges: the right edges of its cells, `\cellx`, in twips.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func endRow(lastParagraph kind: Kind = .body) throws {
+    package mutating func endRow(lastParagraph kind: Kind = .body, depth: Int = 1, edges: [Int] = []) throws {
+        closeTables(to: depth)
         // Words not yet closed in a cell are kept in one.
-        closeRun()
-        if paragraph.hasWords || !cell.isEmpty { try endCell(lastParagraph: kind) }
-        guard !row.isEmpty else { return }
-        if table == nil { table = RTFTable() }
-        table?.rows.append(row)
-        row = []
+        if currentParagraphHasWords || (tables.count == depth && !tables[depth - 1].cell.isEmpty) {
+            try endCell(lastParagraph: kind, depth: depth)
+        }
+        if tables.count == depth { tables[depth - 1].endRow(edges: edges) }
     }
 
-    /// Ends the table that is open, if any. A table in which no cell holds
-    /// a word (a layout grid) is dropped.
-    private mutating func closeTable() {
-        guard table != nil || !row.isEmpty || !cell.isEmpty else { return }
-        // Cells and rows left open by a damaged table are closed here.
-        if !cell.isEmpty { row.append(cell); cell = [] }
-        if !row.isEmpty {
-            // Words in a table's cell that no `\cell` or `\row` ever closed are
-            // in a table all the same
-            if table == nil { table = RTFTable() }
-            table?.rows.append(row)
-            row = []
-        }
-        if let finished = table, finished.rows.contains(where: { $0.contains { !$0.isEmpty } }) {
-            blocks.append(.table(finished))
-        }
-        table = nil
-    }
-
-    /// Ends the document: an unfinished paragraph and an open table are
+    /// Ends the document: an unfinished paragraph and the open tables are
     /// closed as `kind` and returned with every block.
-    package mutating func finish(lastParagraph kind: Kind, inTable: Bool) throws -> [RTFBlock] {
-        try finishParagraph(kind, inTable: inTable)
-        closeTable()
+    package mutating func finish(lastParagraph kind: Kind, depth: Int) throws -> [RTFBlock] {
+        try finishParagraph(kind, depth: depth)
+        closeTables(to: 0)
         return blocks
     }
 }

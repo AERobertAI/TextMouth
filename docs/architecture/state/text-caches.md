@@ -90,6 +90,7 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
 
 - New imports, new feed articles, Reload from Web and Storage's Redo Text Extraction opt into `TableExtraction`.
   Automatic rebuilds follow `Book.tableReading`, else the marker in content.md.
+  Rich text and OpenDocument always have commas (`BookFormat.alwaysReadsTableCommas`, FR125), and a book that never recorded them still doesn't, so no other device reads it again.
   A recorded reading holds even when content.md has lost its marker, and a Markdown file's own marker decides nothing (B92).
   Spreadsheets have a [reading of their own](imports-slides-sheets.md#the-column-names-switch).
   Replace Existing takes the new copy's reading.

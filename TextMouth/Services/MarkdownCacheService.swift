@@ -535,11 +535,12 @@ enum MarkdownCacheService {
     /// automatic repair, a picture rewrite, an encoding change) reads a
     /// book's tables as the book records (`Book.tableReading`), or as its
     /// content.md's marker says, and a book that records neither as before
-    /// B26. A read without pages, which the launch compares with content.md
-    /// to tell TextMouth's own text from an edit (PG09, PG16), follows the
-    /// same rule, so it gives the text TextMouth wrote: a book read before
-    /// B26 its spaces, and one read since, whose run for its pages failed,
-    /// its commas.
+    /// B26, but with commas where the format always has them
+    /// (`BookFormat.alwaysReadsTableCommas`). A read without pages, which the
+    /// launch compares with content.md to tell TextMouth's own text from an
+    /// edit (PG09, PG16), follows the same rule, so it gives the text TextMouth
+    /// wrote: a book read before B26 its spaces, and one read since, whose run
+    /// for its pages failed, its commas.
     /// - Parameter earlierRecognizedText: What `earlierRecognizedText(of:readFrom:)`
     ///   gives, for a generation that replaces it.
     private static func extractCache(
@@ -589,7 +590,11 @@ enum MarkdownCacheService {
         // Then the chapters are read from the Markdown, as a later load reads them.
         if text.wroteNotes { result.chapters = nil }
         result.wholeMarkdown = result.wholeMarkdown.map { finished($0).markdown }
-        result.tableReading = book.format.isSpreadsheet ? reading : TableReading.recorded(in: result.markdown)
+        // Commas that a book has by its format alone (FR125) stay out of its
+        // record: the listener's other devices would read the book again for
+        // them, over an edit made there (`BookSharedValues.tableReading`).
+        let byFormatAlone = book.format.alwaysReadsTableCommas && book.tableReading == nil && !adoptingTableCommas
+        result.tableReading = book.format.isSpreadsheet ? reading : byFormatAlone ? nil : TableReading.recorded(in: result.markdown)
         result.sheet = keepsRows ? tables : nil
         return result
     }
