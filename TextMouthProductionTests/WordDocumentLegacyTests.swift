@@ -518,17 +518,22 @@ final class WordDocumentLegacyTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(format: .doc, stored: current, tables: nil))
     }
 
-    func testWord1AndWord2DocumentsAreRefusedWithTheUnreadableSentenceAtOnce() throws {
-        // Bare streams from before Word 6, with no compound file: out of scope, refused as they were before.
-        for name in ["poi-word2.doc", "libreoffice-ww5-ooo37322-1-WW2.doc", "libreoffice-ww5-ooo40683-1-WW1.doc"] {
-            let data = try Data(contentsOf: formatSampleURL("doc6/\(name)"))
+    /// A document from before Word 6 is a plain file that its first bytes tell (FMT65): the real Word 1 and Word 2 ones, and
+    /// what Word for DOS and Word 4 and 5 for the Mac begin with. It is refused at once, as sound but too old. A Word 2
+    /// document that something damaged at its start is a damaged file, as is one cut off inside those bytes.
+    func testADocumentFromBeforeWord6IsRefusedAsTooOldAtOnce() throws {
+        let word1 = try Data(contentsOf: formatSampleURL("doc6/libreoffice-ww5-ooo40683-1-WW1.doc"))
+        let word2 = try Data(contentsOf: formatSampleURL("doc6/poi-word2.doc"))
+        let others = [[0x31, 0xBE, 0, 0, 0, 0xAB], [0xFE, 0x37, 0, 0x1C], [0xFE, 0x37, 0, 0x23]].map { Data($0 + Array("A letter".utf8)) }
+        for data in [word1, word2] + others {
             let start = ThreadCPUClock.nanoseconds()
-            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), name) { error in
-                XCTAssertTrue(error is DocumentReadFailure, "\(name): \(error)")
-                XCTAssertTrue(error.localizedDescription.hasPrefix("This file could not be read as"), error.localizedDescription)
+            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true)) {
+                XCTAssertEqual($0 as? DocumentReadFailure, .olderWord, "\(Array(data.prefix(6)))")
             }
-            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, name)
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0)
+            assertDamaged(data.prefix(3))
         }
+        assertDamaged(try Data(contentsOf: formatSampleURL("doc6/libreoffice-ww5-ooo37322-1-WW2.doc")))
     }
 
     /// The refusal of a file that can't be read as a Word 97-2003 document.

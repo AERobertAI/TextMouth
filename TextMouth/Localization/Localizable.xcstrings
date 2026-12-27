@@ -204805,6 +204805,162 @@
         }
       }
     },
+    "documentReadFailure.olderWord" : {
+      "comment" : "Why a file was refused at import, and what to do: it is a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac. LibreOffice is a program's name, and .docx the ending of the new file's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حُفظ هذا المستند بإصدار من Word يعود إلى أوائل تسعينيات القرن الماضي أو ما قبلها، ولا يستطيع TextMouth قراءته. افتحه في برنامج يستطيع قراءته، مثل LibreOffice، واحفظ نسخة منه كملف ‎.docx، ثم استورد تلك النسخة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই নথিটি 1990-এর দশকের শুরুর বা তারও আগের Word-এর একটি সংস্করণে সংরক্ষণ করা হয়েছিল, যা TextMouth পড়তে পারে না। এটি পড়তে পারে এমন কোনো প্রোগ্রামে, যেমন LibreOffice-এ, নথিটি খুলুন, .docx ফাইল হিসেবে একটি কপি সংরক্ষণ করুন, তারপর সেই কপি আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses Dokument wurde mit einer Word-Version aus den frühen 1990er-Jahren oder davor gesichert, und TextMouth kann es nicht lesen. Öffne es in einem Programm, das es lesen kann, etwa LibreOffice, sichere eine Kopie als .docx-Datei und importiere dann diese Kopie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este documento se guardó con una versión de Word de principios de los años noventa o anterior, y TextMouth no puede leerlo. Ábrelo en un programa que sí pueda, como LibreOffice, guarda una copia como archivo .docx y luego importa esa copia."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این سند با نسخه‌ای از Word مربوط به اوایل دهه 1990 یا پیش از آن ذخیره شده است و TextMouth نمی‌تواند آن را بخواند. آن را در برنامه‌ای که می‌تواند آن را بخواند، مانند LibreOffice، باز کنید، یک کپی به‌صورت فایل ‎.docx ذخیره کنید، سپس آن کپی را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce document a été enregistré avec une version de Word du début des années 1990 ou antérieure, et TextMouth ne peut pas le lire. Ouvrez-le dans un programme qui le peut, comme LibreOffice, enregistrez une copie en fichier .docx, puis importez cette copie."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מסמך זה נשמר בגרסה של Word מתחילת שנות התשעים או מלפני כן, ו-TextMouth לא יכול לקרוא אותו. פתח אותו בתוכנה שיכולה לקרוא אותו, כמו LibreOffice, שמור עותק כקובץ ‎.docx, ואז ייבא את העותק."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह दस्तावेज़ 1990 के दशक की शुरुआत या उससे पहले के Word संस्करण में सहेजा गया था, जिसे TextMouth नहीं पढ़ सकता। इसे पढ़ सकने वाले किसी प्रोग्राम (जैसे LibreOffice) में खोलें, .docx फ़ाइल के रूप में एक प्रति सहेजें, फिर उस प्रति को आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dokumen ini disimpan dengan versi Word dari awal tahun 1990-an atau sebelumnya, yang tidak dapat dibaca TextMouth. Buka di program yang dapat membacanya, seperti LibreOffice, simpan salinannya sebagai file .docx, lalu impor salinan itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo documento è stato salvato con una versione di Word dei primi anni Novanta o precedente, e TextMouth non può leggerlo. Aprilo in un programma che può farlo, come LibreOffice, salva una copia come file .docx, poi importa quella copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この書類は、1990 年代初めかそれ以前のバージョンの Word で保存されたもので、TextMouth は読み取れません。LibreOffice など読み取れるプログラムで開き、コピーを .docx ファイルとして保存してから、そのコピーを読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 문서는 1990년대 초 또는 그 이전 버전의 Word로 저장되어 TextMouth가 읽을 수 없습니다. LibreOffice처럼 이 문서를 읽을 수 있는 프로그램에서 열어 사본을 .docx 파일로 저장한 다음 그 사본을 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit document is bewaard met een versie van Word uit het begin van de jaren negentig of eerder, en TextMouth kan het niet lezen. Open het in een programma dat dat wel kan, zoals LibreOffice, bewaar een kopie als .docx-bestand en importeer die kopie dan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten dokument zapisano w wersji programu Word z początku lat dziewięćdziesiątych lub wcześniejszej i TextMouth nie może go odczytać. Otwórz go w programie, który to potrafi, takim jak LibreOffice, zachowaj kopię jako plik .docx, a potem zaimportuj tę kopię."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este documento foi salvo por uma versão do Word do início dos anos 1990 ou anterior, e o TextMouth não consegue lê-lo. Abra-o em um programa que consiga, como o LibreOffice, salve uma cópia como arquivo .docx e depois importe essa cópia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот документ сохранён в версии Word начала 1990-х годов или более ранней, и TextMouth не может его прочитать. Откройте его в программе, которая это умеет, например в LibreOffice, сохраните копию как файл .docx и импортируйте эту копию."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det här dokumentet sparades i en version av Word från början av 1990-talet eller tidigare, och TextMouth kan inte läsa det. Öppna det i ett program som kan det, till exempel LibreOffice, spara en kopia som .docx-fil och importera sedan den kopian."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เอกสารนี้บันทึกด้วย Word เวอร์ชันจากต้นทศวรรษ 1990 หรือก่อนหน้านั้น ซึ่ง TextMouth อ่านไม่ได้ เปิดเอกสารในโปรแกรมที่อ่านได้ เช่น LibreOffice บันทึกสำเนาเป็นไฟล์ .docx แล้วนำเข้าสำเนานั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu belge, Word'ün 1990'ların başından veya daha öncesinden kalma bir sürümüyle kaydedilmiş ve TextMouth onu okuyamıyor. Belgeyi onu okuyabilen bir programda, örneğin LibreOffice'te açın, bir kopyasını .docx dosyası olarak kaydedin, sonra o kopyayı içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей документ збережено у версії Word початку 1990-х років або ранішій, і TextMouth не може його прочитати. Відкрийте його в програмі, що це вміє, наприклад у LibreOffice, збережіть копію як файл .docx, а потім імпортуйте цю копію."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ دستاویز Word کے ایک ایسے ورژن میں محفوظ کی گئی تھی جو 1990 کی دہائی کے شروع یا اس سے پہلے کا ہے، اور TextMouth اسے نہیں پڑھ سکتا۔ اسے LibreOffice جیسے کسی ایسے پروگرام میں کھولیں جو اسے پڑھ سکے، ‎.docx فائل کے طور پر ایک کاپی محفوظ کریں، پھر اس کاپی کو درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tài liệu này được lưu bằng một phiên bản Word từ đầu thập niên 1990 trở về trước, mà TextMouth không đọc được. Hãy mở tài liệu trong một chương trình đọc được nó, như LibreOffice, lưu một bản sao thành tệp .docx, rồi nhập bản sao đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文稿是用 20 世纪 90 年代初或更早版本的 Word 存储的，TextMouth 无法读取。请在能读取它的程序（如 LibreOffice）中打开，将副本存储为 .docx 文件，然后导入该副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文件是用 1990 年代初或更早版本的 Word 儲存的，TextMouth 無法讀取。請在能讀取它的程式（例如 LibreOffice）中打開，將副本儲存為 .docx 檔案，然後輸入該副本。"
+          }
+        }
+      }
+    },
     "documentSettings.comments" : {
       "comment" : "Label of the switch in Settings that has the comments people put on a document (remarks beside the text) read aloud.",
       "extractionState" : "manual",

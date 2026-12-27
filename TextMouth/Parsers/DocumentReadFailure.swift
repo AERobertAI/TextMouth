@@ -64,11 +64,17 @@ package enum DocumentReadFailure: LocalizedError, LogDescribing, Equatable {
     /// The file could not be read as this format: damaged, or another kind of
     /// file.
     case unreadable(ReaderDocumentFormat)
+    /// The file is a document of Word from before Word 6 (FMT65): sound, but
+    /// of a format that TextMouth doesn't read.
+    case olderWord
 
     package var errorDescription: String? {
         switch self {
         case let .unreadable(format):
             return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
+        case .olderWord:
+            // Translators: Why a file was refused at import, and what to do: it is a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac. LibreOffice is a program's name, and .docx the ending of the new file's name.
+            return InterfaceText.line("documentReadFailure.olderWord", "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy.")
         }
     }
 
@@ -85,6 +91,8 @@ package enum DocumentReadFailure: LocalizedError, LogDescribing, Equatable {
         switch self {
         case let .unreadable(format):
             return "This file could not be read as \(format.logName). It may be damaged, or another kind of file." // l10n: no (debug log)
+        case .olderWord:
+            return "This document is of a version of Word older than Word 6, which TextMouth doesn't read." // l10n: no (debug log)
         }
     }
 }
