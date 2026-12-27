@@ -79,25 +79,46 @@ final class KeyboardChainTests: XCTestCase {
             VStack {
                 TextField("Name", text: .constant("Index"))
                     .frame(height: 44)
-                    .background(PhoneButtonPlaceReader(place: top))
+                    .background(PhoneButtonPlaceReader(place: top).frame(width: 44, height: 44))
                 Color.clear.frame(height: 360)
                 Button("Cancel") {}
                     .frame(height: 44)
-                    .background(PhoneButtonPlaceReader(place: bottom))
+                    .background(PhoneButtonPlaceReader(place: bottom).frame(width: 44, height: 44))
             }
         }
         .frame(height: 160)
-        _ = try windows.show(panel)
-        XCTAssertTrue(runMainLoop(for: 10) { bottom.view?.window != nil && top.view?.window != nil })
+        let host = try windows.show(panel)
+        let window = try XCTUnwrap(host.view.window)
+        let screen = try XCTUnwrap(window.windowScene?.screen)
+
+        /// The list hosting the real row, after SwiftUI attaches its views.
+        @MainActor
+        func panelList() -> UIScrollView? {
+            guard let last = bottom.view else { return nil }
+            return sequence(first: last, next: { $0.superview }).first { $0 is UIScrollView } as? UIScrollView
+        }
+
+        // A view joins its window before the list finishes sizing the row.
+        // A landing needs a real frame inside the scrollable content.
+        window.layoutIfNeeded()
+        XCTAssertTrue(runMainLoop(for: 10) {
+            guard let last = bottom.view, let first = top.view, last.window === window, first.window === window,
+                  !first.bounds.isEmpty, !last.bounds.isEmpty, let list = panelList()
+            else { return false }
+            return list.contentSize.height > list.bounds.height && last.convert(last.bounds, to: list).midY < list.contentSize.height
+        }, "The panel never laid out the whole row")
         let last = try XCTUnwrap(bottom.view)
-        let list = try XCTUnwrap(sequence(first: last, next: { $0.superview }).first { $0 is UIScrollView } as? UIScrollView)
-        let window = try XCTUnwrap(list.window)
+        let list = try XCTUnwrap(panelList())
 
         /// Send the same frame from inside this panel and from outside it.
         @MainActor
         func focus(_ control: UIView, in container: UIView) {
             let element = UIAccessibilityElement(accessibilityContainer: container)
             element.accessibilityFrame = UIAccessibility.convertToScreenCoordinates(control.bounds, in: control)
+            XCTAssertTrue(VoiceOverLanding.containingView(of: element) === container)
+            let frame = list.convert(element.accessibilityFrame, from: screen.coordinateSpace)
+            XCTAssertFalse(frame.isEmpty, "Empty landing in \(control.bounds)")
+            XCTAssertEqual(frame.midY, control.convert(control.bounds, to: list).midY, accuracy: 1)
             NotificationCenter.default.post(
                 name: UIAccessibility.elementFocusedNotification, object: nil, userInfo: [UIAccessibility.focusedElementUserInfoKey: element]
             )
@@ -115,7 +136,8 @@ final class KeyboardChainTests: XCTestCase {
             focus(control, in: window)
             XCTAssertEqual(list.contentOffset, before, "Another panel moved the list")
             focus(control, in: control)
-            XCTAssertTrue(runMainLoop(for: 2) { inSight() })
+            XCTAssertTrue(runMainLoop(for: 2) { inSight() },
+                          "Control \(control.convert(control.bounds, to: list)), visible \(list.bounds), content \(list.contentSize), started at \(before)")
             let revealed = list.contentOffset
             focus(control, in: control)
             XCTAssertEqual(list.contentOffset, revealed, "A second landing moved a visible control")
