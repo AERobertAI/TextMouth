@@ -59,6 +59,9 @@ final class BookSettingsModel: ObservableObject {
     /// What was read of the book's file before the sheet opened in the
     /// Library; a reader has read its own.
     private let read: LibraryBookInfo
+    /// Whether the file of a reader's book is only in the cloud, once that is
+    /// known: the reader can read the book from its text cache alone.
+    private var isCloudOnly = false
     /// The book while no reader has it open.
     private let closedBook: ClosedBookPlayback
     /// The installed voices, described once.
@@ -110,7 +113,8 @@ final class BookSettingsModel: ObservableObject {
         let openReader = reader ?? library.openReaders.reader(of: book.id)
         let playback: any BookPlayback = openReader ?? closedBook
         shown = Self.shown(
-            playback, info: Self.info(of: reader, read: info, book: playback.book), transcript: transcript, reread: reread
+            playback, info: Self.info(of: reader, isCloudOnly: false, read: info, book: playback.book),
+            transcript: transcript, reread: reread
         )
 
         follow(library.objectWillChange)
@@ -137,14 +141,16 @@ final class BookSettingsModel: ObservableObject {
     var book: Book { playback.book }
 
     /// What is known of the book's file, with the library's own edits.
-    var info: LibraryBookInfo { Self.info(of: reader, read: read, book: book) }
+    var info: LibraryBookInfo { Self.info(of: reader, isCloudOnly: isCloudOnly, read: read, book: book) }
 
     /// What `reader` has read of its book's file, or else `read` with what
     /// `book` keeps now laid over it, as an edit in the sheet changes it.
-    private static func info(of reader: ReaderViewModel?, read: LibraryBookInfo, book: Book) -> LibraryBookInfo {
+    private static func info(
+        of reader: ReaderViewModel?, isCloudOnly: Bool, read: LibraryBookInfo, book: Book
+    ) -> LibraryBookInfo {
         guard let reader else { return read.withEdits(of: book) }
-        if let metadata = reader.epubMetadata { return LibraryBookInfo.epub(metadata, isCloudOnly: false).withEdits(of: book) }
-        if let metadata = reader.audioMetadata { return LibraryBookInfo.audio(metadata, isCloudOnly: false).withEdits(of: book) }
+        if let metadata = reader.epubMetadata { return LibraryBookInfo.epub(metadata, isCloudOnly: isCloudOnly).withEdits(of: book) }
+        if let metadata = reader.audioMetadata { return LibraryBookInfo.audio(metadata, isCloudOnly: isCloudOnly).withEdits(of: book) }
         return .simple
     }
 
@@ -203,8 +209,18 @@ final class BookSettingsModel: ObservableObject {
     /// that the sheet never waits on a large file.
     func load() async {
         async let transcript: Void = transcript.load(for: openedBook)
+        async let file: Void = lookAtTheReadersFile()
         await reread.load()
         await transcript
+        await file
+    }
+
+    /// Learns whether the file of a reader's book is only in the cloud. The
+    /// Library's sheet opened knowing it.
+    private func lookAtTheReadersFile() async {
+        guard reader != nil else { return }
+        isCloudOnly = await LibraryBookInfoReader.system.isCloudOnly(openedBook)
+        refresh()
     }
 
     /// Counts the kept copies, as the sheet opens, after the book was read
@@ -334,13 +350,13 @@ final class BookSettingsModel: ObservableObject {
     /// reader, which shows them at once. VoiceOver hears what came of it from
     /// the editor, which stays open when nothing was saved.
     func save(_ edited: EPUBMetadata, openedAs opened: EPUBMetadata, writingToFile: Bool) -> OperationOutcome {
-        if let reader { return reader.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writingToFile) }
         // Writing an EPUB only in the cloud would download it first while the
         // interface waited.
-        if let refusal = LibraryBookInfo.writeRefusal(isCloudOnly: read.isCloudOnly, writesToFile: writingToFile) {
+        if let refusal = LibraryBookInfo.writeRefusal(isCloudOnly: info.isCloudOnly, writesToFile: writingToFile) {
             VoiceOverAnnouncer.announce(refusal)
             return .failure(refusal)
         }
+        if let reader { return reader.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writingToFile) }
         // The library's copy of the EPUB is written first when asked, and
         // nothing changes if that fails (TODO A09).
         let save = library.saveEPUBMetadata(edited, openedAs: opened, for: book, writingToFile: writingToFile)

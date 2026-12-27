@@ -15,6 +15,8 @@ One sheet holds everything about a book on both apps, from the Library and over 
 - `BookSettingsSheet` is the frame, the rows, and VoiceOver's landing on the voice or the audio speed; `BookSettingsRows.swift` has the rows about the file.
   Over a reader it is `ReaderBookSettingsSheet`, which doesn't observe the reader.
 - Edit Details… opens `BookDetailsEditor` on the Mac and `PhoneBookDetailsEditor` on the iPhone, the only part that waits for a Save ([Hand edits](package-records.md#hand-edits)).
+  Each keeps the fields it opened with: a reader can read an EPUB's own details later, and other fields would drop what was typed.
+  Neither writes an EPUB that is only in the cloud, which a reader can show from its text cache (`LibraryBookInfo.writeRefusal`).
 - While the book is read again, or reloaded on the Mac, Done, Escape, and the swipe down do nothing.
   On the iPhone a reload lets the sheet close: a row scrolled away could no longer say that its work is over.
 - Tests: `BookSettingsLayoutTests` and `BookSettingsModelTests` in both bundles, `BookSettingsSheetTests` and `SheetEscapeTests` hosted on the Mac, and `BookSettingsUITests`.

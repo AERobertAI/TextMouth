@@ -10,10 +10,20 @@ import TextMouthParsers
 struct BookDetailsEditor: View {
     /// The settings the editor is opened from, which save what it edits.
     let model: BookSettingsModel
+    /// What was known of the book's file as the editor opened. A reader can
+    /// read the file's details only later: other fields then would take what
+    /// was typed with them.
+    @State private var info: LibraryBookInfo
+
+    /// The editor of the book of `model`.
+    init(model: BookSettingsModel) {
+        self.model = model
+        _info = State(initialValue: model.info)
+    }
 
     var body: some View {
         let book = model.book
-        switch model.info {
+        switch info {
         case .epub(let metadata, _):
             EPUBMetadataEditor(
                 metadata: metadata, canWriteToFile: book.format == .epub, editedByHand: book.fieldsEditedByHand

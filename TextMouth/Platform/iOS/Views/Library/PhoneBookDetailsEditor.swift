@@ -16,8 +16,17 @@ struct PhoneBookDetailsEditor: View {
     let book: Book
     /// The library that saves the change.
     let library: LibraryViewModel
-    /// What was read of the book's file, with the library's own edits.
-    let info: LibraryBookInfo
+    /// What was known of the book's file as the editor opened, with the
+    /// library's own edits. A reader can read the file's details only later:
+    /// other fields then would take what was typed with them.
+    @State private var info: LibraryBookInfo
+
+    /// The editor of `book`, of whose file `info` is known now.
+    init(book: Book, library: LibraryViewModel, info: LibraryBookInfo) {
+        self.book = book
+        self.library = library
+        _info = State(initialValue: info)
+    }
 
     var body: some View {
         switch info {

@@ -296,6 +296,31 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         XCTAssertEqual(textInputs(in: narrated.view).count, 7, "The fields of an EPUB that names one")
     }
 
+    /// A reader can read an EPUB's own details after Edit Details… has opened
+    /// over it, which Book Settings then draws again: the editor keeps the four
+    /// fields it opened with, and so what was typed in them.
+    func testDetailsReadMeanwhileDoNotReplaceTheFields() throws {
+        /// What is known of the book's file.
+        @MainActor final class Known: ObservableObject {
+            @Published var info = LibraryBookInfo.simple
+        }
+        /// The editor, as Book Settings draws it for what is known now.
+        struct Redrawn: View {
+            @ObservedObject var known: Known
+            let book: Book
+            let library: LibraryViewModel
+            var body: some View { PhoneBookDetailsEditor(book: book, library: library, info: known.info) }
+        }
+        let books = ownBookAndFeedArticle()
+        let known = Known()
+        let editor = try host(Redrawn(known: known, book: books.own, library: books.library))
+        XCTAssertEqual(textInputs(in: editor.view).count, 4, "The fields while the file isn't read")
+
+        known.info = books.info
+        settle(editor.view, passes: 4, of: 0.15)
+        XCTAssertEqual(textInputs(in: editor.view).count, 4, "Other fields took the place of those typed in")
+    }
+
     /// What the FU62 tests host: an EPUB of the listener's own, the same EPUB
     /// as an article in its feed, a library holding the first, and the EPUB's
     /// metadata as the Library reads it.

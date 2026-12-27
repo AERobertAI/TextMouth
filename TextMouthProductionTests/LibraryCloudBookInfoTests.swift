@@ -366,6 +366,37 @@ final class LibraryCloudBookInfoTests: XCTestCase {
         XCTAssertNil(LibraryBookInfo.writeRefusal(isCloudOnly: false, writesToFile: true))
     }
 
+    /// A reader keeps an EPUB open although Remove Download took the book's
+    /// file. Book Settings over it says that some details wait, as in the
+    /// Library, and Edit Details… saves to the library alone, whose record the
+    /// reader then shows.
+    func testAReadersEPUBOnlyInTheCloudIsNotWritten() throws {
+        let world = try makeIntegrationWorld("Book Settings Cloud EPUB")
+        let book = try world.importBook(from: requireFile("alice.epub"))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        XCTAssertTrue(waitUntil(timeout: 10) { reader.epubMetadata != nil }, "The reader showed no EPUB metadata")
+        try book.freeDownload()
+
+        let sheet = BookSettingsModel(book: reader.book, library: world.library, settings: reader.settingsViewModel, reader: reader)
+        Task { await sheet.load() }
+        XCTAssertTrue(waitUntil(timeout: 10) { sheet.info.isCloudOnly }, "The file wasn't found to be only in the cloud")
+        XCTAssertTrue(waitUntil(timeout: 10) { sheet.shown.layout.sections.flatMap(\.rows).contains(.inCloud) })
+
+        guard case .epub(let opened, _) = sheet.info else { return XCTFail("expected the EPUB's details, got \(sheet.info)") }
+        var edited = opened
+        edited.title = "Alice's Adventures Under Ground"
+        XCTAssertEqual(
+            sheet.save(edited, openedAs: opened, writingToFile: true).failureMessage,
+            LibraryBookInfo.writeRefusal(isCloudOnly: true, writesToFile: true)
+        )
+        XCTAssertEqual(world.library.bookByID(book.id)?.title, book.title, "A refused save changed the library")
+
+        XCTAssertTrue(sheet.save(edited, openedAs: opened, writingToFile: false).succeeded)
+        XCTAssertEqual(world.library.bookByID(book.id)?.title, edited.title)
+        XCTAssertEqual(reader.epubMetadata?.title, edited.title)
+    }
+
     // MARK: - Helpers
 
     /// An EPUB whose publisher was edited in the library.

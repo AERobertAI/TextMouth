@@ -96,8 +96,7 @@ struct LibraryBookInfoReader: Sendable {
                 return .simple
             }
         case .audio:
-            let isCloudOnly = await Task.detached(priority: .userInitiated) { reader.isOnlyInCloud(book) }.value
-            if isCloudOnly {
+            if await isCloudOnly(book) {
                 return .audio(book.storedAudioMetadata, isCloudOnly: true)
             }
             // A tag read that never returns (a file that hangs AVFoundation)
@@ -121,6 +120,11 @@ struct LibraryBookInfoReader: Sendable {
              .fictionBook, .email:
             return .simple
         }
+    }
+
+    /// Whether `book`'s file is only in the cloud, looked at off the main thread.
+    func isCloudOnly(_ book: Book) async -> Bool {
+        await Task.detached(priority: .userInitiated) { isOnlyInCloud(book) }.value
     }
 
     /// What reading an EPUB's metadata found.
