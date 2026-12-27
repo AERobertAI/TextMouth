@@ -167,7 +167,8 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
   On the Mac, after Remove from Library Only, opening the package again brings the book back with its printed pages.
   Sync carries the page file and updates it even if only the pages changed.
   A book an older version backed up with its page file downloads as the book.
-- On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
+- On the Mac, choosing the book alone finds a downloaded .apnx file beside it.
+  Choose both files to have TextMouth open a page file still in iCloud.
   If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.
 - On the iPhone, choose the book and its .apnx file together in Files.
   A book chosen alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.

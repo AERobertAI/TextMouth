@@ -661,6 +661,40 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([book, notes]), [book, notes])
     }
 
+    /// No source exists at selection time, as when a provider has only
+    /// supplied names. The original URL, even with a different spelling,
+    /// must reach the importer. An archive isn't a candidate by name.
+    func testChosenPageFileDoesNotRequireALocalCopyToPair() throws {
+        let folder = try makeSandboxDirectory("KindleChosen")
+        let book = folder.appendingPathComponent("Harbour.azw3")
+        let pages = folder.appendingPathComponent("harbour.ApNx")
+        let archive = folder.appendingPathComponent("Harbour.zip")
+        let other = folder.appendingPathComponent("Other/Harbour.apnx")
+        let selection = LibraryViewModel.bookSources([archive, other, pages, book])
+        XCTAssertEqual(selection.books, [archive, other, book])
+        XCTAssertEqual(selection.pageFiles, [book: pages])
+        try Data(harbourBook().data()).write(to: book)
+        try Data(harbourPages()).write(to: pages)
+        let chosen = try XCTUnwrap(selection.pageFiles[book])
+        let imported = try FileImportService.importChosenFile(from: book, toFolder: "", observer: nil, pageFile: chosen)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertFalse(imported.leftOutCompanion)
+        try assertHarbourPages(of: imported.book)
+    }
+
+    /// A selected file that never arrives must still be named. Reporting
+    /// a complete copy could let a caller discard an unimported original.
+    func testMissingChosenPageFileLeavesTheBookAndANotice() throws {
+        let book = try write(book: harbourBook().data(), named: "Harbour.azw3", pageFile: nil)
+        let pages = book.deletingPathExtension().appendingPathExtension("APNX")
+        let imported = try FileImportService.importChosenFile(from: book, toFolder: "", observer: nil, pageFile: pages)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertEqual(imported.notice, KindlePageFileWording.leftOut(fileName: "Harbour.APNX"))
+        XCTAssertTrue(imported.leftOutCompanion)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertNil(KindlePageFile.companion(of: imported.book.bookFileURL))
+    }
+
     /// A page file its book finds by a spelling that matches the chosen file's name only when the
     /// two are case-folded (a capital sigma for a final one), as a disk that ignores case finds
     /// it, is no book of its own either: the book keeps it, so refusing it as well would be

@@ -1563,7 +1563,8 @@ enum FileImportService {
         standingInFor original: URL? = nil,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil,
-        web: WebImportOrigin? = nil
+        web: WebImportOrigin? = nil,
+        pageFile: URL? = nil
     ) throws -> ImportedBook {
         // A symbolic link to a folder is the folder it leads to, from here on:
         // every walk of the folder below (its tracks, a DAISY book beneath it,
@@ -1689,8 +1690,11 @@ enum FileImportService {
 
             try run.begin(.copying, in: staging.directory)
             let stagedFile = try stageContent(of: sourceURL, format: format, package: package, in: staging.directory)
-            // Asked now: the staged copy moves as the book is published.
-            let pageFileNotice = format == .mobi ? KindlePageFile.noticeOfOneLeftOut(beside: sourceURL, copy: stagedFile) : nil
+            // Only here do the bytes settle the format. If the chosen
+            // .azw is KFX, say that its selected page file stayed behind.
+            let pageFileNotice = format == .mobi
+                ? KindlePageFile.keepCompanion(of: sourceURL, besideCopy: stagedFile, chosen: pageFile)
+                : pageFile.map { KindlePageFileWording.leftOut(fileName: $0.lastPathComponent) }
 
             // A braille book's table, read from the setting once, so the
             // version recorded with it is that table's (review R2).
@@ -2129,8 +2133,6 @@ enum FileImportService {
                 try FileManager.default.copyItem(
                     at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
-            // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
-            if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             SavedFile.unlockAll(in: directory)
             // Only now, for nothing can be removed from a locked or read-only folder.
             if isText { try removeSymbolicLinks(in: stagedFile) }

@@ -566,7 +566,7 @@ final class PhoneImportCopyTests: XCTestCase {
         guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
 
         XCTAssertEqual(Set(copies), Set(run.copies), "a volume is left out before the library can say whether it is read")
-        let (books, later, _) = LibraryViewModel.bookSources(copies)
+        let (books, later, _, _) = LibraryViewModel.bookSources(copies)
         XCTAssertEqual(
             Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
             "Only the first volume of each archive is a book"

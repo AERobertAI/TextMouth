@@ -142,35 +142,36 @@ package struct KindlePageFile: Equatable, Sendable {
 
     // MARK: Importing
 
-    /// Copies the page file beside the Kindle book `source` to beside `book`, the book's copy in
-    /// its package, under `book`'s name with the extension `apnx`, so every later read of the
-    /// copy finds it (DR13). Only a page file that reads is kept; one that does not, or a copy
-    /// that fails, is left, and the book imports the same without its pages. A page file that
-    /// is a symbolic link is kept as the file it points to, as the book's own file is staged: a
-    /// link kept in the package would point out of it, to a place that may change or vanish.
-    package static func keepCompanion(of source: URL, besideCopy book: URL) {
-        guard let file = companion(of: source), beside(source) != nil else { return }
-        try? FileManager.default.copyItem(
-            at: file.resolvingSymlinksInPath(), to: book.deletingPathExtension().appendingPathExtension(fileExtension))
+    /// Keep the very bytes that passed the read, never a link outside the
+    /// package. Opening the file the listener chose can download it. Only
+    /// the search for an unchosen neighbor skips a cloud-only file.
+    /// Return the notice if the file couldn't be read or kept (B281).
+    @discardableResult
+    package static func keepCompanion(of source: URL, besideCopy book: URL, chosen: URL? = nil) -> String? {
+        guard let file = chosen ?? companion(of: source) else { return nil }
+        let destination = book.deletingPathExtension().appendingPathExtension(fileExtension)
+        guard let data = try? SmallTextFile.data(at: file, byteLimit: maximumFileBytes),
+              KindlePageFile(bytes: [UInt8](data)) != nil,
+              (try? data.write(to: destination, options: .atomic)) != nil else {
+            return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
+        }
+        return nil
     }
 
-    /// What tells the listener that the page file beside the Kindle book `source` isn't beside
-    /// `copy`, the book's copy in its package, since it did not read
-    /// (`keepCompanion(of:besideCopy:)`); nil when it is there, and when `source` has none.
-    package static func noticeOfOneLeftOut(beside source: URL, copy: URL) -> String? {
-        guard let file = companion(of: source), companion(of: copy) == nil else { return nil }
-        return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
+    /// Files to import as books and the actual chosen URLs of their page
+    /// files. No format detection or file access on the main actor. An
+    /// unpaired page file stays in the selection for the usual refusal.
+    package static func selection(_ urls: [URL]) -> (books: [URL], pageFiles: [URL: URL]) {
+        guard urls.contains(where: { $0.pathExtension.lowercased() == fileExtension }) else { return (urls, [:]) }
+        let owners = chosenPageFiles(forItemsNamed: urls.map(\.lastPathComponent)) { urls[$0] }
+        var pages: [URL: URL] = [:]
+        for (index, owner) in owners { pages[urls[owner]] = urls[index] }
+        return (urls.indices.compactMap { owners[$0] == nil ? urls[$0] : nil }, pages)
     }
 
-    /// `urls`, the items chosen to import, without the page files among them that a Kindle book
-    /// chosen with them finds beside itself (`companion(of:)`): the book's import keeps that file
-    /// (`keepCompanion(of:besideCopy:)`), so it is no book of its own, and importing it as one
-    /// would only refuse it. A page file chosen without its book stays, and is refused as a file
-    /// TextMouth does not read.
+    /// The same selection for callers that only count the books.
     package static func droppingPageFilesChosenWithTheirBooks(_ urls: [URL]) -> [URL] {
-        CompanionFiles.droppingCompanionsChosenWithTheirFiles(
-            urls, isCompanion: { $0.pathExtension.lowercased() == fileExtension },
-            companionOf: { BookFormat.detect(from: $0) == .mobi ? companion(of: $0) : nil })
+        selection(urls).books
     }
 
     /// The first chosen page file for the first book of each name, by
