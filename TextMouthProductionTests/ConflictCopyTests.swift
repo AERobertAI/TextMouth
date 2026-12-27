@@ -103,6 +103,17 @@ final class ConflictCopyTests: XCTestCase {
         XCTAssertEqual(findings[0].folderPath, library.root.path)
     }
 
+    /// A damaged record can hold the largest chapter index: nothing checks it against the book before the report counts from one.
+    func testARecordWithTheLargestChapterIndexIsDescribed() throws {
+        try TestMachine.skipUnlessGitHubRunner("Adding one to an unchecked chapter index could trap")
+        let damaged = Book(
+            title: "Moby-Dick", format: .txt, filePath: "/Moby.txt", md5Hash: "m",
+            readingPosition: place(chapter: .max, at: 1_000), tmbDirectoryName: "Moby-Dick.tmb"
+        )
+        let holds = ConflictCopyWording.bookRecordHolds(copy: damaged.makeBookInfo(), original: nil)
+        XCTAssertTrue(holds.contains("chapter \(Int.max), saved "), holds)
+    }
+
     /// The dates in a report are in the interface's language, also after a switch (B152): here, when each record's place was
     /// saved. What a version's date reads as is in `InterfaceNumberTests`.
     func testARecordsDatesAreInTheInterfaceLanguage() throws {
