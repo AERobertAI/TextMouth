@@ -1,5 +1,6 @@
 import CoreGraphics
 import CryptoKit
+import Darwin
 import XCTest
 @testable import TextMouthBase
 
@@ -60,6 +61,40 @@ enum TestMachine {
         // Where XCTest writes the lines around it, so that they stay in order
         FileHandle.standardError.write(Data("GITHUB_ONLY_TEST\n".utf8))
         #endif
+    }
+}
+
+// MARK: - Thread Processor Time
+
+/// Processor time used by the calling thread (`CLOCK_THREAD_CPUTIME_ID`).
+///
+/// Timing a single-threaded reader on the wall clock fails when a shared Mac
+/// pauses or runs another job; this clock advances only while the calling
+/// thread runs on a processor. Never use it where a limit guards against
+/// waiting (a pipe, a child process, a lock, Cancel, or another thread's
+/// work), because a waiting thread spends no processor time.
+enum ThreadCPUClock {
+    /// Processor time the calling thread has used so far, in nanoseconds,
+    /// kept in one place so every test and benchmark reads the same clock.
+    static func nanoseconds() -> UInt64 {
+        clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    }
+
+    /// Processor seconds the calling thread spent since `start`, clamped at
+    /// zero so an out-of-order reading can never trap a test host.
+    static func seconds(since start: UInt64) -> TimeInterval {
+        let now = nanoseconds()
+        guard now >= start else { return 0 }
+        return Double(now - start) / 1_000_000_000
+    }
+
+    /// Runs `body` and returns its result alongside the processor seconds the
+    /// calling thread spent in it, so a reader's speed test is immune to a
+    /// paused machine while still catching a reader that does too much work.
+    static func measure<T>(_ body: () throws -> T) rethrows -> (result: T, seconds: TimeInterval) {
+        let start = nanoseconds()
+        let result = try body()
+        return (result, seconds(since: start))
     }
 }
 
