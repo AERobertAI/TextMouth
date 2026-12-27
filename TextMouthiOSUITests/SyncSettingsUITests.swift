@@ -1,12 +1,15 @@
 import XCTest
 
 /// The Sync section of the iPhone's Settings (FR43), as VoiceOver reads it before sync is set up: the heading, what sync does,
-/// the status "Sync is off.", and the two buttons that begin it. Nothing is chosen, so no folder is made, no picker opens, and no
-/// file is touched; and the library's summary offers no Sync Now yet (nothing is added before a folder is chosen).
+/// the status "Sync is off.", and the two buttons that begin it. The library offers no Sync Now yet. The setup test
+/// supplies its own temporary folder, so there is no system picker to dismiss.
 ///
 /// The app runs in a sandbox of its own (TEXTMOUTH_UI_TEST). Nothing here makes sound or types.
 @MainActor
 final class SyncSettingsUITests: TextMouthUITestCase {
+    /// The checks read Sync's controls and saved state. The system picker still opens with motion in FilePickerUITests.
+    override class var showsAnimations: Bool { false }
+
     /// The first button of the section with sync off.
     private static let setUp = "Set Up Sync…"
     /// The second.

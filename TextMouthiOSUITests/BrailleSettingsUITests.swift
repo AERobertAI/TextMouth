@@ -9,6 +9,9 @@ import XCTest
 /// sound: no book is sent, nothing is played or typed.
 @MainActor
 final class BrailleSettingsUITests: TextMouthUITestCase {
+    /// These checks read the table choices and the resulting settings once the list has settled.
+    override class var showsAnimations: Bool { false }
+
     /// The row's label, and the title of its list.
     private static let row = "Braille code"
     /// The default table's words, which are the row's value and the label of its choice until another is chosen.
