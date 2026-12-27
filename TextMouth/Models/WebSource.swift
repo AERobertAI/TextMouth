@@ -334,9 +334,11 @@ extension Book {
     /// chose Article only in Book Settings, so its search goes on past
     /// the length reader mode searches on its own (FU23). A page added from
     /// the web was set to Article only by Add from URL…, which keeps that
-    /// length, as a feed's articles do.
+    /// length, as a feed's articles do. A page out of an archive is such a
+    /// file too: the archive's address is not the page's (FU37).
     var htmlArticleRequest: HTMLArticleRequest? {
         guard format == .html || format == .webarchive, standingHTMLReading == .article else { return nil }
-        return HTMLArticleRequest(sourceURL: webSource?.address, searchesLongPages: webSource == nil)
+        let page = webSource?.archiveMember == nil ? webSource?.address : nil
+        return HTMLArticleRequest(sourceURL: page, searchesLongPages: page == nil)
     }
 }
