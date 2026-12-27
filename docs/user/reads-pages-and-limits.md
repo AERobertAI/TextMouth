@@ -56,8 +56,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - The pages come from ncc.html in DAISY 2.02 and the NCX page list in DAISY 3.
   A silent mark takes you to the next recorded phrase.
   A broken link gives no page, and the other pages still work.
-- For an older import TextMouth checks for pages at launch or when you open the book, without moving your place.
-  If the book's files lack the page list, TextMouth needs the original ZIP at the place you imported it from, on this device, with the same stretches of audio.
+- TextMouth checks older imports for pages at launch or when you open the book, without moving your place.
+  If the book's files lack the page list, it looks for the original ZIP or .daisy file where you imported it from on this device.
+  It adds the pages only if the audio file names and the start and end times of the passages match.
   It leaves files in the cloud until you download them.
 - In a DAISY text book, the page numbers the book gives are not read aloud as "[Page 12]".
 - A DAISY 3 book of several DTBook files numbers a page that holds no words by its place in the whole book: 1, 2, then 3, 4.

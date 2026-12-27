@@ -55,7 +55,7 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 In the Library menu, Import OPML… subscribes to the feeds in another feed reader's export.
 Pick a folder to hold the folders in the file, or choose the top of the library to leave the most room for folders inside folders.
 Each new feed gets a folder of its own inside them.
-For example, if the file lists Weekly in French inside News and you pick Podcasts, you'll find Weekly in Podcasts, News, French.
+If you pick Podcasts and the file lists Weekly in the French folder under News, open Podcasts, then News, then French to find Weekly.
 If the same address appears twice, the first entry decides where it goes.
 A feed you already subscribe to stays where it is.
 
@@ -64,6 +64,7 @@ If a feed already has that folder to itself, the new folder gets a number after 
 TextMouth skips empty folders and only makes a folder when it can subscribe to a feed there.
 The library allows four levels, counting the feed's own folder.
 TextMouth joins any extra names with a dash in the deepest folder that fits, after the feed's name if there's only room for the feed.
+It shortens names longer than 80 characters before adding any number.
 
 For a web page that names several feeds, the import takes the first.
 It says how many feeds you subscribed to, how many you had already, which failed and why, and which use plain http.
