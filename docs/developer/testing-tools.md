@@ -145,15 +145,17 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
   - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
     It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
     Run it before asking for a train; `make check` and the merge script run it too.
-  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
-    Two of its rules, both errors, also read the iPhone's unit tests:
-    - `hand-named-store`: use `makeSandboxedPreferences(_:)` ([why](testing.md#where-a-hosted-tests-preferences-are-kept)).
-    - `async-blocking-wait`: an `async` test that blocks, even in a helper, holds the main actor that should do the work.
+  - `trap-lint.py` flags tests that can crash the host, play sound, record or touch the real library.
+    Three rules include iPhone unit tests.
+    - `byte-chain` flags four or more terms joined by `+` with a numeric array literal for review.
+      Use `joinedBytes` or `+=` to ease type checking.
+    - `hand-named-store` requires [`makeSandboxedPreferences(_:)`](testing.md#where-a-hosted-tests-preferences-are-kept).
+    - `async-blocking-wait` rejects blocking the main actor in an `async` test or its helper.
       Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)`.
-  - `ui-loop-lint.py`, which flags an added line of the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
+  - `ui-loop-lint.py` flags `for _ in … where` in `TextMouthiOSUITests` because it keeps querying after success.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
-  - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
+  - `test-diff.py` lists tests removed, renamed or moved, assertions changed or removed, new skips and expected failures, raised timeouts, commented-out code and fixture changes.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.
