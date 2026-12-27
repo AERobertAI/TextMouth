@@ -257,15 +257,18 @@ final class ReaderShownStateTests: XCTestCase {
 
     // MARK: - Drawing
 
-    /// Twenty-odd moves within what the window shows draw none of the
+    /// Repeated moves within what the window shows draw none of the
     /// window's views, where each drew every time; the move into another
     /// heading draws the header.
     func testMovesWithinWhatIsShownDrawNoView() throws {
         let (reader, _) = makeReader()
         defer { reader.close() }
         let run = try quietRun(in: reader, startingAt: 1_000, length: 8)
-        reader.currentCharacterOffset = run[0]
-        reader.refreshPlaybackUI(chapterIndex: 0, offset: run[0])
+        let start = try XCTUnwrap(run.first)
+        reader.currentCharacterOffset = start
+        reader.refreshPlaybackUI(chapterIndex: 0, offset: start)
+        let names = ["ReaderLocationHeader", "ReaderTextArea", "BookInfoBar", "PlaybackControlsView"]
+        let before = names.map { ViewBodyCounter.count(of: $0) }
         let root = VStack(spacing: 0) {
             ReaderLocationHeader(viewModel: reader)
             ReaderTextArea(viewModel: reader)
@@ -275,13 +278,14 @@ final class ReaderShownStateTests: XCTestCase {
         .frame(width: 700, height: 700)
         let hosted = hostOffscreen(root, size: NSSize(width: 700, height: 700))
         defer { takeDown(hosted.window) }
-        let names = ["ReaderLocationHeader", "ReaderTextArea", "BookInfoBar", "PlaybackControlsView"]
-        settle(hosted.hostingView, seconds: 0.3)
-        for name in names {
-            XCTAssertGreaterThan(ViewBodyCounter.count(of: name), 0, "\(name) never drew")
+        for (name, count) in zip(names, before) {
+            waitForDraw(of: name, in: hosted.hostingView, after: count)
         }
+        // These moves must not publish at all. Count from the first one,
+        // once all four views have finished their opening work.
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: names, longerThan: 0))
 
-        // The run is walked forward and back, 3 times over: 21 moves.
+        // Walk the run forward and back three times.
         let moves = (0..<3).flatMap { _ in Array(run.dropFirst()) + Array(run.reversed().dropFirst()) }
         var announcements = 0
         let listener = reader.objectWillChange.sink { announcements += 1 }
@@ -300,8 +304,7 @@ final class ReaderShownStateTests: XCTestCase {
         let headerBefore = ViewBodyCounter.count(of: "ReaderLocationHeader")
         reader.currentCharacterOffset = Self.secondHeadingOffset + 3
         reader.refreshPlaybackUI(chapterIndex: 0, offset: Self.secondHeadingOffset + 3)
-        settle(hosted.hostingView, seconds: 0.2)
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "ReaderLocationHeader"), headerBefore, "the header did not draw for a new heading")
+        waitForDraw(of: "ReaderLocationHeader", in: hosted.hostingView, after: headerBefore)
         XCTAssertEqual(reader.displayHeadingPosition.label, "Heading 2 of 4")
     }
 
@@ -337,14 +340,16 @@ final class ReaderShownStateTests: XCTestCase {
         .frame(width: 700, height: 300)
         let hosted = hostOffscreen(root, size: NSSize(width: 700, height: 300))
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.3)
+        let readerViews = ["BookInfoBar", "PlaybackControlsView"]
+        let watched = readerViews + ["SleepTimerStatusLabel"]
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
 
         for (state, playing, paused) in [("playing", true, false), ("paused", true, true)] {
             reader.isCurrentlyPlaying = playing
             reader.isCurrentlyPaused = paused
-            settle(hosted.hostingView, seconds: 0.2)
+            // Exclude draws caused by the transition from the timer's count.
+            XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
             // Each tick of the timer, then what the reader's views drew.
-            let readerViews = ["BookInfoBar", "PlaybackControlsView"]
             let viewsBefore = readerViews.map { ViewBodyCounter.count(of: $0) }
             let labelsBefore = ViewBodyCounter.count(of: "SleepTimerStatusLabel")
             let remainingBefore = timer.remainingSeconds
