@@ -318,7 +318,18 @@ enum NarratedPlaces {
 
         /// A place can keep words of its own, even of a passage left out of
         /// the recording. Otherwise use the sentence Where Am I would quote.
-        func find(_ at: TextPlace, anchor: TextAnchor?, isPosition: Bool = false) throws -> (place: TextPlace, estimated: Bool) {
+        func find(
+            _ at: TextPlace, anchor: TextAnchor?, mark: AudioEditPlaces.Mark?, isPosition: Bool = false
+        ) throws -> (place: TextPlace, estimated: Bool) {
+            // A text converted to a time can remember the exact original
+            // word (B272). An older app can move the time alone.
+            if let mark, mark.at.chapter == at.chapter, mark.at.offset == at.offset,
+               let source = mark.text, let original = source.anchor,
+               source.at.chapter >= 0, source.at.offset >= 0 {
+                let saved = TextPlace(chapter: source.at.chapter, offset: source.at.offset)
+                let found = search.relocate(original, savedAt: saved)
+                if found.finding.matchesWordsOrEnd { return (found.place, false) }
+            }
             if let anchor {
                 let found = search.relocate(anchor, savedAt: at)
                 if found.finding.matchesWordsOrEnd { return (found.place, false) }
@@ -348,7 +359,8 @@ enum NarratedPlaces {
         }
 
         if var position = moved.position {
-            let target = try find(position.textPlace, anchor: position.anchor, isPosition: true)
+            let target = try find(position.textPlace, anchor: position.anchor, mark: position.audioPlace, isPosition: true)
+            position.audioPlace = nil
             position.chapterIndex = target.place.chapter
             position.characterOffset = target.place.offset
             position.headingIndex = nil
@@ -358,9 +370,10 @@ enum NarratedPlaces {
             moved.position = position
             report.hasPosition = target.estimated
         }
-        let targets = try moved.bookmarks.map { try find($0.textPlace, anchor: $0.anchor) }
+        let targets = try moved.bookmarks.map { try find($0.textPlace, anchor: $0.anchor, mark: $0.audioPlace) }
         let apart = distinctWords(for: moved.bookmarks, at: targets.map(\.place), in: words)
         for (index, place) in apart.enumerated() {
+            moved.bookmarks[index].audioPlace = nil
             moved.bookmarks[index].chapterIndex = place.chapter
             moved.bookmarks[index].characterOffset = place.offset
             moved.bookmarks[index].anchor = TextAnchor(capturingAt: place, in: words)

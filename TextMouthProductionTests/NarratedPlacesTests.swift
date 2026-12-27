@@ -539,6 +539,35 @@ final class NarratedPlacesTests: XCTestCase {
         assertSyncMovesEveryPlace(from: existing, to: replaced)
     }
 
+    /// A text that returns on this device can restore an unspoken
+    /// passage exactly. A mark left at a different time cannot overrule it.
+    func testLocalTextRoundTripRecoversWordsTheNarrationLeftOut() throws {
+        let (book, recording) = try copies()
+        let original = try reading(book, at: "follow the wake", marks: ["brass bell", "The far shore"])
+        let text = try openedContent(of: original)
+        var audio = try DuplicateReplacement.prepare(replacing: original, with: recording).book
+        let index = try XCTUnwrap(BookInfo.load(from: audio.tmbDirectory).contentIndex)
+        guard case .found(let transcript) = TranscriptStore.read(from: audio.tmbDirectory) else {
+            return XCTFail("No publisher's transcript")
+        }
+        // An older app moved the second bookmark to a different sentence.
+        let last = try XCTUnwrap(audio.bookmarks.indices.last)
+        let changed = PlaceClock.recording(of: index).place(atTime: 3.4)
+        audio.bookmarks[last].chapterIndex = changed.chapterIndex
+        audio.bookmarks[last].characterOffset = changed.characterOffset
+        let moved = try NarratedPlaces.movedToText(
+            placesOf: audio, recording: index, transcript: transcript, text: text
+        ).places
+        XCTAssertEqual(moved.position?.place, original.readingPosition?.place)
+        XCTAssertNil(moved.position?.audioPlace)
+        XCTAssertEqual(moved.bookmarks.first?.place, original.bookmarks.first?.place)
+        XCTAssertEqual(moved.bookmarks.map(\.label), original.bookmarks.map(\.label))
+        let bell = try place(of: "A bell rings", in: text).place
+        XCTAssertEqual(moved.bookmarks.last?.chapterIndex, bell.chapter)
+        XCTAssertEqual(moved.bookmarks.last?.characterOffset, bell.offset)
+        XCTAssertTrue(moved.bookmarks.allSatisfy { $0.audioPlace == nil })
+    }
+
     /// A bookmark that already has words can name a passage the recording left out.
     /// Two other marks in a single spoken sentence must remain separately reachable.
     func testSavedWordsComeBeforeTimesAndDistinctMarksStayApart() throws {
