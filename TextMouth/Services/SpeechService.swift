@@ -2165,6 +2165,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// speech (`handedUtterances`) or by the keeper.
     private func replaceDirectSynthesizer(after reason: String = "the system cancelled the live utterance") { // l10n: no (written to the debug log)
         stopDirectSynthesizer()
+        attachFreshSynthesizer(after: reason)
+    }
+
+    /// Start a separate queue once the old one has been told to stop.
+    private func attachFreshSynthesizer(after reason: String) {
         directSynth = AVSpeechSynthesizer()
         synthesizerKeeper.attach(directSynth)
         directSynthHasStarted = false
@@ -2351,16 +2356,32 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it\(refused)" // l10n: no (written to the debug log)
         if stale.synthesizer !== directSynth {
             handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
-            let held = sendStop(to: stale.synthesizer)
-            transitionLog(.event, "\(line), on a replaced synthesizer; that \(SynthesizerKeeper.stopOutcome(held))")
+            let stopped = stopAfterStart(on: stale.synthesizer)
+            transitionLog(.event, "\(line), on a replaced synthesizer; that \(stopped)")
         } else if !usingDirectMode || liveDirectUtterance == nil {
             handedUtterances.remove(at: index)
-            let held = sendStop(to: directSynth)
-            transitionLog(.event, "\(line); \(SynthesizerKeeper.stopOutcome(held)), speech holding nothing on it")
+            let stopped = stopAfterStart(on: directSynth)
+            transitionLog(.event, "\(line); \(stopped), speech holding nothing on it")
         } else {
             handedUtterances.remove(at: index)
             stopStaleUtteranceAheadOfLiveSpeech(line)
         }
+    }
+
+    /// A refused stop at a reported start leaves every queued utterance
+    /// intact. Let the retired delegate retry at the next word. Live
+    /// speech must be handed again on a separate queue, or that retry
+    /// would stop the new passage too.
+    private func stopAfterStart(on synthesizer: AVSpeechSynthesizer) -> String {
+        let stopped = synthesizer === directSynth ? stopDirectSynthesizer() : sendStop(to: synthesizer)
+        if !stopped {
+            handedUtterances.removeAll { $0.synthesizer === synthesizer }
+            synthesizerKeeper.retire(synthesizer)
+            if synthesizer === directSynth {
+                attachFreshSynthesizer(after: "a refused stop at a start") // l10n: no (written to the debug log)
+            }
+        }
+        return SynthesizerKeeper.stopOutcome(stopped)
     }
 
     /// Check `utterance`, which speech let go of and its synthesizer has
@@ -2418,7 +2439,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let fade = isDirectSleepFadeActive
             ? (start: directFadeStartOffset, duration: directFadeContinuationDuration, volume: directFadeStartingVolume)
             : nil
-        let stopped = SynthesizerKeeper.stopOutcome(stopDirectSynthesizer())
+        let stopped = stopAfterStart(on: directSynth)
         if let fade {
             transitionLog(.event, "\(line); \(stopped), the sleep fade planned again from offset=\(fade.start)")
             prepareDirectSleepFade(fromUTF16Offset: fade.start, duration: fade.duration, startingVolume: fade.volume)
@@ -3964,7 +3985,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
     /// that train, were quiet in every sample (`stopLetGoUtterance(_:)`).
     private func stopStartWhileShownPaused() {
         let offset = directModeBaseOffset
-        let stopped = SynthesizerKeeper.stopOutcome(stopDirectSynthesizer())
+        let stopped = stopAfterStart(on: directSynth)
         pendingDirectSeekOffset = offset
         transitionLog(.event, "DIRECT_PAUSED_START_STOPPED: the synthesizer started while speech showed itself paused; \(stopped), Play speaking from offset=\(offset)")
     }

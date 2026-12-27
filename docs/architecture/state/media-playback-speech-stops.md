@@ -15,6 +15,8 @@ Every callback of the synthesizer was heard on the main thread.
   Its delegate, `SynthesizerKeeper`, keeps the same limit.
   When the oldest entry drops out or the reader closes, a replaced synthesizer with no entries left can still be stopped at a late start, without waiting for another report to release it.
   `stopDirectSynthesizer()` marks every one still held as let go of before it sends the stop, and marks them `stopRefused` when the synthesizer says it stopped nothing (`sendStop(to:)`).
+  If the synthesizer refuses a stop at a late or paused start, a shared delegate retries at its next word.
+  Speech uses a fresh synthesizer for the requested passage so that retry cannot take it out of the queue.
 - A start heard for an utterance let go of is stopped (`stopLetGoUtterance(_:)`, DIRECT_STALE_STOPPED, with offset and length, never words):
   - at once, on a synthesizer speech has replaced, or on the current one when speech holds nothing on it (stopped, paused after a seek, or playing rendered audio);
   - at once after a refused stop, even ahead of live speech, which is handed over again;

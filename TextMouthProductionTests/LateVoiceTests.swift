@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import XCTest
 @testable import TextMouth
@@ -6,6 +7,38 @@ import XCTest
 /// opens. The voice is only a stand-in for the replies. Nothing speaks.
 @MainActor
 final class LateVoiceTests: XCTestCase {
+    /// The synthesizer refuses both the initial stop and the one at
+    /// the late start. The new passage must not wait behind the old one
+    /// or play twice when the next word finally takes the stop.
+    func testRefusedStopAtALateStartMovesLiveSpeechToAFreshSynthesizer() async throws {
+        let lookup = VoiceLookup { _ in nil }
+        let speech = makeSilentSpeech(defaults: makeSandboxedPreferences("LateDirectStop"), lookup: lookup)
+        defer { speech.stop() }
+        var handed: [AVSpeechUtterance] = []
+        speech._directUtteranceRecorderForTesting = { handed.append($0) }
+        // Stay above the render limit. Only the silent recorder gets the text.
+        let text = String(repeating: "past ", count: 10)
+            + String(repeating: "word ", count: SpeechRenderCoordinator.maximumTextLength / 5 + 1)
+        speech.speak(text)
+        let old = speech._directSynthesizerForTesting
+        let stale = try XCTUnwrap(handed.first)
+        speech._directStopRefusedForTesting = true
+        speech.speak(text, fromCharOffset: 50)
+        let requested = try XCTUnwrap(handed.dropFirst().first)
+        XCTAssertNotEqual(requested.speechString, stale.speechString)
+        speech.speechSynthesizer(old, didStart: stale)
+        await waitForMainQueueTurnAsync()
+
+        let fresh = speech._directSynthesizerForTesting
+        XCTAssertFalse(fresh === old, "The next passage was queued behind the refused stop")
+        XCTAssertTrue(speech._reportsToSpeechForTesting(fresh))
+        XCTAssertFalse(speech._reportsToSpeechForTesting(old))
+        XCTAssertNotNil(old.delegate, "A word of the stopped passage must still be stopped")
+        XCTAssertEqual(handed.count, 3)
+        XCTAssertEqual(handed.last?.speechString, requested.speechString)
+        XCTAssertTrue(speech.isSpeaking)
+    }
+
     /// A book or folder can have a stricter choice than the global one.
     /// Only unanswered choices ahead of the current voice should hold
     /// back the long passage. A later listing must win before Play.

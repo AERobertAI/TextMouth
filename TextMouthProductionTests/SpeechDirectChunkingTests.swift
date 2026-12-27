@@ -646,11 +646,15 @@ final class SpeechDirectChunkingTests: XCTestCase {
         defer { speech.stop() }
         speech.speak(Self.longText)
         let first = try handedOver(0, by: recorder)
+        let old = speech._directSynthesizerForTesting
         speech.stop()
         speech._directStopRefusedForTesting = true
 
         report(start: first, to: speech)
 
+        XCTAssertFalse(speech._directSynthesizerForTesting === old, "Play would wait behind a refused stop")
+        XCTAssertNotNil(old.delegate, "Nobody would stop the old voice at its next word")
+        XCTAssertFalse(speech.isSpeaking)
         let lines = speech.recentTransitionLines.lines.map(\.message)
         let stopped = lines.filter { $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 ") }
         XCTAssertEqual(stopped.count, 1, "\(lines)")
@@ -699,6 +703,24 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(recorder.utterances.count, 2, "Play handed the synthesizer nothing")
         let again = try handedOver(1, by: recorder)
         XCTAssertEqual(again.speechString, first.speechString, "Play did not speak the stopped utterance from its start")
+    }
+
+    /// A refused stop while paused must neither resume the book nor
+    /// let the next Play wait behind the old speech.
+    func testARefusedStopAtAPausedStartKeepsThePassageForPlay() throws {
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        speech.pause()
+        let first = try handedOver(0, by: recorder)
+        let old = try synthesizer(0, by: recorder)
+        speech._directStopRefusedForTesting = true
+        report(start: first, to: speech)
+        XCTAssertTrue(speech.isPaused)
+        XCTAssertEqual(recorder.utterances.count, 1)
+        XCTAssertTrue(speech.resume())
+        XCTAssertFalse(try synthesizer(1, by: recorder) === old)
+        XCTAssertEqual(try handedOver(1, by: recorder).speechString, first.speechString)
     }
 
     // MARK: - Markup

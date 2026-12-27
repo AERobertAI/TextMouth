@@ -204,6 +204,13 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         synthesizer.delegate = guardStart ? Self.lateStarts : nil
     }
 
+    /// All the words on this system have been abandoned. Keep a delegate
+    /// ready to stop a late start or word, without retaining the system.
+    func retire(_ synthesizer: AVSpeechSynthesizer) {
+        queue.discard(synthesizer)
+        detachIfIdle(synthesizer, mayStartLate: true)
+    }
+
     /// A start or word on a retired synthesizer is never wanted. If the
     /// stop is refused, leave this delegate in place to retry at a word.
     private func stopIfRetired(_ synthesizer: AVSpeechSynthesizer) -> Bool {
@@ -283,8 +290,7 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
                 // for the active preview or reader. Guard older starts
                 // without holding on to the systems that could send them.
                 if abandoned || synthesizer !== last {
-                    queue.discard(synthesizer)
-                    detachIfIdle(synthesizer, mayStartLate: true)
+                    retire(synthesizer)
                 }
             }
             keepWhileHoldingWhatWasLetGo()
