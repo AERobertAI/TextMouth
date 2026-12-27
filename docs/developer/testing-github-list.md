@@ -174,6 +174,8 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - A comparison goes in pairs, the new version and the known faulty one, next to each other.
   Without the second, a test that passes may be one that can't fail.
+- Read which test failed in a part that must fail, and why.
+  One such part had only run out of its minutes while it compiled, which proves nothing.
 
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, slowness; src: Scripts/agents/runner_list.py -->
