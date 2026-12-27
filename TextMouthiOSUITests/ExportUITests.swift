@@ -62,7 +62,9 @@ final class ExportUITests: TextMouthUITestCase {
         )
         XCTAssertTrue(app.buttons["Share…"].exists)
         XCTAssertTrue(app.buttons["Share…"].isEnabled, "Share… is dimmed, though a share needs no folder")
-        XCTAssertEqual(app.buttons["Share or save"].value as? String, "Share")
+        let mode = app.buttons["Share or save"]
+        XCTAssertEqual(mode.value as? String, "Share")
+        XCTAssertTrue(mode.isEnabled)
         XCTAssertFalse(app.buttons["Choose Folder…"].exists, "A share shows a folder row")
         XCTAssertFalse(app.buttons["Export"].exists, "Export is on a sheet whose choice is Share")
         XCTAssertEqual(kindSwitch("Original file", in: app).value as? String, "1", "The first kind is not on")
@@ -76,6 +78,15 @@ final class ExportUITests: TextMouthUITestCase {
             accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .firstHeader("What to export")]
         )
 
+        // Like Convert to, the mode row opens its own choices and keeps
+        // its value when the listener cancels (FU35).
+        let modes = app.navigationBars["Share or save"]
+        tap(mode, until: modes, in: app, what: "Share or save")
+        XCTAssertTrue(app.buttons["Share"].isSelected)
+        XCTAssertTrue(app.buttons["Save to a Folder"].exists)
+        modes.buttons["Cancel"].tap()
+        XCTAssertTrue(modes.disappears(within: Self.patience))
+        XCTAssertEqual(mode.value as? String, "Share")
         try readTheSpokenAudioRows(in: app)
 
         app.buttons["Cancel"].tap()
@@ -155,6 +166,7 @@ final class ExportUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
         let elements = try openTheSheet(in: app)
         assertOrder(["Export to: \(folder.lastPathComponent)"], in: elements)
+        XCTAssertEqual(app.buttons["Share or save"].value as? String, "Save to a Folder")
         XCTAssertTrue(app.buttons["Export"].isEnabled, "Export is dimmed with a folder chosen")
 
         turnOn("Text as Markdown", in: app)

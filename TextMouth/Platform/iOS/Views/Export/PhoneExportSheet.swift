@@ -3,6 +3,18 @@ import TextMouthBase
 import TextMouthExport
 import UniformTypeIdentifiers
 
+extension PhoneValueRow {
+    /// An export choice speaks the value it shows. The sheet presents
+    /// the choices and each caller keeps its own return target (FU35).
+    func exportChoice(hint: String, isExporting: Bool, open: @escaping () -> Void) -> some View {
+        Button(action: open) { self }
+            .disabled(isExporting)
+            .accessibilityLabel(name)
+            .accessibilityValue(value)
+            .accessibilityHint(hint)
+    }
+}
+
 /// The iPhone's Export sheet (FR31): the Mac's Export dialog rebuilt for the
 /// phone over the same `BookExportModel`, in the Mac's words, for a book,
 /// a folder or the checked books.
@@ -400,16 +412,11 @@ struct PhoneExportSheet: View {
     private var modeSection: some View {
         Section {
             if model.offersSharing {
-                Button {
-                    isChoosingMode = true
-                } label: {
-                    PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
-                }
-                .disabled(model.isExporting)
-                .accessibilityLabel(BookExportWording.modeLabel)
-                .accessibilityValue(model.mode.name)
-                .accessibilityHint(BookExportWording.modeHint)
-                .accessibilityFocused($focus, equals: .mode)
+                PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
+                    .exportChoice(hint: BookExportWording.modeHint, isExporting: model.isExporting) {
+                        isChoosingMode = true
+                    }
+                    .accessibilityFocused($focus, equals: .mode)
             }
         }
     }
@@ -477,17 +484,12 @@ struct PhoneExportSheet: View {
     private func formatRow(for kind: BookExportKind) -> some View {
         let label = BookExportWording.convertToLabel(for: kind)
         let choice = model.conversionChoice(for: kind)
-        return Button {
-            formatOpener = kind
-            formatSheet = FormatSheet(kind: kind)
-        } label: {
-            PhoneValueRow(name: label, value: choice?.name ?? "")
-        }
-        .disabled(model.isExporting)
-        .accessibilityLabel(label)
-        .accessibilityValue(choice?.name ?? "")
-        .accessibilityHint(choice?.hint ?? "")
-        .accessibilityFocused($focus, equals: .format(kind))
+        return PhoneValueRow(name: label, value: choice?.name ?? "")
+            .exportChoice(hint: choice?.hint ?? "", isExporting: model.isExporting) {
+                formatOpener = kind
+                formatSheet = FormatSheet(kind: kind)
+            }
+            .accessibilityFocused($focus, equals: .format(kind))
     }
 
     /// The options of the writer chosen beside `kind`, while it takes any:
