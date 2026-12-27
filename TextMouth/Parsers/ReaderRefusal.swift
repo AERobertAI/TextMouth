@@ -11,6 +11,8 @@ package enum ReaderRefusal {
     /// when opening fails. An unrelated failure such as a Cancel never proves an absence.
     package static func canMeanMissing(_ error: any Error) -> Bool {
         switch error {
+        case SevenZipError.readFailed(let failure):
+            return canMeanMissing(failure)
         case CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile, POSIXError.ENOENT,
              EPUBParserError.fileNotFound, DOCXParserError.fileNotFound, PDFParserError.fileNotFound,
              DAISYParserError.fileNotFound, DAISYParserError.missingContent, Archive.ArchiveError.unreadableArchive:
@@ -51,7 +53,7 @@ package enum ReaderRefusal {
              Archive.ArchiveError.missingEndOfCentralDirectoryRecord, Archive.ArchiveError.uncontainedSymlink:
             return true
         case let archive as any OwnArchiveError:
-            return archive.refusal != .missingVolume
+            return archive.refusal != .missingVolume && archive.refusal != .readFailed
         case ArchiveBudgetError.expandsPastLimit, ArchiveBudgetError.tooManyEntries, ArchiveBudgetError.extractedPastDeclaredSize:
             return true
         case BrailleFileError.notBrailleASCII, BrailleFileError.notInFileCode, BrailleFileError.eightBitBraille,

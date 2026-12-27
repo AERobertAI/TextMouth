@@ -631,7 +631,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
     /// is read or copied: a failed write (a full disk) is the error it was and
     /// never called damage in the book; an error of ZIPFoundation's is the
     /// damage sentence, with the raw error logged as DAISY_ZIP_ERROR; and a
-    /// file past its limit is damage too.
+    /// file past its limit keeps its own size refusal.
     func testAFailedWriteIsNotCalledDamageButAnArchiveErrorIs() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let zip = try makeTemporaryZip(
@@ -672,13 +672,10 @@ final class DAISYMalformedXMLTests: XCTestCase {
             "ZIPFoundation's own error is logged once: \(lines)"
         )
 
-        // A file past its limit: damage, with its own reason, nothing logged as a ZIP error.
+        // A file past its limit keeps its own error, with nothing logged as ZIP damage.
         let overflow = ArchiveEntryOverflow.pastLimit(path: marker, limit: 10)
         XCTAssertThrowsError(try provider.withinBounds(of: entry, { () throws -> Void in throw overflow })) { error in
-            XCTAssertEqual(
-                error.localizedDescription,
-                DAISYParserError.malformedXML(file: marker, reason: overflow.reason).localizedDescription
-            )
+            XCTAssertEqual(error as? ArchiveEntryOverflow, overflow)
         }
     }
 

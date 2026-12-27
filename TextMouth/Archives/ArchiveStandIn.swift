@@ -20,6 +20,8 @@ extension RARError: LocalizedError, LogDescribing {
             return RARWording.unsupported
         case .tooLarge:
             return RARWording.tooLarge
+        case .unusableName:
+            return ArchiveStandInWording.unusableName
         case .missingVolume:
             return RARWording.missingVolume
         case .missingVolumeNamed(let name):
@@ -81,6 +83,15 @@ package enum RARWording {
     }
 }
 
+/// A limit of the temporary ZIP shared by RAR, 7z and tar readers.
+package enum ArchiveStandInWording {
+    /// No name from inside a protected book needs to be revealed.
+    package static var unusableName: String {
+        // Translators: A file in a RAR, 7z or tar archive has no name, or its name cannot fit in the temporary ZIP used to read it.
+        InterfaceText.line("archiveEntry.unusableName", "A file name in this archive is empty or too long for TextMouth to use.")
+    }
+}
+
 // MARK: - A RAR Archive as a ZIP Archive
 
 /// Stands a plain ZIP archive in for a RAR archive (FMT58), so every reader
@@ -109,6 +120,8 @@ package enum ArchiveStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
     package static let largestArchive: Int64 = 0xFFFF_0000
+    /// The complete plain ZIP of a protected book must fit on this device.
+    package static let largestInMemory = min(Int64(ZipDecryptor.largestArchive), ArchiveReaderLimits.standard.memory)
     /// The most entries a stand-in may hold, for the same reason.
     package static let largestEntryCount = 0xFFFF
 
@@ -143,7 +156,7 @@ package enum ArchiveStandIn {
     /// with `password`, as it was typed and then in each Unicode form.
     /// - Throws: the archive's own error (`OwnArchiveError`): a wrong
     ///   password when no form of the password opens it, too large past what
-    ///   a protected archive may hold in memory (`ZipDecryptor.largestArchive`).
+    ///   a protected archive may hold in memory (`largestInMemory`).
     package static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
         try withEachForm(of: password) { form in
             try plainArchive(of: OwnArchives.open(at: url, password: form))
@@ -151,9 +164,10 @@ package enum ArchiveStandIn {
     }
 
     /// The stand-in of `archive`, opened with its password, made in memory.
-    private static func plainArchive<Source: OwnArchive>(of archive: Source) throws -> Data {
+    /// Tests may supply a smaller limit.
+    static func plainArchive<Source: OwnArchive>(of archive: Source, limit: Int64 = largestInMemory) throws -> Data {
         var output = MemoryArchiveOutput()
-        try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
+        try write(archive, to: &output, limit: min(limit, largestInMemory), passwordGiven: true)
         return output.data
     }
 
@@ -165,13 +179,17 @@ package enum ArchiveStandIn {
     package static func withEachForm<Made>(of password: Secret, _ body: (String) throws -> Made) throws -> Made {
         let typed = password.text
         var forms = [typed]
-        for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
-            forms.append(form)
+        for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] {
+            // String equality folds these forms together. The file distinguishes their bytes.
+            if !forms.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { forms.append(form) }
         }
         var refusal: any Error = RARError.wrongPassword
+        // A typed password gets a fresh allowance for all its forms.
+        // Remembered passwords already share the automatic allowance.
+        let budget = ArchiveKeyBudget.forAttempt()
         for form in forms {
             do {
-                return try body(form)
+                return try budget.sharing { try body(form) }
             } catch let error as any OwnArchiveError
                 where error.refusal == .wrongPassword || error.refusal == .wrongPasswordOrDamaged {
                 refusal = error
@@ -186,15 +204,21 @@ package enum ArchiveStandIn {
     /// fit is extracted straight to disk instead (FR66,
     /// `ArchiveExtractor.extract(ownArchive:into:budget:isCancelled:progress:)`).
     package static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
-        guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
-        for member in archive.members {
+        guard archive.members.count <= largestEntryCount, total <= limit else { return false }
+        for member in archive.members where !member.isLink {
             // Each entry's two headers and descriptor, its name twice, and its bytes.
-            let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * member.name.utf8.count + 1)
+            let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * zipName(of: member).utf8.count)
             total = total.clampedPlus(headers.clampedPlus(member.unpackedSize ?? 0))
             if total > limit { return false }
         }
         return true
+    }
+
+    /// Both ZIP headers store the folder's trailing slash, even when the
+    /// source archive marks the folder only by its attributes.
+    private static func zipName(of member: some OwnArchiveMember) -> String {
+        member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name
     }
 
     /// Hosted launches must never sweep a running app's temporary folder.
@@ -434,6 +458,10 @@ package enum ArchiveStandIn {
     ) throws {
         guard archive.members.count <= largestEntryCount else { throw Source.Failure.tooManyMembers }
         var entries: [Entry] = []
+        // Reserve the directory as we go. Checking just before appending
+        // it misses the second copy of every name and the end record.
+        var directoryBytes = Int64(endRecordSize)
+        guard limit >= directoryBytes else { throw Source.Failure.memberTooLarge }
         // The bytes unpacked so far, kept or dropped. A file that fails is
         // cut from the stand-in, and a RAR 5 file may declare no size, which
         // no budget then counts: without this count, an archive of files
@@ -444,9 +472,12 @@ package enum ArchiveStandIn {
         var passwordIsProven = archive.headersAreEncrypted
         for (index, member) in archive.members.enumerated() where !member.isLink {
             if isCancelled() { throw ImportCancelled() }
-            let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
-            guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
+            let name = Array(zipName(of: member).utf8)
+            guard !member.name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
             let start = output.count
+            directoryBytes += Int64(centralHeaderSize + name.count)
+            let dataEnd = limit - directoryBytes - Int64(dataDescriptorSize)
+            guard start + Int64(localHeaderSize + name.count) <= dataEnd else { throw Source.Failure.memberTooLarge }
             try output.append(localHeader(name: name)[...])
             var checksum: UInt32 = 0
             var size: Int64 = 0
@@ -456,7 +487,7 @@ package enum ArchiveStandIn {
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
                         unpacked += Int64(piece.count)
-                        guard unpacked <= limit, output.count + Int64(piece.count) <= limit else {
+                        guard unpacked <= limit, output.count + Int64(piece.count) <= dataEnd else {
                             throw Source.Failure.memberTooLarge
                         }
                         try output.append(piece)
@@ -477,7 +508,7 @@ package enum ArchiveStandIn {
             try output.append(dataDescriptor(checksum: checksum, size: UInt32(size))[...])
             entries.append(Entry(name: name, checksum: checksum, size: UInt32(size), offset: UInt32(start)))
         }
-        guard output.count <= limit else { throw Source.Failure.memberTooLarge }
+        guard output.count <= limit - directoryBytes else { throw Source.Failure.memberTooLarge }
         try output.append(centralDirectory(of: entries, at: UInt32(output.count))[...])
     }
 

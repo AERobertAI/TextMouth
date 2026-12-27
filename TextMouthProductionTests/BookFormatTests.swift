@@ -51,11 +51,11 @@ final class BookFormatTests: XCTestCase {
         for format: BookFormat in [
             .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
             .ttml,
-            .fictionBook, .email,
+            .fictionBook, .email, .pdf,
         ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }
-        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio, .webVTT, .subRip, .lrc] {
+        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .audio, .webVTT, .subRip, .lrc] {
             XCTAssertFalse(format.stopsAtCancelWhileReadingText, "\(format)")
         }
     }
@@ -66,10 +66,13 @@ final class BookFormatTests: XCTestCase {
     /// archive of books, whose one book is converted, read, or extracted
     /// checking; a book read whole, or audio played as it is, finishes (B60).
     func testWhichFileNamesCancelStopsBeforeTheirTextIsRead() {
-        for name in ["Memo.RTF", "Survey.csv", "Talking Book.opf", "Lecture.wma", "Sea Shanty.ogg", "Talks.zip", "Talks.rar", "books.tar.gz"] {
+        for name in [
+            "Memo.RTF", "Survey.csv", "Talking Book.opf", "Lecture.wma", "Sea Shanty.ogg", "Talks.zip", "Talks.rar",
+            "books.tar.gz", "Memo.rtf.gz", "Scan.pdf"
+        ] {
             XCTAssertTrue(BookFormat.readingStopsAtCancel(fileNamed: name), name)
         }
-        for name in ["Notes.txt", "Almanac.epub", "Lecture.mp3", "Scan.pdf", "Untitled"] {
+        for name in ["Notes.txt", "Almanac.epub", "Lecture.mp3", "Untitled"] {
             XCTAssertFalse(BookFormat.readingStopsAtCancel(fileNamed: name), name)
         }
     }

@@ -10,6 +10,8 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 <!-- id: sevenzip-container-coders; keys: SevenZipHeader, SevenZipFolderReader, folder, coder, packed header, encoded header, CRC32, solid; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Archives/SevenZip/SevenZipStreams.swift, TextMouth/Archives/SevenZip/SevenZipError.swift -->
 
 - `SevenZipArchive` opens an archive by reading its header and none of the data, and unpacks a member on request.
+  A file system error when opening the archive, reading headers or reading packed bytes is `SevenZipError.readFailed`.
+  It stops the whole import and can be tried again, while a stream that ends early is still `truncated`.
   A header packed inside another (up to 4 deep) is unpacked first, and a header that is encrypted needs the password to open.
 - A folder is a chain of coders over packed streams.
   Each stage pulls from the one before it (`SevenZipStream`), so a folder is decoded as its bytes are asked for and never held whole; a solid folder is decoded once, and a member is skipped by reading past it.
@@ -42,6 +44,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - `SevenZipKeys.maxCyclesPower` is 24: a key that asks for more is `tooLarge(.keyDerivations)`.
   One archive's keys may cost at most `2^26` rounds in all (`standardRoundBudget`), so an archive that names a new salt for each folder is refused and does not hash for hours.
   Keys are kept by salt and cost, so each is derived once.
+  The reader wipes its UTF-16LE password and cached keys when released, and the temporary buffers after each calculation.
 - 7z holds no check of its password, so an encrypted header or file that does not read soundly is `wrongPasswordOrDamaged`, as in RAR 3 and 4.
   `provePassword` unpacks the quickest encrypted file to tell a wrong password before an import begins.
   It runs before any budget has seen the archive, so the bytes before the file and the file's own are held to the most any import may unpack (`OwnArchives.largestProof`), past which the archive's `memberTooLarge` refuses it.

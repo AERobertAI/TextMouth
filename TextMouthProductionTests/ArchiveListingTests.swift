@@ -303,6 +303,10 @@ final class ArchiveListingTests: XCTestCase {
             XCTAssertFalse(expected.isEmpty, member)
             try setRecordedChecksum(of: member, in: file, to: 1)
             XCTAssertThrowsError(try read(file), member) { error in
+                // Every reader must name the changed part and the failed
+                // check, even when it can still parse all of the text.
+                XCTAssertTrue(error.localizedDescription.contains(member), error.localizedDescription)
+                XCTAssertTrue(error.localizedDescription.contains("checksum"), error.localizedDescription)
                 // A launch must not retry the same damaged file every time.
                 XCTAssertTrue(ReaderRefusal.isLasting(error), "\(member) was treated as a temporary failure: \(error)")
             }

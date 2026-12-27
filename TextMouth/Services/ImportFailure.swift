@@ -240,6 +240,10 @@ typealias ImportStepObserver = (_ step: ImportStep, _ package: URL) throws -> Vo
 /// way, the observer told as each step on the package begins, and what the
 /// conversion of its audio left out.
 struct ImportRun {
+    /// The overlay follows the reader once the import identifies it.
+    /// A batch and a single book share the import queue's observer.
+    @TaskLocal static var recognizedFormat: (@Sendable (BookFormat) -> Void)?
+
     /// The name of the file being imported.
     let fileName: String
     /// The step under way, which a failure is attributed to.
@@ -255,6 +259,9 @@ struct ImportRun {
     /// What the import tells of the audio it converted
     /// (`FileImportService.convertImportedAudio`); nil when nothing.
     var audioNotice: String?
+    /// A grade guess can supply the cells to translate for this import.
+    /// All other books are read from the staged file itself.
+    var cacheSource: MarkdownCacheService.TextSource = .file
 
     /// Starts `step`. A step that works on the package names its directory,
     /// and the observer, if any, is told before the step does anything.

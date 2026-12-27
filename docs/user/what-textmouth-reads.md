@@ -47,6 +47,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - It has no page numbers.
 - A wrong or missing closing tag is put right when it is clear what it was meant to end, and no word is lost.
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
+  If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
+  For a book already in your library with later parts one level too deep, use Redo Text Extraction.
 - FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
 
 ## Word documents and Word templates

@@ -305,6 +305,22 @@ final class EBraillePackageTests: XCTestCase {
         XCTAssertNil(EBraillePackage.FileIndex([]).file("b.html"))
     }
 
+    /// String equality accepts either spelling of the accent. The path
+    /// passed to the file system must still be the one that was listed.
+    func testEquivalentReferenceKeepsTheListedFileName() throws {
+        let listed = "cafe\u{301}.html"
+        let reference = "caf\u{e9}.html"
+        let folder = EBraillePackage.FileIndex([listed])
+        XCTAssertEqual(Array(try XCTUnwrap(folder.file(reference)).utf8), Array(listed.utf8))
+
+        var files = EBrailleFixtures.files(body: body)
+        let content = try XCTUnwrap(files.removeValue(forKey: "ebraille/vol0.html"))
+        files[listed] = content
+        files["package.opf"] = EBrailleFixtures.packageDocument(contentFiles: [reference])
+        let package = try EBraillePackage.open(at: try EBrailleFixtures.archive(files, for: self))
+        XCTAssertEqual(Array(try XCTUnwrap(package.contentPaths.first).utf8), Array(listed.utf8))
+    }
+
     /// A reading order of a thousand and more documents opens, each document
     /// once and in its order, though the spine lists one of them again.
     func testAReadingOrderOfManyDocumentsOpensEachOnceInOrder() throws {

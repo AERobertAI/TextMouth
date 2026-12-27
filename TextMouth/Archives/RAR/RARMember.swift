@@ -107,6 +107,8 @@ package enum RARBlock {
 /// Reads the block headers of one archive format (rardecode's
 /// `archiveBlockReader`): RAR 1.5 to 4, or RAR 5.
 package protocol RARHeaderReader {
+    /// Whether the last archive header identifies a volume set.
+    var isMultiVolume: Bool { get }
     /// Whether the archive is solid, known once a volume is opened.
     var isSolid: Bool { get }
     /// Whether the volumes after the first are named `.r00`, `.r01`, and so

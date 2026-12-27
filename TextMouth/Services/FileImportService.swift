@@ -1612,6 +1612,7 @@ enum FileImportService {
             // specification warns may not be recognized (§4.7), is a braille
             // book, not an EPUB (FMT40): its package document says so.
             let format = BookFormat.promotingEBraille(detected, at: sourceURL)
+            ImportRun.recognizedFormat?(format)
             // A Pages, Keynote, or Numbers document kept as a package is a
             // folder, which this import neither copies nor checks as one
             // file: it is refused before anything is read, with how to get
@@ -1633,11 +1634,17 @@ enum FileImportService {
             try run.begin(.readingSource)
             try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
+            // Only a checksum computed here can share the grade walk's
+            // check that the source stayed put throughout both reads.
+            let beforeHash = format == .braille && checksum == nil ? FileStamp(of: sourceURL) : nil
             let hash = try checksum ?? importHash(of: sourceURL, package: package)
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
-            let brailleReading = try format == .braille ? Self.brailleReading(ofImportedBook: sourceURL) : nil
+            let brailleReading = try format == .braille ? Self.brailleReading(
+                ofImportedBook: sourceURL, fileDigest: original == nil ? hash : nil,
+                beforeHash: beforeHash, run: &run
+            ) : nil
             // Only a BARD package imports as braille directly from a ZIP.
             // Read the package once for its names and the list of volumes
             // that will be read. Other books need their own import (B261).
@@ -1827,9 +1834,10 @@ enum FileImportService {
             // library's disk: a folder too big for it is refused before a
             // byte is written, in the words of a full disk, as a folder of
             // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
-            try requireRoom(forWriting: PublicationFolder.byteCount(of: folder), onVolumeOf: directory.directory)
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
-            try publication.pack(folder, into: packed)
+            try publication.pack(folder, into: packed) { bytes in
+                try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
+            }
             return (packed, checksum)
         }
         var imported = try importFileWithReport(
@@ -1870,9 +1878,24 @@ enum FileImportService {
     ///   own refusal when it cannot be opened, and eBraille's refusal of a
     ///   book written in braille codes TextMouth has no table for
     ///   (`EBrailleRefusal.unknownBrailleCode`).
-    static func brailleReading(ofImportedBook url: URL) throws -> (table: String, fileCode: String?, origin: BrailleTableOrigin?) {
+    private static func brailleReading(
+        ofImportedBook url: URL, fileDigest: String?, beforeHash: FileStamp?, run: inout ImportRun
+    ) throws -> (table: String, fileCode: String?, origin: BrailleTableOrigin?) {
         guard BrailleBookReader.isEBrailleSource(url) else { return brailleReading(ofImported: url) }
+        let before = beforeHash ?? FileStamp(of: url)
         let chosen = try EBrailleReader.importTable(ofBookAt: url, settingTable: BraillePreferences.importTable())
+        if let structure = chosen.structure {
+            // A packed folder's duplicate checksum describes its paths and
+            // files. The cache needs the digest of the actual ZIP it read.
+            // A batch may have read its checksum before the file changed.
+            // Bind the cells to the bytes read now, even if the original
+            // version returns just in time to be copied into the library.
+            let fresh = beforeHash == nil ? nil : fileDigest
+            let digest = try fresh ?? md5Hash(of: url)
+            guard let before, before == FileStamp(of: url),
+                  fileDigest == nil || fileDigest == digest else { throw OriginalFileChanged() }
+            run.cacheSource = .gradedBraille(structure, sourceDigest: digest)
+        }
         return (chosen.table, nil, chosen.origin)
     }
 
@@ -2754,6 +2777,8 @@ enum FileImportService {
             return ReadableContent(index: analysis.index)
         }
 
+        // A .tmb can first reveal its reader here, after identification.
+        ImportRun.recognizedFormat?(book.format)
         try run.begin(.readingText, in: book.tmbDirectory)
         // A book read page by page (pictures of pages, FMT34) says how many
         // of its pages are read, which the overlay counts as it counts the
@@ -2766,7 +2791,7 @@ enum FileImportService {
                 try observer?(.readingPages(done: done, of: total), package)
             }) {
                 try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                    for: &book, adoptingDocumentNames: adoptingDocumentNames, decidingEncoding: guessingEncoding,
+                    for: &book, from: run.cacheSource, adoptingDocumentNames: adoptingDocumentNames, decidingEncoding: guessingEncoding,
                     adoptingTableCommas: adoptingTableCommas
                 )
             }
@@ -3840,6 +3865,9 @@ enum FileImportService {
         /// Only extracted files have a path on disk. For members still in a
         /// ZIP, the archive's reader has already checked the XML roots.
         func isBook(_ path: String) -> Bool {
+            // An audiobook of loose tracks keeps the entire extracted folder.
+            // A DAISY or BARD conversion can leave a playlist behind.
+            if entry != nil, M3UPlaylist.fileExtensions.contains((path as NSString).pathExtension.lowercased()) { return true }
             if let root { return BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil }
             return xmlBooks.contains(path) || formatByName(of: path)?.isBookAmongOtherFiles == true
         }
@@ -3934,15 +3962,12 @@ enum FileImportService {
         var text = Set<String>()
         /// The tracks the audio elements name, in lowercase.
         var tracks = Set<String>()
-        /// The file names of the tracks that aren't where they are named, which the converter looks for in every folder.
-        var misplaced = Set<String>()
         /// Whether some files weren't read, so that any audio may be the book's.
         var isCutShort = false
 
         /// Whether the audio file at `path` is one of the book's tracks.
         func isTrack(_ path: String) -> Bool {
-            let path = path.lowercased()
-            return isCutShort || tracks.contains(path) || misplaced.contains((path as NSString).lastPathComponent)
+            isCutShort || tracks.contains(path.lowercased())
         }
     }
 
@@ -3996,7 +4021,6 @@ enum FileImportService {
             })
             named.tracks.formUnion(targets(of: "audio"))
         }
-        named.misplaced = Set(named.tracks.subtracting(held).map { ($0 as NSString).lastPathComponent })
         named.holdsText = named.holdsText || !named.text.isEmpty || named.isCutShort
         return named
     }

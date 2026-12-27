@@ -33,6 +33,8 @@ package enum RARError: Error, Equatable, SelfDescribingCase {
     /// The archive asks for more than this reader allows; nothing of that
     /// size was allocated.
     case tooLarge(Limit)
+    /// A name cannot be written to the temporary ZIP.
+    case unusableName
     /// A multi-volume archive whose next volume is not beside the others.
     case missingVolume
     /// The same, when the volume's name is known (`RARFileVolumes.missingName`).
@@ -125,6 +127,7 @@ extension RARError {
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
         case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
         case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
+        case .unusableName: return "unusableName"  // l10n: no (log text)
         case .missingVolume, .missingVolumeNamed: return "missingVolume"  // l10n: no (log text), no file's name in the log
         case .endOfInput: return "endOfInput"  // l10n: no (log text)
         }

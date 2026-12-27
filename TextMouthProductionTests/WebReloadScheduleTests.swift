@@ -428,7 +428,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let heard = await spoken { await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) }
 
         _ = try theKeptCopy(of: book, in: model)
-        XCTAssertEqual(heard, ["Checking the address…", Self.updatedKeepingACopy])
+        XCTAssertEqual(heard, [WebSourceWording.menuWorking, Self.updatedKeepingACopy])
     }
 
     /// A library with the page of "/harbour", its text edited since; a
@@ -850,7 +850,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         var heard: [String] = []
 
         await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }
-        XCTAssertEqual(heard, ["Checking the address…", "“The Morning Ferry - Harbour Gazette” hasn't changed."])
+        XCTAssertEqual(heard, [WebSourceWording.menuWorking, "“The Morning Ferry - Harbour Gazette” hasn't changed."])
 
         heard = []
         await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }

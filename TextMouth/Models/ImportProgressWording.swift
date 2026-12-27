@@ -179,7 +179,7 @@ enum ImportProgressWording {
 
     /// When Cancel, pressed now, stops what the overlay shows (B60).
     enum CancelEffect: Equatable {
-        /// No book is under way: the import stops at its next step.
+        /// Before a book starts or while its reader is still unknown.
         case atNextStep
         /// A book is under way that finishes first, as a batch's book does:
         /// the import stops after it.

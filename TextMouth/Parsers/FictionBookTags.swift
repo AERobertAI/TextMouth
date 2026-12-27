@@ -40,10 +40,51 @@ struct FictionBookTags {
         /// Its name as the file writes it, and without a prefix.
         var name: String
         var localName: String
+        /// Where its opening tag starts, should a missing end go before it.
+        var start: Int
         /// Where its opening tag ends.
         var contentStart: Int
         /// Whether it is a section that holds text itself, and so no further section where that rule is kept.
         var endsAtNextSection = false
+        /// The greatest number of section levels among completed children.
+        var childDepth = 0
+        /// The depth of the first child, before a possible break.
+        var firstDepth = 0
+        /// After a run of chapters, the first child that holds a deeper
+        /// group may be the next part, if this part turns out to lack an end.
+        var nextPart: Int?
+        /// A second increase in depth can mark the next volume. Use it
+        /// only when the enclosing section also lacks an end.
+        var outerEnd: Int?
+
+        /// Only a grouping section with a missing end uses this boundary.
+        var partEnd: Int? { endsAtNextSection ? nil : nextPart }
+
+        /// Keep the possible breaks as each child section ends. An
+        /// explicit close needs neither, unless it closed the wrong part.
+        mutating func note(_ child: Element, missingEnd: Bool) {
+            // After closing a part early, count only its own chapters.
+            let depth = (missingEnd && child.partEnd != nil ? child.firstDepth : child.childDepth) + 1
+            if depth > childDepth {
+                if childDepth == 0 {
+                    firstDepth = depth
+                } else if nextPart == nil {
+                    nextPart = child.start
+                } else if outerEnd == nil {
+                    outerEnd = child.start
+                }
+                childDepth = depth
+            }
+            // Only an identical tag can have closed the child in its
+            // parent's place. Pass up the break the child didn't use.
+            guard name == child.name else { return }
+            if missingEnd {
+                nextPart = nextPart ?? child.outerEnd
+            } else if let end = child.partEnd {
+                outerEnd = nextPart ?? child.outerEnd
+                nextPart = end
+            }
+        }
     }
 
     private var scanner: XMLTagScanner
@@ -125,7 +166,7 @@ struct FictionBookTags {
             }
         }
         if tag.kind == .opening {
-            open.append(Element(name: tag.name, localName: localName, contentStart: tag.bytes.upperBound))
+            open.append(Element(name: tag.name, localName: localName, start: tag.bytes.lowerBound, contentStart: tag.bytes.upperBound))
         }
         return true
     }
@@ -138,23 +179,35 @@ struct FictionBookTags {
             while let last = open.last, last.name != tag.name {
                 guard endInnermost(at: tag.bytes.lowerBound) else { return false }
             }
-            open.removeLast()
+            finishElement()
         } else if let isClosed = try isClosedAhead(innermost) {
             corrections.append((tag.bytes, isClosed ? "" : "</\(innermost.name)>"))
-            if !isClosed { open.removeLast() }
+            if !isClosed { finishElement() }
         } else {
             return false
         }
         return true
     }
 
-    /// Puts in the closing tag that the innermost element lacks, at `position`. False for a title, unless `titleEndsHere`:
+    /// Remember a possible break between parts on the existing stack.
+    /// A real end always wins. Only the pass already trying missing
+    /// section ends uses the depth of the groups, with no extra lookahead.
+    @discardableResult
+    private mutating func finishElement(missingEnd: Bool = false) -> Element {
+        let child = open.removeLast()
+        guard keepsSectionsApart, child.localName == "section", let parent = open.indices.last,
+              open[parent].localName == "section" else { return child }
+        open[parent].note(child, missingEnd: missingEnd)
+        return child
+    }
+
+    /// Puts in the closing tag that the innermost element lacks, at `position` or the next part. False for a title, unless `titleEndsHere`:
     /// the paragraphs after it look like its own. A link ends where it began, since words the file doesn't say are its
     /// own may be taken for a note's mark and left out.
     private mutating func endInnermost(at position: Int, titleEndsHere: Bool = false) -> Bool {
-        let element = open.removeLast()
+        let element = finishElement(missingEnd: true)
         guard titleEndsHere || element.localName != "title" else { return false }
-        let end = element.localName == "a" ? element.contentStart : position
+        let end = element.localName == "a" ? element.contentStart : element.partEnd ?? position
         corrections.append((end..<end, "</\(element.name)>"))
         return true
     }

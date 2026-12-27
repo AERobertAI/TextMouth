@@ -500,6 +500,9 @@ final class LibraryViewModel: ObservableObject {
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).
     private(set) lazy var webReloads = WebReloadScheduler(environment: feeds.environment)
+    /// Only the address request is cancellable. Drop its handle before a
+    /// finished download can ask a question or start replacing a book.
+    @Published var webDownloads: [UUID: Task<WebFetchResult, Error>] = [:]
     /// The books whose traveling edit this TextMouth could not take as their text in this run of
     /// the app (FU26, `syncReconcileEditedTexts`), so no sync writes their text again for nothing.
     var editedTextsRefused: Set<UUID> = []

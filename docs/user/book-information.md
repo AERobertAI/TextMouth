@@ -210,17 +210,17 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 ## Web address and Reading
 <!-- id: web-address-and-reading; keys: Reload from Web, Reading, Article only, Whole page, reader mode, web page, FR67; src: TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Models/WebSource.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift -->
 
-- A book added with Add from URL… has a Web Address row and a Reload from Web button, on the Mac and the iPhone.
+- On both devices, Add from URL… gives the book a Web Address row and a Reload from Web button.
   The button's hint is "Asks the web address whether this book changed, and updates it if so."
-- Reload asks the address whether the book changed.
-  VoiceOver says "“Title” hasn't changed." or "“Title” was updated from the web."
-  When the update keeps a copy of your earlier text, the same message says where.
+- To stop a download, use the same button, now Cancel Download, or choose Reload from Web again on that book by menu or shortcut.
+  You hear "The download was stopped."
+- VoiceOver says "“Title” hasn't changed." or "“Title” was updated from the web."
+  If it kept your earlier text, you also hear where.
   If Cancel stops the import, you hear "“Title” stays as it was.
   Import cancelled."
-- A reload never replaces your copy with an error.
-  A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
-  An eBraille .epub counts as a braille book here, as when it was added.
-- When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
+- After a refusal, lost connection or change of file type, you hear "“Title” stays as it was." and why.
+  An eBraille .epub counts as braille.
+- For a much shorter page, a sign-in or an error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
 - A text book open in a reader is reloaded there, and it reads the new text.
   A book being transcribed or exported waits until it is free.

@@ -119,20 +119,20 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - Once the library with the book is saved, TextMouth removes the sent file by itself.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift -->
 
-- Cancel says at once what it will do, on the overlay, and VoiceOver says it:
-  - "Cancelling..." before the first book is under way;
-  - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
-  - "Cancelling after this book..." when that book finishes first.
+- When you press Cancel, VoiceOver reads the same line the overlay shows.
+  - You hear "Cancelling..." before the first book starts, while checking a package or while identifying an EPUB.
+  - "Cancelling now..." means the current book will stay out of the library.
+  - "Cancelling after this book..." means the current book finishes first.
 - For a single file, VoiceOver then says "Import cancelled." or, if the book came in, "Finished importing…".
 - Files, packages, and web pages that still wait when you press Cancel are not imported.
   On the iPhone this includes files still being copied or waiting for the picker to close.
   Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
-- Which is said follows the file's name and its step.
-  - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
+- Once TextMouth knows the book's format, it follows that format even when the name suggests another.
+  - "Cancelling now..." applies while unpacking an archive or a compressed file, converting audio, or reading a PDF or other book page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, saved emails, TTML, and comic and picture books.
-  - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, WebVTT, SubRip, LRC, and an audio file TextMouth plays as it is.
+  - An EPUB, plain text, Markdown, HTML, a web archive, SSML, WebVTT, SubRip, LRC and an audio file TextMouth plays as it is finish first.
 - Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
   It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
 - Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
@@ -140,8 +140,8 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - For an archive cancelled partway through a batch, the alert says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   While copying DAISY audio, TextMouth checks for Cancel before each track and at the end of the conversion.
-- Known wrong (FU48): the name is only a guide.
-  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
+- An eBraille book named .epub stops when you cancel it.
+  An EPUB opened from its .opf file finishes reading its text.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 - On the iPhone, while an import runs, Speak Import Progress is in the reader's Book Actions, and the button Progress in the toolbar of Settings opens a sheet that offers it.
@@ -199,20 +199,21 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
-- An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
+- TextMouth checks the size of an EPUB or an eBraille book before unpacking it.
+  For a book kept unpacked in a folder, it counts the files and their sizes before it reads the files for the checksum or packs them.
+  A DAISY or BARD book in a ZIP has its own limits.
   Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
   - "The book holds more than 20,000 files, which is more than TextMouth reads from one book."
   - "The book is more than 2 GB once unpacked, which is more than TextMouth reads from one book."
-- Only a damaged or deliberately made book reaches either limit: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB.
+- The largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB.
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](import-errors-formats.md#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
-- Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### A damaged ZIP archive
 <!-- id: damaged-zip-archive; keys: damaged or incomplete, not a ZIP archive, checksum, fresh copy, ZIP of books, B191; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Services/Import/CollectionArchive.swift -->
@@ -223,7 +224,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   The message names that file and the reason in the same way, such as "its contents do not match the checksum stored with them".
   In a ZIP inside that ZIP, it refuses only the inner one.
 - For DAISY, Word (.docx), Pages, Numbers and Keynote books, TextMouth checks the parts it reads for the text against the ZIP's checksums.
-  If a checksum differs, the import stops and reports damage, even for a Word footnote or a header you chose to hear.
+  If a checksum differs, the import stops and names the damaged part, even for a Word footnote or a header you chose to hear.
   A file whose ZIP stores no checksum for it is read unchecked.
 - "The archive is damaged, incomplete, or not a ZIP archive." names no file:
   - the file isn't a ZIP, or its list of files can't be read;
@@ -321,6 +322,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   A locked book's row says "Locked".
   TextMouth holds a protected ZIP-based book in memory to unlock it.
   If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
+  For a password-protected .cbr or .cb7 comic on the iPhone, the unpacked copy must fit in 256 MiB.
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
@@ -329,7 +331,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
-  Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
+  Remember this password keeps it in the Keychain, and TextMouth tries remembered passwords before asking you.
+  If checking them takes too much work for a RAR or 7z archive, TextMouth asks you to enter the password.
   Once opened, the archive imports as an unprotected one does.
   Cancel ends the import and adds nothing.
 - A protected ZIP of several books or an audiobook's tracks is unpacked to disk.
