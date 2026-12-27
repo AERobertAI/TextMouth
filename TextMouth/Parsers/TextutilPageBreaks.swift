@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Page Breaks in textutil's Documents
 
@@ -327,10 +328,11 @@ package enum TextutilPageBreaks {
 
     // MARK: Log Lines
 
-    /// The line logged for a document whose plain-text run failed or was
-    /// stopped (`why` in words); the document is read without pages.
-    package static func failedLogLine(fileName: String, why: String) -> String {
-        "TEXTUTIL_PAGES_FAILED: \(fileName): \(why)"
+    /// Keep the converter's English reason. If a file goes missing
+    /// between runs, a system message could be localized or name a path.
+    package static func failedLogLine(fileName: String, error: any Error) -> String {
+        let why = ErrorLogDescription.englishDescription(of: error) ?? error.logSummary
+        return "TEXTUTIL_PAGES_FAILED: \(fileName): \(why)"
     }
 
     /// The line logged for a page break dropped because the plain text and

@@ -69,10 +69,11 @@ struct PhoneSettingsView: View {
     @State private var logsFailure: String?
     /// The person's own interface lines and what reading their file came to (FR39); the screen is drawn again when it changes.
     @ObservedObject private var overrides = InterfaceTextOverrides.shared
-    /// The export of the interface text, while the system's file exporter is up.
-    @State private var interfaceTextExport: InterfaceTextExportDocument?
+    /// Keep the visit that requested the export through the file picker's reply.
+    @State private var interfaceTextExport: (document: InterfaceTextExportDocument, confirm: @MainActor (String) -> Void)?
     /// Whether the file exporter is up.
     @State private var isExportingInterfaceText = false
+    @State private var confirmations = SheetConfirmations()
     /// Whether the alert saying the interface text could not be exported is up.
     @State private var exportFailed = false
     /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
@@ -197,7 +198,10 @@ struct PhoneSettingsView: View {
         .onAppear { settings.voiceCatalog.loadIfNeeded() }
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
-        .onDisappear { preview?.stop() }
+        .onDisappear {
+            confirmations.close()
+            preview?.stop()
+        }
         .savingDownloadDays(deletionDays, in: settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
         .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
@@ -206,7 +210,7 @@ struct PhoneSettingsView: View {
         // Export Interface Text…: the system's file exporter, where the person chooses a place for the file.
         .fileExporter(
             isPresented: $isExportingInterfaceText,
-            document: interfaceTextExport,
+            document: interfaceTextExport?.document,
             contentTypes: [.json],
             defaultFilename: InterfaceTextOverrides.exportFileName(language: InterfaceLanguage.current.language),
             onCompletion: { finishInterfaceTextExport(InterfaceTextExportOutcome($0)) },
@@ -506,7 +510,7 @@ struct PhoneSettingsView: View {
         // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
         // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
         if let library {
-            PhoneFeedCommandRows(library: library)
+            PhoneFeedCommandRows(library: library, confirmingIn: confirmations)
         }
     }
 
@@ -774,17 +778,18 @@ struct PhoneSettingsView: View {
             exportFailed = true
             return
         }
-        interfaceTextExport = InterfaceTextExportDocument(data: data)
+        interfaceTextExport = (InterfaceTextExportDocument(data: data), confirmations.say)
         isExportingInterfaceText = true
     }
 
     /// The file exporter finished, or was cancelled: tells how it went (a cancel says nothing), lets go of the document, and
     /// brings focus back to the button, unless an alert is up, whose closing does.
     private func finishInterfaceTextExport(_ outcome: InterfaceTextExportOutcome) {
+        let confirm = interfaceTextExport?.confirm
         interfaceTextExport = nil
         switch outcome {
         case .exported(let fileName):
-            VoiceOverAnnouncer.announceAfterSheetCloses(InterfaceTextOverridesWording.exported(fileName: fileName), from: nil)
+            confirm?(InterfaceTextOverridesWording.exported(fileName: fileName))
         case .cancelled:
             break
         case .failed(let reason):

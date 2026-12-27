@@ -279,6 +279,7 @@ struct AudioFilterPresetsView: View {
     @State private var problem = ""
     /// Whether Reset All to Defaults is asking.
     @State private var isAskingToReset = false
+    @State private var confirmations = SheetConfirmations()
 
     /// The sheet over `library`'s presets: the data directory's, unless a
     /// test hands in its own.
@@ -344,6 +345,8 @@ struct AudioFilterPresetsView: View {
         // A preset the listener made is gone for good after this, so it asks first, as on the iPhone (B132), whose own
         // view asks its own way.
         #if os(macOS)
+        .background(confirmations.windowObserver)
+        .onDisappear(perform: confirmations.close)
         .alertWithSafeKeys(
             AudioFilterPresetsWording.resetAllButton,
             message: AudioFilterPresetsWording.resetAllHint,
@@ -354,7 +357,7 @@ struct AudioFilterPresetsView: View {
             change {
                 try library.resetToDefaults()
                 // Said once the question has closed, which would cut it off.
-                VoiceOverAnnouncer.announceAfterSheetCloses(AudioFilterPresetsWording.resetAll, from: nil)
+                confirmations.say(AudioFilterPresetsWording.resetAll)
                 return nil
             }
         }

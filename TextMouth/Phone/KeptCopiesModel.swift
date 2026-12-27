@@ -87,7 +87,7 @@ final class KeptCopiesModel: ObservableObject {
                 let outcome = await PhoneBookTextEditing.shared.putBack(copy, for: current, in: library)
                 if wasEditing { await editor.resumeEditing(of: library.bookByID(book.id) ?? current) }
                 switch outcome {
-                case .saved(let announcement): said = announcement
+                case .saved(let announcement, _): said = announcement
                 case .refused(let refusal): throw Refusal(message: refusal)
                 }
             }

@@ -1265,7 +1265,10 @@ final class ReaderViewModel: ObservableObject {
 
     // MARK: - Setup
 
+    /// Connect playback to the book and its cursor for this reader.
     private func setupCallbacks() {
+        speechService.localVoiceIDs = { [weak self] in self?.localVoiceIDs ?? [] }
+        speechService.onLateVoice = { [weak self] in self?.prepareCurrentVoice() }
         speechService.onWordSpoken = { [weak self] range, _ in
             guard let self = self else { return }
             if self.isAudioBook {
@@ -1537,13 +1540,6 @@ final class ReaderViewModel: ObservableObject {
                     self.objectWillChange.send()
                 }
             }
-            .store(in: &cancellables)
-
-        // The speech service named a voice after its lookup stopped waiting for it: the book's own, it may be, which
-        // takes priority again over the global voice speech took on the same notice. Posted on the app's center,
-        // where the lookup posts it, whichever center this reader was given.
-        NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: speechService.voiceLookup)
-            .sink { [weak self] _ in self?.applyLocalSpeechOverrides() }
             .store(in: &cancellables)
 
         // Observe Bluetooth settings and forward to NowPlayingService at runtime

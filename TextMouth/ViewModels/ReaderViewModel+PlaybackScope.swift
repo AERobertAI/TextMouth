@@ -57,6 +57,11 @@ extension ReaderViewModel {
         book.localVoiceSettings.speed == nil ? playbackLayers.nearest(\.speed)?.layer : nil
     }
 
+    /// The same priority applies when a voice is still on its way.
+    var localVoiceIDs: [String] {
+        playbackLayers.voiceIDs(for: book)
+    }
+
     /// The voice set for this book, by the book itself or by the nearest
     /// place around it: the first of them that is installed here, since a
     /// voice chosen on another device may not be. Nil where the global voice
@@ -64,8 +69,8 @@ extension ReaderViewModel {
     /// service that does not answer; a voice it names later is applied when
     /// it does (`VoiceLookup.answeredLateNotification`).
     var chosenVoice: AVSpeechSynthesisVoice? {
-        for identifier in [book.localVoiceID] + playbackLayers.map(\.choices.voiceID) {
-            if let identifier, let voice = speechService.voiceLookup.answeredVoice(.identifier(identifier)) { return voice }
+        for identifier in localVoiceIDs {
+            if let voice = speechService.voiceLookup.answeredVoice(.identifier(identifier)) { return voice }
         }
         return nil
     }

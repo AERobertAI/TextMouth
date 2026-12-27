@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The iPhone's Transcription settings (FU54): the state of the chosen language's speech model, the Download button, its
 /// progress, and Cancel Download, which are the Transcribe Audio sheet's own words and steps without the sheet.
@@ -133,6 +134,60 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
     /// The US English locale, as the recognizer serves it.
     private let american = Locale(identifier: "en-US")
 
+    /// The sheet shared by both apps, asking only the same scripted
+    /// system and installer as Settings. No book or library is opened.
+    private func makeSheet(
+        language: String = "en-US", status: ScriptedStatus, installer: ScriptedInstaller
+    ) -> TranscriptionSheetModel {
+        var services = TranscriptionSheetServices.live
+        services.systemSupport = { .available }
+        services.languagesToTry = { [language] }
+        services.modelStatus = { _ in await status.answer() }
+        services.installer = installer
+        services.readTranscript = { _ in .missing }
+        services.isTextInCloud = { _ in false }
+        services.center = TranscriptionJobCenter()
+        services.announce = { _, _ in }
+        let book = Book(title: "Lessons", format: .audio, filePath: "/nonexistent/lessons.mp3", md5Hash: "lessons")
+        return TranscriptionSheetModel(request: .book(book), library: nil, services: services)
+    }
+
+    /// Another app's download has progress but no local task to cancel.
+    /// Its sheet still has its opening announcement and requests no move.
+    func testTheSheetOffersOnlyProgressForAnExternalDownload() async {
+        let installer = ScriptedInstaller(.finish)
+        let sheet = makeSheet(status: ScriptedStatus(.downloading(american)), installer: installer)
+        await sheet.load()
+        XCTAssertEqual(sheet.downloadLine, "Downloading the English model…")
+        XCTAssertFalse(sheet.offersCancel)
+        XCTAssertFalse(sheet.offersDownload)
+        XCTAssertFalse(sheet.canTranscribe)
+        XCTAssertEqual(sheet.focusTarget, .keepFocus)
+        XCTAssertNotNil(sheet.announcement)
+        sheet.downloadModel()
+        let requested = await installer.requested
+        XCTAssertTrue(requested.isEmpty)
+    }
+
+    /// The same progress after a press of Download has a working cancel.
+    func testTheSheetOffersCancelOnlyWhileItsOwnDownloadRuns() async {
+        let installer = ScriptedInstaller(.hold(share: 0.4))
+        let sheet = makeSheet(status: ScriptedStatus(.needsDownload(american)), installer: installer)
+        await sheet.load()
+        XCTAssertFalse(sheet.offersCancel)
+        sheet.downloadModel()
+        XCTAssertTrue(sheet.offersCancel)
+        XCTAssertEqual(sheet.focusTarget, .cancelDownload)
+        let reported = await eventually { sheet.modelState == .downloading(0.4) }
+        XCTAssertTrue(reported)
+        sheet.cancelDownload()
+        let ended = await eventually { sheet.offersDownload }
+        XCTAssertTrue(ended)
+        XCTAssertFalse(sheet.offersCancel)
+        let cancelled = await installer.sawCancellation
+        XCTAssertTrue(cancelled)
+    }
+
     // MARK: - Each State
 
     /// An installed model says so, and offers nothing to download.
@@ -154,6 +209,27 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         XCTAssertEqual(model.languageLine, "Language: English (United States), needs download.")
         XCTAssertTrue(model.offersDownload)
         XCTAssertEqual(model.downloadTitle, "Download the English model, about 140 MB")
+    }
+
+    /// Every English region uses the measured model. No size was
+    /// measured for French, even with a region in the chosen identifier.
+    func testOnlyTheMeasuredModelHasASizeInSettingsAndBothSheets() async {
+        for (language, title) in [
+            ("en-GB", "Download the English model, about 140 MB"),
+            ("fr-CA", "Download the French model"),
+            ("de-DE", "Download the German model")
+        ] {
+            let status = ScriptedStatus(.needsDownload(Locale(identifier: language)))
+            let installer = ScriptedInstaller(.finish)
+            let settings = makeModel(status: status, installer: installer)
+            let sheet = makeSheet(language: language, status: status, installer: installer)
+            await settings.show(language: language)
+            await sheet.load()
+            XCTAssertEqual(settings.downloadTitle, title, language)
+            XCTAssertEqual(sheet.downloadTitle, title, language)
+            let requested = await installer.requested
+            XCTAssertTrue(requested.isEmpty, "Showing a size must not start a download")
+        }
     }
 
     /// A language the recognizer cannot transcribe says so and offers no download.

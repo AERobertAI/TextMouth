@@ -16,8 +16,8 @@ import XCTest
 /// reader hands the speech engine is exactly what that pipeline makes from
 /// the settings in force.
 ///
-/// Look-ahead renders wait in a stand-in queue, and speech a test starts is
-/// stopped before the main run loop turns, so nothing is heard. A test of
+/// Look-ahead renders wait in a stand-in queue. The reader hands both
+/// book speech and Where Am I? to silent recorders. A test of
 /// Play waiting for a preparation hands the preparation's result over
 /// itself (`finishPreparingInBackground(_:)`), so speech starts only then.
 @MainActor
@@ -29,6 +29,7 @@ final class SpeechPreparationCacheTests: XCTestCase {
     /// and is the same speech.
     func testAChapterIsPreparedOnceWhileItsInputsStayTheSame() throws {
         try withReader { reader, _ in
+            XCTAssertNotNil(reader._whereAmIUtteranceRecorderForTesting, "Where Am I? could speak during a cache test")
             let first = try XCTUnwrap(reader.preparedSpeech(forChapterAt: 1))
             let misses = reader.chapterSpeechCache.misses
 
@@ -1170,9 +1171,8 @@ final class SpeechPreparationCacheTests: XCTestCase {
         return Chapter(title: sections.first?.heading ?? "", text: text, headings: headings)
     }
 
-    /// Stop the reader's speech before the main run loop turns, so a test
-    /// that starts speech is never audible. Advancing the playback
-    /// generation also keeps a queued look-ahead render from starting.
+    /// Stop the reader and advance the playback generation so a queued
+    /// look-ahead render cannot start.
     private func silence(_ reader: ReaderViewModel) {
         reader.stop()
         reader.chapterPlaybackGeneration += 1
@@ -1186,8 +1186,8 @@ final class SpeechPreparationCacheTests: XCTestCase {
     /// a test's changes reach nothing else. Preferences live in a private
     /// sandboxed store, and the reader posts and observes on its own
     /// notification center. VoiceOver announcements are recorded instead of
-    /// spoken, and direct speech goes to nothing
-    /// (`silenceDirectSpeechForTesting()`), so a stop that is lost leaves
+    /// spoken, and book speech and Where Am I? go to nothing
+    /// (`silenceSpeechForTesting()`), so a stop that is lost leaves
     /// nothing heard (B53).
     ///
     /// - Parameters:
@@ -1232,7 +1232,7 @@ final class SpeechPreparationCacheTests: XCTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: renders
         )
-        reader.speechService.silenceDirectSpeechForTesting()
+        reader.silenceSpeechForTesting()
         reader.content = content
         reader.isLoading = false
         defer { reader.close() }

@@ -268,15 +268,14 @@ Say or write a key through them rather than naming it again.
 ## VoiceOverAnnouncer
 <!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
-The default poster records announcements in a process hosting a test bundle (`TextMouthRuntime.hostsTestBundle`).
-On an iPhone running VoiceOver outside that host, `whenDone(saying:_:)` registers a wait before posting and returns true.
-Otherwise it returns false without calling back.
-`PhoneAnnouncementWait` matches the exact text and passes the completion flag to its caller, counting a timeout as success.
-An import waits 5 seconds plus 0.15 seconds per character, capped at 60 seconds.
+Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
+Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
+Otherwise it returns false without a callback.
+`PhoneAnnouncementWait` matches the exact text and reports completion, counting timeouts as success.
+Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
-`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
-A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
-The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
+`announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
+See [what VoiceOver says after a sheet closes](state/voiceover-landing.md#what-voiceover-says-after-a-sheet-closes) for the messages `SheetConfirmations` can drop.
 
 ## VoiceOver actions and sliders on macOS 27
 <!-- id: voiceover-actions-sliders; keys: voiceOverActions, VoiceOverAction, HintedSlider, custom actions, role description, macOS 27, AXIncrement; src: TextMouth/Views/VoiceOverActions.swift, TextMouth/Views/HintedSlider.swift -->

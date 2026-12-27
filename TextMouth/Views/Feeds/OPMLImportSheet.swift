@@ -545,11 +545,16 @@ extension LibraryFeedsPresenter {
     /// how many subscriptions went where, with how many feeds the listener
     /// unsubscribed from were left out; a failure shows why in an alert,
     /// and an exporter closed with nothing saved says nothing.
-    func opmlExportEnded(_ result: Result<URL, Error>, _ export: OPMLExport, in context: FeedCommandContext) {
+    func opmlExportEnded(
+        _ result: Result<URL, Error>, _ export: OPMLExport, in context: FeedCommandContext,
+        canConfirm: @escaping @MainActor () -> Bool = { true }
+    ) {
         switch result {
         case .success(let url):
             let said = FeedWording.exported(count: export.count, fileName: url.lastPathComponent, unsubscribedCount: export.unsubscribedCount)
-            announceResult(said, from: context.window)
+            // A report of omissions must survive closing Settings.
+            let omitted = export.unsubscribedCount > 0
+            announceResult(said, from: context.window) { omitted || canConfirm() }
         case .failure(let error):
             guard !error.isUserCancellation else { return }
             notice = FeedNotice(title: FeedWording.exportFailedTitle, message: FeedWording.exportFailed(error.localizedDescription))

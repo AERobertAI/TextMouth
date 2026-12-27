@@ -157,9 +157,11 @@ A DAISY package whose DTBook holds no words still imports.
 An .xml file that no format claims throws FileImportError.unsupportedXML, or noTextToRead when XMLDocumentSniffer.holdsNoText(fileAt:) finds it empty or blank, both at the checkingFormat step, before anything is copied.
 
 ### Logs and the sweep
-<!-- id: textutil-logs-sweep; keys: textutil leftovers, orphan sweep, storage log, hidden .textutil.html, reaper, launch cleanup, log events; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: textutil-logs-sweep; keys: textutil leftovers, orphan sweep, storage log, hidden .textutil.html, reaper, launch cleanup, log events; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Base/ErrorLogDescription.swift, TextMouthProductionTests/TextutilPageTests.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 Logs and the sweep: TextutilConverter writes TEXTUTIL_KILLED (the watchdog's reason) and TEXTUTIL_FAILED (wrote nothing, exited with status N, or could not start) as import events.
+When the plain-text run for page breaks fails, `TextutilDocumentReader` writes TEXTUTIL_PAGES_FAILED with the converter's English reason and reads the document without pages.
+If the system reports a file error TextMouth has no English words for, that line gives the error domain and code.
 OrphanedConversionSweep+Textutil, run by applicationDidFinishLaunching through sweepTextutilInBackground() and never in a hosted test, kills with SIGKILL each /usr/bin/textutil that:
 
 - is run by the current user,

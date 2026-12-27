@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md), beside [Media playback](media-playback.md).
 
 ## Installed voices
-<!-- id: installed-voices; keys: voice list, voice picker, language, enumerate voices; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
+<!-- id: installed-voices; keys: voice list, voice picker, language, enumerate voices; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouthProductionTests/LateVoiceTests.swift -->
 
 The installed voices.
 
@@ -20,11 +20,19 @@ The installed voices.
   On the iPhone simulator on GitHub a stuck service once held the first launch for the whole 5 minutes of the test runner's wait.
 - Finding one voice: speech, the reader's per-book voice, Settings' selectedVoice, the voice pickers, and the previews go through VoiceLookup, never AVSpeechSynthesisVoice(identifier:) or (language:), which wait on the calling thread for as long as the service takes.
   A lookup answers at once from the voices the catalog listed last and from the answers it kept; otherwise it asks the service on a thread of its own (ThreadOfItsOwn) and the asking thread waits at most 3 seconds (standardDeadline).
+  The reader and spoken export skip empty and repeated identifiers in the book's local choices.
   A question already waiting on the service is not asked again, so a stuck service holds the main thread once.
-  When the service names a voice after the wait, the lookup keeps it and posts answeredLateNotification on the main queue, and speech and the reader look their voices up again.
-  A late answer of no voice ends the wait without the notice, so nothing asks again.
+  When the service or a catalog listing names a voice after the wait, the lookup keeps it and posts `answeredLateNotification` on the main queue.
+  Speech checks the known answers in the reader's current order, with the book and its places ahead of Settings, and refreshes the next chapter if the voice changed.
+  A late answer of no voice sends no notice and never repeats the question.
+  If the saved voice is missing, the lookup asks for US English on the answering thread.
+  Speech takes a late US English answer only if it still has no voice and no saved choice is pending.
+  A late reply stays pending until speech can take it on the main queue.
+  If the catalog answers first, it tells speech before Play can queue words in the temporary voice.
+  A list that arrives while a language reply is pending preserves that choice if the voice is still listed (`LateVoiceTests`).
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
+  A late answer for the chosen voice also refreshes Settings without writing a preference.
 
 ## A place's own voice, speed, and pitch
 <!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift, TextMouth/Services/Feeds/FeedStore.swift -->

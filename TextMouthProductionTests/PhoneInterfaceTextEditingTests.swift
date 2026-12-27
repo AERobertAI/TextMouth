@@ -109,7 +109,7 @@ final class PhoneInterfaceTextEditingTests: XCTestCase {
         XCTAssertEqual(outcome, .saved(announcement: SentenceWording.joined([
             InterfaceTextOverridesWording.inUse(0),
             InterfaceTextOverridesWording.ignored(1),
-        ])))
+        ]), includesNotice: true))
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), text)
     }
 

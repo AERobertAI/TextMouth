@@ -26,6 +26,7 @@ struct PhoneFilterPresetsView: View {
     @State private var problem = ""
     /// Whether Reset All to Defaults is asking.
     @State private var isAskingToReset = false
+    @State private var confirmations = SheetConfirmations()
     /// The control whose press opened what is over the screen.
     @State private var pressed = Target.add
     /// What to say once the editor has closed.
@@ -64,6 +65,7 @@ struct PhoneFilterPresetsView: View {
                 PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
+        .onDisappear(perform: confirmations.close)
         .sheet(item: $draft, onDismiss: editorClosed) { draft in
             PhoneFilterPresetEditor(draft: draft, save: save)
         }
@@ -131,7 +133,7 @@ struct PhoneFilterPresetsView: View {
             return
         }
         let before = library.presets.map(\.id)
-        change { try command.carryOut(on: preset, in: library) }
+        change(isDeletion: command == .delete) { try command.carryOut(on: preset, in: library) }
         let after = library.presets.map(\.id)
         // The row VoiceOver was on goes with a deleted preset.
         if !after.contains(preset.id) {
@@ -142,11 +144,13 @@ struct PhoneFilterPresetsView: View {
 
     /// Makes a change through the library, saying what it returns once focus
     /// has settled; a change that couldn't be made is shown and said.
-    private func change(_ make: () throws -> String?) {
+    private func change(isDeletion: Bool = false, _ make: () throws -> String?) {
         do {
             let words = try make()
             problem = ""
-            PhoneTextRulesModel.sayOnceFocusIsBack([words].compactMap { $0 })
+            if let words {
+                PhoneTextRulesModel.sayOnceFocusIsBack([words], confirmingIn: isDeletion ? nil : confirmations)
+            }
         } catch {
             problem = error.localizedDescription
             PhoneTextRulesModel.sayOnceFocusIsBack([problem])
@@ -176,7 +180,7 @@ struct PhoneFilterPresetsView: View {
     /// and what was saved is said.
     private func editorClosed() {
         PhoneListFocus.focus(pressed, state: $focus)
-        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor)
+        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor, confirmingIn: confirmations)
         wordsAfterEditor = []
     }
 
