@@ -2136,6 +2136,46 @@ extension BraillePageNumbers {
         braillePageNumber.flatMap(Self.printLabel(of:)) ?? impliedBraillePageLabel
     }
 
+    /// The number at the top of this braille page, including a continuation
+    /// letter or two and both ends of a range. A change line further down
+    /// the page names no new braille page (FR68).
+    package var printPageLabel: String? {
+        guard let printPageNumber else { return nil }
+        let parts = printPageNumber.split(separator: "⠤", omittingEmptySubsequences: false)
+        guard parts.count <= 2 else { return nil }
+        let labels = parts.compactMap { Self.printPagePart(String($0)) }
+        return labels.count == parts.count ? labels.joined(separator: "-") : nil
+    }
+
+    /// Read a number already identified by the layout. A second number
+    /// sign separates a chapter from its page (6-12). Unsigned Roman
+    /// numerals and their continuations are safe here only because the
+    /// analyzer established their sequence before removing them from text.
+    private static func printPagePart(_ cells: String) -> String? {
+        if let label = printLabel(of: cells) { return label }
+        var prefix = cells[...]
+        var digits = ""
+        if let sign = cells.lastIndex(of: "⠼") {
+            guard let page = numberLabel(of: String(cells[sign...])) else { return nil }
+            digits = page
+            prefix = cells[..<sign]
+            if let chapterSign = prefix.lastIndex(of: "⠼") {
+                guard let chapter = numberLabel(of: String(prefix[chapterSign...])) else { return nil }
+                digits = chapter + "-" + page
+                prefix = prefix[..<chapterSign]
+                if prefix.isEmpty { return digits }
+            }
+        }
+        // Double capitals in a prefix (IV49), and the letter or capital
+        // signs before a Roman number, follow any continuation letters.
+        let bytes = prefix.unicodeScalars.compactMap(BrailleCells.ascii(for:))
+        guard bytes.count == prefix.unicodeScalars.count else { return nil }
+        let ascii = String(decoding: bytes, as: UTF8.self)
+        guard let match = ascii.wholeMatch(of: /([A-Z]{0,2})(;?,{1,2}|;)?([A-Z]+)/) else { return nil }
+        let letters = match.2?.contains(",") == true ? String(match.3) : match.3.lowercased()
+        return match.1.lowercased() + letters + digits
+    }
+
     /// Whether the page has a braille page number, written or implied.
     package var hasBraillePageNumber: Bool {
         braillePageNumber != nil || impliedBraillePageLabel != nil

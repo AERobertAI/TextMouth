@@ -574,6 +574,23 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
         XCTAssertTrue(answers.contains(false))
     }
 
+    /// Checking whether to offer a view stops counting new items as soon
+    /// as one feed qualifies, even if later feeds would qualify too.
+    func testFeedSearchStopsCountingAtTheFirstMatch() throws {
+        let fixture = try Fixture()
+        let filter = LibraryViewFilter(lists: [.feeds], conditions: [LibraryViewCondition(test: .hasNewItems)])
+        var counted: [UUID] = []
+        XCTAssertTrue(LibraryViewFilterEvaluator.listsAnyFeed(
+            of: filter, in: fixture.feeds, context: fixture.context(for: filter),
+            newItemCount: { id in
+                counted.append(id)
+                return fixture.newItemCounts[id] ?? 0
+            },
+            folderPath: { _ in nil }
+        ))
+        XCTAssertEqual(counted, [fixture.harbour.id])
+    }
+
     // MARK: - The Context
 
     /// The context gathers only what the filter reads, each source asked at

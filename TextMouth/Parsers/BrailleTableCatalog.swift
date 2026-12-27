@@ -469,15 +469,12 @@ package enum BrailleTableCatalog {
     /// `candidates` with each wrapper judged as the table it includes is: a table that only includes others, one of them a
     /// print-only table of its language, writes braille only too, as macOS's `zh_TW.tbl` includes `zh-tw.ctb` and
     /// `braille-patterns.cti` and does nothing else (FR40).
-    private static func followingTheirTargets(
-        _ candidates: [(table: BrailleTable, includeOnly: [String]?)]
-    ) -> [(table: BrailleTable, includeOnly: [String]?)] {
+    private static func followingTheirTargets(_ candidates: [Candidate], languages: [String: String]) -> [Candidate] {
         var found = candidates
         var changed = true
         while changed {
             changed = false
             let printOnly = Set(found.filter(\.table.isPrintOnly).map { $0.table.fileName })
-            let languages = Dictionary(found.map { ($0.table.fileName, $0.table.language) }) { first, _ in first }
             for index in found.indices where !found[index].table.isPrintOnly {
                 guard let includes = found[index].includeOnly,
                       includes.contains(where: { printOnly.contains($0) && languages[$0] == found[index].table.language })
@@ -492,8 +489,7 @@ package enum BrailleTableCatalog {
     /// The table each candidate twin among `found` includes, by file name: a
     /// table whose only rule is one include of a table found here in the
     /// same language (review F2).
-    private static func twinTargets(of found: [(table: BrailleTable, includeOnly: [String]?)]) -> [String: String] {
-        let languages = Dictionary(found.map { ($0.table.fileName, $0.table.language) }) { first, _ in first }
+    private static func twinTargets(of found: [Candidate], languages: [String: String]) -> [String: String] {
         var targets: [String: String] = [:]
         for entry in found {
             guard let includes = entry.includeOnly, includes.count == 1,
@@ -614,7 +610,7 @@ package enum BrailleTableCatalog {
 
     /// Every table of `pack`, those that write braille only (`isPrintOnly`) too.
     package static func allTables(in pack: BrailleTablePack) -> [BrailleTable] {
-        let found = pack.names.compactMap { name -> (table: BrailleTable, includeOnly: [String]?)? in
+        let found = pack.names.compactMap { name -> Candidate? in
             guard let file = pack.files[name],
                   let table = table(fields: file.fields, fileName: name, source: .bundled)
             else { return nil }
@@ -623,13 +619,18 @@ package enum BrailleTableCatalog {
         return offered(from: found)
     }
 
-    /// The tables of `found`, candidates with their files' include-only
+    /// A table and its includes when they are the only rules in its file.
+    private typealias Candidate = (table: BrailleTable, includeOnly: [String]?)
+
+    /// The tables of `candidates`, with their files' include-only
     /// targets, that are offered: a true twin is left out (review R6, F2), and
     /// the rest are in the order language, system, contraction, then stored
     /// value.
-    private static func offered(from candidates: [(table: BrailleTable, includeOnly: [String]?)]) -> [BrailleTable] {
-        let found = followingTheirTargets(candidates)
-        let twins = twinTargets(of: found)
+    private static func offered(from candidates: [Candidate]) -> [BrailleTable] {
+        // Following includes changes only the print-only flag.
+        let languages = Dictionary(candidates.lazy.map { ($0.table.fileName, $0.table.language) }) { first, _ in first }
+        let found = followingTheirTargets(candidates, languages: languages)
+        let twins = twinTargets(of: found, languages: languages)
         return found
             .filter { !isTrueTwin($0.table.fileName, twins: twins) }
             .map(\.table)

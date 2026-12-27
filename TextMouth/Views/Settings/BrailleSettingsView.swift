@@ -79,6 +79,16 @@ enum BrailleSettingsWording {
         // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Information is a window.
         InterfaceText.line("brailleSettings.fileCodeCaption", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Information can change.")
     }
+    /// The switch naming a braille book's pages by its print edition (FR68).
+    static var printPagesLabel: String {
+        // Translators: Label of a switch. A braille book may also carry the page numbers of the printed book.
+        InterfaceText.line("brailleSettings.printPagesLabel", "Use print page numbers in braille books")
+    }
+    /// The caption and VoiceOver hint for the page names switch.
+    static var printPagesHint: String {
+        // Translators: Go to Page, Next Page and Where Am I? are reader commands. Only the page names change.
+        InterfaceText.line("brailleSettings.printPagesHint", "Go to Page and Next Page use print page numbers. You also hear them in Where Am I? Pages without one keep their braille number.")
+    }
     /// The label of the switch that turns the guess of a braille book's code
     /// at import on or off (brfguess).
     static var guessLabel: String {
@@ -258,6 +268,9 @@ struct BrailleSettingsView: View {
         case guessSwitch
         /// The switch's own caption (`BrailleSettingsWording.guessCaption`).
         case guessCaption
+        /// The page names switch followed by what it changes.
+        case printPagesSwitch
+        case printPagesCaption
     }
 
     /// The rows after the table pop-ups, in reading order, which the body
@@ -269,7 +282,7 @@ struct BrailleSettingsView: View {
     /// tests cannot read.
     static func trailingRows(for content: Content) -> [TrailingRow] {
         content == .choices
-            ? [.caption, .fileCodePopUp, .fileCodeCaption, .guessSwitch, .guessCaption]
+            ? [.caption, .fileCodePopUp, .fileCodeCaption, .guessSwitch, .guessCaption, .printPagesSwitch, .printPagesCaption]
             : [.caption]
     }
 
@@ -315,6 +328,11 @@ struct BrailleSettingsView: View {
                             .accessibilityHint(BrailleSettingsWording.guessHint)
                     case .guessCaption:
                         captionText(BrailleSettingsWording.guessCaption)
+                    case .printPagesSwitch:
+                        Toggle(BrailleSettingsWording.printPagesLabel, isOn: $settingsViewModel.usesPrintPageNumbers)
+                            .accessibilityHint(BrailleSettingsWording.printPagesHint)
+                    case .printPagesCaption:
+                        captionText(BrailleSettingsWording.printPagesHint)
                     }
                 }
             } header: {

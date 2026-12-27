@@ -15,8 +15,8 @@ package enum BookSearchEngine {
     /// limit until then, took over a second and some 200 megabytes.
     package static let resultLimit = 500
 
-    /// Search every chapter of `corpus` for `query`, in reading order,
-    /// ignoring case.
+    /// Ignore case and list any sentence at the requested time before
+    /// the text matches in reading order.
     /// - Throws: `CancellationError` once `isCancelled` returns true. A
     ///   cancelled search reports nothing, never a partial result.
     package static func search(
@@ -35,9 +35,8 @@ package enum BookSearchEngine {
         )
     }
 
-    /// Search every chapter of `corpus` for `query` with `options`, in
-    /// reading order: the search Search in Book runs, and the one Search
-    /// Library's results agree with (`LibrarySearchEngine`).
+    /// List the sentence at a typed time first, then text matches in
+    /// reading order. Relocating a Search Library match asks for text only.
     /// - Throws: `CancellationError` once `isCancelled` returns true. A
     ///   cancelled search reports nothing, never a partial result.
     package static func search(
@@ -45,6 +44,7 @@ package enum BookSearchEngine {
         options: TextSearchOptions,
         in corpus: BookSearchCorpus,
         limit: Int = resultLimit,
+        includeTimeResult: Bool = true,
         isCancelled: () -> Bool = { Task.isCancelled }
     ) throws -> BookSearchOutcome {
         let matcher: BookTextSearch.Matcher
@@ -65,8 +65,20 @@ package enum BookSearchEngine {
             matcher.enumerateRanges(in: chapterText, shouldStop: isCancelled, visit: visit)
         }
 
-        // Matches were collected in reading order; name each by its heading.
+        // A time and a literal match both count toward the same row limit
+        // and both get the usual location, spoken time and jump target.
         var results = collected.results
+        var truncated = collected.isTruncated
+        if includeTimeResult, let found = corpus.timing?.sentence(atTimeIn: query) {
+            results.insert(BookSearchResult(
+                isTimeMatch: true, chapterIndex: found.chapterIndex, characterOffset: found.characterOffset,
+                matchedText: found.text, contextSnippet: found.text, globalOffset: found.globalOffset
+            ), at: 0)
+            if results.count > limit {
+                results.removeLast()
+                truncated = true
+            }
+        }
         let locationTitles = BookSearchEngine.locationTitles(
             of: results.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
             headings: corpus.headings,
@@ -81,12 +93,12 @@ package enum BookSearchEngine {
                 characterOffset: results[index].characterOffset
             )
         }
-        return .matches(results, isTruncated: collected.isTruncated)
+        return .matches(results, isTruncated: truncated)
     }
 
     /// Name each match's location by the heading containing it, using the
-    /// same rule and fallback as the reader header. Matches should arrive in
-    /// reading order, as a search produces them, so one sweep serves them all.
+    /// same rule and fallback as the reader header. The sweep restarts if
+    /// the first text match comes before the sentence found by time.
     /// Search in Book's sheet, Search Library, and the reader's bookmarks all
     /// name places so, off the main actor or on it.
     package static func locationTitles(

@@ -92,16 +92,14 @@ final class DOCXPictureAttributeTests: XCTestCase {
     func testAPassOverAPartOf12MBIsLinear() {
         let part = "<w:body><v:group o:gfxdata=\"" + picture(800_000) + "\"/><w:p>after</w:p></w:body>"
         XCTAssertGreaterThan(part.utf8.count, 12_000_000)
-        let clock = ContinuousClock()
-        let start = clock.now
-        let cut = removed(part)
-        XCTAssertLessThan(clock.now - start, .seconds(5))
+        let (cut, cutSeconds) = ThreadCPUClock.measure { removed(part) }
+        XCTAssertLessThan(cutSeconds, 5)
         XCTAssertEqual(cut, "<w:body><v:group o:gfxdata=\"\"/><w:p>after</w:p></w:body>")
         // Many equals signs in a part that holds the name once are no quadratic walk either.
         let busy = String(repeating: "<a b=\"1\" c=\"2\"   =   =   =/>", count: 200_000) + part
-        let busyStart = clock.now
-        XCTAssertTrue(removed(busy).hasSuffix("<w:p>after</w:p></w:body>"))
-        XCTAssertLessThan(clock.now - busyStart, .seconds(10))
+        let (busyCut, busySeconds) = ThreadCPUClock.measure { removed(busy) }
+        XCTAssertTrue(busyCut.hasSuffix("<w:p>after</w:p></w:body>"))
+        XCTAssertLessThan(busySeconds, 10)
     }
 
     // MARK: - The words after it
@@ -114,10 +112,10 @@ final class DOCXPictureAttributeTests: XCTestCase {
             + "<w:p><w:r><w:pict><v:group xmlns:o=\"urn:schemas-microsoft-com:office:office\" o:gfxdata=\"\(picture(800_000))\"/></w:pict></w:r></w:p>"
             + docxParagraph(docxRun("After the photo."))
         let docx = try makeDOCXPackage(document: docxDocumentXML(body))
-        let clock = ContinuousClock()
-        let start = clock.now
-        let markdown = try DOCXParser.extractMarkdown(from: docx, includesPages: false)
-        XCTAssertLessThan(clock.now - start, .seconds(20))
+        let (markdown, elapsed) = try ThreadCPUClock.measure {
+            try DOCXParser.extractMarkdown(from: docx, includesPages: false)
+        }
+        XCTAssertLessThan(elapsed, 20)
         let heard = try MarkdownDocParser.parseChapter(markdown: markdown).text
         XCTAssertEqual(heard.split(whereSeparator: \.isWhitespace).joined(separator: " "), "Before the photo. After the photo.")
     }

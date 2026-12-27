@@ -22,8 +22,57 @@ final class TextCacheFingerprintTests: XCTestCase {
         XCTAssertEqual(stamp.modificationTimeNanoseconds, 1_790_000_000_123_456_789)
     }
 
-    /// Nothing at the path, or a folder, has no stamp: only a regular file
-    /// holds bytes to fingerprint.
+    /// Two equal stamps on whole seconds hide a save of the same length.
+    /// Both editors must read the bytes even on an otherwise precise disk.
+    func testAWrittenSecondDoesNotRuleOutAnEdit() throws {
+        let file = try scratchFile("save.txt", contents: "first")
+        let second: Int64 = 1_790_000_000_000_000_000
+        try setModificationTime(of: file, nanoseconds: second)
+        let saved = try XCTUnwrap(FileFingerprint(of: file, hasher: .md5))
+        try Data("other".utf8).write(to: file, options: .atomic)
+        try setModificationTime(of: file, nanoseconds: second)
+        let current = try XCTUnwrap(FileStamp(of: file))
+
+        XCTAssertEqual(saved.comparison(with: current), .same)
+        XCTAssertFalse(saved.rulesOutEdit(with: current, at: file))
+        XCTAssertTrue(BookTextEditSessions.hasChanged(saved, at: file, access: .live))
+    }
+
+    /// A newer picture can keep an RTFD's date steady through a save to
+    /// its text. Even an exact match of fractional dates proves nothing.
+    func testAnotherFilesDateCannotHideAnEditToRTFDText() throws {
+        let folder = try scratchFolder().appendingPathComponent("Book.rtfd")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let text = folder.appendingPathComponent("TXT.rtf")
+        let picture = folder.appendingPathComponent("Figure.png")
+        let second: Int64 = 1_790_000_000_000_000_000
+        try Data("picture".utf8).write(to: picture)
+        try setModificationTime(of: picture, nanoseconds: second + 424_242_000)
+        try Data(#"{\rtf1 one}"#.utf8).write(to: text)
+        try setModificationTime(of: text, nanoseconds: second)
+        let saved = try XCTUnwrap(FileFingerprint(of: folder, hasher: .md5))
+
+        try Data(#"{\rtf1 two}"#.utf8).write(to: text)
+        try setModificationTime(of: text, nanoseconds: second)
+        let current = try XCTUnwrap(FileStamp(of: folder))
+        XCTAssertEqual(saved.stamp, current)
+        XCTAssertFalse(saved.rulesOutEdit(with: current, at: folder))
+        XCTAssertTrue(BookTextEditSessions.hasChanged(saved, at: folder, access: .live))
+    }
+
+    /// FileStamp clamps dates outside the range of nanoseconds. Two such
+    /// dates can look equal on any disk, including APFS.
+    func testClampedDatesDoNotRuleOutEdits() throws {
+        let url = try scratchFile("date.txt", contents: "one")
+        for second in [Int.min, Int.max] {
+            let time = FileStamp.nanoseconds(since1970: timespec(tv_sec: second, tv_nsec: 0))
+            let stamp = FileStamp(byteCount: 3, modificationTimeNanoseconds: time)
+            let saved = FileFingerprint(stamp: stamp, digest: "first")
+            XCTAssertFalse(saved.rulesOutEdit(with: stamp, at: url))
+        }
+    }
+
+    /// Neither a missing path nor an ordinary folder has a stamp.
     func testMissingFileAndFolderHaveNoStamp() throws {
         let folder = try scratchFolder()
 

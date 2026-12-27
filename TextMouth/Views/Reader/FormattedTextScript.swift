@@ -982,6 +982,16 @@ enum FormattedTextScript {
         return telling.size;
       }
 
+      // Only page breaks with two names change. Their visible numbers
+      // are outside the reading text, so every mapped word stays put.
+      function namePages(usePrint) {
+        for (const page of document.querySelectorAll('[role="doc-pagebreak"][data-print]')) {
+          const names = page.dataset;
+          page.setAttribute('aria-label', usePrint ? names.printName : names.brailleName);
+          page.firstElementChild.textContent = usePrint ? names.print : names.braille;
+        }
+      }
+
       function state(full) {
         const texts = (highlight) => highlight ? Array.from(highlight, (range) => range.toString()) : [];
         const result = {
@@ -1058,7 +1068,7 @@ enum FormattedTextScript {
       }, {passive: true});
 
       window.textmouth = {
-        setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, state: state,
+        setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, namePages: namePages, state: state,
         prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
       };
     })();

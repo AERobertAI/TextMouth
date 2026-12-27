@@ -19,6 +19,13 @@ extension DAISYParser {
         return lowercased == "ncc.html" || lowercased == "ncc.htm"
     }
 
+    /// First DAISY 2.02 navigation file (`ncc.html` or `ncc.htm`, any case) in `paths`, matched by whole last path component.
+    package static func nccPath(in paths: [String]) -> String? { paths.first { isNCCFileName(($0 as NSString).lastPathComponent) } }
+    /// First DAISY 3 package file (`.opf`, any case) in `paths`, keeping their order.
+    package static func opfPath(in paths: [String]) -> String? { paths.first { $0.lowercased().hasSuffix(".opf") } }
+    /// First DAISY 3 navigation file (`.ncx`, any case) in `paths`, keeping their order.
+    package static func ncxPath(in paths: [String]) -> String? { paths.first { $0.lowercased().hasSuffix(".ncx") } }
+
     /// Whether `name` is the name of a file that stands for a DAISY book:
     /// a package file (`.opf`) or a navigation file (`ncc.html`).
     package static func isPackageEntryName(_ name: String) -> Bool {

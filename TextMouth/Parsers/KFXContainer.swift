@@ -108,7 +108,7 @@ package struct KFXContainer {
         let infoLength = try view.uint32(14, "the container info's length")
         var budget = Self.maximumValues
         let info = try Self.struct(
-            of: try view.window(infoOffset, infoLength, "the container info"),
+            of: try view.window(infoOffset, infoLength, "the container info"), // l10n: no (a parser's damage reason)
             what: "container info", budget: &budget) // l10n: no (a parser's damage reason)
         try Self.refuseUnreadable(info)
 
@@ -117,7 +117,7 @@ package struct KFXContainer {
         if symbolLength > 0 {
             let symbolOffset = info[Self.symbolTableOffsetField]?.intValue ?? 0
             let table = try IonReader.firstValue(
-                in: try view.window(symbolOffset, symbolLength, "the symbol table"), budget: &budget)
+                in: try view.window(symbolOffset, symbolLength, "the symbol table"), budget: &budget) // l10n: no (a parser's damage reason)
             guard let table else { throw MOBIError.damaged("the symbol table is empty") }
             symbols = try KFXSymbols(table: table)
         } else {
@@ -127,7 +127,7 @@ package struct KFXContainer {
         // The entity table: rows of 24 bytes.
         let tableOffset = info[Self.entityTableOffsetField]?.intValue ?? 0
         let tableLength = info[Self.entityTableLengthField]?.intValue ?? 0
-        let table = try view.window(tableOffset, tableLength, "the entity table")
+        let table = try view.window(tableOffset, tableLength, "the entity table") // l10n: no (a parser's damage reason)
         guard tableLength % Self.entityRowSize == 0 else {
             throw MOBIError.damaged("the entity table is not a whole number of rows")
         }
@@ -188,7 +188,7 @@ package struct KFXContainer {
     /// compression or DRM.
     /// - Throws: `MOBIError.damaged`, `.copyProtected`, or `.unsupportedCompression`.
     package func payload(of entity: Entity) throws -> KFXView {
-        let whole = try view.window(entity.range.lowerBound, entity.range.count, "a fragment")
+        let whole = try view.window(entity.range.lowerBound, entity.range.count, "a fragment") // l10n: no (a parser's damage reason)
         guard whole.hasPrefix(Array("ENTY".utf8), at: 0) else {
             throw MOBIError.damaged("a fragment does not begin with its signature")
         }
@@ -200,11 +200,11 @@ package struct KFXContainer {
         // The header's own Ion holds the fragment's compression and DRM fields.
         var budget = 1_000
         if let declared = try IonReader.firstValue(
-            in: try whole.window(Self.minimumEntityHeader, headerLength - Self.minimumEntityHeader, "a fragment's header"),
+            in: try whole.window(Self.minimumEntityHeader, headerLength - Self.minimumEntityHeader, "a fragment's header"), // l10n: no (a parser's damage reason)
             budget: &budget)?.structValue {
             try Self.refuseUnreadable(declared)
         }
-        return try whole.window(headerLength, whole.count - headerLength, "a fragment's payload")
+        return try whole.window(headerLength, whole.count - headerLength, "a fragment's payload") // l10n: no (a parser's damage reason)
     }
 
     /// Every entity that is not a raw resource, decoded.

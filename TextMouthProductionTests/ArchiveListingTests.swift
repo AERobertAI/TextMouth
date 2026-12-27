@@ -253,6 +253,100 @@ final class ArchiveListingTests: XCTestCase {
         }
     }
 
+    /// Import Locked publishes a copy before reading its text. A short ZIP
+    /// count would make that book lose the last part when it is unlocked.
+    func testALockedBookCannotHideAFilePastItsCount() throws {
+        let file = try archive(of: [
+            TestZIPEntry("word/document.xml", Data("locked".utf8)),
+            TestZIPEntry("word/footnotes.xml", Data("notes".utf8))
+        ], pathExtension: "docx")
+        try markEncrypted(["word/document.xml"], in: file)
+        try setRecordedEntryCount(1, in: file)
+        let directory = "Locked \(UUID().uuidString)"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(directory)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: file, format: .docx), .zip)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: directory)) { error in
+            let failure = error as? ImportFailure
+            XCTAssertEqual(failure?.underlying.localizedDescription, FileImportError.unreadableArchive.localizedDescription)
+        }
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [], [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        // The same flags on a complete listing still allow Import Locked.
+        try setRecordedEntryCount(2, in: file)
+        XCTAssertTrue(try FileImportService.importFileWithReport(from: file, toFolder: directory).isLocked)
+    }
+
+    /// A large directory can have a count that wrapped at 65,536.
+    /// Here no reader will follow the password check to count it again.
+    func testTheLastCheckBeforeImportLockedIncludesAWrappedCount() throws {
+        let file = try makeCrowdedZip(count: 65_541)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(ZipCentralDirectory.records(ofFileAt: file)?.count, 5)
+        XCTAssertThrowsError(try ZipCentralDirectory.records(
+            ofFileAt: file, checkingCancellation: {}, listingFollows: false,
+            onUncounted: { throw FileImportError.unreadableArchive }
+        )) { error in
+            XCTAssertEqual(error.localizedDescription, FileImportError.unreadableArchive.localizedDescription)
+        }
+    }
+
+    /// A damaged checksum leaves the XML and iWork objects readable. Each
+    /// reader must refuse that damage on import and still recover an old book.
+    func testDocumentTextMustMatchTheChecksumWhenImported() throws {
+        /// Change only the recorded checksum so syntax cannot explain a refusal.
+        func check(_ sample: URL, member: String, read: (URL) throws -> String) throws {
+            let file = try copy(of: sample)
+            let expected = try read(file)
+            XCTAssertFalse(expected.isEmpty, member)
+            try setRecordedChecksum(of: member, in: file, to: 1)
+            XCTAssertThrowsError(try read(file), member) { error in
+                // A launch must not retry the same damaged file every time.
+                XCTAssertTrue(ReaderRefusal.isLasting(error), "\(member) was treated as a temporary failure: \(error)")
+            }
+            let recovered = try ArchiveListing.$isEnforced.withValue(false) { try read(file) }
+            XCTAssertEqual(recovered, expected, member)
+            // A zero means the writer supplied no checksum.
+            try setRecordedChecksum(of: member, in: file, to: 0)
+            XCTAssertEqual(try read(file), expected, member)
+        }
+        try check(requireFile("daisy202_test.zip"), member: "content.html") { try DAISYParser.extractMarkdown(from: $0) }
+        // A wrong checksum in a note or a symbol's font table must not
+        // disappear with the optional part while the body still imports.
+        let word = try formatSampleURL("docx/libreoffice-footnote.docx")
+        for part in [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.fontTable] {
+            try check(word, member: part) { try DOCXParser.extractMarkdown(from: $0) }
+        }
+        try check(formatSampleURL("pages/allotment-minutes.pages"), member: "Index/Document.iwa") {
+            try IWorkDocumentReader.extract(from: $0, format: .iworkPages).markdown
+        }
+    }
+
+    /// Only a header the listener chose to read matters to the import.
+    /// A bad checksum must name that part instead of silently dropping it.
+    func testAWordHeaderIsHeldToItsChecksumOnlyWhenRead() throws {
+        let part = "word/header1.xml"
+        let section = #"<w:sectPr><w:headerReference w:type="default" r:id="h"/></w:sectPr>"#
+        let file = try makeDOCXPackage(
+            document: docxDocumentXML(docxParagraph(docxRun("Body")) + section),
+            otherParts: [
+                DOCXParser.Part.documentRelationships: #"<Relationships><Relationship Id="h" Target="header1.xml"/></Relationships>"#,
+                part: docxNotesXML(root: "hdr", docxParagraph(docxRun("Issue number")))
+            ]
+        )
+        try setRecordedChecksum(of: part, in: file, to: 1)
+        XCTAssertTrue(try DOCXParser.extractMarkdown(from: file).contains("Body"))
+        try MarginReading.$current.withValue(.headersAndFooters) {
+            XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: file)) { error in
+                XCTAssertTrue(error.localizedDescription.contains(part))
+            }
+            let recovered = try ArchiveListing.$isEnforced.withValue(false) { try DOCXParser.extractMarkdown(from: file) }
+            XCTAssertTrue(recovered.contains("Issue number"), recovered)
+        }
+    }
+
     /// An EPUB alone is still read from a damaged archive, as it always was:
     /// its report names each chapter that is missing, the one damaged and
     /// those lost after it.

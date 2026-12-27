@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The stored formats of syncing the library (FR43) and the stubs at
 /// `sync/base`: each format reads back what it wrote, and the stubs return
@@ -120,6 +121,19 @@ final class SyncFormatTests: XCTestCase {
         let read = try SyncFormats.decodeChangeFile(Data(text.utf8), named: "f")
         XCTAssertEqual(read.entries, [known])
         XCTAssertEqual(read.count, 2)
+    }
+
+    /// The per-value coder and file writer must agree on the exact bytes that break a tie.
+    func testCanonicalValuesKeepSyncBytes() throws {
+        let date = Date(timeIntervalSince1970: 1_700_000_000.9)
+        let value = JSONValue.object([
+            "z": .string("É/02"), "n": .unsigned(.max), "d": SyncValueCoding.json(date: date), "f": .number(1.25)
+        ])
+        let expected = #"{"d":"2023-11-14T22:13:20Z","f":1.25,"n":18446744073709551615,"z":"É/02"}"#
+        XCTAssertEqual(try SyncFormats.encode(value), Data(expected.utf8))
+        XCTAssertEqual(Data(SyncValueCoding.canonicalText(of: value).utf8), Data(expected.utf8))
+        XCTAssertEqual(SyncValueCoding.json(value), value)
+        XCTAssertEqual(SyncValueCoding.date(from: SyncValueCoding.json(date: date)), Date(timeIntervalSince1970: 1_700_000_000))
     }
 
     /// A store file reads back, and the same file is always the same bytes.

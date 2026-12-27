@@ -245,6 +245,9 @@ struct BookExportOutcome: Equatable, Sendable {
     /// The files of `exported`, converted audio, that hold not every chapter
     /// they were to have (FMT30), in the order written.
     var chapterLosses: [BookExportChapterLoss] = []
+    /// Books whose delivered text includes a chapter exported as
+    /// written (FR30), each once in the order of the files.
+    var booksWithPlainChapters: [BookExportBookName] = []
     /// Whether the export stopped early because it was cancelled.
     var wasCancelled = false
 
@@ -609,7 +612,8 @@ enum BookExportService {
     ) -> BookExportItem? {
         if isHere, !file.isFolder {
             let folder = file.deletingLastPathComponent()
-            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent, title: book.title)
+            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent,
+                                                title: book.title, coverFiles: AudioExportCover.files(in: folder))
             let audio = audioCopy(track, in: folder)
             return standaloneItem(.audio, files: [audio], access: access)
         }
@@ -1639,6 +1643,7 @@ enum BookExportService {
         // export never removes anything from it.
         var missingPictures: BookExportPictureLoss.Missing?
         var missingChapters: BookExportChapterLoss?
+        var wrotePlainChapter = false
         do {
             switch planned.file.source {
             case .copy(let url):
@@ -1657,7 +1662,11 @@ enum BookExportService {
                 try memoryGuard?(plainTextGuardID, planned.file.byteCount)
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     let bytes = try access.read(markdown) { try Data(contentsOf: markdown) }
-                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables)
+                    // Plain Text keeps overly deep chapters without asking.
+                    let content = try readingContent(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables) {
+                        wrotePlainChapter = true
+                    }
+                    let text = plainText(of: content.chapters)
                     try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
                 }
             case .spoken:
@@ -1683,6 +1692,17 @@ enum BookExportService {
                 let pictures = conversion.keepsPictures
                     ? planned.pictureSource.map { BookExportPictures(of: $0, access: access, cancellation: cancellation) }
                     : nil
+                // Notice the walk's decision, including an earlier answer
+                // for every such chapter. A later cancellation or a failed
+                // delivery must not put this file in the finish sentence.
+                let asWritten = OSAllocatedUnfairLock(initialState: false)
+                let deciding = deepChapters.map { decide -> ExportDeepChapterDecider in
+                    { chapter in
+                        let answer = decide(chapter)
+                        if answer == .writeAsWritten { asWritten.withLock { $0 = true } }
+                        return answer
+                    }
+                }
                 try writeConverted(
                     url,
                     book: book,
@@ -1695,14 +1715,18 @@ enum BookExportService {
                     delivery: delivery,
                     memoryGuard: memoryGuard,
                     textBytes: planned.file.byteCount,
-                    deepChapters: deepChapters,
+                    deepChapters: deciding,
                     chapterReached: chapterReached,
                     accompanyingTracks: planned.accompanyingTracks,
                     audio: audio
                 )
                 missingPictures = pictures?.missing
+                wrotePlainChapter = asWritten.withLock { $0 }
             }
             outcome.exported.append(planned.target)
+            if wrotePlainChapter, !outcome.booksWithPlainChapters.contains(where: { $0.id == planned.book.id }) {
+                outcome.booksWithPlainChapters.append(planned.book)
+            }
             if let reference = planned.audioReference { audio.record(reference, at: planned.target) }
             if let missingPictures {
                 outcome.pictureLosses.append(
@@ -2126,7 +2150,7 @@ enum BookExportService {
         /// The length and status-change time catch an in-place save that
         /// keeps the file number and can even restore the modification date.
         /// A folder changes as we fill it, so check only its identity.
-        private let stamp: FileStamp?
+        let stamp: FileStamp?
         private let statusChange: Int64?
 
         /// Use the same fields for an open file and the item at its name.
@@ -2245,23 +2269,15 @@ enum BookExportService {
     /// a book without chapter markers being one chapter named after the
     /// book. The plain text export reads the book through it, and so does a
     /// speech export (FMT43), so that it speaks the reader's text and finds
-    /// the headings the reader shows.
+    /// the headings the reader shows. `keptRaw` reports a chapter kept
+    /// as written, once per text.
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
     static func readingContent(
-        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?
+        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?, keptRaw: () -> Void = {}
     ) throws -> DocumentContent {
         let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: tables)
-        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "")
-    }
-
-    /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url` (`readingContent(fromMarkdown:at:title:tables:)`), as plain
-    /// text (`plainText(of:)`).
-    /// - Throws: the error reading content.md as text throws, for bytes
-    ///   that are not UTF-8.
-    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?) throws -> String {
-        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title, tables: tables).chapters)
+        return ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "", keptRaw: keptRaw)
     }
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's

@@ -17,6 +17,8 @@ struct FLACTag: Equatable, Sendable {
     var details = NamedDetails()
     /// The chapter markers, in order.
     var chapters: [AudioRenderChapter] = []
+    /// The optional PICTURE after this block, separate from the comments.
+    var cover: AudioExportCover?
 
     /// The most chapters a FLAC file holds: as many as the three digits of
     /// their names can number from 001.

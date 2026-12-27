@@ -165,9 +165,9 @@ final class MarkdownNestingCacheTests: XCTestCase {
         func best(_ count: Int) -> Double {
             let pieces = Array(repeating: RawChapterLines.Piece.words("ab"), count: count)
             return (0..<3).map { _ in
-                let start = Date()
-                XCTAssertEqual(RawChapterLines.joiningNeighbouringWords(pieces).count, 1)
-                return Date().timeIntervalSince(start)
+                let (joined, elapsed) = ThreadCPUClock.measure { RawChapterLines.joiningNeighbouringWords(pieces) }
+                XCTAssertEqual(joined.count, 1)
+                return elapsed
             }.min() ?? 0
         }
         let small = best(25_000)

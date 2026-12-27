@@ -962,6 +962,31 @@ final class ImportProgressTests: XCTestCase {
 
     // MARK: - What VoiceOver Hears Unasked
 
+    /// A growing total cannot repeat a quarter. A jump reports only its
+    /// highest quarter, and the end is announced separately.
+    func testQuarterTrackerSkipsRepeatedAndFinalQuarters() {
+        var quarters = QuarterTracker()
+        XCTAssertNil(quarters.reach(1, of: 0))
+        XCTAssertNil(quarters.reach(1, of: 5))
+        XCTAssertEqual(quarters.reach(2, of: 5), 1)
+        XCTAssertNil(quarters.reach(3, of: 10))
+        XCTAssertEqual(quarters.reach(9, of: 10), 3)
+        XCTAssertNil(quarters.reach(10, of: 10))
+    }
+
+    /// At Int.max the first quarter falls just beyond the largest count
+    /// whose product with four fits in an Int.
+    func testQuarterTrackerHandlesTheLargestTotal() throws {
+        try TestMachine.skipUnlessGitHubRunner("Multiplying a large count by four could trap")
+        var quarters = QuarterTracker()
+        let total = Int.max
+        XCTAssertNil(quarters.reach(total / 4, of: total))
+        XCTAssertEqual(quarters.reach(total / 4 + 1, of: total), 1)
+        XCTAssertEqual(quarters.reach(total / 2 + 1, of: total), 2)
+        XCTAssertEqual(quarters.reach(total - 1, of: total), 3)
+        XCTAssertNil(quarters.reach(total, of: total))
+    }
+
     /// A batch that runs long is announced at each quarter of its books it
     /// reaches, once, with the books processed and the time left; a quarter
     /// reached in its first 10 seconds passes silently, and its end is

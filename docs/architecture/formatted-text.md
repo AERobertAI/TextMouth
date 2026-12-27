@@ -217,6 +217,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedTextCoordinator.Reader.pages` gives the book's page breaks while the listener has pages shown one at a time, and nil otherwise.
   With nil, every rule is the chapter's.
   With breaks, `FormattedTextFollowPolicy.window`, `part`, and `step` run on the page in place of the chapter, and a page longer than `maximumWindowLength` has parts that end where it does.
+- In either view a braille page break keeps both its names when it has a print number (FR68).
+  `FormattedTextScript`'s `namePages` changes the visible number and the accessible name in place, without loading the text again or moving focus.
 - A page is a stretch of the reading text from its break to the next, never past its chapter.
   The chapter's structure is read once and kept (`readStructure`), and the writers cut a paragraph, a list, or a table at the window's edge as they do for a part.
   Writing a page takes 0.3 ms in a chapter of 200,000 characters and 1.6 ms in one of 3.4 million, on a Mac.

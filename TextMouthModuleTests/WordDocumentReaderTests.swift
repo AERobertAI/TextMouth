@@ -676,9 +676,9 @@ final class WordDocumentReaderTests: XCTestCase {
         // A PrcData that names itself: followed a few times, then given up, and the paragraph reads.
         let loop = WordDocumentBuilder.le16(WordSprm.hugeParagraphProperties) + WordDocumentBuilder.le32(16)
         builder.dataStream = [UInt8](repeating: 0, count: 16) + WordDocumentBuilder.le16(12) + loop + padding
-        let start = Date()
-        XCTAssertEqual(try body(of: builder.build()), "<p>Chained</p>\n")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+        let (html, elapsed) = try ThreadCPUClock.measure { try body(of: builder.build()) }
+        XCTAssertEqual(html, "<p>Chained</p>\n")
+        XCTAssertLessThan(elapsed, 1.0)
     }
 
     func testTheRealSampleWhoseTableRowsHaveTheirPropertiesInTheDataStreamHasFiveRows() throws {

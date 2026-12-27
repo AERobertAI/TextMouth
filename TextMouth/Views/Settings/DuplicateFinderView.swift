@@ -438,6 +438,12 @@ enum DuplicateFinderWording {
         InterfaceText.line("common.valueByValue", "\(title) by \(author)")
     }
 
+    /// Removing the selection would leave only rows whose files are gone.
+    static func noFilesToKeep(in group: String) -> String {
+        // Translators: Find Duplicate Books refused a removal. %@ is the group's name, such as a title, author or ISBN.
+        InterfaceText.line("duplicateFinder.noFilesToKeep", "Nothing was removed. In the group “\(group)”, keep a copy whose files are here or can be downloaded.")
+    }
+
     /// What the removal's question says first when nothing stays of a group,
     /// or of several; nil when every group keeps a book.
     static func emptiedGroups(_ groups: [DuplicateGroup]) -> String? {
@@ -676,10 +682,10 @@ struct DuplicateFinderView: View {
     /// so the button and its confirmation say what removal will do.
     @State private var removalPreferences = RemovalPreferences(ConfigService.shared.config)
 
-    /// The finder over `libraryViewModel`'s books.
-    init(libraryViewModel: LibraryViewModel) {
+    /// A test can show the sheet during a comparison it controls.
+    init(libraryViewModel: LibraryViewModel, finder: DuplicateFinderModel? = nil) {
         self.libraryViewModel = libraryViewModel
-        _finder = StateObject(wrappedValue: DuplicateFinderModel(library: libraryViewModel))
+        _finder = StateObject(wrappedValue: finder ?? DuplicateFinderModel(library: libraryViewModel))
     }
 
     var body: some View {

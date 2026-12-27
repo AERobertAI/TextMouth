@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The walk and its writers are in [Exports: the text's formats](exports-writers.md).
 
 ## The decision, the lines, and the question
-<!-- id: export-deep-chapter-question; keys: ExportDeepChapterDecider, RawChapterLines, blocksAsWritten, ExportDeepChapterQuestioner, DeepChapterPrompt, ExportDeepChapterAlert, FR24; src: TextMouth/Export/ExportDeepChapter.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: export-deep-chapter-question; keys: ExportDeepChapterDecider, RawChapterLines, blocksAsWritten, ExportDeepChapterQuestioner, DeepChapterPrompt, ExportDeepChapterAlert, FR24; src: TextMouth/Export/ExportDeepChapter.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
 
 - The walk's decider: `Walk.blocks(ofSectionTitled:number:chaptersAfter:content:)` hands a chapter past the nesting limit to its ExportDeepChapterDecider, which answers `.writeAsWritten` or `.cancel`.
   `.cancel` throws CancellationError, so the export ends as Stop does: that book's text file is not written, no later file is, and the files already written stay.
@@ -22,7 +22,12 @@ The walk and its writers are in [Exports: the text's formats](exports-writers.md
   It asks again for each chapter until the answer is Export Every Such Chapter as Written, and offers that button when `filesAfter > 0 || chaptersAfter > 0`.
 - BookExportModel's DeepChapterPrompt shows the question on the main actor while the export's thread waits (AsyncBridge.waitForResult).
   `put(_:through:over:unless:)` answers Cancel Export without asking when the export has stopped, and `stop()` calls the prompt's `dismiss()`.
-  DeepChapterPrompting chooses it: `.standard` is the alert on the Mac and nobody on the iPhone, `.unavailable` is nobody (the refusal above, with its sentence), and `.custom` is a test's scripted prompt.
+  `.standard` uses the Mac alert or `PhoneExportQuestionPrompt` on the iPhone, `.unavailable` refuses the chapter, and `.custom` uses the prompt a test supplies.
+- `BookExportService.write` records the decision for each file, including a decision covered by an earlier answer (FR30).
+  Plain Text gets the same information from the chapter count that `ContentMarkdown` already reports to the log.
+  Only after delivery does `BookExportOutcome.booksWithPlainChapters` include the book, once by ID.
+  `BookExportWording.finished` lists the titles in delivery order in one sentence, even if a later file fails or the export stops.
+  The choice counts as a successful export.
 - ExportDeepChapterAlert (Platform/macOS) is an NSAlert whose words are BookExportDeepChapterWording's: Export as Written is the default button (Return), Cancel Export has Escape, and each button has a hint.
   It is a sheet on the Export dialog's window (`export(presentingFrom:)`, passed by BookExportSheet) when that is on screen and has no sheet, else a window of its own.
   The export's answer is resumed once, whichever of a button, `dismiss()`, and AppKit's completion comes first.

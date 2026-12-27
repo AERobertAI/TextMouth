@@ -115,6 +115,7 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
   The file starts with MP3Tag's ID3v2.3 tag, which holds the title (TIT2) and author (TPE1) in UTF-16.
   It holds one top-level table of contents (CTOC) listing a chapter frame (CHAP) for each chapter marker, at most 255 (maximumChapters), since AVFoundation reads only a top-level table and a table counts its entries in one byte, the 255th then running to the end.
   It holds the iTunes gapless comment, iTunSMPB (MP3GaplessInfo), which AVFoundation honours, written at a fixed width first and again in place once finish() knows the numbers.
+  An export puts the [book's cover](exports.md#audio-in-another-format) in an APIC frame after the chapter and timing information (FR124).
   LAME's own Info tag goes in the frame LAME leaves for it, when that frame has room.
   An encoder that doesn't finish removes its file.
 - Who may write it: AudioEditRenderer.renderMP3, for an MP3 book's save and for an export.

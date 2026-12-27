@@ -8,7 +8,13 @@ import TextMouthParsers
 package struct BookSearchResult: Identifiable, Equatable, Sendable {
     /// Stable across searches and view refreshes, so a result row and its
     /// "Search Results" rotor entry keep their identity while results update.
-    package var id: String { "\(chapterIndex):\(characterOffset):\(matchedText.utf16Length)" }
+    package var id: String {
+        let place = "\(chapterIndex):\(characterOffset):\(matchedText.utf16Length)"
+        return isTimeMatch ? "time:" + place : place
+    }
+    /// A sentence can itself be exactly the clock reading typed. Keep its
+    /// two rows distinct even when their text, place and length all agree.
+    package var isTimeMatch = false
     /// Content unit (chapter) holding the match.
     package let chapterIndex: Int
     /// UTF-16 offset of the match within its content unit.

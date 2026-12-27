@@ -152,7 +152,7 @@ final class PhoneImportBranchTests: XCTestCase {
         let source = try Self.source("ViewModels/ImportProgress.swift")
         let phonePriority = try Self.iOSBranch(after: "/// How urgent what an import says unasked is", in: source)
         XCTAssertTrue(phonePriority.contains("static let unaskedPriority = NSAccessibilityPriorityLevel.low"))
-        let quarterStart = "guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }"
+        let quarterStart = "guard quarters.reach(done, of: total) != nil, !state.isCancelling, hasRunLong(at: date), let subject else { return }"
         XCTAssertTrue(try Self.iOSBranch(after: quarterStart, in: source).contains("guard !isBookPlaying() else { return }"))
         let quarter = try XCTUnwrap(source.components(separatedBy: quarterStart).last?.components(separatedBy: "\n    }\n").first)
         XCTAssertTrue(quarter.contains("Self.announceUnasked("))

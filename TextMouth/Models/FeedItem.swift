@@ -126,6 +126,14 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
         published ?? firstSeen
     }
 
+    /// Waiting and downloading last only while the app runs. All other fields persist.
+    var durable: FeedItem {
+        guard state.isTransient else { return self }
+        var item = self
+        item.state = .notDownloaded
+        return item
+    }
+
     /// Whether the item is an article rather than an episode: it offers no
     /// audio or video to download, so its download is its text, read as an
     /// HTML book.
@@ -144,7 +152,7 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
 /// holds either (`FeedRecord.durable`), since both end with the app. How
 /// far a download has got is the feed downloads section's alone (FR10,
 /// `FeedDownloadProgress`): each report of its bytes written here would
-/// compare the feed's whole record and redraw the Library's feed rows.
+/// redraw the Library's feed rows.
 enum FeedItemState: Equatable, Sendable {
     /// The item has no book.
     case notDownloaded

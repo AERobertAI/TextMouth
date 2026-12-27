@@ -657,6 +657,15 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// The same page names and explanation as the Mac's Braille tab.
+    static var printPageNumbers: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BrailleSettingsWording.printPagesLabel,
+            hint: BrailleSettingsWording.printPagesHint,
+            showsHintAsCaption: true
+        )
+    }
+
     // MARK: Feeds (FR53, phase F2)
 
     /// Under Feeds: the Mac's "Refresh every feed when TextMouth opens".

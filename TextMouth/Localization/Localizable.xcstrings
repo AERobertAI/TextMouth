@@ -85609,6 +85609,510 @@
         }
       }
     },
+    "bookExport.finished.asWritten" : {
+      "comment" : "Export finished. %1$lld counts books and %2$@ lists their titles. In chapters nested too deeply, signs such as > for a quote or * for emphasis remain as characters in plain paragraphs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتابًا (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتاب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتاب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتابين (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে (%@) অনেক স্তরে বিন্যস্ত লেখাটি বিন্যাসের চিহ্নসহ সাধারণ অনুচ্ছেদ হিসেবে সংরক্ষণ করা হয়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে (%@) অনেক স্তরে বিন্যস্ত লেখাটি বিন্যাসের চিহ্নসহ সাধারণ অনুচ্ছেদ হিসেবে সংরক্ষণ করা হয়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld Buch (%@) wurde tief verschachtelter Text mit seinen Formatierungszeichen als einfache Absätze gespeichert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld Büchern (%@) wurde tief verschachtelter Text mit seinen Formatierungszeichen als einfache Absätze gespeichert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In %lld book (%@), deeply nested text was saved as plain paragraphs with its formatting marks."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In %lld books (%@), deeply nested text was saved as plain paragraphs with its formatting marks."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld de libros (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld libro (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld libros (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "در %lld کتاب (%@)، متن تودرتوی چندلایه با نشانه‌های قالب‌بندی آن به‌صورت پاراگراف‌های ساده ذخیره شد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "در %lld کتاب (%@)، متن تودرتوی چندلایه با نشانه‌های قالب‌بندی آن به‌صورت پاراگراف‌های ساده ذخیره شد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld de livres (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld livre (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld livres (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספר (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספרים (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספרים (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक (%@) में कई स्तरों तक एक-दूसरे के भीतर रखा गया टेक्स्ट फ़ॉर्मैटिंग के चिह्नों सहित सादे अनुच्छेदों में सहेजा गया।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकों (%@) में कई स्तरों तक एक-दूसरे के भीतर रखा गया टेक्स्ट फ़ॉर्मैटिंग के चिह्नों सहित सादे अनुच्छेदों में सहेजा गया।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dalam %lld buku (%@), teks yang bertumpuk terlalu dalam disimpan sebagai paragraf biasa beserta tanda pemformatannya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld di libri (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld libro (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld libri (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld冊のブック（%@）で、入れ子が深すぎるテキストは、書式記号を残したまま通常の段落として保存されました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권(%@)에서 너무 깊게 중첩된 텍스트는 서식 기호가 남아 있는 일반 단락으로 저장되었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld boek (%@) is te diep geneste tekst als gewone alinea’s met de opmaaktekens opgeslagen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld boeken (%@) is te diep geneste tekst als gewone alinea’s met de opmaaktekens opgeslagen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książkach (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książkach (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książce (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książki (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld de livros (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld livro (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld livros (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книгах (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книгах (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книге (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книги (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "I %lld bok (%@) sparades text med för många nästlade nivåer som vanliga stycken med formateringstecknen kvar."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "I %lld böcker (%@) sparades text med för många nästlade nivåer som vanliga stycken med formateringstecknen kvar."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ในหนังสือ %lld เล่ม (%@) ข้อความที่ซ้อนกันหลายระดับถูกบันทึกเป็นย่อหน้าธรรมดาโดยคงเครื่องหมายการจัดรูปแบบไว้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta (%@) çok fazla iç içe geçmiş metin, biçimlendirme işaretleri korunarak düz paragraflar halinde kaydedildi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta (%@) çok fazla iç içe geçmiş metin, biçimlendirme işaretleri korunarak düz paragraflar halinde kaydedildi."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книгах (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книгах (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книзі (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книги (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب (%@) میں کئی تہوں میں موجود متن کو فارمیٹنگ کی علامات سمیت سادہ پیراگرافوں کی صورت میں محفوظ کیا گیا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابوں (%@) میں کئی تہوں میں موجود متن کو فارمیٹنگ کی علامات سمیت سادہ پیراگرافوں کی صورت میں محفوظ کیا گیا۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Trong %lld cuốn sách (%@), văn bản lồng quá nhiều cấp được lưu thành các đoạn văn thường và vẫn giữ các dấu định dạng."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "在 %lld 本图书（%@）中，嵌套过深的文本已保存为普通段落，并保留了格式标记。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "在 %lld 本書籍（%@）中，巢狀層級過多的文字已儲存為一般段落，並保留了格式標記。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "bookExport.finished.before" : {
       "comment" : "A sentence of what an export says once it ends: it was stopped after it wrote some items.",
       "extractionState" : "manual",
@@ -136749,6 +137253,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 的套件中找不到點字表。"
+          }
+        }
+      }
+    },
+    "brailleSettings.printPagesHint" : {
+      "comment" : "Go to Page, Next Page and Where Am I? are reader commands. Only the page names change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم «الانتقال إلى صفحة» و«الصفحة التالية» أرقام صفحات الكتاب المطبوع. وتسمعها أيضًا مع «أين أنا؟». وتحتفظ الصفحة برقمها في برايل إذا لم يكن لها رقم في الكتاب المطبوع."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“পৃষ্ঠায় যান” ও “পরবর্তী পৃষ্ঠা” ছাপা বইয়ের পৃষ্ঠা নম্বর ব্যবহার করে। “আমি কোথায়?” কমান্ডেও সেই নম্বর শুনতে পাবেন। কোনো পৃষ্ঠায় ছাপা বইয়ের নম্বর না থাকলে তার ব্রেইল নম্বরই থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Zur Seite springen“ und „Nächste Seite“ verwenden die Seitenzahlen der Druckausgabe. Du hörst sie auch bei „Wo bin ich?“. Seiten ohne diese Angabe behalten ihre Braille-Seitenzahl."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Page and Next Page use print page numbers. You also hear them in Where Am I? Pages without one keep their braille number."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Ir a la página» y «Página siguiente» usan los números de página del libro impreso. También los oyes en «¿Dónde estoy?». Las páginas sin número impreso conservan su número en braille."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رفتن به صفحه» و «صفحهٔ بعدی» از شماره صفحه‌های نسخهٔ چاپی استفاده می‌کنند. با «کجا هستم؟» هم این شماره‌ها را می‌شنوید. صفحه‌ای که شمارهٔ چاپی ندارد، شمارهٔ بریل خود را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« Aller à la page » et « Page suivante » utilisent les numéros de page du livre imprimé. Vous les entendez aussi avec « Où suis-je ? ». Les pages sans numéro imprimé gardent leur numéro en braille."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״עבור לעמוד״ ו״העמוד הבא״ משתמשים במספרי העמודים של המהדורה המודפסת. אפשר לשמוע אותם גם עם ״איפה אני?״. עמוד ללא מספר מודפס שומר על מספר הברייל שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“पृष्ठ पर जाएँ” और “अगला पृष्ठ” छपी हुई पुस्तक की पृष्ठ संख्याएँ इस्तेमाल करते हैं। “मैं कहाँ हूँ?” में भी आपको यही संख्याएँ सुनाई देती हैं। जिस पृष्ठ पर छपी हुई संख्या नहीं है, उसकी ब्रेल पृष्ठ संख्या बनी रहती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Buka Halaman” dan “Halaman berikutnya” memakai nomor halaman buku cetak. Anda juga mendengarnya di “Di mana saya?”. Halaman tanpa nomor cetak tetap memakai nomor halaman braille."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Vai a pagina” e “Pagina successiva” usano i numeri di pagina dell’edizione a stampa. Li senti anche con “Dove sono?”. Le pagine senza un numero a stampa mantengono il numero in braille."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「ページへ移動」と「次のページ」では印刷版のページ番号を使います。「ここはどこ？」でもその番号を読み上げます。印刷版の番号がないページでは点字のページ番号を使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘페이지로 이동’과 ‘다음 페이지’에서 인쇄본 페이지 번호를 사용합니다. ‘내 위치는?’에서도 이 번호를 읽어 줍니다. 인쇄본 번호가 없는 페이지는 점자책의 페이지 번호를 그대로 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘Ga naar pagina’ en ‘Volgende pagina’ gebruiken de paginanummers van de gedrukte uitgave. Je hoort die nummers ook bij ‘Waar ben ik?’. Pagina’s zonder gedrukt nummer behouden hun braillepaginanummer."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenia „Przejdź do strony” i „Następna strona” używają numerów stron wydania drukowanego. Usłyszysz je też po wybraniu „Gdzie jestem?”. Strony bez numeru w wydaniu drukowanym zachowują numer brajlowski."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Ir para a página” e “Próxima página” usam os números de página do livro impresso. Você também os ouve em “Onde estou?”. As páginas sem número impresso mantêm o número em braille."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команды «Перейти к странице» и «Следующая страница» используют номера страниц печатного издания. Вы также услышите их по команде «Где я?». Страницы без печатного номера сохраняют номер по Брайлю."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”Gå till sida” och ”Nästa sida” använder den tryckta bokens sidnummer. Du hör dem också med ”Var är jag?”. Sidor utan tryckt sidnummer behåller sitt sidnummer i punktskrift."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ไปที่หน้า” และ “หน้าถัดไป” ใช้เลขหน้าของฉบับพิมพ์ คุณจะได้ยินเลขนี้เมื่อใช้ “ฉันอยู่ที่ไหน” ด้วย หน้าที่ไม่มีเลขหน้าของฉบับพิมพ์จะยังใช้เลขหน้าของฉบับอักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Sayfaya Git” ve “Sonraki sayfa” basılı kitabın sayfa numaralarını kullanır. “Neredeyim?” komutuyla da bu numaraları duyarsınız. Basılı sayfa numarası olmayan sayfalar Braille numarasını korur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команди «Перейти до сторінки» й «Наступна сторінка» використовують номери сторінок друкованого видання. Ви також почуєте їх за командою «Де я?». Сторінки без друкованого номера зберігають свій номер шрифтом Брайля."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”صفحے پر جائیں“ اور ”اگلا صفحہ“ چھپی ہوئی کتاب کے صفحہ نمبر استعمال کرتے ہیں۔ ”میں کہاں ہوں؟“ پر بھی آپ کو یہی نمبر سنائی دیتے ہیں۔ جس صفحے پر چھپا ہوا نمبر نہیں ہے اس کا بریل نمبر برقرار رہتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Đến trang” và “Trang tiếp theo” dùng số trang của bản in. Bạn cũng nghe thấy số này khi dùng “Tôi đang ở đâu?”. Trang không có số của bản in vẫn dùng số trang chữ nổi Braille."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“前往页面”和“下一页”使用印刷版页码。“我在哪里？”也会读出该页码。没有印刷版页码的页面保留盲文页码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「前往頁面」和「下一頁」使用印刷版頁碼。「我在哪裡？」也會讀出該頁碼。沒有印刷版頁碼的頁面保留點字頁碼。"
+          }
+        }
+      }
+    },
+    "brailleSettings.printPagesLabel" : {
+      "comment" : "Label of a switch. A braille book may also carry the page numbers of the printed book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدام أرقام صفحات الكتاب المطبوع في كتب برايل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ব্রেইল বইয়ে ছাপা বইয়ের পৃষ্ঠা নম্বর ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In Braillebüchern die Seitenzahlen der Druckausgabe verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use print page numbers in braille books"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar los números de página del libro impreso en los libros en braille"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استفاده از شماره صفحه‌های نسخهٔ چاپی در کتاب‌های بریل"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utiliser les numéros de page du livre imprimé dans les livres en braille"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שימוש במספרי העמודים של המהדורה המודפסת בספרי ברייל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ब्रेल पुस्तकों में छपी हुई पुस्तक की पृष्ठ संख्याएँ इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan nomor halaman buku cetak di buku braille"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa i numeri di pagina dell’edizione a stampa nei libri in braille"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "点字ブックで印刷版のページ番号を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "점자책에서 인쇄본 페이지 번호 사용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik in brailleboeken de paginanummers van de gedrukte uitgave"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Używaj numerów stron wydania drukowanego w książkach brajlowskich"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar os números de página do livro impresso nos livros em braille"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Использовать номера страниц печатного издания в книгах по Брайлю"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd den tryckta bokens sidnummer i punktskriftsböcker"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้เลขหน้าของฉบับพิมพ์ในหนังสืออักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Braille kitaplarda basılı kitabın sayfa numaralarını kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Використовувати номери сторінок друкованого видання в книжках шрифтом Брайля"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بریل کتابوں میں چھپی ہوئی کتاب کے صفحہ نمبر استعمال کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng số trang của bản in trong sách chữ nổi Braille"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在盲文图书中使用印刷版页码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在點字書中使用印刷版頁碼"
           }
         }
       }
@@ -204020,7 +204836,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leer encabezados y pies de página"
+            "value" : "Leer encabezados de página y pies de página"
           }
         },
         "fa" : {
@@ -204032,7 +204848,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lire les en-têtes et pieds de page"
+            "value" : "Lire les en-têtes de page et les pieds de page"
           }
         },
         "he" : {
@@ -204056,7 +204872,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leggi intestazioni e piè di pagina"
+            "value" : "Leggi le intestazioni di pagina e i piè di pagina"
           }
         },
         "ja" : {
@@ -204086,7 +204902,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ler cabeçalhos e rodapés de página"
+            "value" : "Ler cabeçalhos de página e rodapés"
           }
         },
         "ru" : {
@@ -204176,7 +204992,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lee cada encabezado y pie de página donde empieza o cambia, incluidas las fechas y los números de página. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
+            "value" : "Lee cada uno donde empieza o cambia, incluidas las fechas y los números de página. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
           }
         },
         "fa" : {
@@ -204188,7 +205004,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lit les en-têtes et pieds de page là où ils apparaissent ou changent, y compris les dates et numéros de page. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
+            "value" : "Lit chacun à sa première apparition et à chaque changement, y compris les dates et les numéros de page. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
           }
         },
         "he" : {
@@ -204212,7 +205028,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Legge ogni intestazione e piè di pagina dove inizia o cambia, comprese le date e i numeri di pagina. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
+            "value" : "Legge ciascuno dove inizia o cambia, comprese le date e i numeri di pagina. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
           }
         },
         "ja" : {
@@ -204242,7 +205058,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lê cada cabeçalho e rodapé onde começa ou muda, incluindo datas e números de página. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
+            "value" : "Lê cada um onde começa ou muda, incluindo datas e números de página. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
           }
         },
         "ru" : {
@@ -205787,37 +206603,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندًا الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندًا الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستند الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستند الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستند الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستند الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندين الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندين الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               }
             }
@@ -205829,13 +206645,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               }
             }
@@ -205847,13 +206663,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Dokument konnte jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Dokument konnte jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Dokumente konnten jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Dokumente konnten jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               }
             }
@@ -205865,13 +206681,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document couldn't be read now. TextMouth tries it again the next time it opens."
+                  "value" : "%lld document couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents couldn't be read now. TextMouth tries them again the next time it opens."
+                  "value" : "%lld documents couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               }
             }
@@ -205883,19 +206699,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld de documentos ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld de documentos ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudo leer %lld documento ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudo leer %lld documento ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld documentos ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld documentos ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               }
             }
@@ -205907,13 +206723,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld سند اکنون خوانده نشد. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld سند اکنون خوانده نشد. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld سند اکنون خوانده نشدند. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld سند اکنون خوانده نشدند. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               }
             }
@@ -205925,19 +206741,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld de documents n’ont pas pu être lus pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld de documents n’ont pas pu être lus pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld document n’a pas pu être lu pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld document n’a pas pu être lu pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld documents n’ont pas pu être lus pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld documents n’ont pas pu être lus pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               }
             }
@@ -205949,19 +206765,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמך. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמך. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               }
             }
@@ -205973,13 +206789,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़ा जा सका। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़ा जा सका। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़े जा सके। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़े जा सके। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               }
             }
@@ -205991,7 +206807,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokumen tidak dapat dibaca sekarang. TextMouth mencobanya lagi saat TextMouth dibuka berikutnya."
+                  "value" : "%lld dokumen tidak dapat dibaca sekarang. Saat Anda membuka TextMouth lagi, aplikasi akan mencoba kembali."
                 }
               }
             }
@@ -206003,19 +206819,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld di documenti. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld di documenti. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld documento. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld documento. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld documenti. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld documenti. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               }
             }
@@ -206027,7 +206843,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld件の書類を、今は読み取れませんでした。次に TextMouth を開いたときに、もう一度試します。"
+                  "value" : "%lld件の書類を、今は読み取れませんでした。次に TextMouth を開くと、もう一度読み取りを試みます。"
                 }
               }
             }
@@ -206039,7 +206855,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "지금은 문서 %lld개를 읽을 수 없습니다. TextMouth를 다음에 열 때 다시 시도합니다."
+                  "value" : "지금은 문서 %lld개를 읽을 수 없습니다. 다음에 TextMouth를 열면 다시 시도합니다."
                 }
               }
             }
@@ -206051,13 +206867,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld document kon nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld document kon nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld documenten konden nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld documenten konden nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               }
             }
@@ -206069,25 +206885,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentów. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentów. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentów. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentów. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentu. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentu. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentu. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentu. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               }
             }
@@ -206099,19 +206915,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld de documentos agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld de documentos agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld documento agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld documento agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld documentos agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld documentos agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               }
             }
@@ -206123,25 +206939,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документа сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документов сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документов сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документ сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документ сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документа сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               }
             }
@@ -206153,13 +206969,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokument kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld dokument kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokument kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld dokument kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               }
             }
@@ -206171,7 +206987,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อ่านเอกสาร %lld รายการไม่ได้ในตอนนี้ TextMouth จะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป"
+                  "value" : "อ่านเอกสาร %lld รายการไม่ได้ในตอนนี้ เมื่อคุณเปิด TextMouth ครั้งหน้า แอปจะลองอีกครั้ง"
                 }
               }
             }
@@ -206183,13 +206999,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld belge şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld belge şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld belge şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld belge şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               }
             }
@@ -206201,25 +207017,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документи зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документи зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документів зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документів зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документ зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документ зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документа зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               }
             }
@@ -206231,13 +207047,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld دستاویز ابھی نہیں پڑھی جا سکی۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld دستاویز ابھی نہیں پڑھی جا سکی۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld دستاویزات ابھی نہیں پڑھی جا سکیں۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld دستاویزات ابھی نہیں پڑھی جا سکیں۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               }
             }
@@ -206249,7 +207065,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Lúc này không đọc được %lld tài liệu. TextMouth sẽ thử lại ở lần mở kế tiếp."
+                  "value" : "Lúc này không đọc được %lld tài liệu. Ứng dụng sẽ thử lại khi bạn mở TextMouth lần tới."
                 }
               }
             }
@@ -206261,7 +207077,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "现在无法读取 %lld 个文稿。TextMouth 会在下次打开时重试。"
+                  "value" : "现在无法读取 %lld 个文稿。下次打开 TextMouth 时，应用会重试。"
                 }
               }
             }
@@ -206273,7 +207089,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "現在無法讀取 %lld 個文件。TextMouth 會在下次打開時重試。"
+                  "value" : "現在無法讀取 %lld 個文件。下次開啟 TextMouth 時，App 會再試一次。"
                 }
               }
             }
@@ -212433,6 +213249,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "找不到重複項目。"
+          }
+        }
+      }
+    },
+    "duplicateFinder.noFilesToKeep" : {
+      "comment" : "Find Duplicate Books refused a removal. %@ is the group's name, such as a title, author or ISBN.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تتم إزالة أي شيء. في المجموعة “%@”، احتفظ بنسخة تتوفر ملفاتها هنا أو يمكن تنزيلها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কিছুই সরানো হয়নি। “%@” দলে এমন একটি কপি রাখুন যার ফাইলগুলো এখানে আছে বা ডাউনলোড করা যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nichts wurde entfernt. Behalte in der Gruppe „%@“ eine Kopie, deren Dateien hier sind oder heruntergeladen werden können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was removed. In the group “%@”, keep a copy whose files are here or can be downloaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha eliminado nada. En el grupo “%@”, conserva una copia cuyos archivos estén aquí o se puedan descargar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چیزی حذف نشد. در گروه «%@» نسخه‌ای را نگه دارید که فایل‌هایش اینجا باشند یا بتوانید آن‌ها را دانلود کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun livre n’a été retiré. Dans le groupe « %@ », gardez un exemplaire dont les fichiers sont ici ou peuvent être téléchargés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "דבר לא הוסר. בקבוצה ״%@״ יש להשאיר עותק שהקבצים שלו נמצאים כאן או שניתן להוריד אותם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कुछ भी नहीं हटाया गया। “%@” समूह में ऐसी कॉपी रखें जिसकी फ़ाइलें यहाँ हैं या डाउनलोड की जा सकती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang dihapus. Di grup “%@”, sisakan satu salinan yang berkasnya ada di sini atau bisa diunduh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato rimosso nulla. Nel gruppo “%@”, conserva una copia i cui file siano qui o si possano scaricare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "何も削除されませんでした。「%@」グループには、ファイルがこのデバイスにあるか、ダウンロードできるコピーを残してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "아무것도 제거하지 않았습니다. ‘%@’ 그룹에 파일이 이 기기에 있거나 다운로드할 수 있는 사본을 남겨 두세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is niets verwijderd. Bewaar in de groep ‘%@’ een exemplaar waarvan de bestanden hier staan of te downloaden zijn."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niczego nie usunięto. W grupie „%@” zachowaj kopię, której pliki są tutaj lub można je pobrać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nada foi removido. No grupo “%@”, mantenha uma cópia cujos arquivos estejam aqui ou possam ser baixados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ничего не удалено. В группе «%@» оставьте копию, файлы которой есть на этом устройстве или доступны для загрузки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inget togs bort. Behåll ett exemplar i gruppen ”%@” vars filer finns här eller går att hämta."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้นำอะไรออก ในกลุ่ม “%@” ให้เก็บสำเนาที่มีไฟล์อยู่ในอุปกรณ์นี้หรือดาวน์โหลดได้ไว้อย่างน้อยหนึ่งชุด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiçbir şey kaldırılmadı. “%@” grubunda dosyaları bu aygıtta bulunan veya indirilebilen bir kopya bırakın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Нічого не вилучено. У групі «%@» залиште копію, файли якої є тут або доступні для завантаження."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کچھ بھی نہیں ہٹایا گیا۔ گروپ “%@” میں ایسی نقل رکھیں جس کی فائلیں یہاں موجود ہیں یا ڈاؤن لوڈ کی جا سکتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không có gì bị xóa. Trong nhóm “%@”, hãy giữ lại một bản có tệp trên thiết bị này hoặc có thể tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未移除任何图书。请在“%@”组中保留一份文件已在此设备上或可供下载的副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未移除任何書籍。請在「%@」群組中保留一份檔案已在此裝置上或可供下載的副本。"
           }
         }
       }
@@ -307177,6 +308149,162 @@
         }
       }
     },
+    "feedDownloadRemoval.besideBooks" : {
+      "comment" : "A Mac question about removing books and downloads together. %1$@ is a button name, Move to Trash or Delete Permanently. %2$@ is \"the download of “Title”\" or \"3 downloads\". The other button leaves downloads alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يُزال %2$@ إلا إذا اخترت «%1$@»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শুধু “%1$@” বেছে নিলেই %2$@ সরানো হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nur mit „%1$@“ wird auch Folgendes entfernt: %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only %@ removes %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo “%1$@” elimina %2$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط با انتخاب «%1$@»، %2$@ حذف می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seul le bouton « %1$@ » supprime %2$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "רק הבחירה ב״%1$@״ תסיר את %2$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिर्फ़ “%1$@” चुनने पर %2$@ हटेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya “%1$@” yang menghapus %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo il pulsante “%1$@” elimina %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%1$@」を選んだ場合のみ、%2$@を削除します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%1$@’을 선택한 경우에만 %2$@ 항목을 삭제합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen met ‘%1$@’ verwijder je %2$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tylko przycisk „%1$@” usuwa %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apenas o botão “%1$@” remove %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Только кнопка «%1$@» удаляет также следующее: %2$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bara ”%1$@” tar bort %2$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เฉพาะปุ่ม “%1$@” เท่านั้นที่จะลบ%2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca “%1$@” seçeneğiyle %2$@ silinir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Лише кнопка «%1$@» також видаляє таке: %2$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صرف ”%1$@“ منتخب کرنے سے %2$@ ہٹیں گے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chỉ nút “%1$@” mới xóa %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只有选择“%1$@”才会移除%2$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只有選取「%1$@」才會移除%2$@。"
+          }
+        }
+      }
+    },
     "feedDownloadRemoval.buttonTitle" : {
       "comment" : "Title in title case of the button that deletes several feed items' downloads. The confirmation's title says how many.",
       "extractionState" : "manual",
@@ -359696,151 +360824,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ينقل موضع القراءة والإشارات المرجعية إلى التسجيل ويقدّر الأوقات عند الحاجة."
+            "value" : "يستبدل النسخة في مكتبتك بالتسجيل. ينتقل موضع القراءة والإشارات المرجعية إلى الكلمات المطابقة أو إلى أوقات تقديرية."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "পড়ার অবস্থান ও বুকমার্ক রেকর্ডিংয়ে নিয়ে যায়। প্রয়োজনে সময় অনুমান করে।"
+            "value" : "লাইব্রেরির কপিটির জায়গায় রেকর্ডিংটি রাখে। পড়ার অবস্থান ও বুকমার্ক মিলে যাওয়া শব্দে বা আনুমানিক সময়ে চলে যায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Überträgt Leseposition und Lesezeichen in die Aufnahme und schätzt bei Bedarf die Zeitpunkte."
+            "value" : "Ersetzt die Kopie in deiner Bibliothek durch die Aufnahme. Deine Leseposition und Lesezeichen werden an die passenden Wörter oder an geschätzte Zeitpunkte verschoben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moves your reading position and bookmarks into the recording, estimating times if needed."
+            "value" : "Replaces the copy in your library with the recording. Your reading position and bookmarks move to matching words or estimated times."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Traslada tu posición de lectura y tus marcadores a la grabación y estima los tiempos si hace falta."
+            "value" : "Sustituye la copia de tu biblioteca por la grabación. Tu posición de lectura y tus marcadores pasan a las palabras correspondientes o a tiempos aproximados."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "موقعیت مطالعه و نشانک‌ها را به صدای ضبط‌شده منتقل می‌کند و در صورت نیاز زمان‌ها را تخمین می‌زند."
+            "value" : "نسخهٔ کتابخانه را با صدای ضبط‌شده جایگزین می‌کند. موقعیت مطالعه و نشانک‌ها به کلمه‌های متناظر یا زمان‌های تقریبی منتقل می‌شوند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transfère votre position de lecture et vos signets dans l’enregistrement, en estimant les temps si nécessaire."
+            "value" : "Remplace l’exemplaire de votre bibliothèque par l’enregistrement. Votre position de lecture et vos signets sont déplacés aux mots correspondants ou à des moments approximatifs."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "העברת מיקום הקריאה והסימניות להקלטה, עם הערכת הזמנים לפי הצורך."
+            "value" : "החלפת העותק שבספרייה בהקלטה. מיקום הקריאה והסימניות יעברו למילים המתאימות או לזמנים משוערים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पठन स्थिति और बुकमार्क रिकॉर्डिंग में ले जाता है। ज़रूरत पड़ने पर समय का अनुमान लगाता है।"
+            "value" : "लाइब्रेरी की कॉपी की जगह रिकॉर्डिंग रखता है। पठन स्थिति और बुकमार्क मेल खाते शब्दों या अनुमानित समय पर चले जाते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Memindahkan posisi baca dan markah ke rekaman serta memperkirakan waktunya jika perlu."
+            "value" : "Mengganti salinan di perpustakaan dengan rekaman. Posisi baca dan markah berpindah ke kata yang cocok atau perkiraan waktu yang sesuai."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sposta la posizione di lettura e i segnalibri nella registrazione, stimando i tempi se necessario."
+            "value" : "Sostituisce la copia nella libreria con la registrazione. La posizione di lettura e i segnalibri si spostano sulle parole corrispondenti o su tempi stimati."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み上げ位置とブックマークを録音に移し、必要に応じて時刻を推定します。"
+            "value" : "ライブラリのコピーを録音に置き換えます。読み上げ位置とブックマークは、一致する語句または推定した再生位置に移ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "읽기 위치와 북마크를 녹음으로 옮기고 필요한 경우 시간을 추정합니다."
+            "value" : "보관함의 사본을 녹음으로 대체합니다. 읽기 위치와 북마크는 일치하는 단어나 예상 재생 시간으로 이동합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zet je leespositie en bladwijzers over naar de opname en schat zo nodig de tijdstippen."
+            "value" : "Vervangt het exemplaar in je bibliotheek door de opname. Je leespositie en bladwijzers gaan naar de bijbehorende woorden of naar geschatte tijdstippen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przenosi pozycję czytania i zakładki do nagrania, w razie potrzeby szacując czas."
+            "value" : "Zastępuje kopię w bibliotece nagraniem. Pozycja czytania i zakładki zostaną przeniesione do pasujących słów lub do przybliżonych miejsc w czasie nagrania."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transfere a posição de leitura e os marcadores para a gravação e estima os tempos se necessário."
+            "value" : "Substitui a cópia na biblioteca pela gravação. A posição de leitura e os marcadores passam para as palavras correspondentes ou para tempos aproximados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Переносит позицию чтения и закладки в запись. При необходимости определяет время приблизительно."
+            "value" : "Заменяет копию в библиотеке записью. Позиция чтения и закладки переносятся к совпадающим словам или на примерные отметки времени."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Flyttar läspositionen och bokmärkena till inspelningen och uppskattar tiderna vid behov."
+            "value" : "Ersätter exemplaret i biblioteket med inspelningen. Din läsposition och dina bokmärken flyttas till motsvarande ord eller uppskattade tidpunkter."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ย้ายตำแหน่งการอ่านและที่คั่นหน้าไปยังเสียงบันทึก และประมาณเวลาเมื่อจำเป็น"
+            "value" : "แทนที่สำเนาในไลบรารีด้วยการบันทึกเสียง ตำแหน่งการอ่านและที่คั่นหน้าจะย้ายไปยังคำที่ตรงกันหรือเวลาโดยประมาณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Okuma konumunuzu ve yer imlerinizi kayda taşır, gerekirse zamanları tahmin eder."
+            "value" : "Kitaplığınızdaki kopyayı kayıtla değiştirir. Okuma konumunuz ve yer imleriniz eşleşen kelimelere veya tahmini zamanlara taşınır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Переносить позицію читання й закладки в запис. За потреби визначає час приблизно."
+            "value" : "Замінює копію в бібліотеці записом. Позиція читання й закладки переходять до відповідних слів або приблизних часових позначок."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مطالعے کی پوزیشن اور بک مارکس کو ریکارڈنگ میں منتقل کرتا ہے اور ضرورت پڑنے پر اوقات کا تخمینہ لگاتا ہے۔"
+            "value" : "لائبریری میں موجود نقل کی جگہ ریکارڈنگ رکھتا ہے۔ مطالعے کی پوزیشن اور بک مارکس ملتے جلتے الفاظ یا اندازاً طے کیے گئے اوقات پر منتقل ہو جاتے ہیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chuyển vị trí đọc và dấu trang sang bản ghi âm, ước tính thời gian khi cần."
+            "value" : "Thay bản trong thư viện bằng bản ghi âm. Vị trí đọc và dấu trang chuyển đến các từ trùng khớp hoặc các mốc thời gian ước tính."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "将阅读位置和书签移到录音中，必要时估算时间。"
+            "value" : "用录音替换资料库中的副本。阅读位置和书签会移到匹配的字词或估算的时间点。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "將閱讀位置和書籤移到錄音中，必要時會估算時間。"
+            "value" : "以錄音取代書庫中的副本。閱讀位置和書籤會移到相符的字詞或估算的時間點。"
           }
         }
       }
@@ -560012,151 +561140,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر على TextMouth تحديد موضع تخطّي %@ في التسجيل."
+            "value" : "سيشغّل TextMouth الأجزاء المسجّلة من %@ إن وُجدت. لم يتمكن من تحديد موضع تخطّيها."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "রেকর্ডিংয়ে কোথায় %@ এড়িয়ে যেতে হবে তা TextMouth খুঁজে পায়নি।"
+            "value" : "%@ থেকে যে অংশগুলো রেকর্ড করা হয়েছে সেগুলো TextMouth চালাবে। কোথা থেকে সেগুলো এড়িয়ে যেতে হবে তা খুঁজে পায়নি।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth konnte die Stelle zum Überspringen von %@ in der Aufnahme nicht finden."
+            "value" : "TextMouth spielt die aufgenommenen Teile von %@ ab. Es konnte nicht feststellen, wo sie zu überspringen sind."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth couldn't find where to skip %@ in the recording."
+            "value" : "TextMouth will play any recorded parts of %@. It couldn't find where to skip them."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth no encontró dónde omitir %@ en la grabación."
+            "value" : "TextMouth reproducirá las partes grabadas de %@. No pudo localizar dónde saltárselas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth نتوانست محل رد کردن %@ را در صدای ضبط‌شده پیدا کند."
+            "value" : "TextMouth هر بخشی از %@ را که ضبط شده باشد پخش می‌کند. نتوانست محل رد کردن آن بخش‌ها را پیدا کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth n’a pas trouvé où sauter %@ dans l’enregistrement."
+            "value" : "TextMouth lira les passages enregistrés de %@. Il n’a pas pu repérer où les sauter."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ל־TextMouth לא הייתה אפשרות למצוא היכן לדלג על %@ בהקלטה."
+            "value" : "‏TextMouth ישמיע את הקטעים שהוקלטו מתוך %@. לא נמצא המקום שבו יש לדלג עליהם."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth को रिकॉर्डिंग में %@ छोड़ने की जगह नहीं मिली।"
+            "value" : "TextMouth, %@ के जो भी हिस्से रिकॉर्ड हुए हैं उन्हें चलाएगा। उन्हें कहाँ छोड़ना है, यह पता नहीं चल सका।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth tidak menemukan bagian untuk melewati %@ di rekaman."
+            "value" : "TextMouth akan memutar bagian %@ yang direkam. Lokasi untuk melewati bagian tersebut tidak ditemukan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth non ha trovato dove saltare %@ nella registrazione."
+            "value" : "TextMouth riprodurrà le parti registrate di %@. Non ha trovato il punto in cui saltarle."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouthは録音内で%@をスキップする位置を見つけられませんでした。"
+            "value" : "TextMouth は、%@ のうち録音されている部分を再生します。スキップする位置が見つかりませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 녹음에서 %@ 항목을 건너뛸 위치를 찾지 못했습니다."
+            "value" : "TextMouth는 %@ 중 녹음된 부분을 재생합니다. 건너뛸 위치를 찾지 못했습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kon niet vinden waar %@ in de opname moet worden overgeslagen."
+            "value" : "TextMouth speelt de opgenomen delen van %@ af. De plek om ze over te slaan is niet gevonden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie odnalazł w nagraniu miejsca, w którym należy pominąć %@."
+            "value" : "TextMouth odtworzy nagrane fragmenty %@. Nie udało się ustalić, gdzie je pominąć."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth não encontrou onde pular %@ na gravação."
+            "value" : "O TextMouth vai reproduzir os trechos gravados de %@. Não foi possível localizar o ponto em que deveriam ser pulados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не смог найти в записи место, где нужно пропустить %@."
+            "value" : "TextMouth воспроизведёт те части %@, которые есть в записи. Не удалось найти место, где их нужно пропустить."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kunde inte hitta var %@ skulle hoppas över i inspelningen."
+            "value" : "TextMouth spelar upp de delar av %@ som finns i inspelningen. Det gick inte att hitta var de skulle hoppas över."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หาจุดที่จะข้าม %@ ในเสียงบันทึกไม่พบ"
+            "value" : "TextMouth จะเล่นส่วนที่มีเสียงบันทึกของ %@ เนื่องจากไม่พบตำแหน่งที่จะข้ามส่วนนั้น"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kayıtta %@ için atlanacak yeri bulamadı."
+            "value" : "TextMouth, %@ için kaydedilmiş bölümleri çalacak. Bu bölümlerin nerede atlanacağını bulamadı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не зміг знайти в записі місце, де треба пропустити %@."
+            "value" : "TextMouth відтворить ті частини %@, які є в записі. Не вдалося знайти місце, де їх слід пропустити."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth کو ریکارڈنگ میں %@ چھوڑنے کی جگہ نہیں ملی۔"
+            "value" : "TextMouth، %@ کے ریکارڈ شدہ حصے چلائے گا۔ یہ معلوم نہیں ہو سکا کہ ان حصوں کو کہاں سے چھوڑنا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth không tìm thấy chỗ để bỏ qua %@ trong bản ghi âm."
+            "value" : "TextMouth sẽ phát những phần đã ghi âm của %@. Không tìm thấy vị trí để bỏ qua các phần đó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 未能在录音中找到应跳过%@的位置。"
+            "value" : "TextMouth 会播放%@中有录音的部分。未能找到跳过这些部分的位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 無法在錄音中找到應略過%@的位置。"
+            "value" : "TextMouth 會播放%@中有錄音的部分。找不到略過這些部分的位置。"
           }
         }
       }
@@ -709885,6 +711013,510 @@
         }
       }
     },
+    "removal.downloadConversionsStop" : {
+      "comment" : "Clause of a removal question. %lld counts the downloaded episodes whose audio conversion stops if the listener deletes their files.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في %lld من التنزيلات"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في %lld من التنزيلات"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في تنزيل واحد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في %lld من التنزيلات"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في %lld من التنزيلات"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يتوقف تحويل الصوت في %lld من التنزيلات"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি ডাউনলোডের অডিও রূপান্তর থেমে যায়"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি ডাউনলোডের অডিও রূপান্তর থেমে যায়"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "die Audiokonvertierung für %lld Download wird gestoppt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "die Audiokonvertierung für %lld Downloads wird gestoppt"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "audio conversion stops for %lld download"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "audio conversion stops for %lld downloads"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se detiene la conversión del audio de %lld de descargas"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se detiene la conversión del audio de %lld descarga"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se detiene la conversión del audio de %lld descargas"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تبدیل صدای %lld فایل بارگیری‌شده متوقف می‌شود"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تبدیل صدای %lld فایل بارگیری‌شده متوقف می‌شود"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversion audio de %lld de téléchargements s’arrête"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversion audio de %lld téléchargement s’arrête"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversion audio de %lld téléchargements s’arrête"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "המרת השמע של הורדה אחת נעצרת"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "המרת השמע של %lld הורדות נעצרת"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "המרת השמע של %lld הורדות נעצרת"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld डाउनलोड का ऑडियो रूपांतरण रुक जाता है"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld डाउनलोड का ऑडियो रूपांतरण रुक जाता है"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "konversi audio untuk %lld unduhan berhenti"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversione dell’audio di %lld di file scaricati si interrompe"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversione dell’audio di %lld file scaricato si interrompe"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "la conversione dell’audio di %lld file scaricati si interrompe"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のダウンロードのオーディオ変換が停止します"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "다운로드 %lld개의 오디오 변환이 중지됩니다"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "de audioconversie van %lld downloadbestand stopt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "de audioconversie van %lld downloadbestanden stopt"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "konwersja dźwięku w %lld pobranych plikach zostaje zatrzymana"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "konwersja dźwięku w %lld pobranych plikach zostaje zatrzymana"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "konwersja dźwięku w %lld pobranym pliku zostaje zatrzymana"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "konwersja dźwięku w %lld pobranych plikach zostaje zatrzymana"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "a conversão do áudio de %lld de downloads é interrompida"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "a conversão do áudio de %lld download é interrompida"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "a conversão do áudio de %lld downloads é interrompida"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "преобразование звука для %lld загруженных файлов останавливается"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "преобразование звука для %lld загруженных файлов останавливается"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "преобразование звука для %lld загруженного файла останавливается"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "преобразование звука для %lld загруженных файлов останавливается"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ljudkonverteringen för %lld nedladdning stoppas"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ljudkonverteringen för %lld nedladdningar stoppas"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "การแปลงเสียงของรายการดาวน์โหลด %lld รายการจะหยุด"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld indirme için ses dönüştürme durur"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld indirme için ses dönüştürme durur"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "перетворення аудіо для %lld завантажених файлів зупиняється"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "перетворення аудіо для %lld завантажених файлів зупиняється"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "перетворення аудіо для %lld завантаженого файлу зупиняється"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "перетворення аудіо для %lld завантажених файлів зупиняється"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ڈاؤن لوڈ کے آڈیو کی تبدیلی رک جاتی ہے"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ڈاؤن لوڈز کے آڈیو کی تبدیلی رک جاتی ہے"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "việc chuyển đổi âm thanh của %lld bản tải về sẽ dừng"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 个下载内容的音频转换会停止"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 個下載項目的音訊轉換會停止"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "removal.everythingInObject" : {
       "comment" : "The object of the title of the second confirmation that deletes a folder with its contents, in title case, as in \"Move Everything in “Fiction” to Trash?\". %@ is the folder's name in quotation marks.",
       "extractionState" : "manual",
@@ -711321,6 +712953,510 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已打開的「%@」會關閉"
+          }
+        }
+      }
+    },
+    "removal.openDownloadsClose" : {
+      "comment" : "Part of a removal question. %lld is the number of downloaded episodes or articles that are open in readers and will close.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تُغلق %lld تنزيلات مفتوحة"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يُغلق %lld تنزيلًا مفتوحًا"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يُغلق %lld تنزيل مفتوح"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يُغلق %lld تنزيل مفتوح"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يُغلق %lld تنزيلان مفتوحان"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تُغلق %lld تنزيلات مفتوحة"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি খোলা ডাউনলোড বন্ধ হবে"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি খোলা ডাউনলোড বন্ধ হবে"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geöffneter Download wird geschlossen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geöffnete Downloads werden geschlossen"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open download closes"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open downloads close"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se cierran %lld de descargas abiertas"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se cierra %lld descarga abierta"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "se cierran %lld descargas abiertas"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld فایل بارگیری‌شدهٔ باز بسته می‌شود"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld فایل بارگیری‌شدهٔ باز بسته می‌شود"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de téléchargements ouverts se ferment"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld téléchargement ouvert se ferme"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld téléchargements ouverts se ferment"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הורדה פתוחה אחת נסגרת"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld הורדות פתוחות נסגרות"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld הורדות פתוחות נסגרות"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld खुला डाउनलोड बंद हो जाएगा"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld खुले डाउनलोड बंद हो जाएँगे"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld unduhan yang terbuka akan ditutup"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "si chiudono %lld di download aperti"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "si chiude %lld download aperto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "si chiudono %lld download aperti"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "開いている%lld件のダウンロードを閉じます"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "열려 있는 다운로드 항목 %lld개가 닫힙니다"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geopende download wordt gesloten"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geopende downloads worden gesloten"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zostaną zamknięte %lld otwarte pobrane pliki"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zostanie zamkniętych %lld otwartych pobranych plików"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zostanie zamknięty %lld otwarty pobrany plik"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zostanie zamknięte %lld otwartego pobranego pliku"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de downloads abertos serão fechados"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld download aberto será fechado"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld downloads abertos serão fechados"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закроются %lld открытых загруженных файла"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закроются %lld открытых загруженных файлов"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закроется %lld открытый загруженный файл"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закроется %lld открытого загруженного файла"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld öppen nedladdning stängs"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld öppna nedladdningar stängs"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "รายการดาวน์โหลดที่เปิดอยู่ %lld รายการจะปิด"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "açık olan %lld indirme kapanır"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "açık olan %lld indirme kapanır"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закриються %lld відкриті завантажені файли"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закриються %lld відкритих завантажених файлів"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закриється %lld відкритий завантажений файл"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "закриється %lld відкритого завантаженого файла"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کھلی ہوئی ڈاؤن لوڈ بند ہو جائے گی"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کھلی ہوئی ڈاؤن لوڈز بند ہو جائیں گی"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bản tải về đang mở sẽ đóng lại"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "将关闭 %lld 个已打开的下载项目"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "將關閉 %lld 個已開啟的下載項目"
+                }
+              }
+            }
           }
         }
       }
@@ -731257,6 +733393,162 @@
         }
       }
     },
+    "scanReading.lessText.questionOpen" : {
+      "comment" : "VoiceOver announcement when the question about pages with less text is already open in another window. %@ is the book title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هناك سؤال مفتوح في “%@” عن الصفحات التي أصبح نصها أقل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এ কম লেখা পাওয়া গেছে এমন পৃষ্ঠাগুলো নিয়ে একটি প্রশ্ন খোলা আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In „%@“ ist eine Frage zu Seiten mit weniger Text geöffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A question about pages with less text is open in “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En “%@” hay una pregunta abierta sobre las páginas con menos texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در «%@» پرسشی دربارهٔ صفحه‌هایی با متن کمتر باز است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une question sur les pages qui contiennent moins de texte est ouverte dans « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בספר ״%@״ פתוחה שאלה על עמודים שבהם יש פחות טקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” में कम पाठ वाले पृष्ठों के बारे में एक सवाल खुला है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ada pertanyaan yang terbuka di “%@” tentang halaman dengan teks yang lebih sedikit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In “%@” è aperta una domanda sulle pagine con meno testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」で、テキストが減ったページについての質問が表示されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’에 텍스트가 줄어든 페이지에 관한 질문이 열려 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In ‘%@’ staat een vraag open over pagina’s met minder tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W oknie książki „%@” czeka pytanie o strony z mniejszą ilością tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Há uma pergunta aberta em “%@” sobre as páginas com menos texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В окне книги «%@» открыт вопрос о страницах, на которых стало меньше текста."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I ”%@” finns en öppen fråga om sidor med mindre text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใน “%@” มีคำถามเปิดอยู่เกี่ยวกับหน้าที่มีข้อความน้อยลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabında daha az metin içeren sayfalarla ilgili bir soru açık."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У вікні книги «%@» відкрито запитання про сторінки, на яких стало менше тексту."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” میں کم متن والے صفحات کے بارے میں ایک سوال کھلا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trong “%@” đang có một câu hỏi về các trang có ít văn bản hơn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "《%@》中有一个关于文本减少的页面的问题正等你回答。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "《%@》中有一個關於文字變少的頁面的問題正等你回答。"
+          }
+        }
+      }
+    },
     "scanReading.lessText.title" : {
       "comment" : "Title of a question: scanned books were read again by text recognition, and some of their pages have less text than before.",
       "extractionState" : "manual",
@@ -731732,151 +734024,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. قد يعثر على المزيد من النص. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
+            "value" : "سيبحث TextMouth في الصفحات الممسوحة ضوئيًا من “%@” عن أي نص فاته. يمكنك الضغط على “تشغيل” فورًا. إغلاق الكتاب يوقف الفحص دون تغيير النص."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এতে আরও পাঠ্য পাওয়া যেতে পারে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
+            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠায় বাদ পড়া লেখা খুঁজবে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। বই বন্ধ করলে লেখায় কোনো পরিবর্তন না করেই খোঁজা থেমে যাবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Dabei findet es vielleicht mehr Text. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
+            "value" : "TextMouth sucht auf den gescannten Seiten von „%@“ nach übersehenem Text. Du kannst sofort „Wiedergeben“ drücken. Wenn du das Buch schließt, endet die Suche, ohne den Text zu ändern."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It may find more text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
+            "value" : "TextMouth will look for missed text on the scanned pages of “%@”. You can press Play at once. Closing the book stops the check without changing the text."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Es posible que encuentre más texto. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
+            "value" : "TextMouth buscará texto que haya pasado por alto en las páginas escaneadas de “%@”. Puedes pulsar Reproducir de inmediato. Al cerrar el libro se detiene la búsqueda sin cambiar el texto."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. ممکن است متن بیشتری پیدا کند. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
+            "value" : "TextMouth در صفحه‌های اسکن‌شدهٔ «%@» به دنبال متن جاافتاده می‌گردد. می‌توانید همین حالا «پخش» را فشار دهید. با بستن کتاب، بررسی بدون تغییر متن متوقف می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il pourra peut-être reconnaître davantage de texte. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
+            "value" : "TextMouth cherchera du texte qui lui aurait échappé sur les pages numérisées de « %@ ». Vous pouvez appuyer tout de suite sur Lire. Fermer le livre arrête la recherche sans modifier le texte."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. ייתכן שיימצא עוד טקסט. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
+            "value" : "‏TextMouth יחפש טקסט שהוחמץ בעמודים הסרוקים של ״%@״. אפשר ללחוץ מיד על ״נגן״. סגירת הספר עוצרת את הבדיקה בלי לשנות את הטקסט."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। इस बार ज़्यादा पाठ मिल सकता है। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
+            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों पर छूटा हुआ पाठ ढूँढेगा। आप तुरंत “चलाएँ” दबा सकते हैं। पुस्तक बंद करने पर पाठ बदले बिना जाँच रुक जाएगी।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth mungkin menemukan lebih banyak teks. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
+            "value" : "TextMouth akan mencari teks yang terlewat pada halaman hasil pemindaian “%@”. Anda dapat langsung menekan Putar. Menutup buku menghentikan pemeriksaan tanpa mengubah teks."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Potrebbe trovare più testo. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
+            "value" : "TextMouth cercherà il testo eventualmente sfuggito nelle pagine scansionate di “%@”. Puoi premere subito Riproduci. Se chiudi il libro, la verifica si interrompe senza modificare il testo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。さらに多くのテキストを読み取れる場合があります。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
+            "value" : "TextMouth は「%@」のスキャン済みのページで、読み取れなかったテキストを探します。すぐに「再生」を押せます。ブックを閉じると、テキストを変更せずに確認を中止します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 더 많은 텍스트를 찾을 수도 있습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
+            "value" : "TextMouth가 ‘%@’의 스캔한 페이지에서 놓친 텍스트를 찾습니다. 바로 재생을 누를 수 있습니다. 책을 닫으면 텍스트를 변경하지 않고 확인을 중단합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Misschien vindt het meer tekst. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
+            "value" : "TextMouth zoekt op de gescande pagina’s van ‘%@’ naar gemiste tekst. Je kunt meteen op Speel af drukken. Als je het boek sluit, stopt de controle zonder de tekst te wijzigen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Może znaleźć więcej tekstu. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
+            "value" : "TextMouth poszuka pominiętego tekstu na zeskanowanych stronach książki „%@”. Możesz od razu nacisnąć Odtwórz. Zamknięcie książki zatrzyma sprawdzanie bez zmiany tekstu."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Talvez encontre mais texto. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
+            "value" : "O TextMouth procurará nas páginas digitalizadas de “%@” algum texto que tenha passado despercebido. Você pode pressionar Reproduzir imediatamente. Fechar o livro interrompe a verificação sem alterar o texto."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Возможно, удастся распознать больше текста. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
+            "value" : "TextMouth поищет пропущенный текст на отсканированных страницах книги «%@». Можно сразу нажать «Воспроизвести». Если закрыть книгу, проверка остановится без изменения текста."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Det kan hända att mer text hittas. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
+            "value" : "TextMouth letar efter missad text på de skannade sidorna i ”%@”. Du kan trycka på Spela upp direkt. Om du stänger boken avbryts kontrollen utan att texten ändras."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที อาจพบข้อความเพิ่มขึ้น คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
+            "value" : "TextMouth จะค้นหาข้อความที่ตกหล่นในหน้าที่สแกนของ “%@” คุณกดเล่นได้ทันที การปิดหนังสือจะหยุดการตรวจสอบโดยไม่เปลี่ยนข้อความ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Daha fazla metin bulabilir. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
+            "value" : "TextMouth, “%@” kitabının taranmış sayfalarında gözden kaçan metinleri arayacak. Oynat düğmesine hemen basabilirsiniz. Kitabı kapatırsanız metin değişmeden denetim durur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Можливо, вдасться розпізнати більше тексту. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
+            "value" : "TextMouth пошукає пропущений текст на відсканованих сторінках книги «%@». Можна відразу натиснути «Відтворити». Якщо закрити книгу, перевірка зупиниться без змін у тексті."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ ممکن ہے اس بار مزید متن ملے۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
+            "value" : "TextMouth کتاب “%@” کے اسکین شدہ صفحات پر رہ جانے والا متن تلاش کرے گا۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ کتاب بند کرنے سے متن بدلے بغیر جانچ رک جائے گی۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. TextMouth có thể tìm thấy thêm văn bản. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
+            "value" : "TextMouth sẽ tìm văn bản bị bỏ sót trên các trang đã quét của “%@”. Bạn có thể nhấn Phát ngay. Khi bạn đóng sách, quá trình kiểm tra sẽ dừng mà không thay đổi văn bản."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。这次可能会识别出更多文本。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
+            "value" : "TextMouth 会在《%@》的扫描页面中查找遗漏的文本。你可以立即按“播放”。关闭图书会停止检查，文本保持不变。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。這次可能會辨識出更多文字。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
+            "value" : "TextMouth 會在《%@》的掃描頁面中尋找遺漏的文字。你可以立即按「播放」。關閉書籍會停止檢查，文字維持不變。"
           }
         }
       }
@@ -802511,37 +804803,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدولي بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدولي بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               }
             }
@@ -802553,13 +804845,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               }
             }
@@ -802571,13 +804863,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Tabellenkalkulation konnte jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Tabellenkalkulation konnte jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Tabellenkalkulationen konnten jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Tabellenkalkulationen konnten jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               }
             }
@@ -802589,13 +804881,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld spreadsheet couldn't be read now. TextMouth tries it again the next time it opens."
+                  "value" : "%lld spreadsheet couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."
+                  "value" : "%lld spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               }
             }
@@ -802607,19 +804899,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld de hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld de hojas de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudo leer %lld hoja de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudo leer %lld hoja de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld hojas de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               }
             }
@@ -802631,13 +804923,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشد. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشد. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشدند. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشدند. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               }
             }
@@ -802649,19 +804941,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld de feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld de feuilles de calcul n’ont pas pu être lues pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld feuille de calcul n’a pas pu être lue pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld feuille de calcul n’a pas pu être lue pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld feuilles de calcul n’ont pas pu être lues pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               }
             }
@@ -802673,19 +804965,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליון אלקטרוני. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליון אלקטרוני. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               }
             }
@@ -802697,13 +804989,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकी। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकी। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकीं। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकीं। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               }
             }
@@ -802715,7 +805007,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheet tidak dapat dibaca sekarang. TextMouth mencobanya lagi saat TextMouth dibuka berikutnya."
+                  "value" : "%lld spreadsheet tidak dapat dibaca sekarang. Saat Anda membuka TextMouth lagi, aplikasi akan mencoba kembali."
                 }
               }
             }
@@ -802727,19 +805019,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld di fogli di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld di fogli di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld foglio di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld foglio di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld fogli di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld fogli di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               }
             }
@@ -802751,7 +805043,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld件のスプレッドシートを、今は読み取れませんでした。次に TextMouth を開いたときに、もう一度試します。"
+                  "value" : "%lld件のスプレッドシートを、今は読み取れませんでした。次に TextMouth を開くと、もう一度読み取りを試みます。"
                 }
               }
             }
@@ -802763,7 +805055,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "지금은 스프레드시트 %lld개를 읽을 수 없습니다. TextMouth를 다음에 열 때 다시 시도합니다."
+                  "value" : "지금은 스프레드시트 %lld개를 읽을 수 없습니다. 다음에 TextMouth를 열면 다시 시도합니다."
                 }
               }
             }
@@ -802775,13 +805067,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheet kon nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld spreadsheet kon nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheets konden nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld spreadsheets konden nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               }
             }
@@ -802793,25 +805085,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               }
             }
@@ -802823,19 +805115,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld de planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld de planilhas agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld planilha agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld planilha agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld planilhas agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               }
             }
@@ -802847,25 +805139,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронных таблиц сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронных таблиц сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронную таблицу сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронную таблицу сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               }
             }
@@ -802877,13 +805169,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld kalkylblad kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld kalkylblad kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               }
             }
@@ -802895,7 +805187,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อ่านสเปรดชีต %lld รายการไม่ได้ในตอนนี้ TextMouth จะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป"
+                  "value" : "อ่านสเปรดชีต %lld รายการไม่ได้ในตอนนี้ เมื่อคุณเปิด TextMouth ครั้งหน้า แอปจะลองอีกครั้ง"
                 }
               }
             }
@@ -802907,13 +805199,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               }
             }
@@ -802925,25 +805217,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронних таблиць зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронних таблиць зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронну таблицю зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронну таблицю зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               }
             }
@@ -802955,13 +805247,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld اسپریڈشیٹ ابھی نہیں پڑھی جا سکی۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld اسپریڈشیٹ ابھی نہیں پڑھی جا سکی۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld اسپریڈشیٹس ابھی نہیں پڑھی جا سکیں۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld اسپریڈشیٹس ابھی نہیں پڑھی جا سکیں۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               }
             }
@@ -802973,7 +805265,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Lúc này không đọc được %lld bảng tính. TextMouth sẽ thử lại ở lần mở kế tiếp."
+                  "value" : "Lúc này không đọc được %lld bảng tính. Ứng dụng sẽ thử lại khi bạn mở TextMouth lần tới."
                 }
               }
             }
@@ -802985,7 +805277,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "现在无法读取 %lld 个电子表格。TextMouth 会在下次打开时重试。"
+                  "value" : "现在无法读取 %lld 个电子表格。下次打开 TextMouth 时，应用会重试。"
                 }
               }
             }
@@ -802997,7 +805289,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "現在無法讀取 %lld 個試算表。TextMouth 會在下次打開時重試。"
+                  "value" : "現在無法讀取 %lld 個試算表。下次開啟 TextMouth 時，App 會再試一次。"
                 }
               }
             }
@@ -850136,7 +852428,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bleiben vorerst (%1$@), bis die neue Datei des Buchs in iCloud Drive ist: Leseposition, Lesezeichen und übersprungene Überschriften von %2$@."
+            "value" : "Für %2$@ speichert vorerst nur %1$@ die Leseposition, die Lesezeichen und die übersprungenen Überschriften. Die Synchronisierung wartet auf die neue Buchdatei in iCloud Drive."
           }
         },
         "en" : {
@@ -850202,13 +852494,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Blijven voorlopig (%1$@), tot het nieuwe bestand van het boek in iCloud Drive staat: de leespositie, bladwijzers en overgeslagen koppen van %2$@."
+            "value" : "Voor %2$@ bewaart voorlopig alleen %1$@ de leespositie, bladwijzers en overgeslagen koppen. De synchronisatie wacht op het nieuwe boekbestand in iCloud Drive."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na razie pozostają (%1$@), dopóki nowy plik książki nie znajdzie się w iCloud Drive: pozycja czytania, zakładki i pominięte nagłówki: %2$@."
+            "value" : "Dla %2$@ na razie tylko %1$@ przechowuje pozycję czytania, zakładki i pominięte nagłówki. Synchronizacja czeka na nowy plik książki w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -850220,13 +852512,13 @@
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пока остаются (%1$@), пока новый файл книги не окажется в iCloud Drive: позиция чтения, закладки и пропущенные заголовки: %2$@."
+            "value" : "Для %2$@ позицию чтения, закладки и пропущенные заголовки пока хранит только %1$@. Синхронизация начнётся, когда новый файл книги появится в iCloud Drive."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Finns kvar tills vidare (%1$@), tills bokens nya fil är i iCloud Drive: läsposition, bokmärken och överhoppade rubriker i %2$@."
+            "value" : "För %2$@ är det än så länge bara %1$@ som sparar läsposition, bokmärken och överhoppade rubriker. Synkroniseringen väntar på den nya filen i iCloud Drive."
           }
         },
         "th" : {

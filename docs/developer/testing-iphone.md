@@ -81,6 +81,7 @@ Tests that act as a person does find what tests of the parts miss.
     A third test checks that SwiftUI still has 5 and 7.
     Its other tests are about lists of choices and where VoiceOver lands: a list's rows must grow with the text, and a current choice far down must be on the screen at the largest size.
   - `KeyboardChainTests` and the opt-in `KeyboardFreezeProbeTests` are about [the keyboard's freeze](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
+    Where `KeyboardChainTests` pretends that VoiceOver reached a control, its frame comes from `convert(_:to: screen.coordinateSpace)`: `UIAccessibility.convertToScreenCoordinates` gave the bounds back unconverted in this test host.
 
 ### TextMouthiOSUITests
 <!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift -->
@@ -114,6 +115,7 @@ Tests that act as a person does find what tests of the parts miss.
     Three more tests turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
   - What iOS shows for a button in `.cancellationAction` is in `PhoneSheetButton.swift` and in [The two apps and the platform folders](../architecture/platforms-phone-interface.md).
   - They read what VoiceOver would be given: each element's label, value, and traits, in the order of the accessibility tree, as a depth-first walk of one snapshot.
+    XCTest refuses to look an element up by a text of more than 128 characters, so a long sentence is compared with the labels of all of them (`allElementsBoundByIndex.map(\.label)`).
   - No wait lasts longer than 60 seconds.
 - To run them, use the `TextMouthiOS` scheme with [the build rules](building-ios.md#running-under-the-lock-and-no-clean-builds): the iPhone 17 simulator, the one build folder, `Scripts/agents/run_locked.py`, and a new result-bundle name for each pass.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.

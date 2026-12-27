@@ -50,6 +50,11 @@ final class ScanQuestionUITests: TextMouthUITestCase {
     /// Left as it is, the book is ready to play with the text it has.
     func testAScanLeftAsItIsKeepsItsText() throws {
         let (app, question) = try openScan()
+        // A listener hears when Play is available in the second of three sentences.
+        let message = "TextMouth will look for missed text on the scanned pages of “Harbour Notice”. "
+            + "You can press Play at once. Closing the book stops the check without changing the text."
+        // XCTest looks nothing up by a text of more than 128 characters.
+        XCTAssertTrue(question.staticTexts.allElementsBoundByIndex.map(\.label).contains(message), question.debugDescription)
         XCTAssertEqual(
             question.buttons.allElementsBoundByIndex.map(\.label).sorted(), [ScanQuestionScreen.leave, ScanQuestionScreen.read].sorted()
         )

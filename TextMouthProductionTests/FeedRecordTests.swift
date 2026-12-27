@@ -205,8 +205,13 @@ final class FeedRecordTests: XCTestCase {
     /// file again, and removing the feed deletes it.
     func testRecordsAreWrittenOnlyWhenTheirDurableFormChanges() async throws {
         let folder = try makeSandboxDirectory("FeedStore").appendingPathComponent("Feeds", isDirectory: true)
-        let store = FeedStore(location: .folder(folder))
-        let record = Self.record(itemCount: 1)
+        let writes = LockedValue(0)
+        let store = Self.countingStore(in: folder, writes: writes)
+        // Edit the second item and check both rows in order, in memory and on disk.
+        let record = Self.record(itemCount: 2)
+        let first = try XCTUnwrap(record.items.first)
+        var second = try XCTUnwrap(record.items.last)
+        let itemID = second.id
         let file = FeedPaths.recordFile(of: record.feed.id, in: folder)
 
         store.add(record)
@@ -215,18 +220,24 @@ final class FeedRecordTests: XCTestCase {
         let written = try Data(contentsOf: file)
 
         try FileManager.default.removeItem(at: file)
-        store.updateItem(record.items[0].id, of: record.feed.id) { $0.state = .downloading }
+        store.updateItem(itemID, of: record.feed.id) { $0.state = .waiting("network") }
+        store.updateItem(itemID, of: record.feed.id) { $0.state = .downloading }
         await store.flush()
+        XCTAssertEqual(writes.value, 1, "only the subscription should have written")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a download under way alone was written")
-        XCTAssertEqual(store.record(of: record.feed.id)?.items[0].state, .downloading)
+        second.state = .downloading
+        XCTAssertEqual(store.record(of: record.feed.id)?.items, [first, second])
 
-        store.updateItem(record.items[0].id, of: record.feed.id) { $0.playedDate = Date() }
+        let played = Date(timeIntervalSince1970: 1_800_000_000)
+        store.updateItem(itemID, of: record.feed.id) { $0.playedDate = played }
+        store.updateItem(itemID, of: record.feed.id) { $0.playedDate = played }
         await store.flush()
+        XCTAssertEqual(writes.value, 2, "only a changed played date should write again")
         XCTAssertNotEqual(try Data(contentsOf: file), written)
-        XCTAssertEqual(
-            try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file)).items[0].state,
-            .notDownloaded
-        )
+        let saved = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+        second.state = .notDownloaded
+        second.playedDate = played
+        XCTAssertEqual(saved.items, [first, second])
 
         store.remove(record.feed.id)
         await store.flush()
@@ -241,15 +252,7 @@ final class FeedRecordTests: XCTestCase {
     func testChangesInARowAreWrittenOnce() async throws {
         let folder = try makeSandboxDirectory("FeedStoreSettling").appendingPathComponent("Feeds", isDirectory: true)
         let writes = LockedValue(0)
-        let store = FeedStore(location: FeedStore.Location(
-            currentFolder: { folder },
-            folder: { _ in
-                writes.value += 1
-                return folder
-            },
-            boundary: .shared,
-            isUnavailable: { false }
-        ))
+        let store = Self.countingStore(in: folder, writes: writes)
         let record = Self.record(itemCount: 1), feedID = record.feed.id
         store.add(record)
         await store.flush()
@@ -274,7 +277,8 @@ final class FeedRecordTests: XCTestCase {
         press(11...12)
         await waitFor("the last speed is written") { writes.value == 3 }
         press(13...13)
-        store.updateItem(record.items[0].id, of: feedID) { $0.playedDate = Date() }
+        let itemID = try XCTUnwrap(record.items.first?.id)
+        store.updateItem(itemID, of: feedID) { $0.playedDate = Date() }
         await store.flush()
         XCTAssertEqual(writes.value, 4)
     }
@@ -636,6 +640,19 @@ final class FeedRecordTests: XCTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// Count each trip through the store's serial write queue, even for identical bytes.
+    private static func countingStore(in folder: URL, writes: LockedValue<Int>) -> FeedStore {
+        FeedStore(location: FeedStore.Location(
+            currentFolder: { folder },
+            folder: { _ in
+                writes.value += 1
+                return folder
+            },
+            boundary: .shared,
+            isUnavailable: { false }
+        ))
+    }
 
     /// A record of a feed with `itemCount` items, newest first.
     static func record(itemCount: Int, folderID: UUID = UUID()) -> FeedRecord {

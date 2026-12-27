@@ -13,6 +13,7 @@ A book can have pages numbered as its source numbers them, such as 12, xii, or A
 In a [DAISY audiobook](reads-pages-and-limits.md#pages-in-daisy-books), a page begins where the book marks it in the recording.
 In text it begins at its first whole word.
 The page mark adds no words or sound to what you hear.
+In a braille book, [the choice of braille or print numbers](settings-braille.md#use-print-page-numbers-in-braille-books) also applies to the page shown on screen and to search results.
 In Chinese, Japanese, Thai, Lao, Khmer and Burmese, TextMouth uses the device's dictionaries to find word breaks without spaces.
 These breaks also guide skips by time, voice changes, the word highlighted in formatted text and the estimate of your place when an edit removes the words around it.
 

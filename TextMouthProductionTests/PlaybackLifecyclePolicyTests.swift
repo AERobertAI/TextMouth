@@ -443,11 +443,12 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         _ = text.snappedWordStart(at: text.utf16Length - 2)
         let offset = text.utf16Length - 40
 
-        let started = Date()
-        for step in 0..<20 {
-            tracked.speech.publishRenderedPosition(offset - step * 3, generation: generation)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            for step in 0..<20 {
+                tracked.speech.publishRenderedPosition(offset - step * 3, generation: generation)
+            }
         }
-        let perTick = Date().timeIntervalSince(started) / 20
+        let perTick = elapsed / 20
 
         XCTAssertLessThan(perTick, 0.005, "a position tick took \(perTick) s")
     }

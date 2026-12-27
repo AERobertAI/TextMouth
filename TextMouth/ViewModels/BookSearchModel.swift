@@ -84,7 +84,7 @@ final class BookSearchModel: ObservableObject {
         TextSearchOptions(matchCase: matchCase, isRegularExpression: useRegex)
     }
 
-    /// Matches from the latest completed search, in reading order. They stay
+    /// Matches from the latest completed search, time match first. They stay
     /// listed while a newer search runs, so rows do not vanish and reappear
     /// at every keystroke.
     @Published private(set) var results: [BookSearchResult] = []
