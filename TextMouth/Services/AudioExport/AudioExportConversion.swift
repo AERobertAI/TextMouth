@@ -124,12 +124,17 @@ struct AudioExportSource: Equatable, Sendable {
     let title: String
     /// The details from the same record as the headings.
     var details = NamedDetails()
+    /// The possible pictures in preference order. Read them only when
+    /// writing a format that can hold the cover.
+    var coverFiles: [URL] = []
     /// Only a joined file needs every named track.
     var missingTracks: [String] = []
     /// The size of what the export of this book still converts after this
     /// file, in bytes: its later tracks. The first track's check of the disk
     /// then answers for them all.
     var bytesToFollow: Int64 = 0
+    /// How many more files may need their own copy of the cover.
+    var tracksToFollow = 0
 
     /// Where `track` is.
     func url(of track: Track) -> URL {
@@ -153,7 +158,7 @@ struct AudioExportSource: Equatable, Sendable {
             defer { following = following.clampedPlus(track.byteCount) }
             return AudioExportSource(
                 folder: folder, tracks: [track], headings: own, title: track.title,
-                details: details, bytesToFollow: following
+                details: details, coverFiles: coverFiles, bytesToFollow: following, tracksToFollow: tracks.count - index - 1
             )
         }
         separate.reverse()

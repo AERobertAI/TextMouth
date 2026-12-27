@@ -254,7 +254,9 @@ final class AudioExportTests: XCTestCase {
             timeline,
             sources: sources,
             to: output,
-            metadata: AudioRenderMetadata(title: "Canal Survey", author: "Ferry Office"),
+            metadata: AudioRenderMetadata(
+                title: "Canal Survey", author: "Ferry Office", cover: try XCTUnwrap(AudioExportCover(ExportPictureFixtures.png))
+            ),
             route: MP3Route.preferred(ffmpeg: FFmpeg(executable: ffmpeg), builtInIsAvailable: false),
             progress: nil
         )
@@ -267,6 +269,11 @@ final class AudioExportTests: XCTestCase {
         }
         XCTAssertTrue(passed.contains("title=Canal Survey"), "\(passed)")
         XCTAssertTrue(passed.contains("artist=Ferry Office"), "\(passed)")
+        XCTAssertTrue(passed.contains("2:v:0"), "the picture follows the chapters")
+        XCTAssertTrue(passed.contains("attached_pic"))
+        XCTAssertTrue(passed.contains("comment=Cover (front)"))
+        let picture = try XCTUnwrap(passed.first(where: { $0.hasSuffix(".png") }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: picture), "the cover stayed in scratch")
         XCTAssertEqual(passed.last, output.path)
         XCTAssertEqual(try String(contentsOf: chapters, encoding: .utf8), """
             ;FFMETADATA1
@@ -370,6 +377,7 @@ final class AudioExportTests: XCTestCase {
     @MainActor
     func testASessionExportsItsEdits() async throws {
         let (model, book) = try makeLibraryBook(frames: 24_000)
+        try ExportPictureFixtures.png.write(to: book.tmbDirectory.appendingPathComponent("cover.png"))
         let before = try Data(contentsOf: book.bookFileURL)
         let session = try await AudioEditSession.open(bookID: book.id, in: model)
         defer { session.close() }
@@ -393,6 +401,7 @@ final class AudioExportTests: XCTestCase {
         let mp3 = folder.appendingPathComponent("Canal Survey.mp3")
         try await session.export(to: mp3, as: .mp3)
         XCTAssertEqual(try AVAudioFile(forReading: mp3).length, 16_000, "the MP3 does not last as long as the edits")
+        XCTAssertNotNil(try Data(contentsOf: mp3).range(of: ExportPictureFixtures.png))
     }
 
     /// An export over a file of an earlier one, as the save panel allows, that is stopped partway leaves that file: it went

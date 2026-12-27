@@ -119,7 +119,7 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
 - How others observe it: CueSheet and CueSheetArrangement read a written sheet back as the same headings.
 
 ## Audio in another format
-<!-- id: export-audio-conversion; keys: Convert audio to, AudioExportJob, AudioExportConversion, joinsTracks, FMT30, FMT39, missingTrack, chapterLosses; src: TextMouth/Services/AudioExport/AudioExportJob.swift, TextMouth/Services/AudioExport/AudioExportConversion.swift, TextMouth/Services/AudioExport/BookExportService+Audio.swift, TextMouth/Models/AudioExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift; status: incomplete; issues: FR124 -->
+<!-- id: export-audio-conversion; keys: Convert audio to, AudioExportJob, AudioExportConversion, joinsTracks, FMT30, FMT39, missingTrack, chapterLosses; src: TextMouth/Services/AudioExport/AudioExportJob.swift, TextMouth/Services/AudioExport/AudioExportConversion.swift, TextMouth/Services/AudioExport/BookExportService+Audio.swift, TextMouth/Models/AudioExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/AudioExport/AudioExportCover.swift -->
 
 `BookExportModel` offers the [audio formats and joining option](../../user/exporting-audio.md) through `AudioExportConversion` (FMT30).
 
@@ -135,6 +135,9 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   Otherwise the [audio editor's renderer](audio-edits.md) writes to the export's scratch folder, opening joined tracks one at a time.
   `AudioExportJob.spans` rounds cumulative boundaries once for the audio and its accompanying list.
   A track where no heading starts gets a chapter named after its file.
+- `AudioExportCover` keeps the original JPEG or PNG, up to 8 MiB, from the package or the first track (FR124).
+  The package's picture replaces any common artwork in M4A and M4B.
+  A FLAC file exposes its picture through Core Audio's album artwork property.
 - `AudioEditRenderer.DecodeShortfall` limits all the silence added across a book to `ImportAudioConverter.soundLengthError` (B266).
   A track cannot disappear entirely.
   The finished file must meet the same length tolerance.
@@ -143,7 +146,6 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   `SpeechExportPower` holds the Mac awake.
   On the iPhone a conversion asks for continued processing and keeps the sheet open.
   Quitting the Mac app does not wait for an audiobook conversion.
-  Covers in MP3 and FLAC exports are tracked in FR124.
 
 ## FLAC files TextMouth writes
 <!-- id: flac-files-textmouth-writes; keys: FLACEncoder, FLACTag, Vorbis comment, STREAMINFO, CHAPTER001, MD5, FMT39; src: TextMouth/Services/FLAC/FLACEncoder.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioEditing/AudioEditRenderer+FLAC.swift -->
@@ -159,6 +161,7 @@ An in-place save of a FLAC book still makes Apple Lossless.
   In that case `verbatimFrame` writes one [FLAC frame](https://www.rfc-editor.org/rfc/rfc9639.html#section-9.1.6) containing exactly the original samples, without adding silence.
 - Core Audio accepts 16 or 24 bits, so floats and deeper samples become 24 bits.
 - `FLACTag` writes the title, artist, narrator, series, and number in a Vorbis comment block, plus a time and title for up to 999 chapters, starting with "CHAPTER001" and "CHAPTER001NAME".
+  When there is a cover, a [PICTURE block](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.8) follows the comments and ends the metadata.
 
 ## Spoken audio export
 <!-- id: spoken-audio-export; keys: Text as spoken audio, M4B, M4A, MP3, text to speech export, AVSpeechSynthesizer, quit hold, Caches; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->

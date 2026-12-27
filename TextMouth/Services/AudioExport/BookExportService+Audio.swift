@@ -178,7 +178,7 @@ extension BookExportService {
         }
         return AudioExportSource(
             folder: folder, tracks: tracks, headings: headings, title: title,
-            details: details,
+            details: details, coverFiles: AudioExportCover.files(in: folder),
             missingTracks: missingTracks(listed: listed, index: index)
         )
     }
@@ -199,7 +199,8 @@ extension BookExportService {
             tracks: [offered],
             headings: zip(index?.chapters ?? [], starts).map { AudioExportSource.Heading(title: $0.title, track: 0, start: $1) },
             title: title,
-            details: record?.metadata.details?.over(NamedDetails()) ?? NamedDetails()
+            details: record?.metadata.details?.over(NamedDetails()) ?? NamedDetails(),
+            coverFiles: AudioExportCover.files(in: package)
         )
     }
 

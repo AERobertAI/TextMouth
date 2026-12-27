@@ -1,11 +1,12 @@
 import AVFoundation
 import CryptoKit
+import TextMouthExport
 
 /// Writes one FLAC file (FMT39). Core Audio's own FLAC encoder makes the
 /// frames except for a recording too short for one packet. Core Audio's
 /// FLAC files have no tags, and adding them afterwards would mean copying
-/// the whole file. Write "fLaC", STREAMINFO and the Vorbis comment block
-/// (`FLACTag`) before the frames. Only `finish()` knows enough to fill in
+/// the whole file. Write "fLaC", STREAMINFO, the Vorbis comment block
+/// and any PICTURE (`FLACTag`) before the frames. Only `finish()` knows enough to fill in
 /// the length and checksum in STREAMINFO (RFC 9639).
 ///
 /// The checksum is the MD5 of the samples, which any FLAC program can check a
@@ -89,8 +90,12 @@ final class FLACEncoder {
             throw AudioEditError.renderFailed("the FLAC tags are too long") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         // The first block's length and checksum stay zero, unknown, until the end.
-        let start = Data("fLaC".utf8) + Self.blockHeader(0, size: Self.streamInfoSize) + Data(count: Self.streamInfoSize)
-            + Self.blockHeader(4, size: comment.count, isLast: true) + comment
+        var start = Data("fLaC".utf8) + Self.blockHeader(0, size: Self.streamInfoSize) + Data(count: Self.streamInfoSize)
+            + Self.blockHeader(4, size: comment.count, isLast: tag.cover == nil) + comment
+        if let cover = tag.cover {
+            start += Self.pictureHeader(for: cover)
+            start += cover.bytes
+        }
         guard FileManager.default.createFile(atPath: url.path, contents: start) else {
             throw AudioEditError.renderFailed("the FLAC file could not be created") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
@@ -282,6 +287,20 @@ final class FLACEncoder {
     /// type, and its size in 24 bits.
     static func blockHeader(_ type: UInt8, size: Int, isLast: Bool = false) -> Data {
         Data([type | (isLast ? 0x80 : 0)]) + bigEndian(UInt64(size), bytes: 3)
+    }
+
+    /// The final block, PICTURE (RFC 9639 section 8.8), up to the picture
+    /// itself. Front cover (3), MIME type, empty description, dimensions,
+    /// depth, palette size and byte count. All eight numbers are 32-bit.
+    private static func pictureHeader(for cover: AudioExportCover) -> Data {
+        let type = Data(cover.kind.mediaType.utf8)
+        let size = 32 + type.count + cover.bytes.count
+        var header = blockHeader(6, size: size, isLast: true)
+        header += bigEndian(3, bytes: 4) + bigEndian(UInt64(type.count), bytes: 4) + type
+        for value in [0, cover.width, cover.height, cover.depth, cover.colors, cover.bytes.count] {
+            header += bigEndian(UInt64(value), bytes: 4)
+        }
+        return header
     }
 
     /// The STREAMINFO block: the frames of sound in a FLAC frame, twice, as all

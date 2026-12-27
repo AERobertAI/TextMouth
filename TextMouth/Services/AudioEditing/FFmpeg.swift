@@ -1,6 +1,7 @@
 import Foundation
 import os
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// An ffmpeg executable installed on this Mac (FR04), which the audio editor
@@ -93,7 +94,7 @@ struct FFmpeg: Equatable, Sendable {
     /// Encodes `input` as MP3 at `output` with LAME, ffmpeg's MP3 encoder,
     /// at the constant bit rate nearest `bitRate` bits a second, at
     /// `sampleRate` in `channels` channels, tagged with `metadata`'s title
-    /// and author as ID3 tags. `chapters`, when there are any, are written as
+    /// and author as ID3 tags and its cover as APIC. `chapters`, when there are any, are written as
     /// ID3 chapter frames, read by ffmpeg from a metadata file in `scratch`.
     func encodeMP3(
         _ input: URL,
@@ -107,12 +108,29 @@ struct FFmpeg: Equatable, Sendable {
     ) async throws {
         var arguments = Self.quietOptions + ["-i", input.path]
         var metadataFile: URL?
+        var coverFile: URL?
         defer { metadataFile.map { try? FileManager.default.removeItem(at: $0) } }
+        defer { coverFile.map { try? FileManager.default.removeItem(at: $0) } }
         if !chapters.isEmpty {
             let file = scratch.appendingPathComponent(".\(UUID().uuidString).ffmetadata.txt")
             try Self.ffmetadata(chapters: chapters).write(to: file, atomically: true, encoding: .utf8)
             metadataFile = file
-            arguments += ["-f", "ffmetadata", "-i", file.path, "-map", "0:a", "-map_chapters", "1"]
+            arguments += ["-f", "ffmetadata", "-i", file.path]
+        }
+        if let cover = metadata.cover {
+            // image2 reads this one file literally, even in a directory
+            // with a percent sign in its name. Copy it without re-encoding.
+            let file = scratch.appendingPathComponent(".\(UUID().uuidString).\(cover.kind.fileExtension)")
+            try cover.bytes.write(to: file, options: .atomic)
+            coverFile = file
+            arguments += ["-f", "image2", "-pattern_type", "none", "-i", file.path]
+        }
+        arguments += ["-map", "0:a"]
+        if metadataFile != nil { arguments += ["-map_chapters", "1"] }
+        if coverFile != nil {
+            let picture = metadataFile == nil ? "1:v:0" : "2:v:0"
+            arguments += ["-map", picture, "-c:v", "copy", "-disposition:v:0", "attached_pic"]
+            arguments += ["-metadata:s:v:0", "comment=Cover (front)"] // l10n: no (FFmpeg's ID3 front cover type)
         }
         let kilobits = Self.mp3BitRates.min { abs($0 * 1_000 - bitRate) < abs($1 * 1_000 - bitRate) } ?? 64
         arguments += [

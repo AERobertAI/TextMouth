@@ -44,7 +44,7 @@ A [CUE sheet](exporting-books.md#headings-and-bookmarks-as-cue-sheets-and-labels
 Audacity labels, which mark one audio file, can be written beside a joined book too.
 
 ## What a converted file keeps
-<!-- id: export-audio-keeps; keys: bit rate, bit depth, tags, narrator, series, chapter limit, copied; src: TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioExport/AudioExportJob.swift -->
+<!-- id: export-audio-keeps; keys: bit rate, bit depth, tags, narrator, series, chapter limit, copied; src: TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioExport/AudioExportJob.swift, TextMouth/Services/AudioExport/AudioExportCover.swift -->
 
 - A file already in the chosen format is copied byte for byte when it goes out on its own.
   That keeps its existing tags and chapters.
@@ -53,7 +53,10 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
   TextMouth writes FLAC at up to 24 bits per sample.
 - When writing M4A, M4B, Apple Lossless, MP3, or FLAC, TextMouth includes the title, author, narrator, series, and series number it knows.
   A separate track gets its own title.
-  A newly encoded MP3 or FLAC file has no cover picture.
+  TextMouth also includes a JPEG or PNG cover of up to 8 MiB, without resizing it.
+  It looks for "cover" or "folder" with the extension .jpg, .jpeg, or .png in the book's package, then in its folder of tracks.
+  If neither has a usable picture, it looks in the first recording.
+  Other kinds of cover files, larger pictures, links, and pictures stored only in the cloud stay out of the export.
 - If a new file has too many chapters, TextMouth writes the first ones and tells you how many it kept.
 
 ## What can go wrong
