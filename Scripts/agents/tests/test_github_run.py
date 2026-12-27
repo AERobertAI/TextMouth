@@ -344,6 +344,14 @@ class FindingTheRunTests(RemoteTestCase):
         with self.assertRaises(github_run.RemoteFailure):
             github_run.find_run("a" * 40)
 
+    def test_a_poll_cannot_succeed_after_the_program_loses_execute_permission(self):
+        """The in-process stand-in must preserve a failure to start the configured program."""
+        self.gh_state({"list": [[STARTED]]})
+        self.gh.chmod(0o600)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "could not start"):
+            github_run.find_run("a" * 40)
+        self.assertEqual(self.gh_calls(), [])
+
 
 class WaitingForTheRunTests(RemoteTestCase):
     """A run is waited for until it completes, and no longer than the limit."""

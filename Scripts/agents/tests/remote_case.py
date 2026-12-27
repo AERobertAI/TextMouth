@@ -114,8 +114,10 @@ class RemoteTestCase(unittest.TestCase):
 
         def call(command, *args, **options):
             """Keep the sender's exact command and the fake program's queue and call log."""
+            # A missing or non-executable stand-in must still fail at process startup.
             if (not args and not options and len(command) >= 3
-                    and command[:2] == [str(self.gh), "run"] and command[2] in ("list", "view")):
+                    and command[:2] == [str(self.gh), "run"] and command[2] in ("list", "view")
+                    and shutil.which(command[0])):
                 return fake_gh.answer(command)
             return real_call(command, *args, **options)
 
