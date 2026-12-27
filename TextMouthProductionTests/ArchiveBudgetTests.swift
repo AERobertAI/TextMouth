@@ -14,6 +14,12 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// A stream may define and discard programs throughout a solid run.
+    /// The app's decoder must never build a list of past definitions.
+    func testRARFilterRecordingIsOffByDefault() {
+        XCTAssertNil(RAR29Decoder().definedFilters)
+    }
+
     /// With no declared size a filter can leave the output exactly at
     /// the limit. A later byte must still count after the empty piece.
     func testEmptyFilteredOutputDoesNotExceedTheRARLimit() throws {

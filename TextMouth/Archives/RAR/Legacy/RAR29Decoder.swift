@@ -384,10 +384,9 @@ package final class RAR29Decoder: RARDecoder {
     /// Whether RAR's six standard programs run as Swift, not in the machine.
     private let recognizesStandardFilters: Bool
 
-    /// What each program the decoder's members have defined is, in order:
-    /// a standard program, or nil for one the machine runs. Each entry
-    /// took at least two bytes of input, which bounds the list.
-    package private(set) var definedFilters: [RAR3Filter.Standard?] = []
+    /// Only corpus tests supply a list to record definitions. An archive
+    /// can keep defining programs long after it has forgotten earlier ones.
+    package var definedFilters: [RAR3Filter.Standard?]?
 
     /// A decoder.
     ///
@@ -534,7 +533,7 @@ package final class RAR29Decoder: RARDecoder {
                 let filter = try RAR3Filter(code: code, recognizingStandard: recognizesStandardFilters)
                 if filter.standard == nil { machineProgramCode += code.count }
                 filters.append(filter)
-                definedFilters.append(filter.standard)
+                definedFilters?.append(filter.standard)
                 filterLengths.append(length)
             }
 

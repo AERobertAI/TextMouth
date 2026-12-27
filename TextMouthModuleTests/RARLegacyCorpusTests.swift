@@ -116,6 +116,8 @@ final class RARLegacyCorpusTests: XCTestCase {
         var decoders: [RAR29Decoder] = []
         let results = RARLegacySamples.unpack(members) { _ in
             let decoder = make()
+            // Only these known samples need a trace of every definition.
+            decoder.definedFilters = []
             decoders.append(decoder)
             return decoder
         }
@@ -208,7 +210,7 @@ final class RARLegacyCorpusTests: XCTestCase {
             let members = try legacyRARMembers(name)
             let (results, decoders) = unpack(members) { RAR29Decoder() }
             assertMatchRecords(results, of: members, in: name)
-            XCTAssertEqual(decoders.flatMap(\.definedFilters), programs, name)
+            XCTAssertEqual(decoders.flatMap { $0.definedFilters ?? [] }, programs, name)
         }
     }
 
@@ -220,7 +222,7 @@ final class RARLegacyCorpusTests: XCTestCase {
             let members = try legacyRARMembers(name)
             let (results, decoders) = unpack(members) { RAR29Decoder(recognizesStandardFilters: false) }
             assertMatchRecords(results, of: members, in: name)
-            XCTAssertEqual(decoders.flatMap(\.definedFilters), programs.map { _ in nil }, name)
+            XCTAssertEqual(decoders.flatMap { $0.definedFilters ?? [] }, programs.map { _ in nil }, name)
         }
     }
 
