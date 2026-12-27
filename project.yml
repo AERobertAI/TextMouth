@@ -1726,7 +1726,9 @@ targets:
       - TextMouthProductionTests/FolderSafetyTests.swift
       - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/FormatSampleFixtures.swift
+      - TextMouthProductionTests/FormattedBookSourceTests.swift
       - TextMouthProductionTests/FormattedTextAlignmentTests.swift
+      - TextMouthProductionTests/FormattedTextHostSupport.swift
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
@@ -1990,6 +1992,7 @@ targets:
       - TextMouthProductionTests/TextCacheFingerprintTests.swift
       - TextMouthProductionTests/TextEncodingCatalogTests.swift
       - TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift
+      - TextMouthProductionTests/TextPipelineFixtures.swift
       - TextMouthProductionTests/TextEncodingFixtures.swift
       - TextMouthModuleTests/TextPlausibilityTests.swift
       - TextMouthModuleTests/TextutilHTMLStructureTests.swift

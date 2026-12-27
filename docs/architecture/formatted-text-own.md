@@ -16,6 +16,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - The coordinator gives the page a source only while the book's file is here (`ReaderViewModel.missingFiles`, FR115).
   A file that arrives gives one from the next chapter loaded, so the page shown stays, with VoiceOver's place.
 - `FormattedBookFiles`, an actor, opens the book once and reads one file at a time off the main actor, under `DatalessFiles.withoutDownloading`: a file only in the cloud is no file, and nothing downloads.
+- `FormattedBookSourceTests` checks the files and chapter maps on the Mac and the iPhone, including the EPUB in TestData.
 - The page asks for a file at `textmouth-page://book/own/<path>`, the file's path inside the book (`FormattedBookSource.url(forPath:)`).
 - `bookPath(of:)` is the one door from an address to a path.
   It takes only the page's scheme, the host `book`, and the prefix `/own/`, and undoes each name's escapes once.
