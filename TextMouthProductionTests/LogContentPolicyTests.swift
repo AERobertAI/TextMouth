@@ -18,6 +18,15 @@ final class LogContentPolicyTests: XCTestCase {
         XCTAssertEqual(error.logSummary, "reader -17")
     }
 
+    /// A trace names an owner by its first eight characters, preserving
+    /// leading zeroes and the UUID's capitalization. No owner has its own word.
+    func testLogTagForAPresentOrMissingOwner() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "00a1b2c3-0000-4000-8000-000000000000"))
+        XCTAssertEqual(id.logTag, "00A1B2C3")
+        XCTAssertEqual(Optional(id).logTag, id.logTag)
+        XCTAssertEqual(Optional<UUID>.none.logTag, "none")
+    }
+
     // MARK: - Speech
 
     /// Speech's transition lines describe a chunk by its offsets and
