@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -192,15 +193,19 @@ extension FeedWording {
         return Check(InterfaceText.line("feed.checked", "Checked \(when)"))
     }
 
+    /// Keep the short clock's leading zero in languages such as French.
+    /// The lock covers both changes of language or zone and the reading.
+    private static let checkClock = OSAllocatedUnfairLock(initialState: DateFormatter())
+
     /// `date` as "today at 3:05 PM", "yesterday at 9:00 AM", "October 1 at
     /// 3:05 PM", or, in another year, "October 1, 2025 at 3:05 PM".
     static func moment(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = InterfaceLanguage.current.locale) -> String {
-        let time = DateFormatter()
-        time.locale = locale
-        time.timeZone = calendar.timeZone
-        time.dateStyle = .none
-        time.timeStyle = .short
-        let clock = time.string(from: date)
+        let clock = checkClock.withLock { time in
+            if time.locale != locale { time.locale = locale }
+            if time.timeZone != calendar.timeZone { time.timeZone = calendar.timeZone }
+            if time.timeStyle != .short { time.timeStyle = .short }
+            return time.string(from: date)
+        }
         if calendar.isDate(date, inSameDayAs: now) {
             // Translators: A moment on the day of the check. %@ is the time of day, such as 3:05 PM. Lower case.
             return InterfaceText.line("feed.moment.today", "today at \(clock)")
@@ -209,13 +214,11 @@ extension FeedWording {
             // Translators: A moment on the day before the check. %@ is the time of day, such as 9:00 AM. Lower case.
             return InterfaceText.line("feed.moment.yesterday", "yesterday at \(clock)")
         }
-        let day = DateFormatter()
-        day.locale = locale
-        day.timeZone = calendar.timeZone
+        let style = Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone).month(.wide).day()
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        day.setLocalizedDateFormatFromTemplate(sameYear ? "MMMMd" : "MMMMdy")
+        let day = date.formatted(sameYear ? style : style.year())
         // Translators: A moment on another day. The first %@ is the date, such as "October 1" or "October 1, 2025"; the second is the time of day, such as 3:05 PM.
-        return InterfaceText.line("common.valueAtValue", "\(day.string(from: date)) at \(clock)")
+        return InterfaceText.line("common.valueAtValue", "\(day) at \(clock)")
     }
 
     // MARK: Feed Rows
@@ -266,12 +269,11 @@ extension FeedWording {
 
     /// An item's date as its row shows and speaks it: "October 1, 2026".
     static func itemDate(_ date: Date, calendar: Calendar = .current, locale: Locale = InterfaceLanguage.current.locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        // Foundation reuses matching styles. As before, the locale supplies
+        // the display calendar and the caller supplies the time zone.
+        date.formatted(Date.FormatStyle(
+            date: .long, time: .omitted, locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone
+        ))
     }
 
     /// An item's row as VoiceOver speaks it, in one sentence, putting first

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The feeds in the library list (FR03): the Feeds section, shown only
 /// where there are feeds, with a row per feed counting its items and saying
@@ -247,6 +248,24 @@ final class FeedUILibraryRowsTests: XCTestCase {
     }
 
     // MARK: - Items
+
+    /// Reword both the date and the clock after switching languages and zones.
+    func testFeedDatesFollowTheInterfaceLanguageAndTimeZone() throws {
+        let midnight = Date(timeIntervalSince1970: 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        InterfaceLanguage.withScope(language: "en", region: "US") {
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "January 1, 1970")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("12:00"))
+        }
+        try InterfaceLanguage.withScope(language: "fr", region: "FR") {
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "1 janvier 1970")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("00:00"))
+            calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: -3600))
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "31 décembre 1969")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("23:00"))
+        }
+    }
 
     /// An item's row says its title, its notes, its date, and its duration
     /// in one sentence, the most telling words first, for each state: why a
