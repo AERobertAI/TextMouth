@@ -566,6 +566,7 @@ final class BookContentIndexTests: XCTestCase {
         library.library = Library(books: [book])
         let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
         let before = try Data(contentsOf: file)
+        library.oggConversion.beginHold = { _ in {} }
         library.oggConversion.begin(bookID: book.id, title: book.title, tracks: 2)
         await checkPages(in: library)
         library.oggConversion.end(bookID: book.id)
@@ -575,6 +576,29 @@ final class BookContentIndexTests: XCTestCase {
         await checkPages(in: library)
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.first?.audio?.pages?.last?.label, "84")
         XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.characterOffset, 115)
+    }
+
+    /// A conversion begun after selection owns the tracks before it
+    /// renames one or changes its stamp. A reader can still use the clock.
+    @MainActor
+    func testConversionCanStartWhileThePageMapIsBeingRead() throws {
+        let source = try talkingBookSource()
+        let book = try oldTalkingBook(keepingPages: false, source: source)
+        let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let before = try Data(contentsOf: file)
+        let conversions = OggConversionProgress()
+        conversions.beginHold = { _ in {} }
+        defer { conversions.end(bookID: book.id) }
+        let result = try BookContentAnalysisService.load(book: book, isDataless: { url in
+            if url.path == source.path {
+                conversions.begin(bookID: book.id, title: book.title, tracks: 2)
+            }
+            return false
+        }, audioPages: .maintenance(AudioEditActivity(), conversions: conversions))
+        XCTAssertEqual(conversions.underWay?.id, book.id)
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertEqual(result.index.version, "1.0.0")
+        XCTAssertEqual(try Data(contentsOf: file), before)
     }
 
     /// Wait for the worker and the summary it sends to the library.

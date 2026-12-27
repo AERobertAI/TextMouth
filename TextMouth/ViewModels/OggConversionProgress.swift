@@ -1,4 +1,5 @@
 import Combine
+import os
 import SwiftUI
 import TextMouthBase
 
@@ -107,8 +108,14 @@ final class OggConversionProgress: ObservableObject {
     @Published private(set) var percent = 0
     /// What the overlay says; empty while nothing converts.
     @Published private(set) var message = ""
+    /// One writer on the main actor. A statistics worker must also be
+    /// able to see a conversion that began after it selected its books.
+    private nonisolated let converting = OSAllocatedUnfairLock<(id: UUID, title: String)?>(initialState: nil)
     /// The book being converted, and its title, while one is.
-    private(set) var underWay: (id: UUID, title: String)?
+    nonisolated private(set) var underWay: (id: UUID, title: String)? {
+        get { converting.withLock { $0 } }
+        set { converting.withLock { $0 = newValue } }
+    }
 
     /// One conversion in line: of a book somebody asked for, or of the next
     /// book of the pass over the library at launch.

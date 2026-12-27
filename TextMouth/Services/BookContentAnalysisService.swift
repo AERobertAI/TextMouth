@@ -9,9 +9,9 @@ enum BookContentAnalysisService {
     /// A conversion, transcription or edit loads the clock as it stands.
     /// Opening the book may read its pages immediately. Only the library's
     /// maintenance pass may put recovered targets in the manifest.
-    enum AudioPageRecovery {
+    enum AudioPageRecovery: Sendable {
         case reading
-        case maintenance(AudioEditActivity)
+        case maintenance(AudioEditActivity, conversions: OggConversionProgress? = nil)
 
         /// Opening a book may use a read-only map. The statistics pass
         /// must be able to keep it together with the book's clock.
@@ -22,7 +22,8 @@ enum BookContentAnalysisService {
 
         /// A session may have begun while the page map was being read.
         func canProceed(for id: UUID) -> Bool {
-            if case .maintenance(let activity) = self, activity.isBeingEdited(id) { return false }
+            if case .maintenance(let activity, let conversions) = self,
+               activity.isBeingEdited(id) || conversions?.underWay?.id == id { return false }
             return !BookManifestEditSessions.shared.isEditing(id)
         }
     }

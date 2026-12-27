@@ -541,7 +541,7 @@ extension LibraryViewModel {
     ///
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
-    /// `commitStatistics(of:access:skips:activity:inCloudLibrary:)`).
+    /// `commitStatistics(of:access:skips:recovery:inCloudLibrary:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
     /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
@@ -556,7 +556,7 @@ extension LibraryViewModel {
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
         let converting = oggConversion.pendingBookIDs
-        let activity = audioEditActivity
+        let recovery = BookContentAnalysisService.AudioPageRecovery.maintenance(audioEditActivity, conversions: oggConversion)
         let booksNeedingStats = library.books.filter { book in
             guard Self.needsContentAnalysis(book) || Self.mayHoldOldWordCount(book) else { return false }
             return !book.format.isAudio || (!converting.contains(book.id) && !isPackageBeingWritten(book.id))
@@ -591,7 +591,7 @@ extension LibraryViewModel {
                         let book = boundary.rebasedToCurrent(listedBook)
                         guard let self = self else { return false }
                         guard let summary = Self.commitStatistics(
-                            of: book, access: access, skips: skips, activity: activity, inCloudLibrary: inCloudLibrary
+                            of: book, access: access, skips: skips, recovery: recovery, inCloudLibrary: inCloudLibrary
                         ) else {
                             return true
                         }
@@ -625,7 +625,7 @@ extension LibraryViewModel {
         of book: Book,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
-        activity: AudioEditActivity,
+        recovery: BookContentAnalysisService.AudioPageRecovery,
         inCloudLibrary: Bool
     ) -> ContentAnalysisSummary? {
         // A book whose text is being edited in the user's editor is left to
@@ -633,7 +633,6 @@ extension LibraryViewModel {
         // as it is, when its rebuild is refused, and commit its analysis.
         // Its analysis is committed as its edit is taken, or as it opens.
         guard !BookTextEditSessions.shared.isEditing(book.id) else { return nil }
-        let recovery = BookContentAnalysisService.AudioPageRecovery.maintenance(activity)
         guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
         do {
             // An otherwise complete 1.0.0 recording came here for pages
