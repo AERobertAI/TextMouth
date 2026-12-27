@@ -131,7 +131,7 @@ enum DocumentWording {
         }
         if waiting > 0 {
             // Translators: Said after the switch "Read headers and footers" or "Read comments" changed: documents that couldn't be read now, such as those only in the cloud. %lld is how many.
-            sentences.append(InterfaceText.line("documentSettings.waiting", "\(number: waiting) documents couldn't be read now. TextMouth tries them again the next time it opens."))
+            sentences.append(InterfaceText.line("documentSettings.waiting", "\(number: waiting) documents couldn't be read now. The next time TextMouth opens, it will try again."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }

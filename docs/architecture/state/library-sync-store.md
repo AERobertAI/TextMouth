@@ -217,6 +217,8 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - where Replace Existing has given the book another package meanwhile, the next sync brings the version to that one (B227).
 
 A row always has the checksum of the file it holds, also where another book has the same (`Book.takeFiles(of:)`, B218), or Find Duplicate Books would take it for a copy of the old file.
+The row drops the old file's ISBN, language, identifier and EPUB version when sync changes the file or cannot tell that it is the same.
+Book Info can then read those fields from the new file, keeping the publisher and publication date the listener can edit.
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`), and [the earlier one's book file is kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once).
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.

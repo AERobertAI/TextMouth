@@ -98,9 +98,9 @@ package struct WordHTMLWriter {
     /// The paragraphs that could be headings by their size or weight, if the
     /// document has no real headings: the index of each one's block, its
     /// census, and its inline HTML.
-    private var candidates: [(block: Int, census: WordCharacterCensus, content: String)] = []
+    private var candidates: [(block: Int, census: SizeCensus<Int>, content: String)] = []
     /// The census of every character of the document.
-    private var documentCensus = WordCharacterCensus()
+    private var documentCensus = SizeCensus<Int>()
     /// Whether the document has a heading by style or outline level.
     private var hasRealHeading = false
 
@@ -111,7 +111,7 @@ package struct WordHTMLWriter {
     private var paragraphHasText = false
     /// Its census by size and weight, and the number of characters it holds
     /// (white space between words included) and its first.
-    private var paragraphCensus = WordCharacterCensus()
+    private var paragraphCensus = SizeCensus<Int>()
     private var paragraphLength = 0
     private var paragraphFirst: Unicode.Scalar = " "
     /// Whether the white space that came right after its first character
@@ -475,7 +475,7 @@ package struct WordHTMLWriter {
     private mutating func writePendingPages(separated: Bool) {
         if separated { paragraph += " " }
         for page in pendingPages {
-            paragraph += Self.pageSpan(page)
+            paragraph += TextutilPageBreaks.pageBreakSpan(page)
         }
         pendingPages.removeAll()
         previousWasSpace = true
@@ -531,7 +531,7 @@ package struct WordHTMLWriter {
     private mutating func writeWaitingMargins() {
         var block = ""
         for line in waitingMargins.take(page: includesPages ? String(pageBreakCount + 1) : nil) {
-            let pages = pendingPages.map(Self.pageSpan).joined()
+            let pages = pendingPages.map(TextutilPageBreaks.pageBreakSpan).joined()
             pendingPages.removeAll()
             block += "<p>" + pages + Self.escaped(line) + "</p>\n"
         }
@@ -623,7 +623,7 @@ package struct WordHTMLWriter {
         paragraph = ""
         paragraphHasText = false
         askedPageBreakBefore = false
-        paragraphCensus = WordCharacterCensus()
+        paragraphCensus = SizeCensus<Int>()
         paragraphLength = 0
         pendingWhitespace = ""
         previousWasSpace = true
@@ -775,7 +775,7 @@ package struct WordHTMLWriter {
     /// begins where its number does.
     private static func inserting(_ text: String, into content: String) -> String {
         var index = content.startIndex
-        while content[index...].hasPrefix(pageSpanOpening), let close = content[index...].range(of: "</span>") {
+        while content[index...].hasPrefix(TextutilPageBreaks.pageBreakSpanOpening), let close = content[index...].range(of: "</span>") {
             index = close.upperBound
         }
         return String(content[..<index]) + text + String(content[index...])
@@ -947,13 +947,9 @@ package struct WordHTMLWriter {
                 blocks[candidate.block] = "<h\(level)>" + Self.withoutEmphasis(candidate.content) + "</h\(level)>\n"
             }
         }
-        let firstPage = includesPages && wroteCountedCharacter ? Self.pageSpan(1) : ""
+        let firstPage = includesPages && wroteCountedCharacter ? TextutilPageBreaks.pageBreakSpan(1) : ""
         return firstPage + blocks.joined()
     }
-
-    /// How the span that marks a page begins, and the whole span of page `page`.
-    private static let pageSpanOpening = "<span role=\"\(TextutilPageBreaks.pageBreakRole)\"" // l10n: no (generated markup, not interface text)
-    private static func pageSpan(_ page: Int) -> String { pageSpanOpening + " aria-label=\"\(page)\"></span>" }
 
     /// `html` without its emphasis tags (the text is escaped, so these
     /// strings are never text).

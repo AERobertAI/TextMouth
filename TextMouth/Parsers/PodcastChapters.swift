@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - A Podcast's Chapters (FMT25)
 
@@ -136,9 +137,7 @@ package struct PodcastChapters: Equatable, Sendable {
                 NormalizedFile.Chapter(startTime: Transcript.seconds(chapter.startMilliseconds), title: chapter.title)
             }
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(file)
+        return try StoredJSON.encoder(.sortedKeys).encode(file)
     }
 
     // MARK: - The Book's Chapters

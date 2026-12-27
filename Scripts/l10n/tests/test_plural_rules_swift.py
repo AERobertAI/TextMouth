@@ -48,6 +48,22 @@ class PluralRulesSwiftTests(unittest.TestCase):
         languages = {"en"} | {language for entry in strings.values() for language in entry.get("localizations", {})}
         self.assertEqual(sorted(languages - set(self.swift_table())), [])
 
+    def test_exact_plural_forms_match_plural_rules_swift(self):
+        """Every language in PluralRules.swift has its exact-number categories pinned against catalog.plural_form_is_exact:
+        only categories that select a single integer in PluralRules.category(of:language:) may omit the number."""
+        expected_exact = {
+            "ar": {"zero", "one", "two"},
+            "he": {"one", "two"},
+            **{code: {"one"} for code in ("de", "en", "es", "it", "nl", "pl", "sv", "tr", "ur")},
+            **{code: set() for code in ("bn", "fa", "fr", "hi", "id", "ja", "ko", "pt-BR", "ru", "th", "uk", "vi",
+                                        "zh-Hans", "zh-Hant")},
+        }
+        table = self.swift_table()
+        self.assertEqual(sorted(expected_exact), sorted(table), "update expected_exact when PluralRules.swift adds a language")
+        for language, categories in table.items():
+            exact = {category for category in categories if catalog.plural_form_is_exact(language, category)}
+            self.assertEqual(exact, expected_exact[language], language)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1311,6 +1311,7 @@ final class ReaderViewModel: ObservableObject {
         // most recently started a timer, since the service is shared.
 
         nowPlayingService.setup(
+            prepareForRemotePlay: { [weak self] in self?.pauseOtherReadersForPlayback() },
             onPlay: { [weak self] in self?.playOrResume() },
             onPause: { [weak self] in self?.pause() },
             onAudioRouteInvalidated: {

@@ -459,10 +459,10 @@ final class M3UPlaylistTests: XCTestCase {
             lines.append(["tone1.wav", "missing\(index).wav", "http://a.invalid/\(index).mp3"][index % 3])
         }
         let text = lines.joined(separator: "\r\n")
-        let start = Date()
-        let playlist = M3UPlaylist.parse(text)
-        let resolution = playlist.resolve(inFolder: folder)
-        let elapsed = Date().timeIntervalSince(start)
+        let ((playlist, resolution), elapsed) = ThreadCPUClock.measure {
+            let playlist = M3UPlaylist.parse(text)
+            return (playlist, playlist.resolve(inFolder: folder))
+        }
         XCTAssertEqual(playlist.entries.count, 5_000)
         XCTAssertEqual(resolution.tracks.count, 1)
         XCTAssertEqual(resolution.skipped.count, 4_999)

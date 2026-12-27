@@ -173,7 +173,8 @@ package enum MarkdownDocParser {
             let offset = min(textLength, max(0, page.offset - trimmedPrefixLength))
             return PageBreak(
                 label: page.label,
-                characterOffset: PageBreak.firstWordStart(in: plainText, at: offset)
+                characterOffset: PageBreak.firstWordStart(in: plainText, at: offset),
+                printLabel: page.printLabel
             )
         }
 
@@ -209,7 +210,7 @@ private struct PlainTextExtractor {
     var navigationHeadings: [(level: Int, text: String, offset: Int)] = []
     /// The page markers met, in reading order, with the offset at which each
     /// stood in `result` (PG01). Read under the same rule as navigation headings.
-    var pages: [(label: String, offset: Int)] = []
+    var pages: [(label: String, offset: Int, printLabel: String?)] = []
     /// The pictures that read as words, in reading order: where each one's
     /// alternative text stands in `result`, the text itself, and the marker
     /// that follows it, if any (`MarkdownPictureMarker`). Every reader notes
@@ -694,6 +695,7 @@ private struct PlainTextExtractor {
             if includeNavigationHeadings {
                 for marker in markers { record(marker) }
             }
+            guard !rest.isEmpty else { return }
             // The rest is ordinary Markdown on its own: visit each block as
             // any block is, so a paragraph, a list, or emphasis reads in place.
             // The rest is a text of its own, so it is counted like one before it is parsed.
@@ -710,19 +712,24 @@ private struct PlainTextExtractor {
         }
     }
 
-    /// Note `marker` at the current place in the reading. It names the same
-    /// place as the block after it (PG01), so the block boundary comes first.
-    private mutating func record(_ marker: MarkdownMarker) {
-        separateBlock()
+    /// A block marker names the block after it. An inline marker inside a
+    /// heading names that heading, and any other names its exact place.
+    private mutating func record(_ marker: MarkdownMarker, inline: Bool = false) {
+        if !inline { separateBlock() }
+        let offset = inline ? currentHeadingOffset ?? utf16Length : utf16Length
         switch marker {
         case .heading(let annotation):
-            navigationHeadings.append((annotation.level, annotation.text, utf16Length))
+            navigationHeadings.append((annotation.level, annotation.text, offset))
         case .page(let page):
-            pages.append((page.label, utf16Length))
-        case .picture:
-            // A picture's marker stands after its picture, inside a line
-            // (`readInlineHTML`). One that begins a block follows no picture.
-            break
+            pages.append((page.label, offset, nil))
+        case .printPage(let label):
+            // A missing or moved page marker leaves no page to rename.
+            if let last = pages.indices.last, pages[last].offset == offset, pages[last].printLabel == nil {
+                pages[last].printLabel = label
+            }
+        case .picture(let picture):
+            // One that begins a block follows no picture.
+            if inline { attach(picture) }
         }
     }
 
@@ -733,15 +740,7 @@ private struct PlainTextExtractor {
     private mutating func readInlineHTML(_ html: MarkdownNode) {
         // Raw HTML is read only for the markers it may be: no string is made
         // of it for a reader that reads none.
-        guard includeNavigationHeadings else { return }
-        let rawHTML = html.literal
-        if let annotation = MarkdownHeadingAnnotation.decode(rawHTML) {
-            navigationHeadings.append((annotation.level, annotation.text, currentHeadingOffset ?? utf16Length))
-        } else if let marker = MarkdownPageMarker.decode(rawHTML) {
-            // Likewise a page marker: its exact place, or the heading's start.
-            pages.append((marker.label, currentHeadingOffset ?? utf16Length))
-        } else if let marker = MarkdownPictureMarker.decode(rawHTML) {
-            attach(marker)
-        }
+        guard includeNavigationHeadings, let marker = MarkdownMarker.decode(html.literal) else { return }
+        record(marker, inline: true)
     }
 }

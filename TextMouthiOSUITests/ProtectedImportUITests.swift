@@ -173,6 +173,20 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertFalse(heard.contains { Self.isCovered($0) }, "VoiceOver left the question:\n\(lines)")
     }
 
+    /// Walk to Cancel at large text without dragging or dismissing the
+    /// keyboard. The list must reveal the actual button in its one row.
+    func testVoiceOverBringsCancelAboveTheKeyboard() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "protected-import-scroll")
+        let app = try launchSendingAProtectedBook(textSize: Self.largestText)
+        try assertShowsAboveTheKeyboard(app.secureTextFields[Self.field], in: app)
+        try turnOn(service, record: record)
+        XCTAssertNotNil(record.moveForward(service, untilWordsBegin: "Cancel", limit: 14), record.lines.joined(separator: "\n"))
+        try assertShowsAboveTheKeyboard(app.buttons["Cancel"], in: app)
+        try pressHardwareEscape()
+        XCTAssertTrue(app.secureTextFields[Self.field].disappears(within: Self.patience))
+    }
+
     /// With VoiceOver on, a book opened locked puts VoiceOver in its password field as the keyboard comes up, where the app
     /// once froze (B145), so a braille display shows the field: the next element is the one after it. A wrong password is heard
     /// to be refused there, and leaves VoiceOver in the field: the line that says so is the next element then.

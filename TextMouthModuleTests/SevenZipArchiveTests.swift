@@ -242,9 +242,9 @@ final class SevenZipArchiveTests: XCTestCase {
             let bytes = archiveBytes(withHeader: header(coders: [coder], sizes: [huge]))
             let archive = try SevenZipSamples.open(bytes: bytes)
             XCTAssertEqual(archive.members.first?.size, Int64(huge))
-            let started = Date()
+            let started = ThreadCPUClock.nanoseconds()
             assertThrows(.tooLarge(.dictionary), try contents(0, of: archive))
-            XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1), "nothing of that size was made")
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1), "nothing of that size was made")
         }
         // The same dictionary for a file of 16 bytes is a ring of 16 bytes, and no refusal of its size.
         let small = archiveBytes(withHeader: header(coders: [.lzma([0x5D, 0xFF, 0xFF, 0xFF, 0xFF])]))
@@ -266,7 +266,7 @@ final class SevenZipArchiveTests: XCTestCase {
     }
 
     func testCountsNoArchiveCouldHoldAreRefusedBeforeAnythingIsMade() throws {
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         // A million million files; folders; packed streams; files in one folder.
         var files: [UInt8] = [0x01, 0x05]
         files += SevenZipBuilder.number(1 << 40)
@@ -284,7 +284,7 @@ final class SevenZipArchiveTests: XCTestCase {
         XCTAssertEqual(try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(threeFiles)]), limits: limits).members.count, 3)
         let noNames: [UInt8] = [0x01, 0x05, 0x03, 0x00, 0x00]
         assertThrows(.damaged(.header), try SevenZipSamples.open(bytes: archiveBytes(withHeader: noNames)))
-        XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1))
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1))
     }
 
     func testAHeaderLargerThanAnyListingIsRefused() throws {
@@ -351,9 +351,9 @@ final class SevenZipArchiveTests: XCTestCase {
         for power: UInt8 in [25, 62] {
             let properties = SevenZipBuilder.aesProperties(power: power, salt: [1, 2, 3, 4], iv: [5, 6, 7, 8])
             let archive = try SevenZipSamples.open(bytes: archiveBytes(withHeader: header(coders: [.aes(properties)])), password: password)
-            let started = Date()
+            let started = ThreadCPUClock.nanoseconds()
             assertThrows(.tooLarge(.keyDerivations), try contents(0, of: archive))
-            XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1), "2^\(power) rounds were not hashed")
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1), "2^\(power) rounds were not hashed")
         }
         // The same without a password asks for one first.
         let properties = SevenZipBuilder.aesProperties(power: 62, salt: [], iv: [])

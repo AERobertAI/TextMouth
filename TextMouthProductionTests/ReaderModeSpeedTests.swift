@@ -341,9 +341,9 @@ final class ReaderModeWorkTests: XCTestCase {
             var best = TimeInterval.infinity
             for _ in 1...3 where best >= bound {
                 let document = try MarkupGuard.parse(page)
-                let started = Date()
-                XCTAssertEqual(try document.select("a[href=page1]").size(), 1)
-                best = min(best, Date().timeIntervalSince(started))
+                let (selected, elapsed) = try ThreadCPUClock.measure { try document.select("a[href=page1]").size() }
+                XCTAssertEqual(selected, 1)
+                best = min(best, elapsed)
             }
             return best
         }
@@ -373,9 +373,9 @@ final class ReaderModeBigPageTests: XCTestCase {
         let predicted = HTMLReaderMode.ExtractorWork(of: document)
 
         let before = ReaderModeTestKit.footprint()
-        let started = Date()
-        let article = try XCTUnwrap(HTMLReaderMode.article(inPage: page, pageURL: WebTestPages.address), "\(predicted)")
-        let seconds = Date().timeIntervalSince(started)
+        let (article, seconds) = try ThreadCPUClock.measure {
+            try XCTUnwrap(HTMLReaderMode.article(inPage: page, pageURL: WebTestPages.address), "\(predicted)")
+        }
         let grown = ReaderModeTestKit.footprint() - before
 
         print("READERSPEED test build: \(characters) characters, \(predicted), \(seconds) s, \(grown / 1_048_576) MB grown over the test host's own \(before / 1_048_576) MB")

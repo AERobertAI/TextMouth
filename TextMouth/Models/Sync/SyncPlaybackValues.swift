@@ -39,8 +39,8 @@ enum SyncPlaybackValues {
     // MARK: Reading a place
 
     /// The value of `kind` in `scope`: its choices, or null while it is off.
-    static func value(of kind: PlaybackKind, in scope: PlaybackScope?, using encoder: JSONEncoder? = nil) -> JSONValue {
-        scope?[kind].map { SyncValueCoding.json($0, using: encoder) } ?? .null
+    static func value(of kind: PlaybackKind, in scope: PlaybackScope?) -> JSONValue {
+        scope?[kind].map { SyncValueCoding.json($0) } ?? .null
     }
 
     /// Whether this TextMouth can use all that `scope` holds. What a later one
@@ -53,11 +53,11 @@ enum SyncPlaybackValues {
 
     /// What `scope`, the settings of `place`, gives a projection: a value for
     /// each kind that is switched on.
-    static func values(of scope: PlaybackScope?, at place: PlaybackPlace, using encoder: JSONEncoder? = nil) -> [SyncKey: JSONValue] {
+    static func values(of scope: PlaybackScope?, at place: PlaybackPlace) -> [SyncKey: JSONValue] {
         guard canSync(scope) else { return [:] }
         var values: [SyncKey: JSONValue] = [:]
         for kind in PlaybackKind.allCases where scope?[kind] != nil {
-            values[key(of: place, for: kind)] = value(of: kind, in: scope, using: encoder)
+            values[key(of: place, for: kind)] = value(of: kind, in: scope)
         }
         return values
     }

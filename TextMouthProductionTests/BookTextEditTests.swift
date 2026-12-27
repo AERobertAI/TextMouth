@@ -477,6 +477,43 @@ final class BookTextEditTests: XCTestCase {
         }
     }
 
+    /// A whole-second clock can give two saves the very same stamp (FU06).
+    /// Take the edited text, unless the source had such a save too. In that
+    /// case keep the edit separately so neither change is silently lost.
+    func testAnEditAndASourceChangeWithinOneSecondAreBothFound() throws {
+        let second: Int64 = 1_700_000_000_000_000_000
+        let readingTexts = makeEditor().readingTexts
+        for changeSource in [false, true] {
+            let world = try makeIntegrationWorld("Edit Text Same Second \(changeSource)")
+            let book = try world.importBook(from: writeSource(named: "Pilot Log.md", Self.twoChapters))
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let source = book.bookFileURL
+            let edited = try String(contentsOf: cache, encoding: .utf8).replacingOccurrences(of: "Buoys", with: "Posts")
+            XCTAssertTrue(edited.contains("Posts"))
+            try setModificationTime(of: source, nanoseconds: second)
+            try setModificationTime(of: cache, nanoseconds: second)
+            let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+            try edited.write(to: cache, atomically: true, encoding: .utf8)
+            try setModificationTime(of: cache, nanoseconds: second)
+            XCTAssertEqual(baseline.cache.comparison(with: FileStamp(of: cache)), .same)
+            if changeSource {
+                let changed = Self.twoChapters.replacingOccurrences(of: "dawn", with: "dusk")
+                try changed.write(to: source, atomically: true, encoding: .utf8)
+                try setModificationTime(of: source, nanoseconds: second)
+                XCTAssertEqual(baseline.source?.comparison(with: FileStamp(of: source)), .same)
+            }
+
+            let result = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: readingTexts)
+            if changeSource {
+                guard case let .refused(.sourceChanged, _, kept) = result.found else { return XCTFail("The source edit was missed") }
+                XCTAssertEqual(try String(contentsOf: XCTUnwrap(kept), encoding: .utf8), edited)
+            } else {
+                guard case .adopted = result.found else { return XCTFail("The text edit was missed") }
+                XCTAssertNotEqual(result.baseline?.cache.digest, baseline.cache.digest)
+            }
+        }
+    }
+
     /// content.md edited while the book's own file changed too is not taken:
     /// it is kept beside content.md, and VoiceOver hears so once, with the
     /// copy's name. Reading the book then reads its text from the changed

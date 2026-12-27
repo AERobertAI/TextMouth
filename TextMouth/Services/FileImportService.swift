@@ -1739,7 +1739,16 @@ enum FileImportService {
             // is read, so no copy of its text or headings is written
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
-            if ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) != nil {
+            if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
+                // An unlocked copy contains only the counted entries. Check
+                // here, since a locked import skips the book's ordinary reader
+                // and an older copy must still open as far as it goes.
+                if scheme == .zip {
+                    guard try ZipCentralDirectory.records(
+                        ofFileAt: stagedFile, checkingCancellation: ImportCancellation.throwIfCancelled, listingFollows: false,
+                        onUncounted: { throw FileImportError.unreadableArchive }
+                    ) != nil else { throw FileImportError.unreadableArchive }
+                }
                 return try publishLockedBook(staged, from: staging, run: &run)
             }
             // The one import that guesses (FMT16): a file the user chose, whose
@@ -3716,10 +3725,7 @@ enum FileImportService {
             let audioDirectory = try makeAudioDirectory(in: staging)
             try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
-            let isDAISY202 = provider.listFiles().contains { path in
-                let lowercased = path.lowercased()
-                return lowercased.hasSuffix("ncc.html") || lowercased.hasSuffix("ncc.htm")
-            }
+            let isDAISY202 = DAISYParser.nccPath(in: provider.listFiles()) != nil
             var conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
@@ -3731,8 +3737,7 @@ enum FileImportService {
             let chapterNaming = try nameChapters(
                 of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
 
             let staged = stagedAudioBook(
@@ -3808,7 +3813,7 @@ enum FileImportService {
     ) -> ArchiveLeftovers {
         let paths = provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
         // The importer takes the first navigation file the archive lists, or its first package file without one.
-        let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let entry = DAISYParser.nccPath(in: paths)
             ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
         let homes = DAISYBookFolders(entry: entry, paths: paths)
         let named = namedFiles(

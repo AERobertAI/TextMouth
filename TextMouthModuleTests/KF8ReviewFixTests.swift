@@ -194,9 +194,8 @@ final class KF8ReviewFixTests: XCTestCase {
         var fixture = KF8Fixture(documents: [try document(body: body)])
         fixture.entries = [KF8Fixture.Entry(label: "Top", document: 0)]
             + (1...2_000).map { KF8Fixture.Entry(label: "Place \($0)", document: 0, offset: 10 + $0, depth: 1) }
-        let started = Date()
-        let book = try opened(fixture.data())
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.0)
+        let (book, elapsed) = try ThreadCPUClock.measure { try opened(fixture.data()) }
+        XCTAssertLessThan(elapsed, 1.0)
         XCTAssertEqual(book.sections[0].headingTargets.count, 1, "one anchor for the one place")
         XCTAssertEqual(book.sections[0].headingTargets.values.first?.text, "Place 1", "the first entry to name it names it")
         XCTAssertLessThan(book.sections[0].html.utf8.count, fixture.documents[0].html.utf8.count + 200)
@@ -218,9 +217,8 @@ final class KF8ReviewFixTests: XCTestCase {
                 values: [1: [0], 2: [0], 3: [0], 4: [1], 6: [0, offset]])
         }
         fixture.contentsOverride = (rows: rows, strings: [label])
-        let started = Date()
-        let book = try opened(fixture.data())
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.0, "the label was copied for every row")
+        let (book, elapsed) = try ThreadCPUClock.measure { try opened(fixture.data()) }
+        XCTAssertLessThan(elapsed, 1.0, "the label was copied for every row")
         XCTAssertFalse(book.sections[0].headingTargets.isEmpty)
         for annotation in book.sections[0].headingTargets.values {
             XCTAssertLessThanOrEqual(annotation.text.utf8.count, MOBIIndex.maximumLabelBytes)
@@ -781,11 +779,11 @@ final class KF8ReviewFixTests: XCTestCase {
             length += 2
         }
         let layout = KF8Layout(parts: [KF8Layout.Part(skeleton: 0..<2, fragments: fragments)])
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try layout.markup(of: layout.parts[0], in: text, anchors: [])) {
             guard case .damaged? = $0 as? MOBIError else { return XCTFail("\($0)") }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.0)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), 1.0)
     }
 
     func testTheFirstFragmentToHaveANumberIsTheOneItNames() {
@@ -815,12 +813,12 @@ final class KF8ReviewFixTests: XCTestCase {
         let rows = (0...100_000).map { _ in KF8Fixture.Row(name: [0x30], values: [1: [0]]) }
         let records = KF8Fixture.index(tags: [KF8Fixture.Tag(number: 1, valuesPerCount: 1, mask: 1)], rows: rows, strings: [])
         let file = MOBIFixture.database(named: "Many_Rows", type: "BOOK", creator: "MOBI", records: [[0]] + records)
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try MOBIIndex.table(startingAt: 1, in: try MOBIPalmDatabase(bytes: file))) {
             guard case .damaged(let detail)? = $0 as? MOBIError else { return XCTFail("\($0)") }
             XCTAssertTrue(detail.contains("too many entries"), detail)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2.0)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), 2.0)
     }
 
     func testAKF8FileThatNamesABoundaryIsReadAsItself() throws {

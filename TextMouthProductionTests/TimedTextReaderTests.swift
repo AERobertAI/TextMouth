@@ -1012,15 +1012,14 @@ final class TimedTextReaderTests: XCTestCase {
     func testAFileOfNothingButBlankLinesReadsInAMoment() throws {
         /// The shortest of three runs reading a WebVTT and a SubRip file with
         /// `blankLines` trailing line feeds, checking that both keep the cue.
-        func shortest(_ blankLines: Int) throws -> Duration {
+        func shortest(_ blankLines: Int) throws -> TimeInterval {
             let blank = [UInt8](repeating: 10, count: blankLines)
             let webVTTFile = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nHello.\n".utf8) + blank
             let subRipFile = Data("1\n00:00:01,000 --> 00:00:02,000\nHello.\n".utf8) + blank
-            var best: Duration?
+            var best: TimeInterval?
             for _ in 0..<3 {
-                var texts: [String?] = []
-                let elapsed = try ContinuousClock().measure {
-                    texts = [
+                let (texts, elapsed) = try ThreadCPUClock.measure {
+                    [
                         try WebVTTReader.read(webVTTFile).cues.first?.text,
                         try SubRipReader.read(subRipFile).cues.first?.text,
                     ]
@@ -1034,7 +1033,7 @@ final class TimedTextReaderTests: XCTestCase {
         let small = try shortest(100_000)
         let large = try shortest(400_000)
         // A clock too coarse to time the small run proves nothing about growth.
-        guard small > .microseconds(500) else { return }
+        guard small > 0.0005 else { return }
         let ratio = large / small
         XCTAssertLessThan(ratio, 10, "4x the blank lines took \(ratio)x as long")
     }
@@ -1046,16 +1045,15 @@ final class TimedTextReaderTests: XCTestCase {
     /// moment it takes room fifty times over.
     func testAHostileCueReadsInAMoment() throws {
         let hostile = String(repeating: "<{\\", count: 150_000)
-        var texts: [String] = []
-        let elapsed = try ContinuousClock().measure {
-            texts = [try subRipCue(hostile).text, try webVTTCue(hostile).text]
+        let (texts, elapsed) = try ThreadCPUClock.measure {
+            [try subRipCue(hostile).text, try webVTTCue(hostile).text]
         }
 
         // The characters stay text (no tag or override is taken from them),
         // up to the most one cue keeps.
         let kept = String(hostile.prefix(TimedTextLimits.maximumCueCharacters))
         XCTAssertEqual(texts.map { $0 == kept }, [true, true], "each cue keeps its first characters as text")
-        XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+        XCTAssertLessThan(elapsed, TestMachine.allowed(10))
     }
 
     // MARK: - One Cue's Length
@@ -1160,14 +1158,13 @@ final class TimedTextReaderTests: XCTestCase {
     /// moment and keeps only the limit.
     func testAFiveMegabyteCueReadsInAMomentAndKeepsTheLimit() throws {
         let text = String(repeating: "a ", count: 2_500_000)
-        var cue: TimedTextCue?
-        let elapsed = try ContinuousClock().measure {
-            cue = try webVTTCue(text)
+        let (cue, elapsed) = try ThreadCPUClock.measure {
+            try webVTTCue(text)
         }
 
-        XCTAssertEqual(cue?.isCutShort, true)
-        XCTAssertLessThanOrEqual(cue?.text.count ?? .max, TimedTextLimits.maximumCueCharacters)
-        XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+        XCTAssertEqual(cue.isCutShort, true)
+        XCTAssertLessThanOrEqual(cue.text.count, TimedTextLimits.maximumCueCharacters)
+        XCTAssertLessThan(elapsed, TestMachine.allowed(10))
     }
 }
 

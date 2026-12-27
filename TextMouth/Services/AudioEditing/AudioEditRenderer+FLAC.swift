@@ -29,7 +29,8 @@ extension AudioEditRenderer {
                 title: metadata.title,
                 artist: metadata.author,
                 details: metadata.details,
-                chapters: chapterList(of: timeline, leadingTitle: metadata.title)
+                chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+                cover: metadata.cover
             )
         )
         // The bytes of one buffer, reused for the next.

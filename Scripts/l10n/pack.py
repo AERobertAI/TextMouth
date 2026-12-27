@@ -246,9 +246,9 @@ def english_reference(english):
 
 def entry_problems(entry, language, reference, check_placeholders):
     """The sentences about every text of `entry` in `language`: each text's own (see text_problems), and, when
-    `check_placeholders`, its placeholders against `reference`'s. A `one` form may leave out the number where the
-    language's `one` means exactly 1 ("Un libro"), as `translate.py`'s plural check allows. A plural form's sentence names
-    its category."""
+    `check_placeholders`, its placeholders against `reference`'s. A plural form that selects one exact integer may leave
+    out the number ("Un libro", Arabic `zero`/`one`/`two`, Hebrew `one`/`two`), as `translate.py`'s plural check allows.
+    A plural form's sentence names its category."""
     if entry is None:
         return []
     problems = []
@@ -262,7 +262,7 @@ def entry_problems(entry, language, reference, check_placeholders):
         if not text and category:
             found.append("empty text")
         if check_placeholders:
-            may_drop = category == "one" and catalog.one_is_exactly_one(language)
+            may_drop = catalog.plural_form_is_exact(language, category)
             found += catalog.compare_placeholders(reference, text, may_drop_numbers=may_drop)
         problems += [label + sentence for sentence in found]
     return problems

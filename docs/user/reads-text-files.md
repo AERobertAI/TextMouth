@@ -20,6 +20,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
     It never asks about one with a password, or one whose text you edited.
   - The question can come even for a book that 0.6.13 read with the same text recognition.
 - When some pages come back with clearly fewer words than before, TextMouth asks which text the book is to have, as [Redo Text Extraction](settings-storage.md#redo-text-extraction) does.
+  If the book is playing, the question waits until you next open it.
+  On the Mac, if the question opens behind another window, VoiceOver tells you which book to return to.
   A book with a page that can't be read keeps the text it had.
 
 ## When text recognition stops working

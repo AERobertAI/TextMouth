@@ -17,6 +17,10 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
     }
 
+    /// A private coordinator lets the test send commands directly. No
+    /// reader in this fixture registers with the system's media controls.
+    private lazy var media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+
     /// The phone bundle's stopped reader fixture (Q11). There is no
     /// file to load. The timer belongs to this reader alone.
     private func makeReader() -> ReaderViewModel {
@@ -27,11 +31,39 @@ final class PhoneSheetFarewellTests: XCTestCase {
         library.library = Library(books: [book])
         let settings = SettingsViewModel(initializeServices: false)
         let reader = ReaderViewModel(
-            book: book, libraryViewModel: library, settingsViewModel: settings, sleepTimer: timer
+            book: book, libraryViewModel: library, settingsViewModel: settings, nowPlaying: media, sleepTimer: timer
         )
+        reader.silenceSpeechForTesting()
         reader.content = nil
         reader.isLoading = false
         return reader
+    }
+
+    /// A remote Play pauses the reader behind. Let its pause end the
+    /// shared fade, just as a real pause does, with no sound or system keys.
+    func testRemotePlayTellsTheListenerWhenTheOtherReadersFadeEnds() {
+        let reader = makeReader()
+        let timer = reader.sleepTimerService
+        defer {
+            timer.stop()
+            reader.close()
+        }
+        let first = UUID()
+        media.setup(
+            ownerID: first, onPlay: {}, onPause: { timer.stop() }, onAudioRouteInvalidated: {},
+            onAudioRouteChangePause: {}, onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
+            isCurrentlyPlaying: { timer.isActive }, bluetoothMonitoring: false
+        )
+        timer.start(duration: .endOfBook, ownerID: first, onExpire: {}, fadeOutDuration: 10)
+        timer._expireForTesting()
+        XCTAssertTrue(timer.isFadingOut)
+        media.updateNowPlayingInfo(ownerID: first, title: "Guide", author: "", isPlaying: true)
+        reader.nowPlayingService.focus()
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            XCTAssertEqual(self.media.dispatchNow(.play, isSuppressed: false), .success)
+        }
+        XCTAssertFalse(timer.isActive)
+        XCTAssertEqual(posts.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])
     }
 
     /// A sheet over the screen keeps a book that waited for its conversion

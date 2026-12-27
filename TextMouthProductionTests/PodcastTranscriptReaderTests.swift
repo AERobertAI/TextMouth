@@ -523,13 +523,13 @@ final class PodcastTranscriptReaderTests: XCTestCase {
             files["time \(time) as a number"] = "{\"segments\": [{\"startTime\": \(time), \"endTime\": \(time), \"body\": \"a b\"}]}"
         }
 
-        let elapsed = ContinuousClock().measure {
+        let (_, elapsed) = ThreadCPUClock.measure {
             for (label, json) in files {
                 assertReadsOrRefuses(Data(json.utf8), label)
             }
         }
 
-        XCTAssertLessThan(elapsed, .seconds(20))
+        XCTAssertLessThan(elapsed, 20)
     }
 
     /// The sample, damaged at random from a fixed seed (up to six bytes

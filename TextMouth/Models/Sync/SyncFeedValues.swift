@@ -41,23 +41,23 @@ enum SyncFeedValues {
     ]
 
     /// The value of `field` in `feed`. `presence` is `true`, as every feed held is.
-    static func value(of field: SyncFeedField, in feed: Feed, using encoder: JSONEncoder? = nil) -> JSONValue {
+    static func value(of field: SyncFeedField, in feed: Feed) -> JSONValue {
         switch field {
         case .presence: return .bool(true)
         case .address: return .string(feed.feedURL.absoluteString)
-        case .subscribed: return SyncValueCoding.json(date: feed.subscribedDate, using: encoder)
+        case .subscribed: return SyncValueCoding.json(date: feed.subscribedDate)
         case .folder: return SyncValueCoding.id(feed.folderID)
-        case .unsubscribed: return SyncValueCoding.json(date: feed.unsubscribedDate, using: encoder)
+        case .unsubscribed: return SyncValueCoding.json(date: feed.unsubscribedDate)
         case .itemPolicy:
-            return feed.itemPolicyOverride.map { SyncValueCoding.json(SyncFeedItemPolicyValue($0), using: encoder) } ?? .null
+            return feed.itemPolicyOverride.map { SyncValueCoding.json(SyncFeedItemPolicyValue($0)) } ?? .null
         case .deleteAfterPlayed:
             return feed.deleteDownloadsDaysAfterPlayedOverride.map { .integer(Int64($0)) } ?? .null
         case .listening:
             // Standard options are never stored (`FeedCenter.setListeningOptions`), and read as none here too.
             guard let options = feed.listeningOptions, !options.isStandard else { return .null }
-            return SyncValueCoding.json(options, using: encoder)
-        case .speechPlayback: return SyncPlaybackValues.value(of: .speech, in: feed.playbackScope, using: encoder)
-        case .audioPlayback: return SyncPlaybackValues.value(of: .audio, in: feed.playbackScope, using: encoder)
+            return SyncValueCoding.json(options)
+        case .speechPlayback: return SyncPlaybackValues.value(of: .speech, in: feed.playbackScope)
+        case .audioPlayback: return SyncPlaybackValues.value(of: .audio, in: feed.playbackScope)
         }
     }
 
@@ -74,11 +74,11 @@ enum SyncFeedValues {
     /// Every synced value of `feeds`, key by key: the feeds' part of a projection
     /// (`SyncProjection.of`), and what the host compares to know whether a change of
     /// the records is one the sync records at all.
-    static func values(of feeds: [Feed], using encoder: JSONEncoder? = nil) -> [SyncKey: JSONValue] {
+    static func values(of feeds: [Feed]) -> [SyncKey: JSONValue] {
         var values: [SyncKey: JSONValue] = [:]
         for feed in feeds {
             for field in SyncFeedField.allCases where canSync(field, in: feed) {
-                let key = SyncKey.feed(feed.id, field), value = Self.value(of: field, in: feed, using: encoder)
+                let key = SyncKey.feed(feed.id, field), value = Self.value(of: field, in: feed)
                 // The feed's own voice, speed, and pitch have a key only while they are on.
                 if value != .null || SyncPlaybackValues.kind(of: key) == nil { values[key] = value }
             }

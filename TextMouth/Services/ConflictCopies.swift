@@ -504,7 +504,7 @@ enum ConflictCopyWording {
         let saved = place.lastUpdated.interfaceFormatted(date: .abbreviated, time: .shortened)
         // The chapter's number names the chapter, so it is written without digit grouping.
         // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the date and time the place was saved; %3$@ is a count of bookmarks, such as "2 bookmarks".
-        return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex + 1)), saved \(saved), and \(bookmarks)")
+        return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex.clampedPlus(1))), saved \(saved), and \(bookmarks)")
     }
 
     /// What a copy of a feed's own index holds, set against the index itself.

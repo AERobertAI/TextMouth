@@ -229,7 +229,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             XCTAssertEqual(
                 DocumentWording.outcome(changed: 1, kept: 0, waiting: 2),
                 "TextMouth has read 1 document again. "
-                    + "2 documents couldn't be read now. TextMouth tries them again the next time it opens."
+                    + "2 documents couldn't be read now. The next time TextMouth opens, it will try again."
             )
             XCTAssertEqual(
                 DocumentWording.outcome(changed: 0, kept: 1, waiting: 0),
@@ -375,7 +375,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(said, [
             "TextMouth has read 1 document again. "
                 + "2 documents stay as they were, because you edited their text or they have a password. "
-                + "1 document couldn't be read now. TextMouth tries it again the next time it opens.",
+                + "1 document couldn't be read now. The next time TextMouth opens, it will try again.",
         ])
         try assertReads(here, in: model, .both)
         try assertReads(away, in: model, .neither)

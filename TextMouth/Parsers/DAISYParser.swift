@@ -265,7 +265,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
-            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
+            try ArchiveEntryReader.readDocumentPart(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes)
         }
     }
 
@@ -693,20 +693,9 @@ package enum DAISYParser {
     private static func detectVersion(in provider: DAISYFileProvider) throws -> DAISYVersion? {
         let allFiles = provider.listFiles()
 
-        // DAISY 2.02 packages use ncc.html (or the older .htm spelling) as
-        // their navigation entry point. Compare the final path component so
-        // packages nested inside a directory are detected consistently.
-        if allFiles.contains(where: {
-            let fileName = ($0 as NSString).lastPathComponent.lowercased()
-            return fileName == "ncc.html" || fileName == "ncc.htm"
-        }) {
-            return .daisy202
-        }
-
-        // DAISY 3: has an .opf file
-        if allFiles.contains(where: { $0.lowercased().hasSuffix(".opf") }) {
-            return .daisy3
-        }
+        // DAISY 2.02: ncc.html/ncc.htm; DAISY 3: .opf package.
+        if nccPath(in: allFiles) != nil { return .daisy202 }
+        if opfPath(in: allFiles) != nil { return .daisy3 }
 
         // A standalone DTBook can omit the OPF package. Inspect candidate XML
         // files rather than treating every archive containing XML as DAISY.
@@ -727,7 +716,7 @@ package enum DAISYParser {
     ) throws -> String {
         // Find the OPF file
         let allFiles = provider.listFiles()
-        guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
+        guard let opfPath = opfPath(in: allFiles) else {
             // Try to find a standalone DTBook XML
             guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else {
                 throw DAISYParserError.missingContent("No OPF or DTBook XML found")
@@ -910,7 +899,7 @@ package enum DAISYParser {
     /// Read metadata from a DAISY 3 OPF file
     private static func readDAISY3Metadata(from provider: DAISYFileProvider) throws -> DAISYMetadata? {
         let allFiles = provider.listFiles()
-        guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
+        guard let opfPath = opfPath(in: allFiles) else {
             // Without an OPF, the DTBook's own head and front matter name
             // the book. A damaged DTBook gives no metadata, and the import
             // names the book by its file: the text extraction reports the
@@ -931,9 +920,7 @@ package enum DAISYParser {
     package static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
-        guard let nccPath = allFiles.first(where: {
-            $0.lowercased().hasSuffix("ncc.html") || $0.lowercased().hasSuffix("ncc.htm")
-        }) else {
+        guard let nccPath = nccPath(in: allFiles) else {
             throw DAISYParserError.missingContent("No ncc.html found for DAISY 2.02")
         }
 
@@ -1235,9 +1222,7 @@ package enum DAISYParser {
     /// Read metadata from a DAISY 2.02 ncc.html
     private static func readDAISY202Metadata(from provider: DAISYFileProvider) throws -> DAISYMetadata? {
         let allFiles = provider.listFiles()
-        guard let nccPath = allFiles.first(where: {
-            $0.lowercased().hasSuffix("ncc.html") || $0.lowercased().hasSuffix("ncc.htm")
-        }) else {
+        guard let nccPath = nccPath(in: allFiles) else {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()

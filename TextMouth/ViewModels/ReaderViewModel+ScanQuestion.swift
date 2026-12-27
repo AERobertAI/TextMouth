@@ -29,9 +29,14 @@ extension ReaderViewModel {
             switch ending {
             case .ended(let message): announceToVoiceOverAfterCurrentSpeech(message)
             case .lessText(let pages):
-                let isHeard = playsOrWillPlayOn
-                if !isHeard { scanQuestion = .lessText(pages) }
-                if isHeard || isBehindAnotherWindow { announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1)) }
+                if playsOrWillPlayOn {
+                    announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1))
+                } else {
+                    scanQuestion = .lessText(pages)
+                    if isBehindAnotherWindow {
+                        announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.questionOpen(in: book.title))
+                    }
+                }
             case .stopped: break
             }
         }

@@ -426,6 +426,21 @@ class PluralTableTests(unittest.TestCase):
         self.assertFalse(catalog.one_is_exactly_one("pt-BR"), "Brazil's Portuguese is `pt`, whose one covers 0")
         self.assertTrue(catalog.one_is_exactly_one("pt-PT"), "Portugal's has its own rule")
 
+    def test_plural_form_is_exact_allows_arabic_zero_one_two_and_hebrew_one_two(self):
+        for category in ("zero", "one", "two"):
+            self.assertTrue(catalog.plural_form_is_exact("ar", category), f"ar {category}")
+            self.assertTrue(catalog.plural_form_is_exact("ar-SA", category), f"ar-SA {category}")
+        for category in ("few", "many", "other"):
+            self.assertFalse(catalog.plural_form_is_exact("ar", category), f"ar {category}")
+        for category in ("one", "two"):
+            self.assertTrue(catalog.plural_form_is_exact("he", category), f"he {category}")
+            self.assertTrue(catalog.plural_form_is_exact("he-IL", category), f"he-IL {category}")
+        for category in ("zero", "other"):
+            self.assertFalse(catalog.plural_form_is_exact("he", category), f"he {category}")
+        self.assertFalse(catalog.plural_form_is_exact("en", "two"))
+        self.assertFalse(catalog.plural_form_is_exact("ar", None))
+        self.assertFalse(catalog.plural_form_is_exact("fr", "one"))
+
     def test_a_number_placeholder_may_be_dropped_only_when_asked(self):
         self.assertEqual(catalog.compare_placeholders("%lld book", "Un libro"), ["missing placeholder number 1 (int64)"])
         self.assertEqual(catalog.compare_placeholders("%lld book", "Un libro", may_drop_numbers=True), [])

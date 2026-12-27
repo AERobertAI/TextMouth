@@ -107,11 +107,11 @@ def english_text_for(english, reference, unit):
 
 def unit_placeholder_problems(english, reference, unit, language):
     """The sentences about the placeholders of one finished unit of `language` (what `check` tests): a top-level plural form
-    is compared with the English's reference text (see reference_of), and a `one` form may drop the number where the language's `one` means exactly 1 (see
-    plural_form_problems); any other unit is compared with the English text of the same place (english_text_for).
+    is compared with the English's reference text (see reference_of), and a form that selects one exact integer may drop the
+    number (see plural_form_problems); any other unit is compared with the English text of the same place (english_text_for).
     `english` is {path: value} of the English units."""
     if unit.category and unit.path == f"plural.{unit.category}":
-        return catalog.compare_placeholders(reference, unit.value, unit.category == "one" and catalog.one_is_exactly_one(language))
+        return catalog.compare_placeholders(reference, unit.value, catalog.plural_form_is_exact(language, unit.category))
     return catalog.compare_placeholders(english_text_for(english, reference, unit), unit.value)
 
 
@@ -225,10 +225,11 @@ def numberless_problem(reference):
 
 def plural_form_problems(language, reference, category, text, english):
     """The sentences about the plural form `category` in `language` (`text`, against `english`, the English form of
-    that category): every form is compared with the reference text's placeholders (see reference_of), and a `one` form may leave out the number when the
-    language's `one` means exactly 1 ("Un libro"): French's covers 0 and Russian's 21, so theirs must show the number."""
+    that category): every form is compared with the reference text's placeholders (see reference_of), and an exact form
+    may leave out the number when the language's category selects a single integer ("Un libro", Arabic `zero`/`one`/`two`,
+    Hebrew `one`/`two`): French's `one` covers 0 and Russian's 21, so theirs must show the number."""
     return form_problems(english, text, reference=reference,
-                         may_drop_numbers=category == "one" and catalog.one_is_exactly_one(language))
+                         may_drop_numbers=catalog.plural_form_is_exact(language, category))
 
 
 def plural_problems(cat, key, language, forms):
@@ -557,7 +558,7 @@ def item_problems(cat, item, language, glossary):
     problems, warnings = [], []
     if isinstance(translation, dict):
         # Plural forms: only for English that has plural forms and a key with a number to vary on; the language's categories
-        # exactly, each form checked against the key's placeholders (a `one` form may drop the number where the language
+        # exactly, each form checked against the key's placeholders (an exact form may drop the number where the language
         # allows it) and against the English form of its category for what the English keeps (edges, names).
         if shape != "plural":
             problems.append("the English has no plural forms, so the translation must be one text (give the English its "
