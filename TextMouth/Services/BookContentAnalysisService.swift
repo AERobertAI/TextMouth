@@ -77,17 +77,16 @@ enum BookContentAnalysisService {
 
         if book.format.isAudio {
             // An audio index's file paths are relative to the book's own path.
-            if let saved = trustedSavedIndex(for: book, audioBaseURL: url) {
-                let index = addingAudioPages(to: saved, of: book, for: audioPages, isDataless: isDataless)
+            if let (index, original) = savedAudioIndex(of: book, at: url, for: audioPages, isDataless: isDataless) {
                 if let content = index.makeAudioDocumentContent(title: book.title, author: book.author) {
                     return Result(
                         content: content,
                         index: index,
                         audioFilePaths: index.resolvedAudioFilePaths(relativeTo: url),
                         audioSegments: index.restoredAudioSegments(),
-                        usedPersistedIndex: index.version == saved.version,
+                        usedPersistedIndex: original == nil,
                         cacheFormatVersion: nil,
-                        originalAudioIndex: index.version == saved.version ? nil : saved
+                        originalAudioIndex: original
                     )
                 }
             }
@@ -743,12 +742,37 @@ enum BookContentAnalysisService {
 
     // MARK: - Printed Pages in an Earlier Audio Index (PG14)
 
-    /// Older conversions kept the path to the original, not a second
-    /// copy. Only seek a ZIP, which can supply the navigation on its own.
-    private static func pageArchive(of book: Book) -> URL? {
+    /// The main thread can rule out ordinary folders and single files
+    /// from the row alone. A synced recording may have a manifest with
+    /// pages but no path to the other device's original archive.
+    static func couldHaveAudioPages(_ book: Book) -> Bool {
+        book.format.isAudio && book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages
+            && !book.tmbDirectoryName.isEmpty && book.filePath.hasSuffix("/audio")
+            && (book.sourceFilePath == nil || pageArchivePath(of: book) != nil)
+    }
+
+    /// Only a ZIP can supply the navigation of an earlier import. Test
+    /// its spelling without constructing a file URL, which can stat it.
+    private static func pageArchivePath(of book: Book) -> String? {
         guard let path = book.sourceFilePath, path.hasPrefix("/"),
               ["zip", "daisy"].contains((path as NSString).pathExtension.lowercased()) else { return nil }
-        return URL(fileURLWithPath: path)
+        return path
+    }
+
+    /// Older conversions kept the path to the original, not a second copy.
+    private static func pageArchive(of book: Book) -> URL? {
+        pageArchivePath(of: book).map { URL(fileURLWithPath: $0, isDirectory: false) }
+    }
+
+    /// The statistics pass needs only the saved timing. Never probe a
+    /// recording or build its placeholder text to check for print pages.
+    /// Return the original as well when there is a change to commit.
+    static func savedAudioIndex(
+        of book: Book, at url: URL, for recovery: AudioPageRecovery?, isDataless: (URL) -> Bool
+    ) -> (index: BookContentIndex, original: BookContentIndex?)? {
+        guard let saved = trustedSavedIndex(for: book, audioBaseURL: url) else { return nil }
+        let index = addingAudioPages(to: saved, of: book, for: recovery, isDataless: isDataless)
+        return (index, index.version == saved.version ? nil : saved)
     }
 
     /// A 1.0.0 index still has the recording's clock. Restore only the
@@ -789,8 +813,8 @@ enum BookContentAnalysisService {
             // Older imports kept the recording and its manifest, leaving
             // the printed-page links in the original ZIP. Defer when the
             // archive is away, or when it now describes another recording.
-            if !sections.contains(where: { !$0.pages.isEmpty }), let source = pageArchive(of: book) {
-                guard !isDataless(source), let before = OriginalFileStamp(of: source),
+            if !sections.contains(where: { !$0.pages.isEmpty }) {
+                guard let source = pageArchive(of: book), !isDataless(source), let before = OriginalFileStamp(of: source),
                       (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
                       let reread = try? DAISYAudioConverter.pageSections(in: source),
                       OriginalFileStamp(of: source) == before else { return saved }

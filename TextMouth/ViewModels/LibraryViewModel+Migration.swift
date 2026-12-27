@@ -629,8 +629,19 @@ extension LibraryViewModel {
         let recovery = BookContentAnalysisService.AudioPageRecovery.maintenance(activity)
         guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
         do {
-            try access.requireOnThisMac(book, reading: .all)
+            // An otherwise complete 1.0.0 recording came here for pages
+            // only. Its manifest names every track the check must see.
+            let pagesOnly = BookContentAnalysisService.couldHaveAudioPages(book)
+                && book.totalWordCount != nil && book.totalCharacterCount != nil && book.audioDuration != nil
+            try access.requireOnThisMac(book, reading: pagesOnly ? .record : .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
+            if pagesOnly {
+                let folder = book.bookFileURL
+                let manifest = folder.appendingPathComponent(AudioManifest.fileName, isDirectory: false)
+                guard !access.isDataless(folder), !access.isDataless(manifest),
+                      access.presence(of: manifest) == .present,
+                      SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: folder) == nil else { return nil }
+            }
             // An audiobook the analyzer refuses launch after launch is left
             // until it, TextMouth, or the system changes (B105).
             guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
@@ -638,33 +649,37 @@ extension LibraryViewModel {
             guard !ReadingNotes.closedTextMouth(book) else { return nil }
             return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
-                let analysis = try BookContentAnalysisService.load(
-                    book: book,
-                    hasher: access.hasher,
-                    isDataless: access.isDataless,
-                    audioPages: recovery
-                )
-                // A missing track or manifest defers the page check. Leave
-                // a complete old row untouched so a later pass can retry.
-                if book.format.isAudio, analysis.usedPersistedIndex,
-                   analysis.index.version == BookContentIndex.versionBeforeAudioPages,
-                   book.contentIndexVersion == analysis.index.version,
-                   book.totalWordCount != nil, book.totalCharacterCount != nil, book.audioDuration != nil {
-                    return nil
+                let index: BookContentIndex
+                let original: BookContentIndex?
+                let cacheVersion: String?
+                let movedPlaces: MovedPlaces?
+                if pagesOnly {
+                    guard let check = BookContentAnalysisService.savedAudioIndex(
+                        of: book, at: book.bookFileURL, for: recovery, isDataless: access.isDataless
+                    ), check.original != nil else { return nil }
+                    index = check.index
+                    original = check.original
+                    cacheVersion = nil
+                    movedPlaces = nil
+                } else {
+                    let analysis = try BookContentAnalysisService.load(
+                        book: book, hasher: access.hasher, isDataless: access.isDataless, audioPages: recovery
+                    )
+                    index = analysis.index
+                    original = analysis.originalAudioIndex
+                    cacheVersion = analysis.cacheFormatVersion
+                    movedPlaces = analysis.movedPlaces
                 }
                 try access.requireOnThisMac(book, reading: .all)
                 // `book` is the row as it was when this pass began. The
                 // result lands on the book's latest state; a dropped one
                 // leaves the row alone, so a later pass tries again.
-                guard !book.format.isAudio || recovery.canProceed(for: book.id),
-                      let committed = try LibraryPersistenceService.saveContentAnalysis(
-                    for: book,
-                    index: analysis.index,
-                    cacheFormatVersion: analysis.cacheFormatVersion,
-                    movedPlaces: analysis.movedPlaces,
-                    replacingAudioIndex: analysis.originalAudioIndex
+                guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
+                guard let committed = try LibraryPersistenceService.saveContentAnalysis(
+                    for: book, index: index, cacheFormatVersion: cacheVersion, movedPlaces: movedPlaces,
+                    replacingAudioIndex: original
                 ) else { return nil }
-                return ContentAnalysisSummary(committed: committed, movedPlaces: analysis.movedPlaces)
+                return ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)
             } }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             skips.record(book)
@@ -761,8 +776,7 @@ extension LibraryViewModel {
         // The cheap checks first; those that look at the file last: for its
         // protection (FR41), and for a refusal that still stands (B79).
         (!BookContentIndex.supports(book.contentIndexVersion)
-            || (book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages &&
-                book.format.isAudio && book.bookFileURL.lastPathComponent == "audio")
+            || BookContentAnalysisService.couldHaveAudioPages(book)
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)

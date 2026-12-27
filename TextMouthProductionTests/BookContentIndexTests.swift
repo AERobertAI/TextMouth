@@ -531,6 +531,8 @@ final class BookContentIndexTests: XCTestCase {
     /// must leave it alone, the next may save the recovered map.
     @MainActor
     func testPageRecoveryWaitsForAConversion() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
         let book = try oldTalkingBook(keepingPages: false, source: talkingBookSource())
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
@@ -538,6 +540,7 @@ final class BookContentIndexTests: XCTestCase {
         let before = try Data(contentsOf: file)
         library.oggConversion.begin(bookID: book.id, title: book.title, tracks: 2)
         let waiting = expectation(description: "The pass skipped the book being converted")
+        waiting.assertForOverFulfill = false
         library.calculateMissingBookStats { waiting.fulfill() }
         await fulfillment(of: [waiting], timeout: 10)
         library.oggConversion.end(bookID: book.id)
@@ -545,10 +548,43 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.version, "1.0.0")
 
         let finished = expectation(description: "The next pass recovered the pages")
+        finished.assertForOverFulfill = false
         library.calculateMissingBookStats { finished.fulfill() }
         await fulfillment(of: [finished], timeout: 10)
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.first?.audio?.pages?.last?.label, "84")
         XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.characterOffset, 115)
+    }
+
+    /// The launch filter runs on the main thread. Give it rows alone,
+    /// with no packages, as it would see them before a download.
+    func testPageCheckSelectsArchivesWithoutWalkingOrdinaryTrackFolders() {
+        let rows = (0..<1_000).map { n in
+            Book(title: "Part \(n)", format: .audio, filePath: "/books/\(n).tmb/audio", md5Hash: "recording",
+                 totalWordCount: 0, totalCharacterCount: 720_000, tmbDirectoryName: "\(n).tmb",
+                 sourceFilePath: "/recordings/\(n)", audioDuration: 72_000, contentIndexVersion: "1.0.0")
+        }
+        let start = ContinuousClock.now
+        let selected = rows.filter(LibraryViewModel.needsContentAnalysis)
+        print("PG14 launch filter for 1,000 recordings \(start.duration(to: .now))")
+        XCTAssertTrue(selected.isEmpty)
+        guard var book = rows.first else { return XCTFail("Expected a recording") }
+        for source in ["/books/Édition.ZIP", "/books/Volume.daisy", nil] {
+            book.sourceFilePath = source
+            XCTAssertTrue(LibraryViewModel.needsContentAnalysis(book))
+        }
+        book.sourceFilePath = "/recordings/1"
+        book.audioDuration = nil
+        XCTAssertTrue(LibraryViewModel.needsContentAnalysis(book), "The ordinary statistics repair still runs")
+    }
+
+    /// A missing original on this device says nothing about whether
+    /// another device may bring a page-bearing manifest later.
+    func testAudioPageCheckWithoutNavigationLeavesTheOldIndexAlone() throws {
+        let book = try oldTalkingBook(keepingPages: false)
+        let result = try BookContentAnalysisService.load(book: book, audioPages: pageCheck)
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertNil(result.originalAudioIndex)
+        XCTAssertEqual(result.index.version, "1.0.0")
     }
 
     /// Twenty hours and 3,600 pages given backwards. No recording at all
