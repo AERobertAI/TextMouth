@@ -169,30 +169,28 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
-<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR10 -->
+<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
-- Reading Unified English Braille (UEB) keeps what its emphasis signs say, and reading English Braille, American Edition (EBAE) keeps what its signs say where they are certain.
+- TextMouth reads emphasis in Unified English Braille (UEB) and English Braille, American Edition (EBAE).
 - In UEB, italic and bold come into the book's text as italic and bold, and both together as both.
 - In UEB, underline, script, and the typefaces a transcriber defines come in as italic, the nearest thing the text holds.
 - As in the other text formats, the marks that show emphasis are never spoken.
 - Contracted (Grade 2) UEB reads a whole-word contraction just before an emphasis end sign as the word it is: "people" comes back as "people", not "p", and "his" as "his", not a double quotation mark.
-- In EBAE, italic and bold are read where the sign is certain: words that start with l or with n to z, capitals, numbers, and most contractions.
-- In EBAE, a passage of several words ends where its last sign says.
-  In a passage of four words or more that sign is certain before the letters a to j too, so its last word has no stray period.
+- In both grades of EBAE, the italic sign before a word such as "cat", "kite" or "me" gives the word italics.
+  In a passage of four or more italic words, the single sign comes before the last word.
+- Some programs use that same sign for a period at the start of a word.
+  Common file and address endings such as ".doc", ".exe" and ".com" keep their period.
+  A less familiar ending may come through as an italic word instead.
+- An equals sign on its own stays "=".
+  A micro sign before a unit follows the [rules for American braille words](#english-braille-american-edition-words).
 - Bold italic is read from the sign Braille Formats gives for the two together, italic's before bold's.
   The signs liblouis writes for it, bold's first, are not read as bold italic.
-- Emphasis changes no word of an EBAE book; the fixes in the next section do.
-- Where a sign cannot be told from print, it is left as it was:
-  - An italic word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat", unless it ends a passage of four words or more.
-  - One that starts with k reads with an equals sign, as in "=ite" for "kite".
-  - One that starts with m reads with µ, as in "µe" for "me", in uncontracted EBAE.
-    In contracted EBAE an italic word that begins with m is read as italic, so "mama" is italic "mama" (see English Braille, American Edition words, below).
-  - The emphasis on those words is lost.
-- TextMouth checks each paragraph against liblouis's own reading, and a paragraph whose words would differ in any character is read without emphasis.
+- TextMouth checks the words again after it recognizes these signs.
+  If keeping the remaining emphasis would change a word, TextMouth reads the paragraph without it.
 - Most of this Mac's tables are read as plain braille, since liblouis cannot read their emphasis back exactly.
 - The EBAE reading applies to a table of this Mac's that writes EBAE's signs and reads the sign alone as punctuation, as its English EBAE tables do.
 - TextMouth's braille helper tests each table for this when the table is used, so none is picked out by name.
-- Redo Text Extraction reads a book again at any time.
+- For a book already in your library, use **Redo Text Extraction** to get the new reading of italic words.
 - Export writes a book's emphasis into braille in UEB, and in EBAE where the words read back unchanged (see [Exporting braille files](exporting-braille.md)).
 
 ### English Braille, American Edition words

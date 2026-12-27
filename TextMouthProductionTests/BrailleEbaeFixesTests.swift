@@ -718,10 +718,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ], contracted)
     }
 
-    /// Uncontracted EBAE is read as liblouis reads it: ⠨⠍ before a word is micro.
-    func testUncontractedEBAEKeepsMicroBeforeAWord() throws {
-        XCTAssertEqual(try read(";a .mzoo", uncontracted).text, "a µzoo")
-        XCTAssertEqual(try read("#e .m;g of salt", uncontracted).text, "5 µg of salt")
+    /// The same distinction holds without contractions. Keep the letter,
+    /// capital and unit exceptions and the number before a micro sign.
+    func testUncontractedEBAEReadsItalicMAndKeepsMicroUnits() throws {
+        XCTAssertEqual(try read(".me", uncontracted, liblouisAlone: true).text, "µe")
+        try assertReads([
+            (";a .mzoo", "a mzoo"), (".me", "me"), (".m", "µ"), (".m;g", "µg"),
+            (".m,hz", "µHz"), (".mmol", "µmol"), ("#e .mm", "5 µm"),
+            ("7.m7--now", "(µ) -- now"), ("8.m0--now", "\"µ\" -- now"),
+            ("#e .m;g of salt", "5 µg of salt"), ("km_/.m;s", "km/µs"),
+        ], uncontracted)
     }
 
     // MARK: - Numbers

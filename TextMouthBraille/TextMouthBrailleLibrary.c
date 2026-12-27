@@ -896,7 +896,7 @@ reads_letter_sign(const char *table) {
  * alone, so that it drops the sign there and the pass may leave it out
  * without changing a word. Where liblouis reads the cells as a sign of
  * print ("=" for ⠨⠅, ">" for ⠨⠂, "µ" for ⠨⠍) or as a period before a word
- * (⠨ before a to j), the sign is not stripped (`ebae_signs_at`).
+ * (⠨ before a to j), `ebae_signs_at` needs the word to decide.
  */
 static void
 find_strippable_signs(const char *table, table_emphasis *emphasis) {
@@ -1270,6 +1270,21 @@ follows_number(const widechar *cells, int at) {
 	return first < end && cells[first] == CELL_3456;
 }
 
+static int spells(const widechar *cells, int from, int end, const char *letters);
+static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
+static int dash_or_slash(const widechar *cells, int i, int end);
+static int end_of_computer_braille(const widechar *cells, int i, int n);
+
+/* A dash or slash ends this word. The marks beside it may already have
+   been rewritten by sign_numbers, as in "(µ) -- now". */
+static int
+italic_word_end(const widechar *cells, int start, int end) {
+	int stop = start;
+	while (stop < end && !dash_or_slash(cells, stop, end)) stop++;
+	while (stop > start && is_closing_mark(cells[stop - 1])) stop--;
+	return stop;
+}
+
 /*
  * Whether the EBAE sign at `cells[sign..next)` is a sign, and not the "µ"
  * liblouis reads ⠨⠍ as: it begins its word, and ⠍ begins two cells or more
@@ -1281,26 +1296,54 @@ follows_number(const widechar *cells, int at) {
  * 13, 2026); a micro unit that EBAE writes ⠨⠍ for, with no number before it,
  * reads as emphasis, as it cannot be told from it.
  */
-static int spells(const widechar *cells, int from, int end, const char *letters);
-static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
-
 static int
 is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
 	int start = sign;
-	int last = end;
-	if (cells[next] != CELL_134 || next + 1 >= end || is_trailing_mark(cells[next + 1])) return 0;
+	if (cells[next] != CELL_134 || next + 1 >= end || is_closing_mark(cells[next + 1])) return 0;
 	/* liblouis writes "µ" before a unit's letter with the letter sign ⠰ (µm
 	   as ⠨⠍⠰⠍, µg, µs), before a capital letter with the capital sign (µL,
 	   µA, µHz, µV), before "m" with ⠐ ("µmother"), and before "mol": those
 	   are micro, never an emphasized word. */
 	if (cells[next + 1] == CELL_56 || cells[next + 1] == CELL_6 || cells[next + 1] == CELL_5) return 0;
-	while (last > next + 1 && is_trailing_mark(cells[last - 1])) last--;
-	if (spells(cells, next + 1, last, "mol")) return 0;
+	int last = italic_word_end(cells, next, end);
+	if (last == next + 1 || spells(cells, next + 1, last, "mol")) return 0;
 	/* The sign begins the word, after the marks that open it. */
 	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
 	for (int k = start; k < sign; k++)
 		if (!is_leading_mark(cells[k]) && cells[k] != CELL_6) return 0;
 	return !follows_number(cells, next);
+}
+
+/* The signs that put an address in computer braille (`is_in_address`).
+   An ending alone can also appear without its computer braille indicators. */
+static const char *const ADDRESS_SIGNS[] = {
+		"://", "www.", "::", "()", ".com", ".edu", ".gov", ".ini", ".mil", ".net", ".org", ".doc", ".xml", ".xsl", ".htm", ".tex",
+		".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
+};
+
+/* EBAE II §10a puts ⠨ before the word. Rule I gives ⠲ for a period
+   and §1 follows print. VII §28j spells out "equals" in general literature. liblouis uses
+   ⠨ for a leading period too, and ⠨⠅ for "=". Keep a bare "=" or one
+   before a number, and a likely file ending, but read ".cat" and "=ite"
+   as italic "cat" and "kite". In contracted braille one cell can be an
+   entire word ("can"), or the rest of one ("ing" in "king"). */
+static int
+is_italic_word(const widechar *cells, int i, int end, int contracted, int closes) {
+	int next = i + 1;
+	/* §10a does not repeat the sign inside a hyphenated word. */
+	if (i && cells[i - 1] == CELL_36 && (i == 1 || cells[i - 2] != CELL_36)) return 0;
+	if (cells[next] == letter_cell('k')) {
+		if (next + 1 >= end || cells[next + 1] == CELL_3456 || is_closing_mark(cells[next + 1])) return 0;
+		widechar second = cells[next + 1];
+		return contracted ? is_upper_sign(second) || is_one_of(second, "59") : is_letter_cell(second);
+	}
+	if (!is_one_of(cells[next], "abcdefghij")) return 0;
+	/* II §10b: a passage's closing sign takes precedence over a file ending. */
+	if (closes) return 1;
+	/* Match a whole ending, never the beginning of a word such as "dock". */
+	end = italic_word_end(cells, next, end);
+	return !spells_one_of(cells, i, end, ADDRESS_SIGNS, sizeof ADDRESS_SIGNS / sizeof ADDRESS_SIGNS[0]) &&
+			!spells(cells, i, end, ".exe") && !spells(cells, i, end, ".html") && !spells(cells, i, end, ".docx");
 }
 
 /*
@@ -1325,10 +1368,8 @@ may_strip(const table_emphasis *emphasis, int sign, widechar next) {
  * italic's ⠨ and, for a passage, ⠨⠨; bold's ⠸⠨ and ⠸⠨⠨ (a bold passage
  * opens only where none is open). Signs must have a cell of their word after
  * them, and normally liblouis must drop them anyway (`may_strip`):
- * liblouis's EBAE writes "=" as ⠨⠅, ">" as ⠨⠂, "µ" as ⠨⠍, and a period
- * before a word as ⠨, which it reads back as a period before the letters a
- * to j ("⠨⠉⠁⠞" is ".cat"), and such cells cannot be told from a sign and a
- * word (review, October 24, 2026). Braille Formats 2011 §5.1.4 specifies
+ * where liblouis sees print, the word or passage can identify the sign.
+ * Braille Formats 2011 §5.1.4 specifies
  * ⠨⠸⠨ for both together. The reverse order from liblouis remains the
  * opening of a bold passage.
  *
@@ -1362,17 +1403,14 @@ ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int 
 	}
 	int next = i + found.length;
 	if (!may_strip(emphasis, sign, cells[next])) {
-		/* II §10b: a single ⠨ before the fourth or a later word ends an
-		   open italic passage. Restrict this exception to an apparent
-		   period before letters. Keep a standalone .cat, =, µ, decimals,
-		   and signs after a hyphen exactly as before. */
-		int closes = sign == EBAE_ITALIC_WORD && (open & italic) && italic_words >= 4 &&
-				next + 1 < end && is_one_of(cells[next], "abcdefghij") &&
-				(emphasis->contracted ? is_upper_sign(cells[next + 1]) : is_letter_cell(cells[next + 1]));
-		/* ⠨⠍ beginning a word of letters is a sign, not liblouis's "µ":
-		   the sign is read, and the safety net reads it left out too
-		   (`strip_ebae_word`, `read_ebae`). */
-		if (closes || (emphasis->contracted && is_sign_before_m_word(cells, i, next, end))) {
+		/* In a passage only its fourth or a later word can close it. */
+		int closes = (open & italic) && italic_words >= 4;
+		int word = sign == EBAE_ITALIC_WORD && emphasis->rules == RULES_AMERICAN &&
+				(!(open & italic) || closes) && is_italic_word(cells, i, end, emphasis->contracted, closes);
+		int m_word = (emphasis->contracted || emphasis->rules == RULES_AMERICAN) &&
+				is_sign_before_m_word(cells, i, next, end);
+		/* Leave these signs out of the safety net's reading too. */
+		if (word || m_word) {
 			found.certain = 1;
 		} else {
 			/* A word sign that cannot be told from a print sign, while its
@@ -1643,8 +1681,8 @@ counts_in_italic_passage(const widechar *cells, int start, int end, int contract
  * the words on both sides of it share, so that a passage, or words
  * emphasized one by one, reads as one stretch, as liblouis gives a passage
  * in UEB. `sure_signs`, which holds n bytes of zero, is set to 1 at each cell
- * that is surely a sign, whatever liblouis alone reads there: ⠨ before ⠍,
- * its "µ" (`is_sign_before_m_word`), a closing indicator identified by
+ * that is surely a sign, whatever liblouis alone reads there: an italic
+ * word's sign (`ebae_signs_at`), a closing indicator identified by
  * the passage, and TextMouth's own signs.
  */
 static int
@@ -2520,6 +2558,17 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 		widechar symbol = 0;
 		int length = 1;
 		int is_own;
+		/* A filename may occupy only part of the word. Its punctuation
+		   outside the indicators is literary, as in "(.exe)-test". */
+		if (cells[i] == CELL_456 && i + 1 < end && cells[i + 1] == CELL_346) {
+			int stop = end_of_computer_braille(cells, i + 2, end);
+			int after = stop ? stop + 2 : end;
+			put_cells(out, cells, i, after);
+			i = after;
+			memset(&part, 0, sizeof part);
+			numbers.marks_end = i;
+			continue;
+		}
 		if (cells[i] == RAISES || cells[i] == LOWERS) {
 			/* The number after it is no "ble". */
 			memset(&part, 0, sizeof part);
@@ -4221,7 +4270,11 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 			continue;
 		}
 		while (end < n && cells[end] != CELL_BLANK) end++;
-		if (touches_computer_braille(cells, i, end, &in_computer))
+		/* Only sign_numbers can skip a whole address within this word
+		   while still reading the marks on its two sides. */
+		int inside = in_computer;
+		if (touches_computer_braille(cells, i, end, &in_computer) &&
+				(write != sign_numbers || inside || in_computer))
 			put_cells(&out, cells, i, end);
 		else
 			write(cells, i, end, n, flag, &out);
@@ -6027,20 +6080,17 @@ begins_quotation(const widechar *print, int i) {
  */
 static int
 is_in_address(const widechar *print, int i, int count) {
-	static const char *const signs[] = {
-			"://", "www.", "::", "()", ".com", ".edu", ".gov", ".ini", ".mil", ".net", ".org", ".doc", ".xml", ".xsl", ".htm", ".tex",
-			".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
-	};
 	enum { REACH = 200 };
 	int start = i;
 	int end = i;
 	while (start > 0 && i - start < REACH && !is_print_blank(print[start - 1])) start--;
 	while (end < count && end - i < REACH && !is_print_blank(print[end])) end++;
 	for (int k = start; k < end; k++) {
-		for (size_t j = 0; j < sizeof signs / sizeof signs[0]; j++) {
+		for (size_t j = 0; j < sizeof ADDRESS_SIGNS / sizeof ADDRESS_SIGNS[0]; j++) {
+			const char *sign = ADDRESS_SIGNS[j];
 			int length = 0;
-			while (signs[j][length] != '\0' && k + length < end && (print[k + length] | 0x20) == (widechar)(signs[j][length] | 0x20)) length++;
-			if (signs[j][length] == '\0') return 1;
+			while (sign[length] != '\0' && k + length < end && (print[k + length] | 0x20) == (widechar)(sign[length] | 0x20)) length++;
+			if (sign[length] == '\0') return 1;
 		}
 	}
 	return 0;
@@ -6257,8 +6307,8 @@ mark_cell(widechar mark) {
  * it is inside a word (`is_inside`) and one of the marks . , ; : ! ?, its own
  * cell. So has a full stop that begins a word in capitals, ".NET" ⠲⠠⠠⠝⠑⠞, for
  * liblouis's ⠨ there is the italic sign, and "dis" never comes before a capital
- * sign. Any other mark that begins a word stays as liblouis wrote it, ".com" and
- * "C/.net", for its own cell would read as "dis" there, and ⠆ as "be".
+ * sign. A literal ".cat" or "=it" gets computer braille in `mend_addresses`,
+ * since ⠲ before a lowercase letter can mean "dis".
  */
 static void
 put_mark(const widechar *print, int count, int contracted, int is_inside, const translation *t, print_piece mark, cell_list *out) {
@@ -7081,7 +7131,42 @@ put_british_address(const widechar *print, int start, int end, cell_list *out) {
 }
 
 /*
- * Mends each address in `t`, which liblouis wrote from the print `print[0..count)` by American or British `rules`: moves the
+ * Writes a file or expression like ".cat" or "=it", whose first cells
+ * liblouis also gives to italic "cat" or "kit". Keep the whole name in
+ * computer braille (EBAE Appendix C §3), leaving literary marks outside
+ * (§3j). Returns its end, or i if there is no such word.
+ */
+static int
+put_literal_word(const widechar *print, int i, int count, cell_list *out) {
+	if (i < 0 || i + 1 >= count || (print[i] != '.' && print[i] != '=') ||
+			print[i + 1] < 'a' || print[i + 1] > 'z' || !begins_quotation(print, i) ||
+			is_compound_hyphen(print, i - 1, count)) return i;
+	int end = i + 2;
+	while (end < count && print[end] < 128 && (is_word_character(print[end]) ||
+			(print[end] == '.' && end + 1 < count && is_word_character(print[end + 1])))) end++;
+	int capitals = 0;
+	out->at = i;
+	put_letters(out, "_+");
+	for (; i < end; i++) {
+		out->at = i;
+		/* Shift one capital, or lock two or more until release (§3f). */
+		int capital = is_print_capital(print[i]);
+		if (capital && !capitals) {
+			capitals = i + 1 < end && is_print_capital(print[i + 1]);
+			put_letters(out, capitals ? "_>" : "_");
+		} else if (!capital && capitals) {
+			put_letters(out, "_<");
+			capitals = 0;
+		}
+		put_cell(out, letter_cell((char)(capital ? print[i] | 0x20 : print[i])));
+	}
+	put_letters(out, "_:");
+	return end;
+}
+
+/*
+ * Mends addresses in `t`, which liblouis wrote from `print[0..count)` by American or British `rules`.
+ * Adds American indicators for literal words that would read as italics, moves the
  * marks beside an American one out of its computer braille, and writes a British one in its own code, as the comment above
  * says; `t->input_pos` goes along. Returns 1, or 0 when memory runs out, leaving `t` empty.
  */
@@ -7089,8 +7174,9 @@ static int
 mend_addresses(int rules, const widechar *print, int count, translation *t) {
 	const widechar begin[] = {rules == RULES_BRITISH ? CELL_6 : CELL_456, CELL_346};
 	const widechar finish[] = {begin[0], rules == RULES_BRITISH ? CELL_346 : CELL_156};
-	/* Two cells at most for a mark, and the indicators' own. */
-	size_t room = (size_t)t->length + 2 * (size_t)count + 1;
+	/* A literal word adds four indicators to its first two characters,
+	   then at most two shift or lock cells per character. */
+	size_t room = (size_t)t->length + 3 * (size_t)count + 1;
 	cell_list out = {malloc(room * sizeof(widechar)), 0, malloc(room * sizeof(int)), 0};
 	int k = 0;
 	if (out.cells == NULL || out.places == NULL) {
@@ -7105,6 +7191,17 @@ mend_addresses(int rules, const widechar *print, int count, translation *t) {
 		int start = first;
 		int last = first;
 		out.at = t->input_pos[k];
+		if (rules == RULES_AMERICAN && t->chars[k] == CELL_46) last = put_literal_word(print, first, count, &out);
+		if (last > first) {
+			while (k < t->length && t->input_pos[k] < last) k++;
+			/* A word sign that liblouis joined to "a" stands apart from
+			   a literal ".a" (Appendix C §3h). */
+			if (last < count && is_print_blank(print[last]) && k < t->length && is_word_sign_cell(t->chars[k])) {
+				out.at = last;
+				put_cell(&out, CELL_BLANK);
+			}
+			continue;
+		}
 		if (!has_cells(t->chars, k, t->length, begin, 2)) {
 			put_cell(&out, t->chars[k++]);
 			continue;
@@ -7922,7 +8019,7 @@ is_styled_quotation(const widechar *print, const formtype *styles, int count) {
 
 /* Compare the actual readings, including contractions and punctuation, of
    the proposed cells and the plain translation against the original print.
-   A stray period in ".cat" discards every added sign in this record. */
+   A stray period in ".doc" discards every added sign in this record. */
 static void
 try_ebae_emphasis(const char *table, const table_emphasis *emphasis, const widechar *print,
 		const formtype *styles, int count, const int *starts, translation *plain,

@@ -149,10 +149,9 @@ English Braille, American Edition (EBAE), contracted or not, carries them too, b
 - A sign stands before each emphasized word.
   Four words or more have a double sign before the first and a single one before the last, over several short paragraphs too.
 - TextMouth reads each paragraph back before it keeps the signs.
-  If any word would come back changed, the whole paragraph is written plain: the italic sign before "cat" would read as a period, as in ".cat".
-  That happens with an italic word that starts with a small a to k, and in uncontracted braille with m.
-  In a run of four italic words or more it happens only when the last word starts with k, with the contraction "in", or in uncontracted braille with m.
-  Bold words have no such letters.
+  If any word would come back changed, the whole paragraph is written plain.
+  For example, "cat" keeps its italics, but an italic "doc" on its own would read as the file ending ".doc".
+- A literal ".cat" or "=it" is written in computer braille so it reads back with its period or equals sign.
 - Emphasis on a part of a word is not written, nor on a single letter that has a letter sign.
 - Neither is emphasis that sets nothing apart: a centered heading, a list of single words, or a whole quotation, all in one style.
 

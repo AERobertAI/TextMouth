@@ -836,18 +836,22 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("See www.a.org, (www.b.org).", ",SEE _+WWW.A.ORG_:1 7_+WWW.B.ORG_:74")], uncontracted)
     }
 
-    /// A web address stays in computer braille, from ⠸⠬ to ⠸⠱ and with its own cells for the marks. A mark that begins a
-    /// word stays as liblouis writes it, after a dash, a hyphen, or a slash too, where ⠲ would be "dis", but not before capitals,
-    /// ".NET". liblouis writes no
-    /// blank beside a dash, so the print has to tell where a word begins.
+    /// A lowercase file name or expression whose cells could be an italic
+    /// word takes computer braille like an address (EBAE Appendix C §3).
+    /// A single hyphen keeps the word together. Capitals and numbers have
+    /// their own signs, so ".NET" and ".5" keep their literary cells.
     func testWebAddressesAndAMarkBeforeAWordStay() throws {
         let prints = ["www.boat.org", "See www.x.org/a.b for p.12.", ".NET"]
         XCTAssertEqual(try written(prints, contracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: = P4#AB4", "4,,NET"])
         XCTAssertEqual(try written(prints, uncontracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: FOR P4#AB4", "4,,NET"])
+        try assertWrites([(".a and now", "_+.A_: & N["), ("(.exe)-test", "7_+.EXE_:7-TE/")], contracted)
         for table in [contracted, uncontracted] {
             try assertWrites([
-                ("on -- .hello", "ON--.HELLO"), ("x/.hello", ";X_/.HELLO"), ("cat-.dog", "CAT-.DOG"), ("(.dog)", "7.DOG7"),
-                ("to .hello", "TO .HELLO"), ("on -- .5", "ON--#.E"),
+                (".cat", "_+.CAT_:"), ("=it", "_+=IT_:"), ("(.dog)", "7_+.DOG_:7"),
+                (".iPhone", "_+.I_PHONE_:"), (".iOS", "_+.I_>OS_:"), (".a.m.", "_+.A.M_:4"),
+                (".aBCde12", "_+.A_>BC_<DE12_:"), ("(.cat)/notes", "7_+.CAT_:7_/NOTES"),
+                ("on -- .hello", "ON--_+.HELLO_:"), ("x/.hello", ";X_/_+.HELLO_:"),
+                ("cat-.dog", "CAT-.DOG"), ("to .hello", "TO _+.HELLO_:"), ("on -- .5", "ON--#.E"),
             ], table)
         }
     }

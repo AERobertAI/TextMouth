@@ -224,7 +224,9 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   A word drawn out, "so-o-o", is written in its letters too (B324).
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
-  A mark that begins a word, after a dash, a hyphen or a slash too, stays as liblouis writes it: its own cell would read as "dis" there.
+  A leading period before a capital has its own cell, as in ".NET".
+  Before lowercase letters it could read as "dis", so `mend_addresses` uses computer braille for ".cat" and "=it" to distinguish them from italic "cat" and "kit".
+  Surrounding punctuation stays in literary braille even within a word such as "(.exe)-test".
 - A web address or a file name keeps EBAE's computer braille, without the marks beside it, and has British computer code in British braille, whose digits and marks are its own (`mend_addresses`).
 - What print must be before liblouis has it is put right first (`settle_print`): ellipses, fractions, dashes, "æ" and "œ", and which ’ is an apostrophe (`settle_quotes`).
   A braille cell put into the print passes through liblouis unchanged, and so the signs that it lacks are written:

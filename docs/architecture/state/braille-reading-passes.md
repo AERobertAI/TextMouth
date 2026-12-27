@@ -13,7 +13,7 @@ A pass gives each character the emphasis of the cell it came from (give_cells_em
 Where one rule read cells of different emphasis together, split_rule translates the cells of the word up to the change again and gives the rule's characters after the place the emphasis ends the emphasis after it.
 So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is italic and "'t" is not.
 
-- read_ebae reads EBAE's italic and bold only where the sign is certain, and every word it reads is liblouis's own.
+- `read_ebae` uses the surrounding cells to tell EBAE's italic and bold signs from print.
   Liblouis 3.39.0
   - reads EBAE's ⠨ before a word as a period before a to j (".cat"), as "=" before k, and as "µ" before m,
   - drops it silently before the other letters, which loses the emphasis,
@@ -30,14 +30,15 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - liblouis's own end signs.
   Next, may_strip leaves a sign out only where liblouis drops it anyway (find_strippable_signs: liblouis reads the sign and the cell after it, standing alone, exactly as it reads that cell alone).
   So the words stay those liblouis read before the pass and only emphasis is added, but for the signs the context makes certain (sure_signs, which the safety net leaves out too).
-  A sign before a to j, k, or m is otherwise left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
-  Two are certain (ebae_signs_at):
-  - in contracted EBAE, italic's sign before a word that begins with m (below);
-  - a single ⠨ before two or more letters, the first a to j, at the fourth or a later word of an open italic passage (DR10, BANA's Rule II.10.b).
+  In both American grades, `ebae_signs_at` also marks these signs as certain.
+  - Before a to j or a k followed by letters or contractions, `is_italic_word` takes ⠨ for the single italic sign ([EBAE](https://www.duxburysystems.org/codes/ebae_entire.pdf), II §10a).
+    It leaves the period of a likely file ending such as ".com" or ".exe".
+  - An italic word beginning with m follows the rules for the micro sign below.
+  - At the fourth or a later word of an open italic passage, the closing sign takes precedence over a file ending (II §10b).
   counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
   Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
-  It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">"; but in contracted EBAE ⠨⠅ ends an open italic passage as its last word, "knowledge").
+  It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, and ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">").
   It also leaves to liblouis computer braille between ⠸⠬ and ⠸⠱ (a web or mail address, whose ⠨ is a period).
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
 - The safety net (keep_liblouis_words): leaving a sign out can still change how liblouis reads the cells around it, as "(" ⠶ and "be" ⠆ read together as "}" once the sign between them was gone ("(before" came back "}from").
@@ -97,7 +98,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
   - The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
-    In contracted EBAE (emphasis->contracted, so uncontracted EBAE keeps liblouis's reading) the sign stands as a sign, and the word is italic, when it begins its word, after the marks that open it, and ⠍ begins two cells or more before any mark that may end the word.
+    In both grades the word is italic when the sign comes after any opening marks and ⠍ begins two cells or more before any mark that may end the word.
     The sign stays "µ" for a word of one letter, a word that follows a number (follows_number: "5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
     Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
@@ -145,13 +146,16 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
 <!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - Measured with random sentences read back from the braille liblouis wrote: contracted UEB changed words in 25 of 549 emphasized sentences before its pass and in none after it.
-  The EBAE pass
+  Before the change to single italic words, the EBAE pass
   - gave liblouis's own words in every one of 153,000 seeded sentences, 60,000 plain sentences, and 360,000 random paragraphs, run under memory and undefined-behaviour checkers, and
   - read italic and bold in 79 percent (uncontracted) and 81 percent (contracted) of its seeded BANA-style sentences, where liblouis alone reads none.
   The net fired in 13 of 9,000.
+- In 62 Project Gutenberg books, 9,427,163 words in 203,812 paragraphs, the single italic sign was tested on identical braille before and after DR10.
+  The test used the writer's proposed signs for the HTML italics, before its check that would remove the signs.
+  Wrong words fell from 23,771 to 20,586 in contracted American braille and from 20,145 to 15,316 in uncontracted.
+  Every paragraph that had read correctly still did.
 - Limits:
-  - an italic word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis (but a to j not as the last of four or more, DR10), and one that starts with m does as well in uncontracted EBAE.
-    (in contracted EBAE it is read as emphasis, except where it follows a number or is a unit written with a sign, the micro sign above);
-  - liblouis writes a period before a word as ⠨ wherever the word begins and reads it back as nothing before a capital or a letter past j, as it reads a sign there, so such a period is read as a sign (".NET" is italic "NET", the words being liblouis's, which lose the period too);
+  - Outside computer braille, a leading period written as ⠨ can read as italics, as in ".cat" or ".NET".
+    Conversely an italic "doc" can read as ".doc", and an italic "knowledge" written as ⠨⠅ reads as "=".
   - liblouis's other misreadings of contracted EBAE are kept (DR12); and
   - a passage that crosses the 4,000-scalar cut still comes back plain after it.

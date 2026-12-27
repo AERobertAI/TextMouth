@@ -11,9 +11,8 @@ import XCTest
 /// before m, and drops it silently before the other letters, which loses
 /// the emphasis. Those readings are its own EBAE's too: it writes a period
 /// before a word, "=", ">", and "µ" with ⠨, so where ⠨ could be one of them
-/// the braille alone cannot tell a sign from print. A stray period before
-/// an emphasized word beginning a to j stays unless it closes a passage
-/// of at least four words (DR10, BANA II §10b).
+/// the braille alone cannot tell a sign from print. TextMouth recognizes
+/// single italic words and the end of a passage by context (II §10a–b).
 /// Leaving a sign out can still change how liblouis reads the cells around
 /// it, so a paragraph the pass would read with any other character reads
 /// as liblouis reads it alone, without its emphasis (the safety net,
@@ -120,28 +119,57 @@ final class BrailleEmphasisReadingTests: XCTestCase {
 
     // MARK: - EBAE
 
-    /// Contracted EBAE as BANA writes it reads with liblouis's words, and with
+    /// EBAE II §10a. These are the word cells from each forward table
+    /// with the single italic sign, even where liblouis reads a print mark.
+    /// The last sign of a passage must not take in the next italic word.
+    func testAmericanSingleItalicWordsAndPassage() throws {
+        for table in [ebaeUncontracted, ebaeContracted] {
+            try assertReads([
+                (".cat", "*cat*"), (".kite", "*kite*"), (".me", "*me*"),
+                ("..cat sat on .dog now .kite", "*cat sat on dog* now *kite*"),
+                (".k", #"\="#), (".k#b", #"\=2"#), ("#c.e", #"3\.5"#),
+                ("7.k7_/notes", #"\(\=\)\/notes"#),
+            ], table)
+        }
+        // A single cell can be a whole word. The second cell of "kind"
+        // is "in", and that of "king" is "ing".
+        try assertReads([(".c .d", "*can do*"), (".k9d .k+", "*kind king*")], ebaeContracted)
+    }
+
+    /// File endings sometimes lack the computer braille indicators.
+    /// Match the entire ending, including before literary punctuation.
+    func testAmericanInitialPeriodsInFileEndings() throws {
+        for table in [ebaeUncontracted, ebaeContracted] {
+            try assertReads([
+                (".com", #"\.com"#), (".edu", #"\.edu"#), (".doc", #"\.doc"#),
+                (".exe", #"\.exe"#), (".htm", #"\.htm"#), (".html4", #"\.html\."#),
+                ("7.docx7", #"\(\.docx\)"#), (".dock", "*dock*"),
+                ("..cat sat on .doc now", "*cat sat on doc* now"),
+                ("_+.com_: .cat", #"\.com *cat*"#),
+            ], table)
+        }
+    }
+
+    /// Contracted EBAE as BANA writes it reads with
     /// the emphasis of each sign the pass can tell from print: a word's sign,
     /// a passage's (⠨⠨, then ⠨ before its last word, which ends it), bold's
     /// (⠸⠨, ⠸⠨⠨), a sign after opening punctuation, after a dash or a slash
     /// (which end a word's emphasis), and after a joined "to", "into", or "by",
-    /// and the termination sign ⠠⠄. Before the letters a to j, k, and m,
-    /// liblouis reads ⠨ as a period, "=", or "µ", as it writes them, so the
-    /// sign alone is left as before (".blue-eyed", ".bus", "µe"). The
-    /// same .bus after three words in a passage ends it without a period.
+    /// and the termination sign ⠠⠄. A single sign marks "bus" on its
+    /// own and as the last word of a passage.
     func testContractedEBAEReadsItsWordsAsBeforeWithTheEmphasisItCanTell() throws {
         try assertReads([
             (".,m>*", "*March*"),
-            (".blue-ey$", #"\.blue\-eyed"#),
-            (".,hold .! .bus6", #"*Hold the* \.bus\!"#),
+            (".blue-ey$", #"*blue\-eyed*"#),
+            (".,hold .! .bus6", #"*Hold the bus*\!"#),
             ("..,pl1se6 ,hold ! .bus6", #"*Please\! Hold the bus*\!"#),
             (",w[6 ..,look at page .#c4", #"Wow\! *Look at page 3*\."#),
-            (#",%e ?"\3 ..,poor ,alice ,faye .re,y ne$s .t .job4"#, #"She thought\: *Poor Alice Faye really* needs *that* \.job\."#),
+            (#",%e ?"\3 ..,poor ,alice ,faye .re,y ne$s .t .job4"#, #"She thought\: *Poor Alice Faye really* needs *that job*\."#),
             (",? is .8 coat4", #"This is \.\" coat\."#),
-            (".,2 .c>e;l6", #"*Be* \.careful\!"#),
+            (".,2 .c>e;l6", #"*Be careful*\!"#),
             (".96.t[n", #"\.into town"#),
             (",give x 6..hm1 n 6.me6", #"Give it to *him\, not to µe*\!"#),
-            (",0.default", #"By \.default"#),
+            (",0.default", #"By *default*"#),
             (".,0.,george6", #"*By George*\!"#),
             // Joined "To err" makes "human" the fourth word (II §10b).
             ("..,6]r is .human4", #"*To err is human*\."#),
@@ -162,22 +190,21 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         ], ebaeContracted)
     }
 
-    /// Uncontracted EBAE reads its words as before too, with the emphasis the
-    /// pass can tell: before "cat" alone the sign stays as a period,
-    /// and before "kite" as "=". A passage's last sign before "five"
+    /// Uncontracted EBAE reads the single italic sign before "cat"
+    /// and "kite" too. A passage's last sign before "five"
     /// or "all" ends it. A bold word in an italic passage, and
     /// "*ABCs*", whose termination sign ends only the capitals, keep theirs.
     func testUncontractedEBAEReadsItsWordsAsBeforeWithTheEmphasisItCanTell() throws {
         try assertReads([
-            (";a .cat sat", #"a \.cat sat"#),
+            (";a .cat sat", "a *cat* sat"),
             ("..one two three four .five1 six", #"*one two three four five*\, six"#),
             ("..it was not at .all4", #"*it was not at all*\."#),
             (".one .two .three four", "*one two three* four"),
             (".,march", "*March*"),
             ("8.,help60 the boy yelled4", #"\"*Help*\!\" the boy yelled\."#),
-            (".cat,''s", #"\.cat\'s"#),
+            (".cat,''s", #"*cat*\'s"#),
             ("_..one two three four _.five4", #"**one two three four five**\."#),
-            (".kite flew", #"\=ite flew"#),
+            (".kite flew", "*kite* flew"),
             ("..one _.two three four .five six", #"*one* ***two*** *three four five* six"#),
             ("..no more of the .zoo4", #"*no more of the zoo*\."#),
             (".,,abc,'s", "*ABCs*"),
@@ -278,12 +305,10 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         XCTAssertFalse(print.first?.hasEmphasis ?? true)
     }
 
-    /// BANA's signs never change a word: 3,000 seeded sentences with real
-    /// signs in each EBAE table (`BANASentenceGenerator`) read back with
-    /// exactly the words liblouis reads alone from the same braille, case
-    /// included, as main (e110d985) read them (the helper's test-only
-    /// `back-liblouis`, the iPhone library's own), and at least two in three
-    /// keep emphasis. Before the safety net, the verifier's 24,000 such
+    /// Compare 3,000 seeded BANA sentences in each EBAE table against
+    /// liblouis alone, allowing only known differences in spelling and
+    /// punctuation where the pass corrects a sign. At least two in three
+    /// must keep emphasis. Before the safety net, the verifier's 24,000 such
     /// sentences read other words in 52 (October 24, 2026). On the Mac a third
     /// table is read too: en-us-g2.ctb, which en_US.tbl includes and
     /// TextMouth does not offer, through the bundled helper by its file name.
@@ -331,24 +356,25 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             // its own "}", which no sentence holds, "}you)" for "(beyond)". The
             // helper's own fix reads what they are (December 21, 2026), so such a
             // word has to hold no brace, and every other word has to be the same.
-            let sameWords = { (read: String, alone: String) in
-                guard read != alone else { return true }
-                let (words, itsWords) = (read.split(separator: " "), alone.split(separator: " "))
-                return words.count == itsWords.count
-                    && zip(words, itsWords).allSatisfy { $0 == $1 || ($1.contains("}") && !$0.contains("}")) }
+            // The generator writes no leading periods or equals signs.
+            // Each word can lose one such period or recover k in "kite"
+            // or "knowledge". Everything else, including case, must agree.
+            func sameWord(_ word: Substring, _ old: Substring) -> Bool {
+                if word == old || (old.contains("}") && !word.contains("}")) { return true }
+                let prefix = String(old).commonPrefix(with: String(word))
+                let rest = old.dropFirst(prefix.count)
+                if rest.first == ".", let letter = rest.dropFirst().first, "abcdefghij".contains(letter) {
+                    return word == prefix + String(rest.dropFirst())
+                }
+                return (rest.hasPrefix("=ite") || rest.hasPrefix("=nowledge")) && word == prefix + "k" + String(rest.dropFirst())
             }
-            // The generator writes no literal periods before words. Only
-            // a passage (double ⠨) can remove one such period, at the
-            // first differing character. All other characters must agree.
-            let changed = zip(sentences, zip(read, alone)).compactMap { cells, pair -> (String, String)? in
-                let actual = micro(dash(pair.0.text))
-                let original = micro(dash(plusMinus(pair.1.text)))
-                if sameWords(actual, original) { return nil }
-                let prefix = original.commonPrefix(with: actual)
-                let rest = original.dropFirst(prefix.count)
-                if cells.text.contains("⠨⠨"), rest.first == ".",
-                   let letter = rest.dropFirst().first, "abcdefghij".contains(letter),
-                   sameWords(actual, prefix + String(rest.dropFirst())) { return nil }
+            let changed = zip(read, alone).compactMap { reading, uncorrected -> (String, String)? in
+                let actual = micro(dash(reading.text))
+                let original = micro(dash(plusMinus(uncorrected.text)))
+                guard actual != original else { return nil }
+                let words = actual.split(separator: " ")
+                let old = original.split(separator: " ")
+                if words.count == old.count && zip(words, old).allSatisfy(sameWord) { return nil }
                 return (actual, original)
             }
             XCTAssertEqual(read.count, sentences.count, label)
@@ -362,13 +388,13 @@ final class BrailleEmphasisReadingTests: XCTestCase {
     /// point (BANA's Rule VII.28.f: 8.93 is ⠼⠓⠨⠊⠉), so 3.5 is in italics only
     /// with a sign before the whole number (Rule II.10.a); liblouis alone
     /// reads it as "3.e" (B147). ⠨ beginning a contraction inside a word
-    /// ("sound", ".bound"), and ⠨⠅ standing alone, liblouis's "=", read
-    /// exactly as liblouis read them before the pass (main, e110d985).
+    /// ("sound", "bound") stays part of the contraction. A standalone
+    /// ⠨⠅ stays liblouis's "=".
     func testEBAELeavesWhatIsNoSign() throws {
         try assertReads([(".#c.e", #"*3\.5*"#), ("#c.e", #"3\.5"#)], ebaeUncontracted)
         try assertReads([("! .#c.e cats", #"the *3\.5* cats"#), ("! #c.e cats", #"the 3\.5 cats"#)], ebaeContracted)
         try assertReadsWords([(";a .k ;b", "a = b")], ebaeUncontracted)
-        try assertReadsWords([(".s.d is", "sound is"), ("a .b.d book", "a .bound book"), ("a .k ;b", "a = b")], ebaeContracted)
+        try assertReads([(".s.d is", "*sound* is"), ("a .b.d book", "a *bound* book"), ("a .k ;b", #"a \= b"#)], ebaeContracted)
     }
 
     /// The review's plain sentences (October 24, 2026), each written and
