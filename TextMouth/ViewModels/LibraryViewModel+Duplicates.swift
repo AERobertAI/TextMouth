@@ -628,10 +628,7 @@ extension LibraryViewModel {
         guard dataDirectoryUnavailability == nil else {
             return .failure(DuplicateCopyWording.libraryUnreachable(bookTitle: title))
         }
-        var isFolder: ObjCBool = false
-        let isThere = FileManager.default.fileExists(atPath: duplicate.book.tmbDirectory.path, isDirectory: &isFolder)
-            && isFolder.boolValue
-        return isThere ? nil : .failure(DuplicateCopyWording.copyGone(bookTitle: title))
+        return duplicate.book.tmbDirectory.isFolder ? nil : .failure(DuplicateCopyWording.copyGone(bookTitle: title))
     }
 
     /// Finishes keeping `book`, the book a duplicate's answer left in the

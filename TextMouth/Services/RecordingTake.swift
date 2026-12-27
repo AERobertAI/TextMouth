@@ -169,7 +169,7 @@ enum RecordingTakeFiles {
         do {
             try SavedFile.write(JSONEncoder().encode(markers), to: markersURL(for: take))
         } catch {
-            DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(RecordingCaptureFormat.describe(error))")
+            DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(error.logSummary)")
         }
     }
 

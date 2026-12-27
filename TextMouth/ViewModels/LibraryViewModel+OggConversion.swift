@@ -1004,8 +1004,7 @@ extension LibraryViewModel {
     /// name files, never paths, or else only its domain and code.
     nonisolated static func loggable(_ error: Error) -> String {
         if let failure = error as? ImportAudioConverter.Failure, let words = failure.errorDescription { return words }
-        let described = error as NSError
-        return "\(described.domain) \(described.code)"
+        return error.logSummary
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The folder the iPhone's exports go to (FR31): one the person chose with the
 /// system's folder picker, kept as a bookmark in the preferences so that every
@@ -102,8 +103,7 @@ struct PhoneExportFolder: Equatable, Sendable {
     private static func isFolder(_ url: URL) -> Bool {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        return url.isFolder
     }
 
     // MARK: - Holding Access

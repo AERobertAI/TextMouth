@@ -390,7 +390,7 @@ extension LibraryViewModel {
     nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
         let library = TextMouthPaths.libraryDir.standardizedFileURL
         let package = book.tmbDirectory.standardizedFileURL.path, path = url.standardizedFileURL.path
-        guard package.hasPrefix(library.path + "/"), path == package || path.hasPrefix(package + "/") else { return false }
+        guard package.hasPrefix(library.path + "/"), Library.isPath(path, inTreeAt: package) else { return false }
         return url.resolvingSymlinksInPath().path == library.resolvingSymlinksInPath().path + path.dropFirst(library.path.count)
     }
 
@@ -524,9 +524,9 @@ extension LibraryViewModel {
                 to: defaultRoot,
                 library: oldLibrary
             )
-            print("Copied and validated .TextMouth from sandbox container to \(defaultRoot.path); source retained")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATED: copied and verified the library, kept the original")
         } catch {
-            print("Failed to migrate from sandbox container: \(error)")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATION_FAILED: \(error.logSummary)")
         }
     }
 

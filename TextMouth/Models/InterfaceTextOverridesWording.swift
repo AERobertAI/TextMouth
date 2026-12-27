@@ -254,7 +254,7 @@ enum InterfaceTextExportOutcome: Equatable {
             if nsError.domain == NSCocoaErrorDomain && nsError.code == CocoaError.userCancelled.rawValue {
                 self = .cancelled
             } else {
-                self = .failed(reason: "\(nsError.domain) \(nsError.code)") // l10n: no (debug log text)
+                self = .failed(reason: nsError.logSummary)
             }
         }
     }

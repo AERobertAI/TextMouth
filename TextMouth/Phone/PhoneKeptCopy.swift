@@ -174,7 +174,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         }
         try check(in: package)
         for file in files {
-            guard unlink(file.url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard unlink(file.url.path) == 0 else { throw POSIXError(errno: errno) }
         }
     }
 

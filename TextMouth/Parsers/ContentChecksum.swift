@@ -51,31 +51,8 @@ package enum ContentChecksum {
         return FingerprintHasher.md5.digestOfData(Data(listing.utf8))
     }
 
-    /// Compute MD5 hash of a file (streaming for large files), reading it a
-    /// mebibyte at a time with `FileHandle.read(upToCount:)`, which throws
-    /// a Swift error when a read fails (see
-    /// `md5Hash(of:readingChunksWith:)`).
+    /// The MD5 of the file, read in chunks and returned as 32 lowercase hexadecimal digits.
     package static func md5Hash(of url: URL) throws -> String {
-        try md5Hash(of: url, readingChunksWith: { handle in try handle.read(upToCount: 1024 * 1024) })
-    }
-
-    /// The MD5 digest of the file at `url`, as 32 lowercase hexadecimal
-    /// digits, from the chunks `readChunk` reads from the open file in turn
-    /// until it gives nil or an empty chunk (the end of the file).
-    /// `md5Hash(of:)` reads with `FileHandle.read(upToCount:)`; a test
-    /// stands in for it to make a read fail.
-    ///
-    /// Every import, ZIP batch, folder, and text-cache fingerprint hashes
-    /// through here, so a read must fail as a Swift error: FileHandle's
-    /// legacy `readData(ofLength:)` raises an Objective-C exception, which
-    /// Swift cannot catch and which ends TextMouth, when a disk is
-    /// unplugged, a network share drops, or a cloud download fails
-    /// mid-read. A thrown error reaches the import's own report instead.
-    /// - Throws: `ContentFingerprintError.notARegularFile` for a folder (an
-    ///   RTFD is one), which is never opened; the error opening the file;
-    ///   or the first error `readChunk` throws.
-    package static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
-        // The streaming loop is shared with the sync folder's SHA-256 (`FileDigest`).
-        try FileDigest.hex(of: url, using: Insecure.MD5.self, readingChunksWith: readChunk)
+        try FileDigest.hex(of: url, using: Insecure.MD5.self)
     }
 }

@@ -192,14 +192,7 @@ extension LibraryViewModel {
 
         // 3. The rows become the library's own, and the indexes are written.
         var updated = library
-        for row in moved {
-            guard let index = updated.books.firstIndex(where: { $0.id == row.id }) else { continue }
-            if let feedID = updated.books[index].feedLink?.feedID {
-                // Written without the row, even when it was the feed's last.
-                updated.feedShelf.keepIndex(of: feedID)
-            }
-            updated.books[index].fileLocation = row.fileLocation
-        }
+        updated.adoptFileLocations(of: moved)
         library = updated
         LibraryPersistenceService.saveAndWait(library)
         lastMovedFolderPath = path

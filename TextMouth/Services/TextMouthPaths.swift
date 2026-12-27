@@ -537,19 +537,13 @@ enum TextMouthPaths {
                 // process just made. A linked leaf is unsafe too, since
                 // a download could later be written through it.
                 if followingLinks {
-                    guard isExistingFolder(folder) else { throw error }
+                    guard folder.isFolder else { throw error }
                 } else {
                     var status = stat()
                     guard lstat(folder.path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { throw error }
                 }
             }
         }
-    }
-
-    /// Whether a folder, or a link to one, is at `url`.
-    private static func isExistingFolder(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     /// Whether the data directory at `root` is the default location.
@@ -566,7 +560,7 @@ enum TextMouthPaths {
     /// Throws unless the data directory at `root` is an existing folder whose
     /// gate is open: the condition for creating anything inside it.
     private static func requireExistingDataDirectory(_ root: URL) throws {
-        guard !DataDirectoryGate.isClosed(root), isExistingFolder(root) else {
+        guard !DataDirectoryGate.isClosed(root), root.isFolder else {
             throw DataDirectoryUnavailableError(root: root)
         }
     }

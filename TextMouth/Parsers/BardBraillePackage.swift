@@ -45,8 +45,7 @@ package struct BardBraillePackage {
     /// one (`isPackageZip(url:)`). A folder or archive holding another kind
     /// of package file as well, such as a DAISY book's OPF, is not.
     package static func isPackage(at url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+        if url.isFolder {
             let entries = DAISYParser.packageEntryPoints(in: url)
             return !entries.isEmpty && entries.allSatisfy { isPackageName($0.lastPathComponent) }
         }

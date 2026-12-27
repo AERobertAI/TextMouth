@@ -134,14 +134,15 @@ ImportStaging (Services/ImportStaging.swift): builds a package out of sight, put
 So a power cut never leaves a package's name over files whose bytes were never written (B174).
 
 ## Managed package names in a row
-<!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
+<!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
 
 FileImportService.namesManagedPackage(_:) (Services/FileImportService.swift): whether a row names a package the library manages, by the package's name and folder.
 It is the one check that the deletion guard, the first launch's move of feed downloads, Move to Library…, and the return of a gone feed's downloads share.
 Book.FileLocation.packageDirectory(inDataDirectory:) (Models/Book.swift): where a row's package is, the one package rule, which Book.packageDirectory(inDataDirectory:) and the audio editor's AudioBookPlace follow.
 FileImportService.isManagedPackageName(_:) and isSymbolicLink(_:) are the check's parts, which a feed item's own check shares (FeedItemPackage.isPackageName(_:) and packageForRemoval(of:in:)).
 TextMouthPaths.bookInfoFileName and contentMarkdownFileName name a package's record and text.
-LibraryListCache.index(of:) gives each book's place in a list by ID, the first of an ID winning, for the list cache and the feed rows' lookup (FeedItemRowLookup) alike.
+`Library.firstIndexByID` gives the list cache, feed lookups and book moves the first place each book ID holds in the library.
+`Library.adoptFileLocations` keeps a feed's index even when Move to Library takes its only download.
 
 ## Audio edit history store and package
 <!-- id: audio-edit-history-store-package; keys: audio editor, undo history, revision log, mutex; src: TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift -->
@@ -172,9 +173,11 @@ StorageDestinationAssessment, StorageChoice, and StorageWording (Services/Storag
 DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectoryMoveProgress.swift): a move under way, with its Cancel, as every Library window's sheet, Storage settings, and VoiceOver present it.
 
 ## OffMainWork
-<!-- id: offmainwork; keys: background queue, blocking IO, DispatchQueue, network drive, hang; src: TextMouth/Services/StorageDestinationAssessment.swift -->
+<!-- id: offmainwork; keys: background queue, blocking IO, DispatchQueue, network drive, hang; src: TextMouth/Services/OffMainWork.swift -->
 
-OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
+`OffMainWork` runs a blocking operation, such as copying a folder on a network drive, on a dispatch queue.
+`run` and `runThrowing` use a global background queue unless the caller supplies one.
+`detachedQueue()` gives each call its own serial queue at the caller's priority (`callerQoS`), which the session lease also uses when it removes its file.
 
 ## Archive extraction, budget, and reader
 <!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->

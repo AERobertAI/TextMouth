@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Manifest
 
@@ -481,12 +482,12 @@ package struct AudioManifestLocation: Equatable, Sendable {
     /// symbolic link is not a folder. Nil when neither place holds one.
     package static func find(in folder: URL) -> AudioManifestLocation? {
         let topLevel = folder.appendingPathComponent(AudioManifest.fileName)
-        if isFile(topLevel) {
+        if topLevel.isExistingFile {
             return AudioManifestLocation(url: topLevel, prefix: "")
         }
         guard let wrapper = onlyVisibleFolder(in: folder) else { return nil }
         let inside = wrapper.appendingPathComponent(AudioManifest.fileName)
-        guard isFile(inside) else { return nil }
+        guard inside.isExistingFile else { return nil }
         return AudioManifestLocation(url: inside, prefix: wrapper.lastPathComponent + "/")
     }
 
@@ -517,13 +518,6 @@ package struct AudioManifestLocation: Equatable, Sendable {
     /// manifest names `name`.
     package func path(ofTrackNamed name: String) -> String {
         prefix + name
-    }
-
-    /// Whether `url` is a file, or a symbolic link to one: anything but a
-    /// folder, which is never a manifest.
-    private static func isFile(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 
     /// The one visible entry of `folder`, when it is a folder; nil when

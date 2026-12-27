@@ -290,7 +290,7 @@ final class PhoneSession: ObservableObject {
     private func refuse(_ bookID: UUID) {
         DiagnosticLog.event(
             .app,
-            "phone session: asked to open a book no longer in the library: \(bookID.uuidString.prefix(8))"
+            "phone session: asked to open a book no longer in the library: \(bookID.logTag)"
         )
         autoplayRequests.discard(for: bookID)
         SleepTimerRegistry.shared.releaseHeld(forBook: bookID)

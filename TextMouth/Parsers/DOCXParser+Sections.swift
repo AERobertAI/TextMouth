@@ -138,14 +138,8 @@ package struct DOCXSections: Equatable {
     ///   cancelled; no damage is thrown.
     package static func read(from data: Data, file: String = DOCXParser.Part.document) throws -> DOCXSections {
         let parser = DOCXSectionsParser(data: data, file: file)
-        do {
-            try parser.parseDocument()
-        } catch let cancelled as ImportCancelled {
-            // The guard or the parse stopped for Cancel.
-            throw cancelled
-        } catch {
-            // Damage: the sections read before it stand.
-        }
+        // Keep the sections read before any damage. Cancel stops the import.
+        try ImportCancellation.attempt { try parser.parseDocument() }
         return DOCXSections(sections: parser.sections)
     }
 }

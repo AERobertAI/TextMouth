@@ -76,11 +76,11 @@ enum ImportScratchSpace {
     /// - Throws: why the folder could not be made, such as a missing data
     ///   directory.
     static func prepareFolder(_ folder: URL) throws {
-        if !isFolder(folder) {
+        if !folder.isFolder {
             let isInDataDirectory = StorageBoundary.shared.current.location.contains(folder.path)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: !isInDataDirectory)
-            } catch let error as CocoaError where error.code == .fileWriteFileExists && isFolder(folder) {
+            } catch let error as CocoaError where error.code == .fileWriteFileExists && folder.isFolder {
                 // Another import made it meanwhile.
             }
         }
@@ -88,12 +88,6 @@ enum ImportScratchSpace {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? excluded.setResourceValues(values)
-    }
-
-    /// Whether a folder is at `url`.
-    private static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: - What a Stop Left Half Made
@@ -134,7 +128,7 @@ enum ImportScratchSpace {
         var items = [url]
         // Only a folder is looked into. The enumerator calls a plain file, such as a stopped conversion's, one that
         // can't be read ("Not a directory"), and that file would then never count as abandoned.
-        if isFolder(url) {
+        if url.isFolder {
             let below = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [key], errorHandler: { _, _ in
                 isWhole = false
                 return false

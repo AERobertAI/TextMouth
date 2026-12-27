@@ -112,7 +112,7 @@ package struct ExportZIPFile {
             )
             try verify(temporary, holds: paths, cancellation: cancellation)
             try cancellation.checkCancelled()
-            guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) != 0 else { return }
+            guard SavedFile.renameWithoutReplacing(temporary.path, url.path) != 0 else { return }
             var code = errno
             // A volume without exclusive rename can still copy exclusively.
             // On the Mac the scratch folder may be on an external drive.
@@ -122,7 +122,7 @@ package struct ExportZIPFile {
                 code = errno
             }
             if code == EEXIST { throw taken }
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            throw POSIXError(errno: code)
         } catch {
             unlink(temporary.path)
             if error is Archive.ArchiveError || error is Data.DataError {

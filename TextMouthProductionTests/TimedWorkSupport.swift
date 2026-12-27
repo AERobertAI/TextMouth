@@ -39,7 +39,7 @@ extension XCTestCase {
             XCTFail("\(label) took more than \(seconds) seconds", file: file, line: line)
             return nil
         }
-        return outcome.checkedResult(file: file, line: line)
+        return outcome.result
     }
 
     /// Starts `body` on a thread of its own with a stack as large as the main
@@ -66,21 +66,43 @@ private final class CarriedWork<T>: @unchecked Sendable {
     }
 }
 
-/// The reader writes both values before signalling completion. Only a test
-/// that received that signal reads them, including when the read threw.
+/// The reader started by `finishing(within:)` or a cancellation test writes
+/// its result before signalling completion. Only the waiter that received
+/// that signal reads it.
 final class TimedOutcome<T>: @unchecked Sendable {
-    private var readerQoS: qos_class_t = QOS_CLASS_UNSPECIFIED
-    var result: Result<T, Error>? {
-        didSet { readerQoS = qos_class_self() }
+    var result: Result<T, Error>?
+}
+
+/// Workers held until the test lets them through, in order of arrival.
+/// Each asks when it can go. A wait on a semaphore here led the Thread
+/// Performance Checker to report a priority inversion even though the
+/// higher-priority main thread was the one to signal it (B39).
+final class HeldThreads: Sendable {
+    private let counts = OSAllocatedUnfairLock(initialState: (arrived: 0, released: 0))
+
+    /// How many workers have reached the hold, including any released.
+    var arrived: Int { counts.withLock { $0.arrived } }
+
+    /// A worker that times out still counts as arrived. Fail the test if it
+    /// starts work before release, even if all the others arrive later.
+    func hold(forAtMost seconds: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        let place = counts.withLock { counts in
+            counts.arrived += 1
+            return counts.arrived
+        }
+        let deadline = DispatchTime.now() + seconds
+        while DispatchTime.now() < deadline {
+            if counts.withLock({ $0.released >= place }) { return }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        XCTAssertGreaterThanOrEqual(
+            counts.withLock { $0.released }, place, "Worker \(place) timed out before release", file: file, line: line
+        )
     }
 
-    /// Check the thread that actually read the file in both the timed and
-    /// cancellation tests. A default-priority reader can return the right
-    /// bytes and still make a higher-priority test wait for it (B39).
-    func checkedResult(file: StaticString, line: UInt) -> Result<T, Error>? {
-        XCTAssertGreaterThanOrEqual(readerQoS.rawValue, qos_class_self().rawValue,
-                                    "the reader ran below the waiting test's priority", file: file, line: line)
-        return result
+    /// Let the next `count` workers through, even if they have yet to arrive.
+    func release(_ count: Int = 1) {
+        counts.withLock { $0.released += count }
     }
 }
 

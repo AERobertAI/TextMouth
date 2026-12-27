@@ -134,8 +134,7 @@ extension LibraryViewModel {
     /// are asked about once they are in, so this never looks at many.
     nonisolated static func protectedFiles(in urls: [URL]) -> [ImportPasswordRequest.File] {
         guard urls.count == 1, let url = urls.first else { return [] }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+        guard url.isExistingFile,
               !ArchiveInspection.isArchive(named: url.lastPathComponent),
               let format = BookFormat.detect(from: url),
               ProtectionDetector.scheme(ofFileAt: url, format: format) != nil else { return [] }

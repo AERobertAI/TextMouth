@@ -130,13 +130,6 @@ enum RecordingCaptureFormat {
             AVLinearPCMIsNonInterleaved: false,
         ]
     }
-
-    /// An error as the debug log names it: its domain and code, never its
-    /// description, which can hold a path.
-    static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)"
-    }
 }
 
 #if os(macOS)
@@ -197,7 +190,7 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         do {
             input = try AVCaptureDeviceInput(device: device)
         } catch {
-            throw RecordingCaptureError.setupFailed(Self.describe(error))
+            throw RecordingCaptureError.setupFailed(error.logSummary)
         }
         guard session.canAddInput(input) else { throw RecordingCaptureError.setupFailed("the session refused the microphone") } // l10n: no (debug log text)
         session.addInput(input)
@@ -221,7 +214,7 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         do {
             try await record(to: url, with: Self.pcmSettings(sampleRate: Self.sampleRate(of: device)), events: events)
         } catch {
-            DiagnosticLog.event(.playback, "RECORDING_FORMAT_FALLBACK: 16-bit capture did not start (\(Self.describe(error))); recording in the microphone's own format")
+            DiagnosticLog.event(.playback, "RECORDING_FORMAT_FALLBACK: 16-bit capture did not start (\(error.logSummary)); recording in the microphone's own format")
             try? FileManager.default.removeItem(at: url)
             do {
                 try await record(to: url, with: nil, events: events)
@@ -304,7 +297,7 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         })
         observers.append(center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { notification in
             let error = notification.userInfo?[AVCaptureSessionErrorKey] as? NSError
-            events(.failed(error.map { "\($0.domain) \($0.code)" } ?? "the capture session failed")) // l10n: no (debug log text)
+            events(.failed(error?.logSummary ?? "the capture session failed")) // l10n: no (debug log text)
         })
     }
 
@@ -333,11 +326,6 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
     private static func sampleRate(of device: AVCaptureDevice) -> Double {
         let rate = device.activeFormat.formatDescription.audioStreamBasicDescription?.mSampleRate ?? 0
         return rate > 0 ? rate : 48_000
-    }
-
-    /// An error as the debug log names it (`RecordingCaptureFormat.describe`).
-    static func describe(_ error: Error) -> String {
-        RecordingCaptureFormat.describe(error)
     }
 }
 
@@ -540,7 +528,7 @@ final class FileRecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegat
         if nsError.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true {
             return .finished
         }
-        return .failed("\(nsError.domain) \(nsError.code)")
+        return .failed(nsError.logSummary)
     }
 }
 #endif

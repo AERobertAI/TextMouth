@@ -29,35 +29,11 @@ enum SyncFolderIO {
         Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
     }
 
-    // MARK: A thread of its own for each call (B54)
-
-    /// The quality of service of the calling thread, which the work it waits for runs at; `.default` for a thread
-    /// that has none of its own.
-    static func callerQoS() -> DispatchQoS.QoSClass {
-        let qos = DispatchQoS.QoSClass(rawValue: qos_class_self()) ?? .default
-        return qos == .unspecified ? .default : qos
-    }
-
-    /// Runs `work` on a serial queue of its own at `qos`.
-    ///
-    /// Until B54, every coordinated call ran on one shared concurrent queue at utility QoS, while its caller waited
-    /// at a higher QoS on a semaphore, which lends the waited-on work no priority (B39). GCD starts such a queue's
-    /// work only while the process has a core to spare at that QoS and its pool of such threads is not full, so a
-    /// busy process held calls back: on GitHub's iPhone simulator a test's coordinated write began 53 seconds after
-    /// it was queued, its 30-second limit long gone. A serial queue is given a thread at once, whatever else the
-    /// process is doing, and at the caller's QoS the call is never passed over for lesser work.
-    static func runDetached(at qos: DispatchQoS.QoSClass, _ work: @escaping @Sendable () -> Void) {
-        DispatchQueue(label: "com.textmouth.sync-coordination", qos: DispatchQoS(qosClass: qos, relativePriority: 0)).async(execute: work)
-    }
-
     /// Runs the blocking `work` (a coordinated call, or a write that makes one) on a thread of its own at the
     /// calling task's QoS and awaits it, so a stuck iCloud Drive call holds neither an actor nor a cooperative
     /// thread for the limit it may take (R2).
     static func awaitDetached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        let qos = callerQoS()
-        return try await withCheckedThrowingContinuation { continuation in
-            runDetached(at: qos) { continuation.resume(with: Result { try work() }) }
-        }
+        try await OffMainWork.runThrowing(on: OffMainWork.detachedQueue(), work)
     }
 
     // MARK: Coordinated calls
@@ -136,7 +112,7 @@ enum SyncFolderIO {
         coordinate: @escaping @Sendable (NSFileCoordinator, NSErrorPointer, (URL) -> Void) -> Void
     ) throws -> T {
         let call = CoordinatedCall<T>()
-        runDetached(at: callerQoS()) {
+        OffMainWork.detachedQueue().async {
             var failure: NSError?
             coordinate(call.coordinator, &failure) { accessed in
                 guard call.begin() else { return }
