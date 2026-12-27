@@ -1040,6 +1040,20 @@ final class BrailleExportSignsTests: XCTestCase {
         ], contracted, readsAs: ["His --  there", "his --  it", "was --  he"])
     }
 
+    /// A lower word sign cannot touch a dash (EBAE XIII §39). The
+    /// table dropped the spaces next to an address after choosing
+    /// those signs, so "his" read as "?" and "were" as "(".
+    func testLowerWordsAcrossADashFromAnAddress() throws {
+        try assertWrites([
+            ("be -- www.a.org", "BE--_+WWW.A.ORG_:"),
+            ("enough -- www.a.org", "5\\<--_+WWW.A.ORG_:"),
+            ("were -- www.a.org", "W]E--_+WWW.A.ORG_:"),
+            ("www.a.org -- his", "_+WWW.A.ORG_:--HIS"),
+            ("www.a.org -- in", "_+WWW.A.ORG_:--IN"),
+            ("www.a.org -- was", "_+WWW.A.ORG_:--WAS"),
+        ], contracted)
+    }
+
     /// A typed dash of three hyphens lost its last cell to "com" in
     /// "them---eh". British 4.3.6 and 8.4.20 distinguish the two dashes.
     func testBritishTypedDashDoesNotBeginTheNextWord() throws {

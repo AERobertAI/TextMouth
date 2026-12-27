@@ -136,7 +136,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
 - The reach of a letter sign can cross a hyphen in "V-X".
   It ends at the dash in "X-Ray—but" or "&c.—it", where a gap lets liblouis read "but" or "it" as a word.
   The same gap keeps both cells of the dash before "his" and "was".
-  The word signs of "his" and "was" cannot touch a dash (EBAE XIII §39), so an American export spells out either word if liblouis dropped the space.
+  The lower signs of "be", "enough", "were", "his", "in" and "was" cannot touch a dash (EBAE XIII §39).
+  When liblouis drops a space on either side of the dash, `put_word` writes these words as they would appear beside a punctuation mark.
 - In American braille `is_range_letter` gives both letters of "A–Z." their own signs (EBAE II §12a(4)).
   The s in "BBC's—a" belongs to the abbreviation and starts no range.
   After a dash the letters "ch" are spelled out because ⠡ means "child" (XI §36), so the T of "DON'T—ch" can keep its capital sign.

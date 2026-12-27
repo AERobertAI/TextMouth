@@ -6444,6 +6444,7 @@ put_spelled_word(const widechar *print, int start, int end, cell_list *out) {
 	static const char *const spelled[][2] = {
 			{" you ", "y\\"}, {" out ", "\\t"}, {" this ", "?is"}, {" that ", "?at"}, {" which ", ":i*"}, {" shall ", "%all"}, {" child ", "*ild"},
 			{" still ", "/ill"}, {" just ", "ju/"}, {" rather ", "ra!r"}, {" very ", "v]y"}, {" every ", "\"ey"}, {" knowledge ", "\"kl$ge"},
+			{" were ", "w]e"}, {" enough ", "5\\<"},
 	};
 	for (size_t k = 0; k < sizeof spelled / sizeof spelled[0]; k++) {
 		if (is_listed(print, start, end, spelled[k][0])) {
@@ -6535,6 +6536,7 @@ put_word(const table_emphasis *emphasis, const widechar *print, int count, const
 	/* A number's sign ends at an apostrophe. */
 	if (after == CELL_BLANK || (word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'')) {
 		int next = word.next + 1;
+		int first = out->count;
 		int sign;
 		int signed_letter;
 		find_capitals(rules, print, count, word, capitals);
@@ -6544,11 +6546,12 @@ put_word(const table_emphasis *emphasis, const widechar *print, int count, const
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		if (!put_word_beside_apostrophe(rules, print, count, t, word, capitals, out))
 			put_capitals(print, t, word, capitals, signed_letter, out);
-		/* The table may drop a blank after writing the word sign,
-		   "His --  there". Beside the dash that sign is a quotation
-		   mark. Spell out the word (EBAE XIII §39). */
-		if (rules == RULES_AMERICAN && out->count > 0 && is_one_of(out->cells[out->count - 1], "80") &&
-				begins_with(t->chars, word.end, t->length, "--") && is_listed(print, word.i, word.next, " his was ")) {
+		/* The table may drop a blank on either side of a dash, as
+		   in "His --  there" and "www.a.org -- his". A lower word
+		   sign touching it can read as punctuation (EBAE XIII §39). */
+		if (rules == RULES_AMERICAN && out->count > first && is_lower_word(out->cells, out->count - 1, out->count) &&
+				(begins_with(t->chars, word.end, t->length, "--") || (first >= 2 && spells(out->cells, first - 2, first, "--"))) &&
+				is_listed(print, word.i, word.next, " be enough were his in was ")) {
 			out->count--;
 			put_spelled_word(print, word.i, word.next, out);
 		}
