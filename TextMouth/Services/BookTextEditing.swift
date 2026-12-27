@@ -314,11 +314,7 @@ final class BookTextEditSessions: Sendable {
     /// it replaces that holds a copy of the text discards that copy, unless
     /// the new session holds the same one.
     func begin(_ bookID: UUID, _ session: Session) {
-        let replaced = sessions.withLock { all -> Session? in
-            let previous = all[bookID]
-            all[bookID] = session
-            return previous
-        }
+        let replaced = sessions.withLock { $0.updateValue(session, forKey: bookID) }
         if let copy = replaced?.oldText, copy != session.oldText {
             copy.discard()
         }
