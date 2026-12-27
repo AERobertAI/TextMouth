@@ -1071,17 +1071,15 @@ struct ImportCandidates: Equatable {
     /// clue to the path they had inside the archive (FU37).
     var nestedMembers: [URL: [String]] = [:]
 
-    /// One name as found under the current extraction's root. No
-    /// component of the temporary folder belongs in the book's record.
-    static func path(of file: URL, in directory: URL) -> String {
-        file.pathComponents.dropFirst(directory.pathComponents.count).joined(separator: "/")
+    /// The path of `file` inside the archive: the names of the archives
+    /// around it, then its own path. A nested book's is known already; any
+    /// other lies in `directory`, where the archive was unpacked. No part of
+    /// that folder's own path belongs in the book's record: macOS spells the
+    /// folder in two ways, and its name changes with every download.
+    func member(_ file: URL, in directory: URL) -> [String] {
+        nestedMembers[file] ?? [AudioBookParser.relativeName(of: file, in: directory)]
     }
 
-    /// A nested path already includes its own archive's name. Direct
-    /// members are relative to the directory this search enumerated.
-    func member(_ file: URL, in directory: URL) -> [String] {
-        nestedMembers[file] ?? [Self.path(of: file, in: directory)]
-    }
     /// The archives inside that could not be searched, and the folders of
     /// DAISY books with files the batch passes over.
     var failures: [ZipImportFailure] = []
@@ -1166,7 +1164,7 @@ struct NestedArchiveUnpacking {
             )
         )
         if remembersMembers {
-            let path = ImportCandidates.path(of: archive, in: parent)
+            let path = AudioBookParser.relativeName(of: archive, in: parent)
             for book in found.books {
                 found.nestedMembers[book] = [path] + found.member(book, in: destination)
             }

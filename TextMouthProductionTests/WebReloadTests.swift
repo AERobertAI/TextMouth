@@ -144,9 +144,12 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         let member = try await addPage("/records.zip", to: model, addsToReadingList: true)
 
         XCTAssertNotNil(file.webSource)
-        XCTAssertEqual(member.webSource?.address, server.url("/records.zip"))
         XCTAssertNil(member.sourceFilePath, "the working copy is swept after import")
-        XCTAssertEqual(try BookInfo.load(from: member.tmbDirectory).metadata.webSource, member.webSource)
+        // The library's row and the book's own record both name the file inside the archive.
+        for source in [member.webSource, try BookInfo.load(from: member.tmbDirectory).metadata.webSource] {
+            XCTAssertEqual(source?.address, server.url("/records.zip"))
+            XCTAssertEqual(source?.archiveMember, ["Invoices.txt"])
+        }
         XCTAssertEqual([file.folderPath, member.folderPath], [folderPath, folderPath])
         XCTAssertEqual(model.readingList.bookIDs, [file.id, member.id])
     }
