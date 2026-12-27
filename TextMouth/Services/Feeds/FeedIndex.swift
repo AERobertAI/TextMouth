@@ -235,9 +235,8 @@ enum FeedIndexFiles {
     /// - the rows of its index, read through `reader`, which the app's
     ///   leaves a file only in the cloud there (`SavedFile.readWithoutDownloading`,
     ///   as a feed's record is read); with `fromPackages`, as while the
-    ///   library index is recovered, only those this TextMouth cannot read,
-    ///   the packages' records, which hold the latest state, standing in for
-    ///   the others, as they do for the provisional library's books;
+    ///   library index is recovered, prefer the packages' latest records,
+    ///   keeping the index rows of packages whose records cannot be read;
     /// - and a row for every package in its folder the index does not list,
     ///   read from the package's record, as a download whose save a crash cut
     ///   short leaves one.
@@ -271,6 +270,7 @@ enum FeedIndexFiles {
     ) -> Contents {
         let indexURL = FeedPaths.indexFile(of: feedID, in: root)
         var rows: [Book] = []
+        var recoveryRows: [String: [Book]] = [:]
         var kept: [UnreadableLibraryRow] = []
         var indexBytes: Data?
         var isLeftAlone = false
@@ -281,7 +281,9 @@ enum FeedIndexFiles {
             do {
                 let index = try decoded(data)
                 kept = index.unreadableRows
-                if !fromPackages {
+                if fromPackages {
+                    recoveryRows = Dictionary(grouping: index.books, by: \.tmbDirectoryName)
+                } else {
                     rows = index.books
                     indexBytes = data
                 }
@@ -309,7 +311,9 @@ enum FeedIndexFiles {
             preserveUnusable(indexURL, of: feedID, bytes: nil, because: reason)
         }
         let listed = Set(rows.map(\.tmbDirectoryName))
-        let unlisted = rowsFromPackages(of: feedID, in: root, excluding: listed, keptRows: KeptRowPackages(kept))
+        let unlisted = rowsFromPackages(
+            of: feedID, in: root, excluding: listed, keptRows: KeptRowPackages(kept), recovering: recoveryRows
+        )
         if indexBytes != nil, !unlisted.isEmpty {
             DiagnosticLog.event(
                 .feeds,
@@ -330,13 +334,14 @@ enum FeedIndexFiles {
     /// index this TextMouth cannot read, V03), read from the package's
     /// record, read with dataless files left in the cloud: every package
     /// holding a readable record and no removal marker. A staged package,
-    /// whose name is hidden, is never one; a record only in the cloud is
-    /// left for a launch that finds it here, which takes it then.
+    /// whose name is hidden, is never one. During recovery only, a package
+    /// whose record cannot be read keeps its own feed index rows (FU74).
     private static func rowsFromPackages(
         of feedID: UUID,
         in root: URL,
         excluding listed: Set<String>,
-        keptRows: KeptRowPackages
+        keptRows: KeptRowPackages,
+        recovering recoveryRows: [String: [Book]]
     ) -> [Book] {
         let folder = FeedPaths.itemsFolder(of: feedID, in: root)
         let names = DatalessFiles.withoutDownloading {
@@ -350,8 +355,10 @@ enum FeedIndexFiles {
             // The marker is looked up with downloads refused, since a package
             // only in the cloud would be downloaded on the main thread; the
             // record read below is refused too, and skips the package.
-            guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: marker.path) }),
-                  let record = try? DatalessFiles.withoutDownloading({ try StoredBookRecord.read(from: package) }).info else {
+            guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: marker.path) }) else { continue }
+            guard let record = try? DatalessFiles.withoutDownloading({ try StoredBookRecord.read(from: package) }).info else {
+                // Rebuild writes the feed index too. Never drop an episode just because its own record is unavailable.
+                if let indexed = recoveryRows[name] { rows.append(contentsOf: indexed) }
                 continue
             }
             rows.append(Book(

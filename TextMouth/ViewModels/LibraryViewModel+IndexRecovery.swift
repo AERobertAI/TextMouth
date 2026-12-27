@@ -608,8 +608,8 @@ extension LibraryViewModel {
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
     /// library index could not be, or while the data directory was away, so
-    /// the session holds their latest state. A feed only the loaded library
-    /// read keeps its rows from there.
+    /// the session holds their latest state. An episode only the loaded
+    /// library read keeps its row from there.
     nonisolated static func carryingRecoverySessionState(
         from provisional: Library,
         into loaded: Library,
@@ -639,8 +639,7 @@ extension LibraryViewModel {
 
     /// The feed shelf of a library merged from `session` into `loaded`
     /// (FR11): every feed item of `session`, among its books or on its
-    /// shelf, and, of each feed `session` keeps no index of, the rows
-    /// `loaded` read, with every feed's index either keeps kept. An index
+    /// shelf, and any other episodes `loaded` read. An index
     /// file `session` leaves alone stays left alone; one only `loaded` left
     /// alone (only in the cloud when it was read again) is left alone when
     /// its rows come from `loaded`, which then stand in for it, and not when
@@ -652,9 +651,16 @@ extension LibraryViewModel {
         items.shelveFeedItems()
         var shelf = items.feedShelf
         let sessionFeeds = shelf.indexedFeedIDs
+        // A package record may have been unreadable at launch even though another episode of the same
+        // feed was present. Keep what the listener used here, including a new download of the same item,
+        // and recover the missing episodes independently from the feed index (FU74).
+        let sessionIDs = Set(shelf.rows.map(\.id))
+        let sessionItems = Set(shelf.rows.compactMap(\.feedLink))
         for row in loaded.feedShelf.rows {
-            guard let feedID = row.feedLink?.feedID, !sessionFeeds.contains(feedID) else { continue }
+            guard let link = row.feedLink, !sessionIDs.contains(row.id),
+                  link.itemID.isEmpty || !sessionItems.contains(link) else { continue }
             shelf.put(row)
+            if loaded.feedShelf.indexesLeftAlone.contains(link.feedID) { shelf.leaveIndexAlone(of: link.feedID) }
         }
         for feedID in loaded.feedShelf.indexedFeedIDs {
             shelf.keepIndex(of: feedID)

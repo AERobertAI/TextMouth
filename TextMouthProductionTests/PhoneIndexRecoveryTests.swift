@@ -6,6 +6,73 @@ import XCTest
 /// isolated library. No sync folder or network is involved.
 @MainActor
 final class PhoneIndexRecoveryTests: XCTestCase {
+    /// One episode's record can be unreadable when recovery starts. Try Again must take its row from
+    /// the feed index, even when the session already holds another episode of that feed (FU74).
+    func testTryAgainKeepsEveryEpisodeOfAPartlyReadFeed() throws {
+        let root = try makeCurrentDataDirectory("feed-recovery")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let feed = UUID()
+        /// An episode whose file is here. Only the first one has a readable record at launch.
+        func episode(_ name: String) throws -> Book {
+            let package = FeedPaths.packageDirectory(named: name + ".tmb", of: feed, in: root)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            let file = package.appendingPathComponent("article.txt")
+            try Data("The next train leaves at ten.".utf8).write(to: file)
+            return Book(
+                title: name, format: .txt, filePath: file.path, md5Hash: name,
+                tmbDirectoryName: package.lastPathComponent, feedLink: FeedBookLink(feedID: feed, itemID: name)
+            )
+        }
+        let first = try episode("Morning"), second = try episode("Evening")
+        try first.saveBookInfoThrowing()
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertNotNil(model.bookByID(first.id))
+        XCTAssertNil(model.bookByID(second.id))
+        let place = ReadingPosition(chapterIndex: 0, characterOffset: 8)
+        model.updateBook(id: first.id) { $0.readingPosition = place }
+
+        // Both indexes have arrived. The feed's earlier row must not undo the reading done in recovery.
+        try sandbox.stageValid(Library(), at: sandbox.indexURL)
+        let index = FeedIndex(feedID: feed, books: [first, second])
+        try FeedIndexFiles.encoded(index).write(to: FeedPaths.indexFile(of: feed, in: root))
+        model.retryLibraryIndex()
+
+        XCTAssertNil(model.indexRecovery)
+        XCTAssertEqual(model.bookByID(first.id)?.readingPosition, place)
+        XCTAssertEqual(model.bookByID(second.id)?.title, second.title)
+        XCTAssertEqual(Set(model.library.books.map(\.id)), [first.id, second.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        XCTAssertEqual(Set(FeedIndexFiles.read(feedID: feed, in: root).rows.map(\.id)), [first.id, second.id])
+
+        // Rebuild also writes the feeds' indexes. A second damaged library index must not cost the feed
+        // the episode whose file is here but whose own record still cannot be read.
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let reopened = LibraryViewModel(initializeServices: false)
+        reopened.loadLibraryIndex()
+        XCTAssertNotNil(reopened.indexRecovery)
+        reopened.rebuildLibraryIndex()
+        XCTAssertNil(reopened.indexRecovery)
+        XCTAssertEqual(Set(FeedIndexFiles.read(feedID: feed, in: root).rows.map(\.id)), [first.id, second.id])
+    }
+
+    /// Another download of the same episode may have a new book ID. Its earlier row stays out, even if the
+    /// returned index has a second episode to add from that feed.
+    func testASecondDownloadKeepsItsOwnRowWhenTheFeedIndexReturns() throws {
+        let feed = UUID()
+        var episode = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
+        episode.feedLink = FeedBookLink(feedID: feed, itemID: "episode")
+        let older = episode.withID(UUID())
+        var other = episode.withID(UUID())
+        other.feedLink = FeedBookLink(feedID: feed, itemID: "other")
+        let shelf = LibraryViewModel.feedItems(
+            of: Library(books: [episode]), over: Library(feedShelf: FeedShelf(rows: [older, other]))
+        )
+        XCTAssertEqual(shelf.rows.map(\.id), [episode.id, other.id])
+    }
+
     /// Failed retries and every way out of the sheet leave the index
     /// untouched and sync paused. Reopening shows the same temporary list.
     func testRetryAndDismissProtectTheIndex() throws {

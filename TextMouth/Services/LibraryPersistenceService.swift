@@ -674,8 +674,8 @@ enum LibraryPersistenceService {
     /// shelf, each feed's index kept, for the library model to join the rows
     /// whose files are here to its books once the startup repair is done
     /// (FR11). With `fromPackages`, as while the library index is recovered,
-    /// the packages' records are read in place of the rows of the indexes
-    /// that this TextMouth can read. What was read
+    /// each readable package record supersedes its feed index row.
+    /// What was read
     /// of each index is noted, so the first save writes only what changed,
     /// and an index left alone, such as one only in the cloud, is left alone
     /// by every save (`FeedShelf.indexesLeftAlone`).

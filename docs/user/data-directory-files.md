@@ -89,6 +89,7 @@ It names those books, so that a launch after a crash takes their newer positions
 
 library.json.unreadable- followed by a date and time: a preserved copy of an index that could not be read.
 If TextMouth can't read library.json, it offers Try Again and Rebuild Library Index on both devices.
+If an episode's record can't be read, TextMouth looks for it in the feed's own index, including when you choose Try Again.
 Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
