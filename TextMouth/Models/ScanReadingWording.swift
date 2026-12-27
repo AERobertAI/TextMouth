@@ -81,6 +81,12 @@ enum ScanReadingWording {
         }
     }
 
+    /// A Mac reader has already asked, but another window is in front of it.
+    static func questionOpen(in title: String) -> String {
+        // Translators: VoiceOver announcement when the question about pages with less text is already open in another window. %@ is the book title.
+        InterfaceText.line("scanReading.lessText.questionOpen", "A question about pages with less text is open in “\(title)”.")
+    }
+
     /// What Redo Text Extraction adds to what it did when it can't ask at once
     /// about the `count` books that wait for an answer.
     static func asksLater(_ count: Int) -> String {

@@ -730945,6 +730945,162 @@
         }
       }
     },
+    "scanReading.lessText.questionOpen" : {
+      "comment" : "VoiceOver announcement when the question about pages with less text is already open in another window. %@ is the book title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هناك سؤال مفتوح في “%@” عن الصفحات التي أصبح نصها أقل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এ কম লেখা পাওয়া গেছে এমন পৃষ্ঠাগুলো নিয়ে একটি প্রশ্ন খোলা আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In „%@“ ist eine Frage zu Seiten mit weniger Text geöffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A question about pages with less text is open in “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En “%@” hay una pregunta abierta sobre las páginas con menos texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در «%@» پرسشی دربارهٔ صفحه‌هایی با متن کمتر باز است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une question sur les pages qui contiennent moins de texte est ouverte dans « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בספר ״%@״ פתוחה שאלה על עמודים שבהם יש פחות טקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” में कम पाठ वाले पृष्ठों के बारे में एक सवाल खुला है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ada pertanyaan yang terbuka di “%@” tentang halaman dengan teks yang lebih sedikit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In “%@” è aperta una domanda sulle pagine con meno testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」で、テキストが減ったページについての質問が表示されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’에 텍스트가 줄어든 페이지에 관한 질문이 열려 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In ‘%@’ staat een vraag open over pagina’s met minder tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W oknie książki „%@” czeka pytanie o strony z mniejszą ilością tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Há uma pergunta aberta em “%@” sobre as páginas com menos texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В окне книги «%@» открыт вопрос о страницах, на которых стало меньше текста."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I ”%@” finns en öppen fråga om sidor med mindre text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใน “%@” มีคำถามเปิดอยู่เกี่ยวกับหน้าที่มีข้อความน้อยลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabında daha az metin içeren sayfalarla ilgili bir soru açık."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У вікні книги «%@» відкрито запитання про сторінки, на яких стало менше тексту."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” میں کم متن والے صفحات کے بارے میں ایک سوال کھلا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trong “%@” đang có một câu hỏi về các trang có ít văn bản hơn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "《%@》中有一个关于文本减少的页面的问题正等你回答。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "《%@》中有一個關於文字變少的頁面的問題正等你回答。"
+          }
+        }
+      }
+    },
     "scanReading.lessText.title" : {
       "comment" : "Title of a question: scanned books were read again by text recognition, and some of their pages have less text than before.",
       "extractionState" : "manual",

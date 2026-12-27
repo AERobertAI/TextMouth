@@ -305,7 +305,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         XCTAssertEqual(reader.scanQuestion, .lessText(PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 2)])))
         XCTAssertEqual(
             reader.lastAnnouncement,
-            "1 book came back with less text on some pages, and keeps its text until you choose. TextMouth asks when you open it."
+            "A question about pages with less text is open in “\(book.title)”."
         )
     }
 
