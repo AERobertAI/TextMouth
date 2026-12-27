@@ -86,32 +86,12 @@ readonly GOLDEN_CLASSES=(
     ReflectionNamesTests
 )
 
-# The settings that make a Release build testable, each as one argument for
-# xcodebuild (see the header for why each is here).
-# The size settings come from Scripts/size_settings.py, less the flags in its
-# LEFT_OUT_FOR_TESTS (see the header).
-size_settings=()
-while IFS= read -r setting; do
-    size_settings+=("$setting")
-done < <(python3 -I -B "$SCRIPT_DIR/../size_settings.py" --list --without "-internalize-at-link")
-
-readonly RELEASE_TESTABLE_SETTINGS=(
-    -configuration Release
-    SWIFT_OPTIMIZATION_LEVEL=-Osize
-    "${size_settings[@]}"
-    ENABLE_TESTABILITY=YES
-    LD_EXPORT_SYMBOLS=YES
-    DEAD_CODE_STRIPPING=NO
-    DEPLOYMENT_POSTPROCESSING=NO
-    STRIP_INSTALLED_PRODUCT=NO
-    CLANG_COVERAGE_MAPPING=NO
-)
-
-# run-area.py takes each xcodebuild argument as --xcodebuild-arg=ARG (with an
-# equals sign, since a few start with a hyphen), so build the list here.
+# The candidate and the golden tests share the testable settings above.
+# Stop if they cannot be read. The equals sign keeps a leading hyphen in an argument.
+settings=$(python3 -I -B "$SCRIPT_DIR/../size_settings.py" --testable) || exit 2
 xcodebuild_args=()
-for setting in "${RELEASE_TESTABLE_SETTINGS[@]}"; do
+while IFS= read -r setting; do
     xcodebuild_args+=("--xcodebuild-arg=$setting")
-done
+done <<< "$settings"
 
 exec python3 -I -B "$SCRIPT_DIR/run-area.py" "$@" "${xcodebuild_args[@]}" "${GOLDEN_CLASSES[@]}"

@@ -91,6 +91,8 @@ class SizeSettingsTests(unittest.TestCase):
             with on_github(github):
                 printed = subprocess.run([str(script), "--dry-run", "--no-slot"], capture_output=True, text=True,
                                          check=True).stdout
+                status, testable, error = run(["--testable"])
+                self.assertEqual((status, error), (0, ""))
                 expected = size_settings.settings(without=size_settings.LEFT_OUT_FOR_TESTS)
                 whole = size_settings.settings()
             command = shlex.split(printed)
@@ -99,6 +101,14 @@ class SizeSettingsTests(unittest.TestCase):
                 self.assertIn(setting, command, github)
             self.assertNotIn("internalize", printed, github)
             self.assertIn("internalize", " ".join(whole), "or this test says nothing")
+            # A candidate and the golden tests must use the same testable Release settings.
+            flags = testable.splitlines()
+            self.assertEqual(flags[:2], ["-configuration", "Release"])
+            self.assertEqual(command[command.index("-configuration"):][:len(flags)], flags)
+            for flag in [*expected, "SWIFT_OPTIMIZATION_LEVEL=-Osize", "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES",
+                         "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO", "STRIP_INSTALLED_PRODUCT=NO",
+                         "CLANG_COVERAGE_MAPPING=NO"]:
+                self.assertIn(flag, flags)
 
     def test_every_other_build_with_the_settings_builds_an_app_and_no_test(self):
         # The iPhone's two builds and the Makefile's rule pass every setting of the profile, -internalize-at-link too.
