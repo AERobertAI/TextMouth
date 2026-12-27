@@ -55,15 +55,19 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         )
     }
 
-    /// Adds the page at `path` through the sheet's model and waits for its
-    /// import; the book as the library holds it.
-    private func addPage(_ path: String, to model: LibraryViewModel, addsToReadingList: Bool = false) async throws -> Book {
+    /// Adds the page or file at `path` through the sheet's model and waits
+    /// for the import of the `count` books it brings; the last of them as
+    /// the library holds it.
+    @discardableResult
+    private func addPage(
+        _ path: String, to model: LibraryViewModel, addsToReadingList: Bool = false, bringing count: Int = 1
+    ) async throws -> Book {
         let before = model.library.books.count
         let sheet = makeSheet(for: model, addsToReadingList: addsToReadingList)
         sheet.address = server.url(path).absoluteString
         await sheet.add()?.value
         XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
-        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + 1 }
+        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + count }
         return try XCTUnwrap(model.library.books.last)
     }
 
@@ -192,16 +196,6 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
-    /// Adds the archive at `path`, which holds `count` books, and returns them as the library holds them.
-    private func addArchive(_ path: String, of count: Int, to model: LibraryViewModel) async throws -> [Book] {
-        let sheet = makeSheet(for: model)
-        sheet.address = server.url(path).absoluteString
-        await sheet.add()?.value
-        XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
-        await waitFor("the archive's books are imported", timeout: 60) { model.library.books.count == count }
-        return model.library.books
-    }
-
     /// An archive changes with any of its books. One whose own file is the
     /// same keeps its package, with an edit of its text, and isn't said to
     /// be updated. The next request sends the new archive's validators.
@@ -211,9 +205,9 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         changed.headers["ETag"] = "\"v2\""
         server.serve(path, try archive(["Orders.txt": orders, "Rota.txt": Data("Early shift on Friday.".utf8)]), changed, changed)
         let model = makeLibrary()
-        let added = try await addArchive(path, of: 2, to: model)
-        let same = try XCTUnwrap(added.first { $0.webSource?.archiveMember == ["Orders.txt"] })
-        let other = try XCTUnwrap(added.first { $0.webSource?.archiveMember == ["Rota.txt"] })
+        try await addPage(path, to: model, bringing: 2)
+        let same = try XCTUnwrap(model.bookAdded(fromWebAddress: server.url(path), archiveMember: ["Orders.txt"]))
+        let other = try XCTUnwrap(model.bookAdded(fromWebAddress: server.url(path), archiveMember: ["Rota.txt"]))
 
         let kept = await model.reloadFromWeb(bookID: same.id, network: network)
         XCTAssertEqual(kept, .unchanged(WebSourceWording.unchanged(bookTitle: same.title)))

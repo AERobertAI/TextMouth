@@ -636,20 +636,35 @@ extension LibraryViewModel {
     /// with the copy the book holds: the check's time, no problem, and
     /// whatever `change` sets besides. `digest` is that of the file the
     /// answer is about: an archive can change while this book in it stays.
+    /// The answer stands for the archive's other books that came from the
+    /// same file, so their own schedules needn't fetch it once for each.
     private func unchanged(
         _ book: Book, holding digest: String?, at now: Date, _ change: (inout WebSource) -> Void
     ) -> WebReloadOutcome {
-        updateBook(id: book.id) { row in
-            guard var source = row.webSource else { return }
-            source.lastChecked = now
-            source.lastProblem = nil
-            source.failedReloads = nil
-            source.lastFailed = nil
-            if source.archiveMember != nil { source.digest = digest }
-            change(&source)
-            row.webSource = source
+        for id in [book.id] + othersFromTheArchive(of: book, holding: digest) {
+            updateBook(id: id) { row in
+                guard var source = row.webSource else { return }
+                source.lastChecked = now
+                source.lastProblem = nil
+                source.failedReloads = nil
+                source.lastFailed = nil
+                if source.archiveMember != nil { source.digest = digest }
+                change(&source)
+                row.webSource = source
+            }
         }
         return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
+    }
+
+    /// The other books that came from the archive at `book`'s address when
+    /// its file had `digest`; none for a book that came from no archive. One
+    /// that is being reloaded now would take a new record for a change.
+    private func othersFromTheArchive(of book: Book, holding digest: String?) -> [UUID] {
+        guard let digest, let source = book.webSource, source.archiveMember != nil else { return [] }
+        return library.libraryBooks.filter { other in
+            guard other.id != book.id, !reloadingWebBooks.contains(other.id), let its = other.webSource else { return false }
+            return its.archiveMember != nil && !its.awaitsFirstLoad && its.digest == digest && its.comparisonKey == source.comparisonKey
+        }.map(\.id)
     }
 
     /// The same of a copy that was fetched as `source`, whose validators are

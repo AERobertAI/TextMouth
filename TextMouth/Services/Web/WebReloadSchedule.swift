@@ -186,9 +186,11 @@ final class WebReloadScheduler {
         defer { isReloading = false }
         var tried: [(bookID: UUID, outcome: WebReloadOutcome)] = []
         for book in dueBooks(in: library, at: environment.now()) {
-            // Asked again now: an earlier book's reload took time, and this one may have been opened meanwhile.
-            guard !Task.isCancelled, !library.isBookBusyForSync(book.id) else { continue }
+            // Asked again now: an earlier book's reload took time, and this one may have been opened meanwhile,
+            // or the answer about its archive stood for it too.
             let now = environment.now()
+            guard !Task.isCancelled, library.bookByID(book.id)?.webSource?.isDue(at: now) == true,
+                  !library.isBookBusyForSync(book.id) else { continue }
             let outcome = await library.reloadFromWeb(bookID: book.id, network: environment.network, now: now, origin: .scheduled)
             tried.append((book.id, outcome))
             switch outcome {
