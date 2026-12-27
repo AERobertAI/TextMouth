@@ -110,13 +110,14 @@ The book's style never hides a word that is read aloud.
   Pictures hidden by a parent keep `aria-hidden` of their own.
 
 ## Documents several chapters share
-<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
 
 A DAISY 2.02 book with one content document, and an HTML book or a web archive held as several chapters, have one document for every chapter (`Document.isShared`).
 - Every chapter's words line up with the document at once, end to end, and the shown chapter's result is kept (`align(chapter:of:page:)`, with each chapter's text from `readings(of:shown:)`).
   Lined up alone, a chapter's common words paired with the same words of the chapters before it, since the diff pairs a word as early as it can: of ten chapters of Pride and Prejudice in one document, eight were refused, and one would have shown the chapter before it too.
   Together, all 60 of that book's chapters line up with their own stretch, in about 34 ms for each chapter shown, on a Mac.
 - `setupAligned` with `trims` shows only the chapter's part.
+  It keeps every node through the end of the final word, even when the book sets its ending in italics.
   Everything at or before the other chapters' last text before the part, or at or after their first text after it, gets `data-tm-outside`, which TextMouth's style sheet hides: blocks, pictures, and rules alike.
   What lies between the part and those texts, such as a picture between two chapters, shows with both.
   An element around a block of the part is never hidden, only what in it is the other chapters'.

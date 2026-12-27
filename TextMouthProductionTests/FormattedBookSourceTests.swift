@@ -194,7 +194,10 @@ final class FormattedBookSourceTests: XCTestCase {
     /// Serve one book through the app's handler and line up its actual DOM
     /// with the spoken chapter, on both platforms (FU55).
     @MainActor
-    private func load(_ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true) async throws {
+    private func load(
+        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
+        following: [String] = [], window: Range<Int>? = nil
+    ) async throws {
         let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
         try Data(html.utf8).write(to: file)
         page.handler.files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
@@ -209,10 +212,14 @@ final class FormattedBookSourceTests: XCTestCase {
         ]]) as? [String: Any]
         let texts = try XCTUnwrap(prepared?["texts"] as? [String])
         let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
-        let aligned = FormattedTextAlignment.align(chapter: text, page: .init(texts: texts, blocks: blocks))
+        let aligned = FormattedTextAlignment.align(chapter: 0, of: [text] + following, page: .init(texts: texts, blocks: blocks))
         XCTAssertTrue(aligned.isGood)
-        let result = await page.script("return textmouth.setupAligned(words, map, length, false, [-1,-1], {})", [
-            "words": aligned.words, "map": aligned.blockMap, "length": aligned.pageLength
+        let shown = window ?? 0..<text.utf16.count
+        let part = aligned.part(in: shown)
+        XCTAssertFalse(part.blocks.isEmpty)
+        let result = await page.script("return textmouth.setupAligned(words, map, length, trims, edges, {})", [
+            "words": part.words, "map": part.blockMap, "length": part.pageLength,
+            "trims": !following.isEmpty, "edges": aligned.edges(of: shown)
         ]) as? [String: Any]
         XCTAssertEqual(result?["ok"] as? Bool, true)
     }
@@ -231,6 +238,24 @@ final class FormattedBookSourceTests: XCTestCase {
             return ['p', 'span', '#rule', '#extra'].map(s => !!document.querySelector(s).closest('[aria-hidden="true"]'));
             """) as? [Bool]
         XCTAssertEqual(hidden, [false, false, true, true])
+    }
+
+    /// The last word of a shared chapter can end inside an inline element.
+    /// Keep its ending and the next picture when trimming both page edges.
+    @MainActor
+    func testTheLastPageKeepsTheWholeSpokenWordAndThePictureBetweenChapters() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let text = "Intro\nTake the footbridge"
+        try await load("""
+            <html><body><p id="before">Intro</p><p>Take the foot<em aria-hidden="true">bridge</em></p>
+            <img alt="A crossing"><p id="after">Next chapter</p></body></html>
+            """, reading: text, in: page, following: ["Next chapter"], window: 6..<text.utf16.count)
+        let shown = await page.script("""
+            return ['#before', 'em', 'img', '#after'].map(s =>
+              !document.querySelector(s).closest('[data-tm-outside], [aria-hidden="true" i]'));
+            """) as? [Bool]
+        XCTAssertEqual(shown, [false, true, true, false])
     }
 
     /// The word at a sentence's end may run through two nodes. The blank

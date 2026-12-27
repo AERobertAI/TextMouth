@@ -167,6 +167,7 @@ The words read aloud are the same as in plain text, and the highlight follows th
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
 - A link to a web or mail address asks first, as in TextMouth's own page.
 - TextMouth shows the words it speaks and makes them available to VoiceOver even if the book hides them.
+  The final word of a chapter stays on the page even if the book puts part of it in italics.
 - Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.
 - Use the book's style starts checked under Playback, Formatted Text.
   Uncheck it for the system font and colors while keeping pictures and tables.

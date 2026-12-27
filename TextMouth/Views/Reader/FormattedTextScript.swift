@@ -599,8 +599,9 @@ enum FormattedTextScript {
         // the one the page before ends in. Both pages cut at the same place.
         const cutsStart = edges[0] >= 0 && wordCount > 0;
         const cutsEnd = edges[1] >= 0 && wordCount > 0;
+        const lastEnd = wordCount ? words[words.length - 2] + words[words.length - 1] : 0;
         const lastBefore = cutsStart ? cutAfter(edges[0], starts) : null;
-        if (cutsEnd) { cutAfter(words[4 * wordCount - 2] + words[4 * wordCount - 1], starts); }
+        if (cutsEnd) { cutAfter(lastEnd, starts); }
         const count = map.length / 3;
         const indexOfBlock = new Map();
         for (let index = 0; index < count; index++) {
@@ -689,7 +690,8 @@ enum FormattedTextScript {
         const cuts = aligned.cuts;
         if ((trims || cuts) && wordCount > 0) {
           const first = lastAtOrBefore(starts, words[2]);
-          const last = lastAtOrBefore(starts, words[4 * (wordCount - 1) + 2]);
+          // The last word may end in another element, still on this page.
+          const last = lastAtOrBefore(starts, lastEnd - 1);
           const ownBlocks = new Set();
           const around = new Set();
           for (let index = first; index <= last; index++) {
