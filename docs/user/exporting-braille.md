@@ -163,7 +163,7 @@ English Braille, American Edition (EBAE), contracted or not, carries them too, b
 - TextMouth reads each paragraph back before it keeps the signs.
   If any word would come back changed, the whole paragraph is written plain.
   For example, "cat" keeps its italics, but an italic "doc" on its own would read as the file ending ".doc".
-- A literal ".cat" or "=it" is written in computer braille so it reads back with its period or equals sign.
+- TextMouth writes ".cat", ".git_config" and "=it" in computer braille so they keep their punctuation.
 - Emphasis on a part of a word is not written, nor on a single letter that has a letter sign.
 - Neither is emphasis that sets nothing apart: a centered heading, a list of single words, or a whole quotation, all in one style.
 

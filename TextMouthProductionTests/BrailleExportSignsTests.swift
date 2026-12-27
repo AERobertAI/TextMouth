@@ -888,6 +888,24 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("See www.a.org, (www.b.org).", ",SEE _+WWW.A.ORG_:1 7_+WWW.B.ORG_:74")], uncontracted)
     }
 
+    /// Keep punctuation inside a literal name in computer braille (EBAE
+    /// Appendix C §3d). Ending it at an apostrophe turned ".cat's" into
+    /// ".cat'so", and the letter sign in ".a_b" reached across a dash.
+    func testAmericanLiteralNamesKeepTheirOwnPunctuation() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                (".cat’s", "_+.CAT'S_:"), ("(.exe's)", "7_+.EXE'S_:7"),
+                (".a_b-like", "_+.A__B-LIKE_:"), (".git_config", "_+.GIT__CONFIG_:"),
+                (".a-b-c", "_+.A-B-C_:"), ("=c++", "_+=C++_:"),
+            ], table)
+            // A trailing ellipsis stays outside the name.
+            try assertWrites([(".a_b...", "_+.A__B_:'''")], table, readsAs: [".a_b. . ."])
+        }
+        try assertWrites([
+            (".a_b--again", "_+.A__B_:--AG"), ("(=c++)-thing", "7_+=C++_:7-?+"),
+        ], contracted, readsAs: [".a_b -- again", "(=c++)-thing"])
+    }
+
     /// A lowercase file name or expression whose cells could be an italic
     /// word takes computer braille like an address (EBAE Appendix C §3).
     /// A single hyphen keeps the word together. Capitals and numbers have
