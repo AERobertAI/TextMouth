@@ -978,7 +978,7 @@ final class GoToPageTests: XCTestCase {
         let panel = JumpFieldPanel.accessibilityID
         let size = NSSize(width: 640, height: 400)
         for closing in [JumpInputValidator.jumpTitle, CommonWording.cancel] {
-            for place in ["the book's text", "the total time", "a button"] {
+            for place in ["the book's text", "the book's text, past Cancel", "the total time", "a button"] {
                 let what = "\(closing), with VoiceOver on \(place)"
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }
@@ -988,7 +988,7 @@ final class GoToPageTests: XCTestCase {
                 /// The element that VoiceOver is taken to, once SwiftUI has made it.
                 @MainActor func spot(in view: NSView) -> NSObject? {
                     switch place {
-                    case "the book's text":
+                    case "the book's text", "the book's text, past Cancel":
                         let area = appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
                         return area.flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
                     case "the total time": return appElement(under: view) { spokenWords(of: $0) == total }
@@ -1013,13 +1013,20 @@ final class GoToPageTests: XCTestCase {
                     var words: [String] = []
                     _ = appElement(under: view) { words += [spokenWords(of: $0)].compactMap { $0 }; return false }
                     let next = try XCTUnwrap(spot(in: view), "VoiceOver has nothing to go on to: \(what); the window says \(words)")
+                    if place.hasSuffix("past Cancel"), NSApp.isFullKeyboardAccessEnabled {
+                        // VoiceOver takes the keyboard along to the panel's buttons, which it passes on its way, and there it stays.
+                        let cancel: AnyObject? = appElement(under: view) { $0.accessibilityLabel?() == CommonWording.cancel }
+                        cancel?.setAccessibilityFocused?(true)
+                        let isOnCancel = waitUntil(timeout: 5) { cancel?.isAccessibilityFocused?() == true }
+                        XCTAssertTrue(isOnCancel && VoiceOverLanding.keyboardIsInside(panel, in: window), "the keyboard isn't on Cancel: \(what)")
+                    }
                     VoiceOverLanding.shared.voiceOverLanded(on: next)
                     if place == "a button" { window.makeFirstResponder(nil) }
 
                     asked = []
                     try pressButton(named: closing, in: view, saysYes: false)
                     let names = asked.map { $0 === next ? place : $0.accessibilityIdentifier?() ?? "something else" }
-                    let isAskedFor = ["the book's text": [ReaderTextArea.accessibilityID], "the total time": [place]][place] ?? []
+                    let isAskedFor = place.hasPrefix("the book's text") ? [ReaderTextArea.accessibilityID] : place == "a button" ? [] : [place]
                     XCTAssertEqual(Set(names), Set(isAskedFor), what)
                     VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(spot(in: view) ?? next))
                 }
