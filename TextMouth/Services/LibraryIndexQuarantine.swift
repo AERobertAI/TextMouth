@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// Preserves a library index that TextMouth could not use, as a sibling file
@@ -83,9 +84,9 @@ enum LibraryIndexQuarantine {
         // A hard-linked copy shares the index's storage and changes with it
         // (for example, when the file is edited in place), so only a copy
         // stored separately counts as already preserving these bytes.
-        let indexIdentity = fileIdentity(of: indexURL)
+        let indexIdentity = FileIdentity(itemAt: indexURL)
         let earlierCopy = existingCopies(of: indexURL, marker: marker).first { copy in
-            fileIdentity(of: copy) != indexIdentity && contents(of: copy, match: bytes)
+            FileIdentity(itemAt: copy) != indexIdentity && contents(of: copy, match: bytes)
         }
         if let earlierCopy {
             return earlierCopy
@@ -99,8 +100,8 @@ enum LibraryIndexQuarantine {
     /// falling back to a file copy on volumes without hard links.
     private static func preserveByLinking(_ indexURL: URL, marker: String, now: Date) -> URL? {
         // Nothing is left to preserve when the file vanished meanwhile.
-        guard let identity = fileIdentity(of: indexURL) else { return nil }
-        let earlierLink = existingCopies(of: indexURL, marker: marker).first { fileIdentity(of: $0) == identity }
+        guard let identity = FileIdentity(itemAt: indexURL) else { return nil }
+        let earlierLink = existingCopies(of: indexURL, marker: marker).first { FileIdentity(itemAt: $0) == identity }
         if let earlierLink {
             return earlierLink
         }
@@ -159,23 +160,5 @@ enum LibraryIndexQuarantine {
             return false
         }
         return (try? Data(contentsOf: url)) == bytes
-    }
-
-    /// The device and inode numbers of the item at `url`, which are equal
-    /// exactly when two names are hard links to one file. They are read
-    /// without opening the file, so its permissions do not matter.
-    private static func fileIdentity(of url: URL) -> FileIdentity? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let device = attributes[.systemNumber] as? NSNumber,
-              let inode = attributes[.systemFileNumber] as? NSNumber else {
-            return nil
-        }
-        return FileIdentity(device: device.uint64Value, inode: inode.uint64Value)
-    }
-
-    /// Where a file's contents live, independent of the name used to reach it.
-    private struct FileIdentity: Equatable {
-        let device: UInt64
-        let inode: UInt64
     }
 }

@@ -2118,10 +2118,8 @@ enum BookExportService {
     /// What identifies the item this copy made and distinguishes it
     /// from a later save, even an edit to the same file in place.
     struct ItemIdentity: Equatable {
-        /// The volume (`st_dev`).
-        let device: dev_t
-        /// The file number on that volume (`st_ino`).
-        let fileNumber: ino_t
+        /// The volume and file number, even when the item is a link.
+        let file: FileIdentity
         /// The item itself, so cleanup never follows a link or removes a
         /// nonempty folder.
         let kind: mode_t
@@ -2133,8 +2131,7 @@ enum BookExportService {
 
         /// Use the same fields for an open file and the item at its name.
         private init(_ info: stat) {
-            device = info.st_dev
-            fileNumber = info.st_ino
+            file = FileIdentity(info)
             kind = info.st_mode & S_IFMT
             if kind == S_IFREG {
                 stamp = FileStamp(

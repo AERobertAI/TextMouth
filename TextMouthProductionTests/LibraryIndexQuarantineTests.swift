@@ -28,6 +28,22 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// A symbolic link has its own identity even after its target goes.
+    func testIndexIdentityCanNameTheLinkOrItsTarget() throws {
+        let index = try XCTUnwrap(indexURL)
+        let link = index.appendingPathExtension("link")
+        try Data().write(to: index)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: index)
+        let item = try XCTUnwrap(FileIdentity(itemAt: link))
+        let file = try XCTUnwrap(FileIdentity(itemAt: index))
+        XCTAssertNotEqual(item, file)
+        XCTAssertEqual(FileIdentity(of: link), file)
+        try FileManager.default.removeItem(at: index)
+        XCTAssertEqual(FileIdentity(itemAt: link), item)
+        XCTAssertNil(FileIdentity(of: link))
+        XCTAssertNil(FileIdentity(itemAt: index))
+    }
+
     /// A link can outlive access to the file it names. Try Again must
     /// not take that for permission to replace it with a fresh index.
     @MainActor
