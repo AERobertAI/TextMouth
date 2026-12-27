@@ -49,10 +49,17 @@ enum TestMachine {
     /// crash report on the user's screen; on a runner the same crash is only a failed run. So such a test
     /// proves its catch on GitHub, and the Mac's suite runs the rest.
     ///
+    /// On a runner a line in the log says that the test is one of these: an alert sound in it, as for Escape
+    /// at an alert that must not close, is meant, and the user never hears it (`alert_sounds.py`, TL105).
+    ///
     /// - Parameter reason: Why the test runs on GitHub only, as the skip says it.
     /// - Throws: `XCTSkip` on the development Mac.
     static func skipUnlessGitHubRunner(_ reason: String) throws {
         guard isGitHubRunner else { throw XCTSkip("\(reason), so it runs on GitHub's runner only") }
+        #if os(macOS)
+        // Where XCTest writes the lines around it, so that they stay in order
+        FileHandle.standardError.write(Data("GITHUB_ONLY_TEST\n".utf8))
+        #endif
     }
 }
 

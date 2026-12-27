@@ -90,6 +90,21 @@ class NeededFilesTests(unittest.TestCase):
         self.assertEqual(need.left_out, ["Other+More.swift"])
         self.assertEqual(needed_files.build_setting(need), ["EXCLUDED_SOURCE_FILE_NAMES=Other+More.swift"])
 
+    def test_a_file_that_cannot_be_left_out_brings_what_it_needs(self):
+        """Such a file was compiled without the files that it mentions, so the build failed (TL93)."""
+        self.write("TextMouthProductionTests/FooTests.swift", "final class FooTests: XCTestCase {}\n")
+        self.write("TextMouthProductionTests/FeedSupport.swift", "func press(in world: World) {}\n")
+        self.write("TextMouthProductionTests/World.swift", "final class World {}\n")
+        self.write("TextMouthiOSUITests/FeedSupport.swift", "func tap() {}\n")
+        self.assertEqual(self.needed("FooTests"), {"FooTests.swift", "FeedSupport.swift", "World.swift"})
+
+    def test_a_file_of_the_other_bundle_with_a_needed_ones_name_brings_what_it_needs(self):
+        self.write("TextMouthProductionTests/FooTests.swift", "final class FooTests: XCTestCase {\n    let ink = Ink()\n}\n")
+        self.write("TextMouthProductionTests/Shared.swift", "struct Ink {}\n")
+        self.write("TextMouthModuleTests/Shared.swift", "struct Paper { let maker = Mill() }\n")
+        self.write("TextMouthModuleTests/Mill.swift", "struct Mill {}\n")
+        self.assertEqual(self.needed("FooTests"), {"FooTests.swift", "Shared.swift", "Mill.swift"})
+
     def test_nothing_to_leave_out_makes_no_setting(self):
         self.assertEqual(needed_files.build_setting(needed_files.needed_files(self.root, [])), [])
 
