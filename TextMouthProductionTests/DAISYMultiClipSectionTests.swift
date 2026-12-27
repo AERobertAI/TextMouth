@@ -339,22 +339,24 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     }
 
     /// A page elsewhere does not change the old meaning of an open
-    /// end. Even at a page, an overflow or a zero after a positive
-    /// start is not a zero-to-zero marker.
+    /// end. Neither an empty par nor its text can make the next phrase
+    /// silent. An overflow or a zero after a positive start plays too.
     func testPageMarkersDoNotEraseOtherOpenEndedNarration() throws {
         let smil = """
         <smil><body><seq>
           <par id="start"><audio src="../audio/intro.mp3" clipBegin="0s" clipEnd="0s"/></par>
+          <par id="empty"><text id="blank"/></par>
+          <par><audio src="../audio/d.mp3" clipBegin="0s" clipEnd="0s"/></par>
           <par id="more"><audio src="../audio/a.mp3" clipBegin="7s" clipEnd="0s"/></par>
           <par id="overflow"><audio src="../audio/b.mp3" clipEnd="1e999s"/></par>
-          <par id="silent"><audio src="../audio/c.mp3" clipEnd="npt=0.0s"/></par>
+          <par id="silent"><text id="plate"/><audio src="../audio/c.mp3" clipEnd="npt=0.0s"/></par>
           <par id="after"><audio src="../audio/d.mp3" clipBegin="1s" clipEnd="2s"/></par>
         </seq></body></smil>
         """
         var files = Self.daisy3Files(
             headings: [("Binding", "content/part.smil#start")], smilFiles: ["content/part.smil": smil]
         )
-        let targets = ["more", "overflow", "silent"].enumerated().map { i, name in
+        let targets = ["empty", "blank", "more", "overflow", "plate"].enumerated().map { i, name in
             """
             <pageTarget type="normal" value="\(i + 1)"><navLabel><text>\(i + 1)</text></navLabel>
             <content src="content/part.smil#\(name)"/></pageTarget>
@@ -367,9 +369,9 @@ final class DAISYMultiClipSectionTests: XCTestCase {
             from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
         )
         let section = try XCTUnwrap(manifest.segments?.first)
-        XCTAssertEqual(section.clips.map(\.file), ["intro.mp3", "a.mp3", "b.mp3", "d.mp3"])
-        XCTAssertEqual(section.pages.map(\.clipIndex), [1, 2, 3])
-        XCTAssertEqual(section.pages.map(\.startTime), [7, 0, 1])
+        XCTAssertEqual(section.clips.map(\.file), ["intro.mp3", "d.mp3", "a.mp3", "b.mp3", "d.mp3"])
+        XCTAssertEqual(section.pages.map(\.clipIndex), [1, 1, 2, 3, 4])
+        XCTAssertEqual(section.pages.map(\.startTime), [0, 0, 7, 0, 1])
     }
 
     /// Clips within `continuityTolerance` of one another in a file join;

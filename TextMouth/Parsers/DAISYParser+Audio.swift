@@ -66,11 +66,14 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// plays none.
     private var clipPositionsByID: [String: Int] = [:]
 
+    /// The IDs that actually play a zero marker. An empty element also
+    /// points at the next clip, but cannot make that clip silent.
+    fileprivate private(set) var zeroMarkerIDs: Set<String> = []
+
     /// The elements open at this point of the parse, innermost last: whether
-    /// each is a `par`, and where playback reaches it. The children of a
-    /// `par` play together, so each starts where the `par` does; the
-    /// children of any other element play one after another.
-    private var openElements: [(isPar: Bool, clipPosition: Int)] = []
+    /// each is a par, where playback reaches it, and which IDs play
+    /// together there. Other elements play their children in order.
+    private var openElements: [(isPar: Bool, clipPosition: Int, ids: [String])] = []
 
     /// The `par` elements open at this point of the parse, innermost last:
     /// where the clips read inside each begin in `audioClips`, and the
@@ -117,10 +120,17 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         } else {
             clipPosition = audioClips.count
         }
-        openElements.append((isPar: localName == "par", clipPosition: clipPosition))
+        var ids: [String] = []
         if let id = attributes["id"], !id.isEmpty, clipPositionsByID[id] == nil {
             clipPositionsByID[id] = clipPosition
+            // A text may precede its audio. Decide when their par closes.
+            if let parent = openElements.indices.last, openElements[parent].isPar {
+                openElements[parent].ids.append(id)
+            } else {
+                ids.append(id)
+            }
         }
+        openElements.append((isPar: localName == "par", clipPosition: clipPosition, ids: ids))
 
         // Track the ID of <par> and <seq> elements so audio clips know
         // which SMIL fragment they belong to
@@ -148,7 +158,11 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
-        guard openElements.popLast()?.isPar == true, let par = openPars.popLast() else { return }
+        guard let element = openElements.popLast() else { return }
+        if audioClips.indices.contains(element.clipPosition), audioClips[element.clipPosition].isZeroMarker {
+            zeroMarkerIDs.formUnion(element.ids)
+        }
+        guard element.isPar, let par = openPars.popLast() else { return }
         // A clip of a `par` inside this one has its own text already.
         for clip in par.firstClip..<audioClips.count where audioClips[clip].textSource.isEmpty {
             audioClips[clip].textSource = par.textSource
@@ -376,12 +390,13 @@ package struct DAISYPlaybackSequence {
         var targets: [(start: Int, label: String)] = []
         for (index, page) in pages.prefix(MarkdownPageMarker.maximumPagesPerBook).enumerated() {
             let href = page.href.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fragment = ParserUtilities.splitFragment(href).fragment
             guard let requested = try? DAISYPackageInventory.packagePath(of: href, in: navigationFile),
                   let path = playedPath(requested), let first = firstClipOfFile[path], let parsed = parsedFiles[path],
-                  let position = parsed.clipPosition(forFragment: ParserUtilities.splitFragment(href).fragment)
+                  let position = parsed.clipPosition(forFragment: fragment)
             else { continue }
             let start = first + position
-            if parsed.audioClips.indices.contains(position), parsed.audioClips[position].isZeroMarker {
+            if parsed.zeroMarkerIDs.contains(fragment), clips.indices.contains(start) {
                 clips[start].hasNoLength = true
             }
             targets.append((start, MarkdownPageMarker(label: page.label, ordinal: index + 1).label))
