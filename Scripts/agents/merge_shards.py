@@ -3,8 +3,8 @@
 
 Each shard job of the workflow uploads an artifact `shard-results-N` holding run-on-runner.py's four
 files. The workflow's last job downloads them all into one folder and runs this, which writes the same four
-files a single job would have: run-summary.txt, run.log, summary.md, and request.json, so the Mac,
-build-train.py and run_suite.py, never needs to know there were shards.
+files a single job would have: run-summary.txt, run.log, summary.md, and request.json, so run_suite.py
+never needs to know there were shards.
 
 - run-summary.txt: one Executed line with the shards' counts added (and the longest shard's time),
   every FAILED, ERROR and CRASH line of every shard (each ERROR line once: every shard builds the same

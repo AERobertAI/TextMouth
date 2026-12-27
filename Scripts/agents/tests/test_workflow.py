@@ -704,7 +704,7 @@ class ParsedWorkflowTests(unittest.TestCase):
         spec.loader.exec_module(ios_build)
         folder = run_argument(step_named(self.size, "Build the Mac app as it ships and measure it")["run"], "--out")
         step = step_named(self.size, "Upload the size builds' files")
-        self.assertIs(self.size["steps"][-1], step, "after the results the trains read, and their retry")
+        self.assertIs(self.size["steps"][-1], step, "after the summary results, and their retry")
         self.assertEqual(step["with"]["name"], "size-files")
         self.assertEqual(step["with"]["path"].split(),
                          [f"{folder}/{ios_build.FILES_FOLDER}/", f"{folder}/{mac_size.FILES_FOLDER}/"])
@@ -716,7 +716,7 @@ class ParsedWorkflowTests(unittest.TestCase):
         downloaded = [step["with"].get("name") for job in self.jobs.values() for step in job["steps"]
                       if step.get("uses", "").startswith("actions/download-artifact@")]
         self.assertNotIn("size-files", downloaded, "the join does not take them")
-        self.assertNotEqual(github_run.ARTIFACT, "size-files", "nor do the trains")
+        self.assertNotEqual(github_run.ARTIFACT, "size-files", "nor does the sender")
 
     def test_the_join_takes_the_size_folder_it_downloaded_and_hands_the_macs_files_on(self):
         import mac_size

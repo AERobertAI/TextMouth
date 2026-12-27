@@ -3,7 +3,7 @@
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
 The logs are excerpts of trains' logs (split_logs.py) and lines made in their forms. The readers of the logs (testkit.py,
-merge_shards.py, run-ios-ui-tests.py, build-train.py, run_suite.py) are tested with the same excerpts beside their own
+merge_shards.py, run-ios-ui-tests.py, test_results.py, run_suite.py) are tested with the same excerpts beside their own
 tests, in test_test_tries.py, test_merge_shards.py and test_run_ios_ui_tests.py.
 """
 import importlib.util

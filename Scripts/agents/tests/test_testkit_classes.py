@@ -1,4 +1,4 @@
-"""Tests of testkit.hosted_test_classes: how the Mac's test classes are found for run-area.py and the trains.
+"""Tests of testkit.hosted_test_classes: how the Mac's test classes are found for run-area.py and the runner.
 
 The finder skipped every column-0 line that began with an attribute, so `@MainActor final class SyncCenterTests: XCTestCase {`
 was never declared: run-area.py refused the request with "no class named 'SyncCenterTests'", and train 1125-2059 (November 25,
@@ -46,7 +46,7 @@ class HostedTestClassesTests(unittest.TestCase):
 
     def test_every_class_declared_in_the_mac_test_folder_is_found(self):
         """A plain search of the folder and the finder agree on the top-level classes: a class the finder misses is
-        refused by run-area.py, and a train that names it runs no Mac test."""
+        refused by run-area.py, and a request that names it runs no Mac test."""
         plain = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*class\s+([A-Za-z_]\w*)\s*:", re.M)
         folder = ROOT / testkit.TESTS_FOLDER
         declared = {name for path in folder.glob("*.swift")

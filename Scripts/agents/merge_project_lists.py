@@ -2,7 +2,7 @@
 """merge_project_lists.py: git's merge driver for project.yml (TL91).
 
 project.yml names the iPhone's test files one by one, in the order of their names. When two branches each add a file and
-the two names are neighbours, git calls that a conflict, and a build train leaves out a branch that conflicts. This driver
+the two names are neighbours, git calls that a conflict. This driver
 merges as git does and then settles that one kind of conflict: where both sides only added lines that each name a Swift
 file (`- Folder/Name.swift`), at one depth, it keeps the lines of both, each once. Every other conflict stays one, with
 git's own markers.

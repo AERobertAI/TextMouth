@@ -1,11 +1,9 @@
 """heavy_lock.py: one heavy job at a time on this Mac, machine-wide.
 
 The Mac has 8 GB of memory, and on October 31, 2026 it froze under several
-builds at once. The build train (build-train.py) already runs one Xcode build
-at a time; the type-checks of Scripts/ios/typecheck.py are lighter, but two of
-them, or one beside a train's build, can still take the memory a build needs.
-So both take this one lock first: a folder made with mkdir, which is atomic,
-holding the owner's process ID, name, and start time (owner.json) and, since
+builds at once. Local builds and type-checks share a lock folder in the main
+checkout. The holder creates the folder atomically with mkdir. It contains
+the owner's process ID, name, and start time (owner.json) and, since
 TL75 (December 17, 2026), owner.lock, on which the owner holds a flock.
 
 A lock whose process has ended (a crash, a killed agent) is taken over, so a
@@ -15,12 +13,8 @@ A waiter takes over only a folder it saw stale twice, a poll apart, and one
 waiter at a time (a flock on heavy-lock.guard). The lock lives in the main
 checkout's gitignored build/orchestrator/, which every worktree shares.
 
-One caller can wait first in line (`first=True`), which the build train does:
-while it waits, no other caller takes the lock, even a free one, so the train
-goes next once the job holding the lock ends. Until November 8, 2026 a train
-that waited 20 minutes went on without the lock, beside the job holding it;
-that day the user, finding the builds took a lot of CPU, asked for them "one
-after the other", so the train now waits its turn and is given the first one.
+One caller can wait first in line ("first=True"). While it waits, ordinary
+callers stand back even if the lock is free, so that caller goes next.
 
 Tickets keep the waiters in order. Until November 15, 2026 the waiters polled
 every 10 seconds and whoever looked first after a release won, so on November
@@ -120,7 +114,7 @@ def line(before=None, clean=True):
 
 @contextlib.contextmanager
 def _turn(name, first, deadline, wait_seconds):
-    """Share the train's priority mark with old copies. Ordinary callers take a ticket."""
+    """Share the priority mark with old copies. Ordinary callers take a ticket."""
     if first:
         # The legacy mark still needs its wall-clock expiry for older readers.
         try:
@@ -162,8 +156,7 @@ def _legacy_alive(pid, path):
     """Whether the running process `pid` can have written `path` (an old copy's lock folder or ticket, or a first-in-line
     mark): a process that started after the record was last written did not write it; another took its ID.
 
-    The last write, not the file's birth: a train writes its mark into the mark file an earlier train, killed as it
-    waited, left behind, so the file can be older than the train whose mark it holds."""
+    Use the last write because a new owner can reuse a mark file left by an earlier caller."""
     if not process_runs(pid):
         return False
     written = path.stat().st_mtime
@@ -224,7 +217,7 @@ def first_in_line():
     """The record of another caller waiting first in line, or None when there is none.
 
     A mark counts only while its process runs and its wait has not ended, so a
-    train killed as it waited, or a later process given the same ID, holds no one back."""
+    caller killed as it waited, or a later process given the same ID, holds no one back."""
     try:
         record = json.loads(FIRST.read_text())
         if int(record["pid"]) == os.getpid() or time.time() > float(record["until"]):

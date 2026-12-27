@@ -4,16 +4,28 @@
 Part of [Tests on GitHub Actions](testing-github.md).
 
 GitHub often has fewer Macs free than a request asks for, and gives up a job that got none.
-So a request sent by hand may hold a list of parts, the most important first, and every Mac that the run gets works through the same list.
+Each Mac that joins a run takes the next part of a shared list, the most important first.
 One Mac alone does everything it has time for, and no part belongs to a Mac that never came.
+
+## An agent's parts
+<!-- id: shared-list-agent-parts; keys: quick check, tests, version, slug, dry-run, handoff; src: Scripts/agents/mac-list.py, Scripts/agents/shared_list.py, Scripts/agents/heavy_line.py -->
+
+1. Commit, then run the quick compile check in the brief through [the line for heavy commands](../agents/working-with-agents.md#the-line-for-heavy-commands).
+   Check both platforms for shared files, and look for callers outside the changed files that a quick check can miss.
+2. Write `build/lists/SLUG.json` in the worktree, outside git.
+   Use [the request with a list](#the-request-with-a-list), one `mac-tests` part and, when the change reaches the iPhone, one `iphone-tests` part.
+   Give each part its own name, a `minutes` limit including the first build, and the full commit from `git rev-parse HEAD` as `version`.
+   Put only the classes the change can break in `request.classes` for the Mac and `request.ios_ui_classes` for the iPhone.
+   [Choosing tests](../agents/working-with-agents.md#choosing-tests) covers shared files and policy tests.
+3. Run `python3 -I -B Scripts/agents/mac-list.py send build/lists/SLUG.json build/lists/SLUG --dry-run`.
+   Report the file and commit to the orchestrator, who sends the list and returns each result.
+   After a fix, repeat the check and give the new part a new name and version so the earlier result stays visible.
 
 ## How to use a list
 <!-- id: shared-list-how-to; keys: mac-list, how to send, order of parts, scarce Macs, read results, part.json, status; src: Scripts/agents/mac-list.py, Scripts/agents/tests/test_mac_list.py -->
 
-**A list or an ordinary request?**
-A list suits several pieces of work that can end one by one, work that may grow while it runs, and days on which Macs are scarce.
-A train, a merge's gate and the check before a release stay ordinary requests: they give one verdict, start from the build cache, and have a fresh Mac for each job.
-A list's Macs build from nothing once and keep what they built.
+The orchestrator combines the parts, including those for the full suite on the merged tree.
+The Macs build from nothing once and keep what they built.
 
 1. **Write it** to a folder that git ignores, such as `build/lists/NAME.json` ([the request with a list](#the-request-with-a-list)), and commit what is to be tested.
 2. **Order it.**
@@ -24,7 +36,7 @@ A list's Macs build from nothing once and keep what they built.
    A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
-   The second command runs for hours, so give it to a background task.
+   Only the orchestrator sends the list with the second command and keeps it running while the jobs work.
 
        python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --dry-run
        python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME
@@ -45,7 +57,7 @@ A list's Macs build from nothing once and keep what they built.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
 What is missing when the run ends is asked for by a new run.
-When there were enough, three Macs came within 5 minutes and did 18 parts in 3 and a half hours, 12 of them added on the way.
+With five Macs both complete suites were done 57 minutes after the first one began: the two Mac pieces took 26 and 35 minutes, the four iPhone ones 28 to 46, builds included.
 On an evening when one Mac came of three, it did 9 parts in 5 hours, 5 of them added on the way.
 
 ## How fast a GitHub Mac is
@@ -172,8 +184,9 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Let the quick check of a version end before you add its part: a part keeps its version, and can't be taken back.
   One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
-- A comparison goes in pairs, the new version and the known faulty one, next to each other.
-  Without the second, a test that passes may be one that can't fail.
+- To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
+  Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
+  Without that version, a test that passes may be one that can't fail.
 - Read which test failed in a part that must fail, and why.
   One such part had only run out of its minutes while it compiled, which proves nothing.
 

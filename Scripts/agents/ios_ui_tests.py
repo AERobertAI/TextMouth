@@ -3,7 +3,7 @@ and its unit tests (TextMouthiOSTests).
 
 The iPhone job of the GitHub workflow builds the iPhone app and both test bundles, then runs them in the iOS Simulator
 (run-ios-ui-tests.py), in one xcodebuild run. Whether they run, and which classes, is decided here, in one place, for
-every caller: the runner's scripts, the build train, and their tests. The two bundles are asked for together: a request
+every caller: the runner, the standalone suite and their tests. The two bundles are asked for together: a request
 that asks for one asks for the other, except that a request naming classes runs those classes alone.
 
 A request asks for the iPhone tests in these ways, strongest first:

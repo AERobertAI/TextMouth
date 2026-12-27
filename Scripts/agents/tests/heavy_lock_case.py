@@ -87,8 +87,8 @@ class HeavyLockTestCase(unittest.TestCase):
         self._close_lock_handles()
         heavy_lock.LOCK.rename(self.folder / f"freed-{time.monotonic_ns()}")
 
-    def mark_first(self, pid, until, name="build-train"):
-        """Writes a first-in-line mark as a waiting train would."""
+    def mark_first(self, pid, until, name="priority-check"):
+        """Writes a first-in-line mark as a priority caller would."""
         heavy_lock.FIRST.write_text(json.dumps({"pid": pid, "name": name, "since": "now", "until": until}))
 
     def write_ticket(self, pid, name, deadline=None, stamp=None):
