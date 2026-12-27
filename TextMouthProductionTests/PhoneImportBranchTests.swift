@@ -13,13 +13,13 @@ final class PhoneImportBranchTests: XCTestCase {
     /// A phone refusal already names the file. Ordinary errors on either
     /// device still need both the step and the file's name.
     func testAFailureAroundARefusalSaysTheRefusal() {
-        let failure = ImportFailure(fileName: "Notes.doc", step: .readingSource, underlying: PhoneImportRefusal.wordOlderThanSix)
+        let failure = ImportFailure(fileName: "Notes.doc", step: .readingSource, underlying: PhoneImportRefusal.indexFile)
         #if os(iOS)
-        let advice = PhoneImportWording.wordOlderThanSixRefusal("Notes")
+        let advice = PhoneImportWording.indexFileRefusal("Notes")
         XCTAssertEqual(failure.reason, advice)
         XCTAssertEqual(failure.errorDescription, advice)
         #else
-        let reason = "Reading the file failed: " + PhoneImportWording.wordOlderThanSixRefusal(nil)
+        let reason = "Reading the file failed: " + PhoneImportWording.indexFileRefusal(nil)
         XCTAssertEqual(failure.reason, reason)
         XCTAssertEqual(failure.errorDescription, "Could not import “Notes.doc”. " + reason)
         #endif
@@ -103,18 +103,6 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertEqual(source.components(separatedBy: "leavingOutWhatOnlyFFmpegReads(found").count - 1, 1,
                        "the leaving out is not one line for both platforms")
         XCTAssertFalse(source.contains("PhoneImportWording.ffmpeg"), "the iPhone still has words of its own for FFmpeg's files")
-    }
-
-    /// A Word document older than Word 6 is refused on iOS where it would go to
-    /// textutil: after TextMouth's own readers, before the converter.
-    func testWordOlderThanSixIsRefusedBeforeTextutil() throws {
-        let source = try Self.source("Parsers/TextutilDocumentReader.swift")
-        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }"))
-        let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
-        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
-        XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
-        XCTAssertLessThan(refusal.lowerBound, textutil.lowerBound)
-        XCTAssertTrue(Self.isInsideIOSBranch(refusal, of: source))
     }
 
     /// A braille book is read on iOS as on the Mac (DR34): the braille

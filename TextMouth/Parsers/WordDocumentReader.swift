@@ -115,9 +115,13 @@ package enum WordDocumentReader {
         }
     }
 
-    /// Reads `data` once. `checkCancellation` is asked at the start, between the pages of formatting, and
-    /// every few thousand characters written, and throws to stop (by default `ImportCancelled`, when the
-    /// import running on this thread was cancelled); a test passes its own to count the asks.
+    /// Reads `data` once, by the first of its FIB's layouts that holds
+    /// (`WordFileInformationBlock.layouts(of:)`): all but a file whose two
+    /// claims of its version disagree have one. `checkCancellation` is asked
+    /// at the start, between the pages of formatting, and every few thousand
+    /// characters written, and throws to stop (by default `ImportCancelled`,
+    /// when the import running on this thread was cancelled); a test passes
+    /// its own to count the asks.
     private static func read(
         _ data: Data, includesPages: Bool, speaksListNumbers: Bool, readsOldLayout: Bool, checkCancellation: () throws -> Void
     ) throws -> String? {
@@ -126,7 +130,30 @@ package enum WordDocumentReader {
             throw OLEDamage(reason: "the file has no WordDocument stream")
         }
         let document = OLEBytes(documentData)
-        guard let fib = try WordFileInformationBlock.read(from: document) else { return nil }
+        var layouts = try WordFileInformationBlock.layouts(of: document)
+        let last = layouts.removeLast()
+        // A layout that turns out to be damaged gives way to the next one;
+        // the last one's damage is the file's.
+        for layout in layouts {
+            do {
+                return try read(
+                    file, document: document, layout: layout, includesPages: includesPages,
+                    speaksListNumbers: speaksListNumbers, readsOldLayout: readsOldLayout, checkCancellation: checkCancellation
+                )
+            } catch is OLEDamage {}
+        }
+        return try read(
+            file, document: document, layout: last, includesPages: includesPages,
+            speaksListNumbers: speaksListNumbers, readsOldLayout: readsOldLayout, checkCancellation: checkCancellation
+        )
+    }
+
+    /// Reads the document whose `WordDocument` stream is `document`, by `layout`.
+    private static func read(
+        _ file: CompoundFile, document: OLEBytes, layout: WordFileInformationBlock.Layout, includesPages: Bool,
+        speaksListNumbers: Bool, readsOldLayout: Bool, checkCancellation: () throws -> Void
+    ) throws -> String? {
+        let fib = try WordFileInformationBlock.read(from: document, as: layout)
         // A Word 6 or Word 95 document is left to textutil where the platform says so.
         guard fib.layout == .modern || readsOldLayout else { return nil }
         // Encrypted, whether by Word's password or by obfuscation: the text

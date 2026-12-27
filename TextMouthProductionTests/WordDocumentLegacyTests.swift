@@ -546,12 +546,64 @@ final class WordDocumentLegacyTests: XCTestCase {
         }
     }
 
-    func testADocumentOlderThanWord6IsLeftAlone() throws {
+    /// The refusal of a file that can't be read as a Word 97-2003 document.
+    private static let unreadable = "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file."
+
+    /// Asserts that the Word reader refuses `data` as damaged, with that sentence.
+    private func assertDamaged(_ data: Data, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: false), file: file, line: line) {
+            XCTAssertEqual($0.localizedDescription, Self.unreadable, file: file, line: line)
+        }
+    }
+
+    /// No version of Word older than Word 6 wrote a compound file, so one that claims to be is damaged, on both apps:
+    /// its import says so and leaves nothing in the library.
+    func testADocumentOlderThanWord6IsDamaged() throws {
         var builder = Builder()
         builder.paragraphs = [Paragraph("old")]
         builder.version = 0x2D
-        builder.identifier = 0xA5DC
-        XCTAssertNil(try WordDocumentReader.html(from: builder.build(), includesPages: false))
+        assertDamaged(builder.build())
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let folderPath = "Old Word Refusal \(UUID().uuidString.prefix(8))"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try makeSandboxDirectory("older-word").appendingPathComponent("Notes.doc")
+        try builder.build().write(to: file)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: folderPath)) {
+            let failure = $0 as? ImportFailure
+            XCTAssertEqual(failure?.underlying.localizedDescription, Self.unreadable, "\($0)")
+            XCTAssertEqual(failure?.fileName, "Notes.doc")
+        }
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [], [])
+    }
+
+    /// B87: a real Word 97 file with only its identifier changed to Word 6's is read by the Word 97 layout, as its
+    /// version says, so its words, headings, and pages are those of the unchanged file, on both apps.
+    func testAWordSixIdentifierWithAWordNinetySevenVersionIsReadByTheWord97Layout() throws {
+        let original = try Data(contentsOf: formatSampleURL("doc/page-breaks.doc"))
+        var changed = original
+        let header = try XCTUnwrap(changed.range(of: Data([0xEC, 0xA5, 0xC1, 0])))
+        changed.replaceSubrange(header, with: [0xDC, 0xA5, 0xC1, 0])
+        let read = try body(of: changed, pages: true)
+        XCTAssertEqual(read, try body(of: original, pages: true))
+        XCTAssertTrue(read.contains("runs on and \(span(2))continues here."), read)
+    }
+
+    /// B87: when the Word 97 layout does not hold, the older one the identifier names is read.
+    func testAWordSixDocumentWithAWordNinetySevenVersionIsReadByTheOlderLayout() throws {
+        var builder = Builder()
+        builder.paragraphs = [Paragraph("Old words.")]
+        builder.version = 0xC1
+        XCTAssertEqual(try body(of: builder.build()), "<p>Old words.</p>\n")
+    }
+
+    /// B87: when neither layout holds, the file is damaged.
+    func testAWordSixIdentifierThatNeitherLayoutFitsIsDamaged() {
+        var file = CompoundFileBuilder()
+        file.streams = [("WordDocument", [0xDC, 0xA5, 0xC1, 0] + [UInt8](repeating: 0, count: 36))]
+        assertDamaged(file.build().data)
     }
 
     func testTheOldLayoutsNumbersAndWordsAreTheSameWhetherTheNumbersAreWordsOrNot() throws {

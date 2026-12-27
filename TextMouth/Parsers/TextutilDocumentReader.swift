@@ -244,12 +244,6 @@ package enum TextutilDocumentReader {
             return Source(html: own, ownFormat: format)
         }
 
-        #if os(iOS)
-        // iOS has no textutil: a compound-file Word document TextMouth's own
-        // reader leaves to it (older than Word 6) is refused in the phone's words.
-        if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }
-        #endif
-
         return try withWorkingFolder(for: url) { folder in
             let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)
             guard includesPages else { return Source(html: html) }
