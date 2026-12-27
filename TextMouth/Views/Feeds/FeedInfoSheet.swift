@@ -252,9 +252,7 @@ struct FeedInfoSheet: View {
                 // Counted once, for the items' line and for the words of
                 // the feed's own settings, which name its items.
                 let counts = center.counts(of: feed.id)
-                Text(feed.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(feed.title).sectionHeading()
                 ScrollView { // lint-ok: the Mac's sheet; the iPhone shows PhoneFeedInfoSheet (B145)
                     VStack(alignment: .leading, spacing: 12) {
                         details(of: feed, counts: counts)
@@ -375,15 +373,10 @@ struct FeedInfoSheet: View {
             failureMessage: $folderFailure,
             isMakingFolder: $isMakingFolder
         )
-        Text(FeedWording.folderInfoHelp)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(FeedWording.folderInfoHelp).secondaryCaption(wraps: true, hierarchical: true)
 
         if let notes = feed.descriptionNotes {
-            Text(FeedWording.descriptionLabel)
-                .font(.subheadline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.descriptionLabel).sectionHeading(.subheadline)
             // The description with its structure and its web links, as
             // formatted text (FR78's phase 4). It is named with the feed's
             // title, as Show Description names its text with the item's:
@@ -400,9 +393,7 @@ struct FeedInfoSheet: View {
     /// Settings words it, and its days before deleting played downloads.
     private func ownSettings(noun: FeedWording.ItemNoun) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(FeedWording.ownSettingsHeading)
-                .font(.subheadline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.ownSettingsHeading).sectionHeading(.subheadline)
             Toggle(
                 FeedWording.useGlobal(FeedWording.itemPolicyTitle(model.globalSettings.itemPolicy, noun: nil)),
                 isOn: $model.usesGlobalItemPolicy
@@ -607,9 +598,7 @@ struct FeedItemDescriptionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(description.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(description.title).sectionHeading()
             Text(description.details)
                 .font(.callout)
                 .foregroundStyle(.secondary)

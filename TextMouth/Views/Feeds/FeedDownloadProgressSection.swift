@@ -40,9 +40,7 @@ struct FeedDownloadProgressSection: View {
         let _ = ViewBodyCounter.record("FeedDownloadProgressSection")
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(FeedDownloadProgressWording.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(FeedDownloadProgressWording.title).sectionHeading()
                 Spacer()
                 // No Escape key: the section stays while the listener uses
                 // the list, where Escape has other work. Dimmed once pressed,
@@ -59,8 +57,7 @@ struct FeedDownloadProgressSection: View {
             // change as the downloads move, and its place stays the same.
             ForEach(Array(state.lines(at: now).enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

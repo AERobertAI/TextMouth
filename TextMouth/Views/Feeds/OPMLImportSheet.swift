@@ -271,9 +271,7 @@ struct OPMLImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(FeedWording.importTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.importTitle).sectionHeading()
             Text(FeedWording.importLists(fileName: model.fileName, count: model.subscriptions.count))
                 .fixedSize(horizontal: false, vertical: true)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
