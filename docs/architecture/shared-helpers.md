@@ -11,10 +11,13 @@ These small types each own one rule that several parts of the app follow; use th
 LibraryWindowRouter (Services/LibraryWindowRouter.swift): decides which window takes each app-wide action.
 
 ## WindowCommandRouting
-<!-- id: windowcommandrouting; keys: NotificationCenter, shortcut notification, focused window, multi-window; src: TextMouth/Views/Library/LibraryView.swift -->
+<!-- id: windowcommandrouting; keys: NotificationCenter, shortcut notification, focused window, multi-window; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
 
-WindowCommandRouting (Views/Library/LibraryView.swift): decides which of several open windows takes a menu command or keyboard shortcut posted as a notification: a shortcut goes to the window it was pressed in, a menu command to the key window, and a window not attached yet takes either.
-Every Library window asks it through LibraryView's takesCommand(_:), and a reader, which counts its own sheets as itself, asks it too, as does an audio editor window's model for the editor's own shortcuts.
+`WindowCommandRouting` sends a shortcut to the window that received the key and a menu command to the key window.
+Library windows ask through `LibraryView.takesCommand(_:)`.
+The reader's `onWindowCommand` checks the window when the command arrives, since it can attach after the view subscribes.
+Readers and audio editors count their own sheets as their window and accept commands while waiting to attach.
+Book Info in a reader requires the reader window itself when a shortcut names its source, and a menu command requires the reader to be key once attached.
 
 ## LibraryBookUpdates
 <!-- id: librarybookupdates; keys: observer, book changed, files moving, reader refresh, notification; src: TextMouth/ViewModels/LibraryBookUpdates.swift -->

@@ -6,6 +6,20 @@ import TextMouthBase
 /// source-less menu commands follow the key window. During initial window
 /// attachment a missing host is accepted so the first command is not lost.
 enum WindowCommandRouting {
+    /// A reader command follows the source of a shortcut or the key window
+    /// for a menu item. Book Info opens an editor only from the reader itself.
+    /// While the reader is attaching, a named source cannot be its window yet.
+    @MainActor
+    static func accepts(_ notification: Notification, hostWindow: PlatformWindow?) -> Bool {
+        let source = notification.userInfo?["sourceWindow"] as? PlatformWindow // l10n: no (a user-info key)
+        if notification.name == .showBookInfo {
+            if let source { return source === hostWindow }
+            return hostWindow?.isKeyWindow ?? true
+        }
+        return shouldAccept(sourceWindow: source, hostWindow: hostWindow, keyWindow: PlatformApplication.keyWindow)
+    }
+
+    /// Library shortcuts match the window itself, without following sheets.
     static func shouldAccept(
         hasSourceWindow: Bool,
         sourceMatchesHost: Bool,

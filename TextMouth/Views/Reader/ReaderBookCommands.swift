@@ -1,6 +1,22 @@
 import SwiftUI
 import TextMouthExport
 
+extension View {
+    /// Read the reader's weak host when the command arrives. SwiftUI can
+    /// subscribe before the window attaches, and changing it draws no view.
+    @MainActor
+    func onWindowCommand(
+        _ name: Notification.Name,
+        hostWindow: @autoclosure @escaping @MainActor () -> PlatformWindow?,
+        perform action: @escaping @MainActor () -> Void
+    ) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: name)) { notification in
+            guard WindowCommandRouting.accepts(notification, hostWindow: hostWindow()) else { return }
+            action()
+        }
+    }
+}
+
 /// What a reader window does for the commands that act on its book as a
 /// whole (FR05): File > Export… exports the book of the reader that takes
 /// the command, and, when Playback settings say so, an Export button in the
@@ -93,63 +109,24 @@ struct ReaderBookCommandsSupport: ViewModifier {
 
     /// `view` taking the File and Book menus' commands for this reader, each
     /// when the reader's window, or a sheet over it, is key
-    /// (`takesCommand`), and closing as the audio editor opens on its book.
+    /// (`onWindowCommand`), and closing as the audio editor opens on its book.
     /// A step of its own, which the type checker reads apart from the rest
     /// of the body, so the body stays well clear of its limit (board #829).
     private func takingCommands(_ view: some View) -> some View {
         view
-            .onReceive(NotificationCenter.default.publisher(for: .exportBooks)) { notification in
-                guard takesCommand(notification) else { return }
-                openExport()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .editBookText)) { notification in
-                guard takesCommand(notification) else { return }
-                editText(choosingApp: false)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .editBookTextWith)) { notification in
-                guard takesCommand(notification) else { return }
-                editText(choosingApp: true)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .editBookManifest)) { notification in
-                guard takesCommand(notification) else { return }
-                editManifest(choosingApp: false)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .editBookManifestWith)) { notification in
-                guard takesCommand(notification) else { return }
-                editManifest(choosingApp: true)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .transcribeBookAudio)) { notification in
-                guard takesCommand(notification) else { return }
-                transcribe()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .attachBookTranscript)) { notification in
-                guard takesCommand(notification) else { return }
-                attachTranscript()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .describeBookPictures)) { notification in
-                guard takesCommand(notification) else { return }
-                describePictures()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .cleanUpBookTranscript)) { notification in
-                guard takesCommand(notification) else { return }
-                cleanUpTranscript()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .deleteBookTranscript)) { notification in
-                guard takesCommand(notification) else { return }
-                deleteTranscript()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .editBookAudio)) { notification in
-                guard takesCommand(notification) else { return }
-                editAudio()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .moveToLibrary)) { notification in
-                guard takesCommand(notification) else { return }
-                requestMoveToLibrary()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .reloadFromWeb)) { notification in
-                guard takesCommand(notification) else { return }
-                reloadFromWeb()
-            }
+            .onWindowCommand(.exportBooks, hostWindow: viewModel.hostWindow) { openExport() }
+            .onWindowCommand(.editBookText, hostWindow: viewModel.hostWindow) { editText(choosingApp: false) }
+            .onWindowCommand(.editBookTextWith, hostWindow: viewModel.hostWindow) { editText(choosingApp: true) }
+            .onWindowCommand(.editBookManifest, hostWindow: viewModel.hostWindow) { editManifest(choosingApp: false) }
+            .onWindowCommand(.editBookManifestWith, hostWindow: viewModel.hostWindow) { editManifest(choosingApp: true) }
+            .onWindowCommand(.transcribeBookAudio, hostWindow: viewModel.hostWindow) { transcribe() }
+            .onWindowCommand(.attachBookTranscript, hostWindow: viewModel.hostWindow) { attachTranscript() }
+            .onWindowCommand(.describeBookPictures, hostWindow: viewModel.hostWindow) { describePictures() }
+            .onWindowCommand(.cleanUpBookTranscript, hostWindow: viewModel.hostWindow) { cleanUpTranscript() }
+            .onWindowCommand(.deleteBookTranscript, hostWindow: viewModel.hostWindow) { deleteTranscript() }
+            .onWindowCommand(.editBookAudio, hostWindow: viewModel.hostWindow) { editAudio() }
+            .onWindowCommand(.moveToLibrary, hostWindow: viewModel.hostWindow) { requestMoveToLibrary() }
+            .onWindowCommand(.reloadFromWeb, hostWindow: viewModel.hostWindow) { reloadFromWeb() }
             .onReceive(NotificationCenter.default.publisher(for: .closeReaderForAudioEditing)) { notification in
                 // The audio editor is opening on this reader's book.
                 guard notification.object as? UUID == viewModel.book.id else { return }
@@ -214,28 +191,31 @@ struct ReaderBookCommandsSupport: ViewModifier {
         LibraryAudioCommand.isTranscribable(viewModel.book) && transcribedBooks.contains(viewModel.book.id)
     }
 
+    /// Look up the library's latest copy when the command arrives. If the
+    /// book has left the library, the reader still has the copy it opened.
+    private var currentBook: Book {
+        viewModel.libraryViewModel.bookByID(viewModel.book.id) ?? viewModel.book
+    }
+
     /// Opens the Transcribe Audio sheet for the reader's audiobook, as the
     /// library holds the book now (FR05).
     private func transcribe() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        transcription.transcribe([book], library: library, window: viewModel.hostWindow)
+        transcription.transcribe([currentBook], library: library, window: viewModel.hostWindow)
     }
 
     /// Asks for a file to make the reader's audiobook's
     /// transcript, as the library holds the book now (FMT23).
     private func attachTranscript() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        transcription.chooseTranscriptFile(for: book, library: library, window: viewModel.hostWindow)
+        transcription.chooseTranscriptFile(for: currentBook, library: library, window: viewModel.hostWindow)
     }
 
     /// Opens the Clean Up sheet for the reader's audiobook's transcript, as
     /// the library holds the book now (FR05, experimental).
     private func cleanUpTranscript() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        transcription.cleanUp(book, library: library, window: viewModel.hostWindow)
+        transcription.cleanUp(currentBook, library: library, window: viewModel.hostWindow)
     }
 
     /// Opens Move to Library…'s sheet for the reader's book, as the library
@@ -245,8 +225,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// follows its book's package as it moves.
     private func requestMoveToLibrary() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        guard let request = MoveToLibraryRequest.forBooks([book], in: library) else {
+        guard let request = MoveToLibraryRequest.forBooks([currentBook], in: library) else {
             VoiceOverAnnouncer.announce(FeedWording.nothingToMoveToLibrary, from: viewModel.hostWindow)
             return
         }
@@ -257,15 +236,14 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// audio editor (FR04), which closes this reader first.
     private func editAudio() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        AudioEditorLauncher.edit(book, in: library, from: viewModel.hostWindow)
+        AudioEditorLauncher.edit(currentBook, in: library, from: viewModel.hostWindow)
     }
 
     /// Asks to delete the transcript of the reader's audiobook, as the
     /// library holds the book now (FR05).
     private func deleteTranscript() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
+        let book = currentBook
         let window = viewModel.hostWindow
         Task {
             await transcription.confirmDeletion(of: book, library: library, window: window)
@@ -279,7 +257,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// the book's new text as it is written.
     private func describePictures() {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
+        let book = currentBook
         let window = viewModel.hostWindow
         VoiceOverAnnouncer.announce(PictureWording.describing, from: window)
         Task {
@@ -295,7 +273,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// app they choose, as the library holds the book now.
     private func editText(choosingApp: Bool) {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
+        let book = currentBook
         let window = viewModel.hostWindow
         Task {
             await BookTextEditor.shared.edit(book, choosingApp: choosingApp, in: library, from: window)
@@ -306,7 +284,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// in an app they choose, as the library holds the book now (FR17).
     private func editManifest(choosingApp: Bool) {
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
+        let book = currentBook
         let window = viewModel.hostWindow
         Task {
             await BookManifestEditor.shared.edit(book, choosingApp: choosingApp, in: library, from: window)
@@ -318,20 +296,8 @@ struct ReaderBookCommandsSupport: ViewModifier {
     private func openExport() {
         guard exportModel == nil else { return }
         let library = viewModel.libraryViewModel
-        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
         exportModel = BookExportModel(
-            books: [book], library: library, fromReadingList: viewModel.isOpenedFromReadingList, sharing: .live
-        )
-    }
-
-    /// Whether this reader takes the menu command `notification` carries:
-    /// the reader whose window, or a sheet over it, is key, as for every
-    /// reader command (`WindowCommandRouting`).
-    private func takesCommand(_ notification: Notification) -> Bool {
-        WindowCommandRouting.shouldAccept(
-            sourceWindow: notification.userInfo?["sourceWindow"] as? PlatformWindow,
-            hostWindow: viewModel.hostWindow,
-            keyWindow: PlatformApplication.keyWindow
+            books: [currentBook], library: library, fromReadingList: viewModel.isOpenedFromReadingList, sharing: .live
         )
     }
 }
@@ -348,8 +314,8 @@ private struct ReaderPasswordCommand: ViewModifier {
     func body(content: Content) -> some View {
         content
             .removePasswordQuestion(of: viewModel, isAsked: $isAsking)
-            .onReceive(NotificationCenter.default.publisher(for: .removeBookPassword)) { notification in
-                guard viewModel.acceptsCommand(notification), viewModel.canRemovePassword else { return }
+            .onWindowCommand(.removeBookPassword, hostWindow: viewModel.hostWindow) {
+                guard viewModel.canRemovePassword else { return }
                 isAsking = true
             }
             .focusedSceneValue(\.canRemoveBookPassword, viewModel.canRemovePassword)

@@ -437,11 +437,7 @@ struct ReaderBookContent: View {
 
     var body: some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .switchBookContent)) { notification in
-                // Only the reader that takes the command acts, as for the panels.
-                guard viewModel.acceptsCommand(notification) else { return }
-                switchContent()
-            }
+            .onWindowCommand(.switchBookContent, hostWindow: viewModel.hostWindow) { switchContent() }
             // View > Show Text As: the way the menu chose.
             .onReceive(NotificationCenter.default.publisher(for: .showBookContentAs)) { notification in
                 guard viewModel.acceptsCommand(notification),
@@ -450,15 +446,11 @@ struct ReaderBookContent: View {
                 show(mode)
             }
             // Control-Tab: between the text and Play.
-            .onReceive(NotificationCenter.default.publisher(for: .moveBetweenContentAndControls)) { notification in
-                guard viewModel.acceptsCommand(notification) else { return }
+            .onWindowCommand(.moveBetweenContentAndControls, hostWindow: viewModel.hostWindow) {
                 moveBetweenContentAndControls()
             }
             // Navigate > Go to Spoken Passage.
-            .onReceive(NotificationCenter.default.publisher(for: .goToSpokenPassage)) { notification in
-                guard viewModel.acceptsCommand(notification) else { return }
-                viewModel.goToSpokenPassage()
-            }
+            .onWindowCommand(.goToSpokenPassage, hostWindow: viewModel.hostWindow) { viewModel.goToSpokenPassage() }
     }
 
     /// The text shown.
@@ -891,20 +883,10 @@ struct ReaderPanelCommands: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .showHeadingList)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.headings.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showBookmarkList)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.bookmarks.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showSleepTimer)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.sleepTimer.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .searchInBook)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
+            .onWindowCommand(.showHeadingList, hostWindow: viewModel.hostWindow) { panels.headings.toggle() }
+            .onWindowCommand(.showBookmarkList, hostWindow: viewModel.hostWindow) { panels.bookmarks.toggle() }
+            .onWindowCommand(.showSleepTimer, hostWindow: viewModel.hostWindow) { panels.sleepTimer.toggle() }
+            .onWindowCommand(.searchInBook, hostWindow: viewModel.hostWindow) {
                 if viewModel.canSearchText {
                     panels.search.toggle()
                 } else if viewModel.isAudioBook, viewModel.content != nil {
@@ -919,30 +901,9 @@ struct ReaderPanelCommands: ViewModifier {
                     )
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .goBack)) { notification in
-                // Go Back returns a reader to where it was before a jump from
-                // a panel (a search result, a heading, a bookmark). Only the
-                // reader that takes the command acts, as for the panels; a
-                // Library window takes the same command for its folders.
-                guard shouldAcceptPanelCommand(notification) else { return }
-                viewModel.goBack()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showBookInfo)) { notification in
-                // Only open in the focused reader window
-                if let sourceWindow = notification.userInfo?["sourceWindow"] as? PlatformWindow {
-                    guard sourceWindow === viewModel.hostWindow else { return }
-                } else {
-                    guard viewModel.hostWindow == nil || viewModel.hostWindow?.isKeyWindow == true else { return }
-                }
-                panels.bookInfo = true
-            }
-    }
-
-    /// Accept panel commands from the reader window itself or from a sheet
-    /// attached to that reader. This makes each panel's opening shortcut a
-    /// reliable toggle while preserving correct routing between book windows.
-    private func shouldAcceptPanelCommand(_ notification: Notification) -> Bool {
-        viewModel.acceptsCommand(notification)
+            .onWindowCommand(.goBack, hostWindow: viewModel.hostWindow) { viewModel.goBack() }
+            // Opening Book Info again must never close an editor with unsaved changes.
+            .onWindowCommand(.showBookInfo, hostWindow: viewModel.hostWindow) { panels.bookInfo = true }
     }
 }
 
