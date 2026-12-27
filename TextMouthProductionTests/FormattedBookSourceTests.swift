@@ -231,13 +231,14 @@ final class FormattedBookSourceTests: XCTestCase {
         let page = FormattedTextPage(rules: nil)
         defer { page.takeDown() }
         try await load("""
-            <html><body><p aria-hidden="true">We took the foot<span aria-hidden="true">bridge</span>
-            <img id="rule" alt="Rule"></p><p id="extra" aria-hidden="true">Decoration</p></body></html>
+            <html><body><p aria-hidden="TRUE">We took the foot<span aria-hidden="true">bridge<a href="#top" aria-label="Up">↑</a></span>
+            <img id="rule" alt="Rule"><small> Page 2</small></p><p id="extra" aria-hidden="true">Decoration</p></body></html>
             """, reading: "We took the footbridge", in: page)
         let hidden = await page.script("""
-            return ['p', 'span', '#rule', '#extra'].map(s => !!document.querySelector(s).closest('[aria-hidden="true"]'));
+            return ['p', 'span', '#rule', '#extra', 'a', 'small'].map(s =>
+              !!document.querySelector(s).closest('[aria-hidden="true" i]'));
             """) as? [Bool]
-        XCTAssertEqual(hidden, [false, false, true, true])
+        XCTAssertEqual(hidden, [false, false, true, true, true, true])
     }
 
     /// The last word of a shared chapter can end inside an inline element.

@@ -503,15 +503,8 @@ enum FormattedTextScript {
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps
         // its silence.
-        const isDecoration = (element) => {
-          // Keep a picture hidden even if its parent also holds spoken
-          // words that setupAligned must expose to VoiceOver.
-          if (element.closest('[aria-hidden="true" i]')) {
-            element.setAttribute('aria-hidden', 'true');
-            return true;
-          }
-          return /^(presentation|none)$/.test(element.getAttribute('role') || '');
-        };
+        const isDecoration = (element) => element.closest('[aria-hidden="true" i]') !== null
+          || /^(presentation|none)$/.test(element.getAttribute('role') || '');
         const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
           || (element.getAttribute('title') || '').trim();
         document.querySelectorAll('img').forEach((image) => {
@@ -659,8 +652,12 @@ enum FormattedTextScript {
           }
           for (let step = chain.length - 1; step >= 0; step--) {
             const element = chain[step];
-            // CSS alone cannot expose a spoken word to VoiceOver.
-            if (element.matches('[aria-hidden="true" i]')) { element.removeAttribute('aria-hidden'); }
+            // Pass the inherited rule down a level. Only children on a
+            // spoken word's path will lose it, leaving decorations silent.
+            if (element.matches('[aria-hidden="true" i]')) {
+              for (const child of element.children) { child.setAttribute('aria-hidden', 'true'); }
+              element.removeAttribute('aria-hidden');
+            }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
             shown += 1;
