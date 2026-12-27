@@ -267,17 +267,12 @@ struct PhoneFeedInfoSheet: View {
         hint: String = "",
         isEnabled: Bool = true
     ) -> some View {
-        Button {
-            lastOpenedChoice = row
-            openChoice = row
-        } label: {
-            PhoneValueRow(name: name, value: value)
-        }
-        .disabled(!isEnabled)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
-        .accessibilityHint(isEnabled ? hint : "")
-        .accessibilityFocused($focusedRow, equals: row)
+        PhoneValueRow(name: name, value: value)
+            .choiceButton(label: label, hint: isEnabled ? hint : "", isDisabled: !isEnabled) {
+                lastOpenedChoice = row
+                openChoice = row
+            }
+            .accessibilityFocused($focusedRow, equals: row)
     }
 
     /// The list of choices `row` opens: the folders the feed's downloads may go to, or the three "List and download"

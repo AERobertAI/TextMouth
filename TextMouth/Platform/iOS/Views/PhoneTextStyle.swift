@@ -170,7 +170,7 @@ struct PhoneValueRow: View {
         }
     }
 
-    /// A choice whose list and return focus belong to the enclosing screen, even if the row scrolls away.
+    /// The caller owns the list and return focus, so it can present the sheet above a scrolling list.
     /// Settings can give VoiceOver a fuller label than the name shown in the row.
     func choiceButton(label: String? = nil, hint: String, isDisabled: Bool, open: @escaping () -> Void) -> some View {
         Button(action: open) { self }
