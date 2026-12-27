@@ -12,7 +12,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The title and author in a file's tags, a FLAC file's too, become the book's.
 
 ## Speed and pitch
-<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47, FU50; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
 An audiobook's speed and its pitch are set apart.
 - Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
@@ -36,7 +36,8 @@ What a pitch other than 1 costs (FU47):
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
-- Nobody has heard the pitch play: the tests measure it offline, and the eight that play silent files through the player, on the developer's Mac and on GitHub's test Macs, cannot tell whether the pitch is right.
+- How much of a pause you hear at a changed pitch when you change speed or one MP3 or M4B file gives way to the next.
+  If the next file takes time to load, its first words may play at their original pitch.
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported
@@ -167,17 +168,18 @@ Not yet checked:
   While one converts, the app's memory is watched as FFmpeg's is (see below), and a file that needs more is stopped with "Converting NAME was stopped because the app's memory grew by more than N MB while it ran."
 
 ## Formats only ffmpeg reads
-<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, B19, FU05 -->
+<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, FU05 -->
 
 - TextMouth converts, as it is imported, the audio of these formats, which macOS cannot read, with the converter it carries inside the app, so nothing needs installing:
   - Windows Media Audio (.wma, .asf), and the sound of Windows Media video (.wmv);
   - Speex (.spx), also in an Ogg file named .ogg;
-  - Musepack (.mpc and .mp+), which TextMouth accepts but has never been tried on a real Musepack file, on the Mac or the iPhone, so it may fail to import;
+  - Musepack (.mpc and .mp+), which TextMouth accepts but may fail to import;
   - WebM and Matroska (.webm, .weba, .mka), and the sound of Matroska video (.mkv);
   - the sound of AVI (.avi) and Flash video (.flv);
   - RealAudio and RealMedia (.ra, .rm, .rmvb).
 - The converter is built from FFmpeg, and an ffmpeg installed on the Mac, Homebrew's or any other, is not used for these.
   Musepack's rare .mpp is no longer named, since Microsoft Project uses that extension too, but a Musepack file named so is still told by its bytes.
+  For Musepack version 8, TextMouth counts the sound at the end even when it fills only part of a packet.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
 - The file's chapters and tags come along, including the narrator and series.
   With a series name, TextMouth keeps a whole number in the series from 1 to 32,767.
@@ -193,8 +195,8 @@ Not yet checked:
   The file may be damaged."
   Before reading the file, the Mac's converter [shuts off access to other files and the network](helper-programs.md#textmouths-own-converter-for-audio-macos-cannot-read).
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
-  A Matroska or WebM file whose every sound track is encrypted is told so too, with the same sentence.
-  A RealMedia file with copy protection, and a Matroska file that lists its tracks after its sound, are not told so: they are refused as damaged.
+  The same goes for a Matroska or WebM file whose sound tracks are all encrypted, even when the file lists them after the sound.
+  TextMouth gives the same message when a RealMedia file marks all its sound tracks as encrypted.
   A file with an encrypted default sound track beside a plain one is decoded.
 - A damaged copy of TextMouth that has lost its converter refuses the file with "TextMouth can't convert WMA files because its converter is missing from the app.
   Install TextMouth again, then import the file again."
@@ -211,10 +213,14 @@ Not yet checked:
 
 - A file whose sound is partly refused by the decoder imports, with the damaged stretch kept as silence, and the import says so: "Part of “Lecture.wma” could not be decoded and is kept as silence.".
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
+  In a Windows Media recording, TextMouth also keeps a pause as silence and gives that warning when the recording's times and the sound both show a gap longer than 0.2 seconds.
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
   It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
-  An estimate from the file's size, or the length of a film whose sound may end before its picture, gives no such warning.
-  Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
+  When it gives that warning, TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
+  An estimate from the file's size gives no such warning.
+  In a film that gives only the length of the picture, TextMouth checks the recording against the sound alone if the picture continues to the end.
+  When a Matroska recording starts late, its book and its chapter times start with the sound.
+  The first heading keeps the title of the chapter playing when the sound begins.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
 - For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.
   Before it starts, it checks for that much free space and 512 MB more.
@@ -225,7 +231,7 @@ Not yet checked:
 
 - The iPhone imports every format above, with the same converter, built into the app, and each file becomes the same book as on the Mac: WMA and WMV, Matroska and WebM, AVI, Flash video, RealMedia, and Speex.
   Musepack is accepted, with the limit named above.
-- A copy-protected Windows Media file is told first, with "TextMouth cannot open copy-protected files.", before any other file of the import is refused.
+- The iPhone checks for [copy protection](#formats-only-ffmpeg-reads) before it starts converting any of the files.
 - The converter's time limits count only the time TextMouth is running.
   Switching to another app in the middle of an import no longer stops it for taking too long.
 - The converter also watches the app's memory, so that iOS never ends TextMouth in the middle of a book.

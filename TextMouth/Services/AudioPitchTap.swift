@@ -48,6 +48,12 @@ final class AudioPitchTap {
     /// What the tap has done, as its callbacks last published it.
     let report: AudioPitchTapReport
 
+    #if DEBUG && os(macOS)
+    /// Only the muted queue test opts in, before an item gets its mix.
+    /// Never consult a task local on the real-time thread.
+    @TaskLocal static var measureTonesForTesting = false
+    #endif
+
     /// A tap shifting audio by `pitch`, a multiple of its own pitch from 0.5
     /// to 2, or nil when the system offers no time-pitch unit.
     init?(pitch: Double) {
@@ -81,6 +87,12 @@ final class AudioPitchTap {
         }
         guard status == noErr, let created else { return nil }
         let state = MTAudioProcessingTapGetStorage(created).assumingMemoryBound(to: AudioPitchTapState.self)
+        #if DEBUG && os(macOS)
+        if Self.measureTonesForTesting {
+            state.pointee.counts.inputTones = .init()
+            state.pointee.counts.outputTones = .init()
+        }
+        #endif
         // With no unit there is nothing to shift with. The tap is let go,
         // and its finalize frees the state its init made.
         guard let unit = state.pointee.unit else { return nil }
@@ -153,6 +165,63 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     /// The furthest point of the item's time the audio rendered reached, in
     /// seconds.
     var furthestTime = 0.0
+    #if DEBUG && os(macOS)
+    /// The first timed fetch and the quiet intervals on either side of
+    /// the unit, for FU50. Retain only frame numbers, never the audio.
+    var firstFetchTime: Double?
+    var inputTones: Tones?
+    var outputTones: Tones?
+    var normalFrames = 0
+    var doubledFrames = 0
+
+    /// After the player's effects a second of frames covers one second
+    /// of the item at speed 1 and two at speed 2. Split at the midpoint
+    /// to allow for rounding. An untimed call proves neither speed.
+    mutating func noteTones(input: UnsafePointer<Float>, output: UnsafePointer<Float>, count: Int, duration: Double?) {
+        let doubled = (duration ?? 0) * sampleRate > 1.5 * Double(count)
+        if doubled {
+            doubledFrames += count
+        } else if duration != nil {
+            normalFrames += count
+        }
+        inputTones?.note(input, count: count, doubled: doubled)
+        outputTones?.note(output, count: count, doubled: doubled)
+    }
+
+    /// Counts quiet frames across callback boundaries. A tone crosses
+    /// zero briefly, so count only the longest break between loud samples.
+    struct Tones: Equatable, Sendable {
+        var frames = 0
+        var first: Int?
+        var last: Int?
+        var longest = 0
+        var gapStart = 0
+        // A break spanning the change belongs to the speed at which
+        // the tone returns. Nil until a tone actually reaches speed 2.
+        var longestAtDoubleSpeed: Int?
+
+        /// The first channel of one call, at one percent of full scale.
+        mutating func note(_ samples: UnsafePointer<Float>, count: Int, doubled: Bool) {
+            for offset in 0..<count where abs(samples[offset]) > 0.01 {
+                let frame = frames + offset
+                if let last {
+                    let quiet = frame - last - 1
+                    if doubled {
+                        longestAtDoubleSpeed = max(longestAtDoubleSpeed ?? 0, quiet)
+                    }
+                    if quiet > longest {
+                        longest = quiet
+                        gapStart = last + 1
+                    }
+                } else {
+                    first = frame
+                }
+                last = frame
+            }
+            frames += count
+        }
+    }
+    #endif
     /// Fetches of the item's audio that failed, renders that failed (whose
     /// audio passed through unchanged), pulls of the unit wanting more audio
     /// than its call fetched (made up with silence), and calls whose fetched
@@ -494,6 +563,24 @@ private func processPitchTap(
     }
     state.pointee.counts.renderedCalls += 1
     state.pointee.counts.renderedFrames += fetchedFrames
+    #if DEBUG && os(macOS)
+    if state.pointee.counts.inputTones != nil {
+        // Zero-duration calls made at a pause or a stop cover no sound.
+        // Only measure samples the player took from the recording.
+        let duration = timeRange.duration.seconds
+        if renderStatus == noErr, fetchedFrames > 0, !duration.isFinite || duration > 0 {
+            if state.pointee.counts.firstFetchTime == nil, timeRange.start.isNumeric {
+                state.pointee.counts.firstFetchTime = timeRange.start.seconds
+            }
+            state.pointee.counts.noteTones(input: input, output: output, count: fetchedFrames, duration: duration.isFinite ? duration : nil)
+        }
+        // The player is already muted. Return silence as well.
+        for channel in 0..<channels {
+            (output + channel * maxFrames).update(repeating: 0, count: frames)
+            outputBuffers[channel].mData = UnsafeMutableRawPointer(output + channel * maxFrames)
+        }
+    }
+    #endif
     framesOut.pointee = CMItemCount(fetchedFrames)
     flagsOut.pointee = sourceFlags
 }
