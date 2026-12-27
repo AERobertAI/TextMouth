@@ -10,7 +10,7 @@ import TextMouthFeeds
 /// The iPhone makes its own (`SyncFolderAccessFactory.make`).
 ///
 /// Every wait is bounded (R2), nothing is ever written over an existing file
-/// but `device.json` and a damaged blob (R4, B259), and TextMouth asks
+/// but `device.json` and a damaged copy (R4, B259), and TextMouth asks
 /// iCloud Drive to download only a file it is about to read (R8).
 struct PlainSyncFolderAccess: SyncFolderAccess {
     /// The folder's bookmark (`SyncPreferences.bookmark`).
