@@ -37,6 +37,26 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertNoThrow(try SevenZipKeys(password: "b").cipher(forProperties: [0]))
     }
 
+    /// Swift compares the two spellings as equal. A file can distinguish
+    /// their encoded bytes, and both spellings share one work allowance.
+    func testArchiveUnicodeFormsShareOneAllowance() throws {
+        let typed = "café"
+        let decomposed = Array(typed.decomposedStringWithCanonicalMapping.utf8)
+        let budget = ArchiveKeyBudget(rounds: 1)
+        var attempts: [[UInt8]] = []
+        let allowedAgain = try budget.sharing {
+            try ArchiveStandIn.withEachForm(of: Secret(typed)) { form -> Bool in
+                attempts.append(Array(form.utf8))
+                let allowed = ArchiveKeyBudget.forAttempt().spend(1)
+                guard form.utf8.elementsEqual(decomposed) else { throw RARError.wrongPassword }
+                return allowed
+            }
+        }
+        XCTAssertEqual(attempts, [Array(typed.utf8), decomposed])
+        XCTAssertFalse(allowedAgain)
+        XCTAssertTrue(budget.refused)
+    }
+
     /// The 7z reader must forget its own encoded password with its cache.
     /// An intentionally empty password still differs from a cleared one.
     func testClearingSevenZipKeysAlsoForgetsThePassword() throws {

@@ -179,8 +179,9 @@ package enum ArchiveStandIn {
     package static func withEachForm<Made>(of password: Secret, _ body: (String) throws -> Made) throws -> Made {
         let typed = password.text
         var forms = [typed]
-        for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
-            forms.append(form)
+        for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] {
+            // String equality folds these forms together. The file distinguishes their bytes.
+            if !forms.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { forms.append(form) }
         }
         var refusal: any Error = RARError.wrongPassword
         // A typed password gets a fresh allowance for all its forms.
