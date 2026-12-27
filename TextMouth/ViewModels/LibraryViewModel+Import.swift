@@ -388,8 +388,9 @@ extension LibraryViewModel {
     /// A package the library does not list takes the place the listener
     /// chose, as a file imported there does: it is moved to `folderPath`
     /// once imported, and with `addingToReadingList` it joins the end of the
-    /// reading list (FR09), VoiceOver hearing both. A package the library
-    /// lists opens where it is. Several packages chosen at once open one
+    /// reading list (FR09), VoiceOver hearing both. A book already in the
+    /// library can join the reading list too, without moving to another
+    /// folder. Several packages chosen at once open one
     /// reader, for the first, so `opensReader` is false for the others, as
     /// for every package picked on the iPhone: they are imported and not
     /// opened, and the library's alert names each book it already has (B85).
@@ -421,14 +422,10 @@ extension LibraryViewModel {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
                         self.endImport(of: [url], wholeIn: [listedBookID])
-                        // Nothing is imported: the book opens instead, or
-                        // the alert says why nothing was.
                         progress.clear()
-                        if opensReader {
-                            self.openReader(afterImportOf: listedBookID)
-                        } else {
-                            self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
-                        }
+                        self.finishListedPackage(
+                            source.title, listed: self.bookByID(listedBookID), opensReader: opensReader, request: request
+                        )
                     }
                 }
                 guard !isListed else { return }
@@ -542,7 +539,7 @@ extension LibraryViewModel {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
         guard listImportedBook(imported.book) else {
-            endRefusedPackageImport(imported)
+            endRefusedPackageImport(imported, request: request)
             return
         }
         let end = importProgress.endHoldingAnnouncement(.book)
@@ -583,21 +580,25 @@ extension LibraryViewModel {
     /// - a package Remove from Library Only kept, which the import took back
     ///   where it lies, stays. Its removal marker is put back, or the launch
     ///   after the matching book is removed would list this one again.
-    private func endRefusedPackageImport(_ imported: ImportedBook) {
+    private func endRefusedPackageImport(_ imported: ImportedBook, request: ImportRequest) {
         importProgress.clear()
         let book = imported.book
-        presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
+        finishListedPackage(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book), opensReader: false, request: request)
         putBackRefusedPackages([imported])
     }
 
-    /// Says in the library's alert that a package brought nothing in: the
-    /// library has its book, which the package calls `title`, as `listed`.
-    /// It is an alert, as for a ZIP archive whose books the library has, so a
-    /// listener can read it again. One in another window hears it in words.
-    private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
-        let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
-        presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
-        tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+    /// Open the library's copy or explain the match in an alert the listener can read again.
+    /// A pick at the Reading List adds that copy even if it arrived during the import (FU75).
+    /// The list's words wait for the alert, and name the book's actual folder.
+    private func finishListedPackage(_ title: String, listed: Book?, opensReader: Bool, request: ImportRequest) {
+        if opensReader, let listed {
+            openReader(afterImportOf: listed.id)
+        } else {
+            let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
+            presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
+            tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+        }
+        if let listed { addImportedBooksToReadingList([listed], request: request) }
     }
 
     /// The end of a package's import, once the book is where it belongs:

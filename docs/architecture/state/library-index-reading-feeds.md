@@ -43,6 +43,7 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
 
   Both apps set `ImportRequest.addsToReadingList` from `addsImportedBooksToReadingList`, including for URL imports.
   `addImportedBooksToReadingList(_:request:isToldNow:)` appends new books as they join the library, a ZIP batch together.
+  For a package already listed, `finishListedPackage` adds the book in its current folder, even if it joined the library during the copy.
   When a batch raises a folder question, `tellOfJoiningTheReadingList(_:afterQuestion:)` reports the folder after the answer or withdrawal.
   `ReadingListWording.importedAnnouncement(added:folderPath:)` names the folder or Library Root.
   Entries already on the list stay put, with no announcement if none joins.
