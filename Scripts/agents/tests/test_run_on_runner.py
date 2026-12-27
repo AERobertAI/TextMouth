@@ -36,6 +36,14 @@ SUMMARY_FAILED = ("Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at
                   "FAILED in 5 seconds\n")
 
 
+def setUpModule():
+    """The tree stays as it is meanwhile, so its test files are read once for all these tests. Read anew for each request, more
+    than three seconds of an idle Mac, they made this file the longest of the tools tests by far (TL93)."""
+    reading = runner.ios_ui_tests.one_reading()
+    reading.__enter__()
+    unittest.addModuleCleanup(reading.__exit__, None, None, None)
+
+
 class RunnerTestCase(unittest.TestCase):
     """A request file and an output folder in a temporary directory."""
 
@@ -289,7 +297,7 @@ class GateRulesTests(RunnerTestCase):
                                             query=lambda **kw: ([(t_inside, 10639)], 0.12))
         self.assertFalse(ok)
         self.assertIn("Alert sounds: 1 from test host (HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest)", out)
-        self.assertIn("FAILED: alert sound played during HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
+        self.assertIn("FAILED: alert sound played: HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
 
         # 3. Sound near a boundary names both tests with "about".
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
@@ -297,7 +305,24 @@ class GateRulesTests(RunnerTestCase):
         self.assertFalse(ok)
         self.assertIn("about HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest or HostedTestIsolationTests.testNext", out)
 
-        # 4. Unreadable log is noted in the summary without changing the verdict.
+        # 4. A sound in a test that runs on GitHub's Macs only is meant, also where it may be the next test's: up to two seconds
+        # after such a test, since the sound service may be slow to log it.
+        text = log.read_text(encoding="utf-8")
+        log.write_text(text.replace("OnRequest]' started.\n", "OnRequest]' started.\nGITHUB_ONLY_TEST\n"), encoding="utf-8")
+        t_next = runner.alert_sounds._timestamp("2026-12-26 15:00:01.000")
+        t_late = runner.alert_sounds._timestamp("2026-12-26 15:00:03.000")
+        for sounds, passes, said in [
+            ([t_inside, t_boundary, t_next], True, "Alert sounds: 3 in tests that run on GitHub's Macs only, where they are meant"),
+            ([t_inside, t_late], False, "FAILED: alert sound played: soon after HostedTestIsolationTests.testNext"),
+        ]:
+            out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
+                                                query=lambda **kw: ([(when, 10639) for when in sounds], 0.12))
+            self.assertEqual(ok, passes, out)
+            self.assertIn(said, out)
+        self.assertNotIn("FAILED", runner.check_alert_sounds("", True, log, 0, 1, query=lambda **kw: ([(t_inside, 10639)], 0.1))[0])
+        log.write_text(text, encoding="utf-8")
+
+        # 5. Unreadable log is noted in the summary without changing the verdict.
         def broken(**kw):
             raise RuntimeError("log show exited 1: permission denied")
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2, query=broken)

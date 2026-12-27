@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 
 /// `Book` holds its fields in one shared box, copied when a shared one is
 /// written (audit C13). These tests pin what a plain struct promises and the
@@ -159,6 +160,40 @@ final class BookBoxTests: XCTestCase {
         XCTAssertEqual(book.skippedHeadings?.map(\.id), [Self.skipOne])
         book.skippedHeadingIDs = nil
         XCTAssertNil(book.skippedHeadings)
+    }
+
+    // MARK: - The Record's Boxes
+
+    /// A package's record keeps its metadata and its state boxed (R08).
+    /// Changing a copy's, a field, a value inside one, or by a call that
+    /// changes the record, leaves the original as it was, in all it writes.
+    func testChangingACopyOfARecordLeavesTheOriginalAsItWas() throws {
+        let record = ContentAnalysisMergeTests.bookWithEveryFieldSet(seed: 1).makeBookInfo()
+        let written = try Self.sortedJSON(record)
+        var newer = record
+        newer.metadata.unknownKeys = UnknownKeys(["addedLater": .integer(1)])
+        newer.state.unknownKeys = UnknownKeys(["addedLater": .integer(2)])
+        let changes: [(name: String, apply: (inout BookInfo) -> Void)] = [
+            ("the metadata's title", { $0.metadata.title = "Changed" }),
+            ("a value inside the metadata", { $0.metadata.webSource?.etag = "changed" }),
+            ("the state's revision", { $0.state.revision = 99 }),
+            ("a value inside the state", { $0.state.readingPosition?.characterOffset += 1 }),
+            ("a call that changes both", { $0.keepUnknownKeys(of: newer) }),
+        ]
+
+        for change in changes {
+            var copy = record
+            change.apply(&copy)
+            XCTAssertNotEqual(try Self.sortedJSON(copy), written, change.name)
+            XCTAssertEqual(try Self.sortedJSON(record), written, change.name)
+        }
+    }
+
+    /// What a record writes, in an order that is the same each time.
+    private static func sortedJSON(_ record: BookInfo) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return String(decoding: try encoder.encode(record), as: UTF8.self)
     }
 
     // MARK: - Stored Form

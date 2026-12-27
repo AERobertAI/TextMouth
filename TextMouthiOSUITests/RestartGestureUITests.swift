@@ -11,7 +11,7 @@ final class RestartGestureUITests: TextMouthUITestCase {
     /// the steps come Add step, the whole pattern in words, which follows every change, and the time window, one
     /// adjustable element that says seconds.
     func testTheStepsShowWhileTheGestureIsOnAndThePatternFollowsThem() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .sleepTimer)
         let first = app.buttons["Step 1"]
         try turnOnTheRestartGesture(in: app) {
             XCTAssertFalse(first.exists, "The steps show while the gesture is off:\n\(app.debugDescription)")

@@ -36,10 +36,14 @@ The test sources are read once, before the simulator boots (`ios_ui_tests.one_re
 After a failed test xcodebuild collects the simulator's diagnostics, for up to 35 seconds, and the unit run's limit allows for it.
 
 ## How many iPhone jobs
-<!-- id: iphone-job-count; keys: MAX_SHARDS_INTERFACE, CALM_BY_MINUTES, INTERFACE_TIME_MARGIN, ios_shards, slice_for, TL93; src: Scripts/agents/ios_ui_tests.py, Scripts/agents/plan_shards.py, Scripts/agents/tests/test_plan_shards.py, Scripts/agents/ios-class-times.json -->
+<!-- id: iphone-job-count; keys: MAX_SHARDS_INTERFACE, CALM_BY_MINUTES, INTERFACE_TIME_MARGIN, ios_shards, slice_for, TL93; src: Scripts/agents/ios_ui_tests.py, Scripts/agents/plan_shards.py, Scripts/agents/tests/test_plan_shards.py, Scripts/agents/ios-class-times.json, Scripts/agents/class_times.py, Scripts/agents/run-ios-ui-tests.py -->
 
 The planner splits interface work across five jobs at the most (`MAX_SHARDS_INTERFACE`), and a request may ask for up to eleven itself (`ios_shards`).
 Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
+After [shortening interface tests](testing-iphone.md#launches-animations-and-waits), leave `ios-class-times.json` alone until a whole suite has run on GitHub.
+Give `Scripts/agents/class_times.py` the `ios-ui.log` from every part together, with `Scripts/agents/ios-class-times.json` as its last argument.
+It replaces the file, so a run of selected classes alone would lose the other classes' times.
+When choosing [parts of a shared list](testing-github-list.md#the-request-with-a-list), allow for the 40-minute limit on the interface run even if the part itself has longer.
 The fewer jobs a whole suite gets, the less time each simulator has after its boot to become calm.
 `test_plan_shards.py` fails when a job of the whole suite would leave it less than 11 minutes, by the recorded times (`CALM_BY_MINUTES`).
 The recorded times add up to 118 minutes of interface tests and 14 of unit tests, so five jobs leave their simulators 16.2 to 17.6 minutes, six 21.2 to 22.5, and seven 24.8 to 26.5; four would leave 8.7 to 9.7.

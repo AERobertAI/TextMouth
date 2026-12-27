@@ -1,12 +1,15 @@
 import XCTest
 
 /// The Sync section of the iPhone's Settings (FR43), as VoiceOver reads it before sync is set up: the heading, what sync does,
-/// the status "Sync is off.", and the two buttons that begin it. Nothing is chosen, so no folder is made, no picker opens, and no
-/// file is touched; and the library's summary offers no Sync Now yet (nothing is added before a folder is chosen).
+/// the status "Sync is off.", and the two buttons that begin it. The library offers no Sync Now yet. The setup test
+/// supplies its own temporary folder, so there is no system picker to dismiss.
 ///
 /// The app runs in a sandbox of its own (TEXTMOUTH_UI_TEST). Nothing here makes sound or types.
 @MainActor
 final class SyncSettingsUITests: TextMouthUITestCase {
+    /// The checks read Sync's controls and saved state. The system picker still opens with motion in FilePickerUITests.
+    override class var showsAnimations: Bool { false }
+
     /// The first button of the section with sync off.
     private static let setUp = "Set Up Sync…"
     /// The second.
@@ -18,7 +21,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
     /// the second (train 1128-2138).
     private func openSettingsAtTheSyncSection() throws -> XCUIApplication {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .sync)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         try scrollToTheRun(from: app.buttons[Self.setUp], through: app.buttons[Self.join], in: app)
         return app
@@ -63,7 +66,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     func testSetUpAndStopThroughASandboxFolder() throws {
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent("sync-ui-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path])
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path], settingsAt: .sync)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let setUp = app.buttons[Self.setUp]
         // Scrolled with the screen left still: a tap while the list still coasts from a swipe only stops the scroll, and
@@ -122,7 +125,8 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// button, so every element's label is read, and the test fails if one says it. (That the summary line carries no such
     /// action is `PhoneSyncSettingsTests`'s: this screen can't list a line's actions.)
     func testTheLibraryShowsNothingCalledSyncNowWhileOff() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        // Leave the next test the same empty library, ready for its visit to Settings.
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .sync)
         XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No library:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         XCTAssertFalse(elements.contains { $0.label.contains("Sync Now") }, Self.describe(elements))

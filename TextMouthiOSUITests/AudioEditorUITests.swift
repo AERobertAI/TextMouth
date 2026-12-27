@@ -38,7 +38,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// A hardware keyboard is taken to be connected, so the buttons' hints name their keys (FR111). XCUITest can't read a
     /// hint, but it reads that no name and no value has a key in it.
     func testTheEditorHasItsOrderAndCloses() throws {
-        let app = try launchIntoTheEditor(environment: ShortcutKeyNamesUITests.keyboard)
+        let app = try launchIntoTheEditor(environment: ShortcutKeyNamesUITests.stillKeyboard)
 
         let elements = try elementsOfSheet(titled: Self.editorTitle, in: app)
         assertOrder([
@@ -117,7 +117,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
         let command = app.buttons["Edit Audio…"]
         XCTAssertFalse(command.exists, "Edit Audio… is loose on the reader:\n\(app.debugDescription)")
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         // An audiobook's menu names its settings item differently from a text book's, so only the neighbors are fixed.
         assertOrder(["Search in Book", "Sleep Timer", "Book Info", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions of an audiobook")
@@ -160,7 +160,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
         tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
         let command = app.buttons["Edit Audio…"]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         command.tap()
         XCTAssertTrue(app.buttons["Position"].appears(within: Self.patience), "The editor never opened:\n\(app.debugDescription)")
         app.buttons["Close"].tap()
@@ -274,7 +274,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// field, opened again, holds the name the marker has. The name is typed, which sounds.
     func testCancelLeavesAMarkersNameAsItWas() throws {
         try requireSound("Typing a marker's name")
-        let app = try launchIntoTheEditor()
+        let app = try launchIntoTheEditor(environment: Self.withoutAnimations)
         app.buttons["Add Marker"].tap()
         let rename = app.buttons["Rename Marker 1"]
         let field = app.textFields["Name Marker 1"]
@@ -299,7 +299,9 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("editor-export-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        let app = try launchIntoTheEditor(seconds: 2, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+        var environment = Self.withoutAnimations
+        environment["TEXTMOUTH_EXPORT_TO"] = folder.path
+        let app = try launchIntoTheEditor(seconds: 2, environment: environment)
 
         for expected in [1, 2, 3] {
             // Tried again if the last sheet was still leaving. The sheet's own Export… is the one after its Cancel.

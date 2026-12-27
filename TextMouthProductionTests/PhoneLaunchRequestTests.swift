@@ -108,6 +108,27 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(scene.components(separatedBy: "setAnimationsEnabled(").count - 1, 1, "Animations are switched outside #if DEBUG")
     }
 
+    /// Every section is reachable by its case name, independently of the current language. No other value
+    /// can move Settings, and the view reads the request only in a debug build (TL93).
+    func testOnlyASandboxedLaunchCanStartSettingsAtASection() throws {
+        let key = "TEXTMOUTH_UI_SETTINGS_SECTION"
+        for section in PhoneSettingsSection.allCases {
+            let name = String(describing: section)
+            XCTAssertEqual(PhoneLaunchRequest.settingsSection(["TEXTMOUTH_UI_TEST": "1", key: name]), section, name)
+            XCTAssertNil(PhoneLaunchRequest.settingsSection([key: name]), "Outside the sandbox: \(name)")
+        }
+        XCTAssertEqual(PhoneLaunchRequest.settingsSection(["TEXTMOUTH_UI_TEST": "1", key: "interfaceLanguage"]), .interfaceLanguage)
+        XCTAssertNil(PhoneLaunchRequest.settingsSection(["TEXTMOUTH_UI_TEST": "0", key: "storage"]))
+        XCTAssertNil(PhoneLaunchRequest.settingsSection(["TEXTMOUTH_UI_TEST": "1"]))
+        for name in ["", "Storage", "sync ", "unknown"] {
+            XCTAssertNil(PhoneLaunchRequest.settingsSection(["TEXTMOUTH_UI_TEST": "1", key: name]), name)
+        }
+        let view = try Self.source("Platform/iOS/Views/Settings/PhoneSettingsView.swift")
+        let debug = try Self.text(from: "#if DEBUG", upTo: "#endif", in: view)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.settingsSection(ProcessInfo.processInfo.environment)"))
+        XCTAssertEqual(view.components(separatedBy: "PhoneLaunchRequest.settingsSection(").count - 1, 1)
+    }
+
     /// Only a launch that asked for a sandbox takes another folder for its Inbox, whose files it removes, and only in the
     /// iPhone's debug build (B274).
     func testOnlyASandboxedLaunchHasAnInboxOfItsOwn() throws {
