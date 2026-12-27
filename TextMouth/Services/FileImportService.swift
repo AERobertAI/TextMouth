@@ -1609,8 +1609,9 @@ enum FileImportService {
             )
             // A small part may have ended before the next periodic check.
             if format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
-            let bookID = UUID()
-            let dateAdded = Date()
+            // Keep the text import's original date even if the narration
+            // takes time to try and then falls back to text.
+            let identity = (id: UUID(), dateAdded: Date())
             try refuseProtectedKindleBook(at: sourceURL, format: format)
 
             // An EPUB its publisher narrated becomes an audiobook with its
@@ -1628,14 +1629,9 @@ enum FileImportService {
                 }
             }
 
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: metadata.title,
-                author: metadata.author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: metadata.title, author: metadata.author, folderPath: folderPath, identity: identity
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2252,17 +2248,9 @@ enum FileImportService {
                 paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
             }
             let hash = try folderHash(of: paths, in: folder)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: folder.lastPathComponent,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2394,17 +2382,9 @@ enum FileImportService {
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent
             let hash = try folderHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: bookTitle,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: bookTitle, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2488,17 +2468,9 @@ enum FileImportService {
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: fileName, observer: observer) { run in
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: title,
-                author: author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: title, author: author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2523,6 +2495,20 @@ enum FileImportService {
     }
 
     // MARK: - Staged Imports
+
+    /// Starts a new package with the same ID and date its book will record.
+    /// The caller defers `staging.discard()` immediately so every exit before
+    /// publication, including cancellation, removes the partial package.
+    static func beginStaging(
+        _ run: inout ImportRun, title: String, author: String, folderPath: String,
+        identity: (id: UUID, dateAdded: Date) = (UUID(), Date())
+    ) throws -> (staging: ImportStaging, bookID: UUID, dateAdded: Date) {
+        try run.begin(.preparingPackage)
+        let destination = try destinationPackageURL(
+            title: title, author: author, dateAdded: identity.dateAdded, bookID: identity.id, folderPath: folderPath
+        )
+        return (try ImportStaging.makeEmpty(publishingTo: destination), identity.id, identity.dateAdded)
+    }
 
     /// Where an import publishes a book's package: in the library folder
     /// `folderPath`, whose directory is created first if needed, under the
@@ -3678,17 +3664,9 @@ enum FileImportService {
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
             )
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: metadata.title,
-                author: metadata.author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: metadata.title, author: metadata.author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.convertingAudio, in: staging.directory)
@@ -4069,17 +4047,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: hashed)
             let zipName = ArchiveInspection.baseName(ofArchive: shown)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: zipName,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: zipName, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.extractingArchive, in: staging.directory)
