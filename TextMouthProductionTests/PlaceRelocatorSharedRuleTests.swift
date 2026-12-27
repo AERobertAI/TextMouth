@@ -59,6 +59,21 @@ final class PlaceRelocatorSharedRuleTests: XCTestCase, MillBookReading {
 
     // MARK: - Rules That Need No Search
 
+    /// A save can settle a place by the diff alone. Its two finders
+    /// should spend space on word positions only for an actual search (FU131).
+    func testOnlyASearchIndexesTheWords() throws {
+        let book = [millrace, wheel]
+        let finder = TextAnchorFinder(texts: book)
+        let saved = try Phrase.place(of: "eleven feet", inChapter: 1, of: book)
+        let anchor = try XCTUnwrap(TextAnchor(capturingAt: saved, in: finder.words))
+        XCTAssertEqual(finder.find(anchor, savedAt: saved).finding, .unchanged)
+        XCTAssertFalse(finder.hasPositionIndex)
+
+        let copy = finder
+        XCTAssertEqual(copy.onlyBestSpot(for: anchor)?.place, saved)
+        XCTAssertTrue(finder.hasPositionIndex, "The finders for one text should share the search index")
+    }
+
     /// The finder's first two rules settle a place without a search: words
     /// still standing around their numbers keep their place, and the end of
     /// the book stays the end; any other place is left to the search.

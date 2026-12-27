@@ -34,6 +34,8 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
 - Who may write it: the user's editor.
   Checks run on the sessions' serial queue, as storage work (StorageBoundary.perform(.contentAnalysis)): when content.md settles, when TextMouth becomes active, and before a reader reads the book.
   A check takes an edit when content.md changed and the source did not: it parses it, saves the new index with new fingerprints at the current cache format (LibraryPersistenceService.saveContentAnalysis), and drops the book's kept reading text.
+  For a text book the check releases the decoded Markdown after parsing and the old copy's bytes before comparing words.
+  It keeps the submitted bytes for a refusal or for the next edit's copy.
   A transcribed audiobook's edit is taken into its transcript instead (TranscriptStore.takeEdit): TranscriptEditing.apply lays the parsed chapters over the transcript's sentences (TranscriptEditAlignment).
   Each sentence takes the words that stand for it and keeps its time, a changed one drops its words' timings (TranscriptSentence.rewrite(as:)), and one whose every word went is removed.
   The file transcript.json is written with editedAt, and the audio index's layer is saved with that transcript.json as its source and the user's content.md, with only its time lines refreshed, as its cache, so no load writes the text again over the edit.
@@ -93,7 +95,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A transcribed audiobook's edit is rebuilt over once TranscriptTextLoader has kept it beside content.md (see [Transcripts](package-records-places-and-files.md)).
 
 ### The iPhone's editor
-<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
+<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouthiOSTests/PhoneFileEditorMemoryTests.swift -->
 
 The iPhone edits content.md, manifest.json, interface_text.json, and the [transcript cleanup's rules](transcript-cleanup.md#clean-up-transcript-on-the-iphone) in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
@@ -112,6 +114,7 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
 - Clearing the model starts dismissal, while the editor still covers the control that opened it.
   Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](voiceover-landing.md#where-voiceover-lands) and queues any words from Save.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
+  The test lets the editing turn's temporary objects go before Save, with the view still on screen, and records the memory held then and the peak of each step of the save.
 
 ## Kept Copies on the Mac and the iPhone
 <!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, KeptCopiesRow, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->

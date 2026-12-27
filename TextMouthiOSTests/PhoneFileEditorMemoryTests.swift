@@ -467,7 +467,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             note("write")
             // As the session checks a save: the bytes taken are kept aside for the next edit to move the places from.
             let checked = BookTextEditSessions.check(
-                book, against: baseline, access: .live, readingTexts: readingTexts, keepingTextAside: true, placesFrom: oldText
+                book, against: baseline, access: .live, readingTexts: readingTexts, keepingTextAside: true,
+                placesFrom: oldText, afterStep: { note($0) }
             )
             guard case .adopted(let taken) = checked.found else {
                 throw NotTaken(found: "\(checked.found)")
