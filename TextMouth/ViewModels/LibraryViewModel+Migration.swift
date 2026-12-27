@@ -524,9 +524,9 @@ extension LibraryViewModel {
                 to: defaultRoot,
                 library: oldLibrary
             )
-            print("Copied and validated .TextMouth from sandbox container to \(defaultRoot.path); source retained")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATED: copied and verified the library, kept the original")
         } catch {
-            print("Failed to migrate from sandbox container: \(error)")
+            DiagnosticLog.event(.storage, "SANDBOX_MIGRATION_FAILED: \(error.logSummary)")
         }
     }
 

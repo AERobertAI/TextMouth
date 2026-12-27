@@ -503,6 +503,7 @@ final class LogContentPolicyTests: XCTestCase {
         // Repairs count the changes and give only the domain and code on failure.
         "SHARED_PACKAGE_SEPARATE_FAILED", "SHARED_PACKAGE_INVALIDATE_FAILED", "SHARED_PACKAGE_SEPARATED",
         "PACKAGE_RELOCATE_FAILED", "PACKAGES_RELOCATED", "ORPHANS_ADOPTED", "LEGACY_MIGRATION_FAILED",
+        "SANDBOX_MIGRATED", "SANDBOX_MIGRATION_FAILED",
         // Search Library's background preparation (November 13, 2026): how a pass ended, with its counts
         // and seconds.
         "LIBRARY_SEARCH_PREPARATION",
