@@ -352,6 +352,12 @@ final class ImportProgressTests: XCTestCase {
             ("Memo.rtf", .copying, "Cancelling now..."),
             ("Minutes.ODT", .readingText, "Cancelling now..."),
             ("Survey.csv", .readingText, "Cancelling now..."),
+            // An EPUB may still be eBraille and a package check may
+            // reach its next file before it finishes.
+            ("Almanac.epub", .readingSource, "Cancelling..."),
+            ("Travel.tmb", .checkingPackage, "Cancelling..."),
+            ("Invoice.pdf", .readingSource, "Cancelling now..."),
+            ("Letters.rtf.gz", .readingSource, "Cancelling now..."),
             ("Notes.txt", .readingText, "Cancelling after this book..."),
             ("Notes.txt", .copying, "Cancelling after this book..."),
             ("Almanac.epub", .readingText, "Cancelling after this book..."),
@@ -444,6 +450,7 @@ final class ImportProgressTests: XCTestCase {
         progress.showBook("Moby Dick.epub")
         XCTAssertEqual(progress.state.lines(at: clock.now), ["“Moby Dick.epub”, reading the file", "1 more import waiting"])
 
+        progress.recognized(.epub)
         progress.cancel()
         XCTAssertEqual(progress.state.details(at: clock.now), ["Cancelling after this book..."])
 
@@ -962,6 +969,31 @@ final class ImportProgressTests: XCTestCase {
 
     // MARK: - What VoiceOver Hears Unasked
 
+    /// A growing total cannot repeat a quarter. A jump reports only its
+    /// highest quarter, and the end is announced separately.
+    func testQuarterTrackerSkipsRepeatedAndFinalQuarters() {
+        var quarters = QuarterTracker()
+        XCTAssertNil(quarters.reach(1, of: 0))
+        XCTAssertNil(quarters.reach(1, of: 5))
+        XCTAssertEqual(quarters.reach(2, of: 5), 1)
+        XCTAssertNil(quarters.reach(3, of: 10))
+        XCTAssertEqual(quarters.reach(9, of: 10), 3)
+        XCTAssertNil(quarters.reach(10, of: 10))
+    }
+
+    /// At Int.max the first quarter falls just beyond the largest count
+    /// whose product with four fits in an Int.
+    func testQuarterTrackerHandlesTheLargestTotal() throws {
+        try TestMachine.skipUnlessGitHubRunner("Multiplying a large count by four could trap")
+        var quarters = QuarterTracker()
+        let total = Int.max
+        XCTAssertNil(quarters.reach(total / 4, of: total))
+        XCTAssertEqual(quarters.reach(total / 4 + 1, of: total), 1)
+        XCTAssertEqual(quarters.reach(total / 2 + 1, of: total), 2)
+        XCTAssertEqual(quarters.reach(total - 1, of: total), 3)
+        XCTAssertNil(quarters.reach(total, of: total))
+    }
+
     /// A batch that runs long is announced at each quarter of its books it
     /// reaches, once, with the books processed and the time left; a quarter
     /// reached in its first 10 seconds passes silently, and its end is
@@ -1047,6 +1079,7 @@ final class ImportProgressTests: XCTestCase {
 
             progress.showArchive("Cancelled.zip")
             progress.receive(.importingBook(number: 1, total: 2, book: "One.epub", step: .readingSource))
+            progress.recognized(.epub)
             clock.advance(by: 20)
             progress.cancel()
             progress.receive(.importing(done: 1, total: 2))
@@ -1193,6 +1226,7 @@ final class ImportProgressTests: XCTestCase {
             library.cancelImports()
             library.cancelImports()
             library.importProgress.showBook("Moby Dick.epub")
+            library.importProgress.recognized(.epub)
             library.cancelImports()
         }
 

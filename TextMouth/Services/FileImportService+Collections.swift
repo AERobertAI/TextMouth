@@ -66,7 +66,7 @@ struct ArchiveCompanions {
     }
 
     /// Those of `extras`, the files that are no book TextMouth imports, that a batch must not lose, found beside `books`. It
-    /// imports each book by itself, so none takes the collection's cover, cue sheets or chapter list (B289). They count by
+    /// imports each book by itself, so none takes the collection's cover, playlists, cue sheets or chapter list (B289). They count by
     /// their usual names, or by a book's own. So does a book in a format that TextMouth can only refuse, as Audible's.
     /// Anything else, such as a readme or a system file, goes with the archive.
     static func recognized(among extras: [URL], beside books: [URL]) -> [URL] {
@@ -88,7 +88,7 @@ struct ArchiveCompanions {
                 return covers.contains((name as NSString).deletingPathExtension) || titles.contains(stem(file))
             }
             return ending == KindlePageFile.fileExtension || ending == OwnAudioFormat.wavPack.companionExtension
-                || CueSheet.isCueSheet(file) || RefusedFormatAdvice.advice(forExtension: ending) != nil
+                || CueSheet.isCueSheet(file) || M3UPlaylist.isPlaylist(file) || RefusedFormatAdvice.advice(forExtension: ending) != nil
         }
     }
 

@@ -1033,8 +1033,17 @@ final class StoreUpdateTests: XCTestCase {
                 let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
                 pointer.files[index].onThisDevice = false
                 try StoreFetch.write(pointer, in: world.second)
-                XCTAssertTrue(Self.replace(file, by: save, whileItIsReadAs: winter))
-                try await world.fetch.fetch(package: world.second)
+                // A download compares only plain files (B127), so no pipe can stand in for this one.
+                try write(winter, as: Name.book, in: world.second)
+                try FileManager.default.setAttributes([.modificationDate: Self.pipeDate], ofItemAtPath: file.path)
+                var fetch = world.fetch
+                fetch.digestOfLeftover = { url in
+                    let digest = try FileDigest.sha256(of: url)
+                    if url.lastPathComponent == file.lastPathComponent { _ = rename(save.path, url.path) }
+                    return digest
+                }
+                try await fetch.fetch(package: world.second)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: save.path), "the file was never compared")
             }
             XCTAssertEqual(text(of: Name.book, in: world.second), summer)
             XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, next.manifestName)
@@ -1042,7 +1051,7 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
-    /// The date of the pipe that stands for a file while it is read.
+    /// The date of the pipe that stands for a file while it is read, and of a file that is saved over just then.
     private static let pipeDate = Date(timeIntervalSince1970: 1_000_000)
 
     /// Puts a pipe in the place of `file` that gives its reader `bytes`, with the file `save` moved over it before the

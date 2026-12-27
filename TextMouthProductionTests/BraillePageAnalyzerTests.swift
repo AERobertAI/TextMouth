@@ -2253,6 +2253,7 @@ extension BraillePageAnalyzerTests {
         let structure = bookStructure(zip(prints, brailles).map { formatsPage(print: $0, braille: $1) })
         XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil(brailles))
         XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(prints))
+        XCTAssertEqual(structure.pages.map(\.printPageLabel), ["5", "a5", "b5", "6", "a6"])
         XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4", "5"])
         XCTAssertEqual(structure.pages.map(\.impliedBraillePageLabel), [nil, nil, nil, nil, nil])
     }
@@ -2291,6 +2292,7 @@ extension BraillePageAnalyzerTests {
         ])
         XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["t1", "t2", "p1", "p2", "1", "2"])
         XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil([nil, nil, ";III", ";IV", "#A", "A#A"]))
+        XCTAssertEqual(structure.pages.map(\.printPageLabel), [nil, nil, "iii", "iv", "1", "a1"])
         // The Roman print page numbers are out of the text (§2.7.1c).
         XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(";I")) })
     }

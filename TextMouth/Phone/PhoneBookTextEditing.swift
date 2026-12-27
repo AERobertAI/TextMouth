@@ -317,7 +317,10 @@ final class PhoneBookTextEditing {
             }
             edits[bookID]?.takenBytes = taken.markedBytes ?? data
             // A feed episode's transcript says where it stays, as the first edit of a Mac session does.
-            return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
+            if taken.committed.isFeedItem {
+                return .saved(announcement: BookTextEditWording.updatedInFeed, includesNotice: true)
+            }
+            return .saved(announcement: BookTextEditWording.updated)
         case .refused(let refusal, let digest, let keptCopy)?:
             if let digest, digest != submitted {
                 return .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))

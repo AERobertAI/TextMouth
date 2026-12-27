@@ -57,7 +57,7 @@ After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `
 - the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
 
 ## Freeing a synced book
-<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 `StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
 Never the last copy.
@@ -78,6 +78,8 @@ Another file that TextMouth deleted, such as a transcript, stays deleted through
 `BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
 
 The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
+`DownloadDaysDraft` holds a shorter interval for either kind of download until the view leaves, the window closes, the Mac app quits or the iPhone app enters the background.
+It drops the draft if the stored choice changes or a feed returns to the global setting, and saves longer intervals and Off at once.
 `SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
 `LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
 `downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books that lost files in Finder among them (B149, B203).

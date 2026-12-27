@@ -28,6 +28,24 @@ final class PhoneBookInfoKindTests: XCTestCase {
 
     // MARK: - The Choice
 
+    /// Book Information closes on Save. Its confirmation belongs to
+    /// the Library or reader that opened it, including after a retry.
+    @MainActor
+    func testSavingConfirmsOnlyOnTheScreenThatOpenedTheEditor() async {
+        let screen = SheetConfirmations()
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+        let earlier = screen.stillOpen
+        PhoneBookInfoSave.say("Earlier save", isCurrent: earlier)
+        screen.close()
+        // Text and audio metadata are saved on the turn after dismissal.
+        PhoneBookInfoSave.say("Earlier save completed later", isCurrent: earlier)
+        PhoneBookInfoSave.say("Current save", isCurrent: screen.stillOpen)
+        let delivered = await eventually(timeout: 5) { heard.messages.contains("Current save") }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, ["Current save"])
+    }
+
     /// An episode or article in its feed gets the read-only details, whatever
     /// its format. That they offer nothing to edit is the sheet's, which the
     /// iPhone's hosted test (`PhoneTextFieldScalingTests`) and interface test

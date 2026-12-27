@@ -22,6 +22,12 @@ enum TestError: LocalizedError {
     }
 }
 
+/// Join a fixture's fields in order. Giving each literal its own byte type
+/// avoids the long chains of overloaded additions that timed out in Xcode 26.
+func joinedBytes(_ parts: [UInt8]...) -> [UInt8] {
+    parts.flatMap { $0 }
+}
+
 /// The URL of a file in the repository's `TestData` folder, returned whether or not the file exists.
 /// This is the one place the fixture path is built (from this file's own location), so every
 /// test finds its data the same way.

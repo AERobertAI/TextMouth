@@ -7,7 +7,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: braille-tab; keys: brailleTable, brailleFileCode, UEB, English Braille American Edition, grade 2, contracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 The Braille tab, between Text and Sounds, chooses the braille code TextMouth reads braille files with and writes braille in (see [What TextMouth reads](reads-daisy-and-braille.md) and [Exporting braille files](exporting-braille.md)).
-Its one group is headed "Braille", and holds three pop-up buttons, a sentence, and a caption.
+Its one group is headed "Braille" and holds the code and file character choices, two switches and their explanations.
 Export's braille options draw the same three pop-ups.
 The iPhone has a Braille section in its Settings instead (see The iPhone's Braille section, below).
 
@@ -75,6 +75,21 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
     See [What TextMouth reads](reads-daisy-and-braille.md) for what counts as clearly.
   - config.json does not hold this switch.
 
+### Use print page numbers in braille books
+<!-- id: braille-print-page-numbers; keys: FR68, BRF, PEF, Go to Page, Next Page, Where Am I, usesPrintPageNumbers; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+
+On either device, "Use print page numbers in braille books" follows the guess switch and starts off.
+Turn it on to follow someone reading a printed copy.
+Go to Page and Next Page use print page numbers.
+You also hear them in Where Am I?
+Formatted Text uses the same names for its page breaks.
+A braille page without a print number keeps its braille number.
+
+The page still starts at the same word.
+If print page 47 continues on the next braille page as a47, type a47 to go straight there.
+Switching names leaves your place and bookmarks alone, even in an open book.
+An older book may first need [one reading at launch](book-packages.md#braille-books-read-again).
+
 ### Built-in tables and where the choice is kept
 <!-- id: built-tables-where-choice-kept; keys: en-ueb-g1.ctb, en-ueb-g2.ctb, en_US.tbl, en-us-g1.ctb, brailleTable, BrailleTables.pack; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTablePack.swift, Scripts/packs/braille_tables_mac.txt -->
 
@@ -105,6 +120,7 @@ It holds, in order:
 - The switch "Guess the braille code of new books".
   Its hint, "When on, a braille file read as contracted Unified English Braille that is clearly English Braille, American Edition is read as that instead.", is also written under it as a caption.
   It does what the Mac's switch does (see Guess the braille code of new books, above).
+- The switch [Use print page numbers in braille books](#use-print-page-numbers-in-braille-books), with its explanation below it.
 
 ### The iPhone's list of braille codes
 <!-- id: iphone-braille-list; keys: Braille code list, language headings, selected row, Cancel, VoiceOver headings rotor; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->

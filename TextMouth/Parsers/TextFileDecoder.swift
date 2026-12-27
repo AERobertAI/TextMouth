@@ -608,17 +608,21 @@ package enum TextFileDecoder {
     /// The XML declaration's encoding, which only the start of a file can
     /// hold: `<?xml version="1.0" encoding="ISO-8859-1"?>`. Group 1 is the
     /// label.
-    private static let xmlDeclarationPattern = #"^\s*<\?xml\s[^>]*?\bencoding\s*=\s*["']\s*([^\s"'?>]+)"#
+    private static let xmlDeclarationPattern = try? NSRegularExpression(
+        pattern: #"^\s*<\?xml\s[^>]*?\bencoding\s*=\s*["']\s*([^\s"'?>]+)"#, options: .caseInsensitive
+    )
 
     /// A meta element's charset: its `charset` attribute
     /// (`<meta charset="windows-1252">`), or the charset parameter of its
     /// `content` attribute (`<meta http-equiv="Content-Type"
     /// content="text/html; charset=iso-8859-1">`). Group 1 is the label.
-    private static let metaCharsetPattern = #"<meta\s[^>]*?\bcharset\s*=\s*["']?\s*([^\s"';/>]+)"#
+    private static let metaCharsetPattern = try? NSRegularExpression(
+        pattern: #"<meta\s[^>]*?\bcharset\s*=\s*["']?\s*([^\s"';/>]+)"#, options: .caseInsensitive
+    )
 
     /// A comment, including one the scanned bytes cut off before its end. A
     /// declaration commented out of the file does not count.
-    private static let commentPattern = #"<!--[\s\S]*?(?:-->|$)"#
+    private static let commentPattern = try? NSRegularExpression(pattern: #"<!--[\s\S]*?(?:-->|$)"#)
 
     /// The label of the encoding an HTML file declares in its first
     /// `declarationScanLength` bytes, as the file spells it ("ISO-8859-1"):
@@ -628,20 +632,17 @@ package enum TextFileDecoder {
         // Declarations are ASCII. ISO Latin 1 gives every byte a character,
         // so the scanned bytes always read, even when they end partway
         // through a character of the file's real encoding.
-        guard let start = String(data: data.prefix(declarationScanLength), encoding: .isoLatin1) else {
-            return nil
-        }
-        let markup = start.replacingOccurrences(of: commentPattern, with: " ", options: .regularExpression)
+        guard let start = String(data: data.prefix(declarationScanLength), encoding: .isoLatin1),
+              let commentPattern else { return nil }
+        let markup = commentPattern.stringByReplacingMatches(
+            in: start, range: NSRange(start.startIndex..., in: start), withTemplate: " "
+        )
         return firstCapture(of: xmlDeclarationPattern, in: markup) ?? firstCapture(of: metaCharsetPattern, in: markup)
     }
 
-    /// The text of group 1 in the first match of `pattern`, ignoring case.
-    private static func firstCapture(of pattern: String, in text: String) -> String? {
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            assertionFailure("Invalid declaration pattern: \(pattern)")
-            return nil
-        }
-        guard let match = expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+    /// The text of group 1 in the first match of a declaration.
+    private static func firstCapture(of expression: NSRegularExpression?, in text: String) -> String? {
+        guard let match = expression?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text) else {
             return nil
         }
@@ -701,6 +702,20 @@ package enum TextFileDecoder {
         return String(data: data, encoding: encoding)
     }
 
+    /// The text of a document inside a book, an EPUB's or a DAISY 2.02
+    /// book's (B353): UTF-8 if it is valid, as most are, and otherwise in the
+    /// encoding its byte-order mark or its declaration names, as an HTML
+    /// book's file is. A document that names none, or one that its bytes
+    /// are not valid in, is read as Windows-1252, which has a character for
+    /// every byte: a book of many files is not refused for one of them. Line
+    /// endings stay, so that a book's places do.
+    package static func markupText(_ data: Data) -> String {
+        if let declared = declaredSevenBitText(data) { return declared.text }
+        if let text = String(data: data, encoding: .utf8) { return text }
+        let read = try? decodeBytes(data, fileName: "", readsDeclarations: true, policy: .fallback, evidence: .full)
+        return read?.text ?? windows1252Text(data)
+    }
+
     /// The encoding a declaration's label names, by the IANA names and
     /// aliases Core Foundation knows ("latin1", "cp1252", "Shift_JIS"), in
     /// any letter case. Nil for a label it does not know. Internal because
@@ -725,7 +740,7 @@ package enum TextFileDecoder {
     /// the C1 control characters of the same value there, so every byte has
     /// a character; Foundation's own decoder refuses a whole file holding
     /// any of the five.
-    private static let windows1252C1Range: [Unicode.Scalar] = [
+    package static let windows1252C1Range: [Unicode.Scalar] = [
         "\u{20AC}", "\u{0081}", "\u{201A}", "\u{0192}", "\u{201E}", "\u{2026}", "\u{2020}", "\u{2021}",
         "\u{02C6}", "\u{2030}", "\u{0160}", "\u{2039}", "\u{0152}", "\u{008D}", "\u{017D}", "\u{008F}", // l10n: no (a character or encoding name, not interface text)
         "\u{0090}", "\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}", "\u{2022}", "\u{2013}", "\u{2014}",

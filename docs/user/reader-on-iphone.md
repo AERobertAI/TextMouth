@@ -78,7 +78,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 
 
 ## Book Actions and the Sleep Timer
-<!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
+<!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Models/BookSearchTiming.swift -->
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
@@ -86,6 +86,8 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
 - Search in Book opens on the Search text field.
+  In a transcribed audiobook you can [type a time](reader-search.md#search-in-book) such as 1:03:45 or 63:45 to find the sentence spoken then.
+  It comes before matches for the text you typed.
   After the status line are two switches, Match Case and Use regular expression.
   Both start off, and each change searches again.
   In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
@@ -131,6 +133,8 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   This works anywhere a book is open while TextMouth is in front, and Settings' Shake to restart the timer switch, which is on, turns it off.
   A timer you cancelled is not restarted by a shake.
 - If a call, an alarm, or Siri comes while a timer fades the book out, the timer is over and the book stays paused afterwards.
+- If you play another book while the first fades out, VoiceOver says the timer was cancelled.
+  You hear this even when you press Play on your headphones or ask Siri to play.
 
 ## The editor
 <!-- id: iphone-file-editor; keys: Edit Text…, Edit Manifest…, Edit Interface Text…, Edit Rules…, Save, Cancel, Discard your changes?, too large; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneFileEditorWording.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorView.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift -->
@@ -257,23 +261,28 @@ Limits today (FU46):
 - This was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
-<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode, text size; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
 
 Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
 The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
+- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
+  The final word of a chapter stays on the page even if the book puts part of it in italics.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
+- A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
+- Pinch zoom stays available even when the book tries to prevent zooming.
+- For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
+  A heading with no file of its own does not keep the other chapters from showing their pages.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
 - TextMouth's own page shows instead for a chapter whose words don't match its page well enough, a chapter with no words, such as a cover, a chapter longer than about 200,000 characters, and a page larger than 2 MB, missing, or only in iCloud.
 
 Limits today (FU55):
-- Nothing here has been tried on an iPhone or heard with VoiceOver: the tests of a book's own page run on the Mac.
-- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter does nothing.
+- Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->

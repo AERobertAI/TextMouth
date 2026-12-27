@@ -200,13 +200,14 @@ final class ODSReaderTests: XCTestCase {
         let blank = odsRow(odsCell(nil, "table:number-columns-repeated=\"16384\""), "table:number-rows-repeated=\"1048576\"")
         let wordy = odsRow(odsCell("again", "table:number-columns-repeated=\"3\""), "table:number-rows-repeated=\"1000000000\"")
         let wide = odsRow(odsCell("wide", "table:number-columns-repeated=\"1000000000\"") + odsCell("past the limit"))
-        let started = Date()
-        let lines = try odsLines(
-            odsTable("Blank", odsRow(odsCell("top")) + blank + odsRow(odsCell("bottom")))
-                + odsTable("Wordy", wordy + odsRow(odsCell("never reached")))
-                + odsTable("After", wide)
-        )
-        XCTAssertLessThan(Date().timeIntervalSince(started), 60, "the repeats are counted, not expanded")
+        let (lines, elapsed) = try ThreadCPUClock.measure {
+            try odsLines(
+                odsTable("Blank", odsRow(odsCell("top")) + blank + odsRow(odsCell("bottom")))
+                    + odsTable("Wordy", wordy + odsRow(odsCell("never reached")))
+                    + odsTable("After", wide)
+            )
+        }
+        XCTAssertLessThan(elapsed, 60, "the repeats are counted, not expanded")
         let limit = SheetLimits.standard.rowsPerSheet
         XCTAssertEqual(Array(lines.prefix(4)), ["# Blank", "top", "bottom", "# Wordy"])
         XCTAssertEqual(lines.count, 4 + limit + 3)
@@ -222,12 +223,11 @@ final class ODSReaderTests: XCTestCase {
     /// ever reached the row limit, so the reader went round for a minute and a half.
     func testARepeatedRowOfHiddenWordsCostsNothing() throws {
         let hidden = odsRow(odsCell("unseen"), "table:number-rows-repeated=\"1000000000\"")
-        let started = Date()
-        XCTAssertEqual(
-            try odsLines(odsTable("Hidden", hidden + odsRow(odsCell("x") + odsCell("seen")), columns: "<table:table-column table:visibility=\"collapse\"/>")),
-            ["# Hidden", "seen"]
-        )
-        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "the hidden rows were counted one by one")
+        let (lines, elapsed) = try ThreadCPUClock.measure {
+            try odsLines(odsTable("Hidden", hidden + odsRow(odsCell("x") + odsCell("seen")), columns: "<table:table-column table:visibility=\"collapse\"/>"))
+        }
+        XCTAssertEqual(lines, ["# Hidden", "seen"])
+        XCTAssertLessThan(elapsed, 20, "the hidden rows were counted one by one")
     }
 
     // MARK: - Hidden and merged

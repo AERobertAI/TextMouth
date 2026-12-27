@@ -414,13 +414,16 @@ struct AudioRenderMetadata: Equatable, Sendable {
     /// The narrator, series, and number the file names: the ones given, and
     /// what they leave out from the render's base (FU121).
     fileprivate(set) var details: NamedDetails
+    /// A new front cover, or nil to keep the base's common artwork (FR124).
+    let cover: AudioExportCover?
 
     /// The tags of a book called `title`, by `author`, with the `details` the
     /// library knows of it; none for a render that keeps its base's.
-    init(title: String, author: String?, details: NamedDetails = NamedDetails()) {
+    init(title: String, author: String?, details: NamedDetails = NamedDetails(), cover: AudioExportCover? = nil) {
         self.title = title
         self.author = author
         self.details = details
+        self.cover = cover
     }
 }
 
@@ -769,6 +772,7 @@ enum AudioEditRenderer {
     static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async throws -> [AVMetadataItem] {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
+        if metadata.cover != nil { replaced.insert(.commonKeyArtwork) }
         var items: [AVMetadataItem] = []
         let asset = try AudioEditBase.checkedAsset(at: base, name: base.lastPathComponent, preciseTiming: false)
         let common = (try? await asset.load(.commonMetadata)) ?? []
@@ -778,6 +782,9 @@ enum AudioEditRenderer {
             items.append(tag(AVMetadataItem.identifier(forKey: key, keySpace: .common), value))
         }
         items.append(tag(.commonIdentifierTitle, metadata.title as NSString))
+        if let cover = metadata.cover {
+            items.append(tag(.commonIdentifierArtwork, cover.bytes as NSData))
+        }
         if let author = metadata.author {
             items.append(tag(.commonIdentifierArtist, author as NSString))
         }

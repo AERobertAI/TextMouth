@@ -68,7 +68,8 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   While a switch is on, the feed's own controls after it are dimmed; turn it off to give the feed its own.
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".
   - "Delete downloads after playing", a number of days, then the switch "Never delete played downloads".
-  Each change is kept as you make it, and a change of List and download is announced once it takes effect, ten seconds after the last change.
+  A [shorter wait before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) takes effect when you leave Feed Info or put the app in the background.
+  A change of List and download is announced once it takes effect, ten seconds after the last change.
 - After the feed's settings comes the heading "When an episode ends", with four rows, one of them read as selected: "Use the global setting (…)", which names the End of Book choice in Settings, "Play the episode below", "Play the episode above", and "Stop".
   It says "article" or "item" for a feed whose items are those.
   Then come the switches "Skip finished episodes" and "Download the next episode before this one ends".
@@ -129,6 +130,7 @@ In Settings after Transcription, the Feeds section begins with these controls.
 
 A change of List and download is announced once it takes effect, ten seconds after the last change, as on the Mac.
 An ended episode's download goes once its days are over and you have [left its reader](feed-listening-and-settings.md#episodes-and-articles).
+Choosing fewer days takes effect when you leave Settings or put the app in the background.
 These settings are this iPhone's own: sync does not carry them, so the Mac's stay as they are.
 A feed's own choices do sync and apply in place of these, and are changed in the feed's Feed Info on either device.
 

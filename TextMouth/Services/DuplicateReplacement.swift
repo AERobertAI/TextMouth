@@ -99,6 +99,8 @@ enum DuplicateReplacement {
         /// A file the replacement carries over, or the package that lists
         /// them, is only in the cloud.
         case filesInCloud(title: String)
+        /// A single book cannot keep two different original recordings.
+        case differentTakes(title: String)
         /// Another operation holds the library's storage work, as a folder
         /// edit moving its books' packages does: the replacement would move
         /// and remove packages under it (ST04 review, finding 5).
@@ -122,6 +124,8 @@ enum DuplicateReplacement {
             switch self {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
+            case .differentTakes(let title):
+                return DuplicateCopyWording.differentTakes(bookTitle: title)
             case .inUse(let use, let title):
                 return use.refusal(
                     of: RemovalText.quoted(title),
@@ -355,8 +359,31 @@ enum DuplicateReplacement {
         let saved = existing.relocatablePlaces
         guard areSameKind(existing, copy) else { return saved }
         if copy.format.isAudio {
-            guard let old = oldIndex(), let new = newIndex() else { return saved }
-            return movedAudioPlaces(saved, from: old, to: new)
+            let old = oldIndex()
+            guard let new = newIndex() else { return saved }
+            var moved = old.map { movedAudioPlaces(saved, from: $0, to: new) } ?? saved
+            // Replace Existing gives the carried times to this recording,
+            // even when no number changed. A later rename or edit must
+            // never wait for the file the listener just discarded (B213).
+            guard saved.position?.audioPlace != nil || saved.bookmarks.contains(where: { $0.audioPlace != nil }),
+                  let edition = AudioEditHistoryStore.importedEdition(of: copy, index: new) else { return moved }
+            // A mark an older app left behind at another time is stale.
+            func carried(
+                _ mark: AudioEditPlaces.Mark?, from before: AudioEditPlaces.Place, to after: AudioEditPlaces.Place
+            ) -> AudioEditPlaces.Mark? {
+                guard let mark, mark.at == before else { return nil }
+                return edition.mark(at: after, from: mark.text)
+            }
+            if let before = saved.position, let after = moved.position {
+                moved.position?.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+            }
+            // Both kinds of layout change keep the bookmarks in order.
+            moved.bookmarks = zip(saved.bookmarks, moved.bookmarks).map { before, after in
+                var bookmark = after
+                bookmark.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+                return bookmark
+            }
+            return moved
         }
         guard existing.holdsPlacesToMove, let newText = newText() else {
             return saved
@@ -506,6 +533,9 @@ enum DuplicateReplacement {
         /// The library row the new copy becomes (`carriedBook`), at its
         /// package's new place.
         let book: Book
+        /// A question promising to move places cannot commit a copy that
+        /// lost its evidence of narration while waiting for the answer.
+        let keepsPlaces: Bool
         /// Whether the old copy's transcript went into the new package.
         let keptTranscript: Bool
         /// Whether the new package holds a transcript, the old copy's or the
@@ -520,7 +550,7 @@ enum DuplicateReplacement {
         /// The copy of the old copy's text kept now beside the new text, when
         /// one was made.
         let keptText: URL?
-        /// The places a recording's words were only near to (`NarratedPlaces`), so the listener can be told.
+        /// Places estimated between a recording and its text, so the listener can be told.
         let putNear: NarratedPlaces.PutNear
         /// Where the import published the new package.
         let publishedAt: URL
@@ -728,6 +758,7 @@ enum DuplicateReplacement {
         isPrepared = true
         return Preparation(
             book: book,
+            keepsPlaces: carried.places != nil,
             keptTranscript: carried.transcript != nil,
             // The package as it is now: the transcript carried over, or the
             // one the new copy brought (S1).
@@ -783,6 +814,9 @@ enum DuplicateReplacement {
             oldTextBytes = try old.bytes(at: oldTextURL)
         }
 
+        // An unreadable index leaves places of the same kind where they
+        // were. Converting a time to text needs words or a measured clock.
+        let oldIndex = { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex }
         if existing.format.isAudio {
             let transcript = try readTranscript(in: old, names: names, for: copy)
             carried.transcript = transcript.carried
@@ -800,6 +834,19 @@ enum DuplicateReplacement {
                 let editedTranscriptStaysBehind = transcript.carried == nil && transcript.wasEdited
                 carried.unwrittenText = unrecorded ?? (editedTranscriptStaysBehind ? oldTextBytes : nil)
             }
+            if !copy.format.isAudio, NarratedPlaces.canFollow(from: existing, to: copy) {
+                // A broken or unavailable transcript is different from a
+                // recording that had no timed words to start with.
+                guard transcript.forPlaces != nil || !names.contains(TextMouthPaths.transcriptFileName) else {
+                    throw NarratedPlaces.NotMoved(inText: true)
+                }
+                let moved = try NarratedPlaces.movedToText(
+                    placesOf: existing, recording: oldIndex(), transcript: transcript.forPlaces,
+                    text: newText(of: copy, carrying: existing)
+                )
+                carried.places = moved.places
+                carried.putNear = moved.putNear
+            }
         }
         let oldTextIsWritten = oldTextBytes.map { holdsTextOfPlaces($0, of: existing, hasher: access.hasher) } ?? false
         if !existing.format.isAudio, holdsOldText {
@@ -813,9 +860,6 @@ enum DuplicateReplacement {
             }
         }
 
-        // An index only in the cloud, or unreadable, moves no place: the
-        // places then stay as they were saved.
-        let oldIndex = { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex }
         if areSameKind(existing, copy) {
             carried.places = carriedPlaces(
                 of: existing,
@@ -832,7 +876,7 @@ enum DuplicateReplacement {
                 oldIndex: oldIndex,
                 newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex }
             )
-        } else if NarratedPlaces.canFollow(from: existing, to: copy) {
+        } else if copy.format.isAudio, NarratedPlaces.canFollow(from: existing, to: copy) {
             // The words lead from the text to the recording, so the text is
             // needed, whoever saved it last: a place is looked for in it by
             // its words before its numbers (`PlaceRelocator`).
@@ -977,7 +1021,7 @@ enum DuplicateReplacement {
                 if covered { continue }
                 // A recording has exactly one original-take slot. Refuse
                 // conflicting takes so the listener can keep both books.
-                guard !isTake else { throw CocoaError(.fileWriteFileExists) }
+                guard !isTake else { throw Refusal.differentTakes(title: book.title) }
                 copies.append((path, path + "/" + UUID().uuidString))
             }
             return copies
@@ -1094,6 +1138,8 @@ enum DuplicateReplacement {
         var carried: Data?
         var beforeCleanup: Data?
         var wasEdited = false
+        /// Reuse the decoded sentences when the new copy is text.
+        var forPlaces: Transcript?
     }
 
     /// Reads the transcript in the old package `old`, whose names are
@@ -1125,19 +1171,22 @@ enum DuplicateReplacement {
             return TranscriptCarried()
         }
         var result = TranscriptCarried(wasEdited: transcript.editedAt != nil)
+        guard copy.format.isAudio else {
+            result.forPlaces = transcript
+            return result
+        }
         // A transcript from outside the listener never touched gives way to
         // the one the new copy brought from a file beside its audio (FMT23);
         // one recognition made, or the listener edited or cleaned up, is
         // carried over it, as the question said (`TranscriptOutcome`, B1).
-        if copy.format.isAudio, TranscriptStore.hasTranscript(of: copy),
+        if TranscriptStore.hasTranscript(of: copy),
            givesWayToABroughtTranscript(
                source: transcript.source,
                isTouched: transcript.editedAt != nil || transcript.cleanedUp != nil
            ) {
             return result
         }
-        guard copy.format.isAudio,
-              let index = (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex,
+        guard let index = (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex,
               let fitted = fitted(
                   transcript,
                   to: copy,

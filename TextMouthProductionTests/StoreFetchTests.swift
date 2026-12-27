@@ -1323,6 +1323,51 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
     }
 
+    /// A folder can be a link even when the destination is absent. A
+    /// checked download belongs inside the package, including on retry.
+    func testADownloadCannotInstallThroughALinkedSubfolder() throws {
+        let root = try makeSandboxDirectory("store-linked-folder")
+        let package = root.appendingPathComponent("Book.tmb", isDirectory: true)
+        let other = root.appendingPathComponent("Other", isDirectory: true)
+        let link = package.appendingPathComponent("Chapitres", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+        let staged = root.appendingPathComponent("new")
+        let text = Data("Été".utf8)
+        try text.write(to: staged)
+        let path = "Chapitres/été.txt"
+        XCTAssertThrowsError(try StoreFetch.moveIn(staged, to: path, in: package)) { error in
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal("été.txt")))
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: other.path).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: staged), text)
+
+        // A missing ordinary directory still gets made for a retry.
+        try FileManager.default.removeItem(at: link)
+        try StoreFetch.moveIn(staged, to: path, in: package)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(path)), text)
+    }
+
+    /// The pointer is the first file a resumable fetch can change. A
+    /// package reached through a link cannot lend that file to a download.
+    func testAFetchDoesNotWriteAPointerThroughAPackageLink() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        let link = package.deletingLastPathComponent().appendingPathComponent("Linked.tmb", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: package)
+        let pointer = package.appendingPathComponent(StorePointer.fileName)
+        let before = try Data(contentsOf: pointer)
+        do {
+            try await world.fetch.fetch(package: link)
+            XCTFail("The linked package was used for a download")
+        } catch {
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal(StorePointer.fileName)))
+        }
+        XCTAssertEqual(try Data(contentsOf: pointer), before)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file(of: world).path))
+    }
+
     /// A file from a CD was read-only in the library too, and no new version could take its place (B340). Now one does,
     /// whichever of the two is read-only, with the old file's tags, and can be replaced in its turn.
     func testANewVersionTakesAReadOnlyFilesPlace() throws {
@@ -1343,6 +1388,32 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(KeptCopyNote(on: file), tag, told)
             XCTAssertTrue(FileManager.default.isWritableFile(atPath: file.path), told)
         }
+    }
+
+    /// An empty leftover can have another name outside the package. Keep
+    /// that name read-only and keep the tags on the installed copy too.
+    func testReplacingAReadOnlyHardLinkLeavesItsOtherNameReadOnly() throws {
+        let root = try makeSandboxDirectory("store-linked-file")
+        let package = root.appendingPathComponent("Book.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+        let other = root.appendingPathComponent("Other.txt"), file = package.appendingPathComponent("book.txt")
+        let staged = root.appendingPathComponent("staged")
+        try Data().write(to: other)
+        let tag = KeptCopyNote(path: "book.txt", version: "a tag")
+        tag.write(on: other)
+        try FileManager.default.linkItem(at: other, to: file)
+        XCTAssertEqual(chmod(other.path, 0o444), 0)
+        defer { _ = chmod(other.path, 0o600) }
+        try Data("new".utf8).write(to: staged)
+
+        try StoreFetch.moveIn(staged, to: "book.txt", in: package)
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: other.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o444)
+        XCTAssertTrue(try Data(contentsOf: other).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), Data("new".utf8))
+        XCTAssertEqual(KeptCopyNote(on: file), tag)
+        XCTAssertTrue(FileManager.default.isWritableFile(atPath: file.path))
     }
 
     /// The copy of a read-only file that stays beside a new version is noted with its old name, as any other is (FU104). So is
@@ -1393,6 +1464,60 @@ final class StoreFetchTests: XCTestCase {
     /// The digest of the book's file in the version that this device would send now.
     private func digestToSend(from world: World) throws -> String? {
         try backup(of: world).back(up: world.placeholder, bookID: bookID).manifest.files.first { $0.path == "book.txt" }?.sha256
+    }
+
+    /// Compare a file left behind with no owner read bit before deciding
+    /// whether the download may replace it. A local save must win (B127).
+    func testAnUnreadableLeftoverCanStillBeCheckedForAnEdit() async throws {
+        let world = try makeWorld()
+        let local = file(of: world)
+        let edit = Data("My later edition".utf8)
+        try edit.write(to: local)
+        XCTAssertEqual(chmod(local.path, 0o200), 0)
+        defer { _ = chmod(local.path, 0o600) }
+        try await world.fetch.fetch(package: world.placeholder)
+        XCTAssertEqual(try Data(contentsOf: local), edit)
+        XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: local))
+    }
+
+    /// A hard link could be someone else's original. Do not change
+    /// its permissions in an attempt to read our copy.
+    func testADownloadNeverChangesThePermissionsOfAnotherLink() async throws {
+        let world = try makeWorld()
+        let other = world.placeholder.deletingLastPathComponent().appendingPathComponent("Private.txt")
+        try Data("My other copy".utf8).write(to: other)
+        try FileManager.default.linkItem(at: other, to: file(of: world))
+        XCTAssertEqual(chmod(other.path, 0o200), 0)
+        defer { _ = chmod(other.path, 0o600) }
+        do {
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTFail("the unreadable file was used")
+        } catch {
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal("book.txt")))
+        }
+        let attributes = try FileManager.default.attributesOfItem(atPath: other.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o200)
+    }
+
+    /// Another file can have that name. Leave it and the unfinished
+    /// pointer alone, and say which file kept the download from finishing.
+    func testAnUnreadableDestinationIsNamedAndLeftInPlace() async throws {
+        let world = try makeWorld()
+        let local = file(of: world)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: false)
+        let inside = local.appendingPathComponent("Notes")
+        try Data("Keep me".utf8).write(to: inside)
+        do {
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTFail("the folder holding the notes was taken for an old download")
+        } catch {
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider(
+                "TextMouth couldn't read “book.txt” on this device. It kept the file to protect your changes."
+            ))
+        }
+        XCTAssertEqual(try Data(contentsOf: inside), Data("Keep me".utf8))
+        let entry = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder)?.files.first { $0.path == "book.txt" })
+        XCTAssertFalse(entry.onThisDevice)
     }
 
     /// A power cut strikes a download whose file had just taken its place, which the pointer doesn't say yet. What is

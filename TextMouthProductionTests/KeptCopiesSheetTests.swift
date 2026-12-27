@@ -93,10 +93,12 @@ final class KeptCopiesSheetTests: XCTestCase {
         let saved = VoiceOverAnnouncer.poster
         defer { VoiceOverAnnouncer.poster = saved }
 
-        // A result first, then a refusal, which the sheet shows too.
-        let commands: [(said: String, run: @MainActor () async -> String?)] = [
-            ("Deleted the copy.", { "Deleted the copy." }),
-            (BookExportWording.destinationInLibrary, { await model.export(row, to: TextMouthPaths.root) }),
+        // Close the list before an export can be confirmed. A deletion
+        // and a refusal must still be heard.
+        let screen = SheetConfirmations()
+        let commands: [(said: String, owner: SheetConfirmations?, run: @MainActor () async -> String?)] = [
+            ("Deleted the copy.", nil, { "Deleted the copy." }),
+            (BookExportWording.destinationInLibrary, screen, { await model.export(row, to: TextMouthPaths.root) }),
         ]
         for command in commands {
             var heard: [String] = []
@@ -104,9 +106,16 @@ final class KeptCopiesSheetTests: XCTestCase {
             spoke.assertForOverFulfill = false
             VoiceOverAnnouncer.poster = { line, _ in
                 heard.append(line.message)
-                spoke.fulfill()
+                if heard.count == 1 { spoke.fulfill() }
             }
-            await KeptCopiesSheet.say(in: model, command.run).value
+            let confirm = screen.say
+            await KeptCopiesSheet.say(in: model, confirming: confirm) { "Exported" }.value
+            let report = command.owner?.say
+            screen.close()
+            // A folder panel can return after its sheet has closed.
+            await KeptCopiesSheet.say(in: model, confirming: confirm) { "Panel returned late" }.value
+            let result = KeptCopiesSheet.say(in: model, confirming: report, command.run)
+            await result.value
             XCTAssertEqual(heard, [], "Said while the question was still closing")
             await fulfillment(of: [spoke], timeout: 10)
             XCTAssertEqual(heard, [command.said])

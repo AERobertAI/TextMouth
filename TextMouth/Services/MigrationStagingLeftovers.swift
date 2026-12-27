@@ -176,9 +176,7 @@ enum MigrationStagingLeftovers {
     /// Reads the journal file without taking the lock.
     private static func readJournal() -> [Entry] {
         guard let data = try? Data(contentsOf: MachineLocalPaths.moveLeftovers) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([Entry].self, from: data)) ?? []
+        return (try? StoredJSON.decoder(isoDates: true).decode([Entry].self, from: data)) ?? []
     }
 
     /// Takes the lock, lets `change` edit the set of folders in use and the
@@ -215,9 +213,7 @@ enum MigrationStagingLeftovers {
             try? FileManager.default.removeItem(at: file)
             return
         }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
         guard let data = try? encoder.encode(entries) else { return }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true

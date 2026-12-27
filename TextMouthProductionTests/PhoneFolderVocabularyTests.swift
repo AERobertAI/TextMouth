@@ -113,6 +113,34 @@ final class PhoneFolderVocabularyTests: XCTestCase {
                    as: ".accessibilityLabel(LibrarySheetWording.parentFolderForNewFolder)")
     }
 
+    /// Only a Move sheet still open can confirm the folder just made in
+    /// its New Folder sheet. Closing it never cancels creation itself.
+    @MainActor
+    func testDestinationConfirmationBelongsToTheMoveSheetThatAsked() async {
+        let library = LibraryViewModel(initializeServices: false)
+        var operations = PhoneFolderOperations.calling(library)
+        operations.createFolder = { _, _ in .success(nil) }
+        let move = PhoneFolderSheetModel(task: .moveBooks([]), library: library, operations: operations)
+        let screen = SheetConfirmations()
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+
+        // The first sheet closes even before its answer returns. A second
+        // visit to the same screen must not revive that first reply.
+        let old = move.newFolderModel(confirmingIn: screen)
+        old.name = "Invoices"
+        screen.close()
+        let made = await old.confirm()
+        XCTAssertEqual(made, .createdFolder(path: "Invoices"))
+        let current = move.newFolderModel(confirmingIn: screen)
+        current.name = "Receipts"
+        let next = await current.confirm()
+        XCTAssertEqual(next, .createdFolder(path: "Receipts"))
+        let delivered = await eventually(timeout: 5) { heard.messages.contains { $0.contains("Receipts") } }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, ["Folder Receipts created. Destination folder: Receipts."])
+    }
+
     /// Delete Folder's question has the Mac's title and Move Contents Out, in
     /// the Library window, where the Mac asks it.
     func testDeleteFolderAsksWhatTheMacAsks() throws {

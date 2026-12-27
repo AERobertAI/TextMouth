@@ -18,8 +18,8 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   So an entry naming no action this build knows, or whose keys can't be read, is left out with a STORED_VALUE_REPAIRED line while the rest load.
   An entry naming a scope this build doesn't know, or one its action can't be given, keeps its keys at its default scope with such a line.
   Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window; .headings, a reader's Headings sheet).
-  Its defaultScope is its group's or one of its own (ShortcutAction.defaultScopesOfTheirOwn: New from Text… and the Library menu's Import Folder… and Add Feed… in Library windows, Show Sleep Timer and the Playback menu's Copy Reading Position and Search in Book in reader windows).
-  The formatted Book content's three actions (FR78) all work in reader windows by default (ShortcutScope.reader).
+  ShortcutAction.defaultScopesOfTheirOwn overrides the group's defaultScope for New from Text…, Import Folder…, Add Feed… and Go to View 1 through Go to View 9 (Command-1 through Command-9), giving them Library windows.
+  Show Sleep Timer, Copy Reading Position, Search in Book and the three formatted Book content actions (FR78) default to reader windows, and Current Heading to the Headings sheet.
   The user may change it among availableScopes, which offer .app, .library, and .reader to the app's actions and the File menu's commands and fix every other's.
   The record keeps a chosen scope beside the action's keys only when it is not the default (scopesByEditedAction, setScope(_:for:keys:), cleared by Reset to Default).
   The actions switchBookContent ("Switch Formatted and Plain Text", Option-Command-R) and moveBetweenContentAndControls ("Move Between Book Content and Playback Controls", Control-Tab and Control-Shift-Tab) are in the Panels group.
@@ -75,7 +75,8 @@ A config.json already in the new form, holding an entry that follows the default
 The file's entries (SettingsPolicy.keyboardShortcuts, whose KeyedSettingRule reads an action's name in any letter case through ShortcutAction.named(_:)) are ShortcutListing values (Models/KeyboardShortcut.swift).
 The exact spelling wins over another, and a name ending in an ellipsis is read with three periods or none.
 A list is an edited action's keys.
-An object (.object(keys:worksIn:)) is an edited action's keys and the scope it works in, written with ShortcutScope.title and read by ShortcutScope.named(_:), its field names in any letter case (ShortcutJSONKey), and "keys" also as one shortcut written as text.
+An object (`.object(keys:worksIn:)`) holds the action's keys and the scope it works in, written with `ShortcutScope.title` and read by `ShortcutScope.named(_:)`.
+`ShortcutListing` ignores case and whitespace in field names and accepts a single shortcut as text in `keys`.
 Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library, reader or Headings default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
 Any other text is one shortcut.
 A former name, as the Record window's buttons' "Recording Window: …" or the bookmark command's "Add Bookmark" (its case is still addBookmark, its name Toggle Bookmark), is read as its action's.

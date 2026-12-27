@@ -83,17 +83,12 @@ extension MachineLocalPaths {
 enum FeedRecordCoding {
     /// Writes records.
     static func encoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
+        StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
     }
 
     /// Reads records.
     static func decoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+        StoredJSON.decoder(isoDates: true)
     }
 }
 
@@ -295,9 +290,17 @@ final class FeedStore: ObservableObject {
         firstFeed(among: subscriptions.ids(at: url))
     }
 
+    #if DEBUG
+    /// Count title sorts so a test can catch a lookup sorting every subscription.
+    private(set) var titleSortCount = 0
+    #endif
+
     /// Every subscription, by title.
     var feeds: [Feed] {
-        records.values.map(\.feed).sortedStably {
+        #if DEBUG
+        titleSortCount += 1
+        #endif
+        return records.values.map(\.feed).sortedStably {
             $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
     }
@@ -530,14 +533,18 @@ final class FeedStore: ObservableObject {
         for feedID in settlingWrites.keys { write(feedID) }
     }
 
-    /// Changes the item `itemID` of the feed `feedID` with `change`, as
-    /// `update(_:_:)` changes a record. Does nothing for an item the record
-    /// no longer keeps.
+    /// Publish only a changed item. Its feed's address and folder stay the same,
+    /// so neither the subscription lookup nor the other items need comparing.
     func updateItem(_ itemID: FeedItem.ID, of feedID: UUID, _ change: (inout FeedItem) -> Void) {
-        update(feedID) { record in
-            guard let index = record.index(of: itemID) else { return }
-            change(&record.items[index])
-        }
+        guard let index = records[feedID]?.index(of: itemID),
+              let before = records[feedID]?.items[index] else { return }
+        var item = before
+        change(&item)
+        // The closure can call back into the store. Never replace a different row.
+        guard item != before, records[feedID]?.items.indices.contains(index) == true,
+              records[feedID]?.items[index].id == itemID else { return }
+        records[feedID]?.items[index] = item
+        if item.durable != before.durable { write(feedID) }
     }
 
     // MARK: Writing

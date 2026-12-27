@@ -55,6 +55,14 @@ package struct MPEG4Tags: Equatable, Sendable {
                         }
                     }
                 }
+            } else if let name = Self.threeGPNames[box.type] {
+                // 3GPP TS 26.244 §8. Version and flags, then the two-byte language, then UTF-8
+                // or UTF-16 with a byte order mark. A performer may be an audiobook's narrator.
+                let value = Self.start(of: box.content, in: bytes)
+                guard value.count > 6, value.prefix(4).allSatisfy({ $0 == 0 }) else { continue }
+                let text = value.dropFirst(6)
+                let wide = text.starts(with: [0xFE, 0xFF]) || text.starts(with: [0xFF, 0xFE])
+                Self.keep(text, as: wide ? .utf16 : .utf8, named: name, in: &found)
             } else if box.type.hasPrefix("©") {
                 // A text has its length and its language, two bytes each, before it.
                 let value = Self.start(of: box.content, in: bytes)
@@ -75,6 +83,9 @@ package struct MPEG4Tags: Equatable, Sendable {
         )
         duration = boxes.first(["mvhd"], in: movie).flatMap { Self.duration(Self.start(of: $0.content, in: bytes)) }
     }
+
+    /// The 3GP user-data boxes under the names our other tag readers use.
+    private static let threeGPNames = ["titl": "©nam", "auth": "©aut", "perf": "performer", "gnre": "©gen"]
 
     /// The bytes at `range`, no more than a tag's text may take
     /// (`OwnAudioTagReader.maximumFieldBytes`): a cover picture is never read.

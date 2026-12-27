@@ -47,6 +47,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - It has no page numbers.
 - A wrong or missing closing tag is put right when it is clear what it was meant to end, and no word is lost.
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
+  If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
+  For a book already in your library with later parts one level too deep, use Redo Text Extraction.
 - FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
 
 ## Word documents and Word templates
@@ -154,7 +156,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   Word's labels "Title:" and "Description:" are left out.
-  In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, or as "Image, no description." if it has neither; in a flat .fodt file, an ornament is noted every time.
+  In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Headers, footers, and comments
@@ -244,7 +246,7 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 
 - TextMouth reads Word 6 and Word 95 documents (.doc and .dot) with code of its own since version 0.4.1, the same on the Mac as on iOS, as it reads a Word 97-2003 one.
 - The format has no published description, so the layout was worked out from real files.
-- A document older than Word 6 is the only Word document left to textutil, below.
+- For a file with an unexpected version number, see [Documents that Apple's textutil tool still reads](#documents-that-apples-textutil-tool-still-reads).
 - TextMouth tells a Word 6 or Word 95 document from a Word 97-2003 one by the file's own bytes, not its name.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - No helper process runs.
@@ -297,8 +299,10 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 ## Documents that Apple's textutil tool still reads
 <!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
-- On the Mac only, textutil reads a compound-file Word document older than Word 6, which TextMouth's reader does not know the layout of.
-- On iOS such a document is refused, since iOS runs no helper program (see [Import progress and errors](import-progress-and-errors.md)).
+- On the Mac, TextMouth tries textutil for a compound Word file that gives a version number earlier than Word 6.
+  A Word 1 or Word 2 document has a different structure and neither app reads it.
+- It also tries textutil when a file identifies itself as Word 6 in one place and Word 97 or later in another.
+- The iPhone [tells you which problem it found](import-progress-and-errors.md#documents-on-ios) and suggests adding the file on the Mac.
 
 ### How textutil is run
 <!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->

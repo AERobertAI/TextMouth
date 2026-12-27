@@ -272,10 +272,11 @@ final class EBrailleReaderTests: XCTestCase {
         }
     }
 
-    /// Documents whose ZIP64 sizes together pass the limit are refused from
-    /// those sizes, before any is read.
+    /// Each declared 17 MiB passes the single-document check in
+    /// EBraillePackage.text. Only their sum exceeds the 32 MiB limit.
     func testZIP64SizesTogetherPastTheLimitAreRefusedBeforeAnyIsRead() throws {
-        XCTAssertThrowsError(try structure(declaringZIP64: ["ebraille/vol0.html": 1 << 40, "ebraille/vol1.html": 1 << 40])) { error in
+        let size: UInt64 = 17 * 1_048_576
+        XCTAssertThrowsError(try structure(declaringZIP64: ["ebraille/vol0.html": size, "ebraille/vol1.html": size])) { error in
             XCTAssertEqual(error as? BrailleFileError, .fileTooLarge)
         }
     }
@@ -397,7 +398,7 @@ final class EBrailleReaderTests: XCTestCase {
         let source = try EBrailleFixtures.folder(plain, for: self)
         let reading = try EBrailleReader.read(at: source)
         XCTAssertEqual(try reading.tableChoice(settingTable: "en-ueb-g2.ctb"), .init(table: "en-ueb-g1.ctb", origin: .guessed))
-        let markdown = try EBrailleReader.markdown(of: reading, table: "en-ueb-g1.ctb", workingBeside: source)
+        let markdown = try EBrailleReader.markdown(of: reading.structure, table: "en-ueb-g1.ctb", workingBeside: source)
         XCTAssertTrue(markdown.contains("Orsolya counted the barrels twice"), markdown)
     }
 

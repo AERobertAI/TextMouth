@@ -249,6 +249,12 @@ It wraps the ObjCExceptionCatcher static library in Vendor/, built as LAME is, w
 ObjCException.making(_:) runs a call that makes a value through an API that raises for arguments it refuses (the initializers of AVAssetWriterInput and AVAssetReaderAudioMixOutput do, for a sample depth they don't take), and throws ObjCException.Raised instead.
 Raised holds the exception's name and reason, and its summary is `<name>: <reason>` for the debug log and for AudioEditError.renderFailed ([The sample depth of a render](state/audio-edits.md)).
 
+## BinaryInteger.zeroPadded
+<!-- id: zeropadded; keys: leading zeros, hexadecimal, fixed width, stored keys, locale; src: TextMouth/Base/StringSpelling.swift -->
+
+`BinaryInteger.zeroPadded(toDigits:hexadecimal:)` (Base/StringSpelling.swift) writes ASCII digits for file formats and stored keys, whatever the locale.
+A number with more digits keeps them all.
+
 ## XMLEscaping
 <!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Base/XMLEscaping.swift -->
 
@@ -257,7 +263,7 @@ XMLEscaping.text(_:) is for an element's content.
 XMLEscaping.attribute(_:) is for a double-quoted attribute whose line breaks must read back (tab, line feed, and carriage return as character references).
 XMLEscaping.markup(_:) is for markup that an HTML or XML parser reads, in content or in a double-quoted attribute where a tab or line break may stay: it does what text(_:) does, and writes " as &quot;.
 Every character XML 1.0 forbids is left out, but a vertical tab and a form feed, which are white space and each become a space, so the words they kept apart stay apart; it walks scalars, as a parser reads.
-The feed, OPML, SSML, and export writers use it (see [Known duplication](known-duplication.md) for the one copy left).
+The feed, OPML, SSML, and export writers use it with [each format's rules for quotes and control characters](known-duplication.md#xml-escaping).
 XMLEscaping.lengthKeepingHTML(_:) is for the formatted Book content's page (FR78, [the page](formatted-text.md)): an HTML parser reads back text exactly as long as the text, unit for unit, so offsets into the reading text are offsets into the page.
 It escapes as text(_:) does, writes a carriage return as `&#13;` (a raw one becomes a line feed, and with its line feed one character), and NUL as U+FFFD, and leaves out nothing, so it is not for XML.
 XMLEscaping.showsNothing(_:) is whether a scalar shows nothing: white space of any width, or a format character such as a zero-width space or a left-to-right mark.

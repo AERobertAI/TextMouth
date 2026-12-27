@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthParsers
+import os
 
 /// Finds saved places again in a book's reading text by the words their
 /// anchors keep (T06): where each place goes, and how it was found.
@@ -42,7 +43,8 @@ import TextMouthParsers
 /// proof (`findHeading`).
 ///
 /// The finder is a value, built once per book's text and read from any
-/// thread. Building it reads the whole book's words and indexes them: in
+/// thread. Building it reads the whole book's words. The first search
+/// indexes them. Together these take, in
 /// optimized code, about 10 ms for a novel of 750,000 UTF-16 units and 40
 /// ms for a book of 3.7 million, against about a microsecond for a direct
 /// check. So a caller first asks each place's anchor whether it still
@@ -175,23 +177,36 @@ struct TextAnchorFinder: Sendable {
     let words: BookWords
     /// The book's headings, in order.
     let headings: [Heading]
-    /// Where each word key stands: the indices in `words.keys` of its words,
-    /// in order.
-    private let positions: [UInt64: [Int]]
+    /// The diff can settle every place without ever searching either
+    /// book. Build the index once, on demand, shared by copies (FU131).
+    private let positionIndex = OSAllocatedUnfairLock<[UInt64: [Int]]?>(initialState: nil)
+
+    /// Whether any search has needed the index. The test of the direct
+    /// check can ask without causing the allocation.
+    var hasPositionIndex: Bool { positionIndex.withLock { $0 != nil } }
+
+    /// Where each key stands in the book, in reading order.
+    private var positions: [UInt64: [Int]] {
+        positionIndex.withLock { stored in
+            if let stored { return stored }
+            var positions: [UInt64: [Int]] = [:]
+            positions.reserveCapacity(words.count / 8)
+            for (index, key) in words.keys.enumerated() {
+                positions[key, default: []].append(index)
+            }
+            stored = positions
+            return positions
+        }
+    }
+
     /// How far from where a place was a spot can be and still be near it,
     /// in UTF-16 units: 5% of the book, and 3,000 units at least.
     private let localityWindow: Double
 
     /// A finder over the book `words` reads, with its `headings`.
     init(words: BookWords, headings: [Heading] = []) {
-        var positions: [UInt64: [Int]] = [:]
-        positions.reserveCapacity(words.count / 8)
-        for (index, key) in words.keys.enumerated() {
-            positions[key, default: []].append(index)
-        }
         self.words = words
         self.headings = headings
-        self.positions = positions
         self.localityWindow = max(Self.localityShare * Double(words.totalLength), Double(Self.localityMinimum))
     }
 
@@ -503,6 +518,7 @@ struct TextAnchorFinder: Sendable {
         // Where the place would be, by each run of the quote's words found
         // in the book.
         var estimates = Set<Int>()
+        let positions = self.positions
         for first in 0...(quoteWords.count - seed) {
             guard let starts = positions[quoteWords[first]] else { continue }
             for start in starts where agrees(quoteWords[first..<(first + seed)], at: start) {

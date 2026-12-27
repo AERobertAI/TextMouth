@@ -11,6 +11,9 @@ A book of one of them whose bytes name no encoding is read in the one TextMouth 
 Book.textEncoding names the guess; a book with none is read as it always was.
 The listener can choose the encoding instead (encodingchoice, [Choosing the encoding](imports-text-encoding-choice.md)): Book.textEncoding then names the choice, and Book.textEncodingSource says it was chosen.
 
+The documents inside an EPUB or a DAISY 2.02 book go through `markupText(_:)`, which reads valid UTF-8 first, as it stands, and anything else by the steps below.
+A declaration that can't be followed leaves the document to Windows-1252, and line endings stay.
+
 ### The steps
 <!-- id: steps; keys: BOM, UTF-16LE, UTF-16BE, UTF-32, meta charset, DecodedText, NUL bytes, decode order; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouthProductionTests/TextFileDecoderTests.swift -->
 

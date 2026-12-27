@@ -408,23 +408,23 @@ final class DuplicateFinderTests: XCTestCase {
     private func measureList(_ groups: [DuplicateGroup]) -> [String: Any] {
         let box = DuplicateSelectionBox()
         let mallocBefore = mallocBytesInUse()
-        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let cpuStart = ThreadCPUClock.nanoseconds()
         let wallStart = Date()
         let hosted = hostOffscreen(
             DuplicateSelectionHost(box: box, groups: groups).frame(width: 600, height: 550),
             size: NSSize(width: 600, height: 550)
         )
-        let firstLayoutCPU = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart) / 1_000_000
+        let firstLayoutCPU = ThreadCPUClock.seconds(since: cpuStart) * 1_000
         let firstLayoutWall = Date().timeIntervalSince(wallStart) * 1_000
         settle(hosted.hostingView, seconds: 0.5)
         let heldMB = Double(mallocBytesInUse() - mallocBefore) / 1_048_576
         // Checking a book redraws the list: what one check costs.
         var checkCPU = 0.0
         if let book = groups.first?.books.first {
-            let checkStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            box.selection.insert(book.id)
-            flush(hosted.hostingView)
-            checkCPU = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - checkStart) / 1_000_000
+            checkCPU = ThreadCPUClock.measure {
+                box.selection.insert(book.id)
+                flush(hosted.hostingView)
+            }.seconds * 1_000
         }
         takeDown(hosted.window)
         settle(nil, seconds: 0.3)
@@ -601,6 +601,30 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(try reading(cut).verdict(on: cut, isHeldElsewhere: { true }), .isUnproven)
         XCTAssertTrue(try reading(cut).isCurrent(for: cut))
         XCTAssertFalse(try reading(cut).isCurrent(for: original))
+
+        // The folder can survive its only track. The manifest alone is no copy to keep.
+        XCTAssertTrue(BookFileReading.hasContent(original))
+        try FileManager.default.removeItem(at: original.bookFileURL.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(BookFileReading.hasContent(original))
+    }
+
+    /// A picture can outlive the document it illustrated, and one track another named in the manifest.
+    func testAnAttachmentOrOnlySomeOfTheNamedTracksCannotStandForTheBook() throws {
+        let folder = try makeSandboxDirectory("missing-content")
+        let package = folder.appendingPathComponent("Manual.rtfd")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let document = Book(title: "Manual", format: .rtfd, filePath: package.path, md5Hash: "document")
+        try Data("picture".utf8).write(to: package.appendingPathComponent("Picture.png"))
+        XCTAssertFalse(BookFileReading.hasContent(document))
+        try Data(#"{\rtf1 Instructions}"#.utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+        XCTAssertTrue(BookFileReading.hasContent(document))
+
+        let recording = Book(title: "Manual", format: .audio, filePath: folder.path, md5Hash: "recording")
+        try Data(#"{"order":["01.mp3","02.mp3"]}"#.utf8).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        try Data("first".utf8).write(to: folder.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(BookFileReading.hasContent(recording))
+        try Data("second".utf8).write(to: folder.appendingPathComponent("02.mp3"))
+        XCTAssertTrue(BookFileReading.hasContent(recording))
     }
 
     /// The second disc of an audiobook can't be listed now. It was passed over in silence, and the audiobook was the same

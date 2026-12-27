@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The feeds in the library list (FR03): the Feeds section, shown only
 /// where there are feeds, with a row per feed counting its items and saying
@@ -247,6 +248,33 @@ final class FeedUILibraryRowsTests: XCTestCase {
     }
 
     // MARK: - Items
+
+    /// Reword both the date and the clock after switching languages and zones.
+    func testFeedDatesFollowTheInterfaceLanguageAndTimeZone() throws {
+        let midnight = Date(timeIntervalSince1970: 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        InterfaceLanguage.withScope(language: "en", region: "US") {
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "January 1, 1970")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("12:00"))
+        }
+        // In US Spanish a long date can put the month first while a
+        // day-month-year template puts the day first. Follow the long date.
+        InterfaceLanguage.withScope(language: "es", region: "US") {
+            let expected = DateFormatter()
+            expected.locale = Locale(identifier: "es_US")
+            expected.timeZone = calendar.timeZone
+            expected.dateStyle = .long
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), expected.string(from: midnight))
+        }
+        try InterfaceLanguage.withScope(language: "fr", region: "FR") {
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "1 janvier 1970")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("00:00"))
+            calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: -3600))
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "31 décembre 1969")
+            XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("23:00"))
+        }
+    }
 
     /// An item's row says its title, its notes, its date, and its duration
     /// in one sentence, the most telling words first, for each state: why a
@@ -640,8 +668,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
             .environmentObject(world.library)
             .environmentObject(settings)
         )
-        settle(top.hostingView, seconds: 0.5)
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "FeedRow"), rowsBefore, "no Feeds row was drawn")
+        waitForDraw(of: "FeedRow", in: top.hostingView, after: rowsBefore)
         takeDown(top.window)
 
         // The feed's folder: an item row for each item.
@@ -659,26 +686,35 @@ final class FeedUILibraryRowsTests: XCTestCase {
             .environmentObject(settings)
         )
         defer { takeDown(inside.window) }
-        settle(inside.hostingView, seconds: 0.5)
-        XCTAssertGreaterThanOrEqual(ViewBodyCounter.count(of: "FeedItemRow") - itemsBefore, 2, "the items were not drawn")
+        waitForDraw(of: "FeedItemRow", in: inside.hostingView, after: itemsBefore, atLeast: 2)
 
         // A download's progress goes to the downloads' progress alone (FR10).
         world.center.store.updateItem("guid:ep-2", of: feed.id) { $0.state = .downloading }
         let progress = world.center.downloads.progress
         progress.begin(title: "Second", feedTitle: "The Tactile Atlas", transfer: nil, queued: [], waits: FeedDownloadWaits())
-        let runs = bodyRuns(of: ["LibraryView.list", "FeedFolderSections"], in: inside.hostingView, publishing: 10) { index in
-            let written = Int64(10 + max(index, 0) * 5)
+        // The first change of state draws the section. Finish it and the
+        // list's opening work before counting the ten silent byte reports.
+        let watched = ["LibraryView.list", "FeedFolderSections"]
+        XCTAssertTrue(settleUntilQuiet(inside.hostingView, watching: watched, longerThan: ViewsAndWindowsFixtures.listOwnDelay))
+        let runs = bodyRuns(of: watched, in: inside.hostingView, publishing: 10) { index in
+            let written = Int64(10 + index * 5)
             progress.receive(BookDownloadProgress(completedFiles: 0, totalFiles: 1, completedBytes: written, totalBytes: 100))
         }
         XCTAssertEqual(runs["LibraryView.list"], 0, "a download's progress drew the whole list again")
         XCTAssertEqual(runs["FeedFolderSections"], 0, "a download's progress drew the feed's rows again")
         progress.clear()
 
-        let stateRuns = bodyRuns(of: ["LibraryView.list", "FeedFolderSections"], in: inside.hostingView, publishing: 10) { index in
+        /// Alternate from the actual state so every call, including the
+        /// first counted one, publishes a change.
+        func changeState() {
             world.center.store.updateItem("guid:ep-2", of: feed.id) {
-                $0.state = index.isMultiple(of: 2) ? .notDownloaded : .downloading
+                $0.state = $0.state == .downloading ? .notDownloaded : .downloading
             }
         }
+        XCTAssertTrue(publishUntilSteady(of: watched, in: inside.hostingView, isSteady: {
+            $0["LibraryView.list"] == 0 && $0["FeedFolderSections", default: 0] > 0
+        }, changeState))
+        let stateRuns = bodyRuns(of: watched, in: inside.hostingView, publishing: 10) { _ in changeState() }
         XCTAssertEqual(stateRuns["LibraryView.list"], 0, "an item's state drew the whole list again")
         XCTAssertGreaterThan(stateRuns["FeedFolderSections", default: 0], 0, "the feed's rows never followed an item's state")
     }

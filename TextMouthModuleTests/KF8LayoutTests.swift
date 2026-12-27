@@ -94,9 +94,8 @@ final class KF8LayoutTests: XCTestCase {
     private func seconds(_ work: () throws -> Void) rethrows -> TimeInterval {
         var least = TimeInterval.infinity
         for _ in 0..<3 {
-            let started = Date()
-            try work()
-            least = min(least, Date().timeIntervalSince(started))
+            let (_, elapsed) = try ThreadCPUClock.measure(work)
+            least = min(least, elapsed)
         }
         return least
     }
@@ -128,11 +127,11 @@ final class KF8LayoutTests: XCTestCase {
         let text = [UInt8](repeating: 0x61, count: count + 1)
         let fragments = (0..<count).map { (insert: 0, range: (1 + $0)..<(2 + $0)) }
         let layout = KF8Layout(parts: [part(skeleton: 0..<1, fragments)])
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try layout.markup(of: layout.parts[0], in: text, anchors: [])) {
             guard case .damaged? = $0 as? MOBIError else { return XCTFail("\($0)") }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), 1)
     }
 
     func testAFewFragmentsOutOfOrderAreFine() throws {

@@ -201,17 +201,16 @@ So list an archive with `Archive.entries`, whose `ArchiveEntry` pairs ZIPFoundat
 The checksum of a BARD braille ZIP is still made from the former names (`formerPath`), so a library's books keep theirs.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; src: TextMouth/Archives/ArchiveBudget.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
-`PackageGuard` checks a ZIP book read in place (FU44).
-- `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
-  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
+- `PackageGuard.admit(_:limits:)` stops at the first entry past 20,000 entries or 2,000,000,000 declared bytes, without inflating any (FU44).
+  `PackageLimits.standard` takes its byte limit from `ArchiveLimits.otherArchiveExpansion`.
   Tests lower the limits with `PackageLimits.$current`.
+- `ArchiveInspection.countEntry` counts ZIP entries and folder files, checked before hashing and packing (FU48).
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
-- A file claiming 10 bytes could inflate to the reader's 64 MB limit.
-  For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
+- For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
   DAISY's `ArchiveFileProvider` does the same with `holdingToDeclaredSizes`.
-- Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
+- Both `PackageGuardRefusal` messages use the interface language and log in English.
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
@@ -221,9 +220,9 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
 - ZIPFoundation stops listing at the first unreadable entry.
   Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
   `ArchiveListing.refuseShortListing` checks a suspect count against the directory, accepting a complete list even when the count is too high.
-  The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
-  KFX sets and the inner `Index.zip` in iWork have no password scan, so they pass `lookingPastCount: true`, which finds an entry past the count.
-  `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
+  `UnlockedSources.refuseIfLocked` rejects uncounted entries.
+  KFX sets and iWork's inner `Index.zip` skip that scan and pass `lookingPastCount: true`.
+  `ZipDecryptor.writePlainArchive` checks protected collections and `FileImportService` checks a single book before Import Locked.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
   So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
@@ -231,8 +230,9 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   Fewer bytes than that may be a comment's, so the save goes ahead without them.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
-  `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
-- DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
+  Only `BookContentAnalysisService.load` sets `ArchiveListing.isEnforced` to false for a library book missing `content.md`.
+  It also relaxes `ArchiveEntryReader.readDocumentPart`'s check of nonzero checksums in DAISY, DOCX and iWork.
+- DAISY and BARD ZIP imports have their own archive limits.
 
 ## FileNameLength
 <!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift, TextMouth/Services/BookExportService.swift -->
@@ -268,15 +268,14 @@ Say or write a key through them rather than naming it again.
 ## VoiceOverAnnouncer
 <!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
-The default poster records announcements in a process hosting a test bundle (`TextMouthRuntime.hostsTestBundle`).
-On an iPhone running VoiceOver outside that host, `whenDone(saying:_:)` registers a wait before posting and returns true.
-Otherwise it returns false without calling back.
-`PhoneAnnouncementWait` matches the exact text and passes the completion flag to its caller, counting a timeout as success.
-An import waits 5 seconds plus 0.15 seconds per character, capped at 60 seconds.
+Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
+Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
+Otherwise it returns false without a callback.
+`PhoneAnnouncementWait` matches the exact text and reports completion, counting timeouts as success.
+Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
-`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
-A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
-The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
+`announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
+See [what VoiceOver says after a sheet closes](state/voiceover-landing.md#what-voiceover-says-after-a-sheet-closes) for the messages `SheetConfirmations` can drop.
 
 ## VoiceOver actions and sliders on macOS 27
 <!-- id: voiceover-actions-sliders; keys: voiceOverActions, VoiceOverAction, HintedSlider, custom actions, role description, macOS 27, AXIncrement; src: TextMouth/Views/VoiceOverActions.swift, TextMouth/Views/HintedSlider.swift -->
@@ -321,7 +320,7 @@ TextMouthRuntime (Base/TextMouthRuntime.swift): the one switch that keeps hosted
 ## ViewBodyCounter
 <!-- id: viewbodycounter; keys: redraw count, body evaluation, SwiftUI, view invalidation, performance tests; src: TextMouth/Views/ViewBodyCounter.swift -->
 
-ViewBodyCounter (Views/ViewBodyCounter.swift): how many times a view's body ran, counted in Debug builds for the tests that check what a change redraws.
+`ViewBodyCounter` counts how often each view's body runs in Debug builds and [the Mac release candidate](../developer/building-release.md#the-release-candidate-on-github).
 
 ## DatalessFiles
 <!-- id: datalessfiles; keys: iCloud, file provider, evicted file, cloud-only; src: TextMouth/Base/DatalessFiles.swift -->

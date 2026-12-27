@@ -1,6 +1,20 @@
 import Foundation
 import TextMouthBase
 
+extension XMLParser {
+    /// Never load a file or network resource named by an external entity.
+    /// The caller must keep the delegate alive. Input limits and declaration
+    /// checks, including those in delegate callbacks, belong to each reader.
+    package static func untrusted(_ data: Data, delegate: any XMLParserDelegate, namespaces: Bool = false) -> XMLParser {
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        parser.shouldProcessNamespaces = namespaces
+        parser.shouldReportNamespacePrefixes = false
+        parser.delegate = delegate
+        return parser
+    }
+}
+
 // MARK: - Refusing XML That Hurts Before the Parser Reads It
 
 /// Checks of the raw bytes of an XML part, made before `XMLParser` sees it,
@@ -446,25 +460,23 @@ package enum XMLInputGuard {
         if units.bytes.count >= 4, units.bytes[0] == 0x4C, units.bytes[1] == 0x6F, units.bytes[2] == 0xA7, units.bytes[3] == 0x94 {
             return "EBCDIC"
         }
-        /// XML's four space characters, in the part's own code units.
-        func isSpace(_ unit: UInt8) -> Bool { unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D }
         // Feed repair accepts a blank line before a declaration. Check
         // that encoding here too, before either parser sees the bytes.
         var start = 0
-        while start < units.count, isSpace(units.unit(start)) { start += 1 }
+        while start < units.count, XMLEscaping.isWhitespace(units.unit(start)) { start += 1 }
         // XML 1.0 §2.8 requires space after "<?xml". A stylesheet's
         // processing instruction can itself contain the word "encoding".
         var i = start + 5
-        guard i < units.count, units.matches("<?xml", at: start), isSpace(units.unit(i)) else { return nil }
+        guard i < units.count, units.matches("<?xml", at: start), XMLEscaping.isWhitespace(units.unit(i)) else { return nil }
         let declarationEnd = units.skip(to: "?>", from: i)
         while i + 8 <= declarationEnd {
             guard units.matches("encoding", at: i) else { i += 1; continue }
             // `encoding`, white space, `=`, white space, a quote.
             var j = i + 8
-            while j < declarationEnd, isSpace(units.unit(j)) { j += 1 }
+            while j < declarationEnd, XMLEscaping.isWhitespace(units.unit(j)) { j += 1 }
             guard j < declarationEnd, units.unit(j) == UInt8(ascii: "=") else { i += 1; continue }
             j += 1
-            while j < declarationEnd, isSpace(units.unit(j)) { j += 1 }
+            while j < declarationEnd, XMLEscaping.isWhitespace(units.unit(j)) { j += 1 }
             guard j < declarationEnd, units.unit(j) == UInt8(ascii: "\"") || units.unit(j) == UInt8(ascii: "'") else {
                 i += 1
                 continue

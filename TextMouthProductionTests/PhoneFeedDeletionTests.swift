@@ -259,7 +259,8 @@ final class PhoneFeedDeletionTests: XCTestCase {
         let choice = RemovalChoiceWording(books: books, movesToTrash: false)
         XCTAssertEqual(choice.title, "Delete 3 Downloads?")
         let message = library.deletionMessage(choice.message(syncIsOn: false), deleting: books)
-        XCTAssertTrue(message.hasSuffix(" 2 open books close."), message)
+        XCTAssertTrue(message.hasSuffix(" 2 open downloads close."), message)
+        XCTAssertFalse(message.contains("open books"), message)
 
         // Cancel.
         library.showRemoveBookDialog = false

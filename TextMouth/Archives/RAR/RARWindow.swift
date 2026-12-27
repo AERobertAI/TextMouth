@@ -10,8 +10,7 @@ import Foundation
 /// starts in the member's unpacked bytes.
 package typealias RARFilter = (_ bytes: inout [UInt8], _ position: Int64) throws -> Void
 
-/// How a decoder's window of bytes grows as it is written: the one rule
-/// RAR's window (`RARWindow`) and Zstandard's (`ZstdWindow`) both keep.
+/// How RAR, Zstandard, LZMA and LZMA2 grow their windows as they write.
 ///
 /// A header may declare a window of a gigabyte for a stream of a few bytes,
 /// so a window takes memory only as it is written: its bytes double while
@@ -52,6 +51,8 @@ package struct RARFilterBlock {
     package var offset: Int
     /// The length of the stretch.
     package var length: Int
+    /// Global data the change captures until it runs.
+    let globalBytes: Int
     /// The change to make.
     package let apply: RARFilter
 }
@@ -94,7 +95,9 @@ package struct RARWindow {
     /// The distance of that copy.
     private var pendingCopyDistance = 0
     /// The waiting filters, in the order their stretches start.
-    package private(set) var filters: [RARFilterBlock] = []
+    private var filters: [RARFilterBlock?] = []
+    /// A second window's worth at most, up to 4 MB for a RAR 3 program.
+    private var queuedGlobalBytes = 0
     /// The index in `filters` of the first filter still waiting; the ones
     /// before it are done, and are dropped in batches.
     private var firstFilter = 0
@@ -177,11 +180,12 @@ package struct RARWindow {
     /// Queues a filter over the `length` bytes that start `offset` bytes
     /// past the write index (rardecode's `queueFilter`).
     ///
-    /// - Throws: `tooLarge(.filters)` when too many wait;
+    /// - Throws: `tooLarge(.filters)` when too many wait or their global data exceeds a window;
     ///   `damaged(.filter)` when the stretch starts before the filter queued
     ///   last.
-    package mutating func queueFilter(offset: Int, length: Int, apply: @escaping RARFilter) throws {
-        guard filters.count - firstFilter < Self.maxQueuedFilters else {
+    package mutating func queueFilter(offset: Int, length: Int, globalBytes: Int = 0, apply: @escaping RARFilter) throws {
+        guard filters.count - firstFilter < Self.maxQueuedFilters,
+              globalBytes >= 0, globalBytes <= size - queuedGlobalBytes else {
             throw RARError.tooLarge(.filters)
         }
         // Count the offset from the read index, then from the start of the
@@ -194,7 +198,8 @@ package struct RARWindow {
         guard !overflowed, !underflowed, fromLast >= 0 else { throw RARError.damaged(.filter) }
         let relative = Self.wrapped(fromLast, size)
         waitingOffsetTotal += relative
-        filters.append(RARFilterBlock(offset: relative, length: Self.wrapped(length, size), apply: apply))
+        queuedGlobalBytes += globalBytes
+        filters.append(RARFilterBlock(offset: relative, length: Self.wrapped(length, size), globalBytes: globalBytes, apply: apply))
     }
 
     /// `value` modulo `size`, never negative.
@@ -214,14 +219,18 @@ package struct RARWindow {
     /// further), as bytes before it are passed on.
     package mutating func advanceNextFilter(by count: Int) {
         guard firstFilter < filters.count else { return }
-        filters[firstFilter].offset -= count
+        filters[firstFilter]?.offset -= count
         waitingOffsetTotal -= count
     }
 
     /// Drops the first waiting filter from the queue.
     package mutating func removeNextFilter() {
-        guard firstFilter < filters.count else { return }
-        waitingOffsetTotal -= filters[firstFilter].offset
+        guard let filter = nextFilter else { return }
+        waitingOffsetTotal -= filter.offset
+        queuedGlobalBytes -= filter.globalBytes
+        // Release the closure's data now, even when the queue's slots
+        // won't be reclaimed until the next batch.
+        filters[firstFilter] = nil
         firstFilter += 1
         if firstFilter == filters.count {
             filters.removeAll(keepingCapacity: true)
@@ -265,6 +274,7 @@ package struct RARWindow {
             filters.removeAll(keepingCapacity: true)
             firstFilter = 0
             waitingOffsetTotal = 0
+            queuedGlobalBytes = 0
             bytes.withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
             writeIndex = 0
         }

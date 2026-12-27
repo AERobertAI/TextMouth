@@ -39,25 +39,26 @@ final class WordDocumentHostileTests: XCTestCase {
 
     /// Asserts that reading `data` ends with the unreadable failure in under a second.
     private func assertUnreadable(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
+        let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line) { error in
             XCTAssertEqual(error as? TextutilConverter.Failure, unreadable, message, file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` gives HTML, or fails with an error the
     /// reader or the importer gives for a document it cannot read, in under
     /// a second: the contract for any damaged file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
-        do {
-            _ = try WordDocumentReader.html(from: data, includesPages: true)
-        } catch {
-            let known = error is TextutilConverter.Failure || error is PasswordProtectedDocument || error is DocumentTooLargeError
-            XCTAssertTrue(known, "\(message): \(error)", file: file, line: line)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            do {
+                _ = try WordDocumentReader.html(from: data, includesPages: true)
+            } catch {
+                let known = error is TextutilConverter.Failure || error is PasswordProtectedDocument || error is DocumentTooLargeError
+                XCTAssertTrue(known, "\(message): \(error)", file: file, line: line)
+            }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(elapsed, 1.0, message, file: file, line: line)
     }
 
     /// `builder`'s document with the table stream changed by `change`.
@@ -405,10 +406,11 @@ final class WordDocumentHostileTests: XCTestCase {
         var builder = WordDocumentBuilder()
         let depth = 5_000
         builder.paragraphs = [Paragraph(String(repeating: "\u{13}x\u{14}", count: depth) + "deep" + String(repeating: "\u{15}", count: depth))]
-        let start = Date()
-        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: true))
+        let (html, elapsed) = try ThreadCPUClock.measure {
+            try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: true))
+        }
         XCTAssertTrue(html.contains("deep"), html)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+        XCTAssertLessThan(elapsed, 1.0)
     }
 
     func testAnOutputPastTheLimitIsRefusedWithTheTooLargeSentence() {
@@ -440,16 +442,17 @@ final class WordDocumentHostileTests: XCTestCase {
 
     /// Asserts that `data` reads, in under a second, as a document that still holds its words.
     private func assertStillReads(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
-        for speaks in [true, false] {
-            do {
-                let html = try WordDocumentReader.html(from: data, includesPages: true, speaksListNumbers: speaks)
-                XCTAssertTrue(try XCTUnwrap(html).contains("Chapter two"), message, file: file, line: line)
-            } catch {
-                XCTFail("\(message): \(error)", file: file, line: line)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            for speaks in [true, false] {
+                do {
+                    let html = try WordDocumentReader.html(from: data, includesPages: true, speaksListNumbers: speaks)
+                    XCTAssertTrue(try XCTUnwrap(html).contains("Chapter two"), message, file: file, line: line)
+                } catch {
+                    XCTFail("\(message): \(error)", file: file, line: line)
+                }
             }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(elapsed, 1.0, message, file: file, line: line)
     }
 
     func testTheListTablesCutOffAtManyLengthsLoseTheNumbersAndNotTheDocument() {
@@ -512,9 +515,10 @@ final class WordDocumentHostileTests: XCTestCase {
 
     /// Asserts that reading `data` takes under `seconds` and gives HTML.
     private func assertReadsWithin(_ seconds: Double, _ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
-        let start = Date()
-        let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line)
-        XCTAssertLessThan(Date().timeIntervalSince(start), seconds, message, file: file, line: line)
+        let (html, elapsed) = try ThreadCPUClock.measure {
+            try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line)
+        }
+        XCTAssertLessThan(elapsed, seconds, message, file: file, line: line)
         return html
     }
 
@@ -562,9 +566,11 @@ final class WordDocumentHostileTests: XCTestCase {
             var fastest = Double.infinity
             var html = ""
             for _ in 0..<2 where fastest >= bound {
-                let start = Date()
-                html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true))
-                fastest = min(fastest, Date().timeIntervalSince(start))
+                let measured = try ThreadCPUClock.measure {
+                    try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: true))
+                }
+                html = measured.result
+                fastest = min(fastest, measured.seconds)
             }
             return (fastest, html)
         }

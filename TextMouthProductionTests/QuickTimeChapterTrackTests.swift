@@ -56,12 +56,14 @@ final class QuickTimeChapterTrackTests: XCTestCase {
         let start = File.fileType().count + 8
         // Each chunk starts where the samples before it end.
         let places = counts.indices.map { start + sizes.prefix(counts[..<$0].reduce(0, +)).reduce(0, +) }
-        let right = File.box("stts", File.words(0, UInt32(samples.count)), samples.flatMap { File.words(1, $0.ticks) })
-            + File.box("stsc", File.words(0, UInt32(counts.count)), counts.enumerated().flatMap { File.words(UInt32($0.offset + 1), UInt32($0.element), 1) })
-            + File.box("stsz", File.words(0, 0, UInt32(sizes.count)), sizes.flatMap { File.words(UInt32($0)) })
-            + File.box(index.rawValue, File.words(0, UInt32(places.count)), places.flatMap {
+        let right = joinedBytes(
+            File.box("stts", File.words(0, UInt32(samples.count)), samples.flatMap { File.words(1, $0.ticks) }),
+            File.box("stsc", File.words(0, UInt32(counts.count)), counts.enumerated().flatMap { File.words(UInt32($0.offset + 1), UInt32($0.element), 1) }),
+            File.box("stsz", File.words(0, 0, UInt32(sizes.count)), sizes.flatMap { File.words(UInt32($0)) }),
+            File.box(index.rawValue, File.words(0, UInt32(places.count)), places.flatMap {
                 index == .fourBytes ? File.words(UInt32($0)) : File.words(0, UInt32($0))
             })
+        )
         let sound = File.track(id: 1, media: File.box("tref", File.box("chap", File.words(named))) + File.media(File.opus()))
         let titles = File.track(id: 2, media: edits + File.media(kind: kind, rate: rate, table: table ?? right), longTimes: longTimes)
         return File.fileType() + File.box("mdat", samples.flatMap(\.bytes))
@@ -96,8 +98,8 @@ final class QuickTimeChapterTrackTests: XCTestCase {
             NeroChapterReader.Chapter(title: "Towpath", start: 4),
         ]
         XCTAssertEqual(NeroChapterReader.chaptersToKeep(of: url), kept)
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: url, as: .mpeg4), kept)
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: url, as: .threeGPP), kept)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: url, as: .mpeg4).chapters, kept)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: url, as: .threeGPP).chapters, kept)
     }
 
     /// A file with both lists keeps its chapter track's, which is the one the
@@ -139,8 +141,10 @@ final class QuickTimeChapterTrackTests: XCTestCase {
         let even = [sample("Part A"), sample("Part B"), sample("Part C")]
         let place = UInt32(MPEG4TestFile.fileType().count + 8)
         let words = MPEG4TestFile.words
-        let table = MPEG4TestFile.box("stts", words(0, 1, 3, 1_000)) + MPEG4TestFile.box("stsc", words(0, 1, 1, 1, 1))
-            + MPEG4TestFile.box("stsz", words(0, 8, 3)) + MPEG4TestFile.box("stco", words(0, 3, place, place + 8, place + 16))
+        let table = joinedBytes(
+            MPEG4TestFile.box("stts", words(0, 1, 3, 1_000)), MPEG4TestFile.box("stsc", words(0, 1, 1, 1, 1)),
+            MPEG4TestFile.box("stsz", words(0, 8, 3)), MPEG4TestFile.box("stco", words(0, 3, place, place + 8, place + 16))
+        )
         try check(file(even, table: table), ["Part A", "Part B", "Part C"], at: [0, 1, 2])
     }
 
@@ -198,7 +202,10 @@ final class QuickTimeChapterTrackTests: XCTestCase {
         let most = UInt32.max
         /// The four tables, each given by its rows.
         func table(times: [UInt8], runs: [UInt8], sizes: [UInt8], places: [UInt8]) -> [UInt8] {
-            MPEG4TestFile.box("stts", times) + MPEG4TestFile.box("stsc", runs) + MPEG4TestFile.box("stsz", sizes) + MPEG4TestFile.box("stco", places)
+            joinedBytes(
+                MPEG4TestFile.box("stts", times), MPEG4TestFile.box("stsc", runs),
+                MPEG4TestFile.box("stsz", sizes), MPEG4TestFile.box("stco", places)
+            )
         }
         let times = words(0, 1, 2, 1_000), runs = words(0, 1, 1, 2, 1), sizes = words(0, 5, 2), places = words(0, 1, place)
         try check(file(samples, table: table(times: times, runs: runs, sizes: sizes, places: places)), ["One", "Two"], at: [0, 1])

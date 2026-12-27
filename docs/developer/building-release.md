@@ -38,13 +38,23 @@ How a Release build is made smaller, which settings it takes, how GitHub measure
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
   - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
-  - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` prints the list less settings (by name) or flags (by flag), as the golden tests' build asks it (see below).
+  - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` leaves out settings by name or flags by flag.
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
-- **Measure.**
-  `make check` prints the Mac app's size and, in its iPhone step, the iPhone app's; `make ios-size` measures the iPhone app alone.
-  On a Mac both use the light profile.
-  GitHub's size jobs and `make check` use the full profile.
-  The Mac size job can also split the executable by library (below).
+
+### Comparing sizes
+<!-- id: comparing-build-sizes; keys: --compare-sizes, light, full, 30 MB, 40 MB, SIZE_PROFILE; src: Makefile, Scripts/check.sh, Scripts/check-selftest.sh, Scripts/ios/app-size.py -->
+
+On a Mac, `make check` measures both apps with the light profile by default.
+GitHub uses the full profile and measures the iPhone app in a separate job.
+For one profile, use `make check SIZE_PROFILE=full` or `make check SIZE_PROFILE=light`.
+The gate warns above 30 MB and fails above 40 MB for each app bundle it measures.
+These limits apply to both profiles because `make install` defaults to full and `make install-ios` defaults to light.
+
+`make check CHECK_ARGS=--compare-sizes` prints the two sizes together for each app.
+Allow time for a second Release build and several GB of memory for the full build's link.
+The gate builds the selected profile last, leaves it in place and runs the tests once.
+`make ios-size` measures the iPhone app alone.
+The Mac size job on GitHub can also split the executable by library (below).
 
 ## The light build
 <!-- id: light-build; keys: enable-single-module-llvm-emission, LIGHT_FLAGS, compiler memory, 9.3 GB, build time, 25.7 MB, size_trial; src: Scripts/size_settings.py, Scripts/agents/runner_size_trial.py, Scripts/agents/resource_guard.py -->
@@ -84,13 +94,40 @@ A standalone request with `"mac_size": true` builds the Mac app as it ships and 
 - **`run_suite.py --remote` does not ask for it.**
   The gate of every push of main already builds this app and holds it to the limits (`make check`, step 3), and in a full suite the size job is a sixth macOS job, which waits for a runner; the Mac's build would likely make it the run's last job to end.
 
+## The release candidate on GitHub
+<!-- id: release-candidate-list; keys: TL22, SWIFT_LTO, testable, part.log, MemoryWatch, mac-list; src: Scripts/agents/release-candidate.json, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py, Scripts/agents/run-on-runner.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/runner_size_trial.py, Scripts/size_settings.py -->
+
+After the final merge for a version, the orchestrator runs `make check` on this Mac and sends a separate [list](testing-github-list.md#how-to-use-a-list) to GitHub.
+Both can run at once and must pass on the same commit.
+Check the list from that clean tree first, with a fresh results folder for each candidate.
+
+    python3 -I -B Scripts/agents/mac-list.py send Scripts/agents/release-candidate.json build/lists/candidate-X.Y.Z --dry-run
+
+Only the orchestrator sends it, by leaving off `--dry-run`.
+All six parts take the same commit.
+
+- The whole Mac suite, including the golden tests, and the iPhone unit suite each get one full Release build with the [settings a test host needs](#the-release-golden-tests).
+  The usual runner skips still apply.
+  The Mac candidate sets `TEXTMOUTH_COUNT_VIEW_BODIES` for [the redraw tests](../architecture/state/hosted-test-views.md#redraw-counts) and `TMFF_TEST_MODES` for [the FFmpeg helper's tests](../architecture/state/imports-audio-ffmpeg.md#what-is-written).
+  Both builds use full link-time optimization, which can freeze a development Mac.
+- The four shares of the iPhone interface suite use Debug for its launch controls.
+  Keep the ordinary Debug suite too, since tests under `#if DEBUG` have no Release counterpart.
+- Use the first run to measure what the builds cost on GitHub.
+  Read each part's elapsed minutes in `part.json` and the two Release parts' samples of build memory and swap at the end of `part.log`.
+  For the build alone, use the Mac's minute-by-minute progress in `part.log` and the iPhone's build time in `ios-summary.txt`.
+  Check these against the runner's limits before relying on the list for a release.
+
+After all six parts and the local check pass, update the version lines, changelog, other pages and issue files.
+These edits need no second candidate.
+Any other change needs a new candidate and local check on the changed commit before the orchestrator tags and pushes the version.
+
 ## The Release golden tests
 <!-- id: release-golden-tests; keys: release-goldens, Osize, optimizer miscompile, ENABLE_TESTABILITY, GOLDEN_ARGS, lsregister; src: Scripts/test/release-goldens.sh, Scripts/test/run-area.py, Scripts/agents/run_locked.py, Makefile, project.yml, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift -->
 
 The ordinary suite tests a Debug build, and the Release app is compiled with `-Osize`, so an optimizer miscompile could change what a reader makes of a book without any test noticing.
 `make release-goldens` (`Scripts/test/release-goldens.sh`) closes that gap.
 Run it once before a release, and after any change to the build settings in project.yml, the Makefile's build rule, or `Scripts/size_settings.py`.
-It builds the profile `auto` less `-internalize-at-link`: the light build on a Mac, and the full one on GitHub Actions, though no workflow runs it there yet (TL22).
+It takes the `auto` profile through `Scripts/size_settings.py --testable`, light on a Mac and full on GitHub Actions.
 
 - **What it runs.**
   Six classes, through `Scripts/test/run-area.py`: `TextPipelineGoldenTests`, `DocumentGoldenTests` (the 57 files of `TestData/golden`), `MarkupGuardTests`, `PortableXMLDifferentialTests`, `ParserContentFidelityTests`, and `ReflectionNamesTests`.
@@ -101,8 +138,8 @@ It builds the profile `auto` less `-internalize-at-link`: the light build on a M
   - `LD_EXPORT_SYMBOLS=YES` (the shipped app has no export trie, and the test bundle links against the app's exports);
   - and `DEAD_CODE_STRIPPING=NO`, `DEPLOYMENT_POSTPROCESSING=NO`, and `STRIP_INSTALLED_PRODUCT=NO` (so the symbols the tests call stay).
 
-  The compiled Swift code is the shipped code.
-  What the tested binary lacks is the export trie, dead stripping, and stripping, which change no code.
+  The [release candidate](#the-release-candidate-on-github) uses the same exceptions with the full profile.
+  These tests cannot check the shipping app's final exports or stripping.
 - **What it costs.**
   The first run took 14 minutes 4 seconds, ran 129 tests with 0 failures and 0 skips, and its build folder took 1.5 GB.
   It plays no sound.

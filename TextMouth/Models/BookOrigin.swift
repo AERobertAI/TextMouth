@@ -76,19 +76,10 @@ struct BookOrigin: Codable, Equatable, Sendable {
 
     /// How origin.json is written: readable, keys sorted, dates in ISO 8601,
     /// as bookInfo.json is.
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }()
+    private static let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
 
     /// How origin.json is read.
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
+    private static let decoder = StoredJSON.decoder(isoDates: true)
 
     /// The record in the package at `package`, or nil when it has none, or
     /// one that cannot be read, which counts as none. Never downloads: a

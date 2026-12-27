@@ -223,7 +223,7 @@ package enum FeedParser {
     /// - Throws: `FeedParseError`.
     package static func parse(_ data: Data, baseURL: URL?, maximumItems: Int = maximumItems) throws -> ParsedFeed {
         guard data.count <= maximumBytes else { throw FeedParseError.tooLarge }
-        guard data.contains(where: { !isXMLWhitespace($0) }) else { throw FeedParseError.empty }
+        guard data.contains(where: { !XMLEscaping.isWhitespace($0) }) else { throw FeedParseError.empty }
         if JSONFeedParser.looksLikeJSON(data) {
             return try JSONFeedParser.parse(data, baseURL: baseURL, maximumItems: maximumItems)
         }
@@ -257,11 +257,6 @@ package enum FeedParser {
             feed.repair = FeedParseRepair(problem: problem, line: line, column: column, itemsBeforeFault: itemsRead)
             return feed
         }
-    }
-
-    /// The four whitespace bytes XML allows between markup.
-    private static func isXMLWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
     }
 }
 
@@ -299,13 +294,7 @@ private final class StrictFeedReading: NSObject, XMLParserDelegate {
 
     /// Reads the document.
     func read() -> Outcome {
-        let parser = XMLParser(data: data)
-        parser.delegate = self
-        parser.shouldProcessNamespaces = true
-        parser.shouldReportNamespacePrefixes = false
-        // Never load an external entity: a feed's DOCTYPE could name a file
-        // on this Mac, and a network fetch would stall the reading.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: self, namespaces: true)
         let finished = parser.parse()
 
         if !stoppedByReader, !finished || firstFault != nil {

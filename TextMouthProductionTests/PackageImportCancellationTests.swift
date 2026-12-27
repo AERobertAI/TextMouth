@@ -433,12 +433,39 @@ final class PackageImportCancellationTests: XCTestCase {
         for file in files { try assertQuietImport(of: file) }
     }
 
+    /// The progress card starts with a name but learns which reader
+    /// opened the book. A compressed file, package and index file can
+    /// all lead to a reader different from the name's.
+    @MainActor
+    func testCancelFollowsTheReaderAndResetsAtTheNextBook() {
+        let progress = ImportProgress()
+        progress.showBook("Package.tmb", at: .checkingPackage)
+        XCTAssertEqual(progress.state.cancelEffect, .atNextStep)
+        progress.showBook("Scan.pdf")
+        XCTAssertEqual(progress.state.cancelEffect, .stopsNow)
+        progress.showBook("Notes.rtf.gz")
+        XCTAssertEqual(progress.state.cancelEffect, .stopsNow)
+        progress.showBook("Contents.opf")
+        progress.recognized(.epub)
+        progress.reach(.readingText)
+        XCTAssertEqual(progress.state.cancelEffect, .afterThisBook)
+        progress.showBook("Book.epub")
+        XCTAssertEqual(progress.state.cancelEffect, .atNextStep)
+        progress.recognized(.braille)
+        XCTAssertEqual(progress.state.cancelEffect, .stopsNow)
+        progress.reach(.savingRecord)
+        XCTAssertEqual(progress.state.cancelEffect, .afterThisBook)
+        progress.showBook("Notes.txt")
+        XCTAssertEqual(progress.state.cancelEffect, .afterThisBook)
+    }
+
     /// Once copied, a Cancel while opening the staged book still discards
     /// the whole package and leaves the alert closed.
     @MainActor
     func testCancelDuringReadingDiscardsTheStagedBookQuietly() throws {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
         try assertQuietImport(of: docx, afterCopy: true)
+        try assertQuietImport(of: copyOfFormatSample("pdf/labelled-pages.pdf"), afterCopy: true)
         // This small navigation book can finish between parser checks.
         let entries = DAISYPackageFixtures.navigationBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
         try assertQuietImport(of: archive(of: entries, pathExtension: "daisy"), afterCopy: true)

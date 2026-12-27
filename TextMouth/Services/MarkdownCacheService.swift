@@ -332,6 +332,9 @@ enum MarkdownCacheService {
     enum TextSource: Sendable {
         /// The book's file, a scan's poorer pages keeping the text they have.
         case file
+        /// An eBraille grade guess already walked the book's documents.
+        /// Only the identical staged file can use those cells and pages.
+        case gradedBraille(EBrailleReader.Structure, sourceDigest: String)
         /// The book's file, for the listener's own Redo Text Extraction: a scan
         /// some of whose pages have less text than before is not written, but
         /// thrown for the listener to decide (`PagesCameBackWithLess`, B225).
@@ -402,11 +405,16 @@ enum MarkdownCacheService {
                 tableReading: TableReading.recorded(in: markdown)
             )
         } else {
+            var graded: EBrailleReader.Structure?
+            if case .gradedBraille(let structure, let digest) = source {
+                guard sourceFingerprint?.digest == digest else { throw OriginalFileChanged() }
+                graded = structure
+            }
             let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
             do {
                 extracted = try extractCache(
                     for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
-                    keeping: earlierText?.markdown
+                    keeping: earlierText?.markdown, gradedBraille: graded
                 )
             } catch EPUBParserError.noReadableChapters(let report) {
                 // Nothing can be cached, but which chapters could not be read is
@@ -516,7 +524,7 @@ enum MarkdownCacheService {
             for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
             leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )
-        if pageRunFailed {
+        if pageRunFailed || PageReaderVersions.notesFailure(pageReaderVersion) {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
                 title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))
@@ -546,7 +554,7 @@ enum MarkdownCacheService {
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
         adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil,
-        keeping earlierRecognizedText: String? = nil
+        keeping earlierRecognizedText: String? = nil, gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
         // The book's own reading (B26) decides first: its row and record
         // keep it when content.md is lost, emptied, or only in the cloud,
@@ -570,7 +578,7 @@ enum MarkdownCacheService {
                     encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
                     includesPages: includesPages, kindleHalf: kindleHalf,
                     pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
-                    earlierRecognizedText: earlierRecognizedText
+                    earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
                 )
             }
         }
@@ -1094,7 +1102,8 @@ enum MarkdownCacheService {
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
         kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil,
-        htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil
+        htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil,
+        gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
         let markdown: String
         var guessedEncoding: String?
@@ -1141,10 +1150,17 @@ enum MarkdownCacheService {
                 pageRunFailed: extraction.pageRunFailed
             )
         case .braille:
-            markdown = try BrailleBookReader.markdown(
-                of: url, table: brailleTable ?? BrailleTableCatalog.defaultTableID, recordedVersion: brailleTableVersion,
-                fileCode: brailleFileCode, includesPages: includesPages
-            )
+            let table = brailleTable ?? BrailleTableCatalog.defaultTableID
+            if let gradedBraille {
+                // Keep the same page, table version and platform checks.
+                markdown = try EBrailleReader.markdown(
+                    of: gradedBraille, table: table, recordedVersion: brailleTableVersion, includesPages: includesPages, workingBeside: url
+                )
+            } else {
+                markdown = try BrailleBookReader.markdown(
+                    of: url, table: table, recordedVersion: brailleTableVersion, fileCode: brailleFileCode, includesPages: includesPages
+                )
+            }
         case .daisy:
             markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
         case .mobi:

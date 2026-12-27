@@ -92,9 +92,7 @@ package enum FeedTextConverter {
             let escapedTags = text.replacingOccurrences(of: "<", with: "&lt;")
             line = (try? MarkupGuard.parseBodyFragment(escapedTags).text()) ?? text
         }
-        return line
-            .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
+        return line.whitespaceCollapsed
     }
 
     /// Whether `text` holds HTML markup: a tag of an HTML element, a

@@ -173,6 +173,29 @@ typealias PhoneNewFromTextModel = NewFromTextModel
 /// The phone has one hub, and each Mac Library window has its own.
 typealias PhoneNewFromTextHub = NewFromTextHub
 
+/// New from Text and Add from URL both open once, after Add to Library closes (FU68).
+@MainActor
+class BookImportSheetHub<Model>: ObservableObject {
+    /// The sheet's work while it is open.
+    @Published var model: Model?
+    private var requestedPlace: (folderPath: String, addsToReadingList: Bool)?
+
+    /// Remember the destination at the time of the choice, even if the Library moves meanwhile.
+    func request(folderPath: String, addsToReadingList: Bool) {
+        requestedPlace = (folderPath, addsToReadingList)
+    }
+
+    /// Consume the choice before yielding a turn for the old sheet to finish closing.
+    func openRequested(_ show: @escaping @MainActor (String, Bool) -> Void) {
+        guard let place = requestedPlace else { return }
+        requestedPlace = nil
+        DispatchQueue.main.async { [self] in
+            guard model == nil else { return }
+            show(place.folderPath, place.addsToReadingList)
+        }
+    }
+}
+
 /// Opens the New Book from Text screen over the iPhone's one window (FR85),
 /// as `PhoneAddFromURLHub` opens Add from URL: the Add to Library sheet's row
 /// asks for it and closes, and the screen opens in its place once that sheet
@@ -184,35 +207,19 @@ typealias PhoneNewFromTextHub = NewFromTextHub
 /// leaving the screen. The book is made by the Mac's own path
 /// (`LibraryViewModel.createBookFromText`).
 @MainActor
-final class NewFromTextHub: ObservableObject {
+final class NewFromTextHub: BookImportSheetHub<PhoneNewFromTextModel> {
     /// The app's hub.
     static let shared = PhoneNewFromTextHub()
 
-    /// The screen's fields while the screen shows; nil while it doesn't.
-    @Published var model: PhoneNewFromTextModel?
-    /// The library folder, and whether the reading list, that a screen asked
-    /// for and not yet shown puts its book in.
-    private var requestedPlace: (folderPath: String, addsToReadingList: Bool)?
     /// The fields of a screen that Add to Library closed, until its book is made.
     private var accepted: PhoneNewFromTextModel?
-
-    /// Asks for the screen, its book going in the folder at `folderPath` and,
-    /// when `addsToReadingList`, onto the reading list (FU64), for
-    /// `showRequested(in:from:)` to open once the Add to Library sheet has gone.
-    func request(folderPath: String, addsToReadingList: Bool) {
-        requestedPlace = (folderPath, addsToReadingList)
-    }
 
     /// Opens the screen that was asked for, if one was, in the window of
     /// `origin`. The texts that Not Now left for later are offered first
     /// (`TextDraftRecovery.offerAgain(before:from:in:otherwise:)`).
     func showRequested(in library: LibraryViewModel, from origin: ImportOrigin? = nil) {
-        guard let place = requestedPlace else { return }
-        requestedPlace = nil
-        // A turn later, so the sheet that has just closed has finished going.
-        DispatchQueue.main.async { [self] in
-            guard model == nil else { return }
-            let screen = PhoneNewFromTextModel(folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
+        openRequested { [self] folder, adds in
+            let screen = PhoneNewFromTextModel(folderPath: folder, addsToReadingList: adds)
             library.textDrafts.offerAgain(before: screen, from: origin, in: library) { [self] in
                 if model == nil { model = screen }
             }

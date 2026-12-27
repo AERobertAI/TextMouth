@@ -17,6 +17,7 @@ final class FootprintSampler: Sendable {
         var running = true
         var first: UInt64?
         var highest: UInt64 = 0
+        var stepHigh: UInt64 = 0
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -42,11 +43,26 @@ final class FootprintSampler: Sendable {
         }
     }
 
+    /// A boundary between steps of one measurement (FU131). Report the
+    /// footprint now, this step's high and the run's high, all above the
+    /// same starting point. Keep sampling through the boundary.
+    func checkpoint() -> (now: UInt64, step: UInt64, peak: UInt64) {
+        let now = Self.footprint()
+        return state.withLock { state in
+            let first = state.first ?? now
+            let step = max(state.stepHigh, now)
+            state.stepHigh = now
+            state.highest = max(state.highest, step)
+            return (max(first, now) - first, max(first, step) - first, state.highest - first)
+        }
+    }
+
     /// Notes one reading.
     private func record(_ reading: UInt64) {
         state.withLock { state in
             if state.first == nil { state.first = reading }
             state.highest = max(state.highest, reading)
+            state.stepHigh = max(state.stepHigh, reading)
         }
     }
 

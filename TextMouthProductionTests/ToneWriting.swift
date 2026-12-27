@@ -8,6 +8,9 @@ import Foundation
 /// name); `AudioTestFixtures.writeTones` writes the same tones through
 /// `AVAudioFile`, in any encoding it takes.
 enum ToneWriting {
+    /// A WAVE signature followed by zeros, for format checks that need no samples.
+    static let waveSignature = joinedBytes(Array("RIFF".utf8), [36, 0, 0, 0], Array("WAVEfmt ".utf8), [UInt8](repeating: 0, count: 64))
+
     /// One stretch of a test signal: `seconds` long, a sine of `frequency`
     /// hertz at peak `amplitude`, or, at frequency 0, a steady level of
     /// `amplitude` (0 for silence).

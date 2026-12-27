@@ -5,8 +5,9 @@ import Foundation
 /// their data alone: to a reader that looks only at the flags, an archive
 /// with a password (B27). The entries' bytes are not really encrypted, so
 /// this serves tests of detection and refusal, never of decryption.
+/// With `strong`, also set bit 6 for an unsupported kind of protection.
 /// - Throws: when the archive has not exactly one of each header for a member.
-func markEncrypted(_ members: [String], in url: URL) throws {
+func markEncrypted(_ members: [String], in url: URL, strong: Bool = false) throws {
     var bytes = [UInt8](try Data(contentsOf: url))
     for member in members {
         let name = Array(member.utf8)
@@ -22,7 +23,7 @@ func markEncrypted(_ members: [String], in url: URL) throws {
                 let length = Int(bytes[start + header.nameLength]) | Int(bytes[start + header.nameLength + 1]) << 8
                 let nameEnd = start + header.nameStart + length
                 guard nameEnd <= bytes.count, bytes[(start + header.nameStart)..<nameEnd].elementsEqual(name) else { continue }
-                bytes[start + header.flags] |= 0x01
+                bytes[start + header.flags] |= strong ? 0x41 : 0x01
                 marked += 1
             }
         }

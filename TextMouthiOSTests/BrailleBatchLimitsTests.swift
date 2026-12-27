@@ -124,12 +124,13 @@ final class BrailleBatchLimitsTests: XCTestCase {
 
     /// Echo one batch in the translation protocol, spending 9.75 of ten
     /// seconds. Stall only the stand-in, never a real call to liblouis.
+    @MainActor
     func testAbandonedSecondBatchNamesTheBooksWholeTime() throws {
         let engine = InProcessEngine(name: "test-braille-stand-in", work: "the braille translation", grace: 0.1)
         let clock = OSAllocatedUnfairLock(initialState: TimeInterval.zero)
         let limits = OSAllocatedUnfairLock(initialState: [TimeInterval]())
-        let gate = DispatchSemaphore(value: 0)
-        let done = DispatchSemaphore(value: 0)
+        let gate = HeldThreads()
+        let done = OSAllocatedUnfairLock(initialState: false)
         var fake = tool(limits: { limits, _ in limits.maximumSeconds = 10 }, uptime: {
             clock.withLock { now in now += 9.75; return now }
         })
@@ -141,8 +142,8 @@ final class BrailleBatchLimitsTests: XCTestCase {
                 return times.count == 2
             }
             if second {
-                _ = gate.wait(timeout: .now() + 30)
-                done.signal()
+                gate.hold(forAtMost: 30)
+                done.withLock { $0 = true }
             }
             return BrailleTranslator.LibraryOutcome(status: Int32(TMB_EXIT_DONE), output: input)
         }
@@ -150,8 +151,11 @@ final class BrailleBatchLimitsTests: XCTestCase {
             XCTAssertEqual(error as? InProcessEngine.Failure, .abandoned(work: engine.work, limit: 10))
             XCTAssertTrue(error.localizedDescription.contains("10 seconds"), error.localizedDescription)
         }
-        gate.signal()
-        XCTAssertEqual(done.wait(timeout: .now() + 30), .success)
+        // The engine lowers an abandoned worker to the lowest priority.
+        // Let the main loop run while it finishes, as InProcessEngineTests does.
+        XCTAssertEqual(gate.arrived, 1, "the second batch did not reach the stand-in")
+        gate.release()
+        XCTAssertTrue(eventually(within: 30) { done.withLock { $0 } }, "the abandoned batch never ended")
         XCTAssertEqual(limits.withLock { $0 }, [10, 0.25])
         XCTAssertTrue(engine.hasAbandonedACall)
         XCTAssertThrowsError(try read(book(filling: 0), with: fake, on: engine)) {

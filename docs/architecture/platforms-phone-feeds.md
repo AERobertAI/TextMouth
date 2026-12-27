@@ -20,7 +20,7 @@ What a person reads is in [Feeds on the iPhone](../user/feeds-on-iphone.md), and
 - `PhoneLibraryChoices.views` offers Feeds in the Library view sheet, and any view that lists feeds, once a feed exists.
 
 ## The hub and the presentations
-<!-- id: phone-feeds-hub; keys: PhoneFeedsHub, PhoneFeedPresentations, FeedCommandRunner, Add Feed sheet, requestAddFeed, FeedCommandContext, presenter; src: TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
+<!-- id: phone-feeds-hub; keys: PhoneFeedsHub, PhoneFeedPresentations, FeedCommandRunner, Add Feed sheet, requestAddFeed, FeedCommandContext, presenter; src: TextMouth/Phone/PhoneAppModel.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
 
 The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one window, so `PhoneFeedsHub.shared` holds one presenter for every Library screen stacked in it.
 - The root shows the presenter's sheets and alerts (`PhoneFeedPresentations`, a modifier for each so the type checker takes the chain):
@@ -29,6 +29,9 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   A Library row only hands its command to the hub, which runs it through the Mac's `FeedCommandRunner` with a `FeedCommandContext` that has no window.
 - Add Feed… closes the Add to Library sheet first and opens its own once that has closed (`requestAddFeed(parentPath:)`, `showRequestedAddFeed(in:)`), since a sheet opened while another closes is refused.
   The feed's folder goes in the folder the Library showed when that can hold one, else at the top (`AddFeedPlaces.initialParent`).
+  Add Feed remembers the screen before dismissal starts (`PhoneAppModel.screenConfirmations`).
+  Leaving that screen retires the subscription confirmation, even on a quick return.
+  The warning about an unencrypted feed still appears.
 - The presenter's announcements go to `PhoneAnnouncer`, queued after VoiceOver's own speech.
 - Feed Info's Unsubscribe and Delete Feed… each ask in an alert of the sheet's own, and the runner says what was done once it has closed.
 
@@ -39,6 +42,8 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   The Mac's half opens an `NSOpenPanel` or `NSSavePanel`; the iPhone's keeps what it asks for in the presenter (`opmlFileRequest`, `opmlExportRequest`), since a file importer or exporter must be shown by a view.
   What follows is shared: `opmlFileChosen` and `readOPMLFile` (inside the file's security scope, which a file from another app's folder needs), `canExportOPML`, `OPMLExport.of(_:)`, and `opmlExportEnded`.
   A picker closed with nothing chosen (`Error.isUserCancellation`) says nothing.
+  Leaving Settings ends the iPhone's OPML export confirmation, including any retry.
+  A failure or a report of feeds left out still reaches the listener.
 - `PhoneFeedCommandRows` ends Settings' Feeds section with Refresh All Feeds Now, Import OPML…, and Export OPML….
   Each picker, and the Import sheet (`PhoneOPMLImportSheet`, over `OPMLImportModel`), hangs on a row of its own, since two file pickers on one view are reported not to work.
   What a picker's file leads to waits `VoiceOverAnnouncer.afterSheetCloses`, since a sheet or an alert asked for while the picker is still closing is refused.

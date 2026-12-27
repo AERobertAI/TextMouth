@@ -39,7 +39,7 @@ final class NeroChapterReaderTests: XCTestCase {
 
         /// A box with the 64-bit size form (size field 1, then the true size).
         static func largeBox(_ type: String, _ payload: [UInt8]) -> [UInt8] {
-            be(UInt32(1)) + Array(type.utf8) + be(UInt64(16 + payload.count)) + payload
+            joinedBytes(be(UInt32(1)), Array(type.utf8), be(UInt64(16 + payload.count)), payload)
         }
 
         /// A box whose size field is 0: it runs to the end of its parent.
@@ -218,7 +218,7 @@ final class NeroChapterReaderTests: XCTestCase {
     func testMoovAfterAHugeMediaBox() throws {
         let mediaLength: UInt64 = 5 * 1_024 * 1_024 * 1_024
         let url = folder.appendingPathComponent("huge.m4b")
-        let head = BoxWriter.ftyp + BoxWriter.be(UInt32(1)) + Array("mdat".utf8) + BoxWriter.be(16 + mediaLength)
+        let head = joinedBytes(BoxWriter.ftyp, BoxWriter.be(UInt32(1)), Array("mdat".utf8), BoxWriter.be(16 + mediaLength))
         try Data(head).write(to: url)
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }

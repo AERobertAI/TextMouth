@@ -223,32 +223,16 @@ extension LenientFields {
 
     /// The JSON object at `key`, to read entry by entry: nil when the field
     /// is missing or null, and nil, logged, when it is not an object.
-    private func object(at key: Key) -> KeyedDecodingContainer<EntryKey>? {
+    private func object(at key: Key) -> KeyedDecodingContainer<AnyCodingKey>? {
         // decodeNil is true for null and throws for a missing field, so only
         // a field holding a value goes on.
         guard (try? container.decodeNil(forKey: key)) == false else { return nil }
         do {
-            return try container.nestedContainer(keyedBy: EntryKey.self, forKey: key)
+            return try container.nestedContainer(keyedBy: AnyCodingKey.self, forKey: key)
         } catch {
             log(key, "could not be read as an object; using no entries", supported: nil)
             return nil
         }
-    }
-}
-
-/// Names an entry of a JSON object whose keys are not known in advance, such
-/// as the events of `soundEffectAssignments`.
-private struct EntryKey: CodingKey {
-    let stringValue: String
-    var intValue: Int? { nil }
-
-    init(stringValue: String) {
-        self.stringValue = stringValue
-    }
-
-    /// Entries are named by text, never by position.
-    init?(intValue: Int) {
-        nil
     }
 }
 

@@ -115,15 +115,22 @@ package enum IWorkPackage {
     }
 
     /// The bytes of `entry`, held to the limit on a text entry.
-    /// - Throws: `DocumentTooLargeError` for an entry past it, and
+    /// - Throws: `DocumentTooLargeError` for an entry past it,
+    ///   `ODTPartDamage` for a checksum mismatch on import, and
     ///   `IWorkDamage.malformed` for one that cannot be unpacked.
     private static func read(_ entry: ArchiveEntry, in archive: Archive) throws -> Data {
         let limit = ArchiveEntryLimits.current.text
         do {
-            return try ArchiveEntryReader.read(entry, in: archive, limit: limit).data
+            return try ArchiveEntryReader.readDocumentPart(entry, in: archive, limit: limit)
         } catch is ArchiveEntryOverflow {
             throw DocumentTooLargeError(limit: limit)
         } catch {
+            // The document can still parse. Name the failing part as
+            // Word does, instead of advising an export from another app.
+            if case Archive.ArchiveError.invalidCRC32 = error {
+                let reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "IWORK_ZIP_ERROR")
+                throw ODTPartDamage(file: entry.path, reason: reason)
+            }
             throw IWorkDamage.malformed
         }
     }

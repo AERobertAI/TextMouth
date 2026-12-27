@@ -157,6 +157,27 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertNil(fixture.states.state(of: recent.id))
     }
 
+    /// A sync between steps must not remove a download after one day
+    /// while the listener is choosing how long to keep it (B132).
+    func testASweepWhileAdjustingTheDaysKeepsTheDownload() async {
+        let book = fixtureBook("Recent", openedDaysAgo: 3)
+        let fixture = SpaceFixture(books: [book])
+        let store = makeSandboxedPreferences("SyncDaysInFlight")
+        fixture.settings(days: 7).write(to: store)
+        let model = SyncSpaceSettings(store: store, announce: { _ in })
+        let saved = SyncSpaceControls(settings: model).daysBinding
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(saved, off: 0)
+        days.wrappedValue = 1
+        let during = await fixture.sweep(settings: model.settings)
+        XCTAssertEqual(during.removed, [])
+        XCTAssertTrue(fixture.storage.proofs.isEmpty)
+        days.wrappedValue = 2
+        draft.finish(in: saved)
+        let after = await fixture.sweep(settings: model.settings)
+        XCTAssertEqual(after.removed, [book.id])
+    }
+
     /// A play here counts as opening, whatever the book's last opening says.
     func testAPlayHereCountsAsOpening() async {
         var played = fixtureBook("Played", openedDaysAgo: 100)

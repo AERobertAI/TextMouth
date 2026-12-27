@@ -20,11 +20,12 @@ A string is a reader's answer, and htmlText returns it as Source(html:, isOwnRea
 The router switches on the format as reading(of:) found it, not as the book's name says:
 
 - .rtf and .rtfd go to RTFDocumentReader.html(of:as:includesPages:), behind RTFDocumentReader.isOn.
-- .doc goes to WordDocumentReader.html(of:includesPages:), behind WordDocumentReader.isOn, which answers nil for a compound-file document older than Word 6 alone.
+- .doc goes to WordDocumentReader.html(of:includesPages:), behind WordDocumentReader.isOn.
+  It answers nil for a compound-file document older than Word 6 and, on the Mac, for a Word 6 identifier with a Word 97 or later version.
   (it reads Word 6 and Word 95 documents with the old layout, behind WordDocumentReader.readsWord6AndWord95, `static var readsWord6AndWord95: Bool { true }`, on for the Mac and for iOS).
   (its own entry points read the old layout whatever it says, so the tests can).
 - .odt goes to ODTDocumentReader.html(of:includesPages:), behind ODTDocumentReader.isOn, and .wordml to WordMLDocumentReader.html(of:includesPages:), behind WordMLDocumentReader.isOn.
-  Both answer a string for every file; only a compound-file doc older than Word 6 answers nil now.
+  Both answer a string for every file they read.
 - The switches: RTFDocumentReader.isOn, WordDocumentReader.isOn, ODTDocumentReader.isOn, and WordMLDocumentReader.isOn are `static var isOn: Bool { true }`, on for the Mac and for iOS.
   Each was off on the Mac until its comparison test passed.
   Set to false, a switch sends its format to textutil on the Mac, and on iOS to a refusal, since iOS runs no textutil.
@@ -122,7 +123,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
   The cancellation check is above, under Cancel.
 
 ### The Word 97-2003 reader
-<!-- id: word-97-2003-reader; keys: Microsoft Word, binary doc, OLE2, structured storage, PlcPcd, sprm, footnotes, tracked changes; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentPieces.swift, TextMouth/Parsers/WordDocumentStyles.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: word-97-2003-reader; keys: Microsoft Word, binary doc, OLE2, structured storage, PlcPcd, sprm, footnotes, tracked changes; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PhoneImportWordingTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentPieces.swift, TextMouth/Parsers/WordDocumentStyles.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], and [MS-OLEPS]), in steps:
 
@@ -133,8 +134,10 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
 2. WordFileInformationBlock.read(from:) reads the FIB: it
    - reads a Word 97-2003 FIB (an identifier of 0xA5EC, whatever its nFib: Word installs a special empty document with an nFib of 0x00C0) as the modern layout,
    - a Word 6 or Word 95 FIB (an identifier of 0xA5DC, or an older one, such as 0xA697 to 0xA699, with an nFib under 0x00C1; the nFib must be 0x0065 to 0x00C0) as the legacy one (readLegacy, below),
-   - answers nil for an nFib under 0x0065 or, with the identifier 0xA5DC, past 0x00C0, which the router passes to textutil, and
-   - throws OLEDamage for an nFib past 0x0200.
+   - answers nil for an older identifier with an nFib under 0x0065, which the Mac passes to textutil, and
+   - throws OLEDamage for a modern identifier with an nFib past 0x0200.
+   With Word 6's 0xA5DC and an nFib of 0x00C1 or higher, the iPhone reports conflicting versions (`PhoneImportRefusal.conflictingWordVersions`, B87).
+   The Mac still passes that file to textutil, which read the five paragraphs of a copy of `doc/page-breaks.doc` with just that identifier changed.
    A document whose flags say encrypted throws PasswordProtectedDocument (TextutilSourceCheck.isEncryptedWordDocument has thrown it already, before the reader is asked, from the file's first 8 MB).
    The flags name the table stream, 0Table or 1Table.
 

@@ -422,13 +422,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     ///   damaged before any text, and `ImportCancelled` when the import
     ///   running the conversion was cancelled.
     package func convert() throws -> DOCXConversion {
+        var diagnostic: DOCXParserError?
         do {
             try parseDocument()
-            return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: nil)
         } catch let damage as DOCXParserError where producedText {
             closeOpenElements()
-            return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: damage)
+            diagnostic = damage
         }
+        let text = ParserUtilities.normalizeMarkdownWhitespace(markdown, keepingBreaks: keepsLineBreaks)
+        return DOCXConversion(references: references, markdown: text, diagnostic: diagnostic)
     }
 
     /// Convert a header or footer part to its lines, in Markdown: its
@@ -969,7 +971,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             } else {
                 paragraph.openListItems.removeAll()
                 // Only a list that begins at 1 can follow words without a blank line
-                if keepsLineBreaks, box.markdown.first?.isNumber == true { ensureBlankLine() }
+                if keepsLineBreaks, box.markdown.first?.isNumber == true {
+                    MarkdownMarkerWriter.ensureBlankLine(&markdown, countingCRLF: true)
+                }
                 markdown += box.markdown
             }
         }
@@ -1215,7 +1219,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 number = (value, before.delimiter)
             } else {
                 number = (value, NumberedListParts.delimiter(after: before?.delimiter))
-                if value != 1 || before != nil { ensureBlankLine() }
+                if value != 1 || before != nil {
+                    MarkdownMarkerWriter.ensureBlankLine(&markdown, countingCRLF: true)
+                }
             }
         }
         let markerText = number.map { "\($0.value)\($0.delimiter) " } ?? "- "
@@ -1226,18 +1232,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             contentColumn: indent + markerText.count,
             number: number
         ))
-    }
-
-    /// End the Markdown with a blank line, so the next block cannot be read
-    /// as part of the block before it. Nothing is written at the start, or
-    /// when the Markdown already ends with a blank line. Unicode scalars
-    /// decide, because a carriage return before a line feed forms a single
-    /// Character that a Character comparison with "\n" would not match.
-    private func ensureBlankLine() {
-        guard !markdown.isEmpty else { return }
-        let ending = markdown.unicodeScalars.suffix(2)
-        guard !ending.elementsEqual(["\n", "\n"]) else { return }
-        markdown += ending.last == "\n" ? "\n" : "\n\n"
     }
 
     // MARK: - Run Processing
@@ -1698,14 +1692,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.openListItems.removeAll()
         writeWaitingMargins()
         markdown += written
-    }
-
-    // MARK: - Whitespace Normalization
-
-    /// Clean up the generated Markdown: collapse excessive blank lines,
-    /// trim trailing whitespace from lines, but for a line break that is kept
-    private func normalizeWhitespace(_ text: String) -> String {
-        ParserUtilities.normalizeMarkdownWhitespace(text, keepingBreaks: keepsLineBreaks)
     }
 }
 

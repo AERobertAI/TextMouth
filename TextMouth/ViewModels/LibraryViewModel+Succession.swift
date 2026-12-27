@@ -46,6 +46,15 @@ extension LibraryViewModel {
             : Self.onlyFinishedInFolder(going: direction)
     }
 
+    /// Start at the first matching book or item ID (a download may have been
+    /// replaced). Walk the caller's own listing without copying all its items.
+    func itemsBeyond(_ book: Book, in items: [FeedItem], going direction: ReadingList.Direction) -> some Sequence<FeedItem> {
+        let itemID = book.feedLink?.itemID
+        let current = items.firstIndex { $0.state.bookID == book.id || $0.id == itemID }
+        let positions = current.flatMap { ListNeighbors.beyond($0, going: direction, in: Array(items.indices)) } ?? []
+        return positions.lazy.map { items[$0] }
+    }
+
     /// What follows `book`, an item of the feed `feedID`, in the feed's
     /// listing (`succession(after:going:skippingFinished:)`).
     private func feedSuccession(
@@ -54,25 +63,14 @@ extension LibraryViewModel {
         going direction: ReadingList.Direction,
         skippingFinished: Bool
     ) -> BookSuccession {
-        let items = feeds.listedItems(of: feedID)
-        // The book's item: the one whose book it is, or whose identity the
-        // book's link names (its file may have been replaced).
-        let itemID = book.feedLink?.itemID
-        guard let current = items.firstIndex(where: { $0.state.bookID == book.id || $0.id == itemID }) else {
-            return Self.nothingMoreInFolder
-        }
-        // The listing's positions stand for its items, as in `booksBeyond`.
         // Items moved into the library are the library's, not the feed's.
-        let beyond = (ListNeighbors.beyond(current, going: direction, in: Array(items.indices)) ?? [])
-            .map { items[$0] }
+        let beyond = itemsBeyond(book, in: feeds.listedItems(of: feedID), going: direction)
             .filter { $0.state.libraryBookID == nil }
         guard !beyond.isEmpty else {
             return Self.nothingMoreInFolder
         }
-        // Each downloaded item's row, found by one pass over the library.
-        let rows = Dictionary(library.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in beyond {
-            if let bookID = item.state.bookID, let row = rows[bookID], row.feedLink?.feedID == feedID {
+            if let bookID = item.state.bookID, let row = bookByID(bookID), row.feedLink?.feedID == feedID {
                 // Its file is here: its book, unless it is finished and
                 // finished books are passed over.
                 if !(skippingFinished && row.restsAtEnd) { return .book(row) }

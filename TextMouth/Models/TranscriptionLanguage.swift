@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// The language transcription uses (FR05), a setting of each user of the
 /// app: a BCP 47 locale identifier such as "en-US", kept in the preferences
@@ -65,11 +66,8 @@ enum TranscriptionLanguage {
         guard let raw else { return nil }
         let identifier = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "_", with: "-")
         let subtags = identifier.split(separator: "-", omittingEmptySubsequences: false)
-        guard let language = subtags.first, (2...3).contains(language.count),
-              language.allSatisfy({ $0.isASCII && $0.isLetter }),
-              subtags.dropFirst().allSatisfy({ subtag in
-                  (1...8).contains(subtag.count) && subtag.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-              })
+        guard let language = subtags.first, (2...3).contains(language.count), language.isASCIILetters,
+              subtags.dropFirst().allSatisfy({ (1...8).contains($0.count) && $0.isASCIIAlphanumerics })
         else { return nil }
         return identifier
     }

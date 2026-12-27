@@ -1242,6 +1242,25 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["01.wav", "02.wav"])
     }
 
+    /// Swapping two tracks need change neither the manifest's length nor
+    /// its date on a volume that records only whole seconds (FU06).
+    func testAManifestReorderedWithinOneSecondIsTaken() throws {
+        let world = try makeIntegrationWorld("Manifest Same Second")
+        let book = try world.makeSilentAudioBook(title: "Pilot Log", trackDurations: [0.2, 0.2])
+        let url = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        let second: Int64 = 1_700_000_000_000_000_000
+        try save(#"{"tracks": ["01.wav", "02.wav"]}"#, to: url)
+        try setModificationTime(of: url, nanoseconds: second)
+        let baseline = try XCTUnwrap(FileFingerprint(of: url, hasher: .md5))
+        try save(#"{"tracks": ["02.wav", "01.wav"]}"#, to: url)
+        try setModificationTime(of: url, nanoseconds: second)
+        XCTAssertEqual(baseline.comparison(with: FileStamp(of: url)), .same)
+
+        let result = BookManifestEditSessions.check(book, against: baseline)
+        guard case .adopted = result.found else { return XCTFail("The new track order was missed") }
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+    }
+
     /// A manifest saved while a track is only in the cloud is not taken: the
     /// take would read, and so download, every track (FR02). The check
     /// answers `.inCloud` with no new baseline and leaves the record as it

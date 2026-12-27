@@ -40,13 +40,15 @@ final class FFmpegHelperStreamTests: XCTestCase {
     private var decodeStream: [UInt8] {
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in: FFmpegTestStream.wmaInfo))
-        return FFmpegTestStream.head() + FFmpegTestStream.info(info)
-            + FFmpegTestStream.tag("TITLE", "Three Tones") + FFmpegTestStream.tag("artist", "TextMouth Test")
-            + FFmpegTestStream.tag("language", "eng", stream: true)
-            + FFmpegTestStream.chapter(start: 0, end: 1.5, title: "Tone 440 Hz")
-            + FFmpegTestStream.chapter(start: 1.5, title: "Tone 880 Hz (café)")
-            + FFmpegTestStream.pcm16([1, -2, 3]) + FFmpegTestStream.pcm16([-32_768, 32_767])
-            + FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1)
+        return joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(info),
+            FFmpegTestStream.tag("TITLE", "Three Tones"), FFmpegTestStream.tag("artist", "TextMouth Test"),
+            FFmpegTestStream.tag("language", "eng", stream: true),
+            FFmpegTestStream.chapter(start: 0, end: 1.5, title: "Tone 440 Hz"),
+            FFmpegTestStream.chapter(start: 1.5, title: "Tone 880 Hz (café)"),
+            FFmpegTestStream.pcm16([1, -2, 3]), FFmpegTestStream.pcm16([-32_768, 32_767]),
+            FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1)
+        )
     }
 
     // MARK: - A Whole Stream
@@ -101,14 +103,18 @@ final class FFmpegHelperStreamTests: XCTestCase {
     func testThirtyTwoBitSamplesAndFloatsComeAsTheyAre() async throws {
         let floats = FFmpegTestStream.replacing("channels", with: "2", in: FFmpegTestStream.wmaInfo)
         let half = Float(0.5).bitPattern
-        let stream = FFmpegTestStream.head() + FFmpegTestStream.info(floats)
-            + FFmpegTestStream.pcm32([half, UInt32(bitPattern: Int32(-1))]) + FFmpegTestStream.end(frames: 1)
+        let stream = joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(floats),
+            FFmpegTestStream.pcm32([half, UInt32(bitPattern: Int32(-1))]), FFmpegTestStream.end(frames: 1)
+        )
         let (_, blocks, _) = try await readAll(stream)
         XCTAssertEqual(blocks, [[Int32(bitPattern: half), -1]])
         let wide = FFmpegTestStream.replacing("sample_format", with: "s32", in:
             FFmpegTestStream.replacing("bits", with: "24", in: FFmpegTestStream.wmaInfo))
-        let (report, wideBlocks, _) = try await readAll(FFmpegTestStream.head() + FFmpegTestStream.info(wide)
-            + FFmpegTestStream.pcm32([UInt32(bitPattern: Int32(-8_388_608)), 8_388_607]) + FFmpegTestStream.end(frames: 2))
+        let (report, wideBlocks, _) = try await readAll(joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(wide),
+            FFmpegTestStream.pcm32([UInt32(bitPattern: Int32(-8_388_608)), 8_388_607]), FFmpegTestStream.end(frames: 2)
+        ))
         XCTAssertEqual(report.bitsPerSample, 24)
         XCTAssertEqual(wideBlocks, [[-8_388_608, 8_388_607]])
     }
@@ -117,8 +123,10 @@ final class FFmpegHelperStreamTests: XCTestCase {
 
     /// A stream of one mono 32-bit float PCM record of `samples` samples.
     private func streamOfOnePCMRecord(samples: Int) -> [UInt8] {
-        FFmpegTestStream.head() + FFmpegTestStream.info(FFmpegTestStream.wmaInfo)
-            + FFmpegTestStream.pcm32([UInt32](repeating: 0, count: samples)) + FFmpegTestStream.end(frames: UInt64(samples))
+        joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(FFmpegTestStream.wmaInfo),
+            FFmpegTestStream.pcm32([UInt32](repeating: 0, count: samples)), FFmpegTestStream.end(frames: UInt64(samples))
+        )
     }
 
     /// A PCM record of exactly the protocol's 1 MB (1,048,576 bytes, 262,144
@@ -134,13 +142,17 @@ final class FFmpegHelperStreamTests: XCTestCase {
         let tooLong = await failure(of: streamOfOnePCMRecord(samples: 262_145))
         XCTAssertEqual(tooLong, .damaged)
         // Only the header says the length: the reader refuses it without waiting for its bytes.
-        let headerOnly = FFmpegTestStream.head() + FFmpegTestStream.info(FFmpegTestStream.wmaInfo)
-            + Array("PCM ".utf8) + FFmpegTestStream.littleEndian(UInt32(1_048_580))
+        let headerOnly = joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(FFmpegTestStream.wmaInfo),
+            Array("PCM ".utf8), FFmpegTestStream.littleEndian(UInt32(1_048_580))
+        )
         let refusedAtOnce = await failure(of: headerOnly)
         XCTAssertEqual(refusedAtOnce, .damaged)
         // A record of another kind is held to the 64 KB of the others, not the PCM limit.
-        let longTag = FFmpegTestStream.head() + FFmpegTestStream.info(FFmpegTestStream.wmaInfo)
-            + Array("TAG ".utf8) + FFmpegTestStream.littleEndian(UInt32(65_537))
+        let longTag = joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(FFmpegTestStream.wmaInfo),
+            Array("TAG ".utf8), FFmpegTestStream.littleEndian(UInt32(65_537))
+        )
         let tagRefused = await failure(of: longTag)
         XCTAssertEqual(tagRefused, .damaged)
     }
@@ -172,23 +184,31 @@ final class FFmpegHelperStreamTests: XCTestCase {
         let oversize = Array("TAG ".utf8) + FFmpegTestStream.littleEndian(UInt32(70_000)) + [UInt8](repeating: 0, count: 70_000)
         let manyTags = (0...512).flatMap { FFmpegTestStream.tag("key\($0)", "value") }
         let cases: [(String, [UInt8])] = [
-            ("a record past its limit", head + info + oversize + FFmpegTestStream.end(frames: 0)),
-            ("an unknown kind", head + info + FFmpegTestStream.record("XYZW", []) + FFmpegTestStream.end(frames: 0)),
-            ("samples before INFO", head + FFmpegTestStream.pcm16([1]) + info + FFmpegTestStream.end(frames: 1)),
-            ("half a frame", head + stereo16 + FFmpegTestStream.pcm16([1, 2, 3]) + FFmpegTestStream.end(frames: 1)),
-            ("an empty PCM record", head + info + FFmpegTestStream.pcm32([]) + FFmpegTestStream.end(frames: 0)),
-            ("an empty PCM record between two", head + info + FFmpegTestStream.pcm32([7]) + FFmpegTestStream.pcm32([])
-                + FFmpegTestStream.pcm32([8]) + FFmpegTestStream.end(frames: 2)),
-            ("an END that counts wrong", head + info + FFmpegTestStream.pcm32([0, 0]) + FFmpegTestStream.end(frames: 3)),
-            ("a tag with no end to its key", head + info + FFmpegTestStream.record("TAG ", Array("title".utf8)) + FFmpegTestStream.end(frames: 0)),
-            ("a chapter too short", head + info + FFmpegTestStream.record("CHAP", [0, 0, 0]) + FFmpegTestStream.end(frames: 0)),
-            ("a tag past the session's most", head + info + FFmpegTestStream.tag("title", String(repeating: "a", count: 5_000))
-                + FFmpegTestStream.end(frames: 0)),
-            ("a chapter title past the session's most", head + info
-                + FFmpegTestStream.chapter(start: 0, title: String(repeating: "a", count: 5_000)) + FFmpegTestStream.end(frames: 0)),
-            ("more tags than the session writes", head + info + manyTags + FFmpegTestStream.end(frames: 0)),
+            ("a record past its limit", joinedBytes(head, info, oversize, FFmpegTestStream.end(frames: 0))),
+            ("an unknown kind", joinedBytes(head, info, FFmpegTestStream.record("XYZW", []), FFmpegTestStream.end(frames: 0))),
+            ("samples before INFO", joinedBytes(head, FFmpegTestStream.pcm16([1]), info, FFmpegTestStream.end(frames: 1))),
+            ("half a frame", joinedBytes(head, stereo16, FFmpegTestStream.pcm16([1, 2, 3]), FFmpegTestStream.end(frames: 1))),
+            ("an empty PCM record", joinedBytes(head, info, FFmpegTestStream.pcm32([]), FFmpegTestStream.end(frames: 0))),
+            ("an empty PCM record between two", joinedBytes(
+                head, info, FFmpegTestStream.pcm32([7]), FFmpegTestStream.pcm32([]),
+                FFmpegTestStream.pcm32([8]), FFmpegTestStream.end(frames: 2)
+            )),
+            ("an END that counts wrong", joinedBytes(head, info, FFmpegTestStream.pcm32([0, 0]), FFmpegTestStream.end(frames: 3))),
+            ("a tag with no end to its key", joinedBytes(
+                head, info, FFmpegTestStream.record("TAG ", Array("title".utf8)), FFmpegTestStream.end(frames: 0)
+            )),
+            ("a chapter too short", joinedBytes(head, info, FFmpegTestStream.record("CHAP", [0, 0, 0]), FFmpegTestStream.end(frames: 0))),
+            ("a tag past the session's most", joinedBytes(
+                head, info, FFmpegTestStream.tag("title", String(repeating: "a", count: 5_000)),
+                FFmpegTestStream.end(frames: 0)
+            )),
+            ("a chapter title past the session's most", joinedBytes(
+                head, info,
+                FFmpegTestStream.chapter(start: 0, title: String(repeating: "a", count: 5_000)), FFmpegTestStream.end(frames: 0)
+            )),
+            ("more tags than the session writes", joinedBytes(head, info, manyTags, FFmpegTestStream.end(frames: 0))),
             ("an INFO that names no codec", head + FFmpegTestStream.info([("sample_rate", "8000"), ("channels", "1")]) + FFmpegTestStream.end(frames: 0)),
-            ("a second INFO", head + info + info + FFmpegTestStream.end(frames: 0)),
+            ("a second INFO", joinedBytes(head, info, info, FFmpegTestStream.end(frames: 0))),
         ]
         for (name, bytes) in cases {
             let found = await failure(of: bytes)
@@ -296,9 +316,11 @@ final class FFmpegHelperStreamTests: XCTestCase {
     /// A chapter's title of noise is no title, and the marks a conversion
     /// keeps are the chapters with a start from zero on, in order.
     func testTheChaptersAConversionKeeps() async throws {
-        let stream = FFmpegTestStream.head() + FFmpegTestStream.info(FFmpegTestStream.wmaInfo)
-            + FFmpegTestStream.chapter(start: 2, title: "Second") + FFmpegTestStream.chapter(start: -1, title: "Before")
-            + FFmpegTestStream.chapter(start: 0, title: "Bad \u{FFFD}") + FFmpegTestStream.end(frames: 0)
+        let stream = joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(FFmpegTestStream.wmaInfo),
+            FFmpegTestStream.chapter(start: 2, title: "Second"), FFmpegTestStream.chapter(start: -1, title: "Before"),
+            FFmpegTestStream.chapter(start: 0, title: "Bad \u{FFFD}"), FFmpegTestStream.end(frames: 0)
+        )
         let (report, _, _) = try await readAll(stream)
         XCTAssertEqual(report.chapterMarks, [
             NeroChapterReader.Chapter(title: "", start: 0), NeroChapterReader.Chapter(title: "Second", start: 2),

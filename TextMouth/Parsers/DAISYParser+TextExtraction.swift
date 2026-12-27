@@ -309,13 +309,15 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged before any text.
     package func convert() throws -> DTBookConversion {
+        var diagnostic: DAISYParserError?
         do {
             try parseDocument()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: nil, pagesRead: pagesRead)
         } catch let damage as DAISYParserError where producedText {
             closeOpenElements()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: damage, pagesRead: pagesRead)
+            diagnostic = damage
         }
+        let text = ParserUtilities.normalizeMarkdownWhitespace(markdown, keepingBreaks: includesPages)
+        return DTBookConversion(markdown: text, diagnostic: diagnostic, pagesRead: pagesRead)
     }
 
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
@@ -1036,11 +1038,5 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             words.unicodeScalars.removeFirst()
         }
         return MarkdownLiteral.escaped(words)
-    }
-
-    /// Clean up excessive blank lines and trailing whitespace. Without pages
-    /// that takes a line break too, as it did in that format.
-    private func normalizeWhitespace(_ text: String) -> String {
-        ParserUtilities.normalizeMarkdownWhitespace(text, keepingBreaks: includesPages)
     }
 }

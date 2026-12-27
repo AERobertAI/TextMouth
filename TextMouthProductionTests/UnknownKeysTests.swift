@@ -568,9 +568,19 @@ final class UnknownKeysTests: XCTestCase {
         try assertWritesAsPlainStruct(try XCTUnwrap(book.readingPosition), PlainReadingPosition.self)
         try assertWritesAsPlainStruct(Self.barePosition(), PlainReadingPosition.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.bookmarks.first), PlainBookmark.self)
-        try assertWritesAsPlainStruct(
-            Bookmark(number: 2, chapterIndex: 1, characterOffset: 4, dateCreated: Self.date), PlainBookmark.self
+        let bareBookmark = Bookmark(number: 2, chapterIndex: 1, characterOffset: 4, dateCreated: Self.date)
+        try assertWritesAsPlainStruct(bareBookmark, PlainBookmark.self)
+        // A place in a recording names the file its time belongs to (B213),
+        // and the words it came from (B272).
+        var inRecording = Self.barePosition()
+        inRecording.audioPlace = AudioEditPlaces.Mark(
+            file: .init(book: "import", track: "Disc 1/02.m4a", render: "edit"), at: inRecording.place, start: 40,
+            text: .init(at: .init(chapter: 1, offset: 7), anchor: anchor, global: 93)
         )
+        try assertWritesAsPlainStruct(inRecording, PlainReadingPosition.self)
+        var bookmarkInRecording = bareBookmark
+        bookmarkInRecording.audioPlace = AudioEditPlaces.Mark(file: .init(book: "import"), at: bareBookmark.place)
+        try assertWritesAsPlainStruct(bookmarkInRecording, PlainBookmark.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.skippedHeadings?.first), PlainSkippedHeading.self)
         try assertWritesAsPlainStruct(
             SkippedHeading(level: 2, label: "Bare", chapterIndex: 1, characterOffset: 3), PlainSkippedHeading.self
@@ -1434,6 +1444,7 @@ private struct PlainReadingPosition: Codable {
     var globalCharacterOffset: Int?
     var lastUpdated: Date
     var anchor: PlainTextAnchor?
+    var audioPlace: AudioEditPlaces.Mark?
 }
 
 private struct PlainBookmark: Codable {
@@ -1444,6 +1455,7 @@ private struct PlainBookmark: Codable {
     var label: String
     var dateCreated: Date
     var anchor: PlainTextAnchor?
+    var audioPlace: AudioEditPlaces.Mark?
 }
 
 private struct PlainSkippedHeading: Codable {

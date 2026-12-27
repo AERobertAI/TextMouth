@@ -1,5 +1,49 @@
 import Foundation
+import os
 import TextMouthBase
+
+/// Automatic password attempts for one book reopen its archive. Share
+/// only the work allowance across those opens, never passwords or keys.
+package struct ArchiveKeyBudget: Sendable {
+    /// The existing per-archive limit of both readers.
+    package static let standardRounds: Int64 = 1 << 26
+    @TaskLocal private static var current: ArchiveKeyBudget?
+    private let state: OSAllocatedUnfairLock<(left: Int64, refused: Bool)>
+
+    /// Tests can reduce the allowance to a few rounds.
+    package init(rounds: Int64 = standardRounds) {
+        state = OSAllocatedUnfairLock(initialState: (min(rounds, Self.standardRounds), false))
+    }
+
+    /// Join an existing attempt without replenishing it or exceeding a
+    /// stricter reader limit. A stand-alone reader starts its own counter.
+    package static func forAttempt(rounds: Int64 = standardRounds) -> Self {
+        guard let current else { return Self(rounds: rounds) }
+        current.state.withLock { $0.left = min($0.left, rounds) }
+        return current
+    }
+
+    /// Readers opened for this attempt keep the same counter through
+    /// extraction, even after the password prompt has closed.
+    package func sharing<Value>(_ attempt: () throws -> Value) rethrows -> Value {
+        try Self.$current.withValue(self, operation: attempt)
+    }
+
+    /// Whether automatic attempts should give way to a typed password.
+    package var refused: Bool { state.withLock { $0.refused } }
+
+    /// Reserve the work before starting it. Cache hits spend nothing.
+    func spend(_ rounds: Int64) -> Bool {
+        state.withLock { remaining in
+            guard rounds >= 0, rounds <= remaining.left else {
+                remaining.refused = true
+                return false
+            }
+            remaining.left -= rounds
+            return true
+        }
+    }
+}
 
 // MARK: - An Archive TextMouth Unpacks Itself
 
@@ -42,6 +86,10 @@ package enum OwnArchiveRefusal: Equatable {
     case tooLarge
     /// One of several files that make up the archive is missing.
     case missingVolume
+    /// The temporary ZIP cannot store a member's name.
+    case unusableName
+    /// The file system could not supply the archive's bytes.
+    case readFailed
 }
 
 /// The error of a reader of such archives: each format has its own, with
@@ -290,13 +338,13 @@ extension RARError: OwnArchiveError {
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         case .missingVolume, .missingVolumeNamed: return .missingVolume
         }
     }
 
     package static var tooManyMembers: RARError { .tooLarge(.count) }
     package static var memberTooLarge: RARError { .tooLarge(.member) }
-    package static var unusableName: RARError { .damaged(.fileHeader) }
 }
 
 // MARK: - 7z
@@ -323,16 +371,17 @@ extension SevenZipError: OwnArchiveError {
     package var refusal: OwnArchiveRefusal {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch: return .damaged
+        case .readFailed: return .readFailed
         case .passwordRequired: return .passwordRequired
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         }
     }
 
     package static var tooManyMembers: SevenZipError { .tooLarge(.count) }
     package static var memberTooLarge: SevenZipError { .tooLarge(.member) }
-    package static var unusableName: SevenZipError { .damaged(.header) }
 }
 
 // MARK: - tar
@@ -357,12 +406,12 @@ extension TarError: OwnArchiveError {
         case .damaged: return .damaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
+        case .unusableName: return .unusableName
         }
     }
 
     package static var tooManyMembers: TarError { .tooLarge(.count) }
     package static var memberTooLarge: TarError { .tooLarge(.member) }
-    package static var unusableName: TarError { .damaged(.header) }
 }
 
 // MARK: - What a Listener Hears of a 7z Archive
@@ -374,6 +423,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch:
             return SevenZipWording.damaged
+        case .readFailed(let error):
+            return SentenceWording.joined([SevenZipWording.readFailed, error.localizedDescription])
         case .passwordRequired:
             return SevenZipWording.passwordProtected
         case .wrongPasswordOrDamaged:
@@ -386,6 +437,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
             return SevenZipWording.unsupported
         case .tooLarge:
             return SevenZipWording.tooLarge
+        case .unusableName:
+            return ArchiveStandInWording.unusableName
         }
     }
 
@@ -398,6 +451,12 @@ extension SevenZipError: LocalizedError, LogDescribing {
 
 /// The sentences of a 7z archive's refusals.
 package enum SevenZipWording {
+    /// A failure to read the file can pass without a new copy.
+    package static var readFailed: String {
+        // Translators: TextMouth could not open or read a 7z archive. The file system's explanation may follow.
+        InterfaceText.line("sevenZip.readFailed", "TextMouth couldn't read the 7z archive.")
+    }
+
     /// A 7z archive that does not hold together.
     package static var damaged: String {
         // Translators: Why a 7z archive (or a comic in one) could not be opened: its file is damaged or cut short. 7z is a format's name.

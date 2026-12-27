@@ -221,21 +221,11 @@ package enum MOBIParser {
             }
         }
         let fallbackTitle = section.title ?? (section.untitledTakesBookTitle ? bookTitle : untitledChapter(number: number))
-        var chapter = try MarkdownDocParser.parseChapter(
+        let chapter = try MarkdownDocParser.parseChapter(
             markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true
         )
         guard !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-
-        if chapter.headings.first?.characterOffset != 0 {
-            // A chapter that starts with no heading (or only a later one)
-            // still needs a start entry. It is kept as metadata, never as
-            // text, so nothing is added to what is read aloud.
-            let heading = MarkdownHeadingAnnotation(level: 1, text: fallbackTitle)
-            markdown = heading.markdown + "\n\n" + markdown
-            chapter.headings.insert(Heading(level: heading.level, text: heading.text), at: 0)
-        }
-        chapter.title = chapter.headings.first?.text ?? fallbackTitle
-        return EPUBParser.PreparedChapter(markdown: markdown, chapter: chapter)
+        return EPUBParser.PreparedChapter(markdown: markdown, chapter: chapter, startTitle: fallbackTitle)
     }
 
     // MARK: Pages at a Cut

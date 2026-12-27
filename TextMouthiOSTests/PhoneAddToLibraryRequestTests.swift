@@ -18,6 +18,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
 
         XCTAssertTrue(request.addsToReadingList)
         XCTAssertEqual(request.folderPath, "")
+
+        // A root-only fixture would also pass if the request forgot the folder.
+        let nested = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: "Fiction/Plays"))
+        XCTAssertTrue(nested.addsToReadingList)
+        XCTAssertEqual(nested.folderPath, "Fiction/Plays")
     }
 
     /// Made over any other view, it does not, and its folder is the location's.
@@ -386,9 +391,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
     }
 
     /// Exercise both branches after copying, without the system picker.
-    /// A package picked again after it left the list joins neither the
-    /// library nor the list, and the library's alert says the book is there:
-    /// after "Importing Hinges" nothing was said at all (B85).
+    /// A package picked again after it left the list returns to it as the
+    /// library's own copy (FU75), and the library's alert says the book is
+    /// there: after "Importing Hinges" nothing was said at all (B85).
     @MainActor
     func testPickerAddsFilesPackagesAndFoldersOnlyAtTheReadingList() throws {
         let sandbox = try LibraryIndexSandbox.capture()
@@ -423,7 +428,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.removeFromReadingList([first.id])
         deliver([package], to: model, at: .readingList)
         XCTAssertEqual(model.library.books.count, 4)
-        XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
+        let returned = titles.dropFirst() + titles.prefix(1)
+        XCTAssertEqual(model.readingListBooks.map(\.title), Array(returned))
+        XCTAssertEqual(model.readingListBooks.last?.id, first.id)
         XCTAssertTrue(model.showError, "A package the library already has was skipped in silence")
         XCTAssertEqual(model.errorTitle, "Already in Library")
         XCTAssertEqual(model.errorMessage, "“Hinges” is already in your library.")
@@ -437,11 +444,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         deliver([blank], to: model, at: .readingList)
         XCTAssertTrue(model.showError, "The empty document was not refused")
         XCTAssertEqual(model.library.books.count, 4)
-        XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
+        XCTAssertEqual(model.readingListBooks.map(\.title), Array(returned))
         XCTAssertTrue(opened.ids.isEmpty)
         // Default iOS priority would interrupt the import's own message.
         let additions = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).filter { $0.message.contains("reading list") }
-        XCTAssertEqual(additions, titles.map {
+        XCTAssertEqual(additions, (titles + titles.prefix(1)).map {
             VoiceOverAnnouncement(message: "Added to reading list: \($0). The book is in Library Root.", priority: .low)
         })
     }
@@ -520,9 +527,15 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
 
             hub.request(folderPath: "Articles", addsToReadingList: adds)
             hub.showRequested(in: library)
+            XCTAssertNil(hub.model, "the Add to Library sheet is still closing")
             drainMainQueue()
             XCTAssertEqual(hub.model?.folderPath, "Articles")
             XCTAssertEqual(hub.model?.addsToReadingList, adds)
+
+            hub.model = nil
+            hub.showRequested(in: library)
+            drainMainQueue()
+            XCTAssertNil(hub.model, "one choice opened the sheet twice")
         }
     }
 }

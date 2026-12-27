@@ -152,6 +152,8 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
 <!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, readerHasPages; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
 - How others observe it: BookInfoBar draws the page button from displayPagePosition, the throttled mirror of the cursor, while SettingsViewModel.showsPageInReader is on and the book has pages.
+  `ReaderViewModel.bookPages` uses `DocumentContent.printPages` for a braille book when available and `SettingsViewModel.usesPrintPageNumbers` is on (FR68).
+  Both lists are built at load in the same order with identical offsets, so the setting changes only the names and the total, including in Search in Book on both devices.
   Where Am I? puts currentPagePosition.label after the heading number while saysPageInWhereAmI is on (whereAmIPageLabel).
   And the Navigate menu's Go to Page… is enabled by the scene value FocusedValues.readerHasPages, which BookReaderWindowView publishes.
   Its default is ShortcutAction's (Option-Command-G).
@@ -216,12 +218,12 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   An open audiobook that became one ([its package was deleted](library-sync-devices.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
 
 ## Reading the saved text without the book's file
-<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
+<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
 
 A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
 What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
 
-- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here and its pages read (`.pageTexts`, B252).
+- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here and its pages read (`.pageTexts` during retries, `.pagesNeedRedo` afterwards).
 - Who may write it: `noteMissingFiles(_:)`, after every load and when the files arrive.
   When an opening's download fails, `openSavedText(insteadOf:)` reads content.md through `readContent` with `fromSavedText` and `BookContentAnalysisService.loadSavedText(of:)`.
   That load rebuilds nothing, whatever the text's version and fingerprints say, since the files that are here could write a text with holes over the whole one, and it saves no index.
@@ -231,7 +233,8 @@ What the person hears is in [A text book without its file](../../user/syncing-yo
   A reading position that only a guess would place throws `SavedTextRefusal.placeNotFound`, and the book stays closed.
 - How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
   A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
-  For `.file` nothing watches, so a file put back by hand is noticed at the next opening (FU90).
+  For `.file` and `.undownloadedFile`, `lookForRestoredFile()` checks the package off the main thread without downloading it when TextMouth becomes active.
+  The note stays while the source is an empty file or a link whose target is missing.
 - A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy

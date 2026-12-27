@@ -165,8 +165,8 @@ package struct WordFileInformationBlock {
 
     // MARK: Reading
 
-    /// The FIB at the start of `stream`, or nil for a document older than
-    /// Word 6, whose layout this reader does not know.
+    /// The FIB at the start of `stream`, or nil for a document left to
+    /// textutil. The iPhone refuses conflicting versions here (B87).
     /// - Throws: `OLEDamage` when the stream does not begin as a FIB or the
     ///   FIB does not fit it.
     package static func read(from stream: OLEBytes) throws -> WordFileInformationBlock? {
@@ -178,11 +178,20 @@ package struct WordFileInformationBlock {
         // older (Word 6's own is 0xA5DC, and some Word for Windows and Macintosh files have 0xA697 to
         // 0xA699) has the older layout; any other is not a FIB.
         if ident != identifier {
-            guard ident == word6Identifier || version < firstWord97Version else {
-                throw OLEDamage(reason: "the WordDocument stream is not a FIB")
+            if version >= firstWord97Version {
+                guard ident == word6Identifier else {
+                    throw OLEDamage(reason: "the WordDocument stream is not a FIB")
+                }
+                // Two layouts disagree. textutil read the Word 97 page
+                // sample with this identifier, so keep the Mac's route.
+                #if os(iOS)
+                throw PhoneImportRefusal.conflictingWordVersions
+                #else
+                return nil
+                #endif
             }
             // Word 5 and older keep to textutil; Word 6 and Word 95 are read here.
-            guard version >= firstLegacyVersion, version < firstWord97Version else { return nil }
+            guard version >= firstLegacyVersion else { return nil }
             return try readLegacy(from: stream, version: version)
         }
         guard version <= lastKnownVersion else { throw OLEDamage(reason: "nFib \(version) is not a Word version") }

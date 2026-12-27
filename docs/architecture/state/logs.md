@@ -89,7 +89,7 @@ The diagnostic logs.
 - `SYNC_RUN` counts keys from a later version by kind and file (see [Reading a sync run in the log](../../developer/testing-sync.md#reading-a-sync-run-in-the-log)).
 
 ### Log tags: transcripts, recordings, and audio editing
-<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR, AUDIO_CONVERTED_SHORT, RECORDING_ENCODED_SHORT, AUDIO_EDITS_LEFT_UNFINISHED; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR, AUDIO_CONVERTED_SHORT, RECORDING_ENCODED_SHORT, AUDIO_EDITS_LEFT_UNFINISHED; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - Transcripts:
   - TRANSCRIPT_FILE, for a transcript.json that can't be used, preserved beside itself;
@@ -114,6 +114,7 @@ The diagnostic logs.
   - AUDIO_EDIT_CACHES_SWEPT, for the folders a crash, or a quit with editors open, left in this Mac's audio editing caches, removed at launch;
   - AUDIO_MARKERS_NOT_WRITTEN, for a render whose WAVE, AIFF, or CAF file could not be given its chapter markers, naming the file and an error, never a folder;
   - AUDIO_CHAPTERS_NOT_KEPT, for a converted .m4a whose source's chapters could not be written into it, naming the file and an error's domain and code;
+  - AUDIO_TAGS_NOT_KEPT, when the converted .m4a kept its audio without the book's tags, with the error domain and code.
   - AUDIO_CONVERTED_SHORT, for a converted audio file that came out more than 0.2 seconds shorter than its source (B266);
   - and AUDIO_EDITOR, for a book the editor couldn't open, a command it couldn't carry out, a save or an export it couldn't finish, and markers it couldn't keep, naming an error by its kind, never by a path.
 

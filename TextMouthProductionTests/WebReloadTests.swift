@@ -165,6 +165,22 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(untitled.title, "untitled")
     }
 
+    /// A digest reads the same bytes as the book, even when the article's
+    /// heading differs from the page title or the search finds no article.
+    func testWebReadingKeepsTheOriginalTitleAndMarkdownBytes() throws {
+        let request = HTMLArticleRequest(sourceURL: WebTestPages.address)
+        for (html, title) in [(WebTestPages.article(), "The Morning Ferry - Harbour Gazette"), (WebTestPages.links, "Links")] {
+            for choice in [request, nil] {
+                let page = try HTMLReaderMode.webReading(of: html, as: choice)
+                let expected = try HTMLToMarkdownConverter.convert(
+                    HTMLReaderMode.reading(of: html, as: choice), stripDuplicateNavigation: true, includesPages: false
+                )
+                XCTAssertEqual(page.title, title)
+                XCTAssertEqual(Data(page.text.utf8), Data(expected.utf8))
+            }
+        }
+    }
+
     /// An address a book already came from is the same address however it
     /// is written, and is no longer refused (FU24): the sheet fetches it,
     /// and its import asks what a duplicate file asks, naming that book
@@ -599,7 +615,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(said.hasPrefix(WebSourceWording.updated(bookTitle: book.title)), said)
         XCTAssertEqual(closed, [book.id])
         XCTAssertNotEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName, "the changed copy was not taken")
-        XCTAssertTrue(heard().contains(WebSourceWording.working))
+        XCTAssertTrue(heard().contains(WebSourceWording.menuWorking))
         XCTAssertFalse(heard().contains(said), "said while the reader's screen leaves")
         await waitFor("the outcome is said") { heard().contains(said) }
     }
@@ -715,6 +731,8 @@ final class WebReloadTests: CloudMaintenanceTestCase {
             return XCTFail("a sign-in page replaced the book unasked")
         }
         XCTAssertEqual(first.title, "Replace “The Morning Ferry - Harbour Gazette” with the page as it is now?")
+        XCTAssertEqual(first.download.page?.title, "Sign in - Harbour Gazette")
+        XCTAssertEqual(first.download.page?.digest, first.download.source.digest)
         XCTAssertEqual(first.message, "The page now holds far less text than your copy, or looks like a sign-in or error page.")
         XCTAssertEqual(try cachedText(of: book), text, "the book changed before the answer")
 

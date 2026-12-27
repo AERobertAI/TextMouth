@@ -94,7 +94,8 @@ extension AudioEditRenderer {
             title: metadata.title,
             artist: metadata.author,
             details: metadata.details,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
+            chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+            cover: metadata.cover
         )
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)

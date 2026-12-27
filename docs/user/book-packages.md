@@ -181,7 +181,7 @@ The first launch of version 0.6.11 reads every plain text book again once more, 
 ### Braille books read again
 <!-- id: braille-books-read-again; keys: braille page reader, 1.5.1, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
+At the first launch with a newer braille page reader, TextMouth checks which books need reading again.
 
 - 1.2.0 names a book's pages by the braille page numbers it shows where its layout puts them, and gives a page whose number the book left off the number its place gives it;
 - 1.3.0 reads
@@ -192,7 +192,12 @@ Every braille book is read again once more at the first launch with a newer brai
 - 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com";
 - 1.5.1 reads short words and endings in contracted Hungarian braille, such as "kicsi", and in contracted American and British braille stammered words, such as "Fr-Frieda", and the word after a letter and a dash, as in "vitamin C—that".
 
-A book that 1.5.0 read in any other kind of braille is not read again, since 1.5.1 would read it the same.
+- 1.6.0 keeps [print page numbers](settings-braille.md#use-print-page-numbers-in-braille-books) alongside braille page numbers.
+
+A BRF or PEF with pages is read again once to pick up the print numbers.
+An eBraille book or a book without pages that needs no new words skips that reading.
+TextMouth keeps text you have edited, so an earlier edit without print numbers keeps its braille names.
+Switching page names never reads a book again.
 A book's places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 A book read again keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
@@ -316,6 +321,7 @@ original-take.caf: a recording's original take, lossless, for as long as the ori
 audioEdits: present once a book's audio has been edited, or a marker dropped in its editor:
 
 - edits.json, the edit history of each of its audio files, with the editor's markers, and the book's own original policy;
+- places.json, how to find [your place and bookmarks after an edit](syncing-your-library.md#your-place-when-a-recording-changes).
 - originals, the original audio of an imported book's files, for as long as the policy keeps it, or, when Replace Existing brought it from an earlier copy, as long as the book;
 - takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing;
 - and takes-set-aside, copies of the takes whose edit history you started over, or was missing or unreadable.
@@ -323,6 +329,7 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
 TextMouth never deletes these copies, nor takes-set-aside.
 A history written by a later version of TextMouth is left alone.
+TextMouth doesn't follow a link in the place of this folder or of anything above in it: the book's audio can't be edited until the link is gone.
 Earlier versions of TextMouth leave the folder alone.
 
 ## removedFromLibrary.json
@@ -330,6 +337,8 @@ Earlier versions of TextMouth leave the folder alone.
 
 removedFromLibrary.json: present only when you chose Remove from Library Only.
 It keeps the package on disk without the book returning to the library.
+When you add a book back, TextMouth can recognize its original unpacked folder again, even if you choose a copy from another location.
+Older removal records lack the checksum that makes this possible.
 For a braille book it also keeps its braille table, and the liblouis version of this Mac's tables when it is one of them, so the book reads as before when it is added back, and a braille book whose code was guessed keeps that too, so it is still said to be guessed.
 A text book whose encoding was guessed or chosen keeps that encoding, and who decided it, too, for the same reason, and a BRF or BRL book keeps its braille file characters.
 A book added back from such a package keeps the text its package holds: when reading the book's file would write other text over content.md, TextMouth first keeps content.md as content.md.edited- followed by a date and time, and says "The text of Harbour Pilots was read again from its own file.

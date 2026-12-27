@@ -29,6 +29,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
   Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
   `AnnouncementResults` serializes results across screens because a completion identifies speech by its words alone.
+  A repeated request counts once while current, including an import waiting for the listener.
+  A confirmation from a closed screen cannot silence the same words on a later visit.
   It retries an interrupted sentence only while current and drops a result after a minute.
   An import's words never expire: they wait until the listener is back and no book plays or recording runs (FU52, [Telling how an import ended](state/imports.md#telling-how-an-import-ended)).
   Progress and results check playback and recording before posting (`VoiceOverAnnouncer.audioIsBusy`), and a book that Where Am I? paused and will play on counts as playing.
@@ -149,7 +151,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Settings and the reader's Voice sheet both use it.
 
 ## PhoneFieldScrollView: a scrolling panel with a text field
-<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: FU86; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
+<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
 
 A text field in a SwiftUI `ScrollView` can freeze the app for good as its keyboard opens, from iOS 26.2 on (B145, Apple's FB22832280).
 As the keyboard opens, UIKit holds Core Animation's lock and asks each view around the field for its next responder; a `ScrollView` waits there for SwiftUI's lock, which the thread drawing SwiftUI's animations may hold while it waits for Core Animation's.
@@ -157,7 +159,8 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
 - On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
   That ends the freeze, measured on GitHub's iOS 27.2 simulator (run 51002118131) with SwiftUI's lock taken at each new size of the keyboard's suggestion bar.
   A `ScrollView` froze at its first one in each of three tests, and the password panel met 114 without freezing.
-  A control that the keyboard covers isn't scrolled into sight as VoiceOver moves to it, but it is met in its order and can be pressed.
+  After VoiceOver lands on a control inside the row, the list scrolls that control into view above the keyboard.
+  The panel listens to `UIAccessibility.elementFocusedNotification` and changes neither the keyboard's focus nor VoiceOver's.
 - `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
   It also fails when a `ScrollView` is no longer seen to wait, up to iOS 27.2, the newest one known to freeze.
 - `KeyboardFreezeProbeTests` opens the password panel, a `List`, and a `Form` over and over, and, in three tests that should freeze, a `ScrollView`.

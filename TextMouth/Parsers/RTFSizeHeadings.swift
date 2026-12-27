@@ -25,85 +25,38 @@ package enum RTFSizeHeadings {
     /// The longest paragraph, in characters, that can be a heading.
     private static let longestHeading = 120
 
-    /// The deepest heading level; smaller sizes share it.
-    private static let deepestLevel = 6
-
-    /// How many characters other than white space a set of paragraphs holds,
-    /// by font size, and how many of them are bold.
-    private struct Census {
-        var charactersBySize: [Int: Int] = [:]
-        var boldBySize: [Int: Int] = [:]
-
-        /// Counts the paragraphs' text; nil would be an empty census, so an
-        /// `isEmpty` check stands in for it.
-        init(_ paragraphs: [RTFParagraph]) {
-            for paragraph in paragraphs {
-                for inline in paragraph.inlines {
-                    guard case .text(let words, let bold, _, let size, _) = inline else { continue }
-                    let count = nonWhitespaceCharacterCount(of: words)
-                    guard count > 0 else { continue }
-                    charactersBySize[size, default: 0] += count
-                    if bold { boldBySize[size, default: 0] += count }
-                }
+    /// Counts the non-whitespace characters of `paragraphs` by font size and weight.
+    private static func census(of paragraphs: [RTFParagraph]) -> SizeCensus<Int> {
+        var result = SizeCensus<Int>()
+        for paragraph in paragraphs {
+            for inline in paragraph.inlines {
+                guard case .text(let words, let bold, _, let size, _) = inline else { continue }
+                result.add(size: size, count: nonWhitespaceCharacterCount(of: words), isBold: bold)
             }
         }
-
-        /// Whether no character was counted.
-        var isEmpty: Bool { charactersBySize.isEmpty }
-
-        /// The size holding the most characters; a tie goes to the smaller.
-        var bodySize: Int? {
-            charactersBySize.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
-        }
-
-        /// Whether every character counted is bold.
-        var isEveryCharacterBold: Bool {
-            charactersBySize.allSatisfy { boldBySize[$0.key] == $0.value }
-        }
-
-        /// Whether more than half the characters at the body size are bold:
-        /// a document in bold throughout has no headings from bold.
-        var isMostlyBold: Bool {
-            guard let size = bodySize else { return false }
-            return (boldBySize[size] ?? 0) * 2 > (charactersBySize[size] ?? 0)
-        }
+        return result
     }
 
     /// `blocks` with each paragraph of body text that is a heading by size
     /// or weight made a heading.
     package static func apply(to blocks: [RTFBlock]) -> [RTFBlock] {
-        let body = Census(RTFHTMLWriter.paragraphs(of: blocks).filter { !$0.isMargin })
-        guard let bodySize = body.bodySize else { return blocks }
-        let boldAllowed = !body.isMostlyBold
+        let body = census(of: RTFHTMLWriter.paragraphs(of: blocks).filter { !$0.isMargin })
+        guard !body.isEmpty else { return blocks }
 
         // First find the candidates: the larger sizes need all of them
         // before any level can be given.
-        var larger: [Int: Int] = [:]      // block index -> its size
-        var bold: Set<Int> = []
+        var candidates: [(index: Int, census: SizeCensus<Int>)] = []
         for (index, block) in blocks.enumerated() {
             guard case .paragraph(let paragraph) = block, !paragraph.isMargin, isHeadingLength(paragraph) else { continue }
-            let own = Census([paragraph])
-            guard !own.isEmpty, let ownSize = own.bodySize else { continue }
-            if ownSize > bodySize {
-                larger[index] = ownSize
-            } else if boldAllowed, own.isEveryCharacterBold, Set(own.charactersBySize.keys) == [bodySize] {
-                bold.insert(index)
-            }
+            candidates.append((index, census(of: [paragraph])))
         }
-        guard !larger.isEmpty || !bold.isEmpty else { return blocks }
+        let levels = WordHeadingGuess.levels(of: candidates.map(\.census), in: body)
+        guard levels.contains(where: { $0 != nil }) else { return blocks }
 
-        // The larger sizes, largest first, give levels 1, 2, 3; bold
-        // paragraphs take the level after them.
-        let sizes = Set(larger.values).sortedStably(by: >)
         var result = blocks
-        for (index, size) in larger {
-            if case .paragraph(let paragraph) = blocks[index], let rank = sizes.firstIndex(of: size) {
-                result[index] = .heading(paragraph, level: min(rank + 1, deepestLevel))
-            }
-        }
-        for index in bold {
-            if case .paragraph(let paragraph) = blocks[index] {
-                result[index] = .heading(paragraph, level: min(sizes.count + 1, deepestLevel))
+        for (candidate, level) in zip(candidates, levels) {
+            if let level, case .paragraph(let paragraph) = blocks[candidate.index] {
+                result[candidate.index] = .heading(paragraph, level: level)
             }
         }
         return result
@@ -145,15 +98,10 @@ package enum RTFSizeHeadings {
         // The beginning stops only once it has `beginningBytes` bytes: any
         // shorter is the whole text already.
         let isWhole = beginning.utf8.count < beginningBytes
-        let beginningLabel = collapsedLabel(of: beginning)
+        let beginningLabel = beginning.whitespaceCollapsed
         if !isWhole, beginningLabel.count > longestHeading { return false }
-        let label = isWhole ? beginningLabel : collapsedLabel(of: paragraph.plainText)
+        let label = isWhole ? beginningLabel : paragraph.plainText.whitespaceCollapsed
         guard !label.isEmpty, label.count <= longestHeading else { return false }
         return !(label.count == 1 && label.first?.isLetter == true)
-    }
-
-    /// `text`'s words, split at white space and joined by single spaces.
-    private static func collapsedLabel(of text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

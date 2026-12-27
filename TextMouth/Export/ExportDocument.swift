@@ -184,19 +184,8 @@ package struct ExportBookDetails: Equatable, Sendable {
         let tag = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "_", with: "-")
         guard !tag.isEmpty, tag.count <= maximumLanguageTagLength else { return nil }
         let subtags = tag.split(separator: "-", omittingEmptySubsequences: false)
-        guard let primary = subtags.first,
-              (2...3).contains(primary.count),
-              primary.allSatisfy({ $0.isASCII && $0.isLetter })
-        else { return nil }
+        guard let primary = subtags.first, (2...3).contains(primary.count), primary.isASCIILetters else { return nil }
 
-        /// Whether every character of `subtag` is an ASCII letter or digit.
-        func isAlphanumeric(_ subtag: Substring) -> Bool {
-            subtag.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        }
-        /// Whether every character of `subtag` is an ASCII letter.
-        func isLetters(_ subtag: Substring) -> Bool {
-            subtag.allSatisfy { $0.isASCII && $0.isLetter }
-        }
         var index = 1
         /// The subtag at `index`, when it has `lengths` characters and `kind`.
         func next(_ lengths: ClosedRange<Int>, _ kind: (Substring) -> Bool) -> Bool {
@@ -208,25 +197,25 @@ package struct ExportBookDetails: Equatable, Sendable {
         }
         // Extended language subtags, then script and region.
         var extensions = 0
-        while extensions < 3, next(3...3, isLetters) { extensions += 1 }
-        _ = next(4...4, isLetters)
-        if !next(2...2, isLetters) {
-            _ = next(3...3) { $0.allSatisfy { $0.isASCII && $0.isNumber } }
+        while extensions < 3, next(3...3, \.isASCIILetters) { extensions += 1 }
+        _ = next(4...4, \.isASCIILetters)
+        if !next(2...2, \.isASCIILetters) {
+            _ = next(3...3) { $0.utf8.allSatisfy(Ascii.isDigit) }
         }
         // Variants: five to eight letters or digits, or a digit and three.
-        while next(5...8, isAlphanumeric) || next(4...4, { isAlphanumeric($0) && $0.first?.isNumber == true }) {}
+        while next(5...8, \.isASCIIAlphanumerics) || next(4...4, { $0.isASCIIAlphanumerics && $0.first?.isNumber == true }) {}
         // Extensions: a singleton other than "x" and at least one subtag.
         while index < subtags.count, subtags[index].count == 1, subtags[index].lowercased() != "x" {
-            guard isAlphanumeric(subtags[index]) else { return nil }
+            guard subtags[index].isASCIIAlphanumerics else { return nil }
             index += 1
-            guard next(2...8, isAlphanumeric) else { return nil }
-            while next(2...8, isAlphanumeric) {}
+            guard next(2...8, \.isASCIIAlphanumerics) else { return nil }
+            while next(2...8, \.isASCIIAlphanumerics) {}
         }
         // Private use: "x" and at least one subtag.
         if index < subtags.count, subtags[index].lowercased() == "x" {
             index += 1
-            guard next(1...8, isAlphanumeric) else { return nil }
-            while next(1...8, isAlphanumeric) {}
+            guard next(1...8, \.isASCIIAlphanumerics) else { return nil }
+            while next(1...8, \.isASCIIAlphanumerics) {}
         }
         return index == subtags.count ? tag : nil
     }

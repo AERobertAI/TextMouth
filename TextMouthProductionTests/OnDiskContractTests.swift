@@ -26,6 +26,30 @@ import XCTest
 ///   `LibraryFeedItemEditTests.testAPackagesOwnFilesAreNeverItsContent`,
 ///   and the folder .convertedOriginals: `ConvertedOriginalTests`.
 final class OnDiskContractTests: XCTestCase {
+    /// Compare each layout with the pre-factory writer and read its bytes back.
+    func testStoredJSONPreservesLayoutsAndDateStrategies() throws {
+        struct Row: Codable, Equatable {
+            let when: Date
+            let path: String
+            let extra: JSONValue
+        }
+        let row = Row(when: Date(timeIntervalSince1970: 42), path: "Á/02", extra: .unsigned(.max))
+        let layouts: [JSONEncoder.OutputFormatting] = [
+            .sortedKeys, [.prettyPrinted, .sortedKeys], [.sortedKeys, .withoutEscapingSlashes],
+            [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        ]
+        for layout in layouts {
+            for iso in [true, false] {
+                let old = JSONEncoder()
+                old.outputFormatting = layout
+                if iso { old.dateEncodingStrategy = .iso8601 }
+                let bytes = try old.encode(row)
+                XCTAssertEqual(try StoredJSON.encoder(layout, isoDates: iso).encode(row), bytes)
+                XCTAssertEqual(try StoredJSON.decoder(isoDates: iso).decode(Row.self, from: bytes), row)
+            }
+        }
+    }
+
     // MARK: - What Each Assertion Says
 
     /// The message of an assertion: what changed, what it forces, and where
@@ -282,6 +306,7 @@ final class OnDiskContractTests: XCTestCase {
             "restartTimerGestureEnabled", "restartTimerGesturePattern", "restartTimerGestureWindow",
             "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls", "showSpeedInPlaybackControls",
             "showExportInReaderToolbar", "includeSpeedWithTimes", "showsPageInReader", "saysPageInWhereAmI",
+            "usesPrintPageNumbers",
             "highlightsEachWord", "playsFromVoiceOverPlace", "asksBeforeOpeningWebLinks", "usesBookStyle",
             "soundEffectsEnabled", "soundEffectsVolume", "soundEffectAssignments", "substitutionsEnabled",
             "repeatedSymbolStyle", "repeatedSymbolThreshold", "repeatedSymbolSet", "recordingInputDeviceID",
@@ -322,6 +347,8 @@ final class OnDiskContractTests: XCTestCase {
         let row = try XCTUnwrap(rows.first)
         let expected: Set<String> = [
             "id", "title", "author", "format", "filePath", "md5Hash", "folderPath", "dateAdded", "lastOpened",
+            // FU126. Older apps preserve this optional key beside the edited file's hash.
+            "audioImportHash",
             "readingPosition", "bookmarks", "totalWordCount", "totalCharacterCount", "tmbDirectoryName",
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
             "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
@@ -393,6 +420,7 @@ final class OnDiskContractTests: XCTestCase {
         let metadata = try XCTUnwrap(record["metadata"] as? [String: Any])
         let expectedMetadata: Set<String> = [
             "title", "author", "format", "md5Hash", "dateAdded", "lastOpened", "originalFileName", "folderPath",
+            "audioImportHash",
             "bookID", "sourceFilePath", "publisher", "publicationDate", "isbn", "language", "epubIdentifier",
             "epubVersion", "audioAlbum", "audioGenre", "audioYear", "metadataReaderVersion", "handEdits",
             "feedLink", "brailleTable", "brailleTableVersion",
@@ -485,6 +513,8 @@ final class OnDiskContractTests: XCTestCase {
         let written = try Self.object(from: Data(contentsOf: TextMouthPaths.removedFromLibraryMarkerPath(in: package)))
         let expected: Set<String> = [
             "bookID", "title", "author", "removedAt", "brailleTable", "brailleTableVersion", "textEncoding",
+            // FU48: checked against the retained content before a folder checksum is used again.
+            "md5Hash",
             "textEncodingSource",
             // brfguess: who chose the braille table, so a book added back keeps "guessed" said of it.
             "brailleTableOrigin",
@@ -830,7 +860,8 @@ final class OnDiskContractTests: XCTestCase {
                     // contracted Hungarian reads "kicsi" as written (B317), and
                     // contracted American and British "vitamin C--that" (B338);
                     // only a book in one of those three tables is read again.
-                    "braille": "1.5.1",
+                    // 1.6.0 also keeps print names on braille pages (FR68).
+                    "braille": "1.6.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.4",
@@ -861,12 +892,11 @@ final class OnDiskContractTests: XCTestCase {
     /// a newer TextMouth could write, and an older one would refuse or
     /// ignore.
     func testTheLayoutVersions() {
-        // 3 since each chapter's pictures (`PictureLine`), raised on purpose
-        // by the picture descriptions: a kept reading text of layout 2 is
-        // not read, and the book's text is parsed again once.
+        // 4 since a braille page can carry its print name (FR68). An old
+        // reading text is parsed from content.md again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            3,
+            4,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"
@@ -926,6 +956,7 @@ final class OnDiskContractTests: XCTestCase {
         config.includeSpeedWithTimes = true
         config.showsPageInReader = true
         config.saysPageInWhereAmI = true
+        config.usesPrintPageNumbers = true
         config.highlightsEachWord = true
         config.playsFromVoiceOverPlace = true
         config.asksBeforeOpeningWebLinks = true
@@ -975,6 +1006,7 @@ final class OnDiskContractTests: XCTestCase {
             format: .epub,
             filePath: "/library/book.epub",
             md5Hash: "hash",
+            audioImportHash: "import",
             folderPath: "Folder",
             dateAdded: date,
             lastOpened: date.addingTimeInterval(1),

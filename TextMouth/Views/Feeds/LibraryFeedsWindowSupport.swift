@@ -58,12 +58,14 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
     /// The phone tracks the result of a closing question or exporter.
     /// Other commands (including progress) use the ordinary announcer.
-    var resultAfterClosing: (@MainActor (String) -> Void)?
+    var resultAfterClosing: (@MainActor (String, @escaping @MainActor () -> Bool) -> Void)?
 
     /// The Mac and presenters without a phone keep the window's poster.
-    func announceResult(_ message: String, from window: PlatformWindow?) {
-        if let resultAfterClosing { resultAfterClosing(message) }
-        else { announce(message, window) }
+    func announceResult(
+        _ message: String, from window: PlatformWindow?, isCurrent: @escaping @MainActor () -> Bool = { true }
+    ) {
+        if let resultAfterClosing { resultAfterClosing(message, isCurrent) }
+        else if isCurrent() { announce(message, window) }
     }
 
     /// Selects books' packages in Finder (Show in Finder), as the library's
@@ -73,8 +75,8 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
 
     /// The feed subscribed to through the Add Feed sheet that just closed,
-    /// which `addFeedDidClose(in:)` then tells the listener about.
-    private(set) var justSubscribed: Feed?
+    /// which `addFeedDidClose(in:center:)` then tells the listener about.
+    private var justSubscribed: (feed: Feed, canConfirm: @MainActor () -> Bool)?
 
     /// Opens the Add Feed sheet subscribing through `center`, its feed's
     /// folder going in the folder at `parentPath` until the listener
@@ -85,10 +87,10 @@ final class LibraryFeedsPresenter: ObservableObject {
         addFeed = AddFeedModel(center: center, parentPath: parentPath)
     }
 
-    /// Closes the Add Feed sheet once its subscription is made, keeping the
-    /// feed for `addFeedDidClose(in:)`.
-    func addFeedSubscribed(_ feed: Feed) {
-        justSubscribed = feed
+    /// Capture the visit before dismissal starts. By the time SwiftUI
+    /// reports the close, the listener may have left that screen.
+    func addFeedSubscribed(_ feed: Feed, canConfirm: @escaping @MainActor () -> Bool = { true }) {
+        justSubscribed = (feed, canConfirm)
         addFeed = nil
     }
 
@@ -104,7 +106,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     /// made; any other is announced, a moment later, once VoiceOver has
     /// settled back on the library.
     func addFeedDidClose(in window: PlatformWindow?, center: FeedCenter) {
-        guard let feed = justSubscribed else { return }
+        guard let (feed, canConfirm) = justSubscribed else { return }
         justSubscribed = nil
         // The record as the engine keeps it now, read when the feed was.
         let current = center.store.record(of: feed.id)?.feed ?? feed
@@ -113,7 +115,7 @@ final class LibraryFeedsPresenter: ObservableObject {
             return
         }
         let message = FeedWording.subscribed(title: current.title, counts: center.counts(of: feed.id))
-        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window)
+        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: canConfirm)
     }
 }
 
@@ -135,6 +137,8 @@ struct LibraryFeedsWindowSupport: ViewModifier {
     let library: LibraryViewModel
     /// The window, once known.
     let hostWindow: PlatformWindow?
+    /// A successful subscription belongs to this visit to the Library.
+    let canConfirm: @MainActor () -> Bool
     /// The folder the window shows ("" for the top level), and whether it
     /// shows folders at all, which decide where Add Feed first offers to
     /// put a feed's folder.
@@ -239,7 +243,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     onCreateFolder: { name, parentPath in
                         library.createFolderReturningOutcome(name: name, parentPath: parentPath)
                     },
-                    onSubscribed: { feed in presenter.addFeedSubscribed(feed) },
+                    onSubscribed: { feed in presenter.addFeedSubscribed(feed, canConfirm: canConfirm) },
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })

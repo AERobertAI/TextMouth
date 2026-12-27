@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Exercise the iPhone's actual list and command inputs on both platforms.
 @MainActor
@@ -198,6 +199,29 @@ extension PhoneLibraryEditTests {
         }
     }
 
+    /// The iPhone offers one action. On the Mac, only the button that
+    /// deletes files closes the episode or cancels its conversion (FU93).
+    func testMixedWarningNamesTheButtonThatStopsTheDownload() {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let books = [PhoneLibraryFixture.book("Venice"), episode]
+        let library = PhoneLibraryFixture.model(books: books)
+        library.openBookIDs = Set(books.map(\.id))
+        library.playingBookID = { [id = episode.id] in id }
+        let choice = RemovalChoiceWording(books: books, movesToTrash: true)
+        /// Ask again after the playing episode starts waiting for conversion.
+        func warning() -> String {
+            library.deletionMessage(choice.title, deleting: books, downloadsWith: choice.deleteButtonTitle)
+        }
+        XCTAssertEqual(warning(), choice.title + " 1 open book closes. With Move to Trash, “Discussion” stops playing and closes.")
+
+        library.oggConversion.enqueue(bookID: episode.id) { .cancelled }
+        defer { _ = library.oggConversion.cancel(episode.id) }
+        let effects = "1 open download closes; audio conversion stops for 1 download."
+        XCTAssertEqual(warning(), choice.title + " 1 open book closes. With Move to Trash, " + effects)
+        XCTAssertEqual(library.deletionMessage(choice.title, deleting: books), choice.title + " 1 open book closes; " + effects)
+    }
+
     /// The download-only question never promises to remove a library book.
     /// A mixed question must explain both kinds and the scope of sync.
     func testDownloadAndOrdinaryRemovalQuestions() {
@@ -222,6 +246,12 @@ extension PhoneLibraryEditTests {
         var another = PhoneLibraryFixture.audiobook("Debate")
         another.feedLink = FeedBookLink(feedID: UUID(), itemID: "debate")
         XCTAssertEqual(PhoneLibraryRemoval.mixedTitle(for: [episode, book, another]), "Remove Book? Delete 2 Downloads?")
+        // The warning about open readers must keep the same two counts.
+        let selection = [episode, book, another]
+        let reading = PhoneLibraryFixture.model(books: selection)
+        reading.openBookIDs = Set(selection.map(\.id))
+        let warning = reading.deletionMessage(RemovalChoiceWording(books: selection, movesToTrash: false).title, deleting: selection)
+        XCTAssertTrue(warning.hasSuffix("1 open book closes; 2 open downloads close."), warning)
         // The download on another device stays, so only the books are said to go there.
         let reach = "Sync is on, so books you remove here are also deleted on your other devices."
         XCTAssertTrue(mixed.message.contains(reach), mixed.message)
@@ -672,7 +702,9 @@ extension PhoneLibraryEditTests {
 
 extension PhoneLibraryEditTests {
     /// A real package holding the book's text at `file`, nested unless a test asks otherwise, and a complete library row.
-    private func removalFixture(current: Bool = false, file: String = "Text/book.txt") throws -> (RecentlyDeleted, Book, BookFolder) {
+    private func removalFixture(
+        current: Bool = false, file: String = "Text/book.txt", withTranscript: Bool = true
+    ) throws -> (RecentlyDeleted, Book, BookFolder) {
         let root = try current ? makeCurrentDataDirectory("phone-removal") : makeSandboxDirectory("recently-deleted")
         let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
@@ -688,7 +720,9 @@ extension PhoneLibraryEditTests {
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         book.filePath = source.path
         try Data("Edited text".utf8).write(to: source)
-        try Data("Transcript".utf8).write(to: package.appendingPathComponent("transcript.txt"))
+        if withTranscript {
+            try Data("Transcript".utf8).write(to: package.appendingPathComponent("transcript.txt"))
+        }
         return (store, book, folder)
     }
 
@@ -1314,6 +1348,209 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// The same title in two packages. Only the first has a local file to begin with.
+    private func duplicateRemovalFixture(
+        syncing: Bool, saying sayOutcome: @escaping (String) -> Void = { _ in }
+    ) throws -> (RecentlyDeleted, Book, Book, LibraryViewModel, DuplicateFinderModel) {
+        let (store, book, folder) = try removalFixture(current: true, file: "book.txt", withTranscript: false)
+        var other = book.withID(UUID())
+        other.tmbDirectoryName = "Other.tmb"
+        other.filePath = other.tmbDirectory.appendingPathComponent("book.txt").path
+        try FileManager.default.createDirectory(at: other.tmbDirectory, withIntermediateDirectories: true)
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let finder = DuplicateFinderModel(library: host, sayOutcome: sayOutcome, syncIsOn: { syncing })
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.title, isOn: true)
+        finder.performScan()
+        finder.selectedForRemoval = [book.id]
+        return (store, book, other, host, finder)
+    }
+
+    /// A link into the package being removed would dangle afterwards.
+    /// Its target's size cannot prove the other row has a copy of its own.
+    func testDuplicateFinderCannotKeepOnlyALinkToTheBookBeingRemoved() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        try FileManager.default.createSymbolicLink(at: other.bookFileURL, withDestinationURL: book.bookFileURL)
+        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Edited text".utf8))
+
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+    }
+
+    /// An incomplete recording is no substitute for a whole copy. Its
+    /// remaining track still matters when the other row lost everything.
+    func testDuplicateFinderKeepsTheOnlyRemainingTrack() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var recording = book
+        recording.format = .audio
+        let tracks = book.tmbDirectory.appendingPathComponent("Tracks")
+        try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: true)
+        let first = tracks.appendingPathComponent("01.mp3")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: first)
+        try Data(#"{"order":["01.mp3","02.mp3"]}"#.utf8).write(to: tracks.appendingPathComponent(AudioManifest.fileName))
+        recording.filePath = tracks.path
+        host.library.books = [recording, other]
+        finder.performScan()
+        finder.selectedForRemoval = [recording.id]
+        XCTAssertFalse(BookFileReading.hasContent(recording))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: first), Data("Edited text".utf8))
+    }
+
+    /// A loose book's row names its package file. Losing that file
+    /// leaves the tracks or braille volumes beside it on the disk.
+    func testDuplicateFinderKeepsTheVolumeAfterThePackageFileDisappears() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var loose = book
+        loose.format = .braille
+        loose.filePath = book.tmbDirectory.appendingPathComponent("Book.bopf").path
+        let folder = book.tmbDirectory.appendingPathComponent("Volumes")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let volume = folder.appendingPathComponent("First.brf")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: volume)
+        host.library.books = [loose, other]
+        finder.performScan()
+        finder.selectedForRemoval = [loose.id]
+        XCTAssertFalse(BookFileReading.hasContent(loose))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: volume), Data("Edited text".utf8))
+    }
+
+    /// A missing original may still have the listener's own edited words.
+    func testDuplicateFinderKeepsTheEditedTextAfterTheSourceDisappears() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var edited = book
+        let text = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+        try FileManager.default.moveItem(at: book.bookFileURL, to: text)
+        XCTAssertTrue(MaintenanceFileAccess.live.mayLoseLocalContent(of: book), "An edit can precede its record")
+        edited.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data("Edited text".utf8)), takenAt: Date())
+        host.library.books = [edited, other]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: text), Data("Edited text".utf8))
+    }
+
+    /// No copy loses a file if both are already gone. A listener may still tidy up the list.
+    func testDuplicateFinderCanRemoveARowWhenNeitherCopyHasFiles() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        try book.saveBookInfoThrowing()
+        try FileManager.default.removeItem(at: book.bookFileURL)
+        XCTAssertFalse(MaintenanceFileAccess.live.mayLoseLocalContent(of: book), "A library record alone is not a book")
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [other.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+    }
+
+    /// Two copies added on another device can be pruned without downloading either one.
+    func testDuplicateFinderCanRemoveOneOfTwoDownloadsStillToCome() throws {
+        try checkKeepingDownload(removingDownload: true)
+    }
+
+    /// Keeping a copy the listener can download is enough, even when the one going is here.
+    func testDuplicateFinderCanKeepADownloadInsteadOfALocalFile() throws {
+        try checkKeepingDownload(removingDownload: false)
+    }
+
+    /// An interrupted replacement can leave a pointer to the former
+    /// book. That download would not restore the file the row now names.
+    func testDuplicateFinderCannotKeepAnotherBooksDownload() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: true)
+        let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(),
+                                   bookID: book.id, manifest: "old", uploaded: nil, files: [])
+        try StoreFetch.write(pointer, in: other.tmbDirectory)
+        XCTAssertNotNil(MaintenanceFileAccess.live.fileInCloud(of: other, reading: .content))
+        // A different row can supply the same files only when the rows
+        // actually own one package and its pointer belongs to this store.
+        var owner = book
+        owner.tmbDirectoryName = other.tmbDirectoryName
+        let shared = Library(books: [owner, other])
+        XCTAssertTrue(BookFileReading.hasContent(other, syncIsOn: true, storeID: pointer.storeID, in: shared))
+        XCTAssertFalse(BookFileReading.hasContent(other, syncIsOn: true, storeID: UUID(), in: shared))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+    }
+
+    /// The survivor loses its pointer while the question is open, then gets it back as at a sync (B173).
+    /// The first answer must keep the only available copy. The second may remove it, without fetching a file.
+    private func checkKeepingDownload(removingDownload: Bool) throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: true)
+        let storeID = UUID()
+        /// A sync placeholder lists no files until the first download.
+        func leaveInCloud(_ row: Book) throws {
+            let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: storeID,
+                                       bookID: row.id, manifest: "manifest", uploaded: nil, files: [])
+            try StoreFetch.write(pointer, in: row.tmbDirectory)
+        }
+        if removingDownload {
+            try FileManager.default.removeItem(at: book.bookFileURL)
+            try leaveInCloud(book)
+        }
+        try leaveInCloud(other)
+        XCTAssertFalse(BookFileReading.hasContent(other, syncIsOn: false), "The old pointer alone cannot bring a file with sync off")
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        finder.dropPendingRemoval()
+        try FileManager.default.removeItem(at: other.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        finder.confirm(question)
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        try leaveInCloud(other)
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [other.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+        XCTAssertEqual(StoreFetch.pointer(in: other.tmbDirectory)?.bookID, other.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.filePath))
+    }
+
+    /// A title can still match a row whose file is gone. Keep the working copy, even if the file disappears
+    /// after the question opens. Selecting the empty row instead removes only that row.
+    func testDuplicateFinderCannotLeaveOnlyAMissingFile() throws {
+        var said: [String] = []
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false) { said.append($0) }
+        try FileManager.default.copyItem(at: book.bookFileURL, to: other.bookFileURL)
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        finder.dropPendingRemoval()
+        try FileManager.default.removeItem(at: other.bookFileURL)
+
+        finder.confirm(question)
+
+        XCTAssertEqual(said, ["Nothing was removed. In the group “Venice”, keep a copy whose files are here or can be downloaded."])
+        XCTAssertEqual(host.library.books.count, 2)
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+        XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
+
+        finder.selectedForRemoval = [other.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, other.id)
+    }
+
     /// A missing package loses no more data. Its row and notes return
     /// after an interrupted removal and the listener hears what is missing.
     func testRemoveAndRecoverRowWhosePackageWasAlreadyMissing() throws {

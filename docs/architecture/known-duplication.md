@@ -17,17 +17,19 @@ A few sentences deliberately drop the number for one ("Remove Book?", "the book 
 PDFTextParser's two line readers, `plainLines(in:)` and `formattedLines(in:)`, which `embeddedLines(of:detectsHeadings:)` chooses between, share most of their loop, but record font sizes differently in ways that the paragraph joiner reads, so merging them would change some PDFs' paragraphs.
 
 ## JSON encoder configuration
-<!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/LibraryIdentity.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Base/JSONValue.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncValueCoding.swift -->
 
-Several stores configure their own JSON encoder with ISO 8601 dates and sorted, pretty output (bookInfo.json in BookInfo, RemovedFromLibraryMarker, ReadingStatsService, DataDirectoryMigrator, LibraryIdentity, LibrarySessionLease, and AudioEditHistoryStore, which also leaves slashes unescaped).
-The files library.json (LibraryPersistenceService.encodedIndex(_:), whose keys are sorted so that equal libraries encode to equal bytes for the write-only-what-changed memory), contentIndex.json, and reading-checkpoints.json are written compact with sorted keys.
-So sharing one encoder with the pretty ones would change those files' layouts.
-DataDirectoryMigrator writes a moved library's library.json with its own pretty, sorted encoder rather than encodedIndex(_:), so the index stays pretty-printed after a move until the library is next saved.
+`StoredJSON` creates a fresh coder with each file's layout and date format.
+`LibraryPersistenceService.encodedIndex(_:)` writes compact JSON with sorted keys so an unchanged library produces the same bytes and needs no write.
+`DataDirectoryMigrator` leaves the moved index indented until the next save.
+The sync files and audio edit history keep slashes unescaped.
+`BookInfo` keeps its own coders for the indented package record and compact content index.
 
 ## Coding keys of arbitrary names
-<!-- id: any-coding-key; keys: AnyCodingKey, EntryKey, LibraryViewFileKey, CodingKey; src: TextMouth/Base/UnknownKeys.swift -->
+<!-- id: any-coding-key; keys: AnyCodingKey, LibraryViewFileKey, CodingKey; src: TextMouth/Base/UnknownKeys.swift, TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Models/LenientFields.swift -->
 
-AnyCodingKey (Base/UnknownKeys.swift) is a CodingKey for any name, as EntryKey and LibraryViewFileKey are for their files.
+`AnyCodingKey` treats every JSON object key as text, even a number.
+`LibraryViewFileKey` also records array positions so `StoredValueRepair` can write paths such as `libraryViews[2]`.
 
 ## Off-main work helpers
 <!-- id: off-main-work-helpers; keys: DispatchQueue.global, withCheckedContinuation, background queue, blocking work, cloud download; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/OffMainWork.swift -->
@@ -89,7 +91,7 @@ One TimeFormatting helper could serve both (board #1460).
 FeedRecordAbsence's notesOfThisMac(in:) (ViewModels/LibraryViewModel+FeedDownloadReturn.swift) lists a folder without downloading anything, as FeedItemPackage.entryNames(of:) does; both could list through one helper.
 
 ## XML escaping
-<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Base/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
+<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Base/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/KFXInlineText.swift, TextMouth/Parsers/MOBIBook.swift -->
 
 XMLEscaping (Base/XMLEscaping.swift) escapes text for XML.
 The feed, OPML, and SSML code use it:
@@ -97,8 +99,10 @@ The feed, OPML, and SSML code use it:
 - SSMLReader uses XMLEscaping.markup directly;
 - FeedTextConverter.escaped stays as a one-line delegate to XMLEscaping.markup, since FeedParser, FeedEpisodeImporter, and test support call it, and it walks scalars, as a parser reads, where the old Character walk left a "&" with a combining accent raw.
 
-Five copies are left that could use it (R33): `BrailleFileWriter.escaped` for the PEF's head, `PronunciationLexicon.escaped`, `WordHTMLWriter.escaped`, `KFXInlineText.escaped`, and three replacements in `MOBIBook`.
-The PEF's, the lexicon's, and KFX's leave out a vertical tab or a form feed where XMLEscaping writes a space.
+`XMLEscaping.omittingForbidden` drops even vertical tabs and form feeds from PEF metadata and pronunciation lexicons.
+Only the lexicon escapes both kinds of quote.
+Word and PalmDOC keep control characters in their intermediate HTML.
+KFX filters out controls below U+0020 except tab, line feed and carriage return before calling `XMLEscaping.appendHTML`.
 
 ## Handing one buffer to an audio converter
 <!-- id: one-buffer-audio-converter; keys: AVAudioConverter, convert(to:error:), haveData, endOfStream, noDataNow, resample; src: TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/AudioEngineRecordingBackend.swift -->

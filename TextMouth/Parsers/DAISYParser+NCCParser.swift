@@ -64,15 +64,11 @@ package struct DAISY202NCCParser {
         self.file = file
     }
 
-    /// Read `path` from `provider` and decode it as UTF-8 when valid, or as
-    /// ISO Latin 1, the encoding older NCC files use, when it is not.
+    /// Read `path` from `provider`, in the encoding it is written in
+    /// (`TextFileDecoder.markupText(_:)`).
     /// - Throws: the provider's error when the file cannot be read.
     package init(path: String, in provider: DAISYFileProvider) throws {
-        let data = try provider.readFile(at: path)
-        guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-            throw DAISYParserError.parseError("Cannot decode \(path)") // l10n: no (a parser's damage reason)
-        }
-        self.init(html: html, file: path)
+        self.init(html: TextFileDecoder.markupText(try provider.readFile(at: path)), file: path)
     }
 
     /// Parse the file's metadata and headings, in document order.
@@ -201,7 +197,8 @@ package struct DAISY202NCCParser {
     /// Collapse each run of whitespace, including the no-break spaces that
     /// `&nbsp;` produces, to one space, and trim the ends. Labels and titles
     /// then read and compare the same however the file was laid out.
-    private static func normalizedWhitespace(_ text: String) -> String {
+    /// SMIL and NCC both match individual scalars, even beside combining marks.
+    static func normalizedWhitespace(_ text: String) -> String {
         text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

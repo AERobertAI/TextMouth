@@ -377,8 +377,7 @@ package enum BrailleFileError: LocalizedError, LogDescribing, Equatable {
     /// `value` in uppercase hexadecimal after `prefix`, padded with zeros
     /// to at least `minimumDigits` digits.
     private static func hex(_ prefix: String, _ value: UInt32, minimumDigits: Int) -> String {
-        let digits = String(value, radix: 16, uppercase: true)
-        return prefix + String(repeating: "0", count: max(0, minimumDigits - digits.count)) + digits
+        prefix + value.zeroPadded(toDigits: minimumDigits, hexadecimal: true)
     }
 }
 
@@ -790,11 +789,7 @@ package enum BrailleFileReader {
         // (`XMLInputGuard`).
         guard XMLInputGuard.problem(with: data) == nil else { throw BrailleFileError.damagedPEF }
         let collector = PEFCollector()
-        let parser = XMLParser(data: data)
-        parser.delegate = collector
-        parser.shouldProcessNamespaces = true
-        // Never fetch an external entity a file names.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: collector, namespaces: true)
         let parsed = parser.parse()
         // A refusal the collector made is the reason the parse stopped.
         if let refusal = collector.refusal { throw refusal }
@@ -820,10 +815,7 @@ package enum BrailleFileReader {
         }
         guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, nil, nil) }
         let collector = PEFCollector(stopsAfterHead: true)
-        let parser = XMLParser(data: prefix)
-        parser.delegate = collector
-        parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(prefix, delegate: collector, namespaces: true)
         // The parse ends in an error, either the abort at the end of the
         // head or the cut that ends the prefix: once the head is read, the
         // error is moot.
@@ -864,9 +856,6 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
     private var inRow = false
     /// The text of the Dublin Core element being read, nil outside one.
     private var metadataText: String?
-
-    /// The white space a row ignores: a PEF's rows are indented and wrapped.
-    private static let rowWhitespace: Set<Unicode.Scalar> = [" ", "\t", "\r", "\n"]
 
     init(stopsAfterHead: Bool = false) { self.stopsAfterHead = stopsAfterHead }
 
@@ -914,11 +903,11 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
         path.append(entry(elementName, namespaceURI))
     }
 
+    /// Keep metadata as written. Only XML whitespace can indent or wrap a row.
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         if metadataText != nil { metadataText?.append(string) }
         guard inRow else { return }
-        for scalar in string.unicodeScalars {
-            if Self.rowWhitespace.contains(scalar) { continue }
+        for scalar in string.unicodeScalars where !XMLEscaping.isWhitespace(scalar) {
             if BrailleCells.usesEightDots(scalar) { return refuse(.eightDotBraille, parser) }
             // Only the six-dot patterns remain a braille row may hold.
             guard BrailleCells.isPattern(scalar) else { return refuse(.damagedPEF, parser) }

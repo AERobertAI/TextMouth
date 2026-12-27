@@ -6,12 +6,12 @@ import Foundation
 /// sheets, a settings pane (PERF27, PERF28, PERF30).
 ///
 /// A view records itself on the first line of its body,
-/// `let _ = ViewBodyCounter.record("BookRow")`. Debug builds, which the
-/// hosted tests run, keep the counts; release builds compile every call to
-/// nothing, so the app pays for none of it.
+/// `let _ = ViewBodyCounter.record("BookRow")`. Debug builds and the Mac
+/// candidate's hosted tests keep the counts. The shipping app compiles
+/// every call to nothing.
 @MainActor
 enum ViewBodyCounter {
-    #if DEBUG
+    #if DEBUG || TEXTMOUTH_COUNT_VIEW_BODIES
     /// Body evaluations so far, by the name each view records.
     private static var counts: [String: Int] = [:]
     #endif
@@ -19,15 +19,15 @@ enum ViewBodyCounter {
     /// Notes one evaluation of the body of the view called `name`.
     @inline(__always)
     static func record(_ name: String) {
-        #if DEBUG
+        #if DEBUG || TEXTMOUTH_COUNT_VIEW_BODIES
         counts[name, default: 0] += 1
         #endif
     }
 
     /// How many times the body of the view called `name` has been evaluated
-    /// in this process: always 0 in a release build.
+    /// in this process. Always 0 in the shipping app.
     static func count(of name: String) -> Int {
-        #if DEBUG
+        #if DEBUG || TEXTMOUTH_COUNT_VIEW_BODIES
         return counts[name, default: 0]
         #else
         return 0

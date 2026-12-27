@@ -155,6 +155,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
         case download
         /// Stop the model's download.
         case cancelDownload
+        /// The system alone is downloading. Say the sheet's lines
+        /// without sending focus to a different control.
+        case keepFocus
         /// Transcribe, or Retranscribe.
         case transcribe
         /// Cancel, closing the sheet without transcribing.
@@ -513,6 +516,18 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
         phase == .ready && modelState == .needsDownload
     }
 
+    /// The two sheets use the same title for the resolved model.
+    var downloadTitle: String? {
+        guard offersDownload, let language else { return nil }
+        return TranscriptionWording.downloadTitle(for: language)
+    }
+
+    /// Only a download started here has a task this sheet can stop.
+    /// The system also reports downloads other apps started.
+    var offersCancel: Bool {
+        modelDownload.isRunning && downloadLine != nil
+    }
+
     /// Whether Transcribe can be pressed now: the sheet is ready, the
     /// language's model is on this Mac, no other book is being transcribed,
     /// and the book is not waiting in iCloud to be downloaded.
@@ -545,8 +560,8 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
 
     /// The control VoiceOver and keyboard focus move to: the first control
     /// of the sheet as it is now, which does what the sheet is there for.
-    /// Download while the model is missing, Cancel Download while it
-    /// downloads, Transcribe once it can be pressed and Cancel until then,
+    /// Download while the model is missing, Cancel Download while this
+    /// sheet downloads it, Transcribe once it can be pressed and Cancel until then,
     /// the progress bar while a transcription runs, and the one button of a
     /// sheet that says why. Nil while the sheet checks the model.
     var focusTarget: FocusTarget? {
@@ -561,7 +576,7 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
             return .progress
         case .ready:
             if offersDownload { return .download }
-            if downloadLine != nil { return .cancelDownload }
+            if downloadLine != nil { return offersCancel ? .cancelDownload : .keepFocus }
             return canTranscribe ? .transcribe : .cancel
         }
     }
@@ -654,7 +669,6 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// transcribed.
     func downloadModel() {
         guard offersDownload, let language, !modelDownload.isRunning else { return }
-        modelState = .downloading(nil)
         downloadNoticeWording = nil
         modelDownload.start(
             locale: Locale(identifier: language),
@@ -662,6 +676,8 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
             progress: { [weak self] share in self?.showDownload(share) },
             ended: { [weak self] ending in await self?.downloadEnded(ending) }
         )
+        // Publish the progress together with the task that can cancel it.
+        modelState = .downloading(nil)
     }
 
     /// Stops the download under way.
@@ -688,6 +704,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
             return
         }
         guard let language else { return }
+        // The installer has ended. Hide Cancel Download even if the
+        // system takes a while to report the model's new status.
+        objectWillChange.send()
         let status = await services.modelStatus(Locale(identifier: language))
         modelState = Self.modelState(for: status)
         if modelState == .installed {

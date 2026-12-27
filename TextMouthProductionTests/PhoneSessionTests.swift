@@ -2,12 +2,10 @@ import Combine
 import XCTest
 @testable import TextMouth
 
-/// `PhoneSession`, the iPhone's owner of its open readers, two at most. It runs
-/// on the Mac's test host, since nothing can run on iOS tonight, over real
-/// readers of silent audiobooks in a private world: its own library, settings,
-/// notification center, requests, and media session, which records what it
-/// would show the system. Nothing is heard: the sounds go to a player that
-/// records them, and the media session installs nothing.
+/// The Mac test host exercises the iPhone's `PhoneSession` with up to two
+/// real readers of silent audiobooks. Each test has its own library, settings,
+/// notification center, requests and media session. The player records the
+/// requested sounds and the media session installs no system controls.
 @MainActor
 final class PhoneSessionTests: XCTestCase {
     /// Subscriptions a test keeps until it ends.
@@ -180,7 +178,17 @@ final class PhoneSessionTests: XCTestCase {
         let pair = try makePlayingPair("PhoneCloseOnScreen", nowPlaying: media)
         XCTAssertEqual(media.focusedOwnerID, pair.second.nowPlayingService.ownerID, "The book on screen isn't focused to begin with")
 
+        // The reader model follows both publishers. It must see the old reader closed
+        // before the book behind leaves its slot and appears on screen.
+        var published: [UUID?] = []
+        let handoff = pair.session.$listeningReader.dropFirst().merge(with: pair.session.$reader.dropFirst())
+            .sink { reader in
+                XCTAssertTrue(pair.second.hasClosed)
+                published.append(reader?.book.id)
+            }
         pair.session.closeBook(id: pair.secondBook.id)
+        handoff.cancel()
+        XCTAssertEqual(published, [nil, pair.firstBook.id])
 
         // A remote Play reaches the book that came forward.
         XCTAssertEqual(media.focusedOwnerID, pair.first.nowPlayingService.ownerID, "The book that came forward is not focused")
@@ -1527,6 +1535,26 @@ final class PhoneSessionTests: XCTestCase {
             XCTAssertTrue(pair.second.isPlaybackActivelyAdvancing, "\(context): the second does not play")
             pair.session.closeReader()
         }
+    }
+
+    /// Remote Play used to pause the first reader before the second could
+    /// see the fade. The pause ended the timer without the usual warning.
+    func testRemotePlayDuringAnotherBooksFadeAnnouncesCancellationOnce() throws {
+        preserveSleepTimers()
+        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let pair = try makePlayingPair("PhoneRemoteFade", nowPlaying: media)
+        pair.world.settings.sleepFadeOutDuration = 10
+        let timer = startTimer(in: pair.first)
+        timer._expireForTesting()
+        XCTAssertTrue(timer.isFadingOut)
+
+        let recorder = recordingAnnouncements {
+            XCTAssertEqual(media.dispatchNow(.play, isSuppressed: false), .success)
+            XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed })
+        }
+        XCTAssertEqual(recorder.announcements.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])
+        XCTAssertFalse(timer.isActive)
+        XCTAssertTrue(pair.second.isPlaybackActivelyAdvancing)
     }
 
     /// A timer set in a book that still loads, over one that plays, starts

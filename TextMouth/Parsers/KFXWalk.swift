@@ -417,15 +417,11 @@ package struct KFXWalk {
 
     // MARK: Text
 
-    /// Whether `text` holds anything but white space. White space is read
-    /// byte by byte, so a long run of it is passed quickly.
+    /// Skip XML whitespace byte by byte. If the first other byte starts a
+    /// non-ASCII character, keep KFX's Unicode check of the whole string.
     private func hasWords(_ text: String) -> Bool {
-        for byte in text.utf8 {
-            switch byte {
-            case 0x20, 0x09, 0x0A, 0x0D: continue
-            case 0..<0x80: return true
-            default: return text.unicodeScalars.contains { !$0.properties.isWhitespace }
-            }
+        for byte in text.utf8 where !XMLEscaping.isWhitespace(byte) {
+            return byte < 0x80 || text.unicodeScalars.contains { !$0.properties.isWhitespace }
         }
         return false
     }

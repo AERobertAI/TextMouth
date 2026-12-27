@@ -105,9 +105,10 @@ An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the imp
 ## textutil, for the oldest Word documents
 <!-- id: textutil-oldest-word-documents; keys: Word 97, .doc, antique documents, import refused; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
-TextMouth reads, on the Mac only, a Word document older than Word 6 with Apple's own textutil tool, run as a separate process that TextMouth watches (see [What TextMouth reads](what-textmouth-reads.md)).
+On the Mac, TextMouth tries Apple's textutil for [Word files with an unexpected version number](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads).
+It runs textutil as a separate process and watches it.
 Every other kind of document, Word 6 and Word 95 documents since version 0.4.1 and OpenDocument text and Word 2003 XML since version 0.4.0 among them, is read inside TextMouth by its own code, which starts no process and is never stopped this way.
-TextMouth stops it when it runs longer than 30 seconds plus one more for each million bytes of the document, grows past 1 GB of memory, or uses more than four times the time allowed in processor time, which the Mac itself enforces.
+TextMouth stops textutil when it runs longer than 30 seconds plus one more for each million bytes of the document, grows past 1 GB of memory, or uses more than four times the time allowed in processor time, which the Mac itself enforces.
 A document it stopped fails to import with "TextMouth stopped reading this document because ...", and the debug log records TEXTUTIL_KILLED, with the file's name and the reason.
 When textutil fails by itself, because it could not start, ended with an error, or ended without writing anything, which is what it does when it cannot read a file, the debug log records TEXTUTIL_FAILED, with the file's name and which of those happened.
 Cancel in the import overlay stops it at once, and for any import that Cancel stops the debug log records IMPORT_CANCELLED, with the file's name and where the import stopped, as in "while reading its text", "after 3 of 10 books", or "before it started".

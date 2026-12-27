@@ -736,6 +736,18 @@ class RefusalTests(PackCase):
         strings = {"a.b": {"localizations": {"en": plain("Hi"), "xx": plural({"other": "%lld a"})}}}
         self.assert_refused(strings, "a.b", "xx", "no plural rule")
 
+    def test_arabic_zero_two_and_hebrew_two_may_omit_the_number_in_the_pack(self):
+        arabic = {"zero": "لا كتب", "one": "كتاب واحد", "two": "كتابان",
+                  "few": "%lld كتب", "many": "%lld كتابًا", "other": "%lld كتاب"}
+        hebrew = {"one": "ספר אחד", "two": "שני ספרים", "other": "%lld ספרים"}
+        good = {"a.books": {"localizations": {"en": plural({"one": "%lld book", "other": "%lld books"}),
+                                              "ar": plural(arabic), "he": plural(hebrew)}}}
+        plan = pack.build_plan(self.write_catalog(good))
+        self.assertEqual(["a.books"], plan.ids)
+        bad_ar = {"a.books": {"localizations": {"en": plural({"one": "%lld book", "other": "%lld books"}),
+                                                "ar": plural({**arabic, "few": "كتب"})}}}
+        self.assert_refused(bad_ar, "a.books", "ar", "the few form: missing placeholder number 1")
+
     def test_every_problem_is_listed_and_nothing_is_written(self):
         strings = {"a.b": line("Fine", es="Mal %s", de="Mal\0"), "Bad": line("Hi")}
         path = self.write_catalog(strings)

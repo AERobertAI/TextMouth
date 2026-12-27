@@ -21,6 +21,7 @@ Opening the editor:
   Start Over leaves the audio as it is now, and begins with no edits and no markers.
   After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
   A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
+  If an edit on another device still uses that sound and hasn't synced yet, it can go on using it.
 
 ## The editor window
 <!-- id: audio-editor-window; keys: Position, Status, Last message, button groups, Shortcuts tab, Audio Editor shortcuts; src: TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->
@@ -220,14 +221,16 @@ On the Mac, when you export over an existing file, that file stays until the new
     It adds "It has no markers, so no label file was written."
 
 ## Audio editor settings
-<!-- id: audio-editor-settings; keys: Storage tab, Audio Editing group, Filter Presets, config.json, audioEditorPreviewsFilters, audioEditorPlaysAfterMoves; src: TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift -->
+<!-- id: audio-editor-settings; keys: Storage tab, Audio Editing group, Filter Presets, config.json, audioEditorPreviewsFilters, audioEditorPlaysAfterMoves; src: TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneFilterPresetsView.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift -->
 
 Settings: "Preview filters before applying" and "Play half a second after each move", in the Audio Editing group of Storage settings, are on by default, and config.json keeps them as audioEditorPreviewsFilters and audioEditorPlaysAfterMoves.
 Filter Presets…, in the same group, lists the presets, to edit, add, reorder, delete, or reset them, each command a button of the preset's row and, when it can act, one of the row's VoiceOver actions and context menu items.
 The presets are saved in the library in use: a preset saved while the library is being moved is saved again in the moved library, even if the list was closed meanwhile, and a list left open through a move writes to the moved library afterwards.
 On the iPhone, Original audio, the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
 There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
+In the Chain field the iPhone keyboard keeps straight quotes as you type them.
 Reset All to Defaults asks first, on the Mac and the iPhone.
+If you close Filter Presets right after the reset, VoiceOver skips the confirmation so you can hear where you landed.
 The presets don't sync: each device has its own.
 
 ## Tracks and the manifest

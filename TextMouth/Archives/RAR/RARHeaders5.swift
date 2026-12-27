@@ -46,7 +46,7 @@ package struct RARHeaders5: RARHeaderReader {
     /// The key every header after the encryption block is encrypted with.
     private var headerKey: [UInt8]?
     /// Whether the archive has more than one volume.
-    private var isMultiVolume = false
+    package private(set) var isMultiVolume = false
     /// Whether the check value, or a header that decrypted to a sound one,
     /// has proven the password yet.
     private var proof = RARPasswordProof()
@@ -71,7 +71,11 @@ package struct RARHeaders5: RARHeaderReader {
         let flags = header.fields.uvarint()
         isMultiVolume = flags & 0x0001 != 0
         isSolid = flags & 0x0004 != 0
-        return flags & 0x0002 != 0 ? Int(clamping: header.fields.uvarint()) : nil
+        // RAR 5 omits the number only on a first or sole volume.
+        // Returning nil would allow either to continue another archive.
+        guard flags & 0x0002 != 0 else { return 0 }
+        guard isMultiVolume else { throw RARError.missingVolume }
+        return Int(clamping: header.fields.uvarint())
     }
 
     package mutating func nextBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {

@@ -12,10 +12,8 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
     case invalidArchive
     case notDAISYBook
     case missingContent(String)
-    case parseError(String)
     /// A file in the package is damaged: its markup breaks off or is not
-    /// well-formed, so reading on would silently yield a partial book, or
-    /// it holds more than TextMouth reads from one file. `file` is the
+    /// well-formed, so reading on would silently yield a partial book. `file` is the
     /// file's path inside the package; `reason` completes the sentence "The
     /// file is damaged or incomplete: …".
     case malformedXML(file: String, reason: String)
@@ -38,9 +36,6 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
         case .missingContent(let msg):
             // Translators: Why a DAISY book could not be imported: a part it needs is missing. %@ is what is missing, a phrase in English.
             return InterfaceText.line("daisyParserError.missingContent", "Missing DAISY content: \(msg)")
-        case .parseError(let msg):
-            // Translators: Why a DAISY book could not be imported: a file inside it could not be read. %@ is the reason, a phrase in English.
-            return InterfaceText.line("daisyParserError.parseError", "DAISY parse error: \(msg)")
         case .malformedXML(let file, let reason):
             return PackageDamage.message(file: file, reason: reason, container: .daisyBook)
         case .unsafeXML(let file, let problem):
@@ -56,7 +51,6 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
         case .invalidArchive: return "The DAISY file could not be opened as a ZIP archive." // l10n: no (debug log)
         case .notDAISYBook: return "Not a valid DAISY book (no OPF or ncc.html found)." // l10n: no (debug log)
         case .missingContent(let msg): return "Missing DAISY content: \(msg)" // l10n: no (debug log)
-        case .parseError(let msg): return "DAISY parse error: \(msg)" // l10n: no (debug log)
         case .malformedXML(let file, let reason):
             return PackageDamage.logMessage(file: file, reason: reason, container: .daisyBook)
         case .unsafeXML(let file, let problem):
@@ -228,6 +222,13 @@ package class ArchiveFileProvider: DAISYFileProvider {
         index.file(at: reference)?.path
     }
 
+    /// Search just the regular files an eBraille package would get from
+    /// `listFiles()`, using the archive's index and current names (FU48).
+    func regularFilePath(for reference: String) -> String? {
+        if let exact = index[reference], exact.type == .file { return exact.path }
+        return index.file(matchingCaseInsensitively: reference)?.path
+    }
+
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Parameter byFormerPaths: Whether each file goes by the name
@@ -259,13 +260,13 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// The bytes of the file at `path`: the entry of exactly that path, or
     /// else the first file whose path matches it without regard to case.
     /// - Throws: `DAISYParserError.missingContent` when no entry matches,
-    ///   and `DAISYParserError.malformedXML` naming the file when it holds
-    ///   more than `ArchiveEntryLimits.current` allows or, when held to the
-    ///   archive's sizes (`holdsToDeclaredSizes`), more than it records for it.
+    ///   `ArchiveEntryOverflow.pastLimit` past the reader's limit, and
+    ///   `DAISYParserError.malformedXML` for damage, including a file that
+    ///   exceeds the size the import admitted for it.
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
-            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
+            try ArchiveEntryReader.readDocumentPart(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes)
         }
     }
 
@@ -366,8 +367,8 @@ package class ArchiveFileProvider: DAISYFileProvider {
         package let underlying: Error
     }
 
-    /// Run `body`, which reads `entry`, naming an entry it finds too large,
-    /// or whose data cannot be unpacked or fails its checksum, in the DAISY
+    /// Run `body`, which reads `entry`. Pass on a size refusal, and name
+    /// a file that cannot be unpacked or fails its checksum in the DAISY
     /// damage sentence. ZIPFoundation's own error is logged as
     /// `DAISY_ZIP_ERROR`, not shown. A failed write (`WriteFailure`) is the
     /// error it was.
@@ -378,6 +379,8 @@ package class ArchiveFileProvider: DAISYFileProvider {
         } catch let failure as WriteFailure {
             throw failure.underlying
         } catch let overflow as ArchiveEntryOverflow {
+            // An impossible ZIP64 size or a false declaration is damage.
+            if case .pastLimit = overflow, !entry.recordsSizePastInt64 { throw overflow }
             reason = overflow.reason
         } catch {
             reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "DAISY_ZIP_ERROR")
@@ -438,15 +441,13 @@ package class DirectoryFileProvider: DAISYFileProvider {
     /// at `path`. A file is read whole, so its size is asked first, and one
     /// larger than TextMouth reads from a file of its kind in an archive
     /// (`ArchiveEntryLimits.current`) is refused as that one is (B86).
-    /// - Throws: `DAISYParserError.malformedXML` naming a file past its
+    /// - Throws: `ArchiveEntryOverflow.pastLimit` naming a file past its
     ///   limit, or the file system's error reading it (one it may not open,
     ///   say).
     package static func contents(ofFileAt url: URL, named path: String) throws -> Data {
         let limit = ArchiveEntryLimits.current.limit(forEntryAt: path)
         guard byteCount(ofFileAt: url) ?? 0 <= limit else {
-            throw DAISYParserError.malformedXML(
-                file: path, reason: ArchiveEntryOverflow.pastLimit(path: path, limit: limit).reason
-            )
+            throw ArchiveEntryOverflow.pastLimit(path: path, limit: limit)
         }
         return try Data(contentsOf: url)
     }
@@ -693,20 +694,9 @@ package enum DAISYParser {
     private static func detectVersion(in provider: DAISYFileProvider) throws -> DAISYVersion? {
         let allFiles = provider.listFiles()
 
-        // DAISY 2.02 packages use ncc.html (or the older .htm spelling) as
-        // their navigation entry point. Compare the final path component so
-        // packages nested inside a directory are detected consistently.
-        if allFiles.contains(where: {
-            let fileName = ($0 as NSString).lastPathComponent.lowercased()
-            return fileName == "ncc.html" || fileName == "ncc.htm"
-        }) {
-            return .daisy202
-        }
-
-        // DAISY 3: has an .opf file
-        if allFiles.contains(where: { $0.lowercased().hasSuffix(".opf") }) {
-            return .daisy3
-        }
+        // DAISY 2.02: ncc.html/ncc.htm; DAISY 3: .opf package.
+        if nccPath(in: allFiles) != nil { return .daisy202 }
+        if opfPath(in: allFiles) != nil { return .daisy3 }
 
         // A standalone DTBook can omit the OPF package. Inspect candidate XML
         // files rather than treating every archive containing XML as DAISY.
@@ -727,7 +717,7 @@ package enum DAISYParser {
     ) throws -> String {
         // Find the OPF file
         let allFiles = provider.listFiles()
-        guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
+        guard let opfPath = opfPath(in: allFiles) else {
             // Try to find a standalone DTBook XML
             guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else {
                 throw DAISYParserError.missingContent("No OPF or DTBook XML found")
@@ -910,7 +900,7 @@ package enum DAISYParser {
     /// Read metadata from a DAISY 3 OPF file
     private static func readDAISY3Metadata(from provider: DAISYFileProvider) throws -> DAISYMetadata? {
         let allFiles = provider.listFiles()
-        guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
+        guard let opfPath = opfPath(in: allFiles) else {
             // Without an OPF, the DTBook's own head and front matter name
             // the book. A damaged DTBook gives no metadata, and the import
             // names the book by its file: the text extraction reports the
@@ -929,11 +919,33 @@ package enum DAISYParser {
     /// in place of the content fragment holding its number, which is then not
     /// read. Internal so tests can drive it with an in-memory package.
     package static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
+        let (ncc, references, markers) = try navigation202(from: provider, includesPages: includesPages)
+        if !references.isEmpty {
+            let markdown = try extractDAISY202Fragments(
+                from: references, provider: provider, includesPages: includesPages, pageMarkers: markers
+            )
+            if !markdown.isEmpty { return markdown }
+        }
+
+        // An audio-only book can have just the NCC headings.
+        var markdown = ""
+        for heading in ncc.headings {
+            let prefix = String(repeating: "#", count: min(heading.level, 6))
+            markdown += "\n\(prefix) \(heading.text)\n\n"
+        }
+        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The importer and formatted text follow the same headings and SMIL
+    /// links (FU55). A page asks only for the text order and checks each
+    /// path against its folder before opening it. Its check returns false
+    /// for a missing file and throws for a file it must refuse.
+    package static func navigation202(
+        from provider: DAISYFileProvider, includesPages: Bool, admit: (String) throws -> Bool = { _ in true }
+    ) throws -> (ncc: DAISY202NCCResult, references: [String], markers: [String: [DAISY202PageMarker]]) {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
-        guard let nccPath = allFiles.first(where: {
-            $0.lowercased().hasSuffix("ncc.html") || $0.lowercased().hasSuffix("ncc.htm")
-        }) else {
+        guard let nccPath = nccPath(in: allFiles), try admit(nccPath) else {
             throw DAISYParserError.missingContent("No ncc.html found for DAISY 2.02")
         }
 
@@ -956,7 +968,7 @@ package enum DAISYParser {
             )
 
             // A missing SMIL file is skipped as before; a damaged one throws.
-            if let smil = try smilFiles.references(at: smilFile) {
+            if let smil = try smilFiles.references(at: smilFile, admit: admit) {
                 for ref in smil.textReferences {
                     let textPath = ParserUtilities.resolvedPackagePath(
                         ref,
@@ -973,29 +985,10 @@ package enum DAISYParser {
         // The page markers, by the text reference each stands in for.
         var pageMarkers: [String: [DAISY202PageMarker]] = [:]
         if includesPages {
-            pageMarkers = try pageMarkersByReference(nccResult.pages, nccPath: nccPath, smilFiles: &smilFiles)
+            pageMarkers = try pageMarkersByReference(nccResult.pages, nccPath: nccPath, smilFiles: &smilFiles, admit: admit)
         }
 
-        // If we found text references, extract and convert only those fragments.
-        if !textReferences.isEmpty {
-            let markdown = try extractDAISY202Fragments(
-                from: textReferences,
-                provider: provider,
-                includesPages: includesPages,
-                pageMarkers: pageMarkers
-            )
-            if !markdown.isEmpty { return markdown }
-        }
-
-        // Fallback: build Markdown from just the NCC headings
-        // (this happens for audio-only DAISY 2.02 books)
-        var markdown = ""
-        for heading in nccResult.headings {
-            let prefix = String(repeating: "#", count: min(heading.level, 6))
-            markdown += "\n\(prefix) \(heading.text)\n\n"
-        }
-
-        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (nccResult, textReferences, pageMarkers)
     }
 
     /// The page markers of a DAISY 2.02 book's NCC page entries (PG08), each
@@ -1012,14 +1005,15 @@ package enum DAISYParser {
     private static func pageMarkersByReference(
         _ pages: [NCCPage],
         nccPath: String,
-        smilFiles: inout DAISY202SMILCache
+        smilFiles: inout DAISY202SMILCache,
+        admit: (String) throws -> Bool
     ) throws -> [String: [DAISY202PageMarker]] {
         var markers: [String: [DAISY202PageMarker]] = [:]
         for (index, page) in pages.enumerated() {
             let fragment = ParserUtilities.splitFragment(page.href).fragment
             guard !fragment.isEmpty else { continue }
             let smilFile = ParserUtilities.resolvedPackagePath(page.href, relativeTo: nccPath, preserveFragment: false)
-            guard let smil = try smilFiles.references(at: smilFile),
+            guard let smil = try smilFiles.references(at: smilFile, admit: admit),
                   let source = smil.textReferencesByID[fragment] else { continue }
             let reference = ParserUtilities.resolvedPackagePath(source, relativeTo: smilFile, preserveFragment: true)
             guard !ParserUtilities.splitFragment(reference).fragment.isEmpty else { continue }
@@ -1072,16 +1066,11 @@ package enum DAISYParser {
                 doc = cachedDoc
                 html = cachedHTML
             } else {
-                guard let data = try provider.readFileIfPresent(at: split.path),
-                      let decodedHTML = String(data: data, encoding: .utf8)
-                        ?? String(data: data, encoding: .isoLatin1),
-                      !decodedHTML.isEmpty else {
-                    continue
-                }
-                html = decodedHTML
-                doc = try MarkupGuard.parse(decodedHTML)
+                guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
+                html = TextFileDecoder.markupText(data)
+                doc = try MarkupGuard.parse(html)
                 documents[split.path] = doc
-                htmlByPath[split.path] = decodedHTML
+                htmlByPath[split.path] = html
             }
 
             // A page's marker is written where its fragment stood. When the
@@ -1198,8 +1187,7 @@ package enum DAISYParser {
         guard !PublicationSemantics.isExcludedFromReadingFlow(element) else { return "" }
         var words = ""
         appendInlineWords(of: element, to: &words, ledger: ledger)
-        return words.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return DAISY202NCCParser.normalizedWhitespace(words)
     }
 
     /// Append the text of `node`'s children to `words`, in source order.
@@ -1236,9 +1224,7 @@ package enum DAISYParser {
     /// Read metadata from a DAISY 2.02 ncc.html
     private static func readDAISY202Metadata(from provider: DAISYFileProvider) throws -> DAISYMetadata? {
         let allFiles = provider.listFiles()
-        guard let nccPath = allFiles.first(where: {
-            $0.lowercased().hasSuffix("ncc.html") || $0.lowercased().hasSuffix("ncc.htm")
-        }) else {
+        guard let nccPath = nccPath(in: allFiles) else {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()
@@ -1291,10 +1277,10 @@ private struct DAISY202SMILCache {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged, whether the provider refused it or its XML breaks off; a
     ///   file is never half-read.
-    mutating func references(at path: String) throws -> DAISYSMILReferences? {
+    mutating func references(at path: String, admit: (String) throws -> Bool) throws -> DAISYSMILReferences? {
         if let known = filesByPath[path] { return known }
         let references: DAISYSMILReferences?
-        if let data = try provider.readFileIfPresent(at: path) {
+        if try admit(path), let data = try provider.readFileIfPresent(at: path) {
             references = try DAISYSMILParser(data: data, file: path).parseReferences()
         } else {
             references = nil

@@ -95,3 +95,28 @@ Anything else fails the test as before: a second failure, a skip, or no result i
 The job's status clears only when every run that ended badly failed by tests that then passed, so an error of xcodebuild's own still fails it.
 `ios-ui.log` holds a `SPRINGBOARD_REPORT` line for each report, a `SECOND_TRY none:` line when there was no second try (the summary's `Reason:` says why too), and the second run's output after a `RERUN_SPRINGBOARD` line.
 The second run's result bundle, `ios-ui-rerun.xcresult`, is not uploaded: the workflow keeps only the first runs' bundles.
+
+## Which process took a key
+<!-- id: which-process-took-key; keys: backboardd, KCMD, key command registrations, system.logarchive, keyboardFocus, pressFirstCommandKey, SpringBoard; src: TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/mac-list.py -->
+
+A hardware key that did nothing in an interface test may never have reached TextMouth.
+The simulator's own log, which is part of the test's recording, says which process got it.
+
+1. [Fetch the recording](testing-github-list.md#the-logs-and-the-recording) of the part.
+2. Take the diagnostics out of its `.xcresult` bundle, into a new folder:
+   `xcrun xcresulttool export diagnostics --path BUNDLE.xcresult --output-path FOLDER`
+3. Read the key lines of the `system.logarchive` in there:
+
+        /usr/bin/log show --archive FOLDER/…/system.logarchive --info --style compact --start 'YYYY-MM-DD HH:MM:SS' --end 'YYYY-MM-DD HH:MM:SS' --predicate 'process == "backboardd" AND (eventMessage CONTAINS "key command" OR eventMessage CONTAINS "KCMD")'
+
+   `--start` and `--end` are in your Mac's time zone, though the lines that come out are in UTC, as in the test's log.
+
+What the lines mean:
+- `sequence starting with key command` is a key going down, such as `cmd-b`, with the processes asked in turn: iOS's home screen (SpringBoard) is always among them, and TextMouth only once it has told its keys.
+- `new key command registrations for pid:N` is process N telling its keys.
+  An app does it when Command first goes down in a launch, mostly within 20 ms, once after 828 ms.
+- `KCMD: match in pid:N keyboardFocus` is the process that took the key.
+  With no such line, the key went to the app in front as an ordinary press.
+
+What the app itself made of a key that it got is in its notes (`TEXTMOUTH_UI_KEYS`, `MagicTapWindow.noteKey`).
+UIKit's own lines are of no use here: a Mac without that iOS version's simulator shows them as `compose failure`.

@@ -89,17 +89,12 @@ package enum PlainTextLines {
         var first = start
         var last = end
         // The space and the tab, the two whitespace scalars of one byte.
-        while first < last, isSpaceOrTab(bytes[first]) { first += 1 }
-        while last > first, isSpaceOrTab(bytes[last - 1]) { last -= 1 }
+        while first < last, Ascii.isSpaceOrTab(bytes[first]) { first += 1 }
+        while last > first, Ascii.isSpaceOrTab(bytes[last - 1]) { last -= 1 }
         guard first < last else { return "" }
         let line = String(decoding: UnsafeBufferPointer(rebasing: bytes[first..<last]), as: UTF8.self)
         // A byte beyond ASCII at either edge may be part of a whitespace
         // scalar (U+00A0, U+3000, and the rest of Zs): Foundation decides.
         return bytes[first] >= 0x80 || bytes[last - 1] >= 0x80 ? line.trimmingCharacters(in: .whitespaces) : line
-    }
-
-    /// Whether `byte` is a space or a tab.
-    private static func isSpaceOrTab(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09
     }
 }

@@ -192,8 +192,7 @@ package enum EPUBParser {
         if data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0xFF, 0xFE]) { return false }
         let utf8Mark: [UInt8] = [0xEF, 0xBB, 0xBF]
         let text = data.starts(with: utf8Mark) ? data.dropFirst(utf8Mark.count) : data
-        // XML's white space: space, tab, line feed, and carriage return.
-        guard let first = text.first(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }) else { return false }
+        guard let first = text.first(where: { !XMLEscaping.isWhitespace($0) }) else { return false }
         return first != UInt8(ascii: "<")
     }
 
@@ -485,7 +484,7 @@ package enum EPUBParser {
             }
 #if os(macOS)
         case .rebuildingTree:
-            let updatedXML = try updateOPFMetadata(opfXML: try decodedText(opfData), file: opfPath, metadata: metadata)
+            let updatedXML = try updateOPFMetadata(opfXML: TextFileDecoder.markupText(opfData), file: opfPath, metadata: metadata)
             updatedData = Data(updatedXML.utf8)
 #endif
         }
@@ -1112,7 +1111,7 @@ package enum EPUBParser {
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
     ///   records for it.
     package static func text(of entry: ArchiveEntry, in archive: Archive) throws -> String {
-        try decodedText(try data(of: entry, in: archive))
+        TextFileDecoder.markupText(try data(of: entry, in: archive))
     }
 
     /// The bytes of the archive member `entry`, read and checked as
@@ -1132,19 +1131,6 @@ package enum EPUBParser {
             reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
         }
         throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
-    }
-
-    /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or
-    /// ISO Latin 1 when it is not valid UTF-8.
-    package static func decodedText(_ data: Data) throws -> String {
-        guard let string = String(data: data, encoding: .utf8) else {
-            // Try other encodings
-            if let latin1 = String(data: data, encoding: .isoLatin1) {
-                return latin1
-            }
-            throw EPUBParserError.invalidOPF
-        }
-        return string
     }
 }
 

@@ -124,6 +124,21 @@ struct MaintenanceFileAccess: Sendable {
         isGone(url, dataDirectory: TextMouthPaths.root)
     }
 
+    /// Losing a DAISY or BARD entry file leaves the tracks or volumes
+    /// beside it. A text edit may also outlive its source, even before
+    /// the edit was recorded. Only the row and its index can stand alone.
+    func mayLoseLocalContent(of book: Book) -> Bool {
+        if !book.filePath.isEmpty, !isGone(book.bookFileURL) { return true }
+        guard !book.tmbDirectoryName.isEmpty else { return false }
+        return DatalessFiles.withoutDownloading {
+            guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return true }
+            // Look beyond a missing source only. An unreadable package
+            // can still hold the only copy, unlike one known to be gone.
+            guard let paths = try? FolderContents.allRegularFilePaths(in: package) else { return !isGone(package) }
+            return paths.contains { $0 != PackageFileNames.bookInfoFileName && $0 != PackageFileNames.contentIndexFileName }
+        }
+    }
+
     /// `isGone(_:)`, where the data directory is `root`.
     func isGone(_ url: URL, dataDirectory root: URL) -> Bool {
         guard presence(of: url) == .absent, !Self.isItem(url, inside: root) || Self.hasItem(at: root) else { return false }
@@ -334,10 +349,22 @@ struct MaintenanceFileAccess: Sendable {
         }
     }
 
-    /// Whether `url` names an item inside the folder `folder`, comparing
-    /// standardized paths.
-    static func isItem(_ url: URL, inside folder: URL) -> Bool {
-        url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
+    /// A file strictly below `folder`. The Inbox checks where a link leads.
+    /// Maintenance normally checks where the link itself is stored.
+    static func isItem(_ url: URL, inside folder: URL, resolvingSymlinks: Bool = false) -> Bool {
+        guard url.isFileURL, folder.isFileURL else { return false }
+        // The Inbox has always standardized before following links.
+        func path(of url: URL) -> String {
+            let standard = url.standardizedFileURL
+            return (resolvingSymlinks ? standard.resolvingSymlinksInPath() : standard).path
+        }
+        let item = path(of: url)
+        let parent = path(of: folder)
+        // Compare complete components without building two arrays per book.
+        // The slash must be a whole Character even before a combining mark.
+        // The root already supplies its slash and cannot be its own child.
+        if parent == "/" { return item != "/" && item.hasPrefix("/") }
+        return !parent.isEmpty && item.hasPrefix(parent + "/")
     }
 }
 
@@ -447,6 +474,60 @@ struct BookFileReading: Equatable, Sendable {
         DatalessFiles.withoutDownloading { (try? Files(of: book))?.stamps == stamps }
     }
 
+    /// A title, author or ISBN can outlive every file. Count files here or available through Download Now,
+    /// without downloading or hashing them. A track folder holding only a manifest or cover is empty too.
+    static func hasContent(
+        _ book: Book, syncIsOn: Bool = SyncActivity.isOn, storeID: UUID? = nil, in library: Library? = nil
+    ) -> Bool {
+        DatalessFiles.withoutDownloading {
+            guard !book.filePath.isEmpty else { return false }
+            let access = MaintenanceFileAccess.live
+            let source = book.bookFileURL
+            if let away = access.fileInCloud(of: book, reading: .content) {
+                // A dataless companion alone cannot bring back a missing book.
+                if access.isInCloud(away) { return access.presence(of: source) != .absent }
+                let package = book.tmbDirectory
+                if SyncPlaceholder.awaitsWebLoad(package) { return book.webSource != nil }
+                // A stale pointer can name a different store, a previous
+                // edition, or even the book about to be deleted. Only an
+                // owner of this same package can supply its files (B342).
+                guard syncIsOn, let pointer = StoreFetch.storedPointer(in: package),
+                      storeID == nil || pointer.storeID == storeID, !pointer.manifest.isEmpty,
+                      pointer.formatVersion == SyncFormats.currentVersion, pointer.recording?.isReplaced != true,
+                      pointer.files.isEmpty || pointer.files.contains(where: { $0.role == "content" && $0.size > 0 })
+                else { return false }
+                return pointer.bookID == book.id || library?.booksInPackage(of: book.id).contains { $0.id == pointer.bookID } == true
+            }
+            // A link into the package being removed has the target's size
+            // now, but would break as soon as that package went. Use the
+            // same containment check as Remove, including linked parents.
+            if book.tmbDirectoryName.isEmpty {
+                guard !FileImportService.isSymbolicLink(source) else { return false }
+            } else if (try? FileImportService.managedPackageURLForDeletion(book)) == nil {
+                return false
+            }
+            if book.format == .rtfd {
+                // A picture left in the package isn't the document.
+                guard let text = try? RTFDocumentReader.documentFile(at: source, as: .rtfd) else { return false }
+                return (FileStamp(of: text)?.byteCount ?? 0) > 0
+            }
+            if FolderContents.isFolder(source) {
+                guard book.format.isAudio, let tracks = try? AudioBookParser.audioFiles(in: source, scan: .package) else {
+                    return false
+                }
+                // The manifest can name more tracks than the folder still holds.
+                if let location = AudioManifestLocation.find(in: source),
+                   (try? AudioManifestCheck.checkedManifest(at: location, audioFolder: source, scan: .package)) == nil {
+                    return false
+                }
+                return !tracks.isEmpty && tracks.allSatisfy { (FileStamp(of: $0)?.byteCount ?? 0) > 0 }
+            }
+            guard let files = try? Files(of: book) else { return false }
+            if case .loose(let package) = files, !package.missingPaths.isEmpty { return false }
+            return files.stamps?.values.contains { $0.byteCount > 0 } == true
+        }
+    }
+
     /// A book's own files, as its kind keeps them.
     private enum Files {
         case one(URL)
@@ -526,7 +607,7 @@ struct BookFileReading: Equatable, Sendable {
         let file = book.bookFileURL
         if book.format.isAudio {
             let isAnothers = FolderContents.isFolder(file)
-                ? countsAudioEdits && Self.holdsEditedTracks(book) : isHeldElsewhere()
+                ? countsAudioEdits && Self.canShowAnothersChecksum(of: book) : isHeldElsewhere()
             return isAnothers ? .isAnothers : .isUnproven
         }
         // A DAISY book or one that came as a folder is known by the checksum of what it was packed from.
@@ -539,18 +620,60 @@ struct BookFileReading: Equatable, Sendable {
     /// Whether the files of `book` can show by themselves that its row has another file's checksum. An audiobook's can't
     /// unless its tracks were edited, and they are too long to be read for nothing.
     static func canShowAnothersChecksum(of book: Book) -> Bool {
-        !book.format.isAudio || holdsEditedTracks(book)
+        guard book.format.isAudio else { return true }
+        guard let edited = editedTracks(in: book), !edited.isEmpty else { return false }
+        // The checksum of an edit made here differs from a full reading
+        // by design. B269 must not split two copies with the same edits.
+        return book.audioImportHash == nil || checksum(of: edited, in: book) != book.md5Hash
     }
 
-    /// Whether `book` is a folder of tracks one of which holds edits made in the audio editor. Saving an edit leaves the
-    /// row the checksum of the archive, whose tracks these no longer are (B269).
-    private static func holdsEditedTracks(_ book: Book) -> Bool {
+    /// The saved list still describes the track from before the render
+    /// until the row has been written (B260). Count its new sound once.
+    static func checksumOfTracks(in book: Book, after render: AudioEditBookRender.Result) -> String? {
+        guard var tracks = editedTracks(in: book) else { return nil }
+        tracks.removeAll { $0.path == render.audioFile || $0.path == render.replacedFile }
+        if render.appliedEditCount > 0 {
+            tracks.append(AudioEditedFile(path: render.audioFile, checksum: render.checksum))
+        }
+        return checksum(of: tracks, in: book)
+    }
+
+    /// The imported archive identifies the unedited tracks. Combine it
+    /// with each saved render's path and checksum, in path order (FU126).
+    /// Reading every file again would delay Save and let an unreadable
+    /// cover stop it after the track was written. Only older edits can
+    /// lack a checksum. If one is unavailable, leave the row for B269.
+    static func checksum(of tracks: [AudioEditedFile], in book: Book) -> String? {
+        if tracks.isEmpty { return book.audioTrackSourceHash }
+        var parts = [(path: "", digest: book.audioTrackSourceHash)]
+        for track in tracks {
+            let hash: String
+            if let saved = track.checksum {
+                hash = saved
+            } else {
+                // An old edit list can name a missing track or a link.
+                // Never read a different file to fill in its checksum.
+                let package = book.tmbDirectory
+                guard track.path.hasPrefix(book.fileInPackage + "/"),
+                      let file = AudioEditPackage.url(of: track.path, in: package),
+                      AudioEditPackage.path(of: file, in: package) == track.path,
+                      let read = AudioEditPackage.checksum(of: track.path, in: package) else { return nil }
+                hash = read
+            }
+            parts.append((track.path, hash))
+        }
+        return ContentChecksum.folderHash(ofDigests: parts)
+    }
+
+    /// The tracks with edits on disk. Before 0.6.16 a save left the
+    /// archive checksum on these books, which a sync still repairs (B269).
+    static func editedTracks(in book: Book) -> [AudioEditedFile]? {
         let package = BookPackage(book)
         guard package.isPackage, FolderContents.isFolder(book.bookFileURL),
               case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: package.url, bookFile: book.fileInPackage)
-        else { return false }
+        else { return nil }
         // Every edit undone and saved, the track is the first one again: the file then holds none of the edits.
-        return history.files.contains { $0.lastRenderedAt != nil && $0.renderedCursor != 0 }
+        return history.files.compactMap { $0.lastRenderedAt != nil && $0.renderedCursor != 0 ? $0.file : nil }
     }
 }
 

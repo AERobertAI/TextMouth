@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Page Breaks in textutil's Documents
 
@@ -45,6 +46,11 @@ package enum TextutilPageBreaks {
     /// The value of the `role` attribute of the element that stands for a page
     /// break; the converter's page-break test (`PublicationSemantics.isPageBreak`).
     package static let pageBreakRole = "doc-pagebreak"
+
+    /// The opening of the empty HTML span that marks a page break.
+    package static let pageBreakSpanOpening = "<span role=\"\(pageBreakRole)\"" // l10n: no (generated markup, not interface text)
+    /// The empty HTML span that begins page `number`.
+    package static func pageBreakSpan(_ number: Int) -> String { pageBreakSpanOpening + " aria-label=\"\(number)\"></span>" } // l10n: no (generated markup, not interface text)
 
     // MARK: Letters and Digits
 
@@ -322,10 +328,11 @@ package enum TextutilPageBreaks {
 
     // MARK: Log Lines
 
-    /// The line logged for a document whose plain-text run failed or was
-    /// stopped (`why` in words); the document is read without pages.
-    package static func failedLogLine(fileName: String, why: String) -> String {
-        "TEXTUTIL_PAGES_FAILED: \(fileName): \(why)"
+    /// Keep the converter's English reason. If a file goes missing
+    /// between runs, a system message could be localized or name a path.
+    package static func failedLogLine(fileName: String, error: any Error) -> String {
+        let why = ErrorLogDescription.englishDescription(of: error) ?? error.logSummary
+        return "TEXTUTIL_PAGES_FAILED: \(fileName): \(why)"
     }
 
     /// The line logged for a page break dropped because the plain text and

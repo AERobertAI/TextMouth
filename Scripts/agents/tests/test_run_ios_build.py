@@ -142,6 +142,15 @@ class SummaryTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     """The build is the committed iPhone scheme, for a generic Simulator, unsigned, and runs no test."""
 
+    def test_the_candidate_builds_a_testable_release_app_for_the_unit_bundle(self):
+        """A Debug interface run keeps the scheme defaults. Only the candidate units use the full profile."""
+        command = ios.build_command("build/x", release=True)
+        self.assertEqual(command[command.index("-configuration") + 1], "Release")
+        for setting in ("SWIFT_LTO=YES", "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES", "SWIFT_OPTIMIZATION_LEVEL=-Osize"):
+            self.assertIn(setting, command)
+        self.assertNotIn("-internalize-at-link", " ".join(command))
+        self.assertNotIn("-configuration", ios.build_command("build/x"))
+
     def test_the_command_builds_for_testing_without_signing_or_a_device(self):
         command = ios.build_command("build/x")
         self.assertEqual(command[:2], ["xcodebuild", "build-for-testing"])
@@ -175,6 +184,15 @@ class CommandTests(unittest.TestCase):
 
 class RunTests(unittest.TestCase):
     """main() with a stand-in for xcodebuild."""
+
+    def test_the_candidate_build_requires_a_github_runner(self):
+        """Do not let a full link run on a development Mac even if its request is copied there."""
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), \
+                mock.patch.object(ios, "run_build", side_effect=AssertionError("started a build")), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            status = ios.main(["--release-units"])
+        self.assertEqual(status, 2)
+        self.assertIn("GitHub", error.getvalue())
 
     def run_main(self, script, *arguments):
         """Runs main with the build replaced by `script` (Python source); returns (status, output folder text files)."""
@@ -979,8 +997,9 @@ class SplitSizeTests(unittest.TestCase):
             (root / ".github" / "test-request.json").write_text(request)
         simulator_runs = []
 
-        def simulator(derived, architecture=None):
-            """A Simulator build that counts itself."""
+        def simulator(derived, architecture=None, *, release=False):
+            """Check the profile requested of the build without invoking Xcode."""
+            self.assertEqual(release, flag == "--release-units")
             simulator_runs.append(1)
             return [sys.executable, "-c", "print('** TEST BUILD SUCCEEDED **')"]
 
@@ -992,6 +1011,14 @@ class SplitSizeTests(unittest.TestCase):
         # Its files alone: the folder of the device build's own files (FILES_FOLDER) is read by the tests about it.
         files = {path.name: path.read_text() for path in self.out.iterdir() if path.is_file()}
         return files, root / "build" / "remote-DerivedData-ios" / "device", len(simulator_runs)
+
+    def test_candidate_units_build_only_the_optimized_simulator_app(self):
+        """Even a size request cannot turn a unit part into the separate device measurement."""
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(ios.runner_module_cache, "prepare"):
+            files, device, builds = self.run_split('{"ios_size": true}', "--release-units")
+        self.assertEqual(builds, 1)
+        self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"))
+        self.assertFalse(device.exists())
 
     def test_no_size_builds_the_simulator_app_and_never_the_device_app_even_when_asked(self):
         files, device, simulator_runs = self.run_split('{"ios_size": true}', "--no-size")

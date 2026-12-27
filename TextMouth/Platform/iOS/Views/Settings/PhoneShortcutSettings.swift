@@ -6,6 +6,7 @@ import UIKit
 struct PhoneShortcutSettings: View {
     @ObservedObject private var manager = PhoneShortcutHost.manager
     @State private var confirmReset = false
+    @State private var confirmations = SheetConfirmations()
     @Environment(\.dismiss) private var dismiss
     private typealias Words = ShortcutsSettingsWording
 
@@ -56,14 +57,17 @@ struct PhoneShortcutSettings: View {
                 PhoneShortcutCapture { key, time in manager.tryPhoneKey(key, at: time) }
             }
         }
-        .onDisappear { manager.endPhoneTrial() }
+        .onDisappear {
+            confirmations.close()
+            manager.endPhoneTrial()
+        }
         .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
             manager.endPhoneTrial()
         }
         .alert(Words.resetAllAlertTitle, isPresented: $confirmReset) {
             Button(Words.resetAllConfirm, role: .destructive) {
                 manager.resetPhoneShortcuts(Self.actions)
-                VoiceOverAnnouncer.announceAfterSheetCloses(Words.resetDone, from: nil)
+                confirmations.say(Words.resetDone)
             }
             Button(CommonWording.cancel, role: .cancel) {}
         } message: {

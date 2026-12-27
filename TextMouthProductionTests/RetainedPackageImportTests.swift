@@ -272,7 +272,7 @@ final class RetainedPackageImportTests: XCTestCase {
 
         let source = try FileImportService.identifyTMBPackage(at: other)
         XCTAssertEqual(
-            FileImportService.retainedPackage(matching: source)?.resolvingSymlinksInPath().path,
+            try FileImportService.retainedPackage(matching: source)?.resolvingSymlinksInPath().path,
             book.tmbDirectory.resolvingSymlinksInPath().path
         )
         let imported = try FileImportService.importTMBPackage(source)

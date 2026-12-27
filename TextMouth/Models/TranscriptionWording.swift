@@ -160,19 +160,23 @@ enum TranscriptionWording {
         return InterfaceLanguage.current.locale.localizedString(forLanguageCode: code) ?? identifier
     }
 
-    /// The approximate size of one language's speech model: the system's
-    /// asset catalog lists about 140 MB (TRANSCRIPTION-RESEARCH-2026-10-03.md),
-    /// and the download's progress gives no size before it starts.
-    static var modelSize: String {
-        // Translators: The approximate size of one language's speech model, said in the Download button's label. MB means megabytes.
+    /// The catalog listed 138,412,032 bytes for the model shared by all
+    /// English regions (TRANSCRIPTION-RESEARCH-2026-10-03.md).
+    private static var modelSize: String {
+        // Translators: The approximate size of the English speech model, said in the Download button's label. MB means megabytes.
         InterfaceText.line("transcription.modelSize", "about 140 MB")
     }
 
-    /// The button that downloads a language's model: "Download the English
-    /// model, about 140 MB". Nothing downloads without this press.
-    static func downloadTitle(languageName: String) -> String {
-        // Translators: Button of the Transcribe Audio sheet that downloads a language's speech model. %1$@ is the language's name, such as "English"; %2$@ is the model's approximate size, such as "about 140 MB".
-        InterfaceText.line("transcription.downloadTitle", "Download the \(languageName) model, \(modelSize)")
+    /// Use the language code, never its translated name, to decide
+    /// whether a size is known before the download starts.
+    static func downloadTitle(for identifier: String) -> String {
+        let languageName = modelLanguageName(of: identifier)
+        if Locale(identifier: identifier).language.languageCode == .english {
+            // Translators: Button of the Transcribe Audio sheet that downloads a language's speech model. %1$@ is the language's name, such as "English"; %2$@ is the model's approximate size, such as "about 140 MB".
+            return InterfaceText.line("transcription.downloadTitle", "Download the \(languageName) model, \(modelSize)")
+        }
+        // Translators: Button in Transcribe Audio and iPhone Settings for a speech model whose size is unknown. %@ is the language name, such as "French".
+        return InterfaceText.line("transcription.downloadTitle.noSize", "Download the \(languageName) model")
     }
 
     /// What the download button does.

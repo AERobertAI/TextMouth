@@ -38,12 +38,33 @@ package enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
     }
 
     package var errorDescription: String? {
-        PackageDamage.message(file: path, reason: reason, container: .archive)
+        if case .pastLimit(let file, let limit) = self {
+            return ArchiveEntryWording.tooLarge(file, limit: limit)
+        }
+        return PackageDamage.message(file: path, reason: reason, container: .archive)
     }
 
     /// The error in English for the debug log (FR34).
     package var logDescription: String {
-        PackageDamage.logMessage(file: path, reason: reason, container: .archive)
+        if case .pastLimit(let file, let limit) = self {
+            return "“\(file)” is too large. TextMouth reads up to \(limit) bytes per file." // l10n: no (debug log)
+        }
+        return PackageDamage.logMessage(file: path, reason: reason, container: .archive)
+    }
+}
+
+/// Why an entry cannot be read even in an intact copy of an archive.
+enum ArchiveEntryWording {
+    /// Names the destination both entries would need inside the archive.
+    static func nameTaken(_ name: String) -> String {
+        // Translators: An archive import stopped because two items would overwrite each other. %@ is their file name.
+        InterfaceText.line("archiveEntry.nameTaken", "Two items in the archive have the same name, “\(name)”.")
+    }
+
+    /// Names the entry and the limit for its kind.
+    static func tooLarge(_ file: String, limit: Int64) -> String {
+        // Translators: A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.
+        InterfaceText.line("archiveEntry.tooLarge", "“\(file)” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file.")
     }
 }
 
@@ -68,6 +89,32 @@ extension Archive {
 
 // MARK: - Finding Entries
 
+/// The same lookup for a ZIP member and a file in an unpacked book.
+/// Keep the first value for each spelling. Only files are candidates
+/// when the reference has to be matched without regard to case.
+struct PackagePathIndex<Value> {
+    private(set) var exact: [String: Value] = [:]
+    private var firstFile: [String: Value] = [:]
+
+    /// Register one entry in listing order.
+    mutating func add(_ value: Value, at path: String, isFile: Bool) {
+        if exact[path] == nil { exact[path] = value }
+        guard isFile else { return }
+        let folded = path.lowercased()
+        if firstFile[folded] == nil { firstFile[folded] = value }
+    }
+
+    /// The first file in any case, including an exact match.
+    func matchingCaseInsensitively(_ path: String) -> Value? {
+        firstFile[path.lowercased()]
+    }
+
+    /// Prefer an exact spelling, even if another case came first.
+    func file(_ path: String) -> Value? {
+        exact[path] ?? matchingCaseInsensitively(path)
+    }
+}
+
 /// An archive with its entries indexed by path, read from its central
 /// directory once.
 ///
@@ -89,10 +136,8 @@ package struct IndexedArchive {
     package let archive: Archive
     /// Every entry, in the order the archive's central directory lists them.
     package let entries: [ArchiveEntry]
-    /// The first entry at each path.
-    private let entriesByPath: [String: ArchiveEntry]
-    /// The first file entry at each path, lowercased.
-    private let filesByLowercasedPath: [String: ArchiveEntry]
+    /// Every entry by path and every file by its case-insensitive path.
+    private let paths: PackagePathIndex<ArchiveEntry>
     /// The first entry at each path that TextMouth read wrong before B188.
     private let entriesByFormerPath: [String: ArchiveEntry]
 
@@ -100,22 +145,13 @@ package struct IndexedArchive {
     /// by the one TextMouth read before B188 when `byFormerPaths` says so.
     package init(_ archive: Archive, byFormerPaths: Bool = false) {
         var entries: [ArchiveEntry] = []
-        var entriesByPath: [String: ArchiveEntry] = [:]
-        var filesByLowercasedPath: [String: ArchiveEntry] = [:]
+        var paths = PackagePathIndex<ArchiveEntry>()
         var entriesByFormerPath: [String: ArchiveEntry] = [:]
         for listed in archive.entries {
             let entry = byFormerPaths ? ArchiveEntry(listed.entry, path: listed.formerPath) : listed
             entries.append(entry)
             let path = entry.path
-            if entriesByPath[path] == nil {
-                entriesByPath[path] = entry
-            }
-            if entry.type == .file {
-                let lowercased = path.lowercased()
-                if filesByLowercasedPath[lowercased] == nil {
-                    filesByLowercasedPath[lowercased] = entry
-                }
-            }
+            paths.add(entry, at: path, isFile: entry.type == .file)
             let formerPath = entry.formerPath
             if formerPath != path, entriesByFormerPath[formerPath] == nil {
                 entriesByFormerPath[formerPath] = entry
@@ -123,21 +159,20 @@ package struct IndexedArchive {
         }
         self.archive = archive
         self.entries = entries
-        self.entriesByPath = entriesByPath
-        self.filesByLowercasedPath = filesByLowercasedPath
+        self.paths = paths
         self.entriesByFormerPath = entriesByFormerPath
     }
 
     /// The first entry at exactly `path`.
     package subscript(path: String) -> ArchiveEntry? {
-        entriesByPath[path]
+        paths.exact[path]
     }
 
     /// The first file entry whose path matches `path` without regard to
     /// case, as `entries.first { $0.type == .file && $0.path.lowercased()
     /// == path.lowercased() }` finds it.
     package func file(matchingCaseInsensitively path: String) -> ArchiveEntry? {
-        filesByLowercasedPath[path.lowercased()]
+        paths.matchingCaseInsensitively(path)
     }
 
     /// The entry at exactly `path`, or else the first file entry whose path
@@ -147,7 +182,7 @@ package struct IndexedArchive {
     /// entry that TextMouth read as `path` before B188: a book whose maker
     /// misread its names the same way refers to them so, and opened.
     package func file(at path: String) -> ArchiveEntry? {
-        self[path] ?? file(matchingCaseInsensitively: path) ?? entriesByFormerPath[path]
+        paths.file(path) ?? entriesByFormerPath[path]
     }
 }
 
@@ -317,6 +352,17 @@ package enum ArchiveEntryReader {
             return "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
         }
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
+    }
+
+    /// A document's text can still parse with changed words. Hold the
+    /// import to the ZIP's checksum, but leave an older book readable to
+    /// the same extent as when its listing ends early.
+    static func readDocumentPart(
+        _ entry: ArchiveEntry, in archive: Archive, limit: Int64? = nil, holdingToDeclaredSize: Bool = false
+    ) throws -> Data {
+        let part = try read(entry, in: archive, limit: limit, holdingToDeclaredSize: holdingToDeclaredSize)
+        if ArchiveListing.isEnforced, !entry.matches(part.checksum) { throw Archive.ArchiveError.invalidCRC32 }
+        return part.data
     }
 
     /// Reads `entry` of `archive` wholly into memory and returns its bytes

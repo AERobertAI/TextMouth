@@ -172,6 +172,11 @@ enum BrailleFileWriter {
     /// ranges, as the layout holds it.
     /// - Throws: `EightDotCell`, as `brf(pages:lineEnd:)` does.
     static func pef(pages: [[String]], metadata: PEFMetadata, format: BraillePageFormat) throws -> Data {
+        // Every PEF metadata value goes into element text, so quotes stay.
+        func escaped(_ text: String) -> String {
+            XMLEscaping.omittingForbidden(text, escapingQuotes: false)
+        }
+
         let format = format.clamped
         var lines = [
             #"<?xml version="1.0" encoding="UTF-8"?>"#, // l10n: no (PEF file syntax)
@@ -210,27 +215,5 @@ enum BrailleFileWriter {
         }
         lines += ["\t\t\t</section>", "\t\t</volume>", "\t</body>", "</pef>", ""]
         return Data(lines.joined(separator: "\n").utf8)
-    }
-
-    // MARK: XML
-
-    /// `text` as XML element content: `&`, `<`, and `>` escaped, and the
-    /// characters XML 1.0 forbids (controls other than tab, LF, and CR, and
-    /// U+FFFE and U+FFFF) left out, so that an odd title cannot make the
-    /// file unreadable. Every text PEF holds here is element content; the
-    /// attributes are numbers.
-    private static func escaped(_ text: String) -> String {
-        var result = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "&": result.append(contentsOf: "&amp;".unicodeScalars)
-            case "<": result.append(contentsOf: "&lt;".unicodeScalars)
-            case ">": result.append(contentsOf: "&gt;".unicodeScalars)
-            case "\u{9}", "\u{A}", "\u{D}": result.append(scalar)
-            case "\u{0}"..."\u{1F}", "\u{FFFE}", "\u{FFFF}": continue
-            default: result.append(scalar)
-            }
-        }
-        return String(result)
     }
 }

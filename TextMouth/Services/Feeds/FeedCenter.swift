@@ -1079,13 +1079,11 @@ final class FeedCenter: ObservableObject {
     /// once.
     func comingBack(of stopped: [FeedDownloadManager.Cancellation.Stopped]) -> FeedCancelReturn {
         var counted: [UUID: Set<FeedItem.ID>] = [:]
-        let byItself = stopped.filter { download in
+        let byItself = stopped.count { download in
             guard let record = store.record(of: download.feedID), let item = record.item(download.itemID),
                   Self.ruleWouldDownload(item) else { return false }
-            let feedCounts = counted[download.feedID] ?? Self.countedItemIDs(in: record, under: itemPolicy(of: download.feedID))
-            counted[download.feedID] = feedCounts
-            return feedCounts.contains(download.itemID)
-        }.count
+            return countedIDs(of: download.feedID, in: record, memo: &counted).contains(download.itemID)
+        }
         return FeedCancelReturn(byItself: byItself, byDownload: stopped.count - byItself)
     }
 
@@ -1096,12 +1094,16 @@ final class FeedCenter: ObservableObject {
     private func retryCountedPutOffDownloads() {
         var counted: [UUID: Set<FeedItem.ID>] = [:]
         downloads.retryPutOffDownloads { request in
-            let feedCounts = counted[request.feedID] ?? store.record(of: request.feedID).map {
-                Self.countedItemIDs(in: $0, under: itemPolicy(of: request.feedID))
-            } ?? []
-            counted[request.feedID] = feedCounts
-            return feedCounts.contains(request.itemID)
+            countedIDs(of: request.feedID, memo: &counted).contains(request.itemID)
         }
+    }
+
+    /// Count each feed once per pass, reusing the record already read for Cancel.
+    private func countedIDs(of id: UUID, in record: FeedRecord? = nil, memo: inout [UUID: Set<FeedItem.ID>]) -> Set<FeedItem.ID> {
+        if let known = memo[id] { return known }
+        let ids = (record ?? store.record(of: id)).map { Self.countedItemIDs(in: $0, under: itemPolicy(of: id)) } ?? []
+        memo[id] = ids
+        return ids
     }
 
     /// Passes a download's event on to the engine's listeners, and, when a

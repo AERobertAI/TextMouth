@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Writes one text block's string as inline HTML: its style runs as `strong`
 /// and `em`, its links as `a`, its line breaks as `br`, a named anchor at
@@ -35,18 +36,10 @@ package struct KFXInlineText {
     /// node counts as one code point, as the book's offsets count it.
     package static let placeholder: Unicode.Scalar = Unicode.Scalar(0xFDD0 as UInt32) ?? "\u{FFFD}"
 
-    /// Writes `scalar` as HTML into `out`: the characters HTML gives meaning
-    /// to escaped, and the control characters (other than the line and tab
-    /// characters, which have no place in a book's words) left out.
+    /// KFX drops C0 controls except tab, LF and CR, but keeps U+FFFE and U+FFFF.
     private static func append(_ scalar: Unicode.Scalar, to out: inout String) {
-        switch scalar {
-        case "&": out += "&amp;"
-        case "<": out += "&lt;"
-        case ">": out += "&gt;"
-        case "\"": out += "&quot;"
-        case "\u{0}"..."\u{8}", "\u{B}", "\u{C}", "\u{E}"..."\u{1F}": break
-        default: out.unicodeScalars.append(scalar)
-        }
+        guard scalar.value >= 0x20 || XMLEscaping.isWhitespace(scalar) else { return }
+        XMLEscaping.appendHTML(scalar, to: &out, escapingQuotes: true)
     }
 
     /// Escapes the characters HTML gives meaning to.

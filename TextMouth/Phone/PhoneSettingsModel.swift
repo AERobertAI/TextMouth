@@ -657,6 +657,15 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// The same page names and explanation as the Mac's Braille tab.
+    static var printPageNumbers: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BrailleSettingsWording.printPagesLabel,
+            hint: BrailleSettingsWording.printPagesHint,
+            showsHintAsCaption: true
+        )
+    }
+
     // MARK: Feeds (FR53, phase F2)
 
     /// Under Feeds: the Mac's "Refresh every feed when TextMouth opens".
@@ -703,10 +712,11 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
-    /// Under Removal Behavior. The Mac's hint for it isn't used: it offers
-    /// keeping the files in the library folder, which a phone's removal
-    /// doesn't (the spec, under "Removing a book"), and the spec gives none.
-    static var confirmBeforeRemoving: PhoneSettingsSwitch { PhoneSettingsSwitch(title: Words.confirmBeforeRemoving.title) }
+    /// Only the sync warning applies here. The Mac offers to keep files
+    /// in the library folder and the iPhone uses Recently Deleted.
+    static var confirmBeforeRemoving: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: Words.confirmBeforeRemoving.title, hint: RemovalWording.syncExplanation)
+    }
 }
 
 // MARK: - A Number With an Off Value (FR53, phase F2)

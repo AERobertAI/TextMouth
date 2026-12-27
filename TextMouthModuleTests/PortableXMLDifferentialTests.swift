@@ -732,11 +732,11 @@ final class PortableXMLDifferentialTests: XCTestCase {
     /// (with a search of its whole stack for every stray end tag).
     func testAHugeDocumentOfStrayEndTagsIsRefusedPromptly() {
         let hostile = String(repeating: "<a></q>", count: 100_000)
-        let started = Date()
+        let started = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try PortableXMLDocument(xmlString: hostile, options: [.documentTidyXML])) { error in
             XCTAssertEqual(error as? PortableXMLError, .tooDeep)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the refusal reads only the first few hundred tags")
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: started), 5, "the refusal reads only the first few hundred tags")
     }
 
     /// Letting a tree go does not recurse, however deep it is, so a crafted

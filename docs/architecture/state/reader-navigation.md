@@ -239,16 +239,17 @@ It then listens again for the end of the play under way, as the play of its trac
 A reader still loading keeps the edit until its load ends.
 
 ## Search in Book on transcribed audiobooks
-<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchResult.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Parsers/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
-
-Search in Book on a transcribed audiobook, and Go Back (FR05): what the search reads, how a result is timed and chosen, and the jump's way back.
+<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchResult.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Parsers/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
 
 - Owner: ReaderViewModel, with the sheet's own BookSearchModel.
-  ReaderViewModel.canSearchText says whether there is a text to search: a text book that has loaded, or an audiobook whose content holds a transcript's text (any other audiobook has only spacing that counts time).
-  ReaderViewModel.searchCorpus copies what a search reads, so that it can run off the main actor.
-  That is a text book's chapters with its headings, or the transcript's chapter texts, named by the audio chapters' titles alone, since an audiobook's headings count audio time.
-  A transcript's corpus comes with a BookSearchTiming (Models/BookSearchTiming.swift: where each audio chapter begins, forTranscript(_:audioChapters:), and TranscriptText.chapterTime(atTextOffset:inChapter:)).
-  So each BookSearchResult of a transcript carries the time it is heard (time, and timedLabel for its row and its rotor entry).
+  ReaderViewModel.canSearchText requires a loaded text book or an audiobook with transcript text.
+  Its searchCorpus copies the chapters and headings for work off the main actor.
+  A transcript uses the audio chapter titles alone, since audio headings count time.
+  BookSearchTiming.time adds the chapter's start to TranscriptText.chapterTime to give BookSearchResult its time and timedLabel for the row and rotor.
+  For a time with a colon that TimeEntry accepts, BookSearchTiming searches nonempty chapters by first speech, then sentences by start, halving each range.
+  It takes the last sentence begun, even across silent chapters, or the first before speech begins.
+  BookSearchEngine puts it before text matches within the same limit, with a distinct ID even if the whole sentence matches.
+  Search Library's search for a moved match asks for text alone.
   ReaderViewModel.transcriptWithheld (a TranscriptTextWithheld) is why a book that has a transcript shows none of its text.
   It is set by the load (TranscriptTextLoader.Load.withheld, or editHeld when readContent holds a text edit for an audiobook) and cleared by showTranscript(_:).
   ReaderViewModel.pendingJumpAnnouncement holds what to say once the sheet has closed.
@@ -256,7 +257,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
 - Who may write it: ReaderPanelCommands (ReaderView.swift) takes the searchInBook notification: it toggles the sheet while canSearchText holds, and for a loaded audiobook that cannot be searched says why instead (announceNoTextToSearch(hasTranscript:), BookSearchWording.noTextToSearch).
   BookSearchWording.noTextToSearch names Transcribe Audio only for a book that offers it, and takes a reason the load found as proof that the book has a transcript, whatever TranscribedBooks has noted of it yet.
   The toolbar's Search button is there only while canSearchText holds.
-  The sheet (ReaderPanelSheets.searchSheet) hands a chosen result to navigateToTranscriptSearchResult(chapterIndex:textOffset:) for a transcript.
+  Both sheets call goToSearchResult(chapterIndex:characterOffset:inTranscript:), which sends transcript results to navigateToTranscriptSearchResult(chapterIndex:textOffset:).
   That converts the text offset to an audio offset (TranscriptText.audioOffset(atTextOffset:inChapter:)) and jumps through navigatePreservingReturnPosition, honouring Auto-play on navigate (autoPlayIfEnabled()).
   It sets pendingJumpAnnouncement (BookSearchWording.movedTo(time:location:)), which the sheet's onDismiss speaks through announcePendingJump().
   The text book's counterpart is navigateToSearchResult.
@@ -264,10 +265,8 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   In the reader, `goBack()` first tries `returnToFormattedLink()`, then returns to a saved position if one exists and otherwise says `BookSearchWording.nothingToGoBackTo`.
   A click, Space, Return, and VoiceOver's activation of a result's row (`LongListRow.ownPress`) all go to the result through choose(_:), for every book, and close the sheet.
 - How others observe it: BookSearchView draws a timed result's row with its time as TimeFormatting.format, no Display picker (isTimed), and the field hint BookSearchWording.transcriptFieldHint; SearchResultRow's positionText and accessibilityDescription are internal, so tests read what a row says.
-- Shared with the iPhone's Search in Book (0.4.4; the phone's side is in [The iPhone reader](../platforms-phone-reader.md#search-in-book)), with the Mac's behavior unchanged:
-  - The Mac's sheet hands a chosen result to goToSearchResult(chapterIndex:characterOffset:inTranscript:) (ReaderView.swift, searchSheet), which chooses between navigateToTranscriptSearchResult for a transcript and navigateToSearchResult for any other book.
-    It is the one place that decides, so the phone's sheet moves the same way.
-  - BookSearchWording (Search/BookSearchWording.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.
+- Both apps share the search model and wording (see [The iPhone reader](../platforms-phone-reader.md#search-in-book)).
+  - BookSearchWording gives the search field and regular-expression switch their labels and hints, the results their label, and Back to Book its hint.
   - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:isPhone:) and announceNoTextToSearch(hasTranscript:isPhone:) name Transcribe Audio on both apps, which is in Book Actions on the iPhone (DR27).
     A book outside a package of its own can't be transcribed, so nothing is named: "TITLE has no transcript to search."
   - BookSearchModel takes a debounceInterval, init(corpus:debounceInterval:announce:).

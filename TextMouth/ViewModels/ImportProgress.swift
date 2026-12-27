@@ -18,6 +18,9 @@ struct ImportProgressState: Equatable {
         let number: Int?
         /// The step it is at.
         var step: ImportStep
+        /// A package, index file or compressed file may lead to a
+        /// different reader from the one suggested by the name.
+        var format: BookFormat?
         /// When it began, which the time on it counts from.
         let startedAt: Date
         /// Whether it is done: its line stays until the next book begins,
@@ -36,9 +39,8 @@ struct ImportProgressState: Equatable {
         /// than after it (B60): at the steps whose work checks for Cancel as
         /// it runs, which are the archive's extraction, the conversions of
         /// audio, and a book read page by page; and from the first step
-        /// through the reading of its text, for a book whose import checks
-        /// at that reading or before it, told by the name its file bears
-        /// (`BookFormat.readingStopsAtCancel(fileNamed:)`). Every other step
+        /// through the reading of its text, for a book whose reader checks
+        /// at that reading or before it. Every other step
         /// finishes, and so does naming a talking book's chapters, which
         /// Cancel stops alone, the book being imported with the names it has.
         var cancelStopsIt: Bool {
@@ -46,6 +48,9 @@ struct ImportProgressState: Equatable {
             case .extractingArchive, .convertingAudio, .convertingImportedAudio, .readingPages:
                 return true
             case .checkingFormat, .readingSource, .preparingPackage, .copying, .readingText:
+                // An audio file's extension still tells whether the
+                // import converts its sound before keeping it.
+                if let format, format != .audio { return format.stopsAtCancelWhileReadingText }
                 return BookFormat.readingStopsAtCancel(fileNamed: name)
             default:
                 return false
@@ -190,6 +195,11 @@ struct ImportProgressState: Equatable {
         book?.step = step
     }
 
+    /// Remember the reader only for the book that is under way.
+    mutating func recognized(_ format: BookFormat) {
+        book?.format = format
+    }
+
     /// The archive holding the one book under way, an audiobook's tracks,
     /// has been extracted as far as `extraction` says (FR10).
     mutating func receive(extraction: ArchiveExtractionProgress) {
@@ -208,6 +218,12 @@ struct ImportProgressState: Equatable {
     /// otherwise. What the overlay and VoiceOver say once Cancel is pressed.
     var cancelEffect: ImportProgressWording.CancelEffect {
         guard let book else { return .atNextStep }
+        // A package check may stop while hashing its entries or finish
+        // checking a single file. An EPUB may still turn out to be braille.
+        // Do not promise either outcome before it is known.
+        if book.step == .checkingPackage { return .atNextStep }
+        if book.format == nil, book.step == .readingSource,
+           (book.name as NSString).pathExtension.lowercased() == "epub" { return .atNextStep }
         return book.cancelStopsIt ? .stopsNow : .afterThisBook
     }
 
@@ -341,6 +357,22 @@ struct ImportWordsToTell {
     }
 }
 
+/// Imports, feed downloads and library moves report only the highest new
+/// quarter, even if a large step crosses several or the total grows.
+struct QuarterTracker {
+    private var highest = 0
+
+    /// Remember even a silent step. Completion has its own announcement.
+    mutating func reach(_ done: Int, of total: Int) -> Int? {
+        guard done > 0, total > 0 else { return nil }
+        // Keep the whole product even near Int.max. Below completion the quotient fits in 0...3.
+        let quarter = done >= total ? 4 : total.dividingFullWidth(done.multipliedFullWidth(by: 4)).quotient
+        guard quarter > highest else { return nil }
+        highest = quarter
+        return quarter < 4 ? quarter : nil
+    }
+}
+
 /// The progress of the imports under way, as the Library window's import
 /// overlay shows it (`LibraryWindowView.importProgressOverlay(for:at:)`).
 ///
@@ -386,10 +418,7 @@ final class ImportProgress: ObservableObject {
     private var subject: String?
     /// When the import shown began running; nil while none is shown.
     private var startedAt: Date?
-    /// The highest quarter of the batch's books reached so far, 1 for the
-    /// first: each is announced once, or passes silently while the import
-    /// is still short.
-    private var quarterReached = 0
+    private var quarters = QuarterTracker()
 
     /// Progress timed by `now`: the system's clock unless a test passes its
     /// own.
@@ -450,7 +479,7 @@ final class ImportProgress: ObservableObject {
         state = started
         self.subject = subject
         startedAt = date
-        quarterReached = 0
+        quarters = QuarterTracker()
     }
 
     /// Takes the import queue's count of the imports queued or running
@@ -466,6 +495,12 @@ final class ImportProgress: ObservableObject {
     /// Shows that the import of one book began `step`.
     func reach(_ step: ImportStep) {
         state.reach(step)
+    }
+
+    /// The import queue has identified the reader, possibly from
+    /// information inside an archive.
+    func recognized(_ format: BookFormat) {
+        if state.book?.format != format { state.recognized(format) }
     }
 
     /// Takes a ZIP batch's `progress`, timed as it arrives: how far its
@@ -486,11 +521,7 @@ final class ImportProgress: ObservableObject {
     /// the import has run long passes silently, as do those after Cancel;
     /// the last quarter is the batch's end, announced on its own.
     private func announceQuarter(reachedBy done: Int, of total: Int, at date: Date) {
-        guard total > 0 else { return }
-        let quarter = done * 4 / total
-        guard quarter > quarterReached else { return }
-        quarterReached = quarter
-        guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }
+        guard quarters.reach(done, of: total) != nil, !state.isCancelling, hasRunLong(at: date), let subject else { return }
         #if os(iOS)
         // On the phone a quarter is said only while no book plays.
         guard !isBookPlaying() else { return }
@@ -610,7 +641,7 @@ final class ImportProgress: ObservableObject {
         state = cleared
         subject = nil
         startedAt = nil
-        quarterReached = 0
+        quarters = QuarterTracker()
     }
 
     /// For an import of one book that runs on the import queue: shows, on

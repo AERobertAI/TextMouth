@@ -327,7 +327,7 @@ extension ReaderViewModel {
     /// words. In Chinese, Japanese, and Thai, which write no spaces between
     /// words, the dictionaries count them (B164).
     nonisolated static func whereAmIQuote(of sentence: String) -> String? {
-        let line = sentence.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let line = sentence.whitespaceCollapsed
         guard !line.isEmpty else { return nil }
         var end = line.startIndex
         for _ in 0..<whereAmIQuoteWordLimit where end < line.endIndex {

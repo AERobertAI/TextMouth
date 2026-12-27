@@ -97,6 +97,12 @@ extension ReaderViewModel {
         if let voice = chosenVoice {
             speechService.currentVoice = voice
         }
+        prepareCurrentVoice()
+    }
+
+    /// Keep the next chapter in the effective voice, including one that
+    /// arrived after the reader opened.
+    func prepareCurrentVoice() {
         // Speed and pitch are applied as the audio plays, so only a voice
         // other than the one the next chapter renders in makes the look-ahead
         // stale: each speed or pitch step in Settings, which every playing

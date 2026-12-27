@@ -62,6 +62,37 @@ def guarded_subscript(lines, index):
         lines, index, 8, r"isEmpty|\.count|XCTUnwrap|\bguard\b|indices")
 
 
+# A numeric array literal, excluding subscripts such as bytes[0].
+BYTE_LITERAL = r"(?<![\w)\]])\[(?=\s*(?:\d|UInt8\())"
+
+
+def short_byte_chain(lines, index):
+    """Excuse an addition or literal unless its expression joins four or more parts.
+    Count additions in separate arguments, conditional branches, arrays and closures separately."""
+    first = last = index
+    while first and (lines[first].lstrip().startswith("+") or lines[first - 1].rstrip().endswith("+")):
+        first -= 1
+    while last + 1 < len(lines) and (lines[last + 1].lstrip().startswith("+") or lines[last].rstrip().endswith("+")):
+        last += 1
+
+    # Swift strings and comments are already masked by difflint.
+    stack = []
+    additions, literal = 0, False
+    for token in re.finditer(r"(" + BYTE_LITERAL + r")|[\[\](){};,:=]|\+(?!=)", " ".join(lines[first:last + 1])):
+        if token[0] == "+":
+            additions += 1
+        elif token[0] in "([{":
+            stack.append((additions, literal or bool(token[1])))
+            additions, literal = 0, False
+        elif token[0] in ")]}" and stack:
+            additions, literal = stack.pop()
+        else:
+            additions, literal = 0, False
+        if additions >= 3 and literal:
+            return False
+    return True
+
+
 def guarded_removal(lines, index):
     """removeFirst/removeLast is excused when the 8 lines above look at the
     collection's size or emptiness."""
@@ -636,6 +667,11 @@ RULES = [
          unless=blocks_no_async_function),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
+    # An added line can extend a chain whose literal is on an unchanged line (Q22).
+    Rule("byte-chain", REVIEW, BYTE_LITERAL + r"|\+(?!=)",
+         "a long array addition with numeric literals can time out in the type checker. "
+         "Use joinedBytes for byte fixtures or append each part with +=",
+         unless=short_byte_chain),
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
          "a literal subscript traps when out of range; check the count first "
          "(XCTAssertEqual(x.count, n), XCTUnwrap, or .first/.last)",
@@ -671,6 +707,19 @@ RULES = [
 
 # (rule name, snippet that must produce a hit, snippet that must not)
 SELFTEST_CASES = [
+    # The three shapes that exhausted Xcode 26's type checker (Q22).
+    ("byte-chain", 'let text = Array("Caf".utf8) + [0xE9] + Array("quoted".utf8) + [0x94]',
+     'let text = joinedBytes(Array("Caf".utf8), [0xE9], Array("quoted".utf8), [0x94])'),
+    ("byte-chain", 'let tail = padding + Array("OggS".utf8) + [0, 0, 5]\n    + Array("OggS".utf8) + padding',
+     'let tail = padding + Array("OggS".utf8) + [0, 0, 5]'),
+    ("byte-chain", '[0, 20] + Array("ftyp".utf8) + Array(brand.utf8) + [0, 0] + trailer',
+     'let size = bytes[0] + n + length + padding'),
+    ("byte-chain", 'let bytes = head +\n    [1, 2] + body + suffix',
+     'check([1] + a, b + c + [2], [3] + d)'),
+    ("byte-chain", 'return head + body + extra + [0xFF]',
+     'let data = [2] + Array(repeating: 0, count: n + m + 1) + body'),
+    ("byte-chain", 'let bytes = choose ? head : prefix + [1] + body + tail',
+     'let bytes = choose ? prefix + [1] + body : other + [0] + tail'),
     ("try-bang", "let d = try! Data(contentsOf: url)", 'let s = "try! is bad" // try! no'),
     ("as-bang", "let v = thing as! Widget", "let v = thing as? Widget"),
     ("crash-call", 'fatalError("boom")', 'let s = "fatalError(" // exit('),
@@ -947,6 +996,12 @@ def selftest():
     hits = difflint.lint_file("s.swift", "let a = x!\nlet b = y!", RULES, only_lines={2})
     if [h.line for h in hits] != [2]:
         failures.append("only_lines should limit the check")
+
+    # A new continuation can turn a three-part fixture into the chain that timed out in Xcode.
+    fixture = 'let bytes = head + Array("OggS".utf8) + [0, 0, 5]\n    + Array("OggS".utf8) + padding'
+    hits = difflint.lint_file("s.swift", fixture, RULES, only_lines={2})
+    if [(h.line, h.rule) for h in hits] != [(2, "byte-chain")]:
+        failures.append("the new part of a byte chain should flag the unchanged literal above it")
 
     for failure in failures:
         print(f"selftest FAILED: {failure}")

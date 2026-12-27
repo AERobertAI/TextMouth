@@ -78,8 +78,7 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of an EPUB")
         }
-        // The last shipped braille reader predates the raised and lowered
-        // numbers, arithmetic signs and word fixes (B276, B277, B282).
+        // Through 1.5.1 braille saved only one name per page (FR68).
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
         for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", true), ("9.0.0", false)] {
@@ -91,13 +90,13 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
     }
 
-    /// Braille's page reader 1.5.1 reads three contracted codes alone better than
-    /// 1.5.0, American and British (B338) and Hungarian (B317), so the next launch
-    /// reads a book of 1.5.0 again only when it is in one of their tables,
-    /// TextMouth's own or a Mac's. A book of an earlier page reader, and one whose
-    /// pages could not be read, is read again in any table.
-    func testOnlyBrailleInATableReadBetterIsReadAgainForItsWords() {
+    /// A book from 1.5.0 that needs new words (B338, B317) is still read in
+    /// full. Otherwise only paginated braille needs its source again (FR68).
+    func testOnlyBrailleWithPagesOrNewWordsNeedsItsSourceAgain() {
         let current = PageReaderVersions.current(for: .braille)
+        // eBraille already prefers the print names kept in its own page list.
+        let digital = Book(title: "Index", format: .braille, filePath: "/Users/reader/Index.ebrl", md5Hash: "m", pageReaderVersion: "1.5.1")
+        XCTAssertEqual(PageReaderVersions.changeToldByText(of: digital)?("<!-- page: 1 -->\n\nText."), false)
         for (table, isReadBetter) in [
             ("en_US.tbl", true), ("mac:en_US.tbl", true), ("en_GB.tbl", true), ("mac:en_GB.tbl", true),
             ("hu-hu-g2.ctb", true), ("mac:hu-hu-g2.ctb", true),
@@ -109,7 +108,7 @@ final class PagesUpgradeTests: XCTestCase {
             ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.5.0", isReadBetter), ("1.5.0+failed", isReadBetter), ("1.5.0+failed-once", true),
+                ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(
@@ -119,6 +118,13 @@ final class PagesUpgradeTests: XCTestCase {
                 let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
                 XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
                 XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
+                let mayCheck = stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
+                let check = PageReaderVersions.changeToldByText(of: book)
+                XCTAssertEqual(check != nil, mayCheck, context)
+                if let check {
+                    XCTAssertFalse(check("No pages."), context)
+                    XCTAssertTrue(check("<!-- page: 1 -->\n\nText."), context)
+                }
             }
         }
     }
@@ -408,6 +414,29 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
+    /// Settling an edited scan at launch must leave the edit and the
+    /// warning in both the library row and the package (FU112).
+    func testAnEditKeepsTheNoteAboutUnreadPages() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Edited Scan")
+        let fixture = try makeBookBeforePages(
+            sample: "pdf/labelled-pages.pdf", places: Self.pdfPlaces, withPages: true,
+            changingText: { $0 + "\nMy correction.\n" }, recordingEdit: true,
+            stamp: PageReaderVersions.stamp(
+                for: .pdf, pageRunFailed: true, previous: nil, stop: TextRecognitionStop(freeBytes: nil), leavesPagesUnread: true
+            ), in: world
+        )
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertEqual(row.editedText, fixture.book.editedText)
+        XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).state.pageReaderVersion, row.pageReaderVersion)
+        XCTAssertEqual(MissingBookFiles.pageNote(for: row), .pagesNeedRedo)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        assertPlaces(of: row, areAt: Self.pdfPlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// A PDF read before pages is read again with every place exactly where
     /// it was, since its pages add only markers, and gains its five labelled
     /// pages. The comparison with the file read without pages is timed for
@@ -463,6 +492,38 @@ final class PagesUpgradeTests: XCTestCase {
         // Not a number moved.
         XCTAssertEqual(row.readingPosition?.characterOffset, before.characterOffset)
         XCTAssertEqual(row.bookmarks.first?.characterOffset, bookmarkBefore.characterOffset)
+        assertPlaces(of: row, areAt: Self.braillePlaces, in: content)
+        XCTAssertEqual(keptCopies(of: row), [])
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+    }
+
+    /// Recover a missing print number from a BRF once. Both places and
+    /// every word stay where they were, and the next pass has no work.
+    func testAnEarlierBrailleReadingGainsPrintNamesOnce() async throws {
+        let world = try makeIntegrationWorld("Print names")
+        let file = try copyOfFormatSample("brf/pride-and-prejudice-ch1-grade1.brf")
+        let original = try String(contentsOf: file, encoding: .utf8)
+        let first = String(try XCTUnwrap(original.split(whereSeparator: \.isNewline).first))
+        let number = try XCTUnwrap(BraillePrintPageNumber.numbers(for: ["47"], code: .unified).first ?? nil)
+        let label = brailleASCII(number.cells)
+        let top = first.padding(toLength: 40 - label.count, withPad: " ", startingAt: 0) + label
+        try original.replacingOccurrences(of: first, with: top).write(to: file, atomically: true, encoding: .utf8)
+        let fixture = try BraillePreferences.$tableForImports.withValue(Self.brailleTable) {
+            try makeBookBeforePages(
+                file: file, places: Self.braillePlaces, withPages: true,
+                changingText: { $0.replacingOccurrences(of: MarkdownMarker.printPageComment("47"), with: "") },
+                stamp: "1.5.1", in: world
+            )
+        }
+        XCTAssertNil(fixture.oldText.printPages)
+        await runBatch(in: world)
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
+        XCTAssertEqual(content.printPages?.breaks.map(\.label), ["47", "2"])
+        XCTAssertEqual(allText(of: content), allText(of: fixture.oldText))
+        XCTAssertEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
         assertPlaces(of: row, areAt: Self.braillePlaces, in: content)
         XCTAssertEqual(keptCopies(of: row), [])
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])

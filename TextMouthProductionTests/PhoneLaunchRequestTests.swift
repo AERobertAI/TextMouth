@@ -1,3 +1,4 @@
+import PDFKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -8,7 +9,7 @@ import XCTest
 
 /// `PhoneLaunchRequest`: what a UI test, or a run in the iOS simulator, asks
 /// of the iPhone app through its environment. The words are read here, on the
-/// Mac; the two places that act on them are iOS's alone and debug builds'
+/// Mac; the places that act on them are iOS's alone and debug builds'
 /// alone, which is pinned by reading their source.
 final class PhoneLaunchRequestTests: XCTestCase {
 
@@ -58,6 +59,23 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_SPEECH_MODEL": value]), value)
         }
         XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1"]))
+    }
+
+    /// The audit can substitute its three plain rows only on a sandboxed
+    /// phone with a scripted speech model. The release sheet never asks.
+    func testTheSizeSampleRequiresASandboxAndAStandInSpeechModel() throws {
+        let key = "TEXTMOUTH_UI_SIZE_SAMPLE"
+        let model = "TEXTMOUTH_UI_SPEECH_MODEL"
+        let sandbox = "TEXTMOUTH_UI_TEST"
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([model: "missing", key: "Download"]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", key: "Download"]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing", key: ""]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing"]))
+        XCTAssertEqual(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing", key: "Download"]), "Download")
+
+        let sheet = try Self.source("Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift")
+        let debug = try Self.text(from: "#if DEBUG", upTo: "#else", in: sheet)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.sampleDownloadTitle(ProcessInfo.processInfo.environment)"))
     }
 
     /// A hardware keyboard is taken to be connected only for a launch that asked for a sandbox and set the variable to
@@ -169,7 +187,14 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertTrue(debug.contains("PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment)"), file)
         }
 
-        // Two empty pages, drawn here: the iPhone's tests, which have this class too, are without `PDFFixtures`.
+        let scan = try twoPageScan()
+        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
+        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
+        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
+    }
+
+    /// Two empty pages, drawn here since the iPhone's tests have no PDFFixtures.
+    private func twoPageScan() throws -> URL {
         let scan = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
         addTeardownBlock { try FileManager.default.removeItem(at: scan) }
         var page = CGRect(x: 0, y: 0, width: 300, height: 400)
@@ -179,9 +204,38 @@ final class PhoneLaunchRequestTests: XCTestCase {
             drawing.endPDFPage()
         }
         drawing.closePDF()
-        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
-        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
-        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
+        return scan
+    }
+
+    /// Only the last page fails. The first remains readable even after that.
+    private struct LastPageFailure: PDFPageTextRecognizer {
+        /// A real page number from the two-page PDF, without running Vision.
+        func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+            guard page.document?.index(for: page) == 0 else { throw PDFTextRecognitionError.stopped("stopped") }
+            return [PDFRecognizedLine(text: "Open at noon.", bounds: region)]
+        }
+    }
+
+    /// A stop just on the last page must not schedule every launch for the
+    /// same two pages. No extra text from the check belongs in the book.
+    func testTheRetryTellsALastPageFailureFromLostRecognition() throws {
+        let scan = try twoPageScan()
+        let first = try PDFTextParser.extract(from: scan, recognizer: LastPageFailure())
+        let retry = try PDFTextParser.extract(from: scan, recognizer: LastPageFailure(), keeping: first.markdown)
+        let previous = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: nil, stop: first.report.pdf?.recognitionStop, leavesPagesUnread: true
+        )
+        var book = Book(title: "Hours", format: .pdf, filePath: scan.path, md5Hash: "hours")
+        book.pageReaderVersion = previous
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+        book.pageReaderVersion = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: previous, stop: retry.report.pdf?.recognitionStop, leavesPagesUnread: true
+        )
+        XCTAssertEqual(retry.markdown, first.markdown)
+        XCTAssertEqual(retry.report.pdf?.pagesWhereOCRCouldNotRun, [2])
+        XCTAssertEqual(retry.report.pdf?.recognitionStop?.worksAgain, true)
+        XCTAssertFalse(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pagesNeedRedo)
     }
 
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and

@@ -22,9 +22,21 @@ enum MissingBookFiles: Equatable, Sendable {
     /// None: the text lacks pages that text recognition stopped before
     /// (B252), which are read when TextMouth next starts.
     case pageTexts
+    /// The text still lacks pages after the retry or an edit (FU112).
+    case pagesNeedRedo
+
+    /// Which note belongs to this text, if any. The retry can leave the
+    /// very same words, but the listener needs different advice.
+    static func pageNote(for book: Book) -> Self? {
+        guard PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) else { return nil }
+        return book.editedText == nil && PageReaderVersions.isDueForPages(book) ? .pageTexts : .pagesNeedRedo
+    }
+
+    /// A change to the text alone can clear one of these notes.
+    var isPageNote: Bool { self == .pageTexts || self == .pagesNeedRedo }
 
     /// Whether the book's own file is on this device.
-    var ownFileIsHere: Bool { self == .part || self == .pageTexts }
+    var ownFileIsHere: Bool { self == .part || isPageNote }
 }
 
 /// Why a text book whose file couldn't be downloaded can't be read from its
@@ -54,10 +66,11 @@ enum SavedTextWording {
         if case .chapters(let numbers) = missing {
             return chaptersAway(numbers, title: title, isPhone: isPhone)
         }
-        if missing == .pageTexts {
+        if missing.isPageNote {
             // Translators: Shown in a book's reader and spoken as the book opens, before "TextMouth reads those pages the next time it starts.": the book is made of pictures of pages, and the system's text recognition (OCR) stopped working before it had read them all.
             let unread = InterfaceText.line("savedText.pageTexts", "Some pages of this book haven't been read yet, because text recognition stopped working.")
-            return SentenceWording.joined([unread, TextRecognitionStop.readsPagesLater])
+            let advice = missing == .pagesNeedRedo ? BookTextEditWording.redoExtraction : TextRecognitionStop.readsPagesLater
+            return SentenceWording.joined([unread, advice])
         }
         // Translators: Shown in a book's reader and spoken as the book opens, after the sentence that says the book's file isn't on this device: TextMouth reads the text it saved when the file was here.
         let reading = InterfaceText.line("savedText.reading", "TextMouth is reading the text it saved.")
@@ -75,7 +88,7 @@ enum SavedTextWording {
                 ? InterfaceText.line("savedText.undownloadedFile.phone", "This book's file isn't on this iPhone and couldn't be downloaded.")
                 // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
                 : InterfaceText.line("savedText.undownloadedFile.mac", "This book's file isn't on this Mac and couldn't be downloaded.")
-        case .part, .chapters, .pageTexts:
+        case .part, .chapters, .pageTexts, .pagesNeedRedo:
             // Chapters and pages have notes of their own (`note`).
             return ReaderCloudWording.partNotOnThisMac(title: title, isPhone: isPhone)
         }
@@ -285,8 +298,28 @@ extension ReaderViewModel {
         cloudSession.missingFilesWatch = nil
         guard let missing else { return }
         DiagnosticLog.event(.storage, "READER_SAVED_TEXT: \(book.title): missing \(missing)")
-        if missing != .file, missing != .pageTexts { watchForMissingFiles() }
+        if missing != .file, !missing.isPageNote { watchForMissingFiles() }
         saySavedTextNote()
+    }
+
+    /// A manual restore may send no cloud event. Even after a failed download
+    /// check the package itself, off the main thread and without fetching it.
+    func lookForRestoredFile() async {
+        guard !hasClosed, let note = missingFiles, note == .file || note == .undownloadedFile else { return }
+        let copy = book
+        let access = MaintenanceFileAccess(isDataless: cloudServices.isDataless)
+        let restored = await Self.offMain {
+            DatalessFiles.withoutDownloading {
+                // A link or an empty file can arrive before the text.
+                // FileStamp checks the target and also accepts RTFD packages.
+                let source = copy.bookFileURL.resolvingSymlinksInPath()
+                return !access.isDataless(source) && (FileStamp(of: source)?.byteCount ?? 0) > 0
+                    && access.fileInCloud(of: copy, reading: .all) == nil
+            }
+        }
+        guard restored, !hasClosed, book.filePath == copy.filePath, missingFiles == note else { return }
+        if case .downloading? = cloudServices.states.state(of: copy.id) { return }
+        noteMissingFiles(MissingBookFiles.pageNote(for: book))
     }
 
     /// Takes the note away once the book's files are on this device: Download
@@ -295,8 +328,8 @@ extension ReaderViewModel {
     private func watchForMissingFiles() {
         let bookID = book.id
         cloudSession.missingFilesWatch = cloudServices.states.$states.sink { [weak self] states in
-            guard let state = states[bookID], Self.isWhollyOnThisMac(state) else { return }
-            self?.noteMissingFiles(nil)
+            guard let self, let state = states[bookID], Self.isWhollyOnThisMac(state) else { return }
+            noteMissingFiles(MissingBookFiles.pageNote(for: book))
         }
     }
 

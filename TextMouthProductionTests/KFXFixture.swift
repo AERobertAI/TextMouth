@@ -179,7 +179,7 @@ struct KFXContainerBuilder {
         var table: [UInt8] = []
         var offset = 0
         for (entity, bytes) in zip(entities, encoded) {
-            table += le32(entity.id) + le32(entity.type) + le64(offset) + le64(bytes.count)
+            table += joinedBytes(le32(entity.id), le32(entity.type), le64(offset), le64(bytes.count))
             offset += bytes.count
         }
         let symbolTable = IonWriter.document(.annotated([3], .structure([
@@ -215,8 +215,8 @@ extension XCTestCase {
     func assertQuick<T>(
         _ what: String, file: StaticString = #filePath, line: UInt = #line, _ body: () throws -> T
     ) rethrows -> T {
-        let start = Date()
-        defer { XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, what, file: file, line: line) }
+        let start = ThreadCPUClock.nanoseconds()
+        defer { XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, what, file: file, line: line) }
         return try body()
     }
 

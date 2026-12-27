@@ -102,7 +102,20 @@ struct PhoneTranscribeSheet: View {
             line(reason)
                 .accessibilityFocused($focus, equals: .reason)
         case .ready:
+            #if DEBUG
+            // A control for the audit (FU61): the same sheet, with
+            // just the system's field, caption and button. No download.
+            if let title = PhoneLaunchRequest.sampleDownloadTitle(ProcessInfo.processInfo.environment) {
+                TextField(RecordingWording.titleLabel, text: .constant(RecordingWording.defaultTitle(at: .now)))
+                    .accessibilityLabel(RecordingWording.titleLabel)
+                Text(PhoneTranscriptionWording.languageHint).font(.caption)
+                Button(title) {}
+            } else {
+                readyLines
+            }
+            #else
             readyLines
+            #endif
         case .transcribing:
             transcriptionLines
         }
@@ -138,12 +151,12 @@ struct PhoneTranscribeSheet: View {
         }
     }
 
-    /// The Download button while the model is missing, or the download's progress and Cancel Download while it
-    /// downloads. Nothing downloads until Download is pressed.
+    /// Download while missing, progress during any download and Cancel
+    /// Download only for the task this sheet started.
     @ViewBuilder
     private var downloadControls: some View {
-        if model.offersDownload {
-            PhoneActionButton(title: TranscriptionWording.downloadTitle(languageName: model.modelLanguageName)) {
+        if let title = model.downloadTitle {
+            PhoneActionButton(title: title) {
                 cancelDownloadPressed = false
                 model.downloadModel()
                 // The progress takes the place of the button just pressed, and VoiceOver's focus follows it there.
@@ -153,12 +166,14 @@ struct PhoneTranscribeSheet: View {
             .accessibilityHint(PhoneSettingsWording.speechModelDownloadHint)
         } else if let downloadLine = model.downloadLine {
             downloadProgress(downloadLine)
-            PhoneActionButton(title: TranscriptionWording.cancelDownloadTitle) {
-                cancelDownloadPressed = true
-                model.cancelDownload()
+            if model.offersCancel {
+                PhoneActionButton(title: TranscriptionWording.cancelDownloadTitle) {
+                    cancelDownloadPressed = true
+                    model.cancelDownload()
+                }
+                .accessibilityHint(TranscriptionWording.cancelDownloadHint)
+                .accessibilityFocused($focus, equals: .cancelDownload)
             }
-            .accessibilityHint(TranscriptionWording.cancelDownloadHint)
-            .accessibilityFocused($focus, equals: .cancelDownload)
         }
     }
 

@@ -238,7 +238,18 @@ final class DAISYAudioFileTests: XCTestCase {
     /// track's name (B189). Another track, which no section plays, changes
     /// nothing.
     func testAMissingTrackIsNamed() throws {
-        let tracks = ["Son/\u{C9}tape 1.mp3": "first", "Son/Autre.mp3": "other"]
+        assertMissingTrack(withOtherFile: "Son/Autre.mp3")
+    }
+
+    /// A different disc can hold a track of the same name. Substituting
+    /// that recording would silently play the wrong words.
+    func testAMissingTrackIsNotTakenFromAnotherFolder() {
+        assertMissingTrack(withOtherFile: "Disque 2/\u{C9}tape 2.mp3")
+    }
+
+    /// Both DAISY versions must name the missing path, even with a spare track.
+    private func assertMissingTrack(withOtherFile path: String) {
+        let tracks = ["Son/\u{C9}tape 1.mp3": "first", path: "other"]
         for version in Self.versions {
             XCTAssertThrowsError(try convert(version, tracks: tracks), "\(version)") { error in
                 guard case let .malformedXML(file, reason)? = error as? DAISYParserError else {
@@ -250,17 +261,21 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
-    /// A track that isn't where the book says is taken from another folder of
-    /// the archive that holds a file of its name, and the book isn't refused.
-    func testATrackIsFoundInAnotherFolder() throws {
-        let tracks = ["Son/\u{C9}tape 1.mp3": "first", "Disque 2/\u{C9}tape 2.mp3": "second"]
-        for version in Self.versions {
-            let book = try convert(version, tracks: tracks)
-            XCTAssertEqual(book.files, ["\u{C9}tape 1.mp3": "first", "\u{C9}tape 2.mp3": "second"], "\(version)")
+    // MARK: - A Large Track
+
+    /// A text file just past the bound is a size refusal on both devices.
+    func testASmallTextLimitNamesTheFileAndLimit() throws {
+        let zip = try makeTemporaryZip(prefix: "DAISYSize", entries: ["track.smil": Data(count: 11)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+        let limits = ArchiveEntryLimits(audio: 100, text: 10)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(limits) {
+            try provider.readFile(at: "track.smil")
+        }) { error in
+            XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "track.smil", limit: 10))
+            XCTAssertEqual(error.localizedDescription, "“track.smil” is too large. TextMouth reads up to \(ArchiveFigures.size(10)) per file.")
         }
     }
-
-    // MARK: - A Large Track
 
     /// A track may be larger than a file that is read whole: it is copied a
     /// part at a time, and never held in memory (B190).
@@ -330,5 +345,57 @@ final class DAISYAudioFileTests: XCTestCase {
             </navMap></ncx>
             """]
         }
+    }
+
+    // MARK: - Package File Finders
+
+    /// The NCC, OPF, and NCX finders match case-insensitively, keep the
+    /// listing's order when two exist, and refuse names that only end in
+    /// `ncc.html` (R28).
+    func testPackageFileFindersMatchWholeNCCNameAndKeepOrder() {
+        XCTAssertNil(DAISYParser.nccPath(in: []))
+        XCTAssertNil(DAISYParser.nccPath(in: ["xncc.html", "book/appendix_ncc.htm", "ncc.html.bak"]))
+        XCTAssertEqual(DAISYParser.nccPath(in: ["xncc.html", "book/NCC.HTM", "ncc.html"]), "book/NCC.HTM")
+        XCTAssertEqual(DAISYParser.opfPath(in: ["notes.txt", "first.OPF", "second.opf"]), "first.OPF")
+        XCTAssertNil(DAISYParser.opfPath(in: ["notes.txt"]))
+        XCTAssertEqual(DAISYParser.ncxPath(in: ["notes.txt", "first.NCX", "second.ncx"]), "first.NCX")
+        XCTAssertNil(DAISYParser.ncxPath(in: ["notes.txt"]))
+    }
+
+    /// A file such as `xncc.html` listed before the real `ncc.html` must not
+    /// be read as the book's navigation file by text extraction, metadata
+    /// reading, or audio conversion (R28).
+    func testFileEndingInNCCHtmlIsNotTakenForTheNavigationFile() throws {
+        struct OrderedProvider: DAISYFileProvider {
+            let paths: [String]
+            let files: [String: Data]
+            func listFiles() -> [String] { paths }
+            func readFile(at path: String) throws -> Data {
+                guard let data = files[path] else { throw DAISYParserError.fileNotFound(path) }
+                return data
+            }
+            func copyFile(at path: String, to destination: URL) throws { try readFile(at: path).write(to: destination) }
+        }
+
+        let files: [String: String] = [
+            "xncc.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta name=\"dc:title\" content=\"Decoy\"/></head><body><p>Not the index.</p></body></html>",
+            "ncc.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta name=\"dc:title\" content=\"Le carnet\"/></head><body><h1><a href=\"livre.smil#p1\">Plier</a></h1></body></html>",
+            "livre.smil": "<smil><body><seq><par id=\"p1\"><text src=\"content.html#t1\"/><audio src=\"a.mp3\" clip-begin=\"npt=0s\" clip-end=\"npt=4s\"/></par></seq></body></smil>",
+            "content.html": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p id=\"t1\">Fold along the seam.</p></body></html>",
+            "a.mp3": "audio"
+        ]
+        let provider = OrderedProvider(
+            paths: ["xncc.html", "ncc.html", "livre.smil", "content.html", "a.mp3"],
+            files: files.mapValues { Data($0.utf8) }
+        )
+
+        let markdown = try DAISYParser.extractDAISY202Markdown(from: provider)
+        // Markdown writes the sentence's full stop with a backslash.
+        XCTAssertTrue(markdown.contains("Fold along the seam"), markdown)
+        XCTAssertEqual(try DAISYParser.readMetadata(in: provider)?.title, "Le carnet")
+
+        let folder = try makeSandboxDirectory("DAISYAudioFiles-xncc")
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: folder)
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Plier"])
     }
 }

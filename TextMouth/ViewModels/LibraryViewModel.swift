@@ -212,7 +212,7 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:keeping:)` sets it and
+    /// What the library alert says. Only `presentAlert(_:title:keeping:shown:)` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
@@ -248,7 +248,7 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:keeping:)`). Only the visible alert needs publishing.
+    /// (`presentAlert(_:title:keeping:shown:)`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -341,6 +341,9 @@ final class LibraryViewModel: ObservableObject {
     var importResults = VoiceOverAnnouncer.results
     /// Hold later imports for a single summary until the active one ends.
     private var sayingImport: String?
+    /// The phone keeps the last launch's import report until its turn
+    /// with VoiceOver ends, even when several results are read together.
+    var launchImportReport: (sentence: String, finished: AnnouncementResults.Work)?
 
     /// The phone records what an archive brought in as its books are in,
     /// before any question about them, and retires the report (nil) once
@@ -366,7 +369,7 @@ final class LibraryViewModel: ObservableObject {
     /// `books`, including books skipped as duplicates. Pass nil if anything
     /// is unaccounted for.
     /// - Returns: The files that stay on this device, for the alert that tells
-    ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
+    ///   of the end to offer again (`presentAlert(_:title:keeping:shown:)`).
     @discardableResult
     func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
         importEnded?(sources, books) ?? []
@@ -497,6 +500,9 @@ final class LibraryViewModel: ObservableObject {
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).
     private(set) lazy var webReloads = WebReloadScheduler(environment: feeds.environment)
+    /// Only the address request is cancellable. Drop its handle before a
+    /// finished download can ask a question or start replacing a book.
+    @Published var webDownloads: [UUID: Task<WebFetchResult, Error>] = [:]
     /// The books whose traveling edit this TextMouth could not take as their text in this run of
     /// the app (FU26, `syncReconcileEditedTexts`), so no sync writes their text again for nothing.
     var editedTextsRefused: Set<UUID> = []
@@ -868,6 +874,8 @@ final class LibraryViewModel: ObservableObject {
         var notice: ImportedBookNotice?
         /// The files `message` tells of that stay on the iPhone (B274).
         var keeping: [URL] = []
+        /// An interrupted import stays in the launch record while the alert waits.
+        var shown: AnnouncementResults.Work?
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -914,11 +922,11 @@ final class LibraryViewModel: ObservableObject {
     ///
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
-    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = []) {
+    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = [], shown: AnnouncementResults.Work? = nil) {
         let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
             && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
         let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
-        queue(WaitingAlert(message: message, title: title, keeping: files))
+        queue(WaitingAlert(message: message, title: title, keeping: files, shown: shown))
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
@@ -1079,6 +1087,7 @@ final class LibraryViewModel: ObservableObject {
         errorMessage = lines.joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
         showError = true
+        for alert in together { alert.shown?() }
     }
 
     /// Brings what waits once no sheet or editor covers the iPhone's screen:
@@ -1196,6 +1205,10 @@ final class LibraryViewModel: ObservableObject {
             finished: { [weak self] in
                 guard let self else { return }
                 sayingImport = nil
+                if let report = launchImportReport, words == report.sentence || told.contains(where: { $0.sentence == report.sentence }) {
+                    launchImportReport = nil
+                    report.finished()
+                }
                 if !importWordsToTell.isEmpty { bringWhatWaitsOnceClosed() }
             },
             post: ImportProgress.announceUnasked

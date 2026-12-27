@@ -398,7 +398,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
         XCTAssertEqual(outcome.exported.map(\.lastPathComponent), [first, middle].map { fileName(of: $0, extension: "html") })
         XCTAssertEqual(
             BookExportWording.finished(outcome, folderName: "Destination"),
-            "Exported 2 items to Destination. The export was stopped before the rest."
+            "Exported 2 items to Destination. The export was stopped before the rest. In 1 book (Deep One), deeply nested text was saved as plain paragraphs with its formatting marks."
         )
         // Nothing of the deep book that was cancelled, nor of the one after it.
         let folders = try FileManager.default.contentsOfDirectory(atPath: destination.path).sorted()
@@ -459,6 +459,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
 
             XCTAssertEqual(outcome.failures, [], "\(levels)")
             XCTAssertEqual(script.questions, [], "\(levels)")
+            XCTAssertEqual(outcome.booksWithPlainChapters.map(\.id), levels > limit ? [book.id] : [])
             let file = try XCTUnwrap(outcome.exported.first)
             let text = try String(contentsOf: file, encoding: .utf8)
             XCTAssertTrue(text.contains("Quoted words"), "\(levels)")
@@ -539,6 +540,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
         )
         XCTAssertTrue(log.windows.first.map { $0 === dialog } == true, "the question is shown over the dialog's own window")
         XCTAssertTrue(BookExportModel.didEverything(outcome))
+        XCTAssertTrue(try XCTUnwrap(model.finishedWords).hasSuffix("In 1 book (Deep Notes), deeply nested text was saved as plain paragraphs with its formatting marks."))
         XCTAssertEqual(outcome.exported.map(\.lastPathComponent), [fileName(of: book, extension: "md")])
     }
 

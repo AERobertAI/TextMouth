@@ -403,6 +403,20 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    /// A DAISY 3 talking-book archive that also holds a file whose name only
+    /// ends in `ncc.html` (such as `xncc.html`) is still imported as DAISY 3,
+    /// not routed through DAISY 2.02 (R28).
+    func testDAISY3TalkingBookWithFileEndingInNCCHtmlStillImportsAsDAISY3() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["xncc.html"] = Data("<html><body>Not an NCC file.</body></html>".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertEqual(imported.book.format, .audio)
+        XCTAssertEqual(imported.book.title, "Ferry Timetables of the Outer Sound")
+    }
+
     /// An archive holding a DAISY book with text beside two other books (an
     /// EPUB and a PDF) keeps its archive, and the sentence names the book,
     /// the archive and the books that were not imported, and says that
@@ -491,15 +505,14 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     /// What belongs to a talking book is nothing left behind: its navigation
-    /// files and covers, a track that lies in another folder than its SMIL
-    /// file says, the sound of its headings, and a package of the other DAISY
+    /// files and covers, its tracks, the sound of its headings and a package of the other DAISY
     /// version for the same files. When the archive lists another book first,
     /// that one is imported, and the names say what really stayed (B261).
     func testOnlyWhatIsNoPartOfTheDAISYBookIsLeftInTheArchive() {
         let smil = "<smil><body><par><audio src=\"audio/one.mp3\"/></par></body></smil>"
         let ncx = "<ncx><navMap><navPoint><navLabel><audio src=\"labels.mp3\"/></navLabel></navPoint></navMap></ncx>"
         let book = [
-            "ncc.html": "<html/>", "book.opf": "<package/>", "book.ncx": ncx, "one.smil": smil, "one.mp3": "", "labels.mp3": "",
+            "ncc.html": "<html/>", "book.opf": "<package/>", "book.ncx": ncx, "one.smil": smil, "audio/one.mp3": "", "labels.mp3": "",
             "cover.jpg": "", "book.css": "", "._ncc.html": "", "__MACOSX/reader.epub": ""
         ]
         /// The names left in an archive of `files`.
@@ -510,6 +523,10 @@ final class DAISYPackageImportTests: XCTestCase {
         }
 
         XCTAssertEqual(left(book), [])
+        var misplaced = book
+        misplaced["one.mp3"] = misplaced.removeValue(forKey: "audio/one.mp3")
+        XCTAssertEqual(left(misplaced), ["one.mp3"], "A name alone cannot make an unrelated track part of this book.")
+        XCTAssertEqual(left(book.merging(["List.m3u": "audio/one.mp3"]) { $1 }), ["List.m3u"])
         XCTAssertEqual(left(book.merging(["two.mp3": "", "afterword.html": ""]) { $1 }), ["afterword.html", "two.mp3"])
         // The whole archive becomes the book's file: its pages are the book's, and an EPUB is not.
         XCTAssertEqual(left(book.merging(["page.html": "", "reader.epub": ""]) { $1 }, takingOnlyAudio: false), ["reader.epub"])

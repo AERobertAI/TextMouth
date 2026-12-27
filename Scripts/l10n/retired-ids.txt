@@ -66,3 +66,4 @@ protection.importExplanation
 protection.importHeading
 protection.partlyOpened
 phoneImport.addToLibraryButtonHint
+daisyParserError.parseError

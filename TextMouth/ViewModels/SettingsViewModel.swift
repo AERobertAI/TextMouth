@@ -408,6 +408,11 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var saysPageInWhereAmI: Bool {
         didSet { syncToConfig() }
     }
+    /// A braille page keeps its usual name unless the listener asks for
+    /// print numbers. Open readers use the other names at once (FR68).
+    @AppStorage var usesPrintPageNumbers: Bool {
+        didSet { objectWillChange.send(); syncToConfig() }
+    }
     /// How readers show a text book's words: as Formatted Text, as Plain
     /// Text, or not at all (FR78). One choice for every book, switched by
     /// Option-Command-R on the Mac, and published, so open readers follow it
@@ -519,6 +524,9 @@ final class SettingsViewModel: ObservableObject {
     let voiceCatalog: VoiceCatalog
     /// Offers the catalog's list again whenever it lists the voices.
     private var voiceListSubscription: AnyCancellable?
+    /// A single voice can arrive without the catalog listing again.
+    private var voiceAnswerSubscription: AnyCancellable?
+    private var voiceLookup: VoiceLookup { voiceCatalog.lookup ?? .standard }
     /// Changes whenever an option affecting the open playback bar changes.
     /// `PlaybackControlsView` observes this model directly, so incrementing the
     /// revision invalidates existing book windows without reopening them.
@@ -760,6 +768,7 @@ final class SettingsViewModel: ObservableObject {
         _includeSpeedWithTimes = AppStorage(wrappedValue: false, "includeSpeedWithTimes", store: userDefaults)
         _showsPageInReader = AppStorage(wrappedValue: true, "showsPageInReader", store: userDefaults)
         _saysPageInWhereAmI = AppStorage(wrappedValue: true, "saysPageInWhereAmI", store: userDefaults)
+        _usesPrintPageNumbers = AppStorage(wrappedValue: false, "usesPrintPageNumbers", store: userDefaults)
         _bookContentMode = Published(initialValue: BookContentMode.preference.read(from: userDefaults))
         _highlightsEachWord = AppStorage(wrappedValue: true, "highlightsEachWord", store: userDefaults)
         _playsFromVoiceOverPlace = AppStorage(wrappedValue: false, "playsFromVoiceOverPlace", store: userDefaults)
@@ -868,6 +877,14 @@ final class SettingsViewModel: ObservableObject {
         voiceListSubscription = voiceCatalog.didList.sink { [weak self] in
             self?.refreshVoices()
         }
+        // The Mac's Quality and Language and the phone's Voice read
+        // selectedVoice as they draw. A late answer changes no preference.
+        voiceAnswerSubscription = NotificationCenter.default
+            .publisher(for: VoiceLookup.answeredLateNotification, object: voiceLookup)
+            .sink { [weak self] _ in
+                guard let self, voiceLookup.knownVoice(.identifier(selectedVoiceID)) != nil else { return }
+                objectWillChange.send()
+            }
     }
 
     /// The voice chosen, as the app's voice lookup finds it: nil when none is
@@ -876,7 +893,7 @@ final class SettingsViewModel: ObservableObject {
     /// which the lookup never holds for long (`VoiceLookup`).
     var selectedVoice: AVSpeechSynthesisVoice? {
         guard !selectedVoiceID.isEmpty else { return nil }
-        return VoiceLookup.standard.answeredVoice(.identifier(selectedVoiceID))
+        return voiceLookup.answeredVoice(.identifier(selectedVoiceID))
     }
 
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {
@@ -932,6 +949,7 @@ final class SettingsViewModel: ObservableObject {
         config.includeSpeedWithTimes = includeSpeedWithTimes
         config.showsPageInReader = showsPageInReader
         config.saysPageInWhereAmI = saysPageInWhereAmI
+        config.usesPrintPageNumbers = usesPrintPageNumbers
         config.highlightsEachWord = highlightsEachWord
         config.playsFromVoiceOverPlace = playsFromVoiceOverPlace
         config.asksBeforeOpeningWebLinks = asksBeforeOpeningWebLinks
@@ -1039,6 +1057,7 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.includeSpeedWithTimes, into: \.includeSpeedWithTimes)
             adopt(config.showsPageInReader, into: \.showsPageInReader)
             adopt(config.saysPageInWhereAmI, into: \.saysPageInWhereAmI)
+            adopt(config.usesPrintPageNumbers, into: \.usesPrintPageNumbers)
             adopt(config.highlightsEachWord, into: \.highlightsEachWord)
             adopt(config.playsFromVoiceOverPlace, into: \.playsFromVoiceOverPlace)
             adopt(config.asksBeforeOpeningWebLinks, into: \.asksBeforeOpeningWebLinks)

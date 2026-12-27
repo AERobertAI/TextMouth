@@ -516,9 +516,7 @@ extension LibraryViewModel {
         // destroys the user's only known-good library.
         do {
             let data = try Data(contentsOf: containerRoot.appendingPathComponent("library.json"))
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let oldLibrary = try decoder.decode(Library.self, from: data)
+            let oldLibrary = try StoredJSON.decoder(isoDates: true).decode(Library.self, from: data)
             _ = try DataDirectoryMigrator.prepareMigration(
                 from: containerRoot,
                 to: defaultRoot,
@@ -1767,7 +1765,7 @@ extension LibraryViewModel {
             logChangedTextKept(of: book)
         }
         // Nil leaves the record's own page reader, for a book not behind.
-        let stamp: String?? = behindInPages ? .some(PageReaderVersions.current(for: book.format)) : nil
+        let stamp: String?? = behindInPages ? .some(PageReaderVersions.stampKeepingEdit(of: book)) : nil
         return settledText(of: book, pageReaderVersion: stamp, access: access)
     }
 
@@ -1782,7 +1780,7 @@ extension LibraryViewModel {
     nonisolated private static func keptChangedText(of book: Book, access: MaintenanceFileAccess) -> ContentAnalysisSummary? {
         logChangedTextKept(of: book)
         return settledText(
-            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: book.format)), recordingEdit: true, access: access
+            of: book, pageReaderVersion: .some(PageReaderVersions.stampKeepingEdit(of: book)), recordingEdit: true, access: access
         )
     }
 

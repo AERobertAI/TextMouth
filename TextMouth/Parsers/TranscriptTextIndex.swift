@@ -328,8 +328,15 @@ package final class TranscriptText: Sendable {
     /// one after it. Nil before the chapter's first sentence, or for a
     /// chapter without sentences.
     package func sentence(atMilliseconds milliseconds: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
-        guard let sentences = index.chapter(chapterIndex)?.sentences,
-              let last = Self.lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
+        Self.sentence(atMilliseconds: milliseconds, among: index.chapter(chapterIndex)?.sentences ?? [])
+    }
+
+    /// The same sentence for a transcript just read from its file, before
+    /// an index was saved. A pause belongs to the following sentence.
+    package static func sentence(
+        atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]
+    ) -> BookContentSentenceIndex? {
+        guard let last = lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
         }
         if milliseconds >= sentences[last].endMilliseconds, last + 1 < sentences.count {
@@ -410,18 +417,18 @@ package final class TranscriptText: Sendable {
         AudioBookParser.characterOffset(forTime: chapterTime(atTextOffset: offset, inChapter: chapterIndex))
     }
 
-    /// The last index of `sentences`, which are in order, at which
+    /// The last index of ordered sentences or chapters at which
     /// `isBefore` holds, found by halving: `isBefore` holds for a leading
     /// run of them and for none after. Nil when it holds for none.
-    private static func lastIndex(
-        in sentences: [BookContentSentenceIndex],
-        where isBefore: (BookContentSentenceIndex) -> Bool
+    package static func lastIndex<Element>(
+        in entries: [Element],
+        where isBefore: (Element) -> Bool
     ) -> Int? {
         var low = 0
-        var high = sentences.count
+        var high = entries.count
         while low < high {
             let middle = (low + high) / 2
-            if isBefore(sentences[middle]) {
+            if isBefore(entries[middle]) {
                 low = middle + 1
             } else {
                 high = middle

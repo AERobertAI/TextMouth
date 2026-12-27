@@ -80,6 +80,18 @@ struct WebDownload: Equatable, Sendable {
     /// Whether the file is an archive of books, each of which is imported
     /// for itself and carries no web address.
     var isArchive: Bool
+    /// The page read for its digest, kept through a reload's confirmation.
+    var page: WebPageText.Reading?
+
+    /// A page is compared by its text. A failed read clears the digest so
+    /// the next copy counts as changed. Other files keep their byte digest.
+    func readingPage(as reading: HTMLReading) -> Self {
+        guard isPage else { return self }
+        var copy = self
+        copy.page = try? WebPageText.read(pageAt: file, reading: reading, sourceURL: source.address)
+        copy.source.digest = copy.page?.digest
+        return copy
+    }
 }
 
 /// What asking a web address found.

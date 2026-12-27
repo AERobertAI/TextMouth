@@ -90,7 +90,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
     /// Take the title or the creator from a `meta` element of the head, when
     /// it is the first of its kind and has a content.
     private func readMeta(_ attributes: [String: String]) {
-        let content = Self.collapsed(attributes["content"] ?? "")
+        let content = (attributes["content"] ?? "").whitespaceCollapsed
         guard !content.isEmpty else { return }
         switch (attributes["name"] ?? "").lowercased() {
         case "dc:title" where metaTitle.isEmpty: metaTitle = content
@@ -108,13 +108,8 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
 
     /// Keep the collected text as the doctitle or the docauthor.
     private func finishCollecting(_ element: String) {
-        let text = Self.collapsed(collectedText)
+        let text = collectedText.whitespaceCollapsed
         if element == "doctitle" { docTitle = text } else { docAuthor = text }
         collecting = nil
-    }
-
-    /// `text` with each run of white space replaced by one space, trimmed.
-    private static func collapsed(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

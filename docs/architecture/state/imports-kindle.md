@@ -26,6 +26,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 <!-- id: reading-kfx-book; keys: KFXContainer, Ion, KFXSymbols, KFXMetadata, KFXWalk, noFlowingText, partOfABook, refusals; src: TextMouth/Parsers/KFXContainer.swift, TextMouth/Parsers/KFXView.swift, TextMouth/Parsers/KFXIon.swift, TextMouth/Parsers/KFXSymbols.swift, TextMouth/Parsers/KFXFragments.swift, TextMouth/Parsers/KFXMetadata.swift, TextMouth/Parsers/KFXNavigation.swift, TextMouth/Parsers/KFXTargets.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/KFXInlineText.swift, TextMouth/Parsers/KFXStyles.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIError.swift -->
 
 - Reading: KFXContainer opens a container with every offset and length checked through KFXView, which throws MOBIError.damaged on any field that points outside the data.
+  KFXView, and MOBIView for a MOBI book, are both a `ByteWindow` (Parsers/KFXView.swift).
   KFXIon reads binary Ion from the public specification, with an explicit stack and a budget of values, never recursion.
   KFXSymbols knows the shared table by number and the container's local symbols, which start after the import's max_id (860 when max_id is 859).
   KFXFragments indexes the fragments of all a book's containers by type and name.
@@ -244,6 +245,9 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 - A damaged file is read once more with its closing tags put right (`FictionBookTags.mended`, FU84), logging `FB2_TAGS_MENDED`.
   Only closing tags are added, exchanged, or taken out, and a lone `&` or `<` is read as itself where it can be nothing else (`XMLTagScanner.escapingLoneSigns(in:)`, FU111), so no word is lost or doubled.
   A chapter, a note, an annotation, a date, a cover, and any other fact of the description end where the next one begins, so a missing end hides no language or cover and takes in nothing else.
+  For a part that lacks an end, the section repair pass places the missing tag before the first deeper group following its chapters.
+  Each open section keeps the depth of its own chapters and up to two possible breaks, so a part can give back its volume's closing tag without another scan.
+  This changes new imports and Redo Text Extraction only.
   Where it isn't clear what a tag was meant to end, as in a file that breaks off, the book is refused with the reason.
 - The metadata read keeps the publisher, year, ISBN, language, and identifier as an EPUB's are (`EPUBMetadata`), and stops where the text begins.
 - Servers agree on no MIME type, so `WebContentType` takes any type that says FB2, but not FictionBook 3.

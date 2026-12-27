@@ -11,7 +11,7 @@ A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no
 A folder with no unpacked book (see the next section), no DAISY book, and no tracks throws FolderWithoutBookError.
 
 ## A book kept unpacked in a folder
-<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79 -->
+<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79 -->
 
 A book kept unpacked in a folder (FR79, F1): an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped.
 `PublicationFolder.detect(at:)` tells the kind from the marker files at the folder's top and its `META-INF`, never from its name, in the order eBraille, EPUB, DAISY 2.02, DAISY 3 (an OPF of EPUB's namespace is EPUB's), Office Open XML, OpenDocument.
@@ -19,8 +19,10 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 - Every reader of these formats reads one file, so `FileImportService.importPublicationFolder` packs the folder into the file it came from, in an `ArchiveExtractionDirectory` a `defer` removes on every path.
   It imports that file as `importFileWithReport` imports any file, standing in for the folder.
   `BookFormat.detect(from:)` asks `PublicationFolder` before its DAISY checks, so TextMouthParsers holds the type.
-- The steps: the folder's checksum (`readingSource`), then `copying`: `requireRoom(forWriting:onVolumeOf:)` for `PublicationFolder.byteCount(of:)` (the archives' reserve, before a byte is written) and the packing, so a full disk fails the copying step.
-  Cancel is read before each file of the checksum and of the packing, not inside one.
+- Before the checksum (`readingSource`), `PublicationFolder.inventory(of:)` checks the count and size of the files against `PackageGuard` as `FolderContents.allRegularFilePaths` lists them (FU48).
+  At `copying`, the packer lists and checks them again, giving the current total to `requireRoom(forWriting:onVolumeOf:)` before creating the archive.
+  A full disk fails the copying step.
+  Cancel is read before each file of the listing, checksum and packing.
 - The packer writes `mimetype` first and stored, stores a file whose format is compressed already (pictures, audio, video, fonts), and deflates the rest.
   It follows no symbolic link, and leaves out hidden files except `_rels/.rels`.
 - The book is known by the folder's checksum (`ContentChecksum.folderHash`, from each file's MD5 and path), so the same folder again is a duplicate.
@@ -30,7 +32,7 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 - The import sets `isFromFolder`, so the folder is never deleted or offered for deletion (see the section below).
   A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
 - `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
-  Its marker files are read only when there are several, since it runs on the main thread.
+  The import queue reads the folder's markers before trying any loose package file as DAISY.
 - A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
 - The iPhone's Import Folder… runs this code on its own copy of the folder (see [A folder chosen on the iPhone](imports.md#a-folder-chosen-on-the-iphone)).
 - Not built: a folder of several books and a ZIP holding an unpacked book (F3), and a talking book's folder with its audio (F4).

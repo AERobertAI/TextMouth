@@ -128,8 +128,12 @@ package final class RARUnpacker {
             guard position >= unpackedSize else { throw RARError.truncated }
         } else if position > limit {
             throw RARError.tooLarge(.member)
-        } else if position == limit, try nextPiece() != nil {
-            throw RARError.tooLarge(.member)
+        } else if position == limit {
+            // A filter may consume a stretch without producing a byte.
+            // Only actual output takes this member past the limit.
+            while let piece = try nextPiece() {
+                guard piece.isEmpty else { throw RARError.tooLarge(.member) }
+            }
         }
         if solidArchive { try drain() }
     }

@@ -19,6 +19,8 @@ package enum TarError: Error, Equatable, SelfDescribingCase {
     case unsupported(Unsupported)
     /// Past what this reader allows; nothing of that size was allocated.
     case tooLarge(Limit)
+    /// A name cannot be written to the temporary ZIP.
+    case unusableName
 
     /// Where the bytes contradict the format.
     package enum Damage: String, Equatable, NamedCase {
@@ -109,6 +111,8 @@ extension TarError: LocalizedError, LogDescribing {
             return refusal.errorDescription
         case .tooLarge:
             return TarWording.tooLarge
+        case .unusableName:
+            return ArchiveStandInWording.unusableName
         }
     }
 
@@ -179,6 +183,7 @@ extension TarError {
         case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
         case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
         case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
+        case .unusableName: return "unusableName"  // l10n: no (log text)
         }
     }
 }

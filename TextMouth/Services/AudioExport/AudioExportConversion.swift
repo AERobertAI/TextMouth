@@ -63,6 +63,8 @@ struct AudioExportSource: Equatable, Sendable {
         /// The name of the plain copy and the title for a converted track.
         let name: String
         let title: String
+        /// The book's picture candidates when this recording was offered.
+        let coverFiles: [AudioExportCover.File]
         /// The item the listener was offered and the version of its contents.
         private let identity: BookExportService.ItemIdentity?
         // An in-place write can leave the size and modification date
@@ -70,10 +72,11 @@ struct AudioExportSource: Equatable, Sendable {
         private let stamp: ContentFileIdentity?
 
         /// Collect metadata without reading or downloading any sound.
-        init(path: String, in folder: URL, name: String, title: String) {
+        init(path: String, in folder: URL, name: String, title: String, coverFiles: [AudioExportCover.File] = []) {
             self.path = path
             self.name = name
             self.title = title
+            self.coverFiles = coverFiles
             let url = folder.appendingPathComponent(path)
             (identity, stamp) = DatalessFiles.withoutDownloading {
                 (BookExportService.ItemIdentity(ofItemAt: url), ContentFileIdentity(of: url))
@@ -124,12 +127,17 @@ struct AudioExportSource: Equatable, Sendable {
     let title: String
     /// The details from the same record as the headings.
     var details = NamedDetails()
+    /// The possible pictures in preference order. Read them only when
+    /// writing a format that can hold the cover.
+    var coverFiles: [AudioExportCover.File] { tracks.first?.coverFiles ?? [] }
     /// Only a joined file needs every named track.
     var missingTracks: [String] = []
     /// The size of what the export of this book still converts after this
     /// file, in bytes: its later tracks. The first track's check of the disk
     /// then answers for them all.
     var bytesToFollow: Int64 = 0
+    /// How many more files may need their own copy of the cover.
+    var tracksToFollow = 0
 
     /// Where `track` is.
     func url(of track: Track) -> URL {
@@ -153,7 +161,7 @@ struct AudioExportSource: Equatable, Sendable {
             defer { following = following.clampedPlus(track.byteCount) }
             return AudioExportSource(
                 folder: folder, tracks: [track], headings: own, title: track.title,
-                details: details, bytesToFollow: following
+                details: details, bytesToFollow: following, tracksToFollow: tracks.count - index - 1
             )
         }
         separate.reverse()

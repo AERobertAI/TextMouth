@@ -28,6 +28,8 @@ final class LostWebBookTests: XCTestCase {
     override func setUp() async throws {
         OnePageServer.page.value = nil
         OnePageServer.validators.value = []
+        OnePageServer.started.value = false
+        OnePageServer.stopped.value = false
     }
 
     /// The page as its server has it, called `title`, with the paragraph `news` before the others.
@@ -139,6 +141,37 @@ final class LostWebBookTests: XCTestCase {
     // MARK: A Lost Book
 
     private static let news = "From Monday the ferry sails at six, an hour earlier than before, until the days grow longer again in the spring."
+
+    /// Cancel Import can stop a scheduled reload just as it copies the new page. The address worked, so this must
+    /// neither add a third failure to its row nor make the next attempt wait a whole reload interval (FU75).
+    func testCancellingAScheduledImportLeavesTheEarlierFailureRecordAlone() async throws {
+        let model = try makeLibrary(), book = try addBook(to: model)
+        model.updateBook(id: book.id) {
+            $0.webSource?.etag = nil
+            $0.webSource?.failedReloads = 2
+            $0.webSource?.lastProblem = "Page unavailable."
+        }
+        let before = try row(book, in: model)
+        OnePageServer.page.value = Self.page(news: Self.news)
+        let queue = model.importOperationQueue
+        let stopped = LockedValue(false)
+        queue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            queue.cancelEnqueued()
+            stopped.value = true
+            try ImportCancellation.throwIfCancelled()
+        }
+        defer { queue.stepObserver = nil }
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+
+        XCTAssertTrue(stopped.value)
+        XCTAssertEqual(outcome, .kept(""))
+        let after = try row(book, in: model)
+        XCTAssertEqual(after.webSource, before.webSource)
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(after.readingPosition, book.readingPosition)
+    }
 
     /// Reload from Web, and TextMouth's own reload, fetch a lost book without the validators of the copy that is gone: a
     /// server would answer them that nothing changed, and the book would stay as it couldn't be opened.
@@ -412,6 +445,136 @@ final class LostWebBookTests: XCTestCase {
         try assertIsBack(book, in: model, with: "sails at six", every: nil)
     }
 
+    // MARK: Stopping a download
+
+    /// A page the server starts sending and never finishes.
+    private func holdPageOpen() {
+        var page = Self.page(news: Self.news)
+        page.holdsOpen = true
+        OnePageServer.page.value = page
+    }
+
+    /// Cancel in Add from URL must reach the same download session,
+    /// without handing even the start of a file to the import.
+    func testCancelWhileAddingAWebPageStopsTheRequest() async throws {
+        let model = try makeLibrary()
+        holdPageOpen()
+        let sheet = AddFromURLModel(library: model, folderPath: "", network: network, announce: { _ in })
+        sheet.address = Self.address.absoluteString
+        let work = try XCTUnwrap(sheet.add())
+        let started = await eventually { OnePageServer.started.value }
+        sheet.cancel()
+        await work.value
+        let stopped = await eventually { OnePageServer.stopped.value }
+        XCTAssertTrue(started)
+        XCTAssertTrue(stopped)
+        XCTAssertFalse(sheet.isWorking)
+        XCTAssertFalse(sheet.isAdded)
+        XCTAssertNil(sheet.failureMessage)
+        XCTAssertNil(model.bookAdded(fromWebAddress: Self.address))
+    }
+
+    /// A server sends the first byte but never finishes. Stop it from
+    /// Book Information without losing the stored page, places or history.
+    func testCancelDownloadStopsTheRequestAndKeepsTheLocalBook() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        let before = try Data(contentsOf: book.bookFileURL)
+        // Other books can be downloading at the same time. Create one
+        // such folder so even an isolated run checks whose files go.
+        let root = MachineLocalPaths.webDownloads
+        let other = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        let earlier = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
+        holdPageOpen()
+        var said: [String] = []
+        let reload = WebReloadModel(book: book, library: model, network: network, announce: { said.append($0) })
+        let work = Task { await reload.reload() }
+        guard await eventually({ OnePageServer.started.value }) else {
+            work.cancel()
+            await work.value
+            return XCTFail("The server never sent its first byte")
+        }
+        XCTAssertTrue(reload.canCancel)
+        XCTAssertTrue(reload.isWorking)
+        reload.cancelDownload()
+        let stopped = await eventually { OnePageServer.stopped.value }
+        if !stopped { work.cancel() }
+        await work.value
+
+        XCTAssertTrue(stopped)
+        XCTAssertFalse(reload.isWorking)
+        XCTAssertFalse(reload.canCancel)
+        XCTAssertFalse(reload.messageIsFailure)
+        XCTAssertEqual(said, [WebSourceWording.working, "The download was stopped."])
+        XCTAssertEqual(reload.message, said.last)
+        let kept = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(kept.webSource, book.webSource)
+        XCTAssertEqual(kept.readingPosition, book.readingPosition)
+        XCTAssertEqual(kept.bookmarks, book.bookmarks)
+        XCTAssertEqual(try Data(contentsOf: kept.bookFileURL), before)
+        let remaining = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
+        XCTAssertTrue(remaining.contains(other.lastPathComponent))
+        XCTAssertTrue(remaining.subtracting(earlier).isEmpty, "Cancelling left another download folder behind")
+
+        // Another Reload must now make a fresh request.
+        OnePageServer.page.value = Self.page()
+        await reload.reload()
+        XCTAssertEqual(reload.message, WebSourceWording.unchanged(bookTitle: book.title))
+        XCTAssertEqual(OnePageServer.validators.value.count, 2)
+    }
+
+    /// Menu, key and VoiceOver actions share this command. A second press
+    /// on the same book must cancel, never start another request.
+    func testSecondReloadCommandCancelsOnlyItsBookAndSaysSoOnce() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        holdPageOpen()
+        var said: [String] = []
+        let work = Task {
+            await model.reloadFromWebSayingOutcome(bookID: book.id, network: self.network) { said.append($0) }
+        }
+        guard await eventually({ OnePageServer.started.value }) else {
+            work.cancel()
+            _ = await work.value
+            return XCTFail("Reload did not reach the stub")
+        }
+        XCTAssertNil(model.cancelWebDownload(for: UUID()))
+        // A mistaken second request would get a normal answer, so the
+        // test can still finish and report it without waiting for a timeout.
+        OnePageServer.page.value = Self.page()
+        let result = await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { said.append($0) }
+        let stopped = await eventually { OnePageServer.stopped.value }
+        if !stopped { work.cancel() }
+        _ = await work.value
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(result, "The download was stopped.")
+        XCTAssertEqual(said, ["Checking the address… To stop the download, choose Reload from Web again.", result])
+        XCTAssertEqual(OnePageServer.validators.value.count, 1)
+        XCTAssertEqual(model.bookByID(book.id)?.webSource, book.webSource)
+    }
+
+    /// Cancelling the scheduler's task must also stop its child transfer
+    /// and leave the address eligible for the next turn.
+    func testScheduledReloadPassesCancellationToTheDownload() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        holdPageOpen()
+        let work = Task {
+            await model.reloadFromWeb(bookID: book.id, network: self.network, origin: .scheduled)
+        }
+        let started = await eventually { OnePageServer.started.value }
+        work.cancel()
+        let outcome = await work.value
+        let stopped = await eventually { OnePageServer.stopped.value }
+        XCTAssertTrue(started)
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertTrue(model.webDownloads.isEmpty)
+        XCTAssertEqual(model.bookByID(book.id)?.webSource, book.webSource)
+    }
+
     // MARK: Readers
 
     /// What VoiceOver is asked to say until `isOpened`, when a reader made just now shows its book, or why it can't.
@@ -462,16 +625,25 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
     struct Page: Sendable {
         var type: String
         var body: String
+        /// Hold the connection after the first byte for a Cancel test.
+        var holdsOpen = false
     }
 
     static let etag = "\"v1\""
     static let page = LockedValue<Page?>(nil)
     /// The validator each request answered so far came with; nil for one without.
     static let validators = LockedValue<[String?]>([])
+    /// Only the incomplete response records a start and stop.
+    static let started = LockedValue(false)
+    static let stopped = LockedValue(false)
+    private let holding = LockedValue(false)
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+    /// A task cancellation must reach URLSession's request.
+    override func stopLoading() {
+        if holding.value { Self.stopped.value = true }
+    }
 
     override func startLoading() {
         guard let page = Self.page.value, let url = request.url else {
@@ -480,12 +652,19 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
         }
         let validator = request.value(forHTTPHeaderField: "If-None-Match")
         Self.validators.value.append(validator)
-        let body = validator == Self.etag ? Data() : Data(page.body.utf8)
+        let unchanged = validator == Self.etag && !page.holdsOpen
+        let body = unchanged ? Data() : Data(page.body.utf8)
         guard let response = HTTPURLResponse(
-            url: url, statusCode: validator == Self.etag ? 304 : 200, httpVersion: "HTTP/1.1",
+            url: url, statusCode: unchanged ? 304 : 200, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": page.type, "Content-Length": String(body.count), "ETag": Self.etag]
         ) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if page.holdsOpen {
+            holding.value = true
+            client?.urlProtocol(self, didLoad: body.prefix(1))
+            Self.started.value = true
+            return
+        }
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
     }

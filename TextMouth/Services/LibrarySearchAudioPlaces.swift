@@ -266,9 +266,8 @@ final class LibrarySearchAudioPlaceReader: Sendable {
         at url: URL,
         fileAccess: any LibrarySearchFileAccess
     ) -> Result<LibrarySearchAudioPlaces, LibrarySearchAudioPlacesWithheld> {
-        let decoder = JSONDecoder()
         // As the index is written (`BookInfo`).
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = StoredJSON.decoder(isoDates: true)
         guard let data = try? fileAccess.read(url, { try Data(contentsOf: url) }),
               let index = try? decoder.decode(BookContentIndex.self, from: data) else {
             return .failure(.noIndex)
