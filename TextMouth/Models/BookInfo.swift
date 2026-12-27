@@ -144,6 +144,8 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     var author: String
     var format: BookFormat
     var md5Hash: String
+    /// The original before an audio edit, for the duplicate question (FU126).
+    @LenientOptional var audioImportHash: String? = nil
     var dateAdded: Date
     var lastOpened: Date?
     /// Original filename of the imported book

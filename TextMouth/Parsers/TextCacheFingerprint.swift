@@ -44,6 +44,9 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     package var modificationTimeNanoseconds: Int64
     /// The digest of the file's bytes, from `FingerprintHasher`.
     package var digest: String
+    /// A transcript can also recognise an MP3 with corrected tags (FU108).
+    /// Older versions still compare the whole file and keep this key.
+    package var mp3PlaybackDigest: String?
     /// The keys of the stored fingerprint that this TextMouth does not know
     /// (V04), written back as they were. A fingerprint taken here has none:
     /// what a later TextMouth noted of the file as it was would not
@@ -51,7 +54,7 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     package var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case byteCount, modificationTimeNanoseconds, digest
+        case byteCount, modificationTimeNanoseconds, digest, mp3PlaybackDigest
     }
 
     /// The names of a fingerprint's keys that this version knows.
@@ -61,13 +64,13 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// can hold unknown keys (`StoredKeyScan`).
     package static let keySchema = StoredKeySchema(names: knownKeyNames)
 
-    /// Reads a fingerprint as the synthesized decoder read it, every field
-    /// required, and keeps every other key as it is (V04).
+    /// Only the original three fields are required. Keep unknown keys (V04).
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         byteCount = try container.decode(Int64.self, forKey: .byteCount)
         modificationTimeNanoseconds = try container.decode(Int64.self, forKey: .modificationTimeNanoseconds)
         digest = try container.decode(String.self, forKey: .digest)
+        mp3PlaybackDigest = try? container.decode(String.self, forKey: .mp3PlaybackDigest)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -79,6 +82,7 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encode(byteCount, forKey: .byteCount)
         try container.encode(modificationTimeNanoseconds, forKey: .modificationTimeNanoseconds)
         try container.encode(digest, forKey: .digest)
+        try container.encodeIfPresent(mp3PlaybackDigest, forKey: .mp3PlaybackDigest)
     }
 
     package init(stamp: FileStamp, digest: String) {
@@ -90,10 +94,23 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Stamps the regular file at `url` and then reads it for its digest, so
     /// a file that changes while it is read differs from the stamp next
     /// time. Nil when the file cannot be stamped or read.
-    package init?(of url: URL, hasher: FingerprintHasher) {
-        guard let stamp = FileStamp(of: url),
-              let digest = try? hasher.digestOfFile(url) else { return nil }
-        self.init(stamp: stamp, digest: digest)
+    package init?(of url: URL, hasher: FingerprintHasher, forTranscript: Bool = false) {
+        guard let stamp = FileStamp(of: url) else { return nil }
+        if forTranscript, url.pathExtension.lowercased() == "mp3", let read = hasher.mp3Digests {
+            guard let (whole, playback) = try? read(url) else { return nil }
+            self.init(stamp: stamp, digest: whole)
+            mp3PlaybackDigest = playback
+        } else {
+            guard let digest = try? hasher.digestOfFile(url) else { return nil }
+            self.init(stamp: stamp, digest: digest)
+        }
+    }
+
+    /// A new digest of the sound and its timing must match a recorded one.
+    /// Two missing digests can never establish that a replacement fits.
+    package func fitsTranscript(of saved: FileFingerprint) -> Bool {
+        byteCount == saved.byteCount &&
+            (digest == saved.digest || (mp3PlaybackDigest != nil && mp3PlaybackDigest == saved.mp3PlaybackDigest))
     }
 
     /// The fingerprint of no file, which every file differs from, by its size: a text kept while the book's own file was gone
@@ -295,13 +312,17 @@ package struct FingerprintHasher: Sendable {
     /// The digest of bytes already in memory, such as a content.md just
     /// written or read; the same digest `digestOfFile` gives the same bytes.
     package let digestOfData: @Sendable (Data) -> String
+    /// Only the production hasher reads tagged MP3s for both digests.
+    fileprivate let mp3Digests: (@Sendable (URL) throws -> (String, String?))?
 
     package init(
         digestOfFile: @escaping @Sendable (URL) throws -> String,
-        digestOfData: @escaping @Sendable (Data) -> String
+        digestOfData: @escaping @Sendable (Data) -> String,
+        mp3Digests: (@Sendable (URL) throws -> (String, String?))? = nil
     ) {
         self.digestOfFile = digestOfFile
         self.digestOfData = digestOfData
+        self.mp3Digests = mp3Digests
     }
 
     /// Lowercase hexadecimal MD5 digests, as `ContentChecksum.md5Hash(of:)`
@@ -320,6 +341,35 @@ package struct FingerprintHasher: Sendable {
         },
         digestOfData: { data in
             Insecure.MD5.hash(data: data).lowercaseHex
+        },
+        mp3Digests: { url in
+            // One pass even over a book hours long. Only the first read
+            // needs room for a whole ID3 tag and two MPEG frame headers.
+            var first = true
+            var playback: SHA256?
+            var tail = Data()
+            let whole = try FileDigest.hex(of: url, using: Insecure.MD5.self) { handle in
+                let limit = first ? OwnAudioTagReader.maximumTagBytes + AudioContentSniffer.frameSearchLength : FileDigest.chunkSize
+                guard let chunk = try handle.read(upToCount: limit) else { return nil }
+                if first {
+                    first = false
+                    if let stripped = OwnAudioTagReader.mp3ForTranscript(chunk) {
+                        playback = SHA256()
+                        tail = stripped
+                    }
+                } else if playback != nil {
+                    // Keep the end and its preceding frames together even
+                    // if the last read held just part of a trailing tag.
+                    let window = AudioContentSniffer.frameSearchLength + OwnAudioTagReader.id3v1Length
+                    let keep = max(0, window - chunk.count)
+                    playback?.update(data: tail.dropLast(keep))
+                    tail = keep == 0 ? chunk : Data(tail.suffix(keep)) + chunk
+                }
+                return chunk
+            }
+            let skip = AudioContentSniffer.endsWithMP3Tag(tail) ? OwnAudioTagReader.id3v1Length : 0
+            playback?.update(data: tail.dropLast(skip))
+            return (whole, playback?.finalize().lowercaseHex)
         }
     )
 }

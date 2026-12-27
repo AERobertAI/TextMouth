@@ -340,6 +340,9 @@ struct StoreFetch: Sendable {
     let staging: URL
     /// How long one blob may take to arrive (section 7).
     var perFile: Duration = .seconds(60)
+    /// The SHA-256 of a file already in the package. A test saves over the
+    /// file here, after it was read.
+    var digestOfLeftover: @Sendable (URL) throws -> String = { try FileDigest.sha256(of: $0) }
 
     // MARK: Placeholders
 
@@ -603,7 +606,7 @@ struct StoreFetch: Sendable {
         if item.st_mode & S_IRUSR == 0, item.st_uid == geteuid(), item.st_nlink == 1 {
             _ = lchmod(url.path, item.st_mode & ~S_IFMT | S_IRUSR)
         }
-        guard let digest = try? FileDigest.sha256(of: url) else {
+        guard let digest = try? digestOfLeftover(url) else {
             throw BookCloudError.provider(SyncWording.fetchUnreadableLocal(url.lastPathComponent))
         }
         if digest == file.sha256 { return .present(modified: modified) }

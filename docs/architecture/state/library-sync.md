@@ -278,10 +278,36 @@ A place's voice, speed, and pitch for one kind of playback travel as one value, 
 An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 While `maySyncNow` is false, sync waits without polling for a storage hold or move to end, or for `libraryWasReadAgain()` when the library returns or recovery ends.
 
+### Places in edited recordings
+<!-- id: library-sync-edited-recordings; keys: B213, positions, bookmarks, edited audio, track order, audioPlace; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncValueCoding.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+
+The reader saves `audioPlace` with a position or bookmark in a single file or a folder of tracks (B213).
+It names the book's checksum and the start of the chapter in a single file, or the track's relative name and its last render in a folder.
+The merge, the opening reader and the editor follow [the routes a save keeps](audio-edits.md#rendering-the-edited-audio) only as far as the recording here.
+When a listener edits a download before opening the reader, the editor includes its new cut along with the earlier ones.
+Sync checks the saved chapter lengths and offsets as the reader does before using them to move a place.
+Each cancels a cut and its undo before moving the time, so a bookmark inside the restored passage stays at the right word.
+A device still waiting for that recording keeps its place until the files arrive.
+A change to the transcript or cover can wait while a place in the recording here lands at once.
+Matching coordinates and marks need no further read of the package.
+An answer giving the time in the new file is stamped just after the entry it answers.
+For a change of track order each device keeps its own chapter number in its baseline.
+If the listener edits the order before opening a download, a place from another order follows its named track.
+The edit drops a mark whose numbers no longer match, even if the new order would make them match again.
+
+TextMouth 0.6.11 through 0.6.14 keep an unknown key of a reading position and leave it out of comparisons.
+They would send a bookmark back if it had an extra key, so its mark goes in a separate `bookValue` under the bookmark's ID, with the book's ID in the name and the bookmark's stamp.
+An older device can rename a bookmark without changing that mark.
+A mark whose numbers have changed no longer applies.
+Replace Existing gives a carried time the new recording's mark even when its chapter and time stay the same.
+The baseline remembers the file for a received bookmark too, so a change of recording goes out once even at the same time.
+A place saved without a mark still travels by chapter and offset alone.
+
 ### Places of a book that became a recording
 <!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->
 
-A place in a text counts letters and holds the words around it; one in a recording counts tenths of a second and holds none (P08).
+A place in a text counts letters and holds the words around it.
+A place in a recording counts tenths of a second (P08).
 Replace Existing can put a recording in a text's place, or the reverse, and a place read as the other kind is a wrong one.
 So the reading position, bookmarks and skipped headings travel with the files they were saved in:
 - The device that replaced the book sends its places only once the new content is recorded (`SyncEngine.booksOfOtherKind`).
@@ -292,8 +318,13 @@ So the reading position, bookmarks and skipped headings travel with the files th
   A device that has the recording finds it there (`syncPlacesInRecording`, as Replace Existing does) and records it as an answer to that place (`recordPlaces`), so whatever a person did later still wins.
 - What the row lets go of as its files change, such as a voice, is no person's change (`didTurn`).
 
-A place saved in the recording has no words, so a device that has the text since can't look for it: a reading position or a bookmark that another device saved last stays at its number.
-So do a text's bookmarks that were moved to times for a recording, if another device's later text wins over that recording.
+When `NarratedPlaces` moves a position or bookmark into the recording, it keeps its original numbers and words inside `audioPlace` (B272).
+They stay there even if the narrator left out the passage and the time is approximate.
+If another device's text wins, `SyncApplier` answers with that text place, whose words a reader can find again.
+Even when letter 101 became time 10.1 seconds, the other device takes the words with the unchanged number.
+If the position had no words, the winning text and the original offsets together identify the reply.
+Saving at rest keeps the original place, and listening on or going to a new place lets it go.
+A place first saved in the recording has no words to look for in a text and keeps its number.
 TextMouth 0.6.12 and earlier apply every place at once.
 
 ## Reading other devices' files

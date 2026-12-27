@@ -1452,6 +1452,11 @@ struct SyncCenterEnvironment {
                         rowIsAudio: row.changesKind ? row.book.format.isAudio : nil
                     ) {
                     case .unchanged:
+                        if let content = contents[row.bookID],
+                           StoreBackup.needsAudioCorrection(content, of: row.book, held: row.held, storeID: storeID) {
+                            // A failed write leaves the next scan the same mismatch.
+                            try? await engine.correctAudioChecksum(of: row.book, in: content)
+                        }
                         continue
                     case .namesAnotherBook(let former):
                         guard await self.mayTakeOver(row.bookID, from: former) else { continue }
@@ -1751,11 +1756,28 @@ struct SyncCenterEnvironment {
         return !owners.contains { $0.id == former } && owners.filter { !$0.staysOffSyncBackup }.heir?.id == id
     }
 
-    /// Whether the file of a row that still has an older checksum is the one that `content` tells of.
-    /// A folder has no checksum of its own, and counts as no such file.
-    private nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
+    /// A stop after the final pointer was written can leave the library
+    /// naming the previous recording. Verify the download before fixing it.
+    nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
         let file = book.bookFileURL
-        return await OffMainWork.run { (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
+        return await OffMainWork.run {
+            guard FolderContents.isFolder(file) else { return (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
+            // A folder of tracks has an import checksum plus its saved
+            // renders (FU126). The history alone cannot vouch for a local
+            // edit, missing track or replacement made after the download.
+            let package = book.tmbDirectory
+            guard book.format.isAudio, content.format.isAudio, content.audioImportHash == book.audioTrackSourceHash,
+                  let pointer = StoreFetch.pointer(in: package), pointer.bookID == book.id,
+                  pointer.manifest == content.manifest, pointer.keptBothUsingOwnFile != true,
+                  let files = try? StoreBackup.files(of: package, source: book.fileInPackage) else { return false }
+            let folder = book.fileInPackage + "/"
+            let local = Set(files.lazy.map(\.path).filter { $0.hasPrefix(folder) })
+            let downloaded = pointer.files.filter { $0.path.hasPrefix(folder) }
+            guard !local.isEmpty, local == Set(downloaded.map(\.path)), downloaded.allSatisfy(\.onThisDevice),
+                  let changed = try? StoreFetch.changedBookFiles(pointer, in: package), changed.isEmpty,
+                  let edits = BookFileReading.editedTracks(in: book), edits.allSatisfy({ local.contains($0.path) }) else { return false }
+            return BookFileReading.checksum(of: edits, in: book) == content.md5Hash
+        }
     }
 
     // MARK: Another device's choice of how a book is read (FU25)

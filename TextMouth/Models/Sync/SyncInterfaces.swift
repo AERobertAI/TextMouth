@@ -447,6 +447,8 @@ struct SyncContent: Codable, Equatable, Sendable {
     var md5Hash: String
     var totalWordCount: Int?
     var audioDuration: TimeInterval?
+    /// An import can ask about the original on either device (FU126).
+    var audioImportHash: String?
 }
 
 extension SyncContent {
@@ -454,7 +456,7 @@ extension SyncContent {
     init(manifest: String, of book: Book) {
         self.init(
             manifest: manifest, format: book.format, dateAdded: book.dateAdded, md5Hash: book.md5Hash,
-            totalWordCount: book.totalWordCount, audioDuration: book.audioDuration
+            totalWordCount: book.totalWordCount, audioDuration: book.audioDuration, audioImportHash: book.audioImportHash
         )
     }
 }

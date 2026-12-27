@@ -138,6 +138,18 @@ extension ReaderViewModel {
 
     // MARK: Places and Marks From Another Device (FR43)
 
+    /// The file has arrived. Bring any places from an earlier recording to
+    /// this one before making the opening save, then keep just the layout.
+    func takeAudioEdition(_ edition: AudioEditPlaces.Edition?) {
+        guard let edition else { audioEdition = nil; return }
+        let original = book.relocatablePlaces
+        let moved = edition.opening(original)
+        if moved != original {
+            takeMovedTrackPlaces(MovedPlaces(bookID: book.id, original: original, moved: moved, snapshot: nil))
+        }
+        audioEdition = edition.forSaving
+    }
+
     /// Takes the reading state a sync merge gave this book: the place with
     /// everything beside it where the reader goes there
     /// (`takeLaterSyncedPlace(of:)`), and otherwise the listener's marks
