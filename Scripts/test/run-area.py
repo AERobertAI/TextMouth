@@ -80,6 +80,10 @@ Options:
                       not used by --repeat
   --bundles-beside    run the host-free test bundle beside the hosted one, not after it, when classes
                       of both are named (Scripts/agents/bundles_beside.py); not used by --repeat
+  --needed-files      compile only the test files that the chosen classes need (needed_files.py), not both
+                      bundles whole: about a tenth of them for a few classes. If the compiler misses one
+                      all the same, the run says so and starts again with all. A run like this doesn't
+                      show that every test file compiles.
   --no-slot           do not hold a build slot (for a Mac with no agents running)
   --clean             unregister the build folder's app and delete the folder
   -h, --help          this text
@@ -114,6 +118,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import difflint  # noqa: E402  (the path above must be set first)
+import needed_files  # noqa: E402
 import testkit  # noqa: E402
 
 # Where macOS keeps the tool that unregisters an app from Launch Services.
@@ -148,6 +153,7 @@ def parse_args(argv):
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--xcodebuild-arg", action="append", default=[])
     parser.add_argument("--bundles-beside", action="store_true")
+    parser.add_argument("--needed-files", action="store_true")
     parser.add_argument("--no-slot", action="store_true")
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--changed", action="store_true")
@@ -266,6 +272,20 @@ def summarize_file(log_path, root, elapsed=None, status=None):
     if status:
         summary = replace(summary, succeeded=False)
     return replace(summary, log_path=str(log_path), elapsed=elapsed)
+
+
+def misses_a_file(summary, need):
+    """Whether one of the test files in `need` (needed_files.py) didn't compile, as happens when another that it uses was left out."""
+    names = {Path(path).name for path in need.needed}
+    return any(file in names for file, _line, _message in summary.errors)
+
+
+def set_result_bundle_aside(arguments):
+    """Renames the result bundle that `arguments` ask xcodebuild for, if a first run wrote one: it refuses to write over it."""
+    if "-resultBundlePath" in arguments:
+        bundle = Path(arguments[arguments.index("-resultBundlePath") + 1])
+        if bundle.exists():
+            bundle.rename(bundle.with_name(f"needed-files-{int(time.time())}-{bundle.name}"))
 
 
 def print_lines(lines):
@@ -524,7 +544,7 @@ def run_log_path(log_path: str, number: int) -> str:
 
 
 def repeat_plan(root: Path, classes, derived_data: str, jobs: int, count: int, log_path: str,
-                env_vars, use_slot: bool = True, inventory=None):
+                env_vars, use_slot: bool = True, inventory=None, build_settings=()):
     """The command of a --repeat run, and its steps as shell-quoted lines.
 
     One build-for-testing, then `count` test-without-building runs, each to
@@ -532,14 +552,15 @@ def repeat_plan(root: Path, classes, derived_data: str, jobs: int, count: int, l
     wrapper around that one command) is held from the build to the last run
     and no other agent's build is starved in between. A failing test run does
     not stop the next one; a failing build stops everything. The TEST_RUNNER_
-    variables go to the test runs only. `inventory` (testkit.mac_test_classes)
-    says each class's bundle. Returns (argv, [(label, line)]).
+    variables go to the test runs only, `build_settings` to the build only.
+    `inventory` (testkit.mac_test_classes) says each class's bundle. Returns
+    (argv, [(label, line)]).
     """
-    def argv(action):
+    def argv(action, extra=()):
         return testkit.build_command(root, classes, derived_data, jobs=jobs, use_slot=False, action=action,
-                                     inventory=inventory)
+                                     extra=extra, inventory=inventory)
 
-    steps = [("build", testkit.shell_line(argv("build-for-testing"), {}))]
+    steps = [("build", testkit.shell_line(argv("build-for-testing", build_settings), {}))]
     for number in range(1, count + 1):
         line = testkit.shell_line(argv("test-without-building"), env_vars)
         steps.append((f"run {number}", f"{line} > {shlex.quote(run_log_path(log_path, number))} 2>&1"))
@@ -1284,12 +1305,15 @@ def main(argv) -> int:
     env_vars, problem = parse_env(args.env)
     if problem:
         return usage_error(problem)
+    # The files that these classes don't need, as a setting of the build.
+    need = needed_files.needed_files(root, selected) if args.needed_files else None
+    left_out = needed_files.build_setting(need) if need else []
     if args.repeat:
         command, steps = repeat_plan(root, selected, derived_data, args.jobs, args.repeat, log_path,
-                                     env_vars, use_slot=not args.no_slot, inventory=classes)
+                                     env_vars, use_slot=not args.no_slot, inventory=classes, build_settings=left_out)
     else:
         command = testkit.build_command(root, selected, derived_data, jobs=args.jobs, use_slot=not args.no_slot,
-                                        extra=args.xcodebuild_arg, inventory=classes)
+                                        extra=[*args.xcodebuild_arg, *left_out], inventory=classes)
         if args.bundles_beside:
             at = command.index("xcodebuild")
             command[at:at] = ["python3", "-I", "-B", str(root / BESIDE_TOOL)]
@@ -1310,6 +1334,8 @@ def main(argv) -> int:
     times = f", {args.repeat} times" if args.repeat else ""
     print(f"running {what}{len(selected)} class{'es' if len(selected) != 1 else ''}{times}; "
           f"build folder {derived_data}; log {log_path}")
+    if need:
+        print(f"compiling {len(need.needed)} test files; {len(need.left_out)} that these classes don't need are left out")
     sys.stdout.flush()
 
     # The test host sees each --env variable with the TEST_RUNNER_ prefix.
@@ -1329,6 +1355,14 @@ def main(argv) -> int:
         return 130
     except OSError as error:
         return usage_error(f"could not start the build: {error}")
+    if left_out:
+        first = summarize_file(log_path, root)
+        if misses_a_file(first, need):
+            # The scanner overlooked a file, or the code is wrong: only a build of all files can tell.
+            print_lines([f"{file}:{line}: {message}" for file, line, message in first.errors[:3]]
+                        + ["the test files that were left out may be the reason, so the run starts again with all of them"])
+            set_result_bundle_aside(args.xcodebuild_arg)
+            return main([word for word in argv if word != "--needed-files"])
     if args.repeat:
         lines, verdict = repeat_report(root, log_path, args.repeat, time.monotonic() - started, status)
         print_lines(lines)
