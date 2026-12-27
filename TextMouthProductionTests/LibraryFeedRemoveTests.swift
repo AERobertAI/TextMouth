@@ -13,8 +13,8 @@ final class LibraryFeedRemoveTests: XCTestCase {
     // MARK: - The Question
 
     /// For feed items alone the question is Delete Download's, in each
-    /// deleting mode, with no Remove from Library Only; for books, or books
-    /// and feed items together, it is the library's own, as before. Sync adds
+    /// deleting mode, with no Remove from Library Only. Beside a book, the
+    /// download goes only if the listener deletes files. Sync adds
     /// nothing to Delete Download's, since a feed's downloads stay on each
     /// device; beside books, its sentence speaks of the books alone.
     func testTheQuestionForFeedItemsAloneIsDeleteDownloads() {
@@ -44,12 +44,21 @@ final class LibraryFeedRemoveTests: XCTestCase {
 
         let mixed = RemovalChoiceWording(books: [book, episode], movesToTrash: true)
         XCTAssertTrue(mixed.offersLibraryOnly)
-        XCTAssertEqual(mixed.title, "Remove 2 Books?")
+        XCTAssertEqual(mixed.title, "Remove Book? Delete Download?")
         XCTAssertEqual(mixed.deleteButtonTitle, "Move to Trash")
+        let message = mixed.message(syncIsOn: false)
+        XCTAssertTrue(message.hasPrefix("Choose how to remove “Field Notes” from the library."), message)
+        XCTAssertTrue(message.contains("Only Move to Trash removes the download of “Ep. 368”."), message)
+        XCTAssertTrue(message.contains("Its place, bookmarks, and transcript"), message)
         XCTAssertEqual(
             mixed.message(syncIsOn: true),
             mixed.message(syncIsOn: false) + " Sync is on, so books you remove here are also deleted on your other devices."
         )
+
+        let several = RemovalChoiceWording(books: [episode, book, article], movesToTrash: false)
+        XCTAssertEqual(several.title, "Remove Book? Delete 2 Downloads?")
+        let permanent = several.message(syncIsOn: false)
+        XCTAssertTrue(permanent.contains("Only Delete Permanently removes 2 downloads."), permanent)
     }
 
     // MARK: - The Command (REV11 F2)

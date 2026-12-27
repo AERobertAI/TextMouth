@@ -222,6 +222,12 @@ extension PhoneLibraryEditTests {
         var another = PhoneLibraryFixture.audiobook("Debate")
         another.feedLink = FeedBookLink(feedID: UUID(), itemID: "debate")
         XCTAssertEqual(PhoneLibraryRemoval.mixedTitle(for: [episode, book, another]), "Remove Book? Delete 2 Downloads?")
+        // The warning about open readers must keep the same two counts.
+        let selection = [episode, book, another]
+        let reading = PhoneLibraryFixture.model(books: selection)
+        reading.openBookIDs = Set(selection.map(\.id))
+        let warning = reading.deletionMessage(RemovalChoiceWording(books: selection, movesToTrash: false).title, deleting: selection)
+        XCTAssertTrue(warning.hasSuffix("1 open book closes; 2 open downloads close."), warning)
         // The download on another device stays, so only the books are said to go there.
         let reach = "Sync is on, so books you remove here are also deleted on your other devices."
         XCTAssertTrue(mixed.message.contains(reach), mixed.message)

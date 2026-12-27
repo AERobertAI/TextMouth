@@ -42,10 +42,15 @@ extension LibraryViewModel {
         let (playing, open, converting) = whatStops(with: books)
         var clauses: [String] = []
         if let playing { clauses.append(RemovalText.playingCloses(title: playing.title)) }
-        if let first = open.first {
-            clauses.append(books.count == 1
-                ? RemovalText.openCloses(title: first.title)
-                : RemovalText.openBooksClose(open.count, besidesPlaying: playing != nil))
+        if books.count == 1, let first = open.first {
+            clauses.append(RemovalText.openCloses(title: first.title))
+        } else if !open.isEmpty {
+            // Match the question's separate counts even when the readers close.
+            let downloads = open.filter(\.isFeedItem).count
+            if downloads < open.count {
+                clauses.append(RemovalText.openBooksClose(open.count - downloads, besidesPlaying: playing != nil))
+            }
+            if downloads > 0 { clauses.append(RemovalText.openDownloadsClose(downloads)) }
         }
         if !converting.isEmpty {
             clauses.append(RemovalText.conversionsStop(converting.count, ofOneBook: books.count == 1))

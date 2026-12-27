@@ -81,6 +81,8 @@ An original goes with its book's package, so export it first if you will delete 
 On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on by default:
 
 - Confirm before removing a book asks first, and offers Remove from Library Only, which keeps the files.
+  If you select books and feed downloads together, the question counts them separately.
+  Remove from Library Only leaves the downloads alone.
   When it is off, removing a book deletes its files at once, as the next checkbox says.
 - Move to Trash instead of deleting sends a deleted book's files to the Trash.
   When it is off, they are deleted permanently and cannot be recovered.
