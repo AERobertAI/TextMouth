@@ -30,13 +30,11 @@ package enum HTMLReaderMode {
     /// longer page is read whole, as a page without an article is, unless
     /// the listener asked for the search (`longestChosenPageCharacters`).
     ///
-    /// Every limit here was measured on November 30, 2026 in a build like
-    /// the app's Release build, on an 8 GB Apple silicon Mac, after the
-    /// extractor's steps that grew with the square of a page were fixed
-    /// (FU23, research/READER-MODE-SPEED-2026-11-30.md): its time and memory
-    /// now grow as the page does. A news page of 2.0 million characters and
-    /// 18,000 elements took 0.8 seconds and 64 MB; before, 400,000
-    /// characters of the same page took 3.7 seconds and 256 MB.
+    /// The limits come from Release-like builds on an 8 GB Apple silicon
+    /// Mac (FU23). After SwiftSoup began allocating room for attributes
+    /// as needed, the news page of two million characters took 15.8 MB
+    /// for its tree and 51 MB at the peak. The November 30 research
+    /// predates that change and the longer search below (FU36).
     package static let longestPageCharacters = 2_000_000
 
     /// The most text a page may hold for the extractor to be run on it when

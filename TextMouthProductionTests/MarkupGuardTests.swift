@@ -584,6 +584,16 @@ final class MarkupGuardTests: XCTestCase {
 
     // MARK: - Size
 
+    /// The two searches documented for reader mode use the same limits
+    /// on both platforms, with each work measure scaled by page length.
+    func testReaderModeLimitsForWebAndChosenLocalPages() {
+        XCTAssertEqual(HTMLReaderMode.longestPageCharacters, 2_000_000)
+        XCTAssertEqual(HTMLReaderMode.longestChosenPageCharacters, 5_000_000)
+        XCTAssertEqual(HTMLReaderMode.mostElements, 100_000)
+        XCTAssertEqual(HTMLReaderMode.mostSiblingSteps, 1_000_000_000)
+        XCTAssertEqual(HTMLReaderMode.mostNestedTextBytes, 30_000_000)
+    }
+
     /// Every newline in a div of blocks used to shift all later siblings.
     /// A single pass moves each following paragraph at most once (FU36).
     func testTheArticleFinderMovesBlocksPastTheirWhiteSpaceTogether() throws {

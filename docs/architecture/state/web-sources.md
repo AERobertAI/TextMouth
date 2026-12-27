@@ -82,7 +82,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A web address already held by a book counts as a duplicate when added again, whether by the sheet or by a file (`duplicateMatch(for:)`, FU24).
 
 ## Reader mode
-<!-- id: reader-mode; keys: HTMLReading, HTMLReaderMode, SwiftReadability, ReaderArticle, Reading pop-up, Article only, Whole page, ExtractorWork; src: TextMouth/Parsers/HTMLReaderMode.swift, TextMouth/Models/WebSource.swift, Vendor/SwiftReadability/Sources/SwiftReadability/Readability.swift, TextMouth/Views/Library/BookWebRows.swift -->
+<!-- id: reader-mode; keys: HTMLReading, HTMLReaderMode, SwiftReadability, ReaderArticle, Reading pop-up, Article only, Whole page, ExtractorWork; src: TextMouth/Parsers/HTMLReaderMode.swift, TextMouth/Models/WebSource.swift, Vendor/SwiftReadability/Sources/SwiftReadability/Readability.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/ReaderModeSpeedTests.swift -->
 
 - Reader mode finds a page's article with the vendored SwiftReadability, a port of Firefox's Reader View compiled inside the SwiftSoup module, so it can reach SwiftSoup's internals; its notices are in `Licenses/SwiftReadability`.
   TextMouth's edits to it are a patch, `Scripts/vendor/swiftreadability/textmouth.patch`, applied by the vendor script (`Vendor/SwiftReadability/README.md`).
@@ -91,11 +91,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   Both readers of an HTML book (`BookParser.parse` and the Markdown cache's `extractCache`) pass it through `HTMLReaderMode.reading(of:as:)`, so changing the choice re-reads the file with no network.
   The article starts with "From host" and ends with a link to the address.
 - A page with no article of at least 140 characters is read whole, and Book Information says so.
-- The extractor is bounded by what it costs, not only by length: a page is read whole when its body text passes 2,000,000 characters (`longestPageCharacters`).
-  The limit is 5,000,000 (`longestChosenPageCharacters`) for a file of the listener's own set to Article only (`HTMLArticleRequest.searchesLongPages`).
-  A page is read whole too when it passes `ExtractorWork`'s measures.
-  Those are 100,000 elements, 1,000,000,000 sibling steps, and 30,000,000 bytes of nested text.
-  The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`).
+- A page over any of the limits below is read whole.
+  Only a local file set to Article only gets the longer search (`HTMLArticleRequest.searchesLongPages`).
+  `ExtractorWork.fits(pagesUpTo:)` scales the work limits with the text limit.
   Blank text between the blocks of a div comes out in one pass (FU36).
   Removing pairs of `<br>` or runs of inline elements can still shift the same siblings repeatedly, so the limit on sibling steps stays.
   The finder measures each link's text once while the tree is unchanged and uses that length wherever the link counts towards a candidate's score (FU36).
@@ -103,6 +101,18 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
 - `HTMLReaderMode.webReading(of:as:)` takes the title from the original page before the extractor changes it.
   If extraction fails, conversion starts from the original HTML so that anything the extractor removed is still read.
+
+| Reader mode limit | Web page or feed | Local file set to Article only |
+|---|---:|---:|
+| Body text in UTF-16 units | 2,000,000 | 5,000,000 |
+| Body elements | 100,000 | 250,000 |
+| Sibling steps | 1,000,000,000 | 2,500,000,000 |
+| Nested text in bytes | 30,000,000 | 75,000,000 |
+
+The measurements in `research/READER-MODE-SPEED-2026-11-30.md` predate the longer search and SwiftSoup's smaller attribute arrays.
+After that change the news page of two million characters took 15.8 MB for the tree and 51 MB at its peak in a build like Release (5905f4489).
+The page of links with 4.9 million characters peaked at 357 MB (f01a6d698).
+Both measurements were on a Mac.
 
 ## The network's rules
 <!-- id: web-network-rules; keys: FeedFetchError, FeedHostWaits, Retry-After, 403, 429, WebAddressKind, local network, FU19; src: TextMouth/Feeds/FeedNetwork.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Feeds/WebAddressKind.swift, TextMouth/Base/BuildIdentity.swift -->
