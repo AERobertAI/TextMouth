@@ -1,4 +1,3 @@
-import AVFoundation
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
@@ -41,25 +40,36 @@ final class AudioExportCoverTests: XCTestCase {
         let separate = try XCTUnwrap(source.separateTracks().first)
         for format in [AudioExportFormat.mp3, .m4a, .m4b, .appleLossless] {
             let file = try export(separate, as: format)
-            let asset = try AudioEditBase.checkedAsset(at: file, name: file.lastPathComponent)
-            let items = try await asset.load(.commonMetadata).filter { $0.commonKey == .commonKeyArtwork }
-            XCTAssertEqual(items.count, 1, format.rawValue)
-            let item = try XCTUnwrap(items.first)
-            let picture = try await item.load(.dataValue)
-            XCTAssertEqual(picture, png, format.rawValue)
+            // Count the frames or atoms and the pictures on disk. The
+            // next export asks the system for just the first picture.
+            let marker = Data((format == .mp3 ? "APIC" : "covr").utf8)
+            let bytes = try Data(contentsOf: file)
+            XCTAssertEqual(bytes.ranges(of: marker).count, 1, format.rawValue)
+            XCTAssertEqual(bytes.ranges(of: png).count, 1, format.rawValue)
+            let base = try await AudioEditBase.load(file, name: file.lastPathComponent)
+            let picture = await AudioExportCover.read([], in: base, for: format)
+            XCTAssertEqual(picture?.bytes, png, format.rawValue)
             if format == .m4a {
-                // A save keeps existing artwork. An export that turned
-                // down an oversized picture must not pick it up again.
-                let saved = try await AudioEditRenderer.metadataItems(
-                    from: file, overriding: AudioRenderMetadata(title: "Saved", author: nil)
-                )
-                let omitted = try await AudioEditRenderer.metadataItems(
-                    from: file, overriding: AudioRenderMetadata(title: "Export", author: nil, cover: nil)
-                )
-                XCTAssertTrue(saved.contains { $0.commonKey == .commonKeyArtwork })
-                XCTAssertFalse(omitted.contains { $0.commonKey == .commonKeyArtwork })
+                let saved = try await rendered(base, with: .init(title: "Saved", author: nil))
+                let omitted = try await rendered(base, with: .init(title: "Export", author: nil, cover: nil))
+                XCTAssertNotNil(saved.range(of: marker))
+                XCTAssertNotNil(saved.range(of: png))
+                XCTAssertNil(omitted.range(of: marker))
+                XCTAssertNil(omitted.range(of: png))
             }
         }
+    }
+
+    /// Check the file a save or export actually writes. A save keeps
+    /// existing artwork. An export that declined it must leave it out.
+    private func rendered(_ base: AudioEditBase, with metadata: AudioRenderMetadata) async throws -> Data {
+        let folder = base.url.deletingLastPathComponent()
+        let file = folder.appendingPathComponent(metadata.title + ".m4a")
+        _ = try await AudioEditRenderer.render(
+            base.timeline, sources: .init(base: base, package: folder, scratch: folder),
+            to: file, format: .aacM4A, metadata: metadata
+        )
+        return try Data(contentsOf: file)
     }
 
     /// The FLAC decoder exposes a PICTURE as album artwork. A second
