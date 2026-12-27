@@ -267,7 +267,7 @@ The Shortcuts tab, its announcements, the audio editor's hints, and config.json 
 Say or write a key through them rather than naming it again.
 
 ## VoiceOverAnnouncer
-<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
+<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
 Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
 Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
@@ -278,6 +278,7 @@ Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 `announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
 `SheetConfirmations` drops a confirmation when its window or screen closes, even across a reopening or an iPhone retry.
 The iPhone's New Folder confirms in the Library or Move sheet that asked.
+Sort confirms only while the same Library screen still shows that order.
 Failures and removals still speak.
 Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
 Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.

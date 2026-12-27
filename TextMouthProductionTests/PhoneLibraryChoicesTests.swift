@@ -189,6 +189,28 @@ extension PhoneLibraryChoicesTests {
         XCTAssertNil(rows.followViews(in: list, opening: false), "Say the replacement just once")
     }
 
+    /// A reader can cover the Library without changing its rows. Back
+    /// must not revive the sort announcement from that earlier visit.
+    func testASortConfirmationNeedsTheSameVisitAndOrder() {
+        let library = PhoneLibraryFixture.model(books: [])
+        let location = LibraryLocation(category: .allItems, folderPath: "")
+        let rows = PhoneLibraryFixture.rows(of: library, at: location)
+        let screen = SheetConfirmations()
+        let first = rows.sortIsCurrent(in: screen)
+        XCTAssertTrue(first())
+        screen.close()
+        let second = rows.sortIsCurrent(in: screen)
+        XCTAssertFalse(first())
+        XCTAssertTrue(second())
+        let ascending = library.sortState(at: location).isAscending
+        library.library.folderSortSettings[location.sortSettingsKey] = FolderSortSetting(sortField: .title, sortAscending: !ascending)
+        XCTAssertFalse(second())
+        let changed = rows.sortIsCurrent(in: screen)
+        XCTAssertTrue(changed())
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        XCTAssertFalse(changed())
+    }
+
     /// Sort-only edits are saved outside the definitions. Arrival must
     /// refresh that list even though its view compares equal.
     func testASortOnlyEditRefreshesTheSameView() {
