@@ -576,14 +576,31 @@ final class BookContentIndexTests: XCTestCase {
     /// Without its index an old book can use the lengths of a fresh
     /// analysis and the same original map. No media framework is involved.
     func testRecoverAudioPagesAfterLosingTheIndexFile() throws {
-        let book = try oldTalkingBook(keepingPages: false, source: talkingBookSource())
-        let result = try BookContentAnalysisService.analyzeAudio(
-            book: book, url: book.bookFileURL,
-            prober: AudioMediaProber { .success($0.lastPathComponent == "a.mp3" ? 9 : 12) }
-        )
-        XCTAssertEqual(result.index.version, BookContentIndex.currentVersion)
-        XCTAssertEqual(result.content.pages.breaks.last, PageBreak(label: "84", characterOffset: 100))
-        XCTAssertEqual(result.index.chapters.first?.audio?.pages, result.content.pages.breaks)
+        let versions: [String?] = [BookContentIndex.versionBeforeAudioPages, nil]
+        for version in versions {
+            var book = try oldTalkingBook(keepingPages: false, source: talkingBookSource())
+            book.contentIndexVersion = version
+            try FileManager.default.removeItem(at: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+            let result = try BookContentAnalysisService.analyzeAudio(
+                book: book, url: book.bookFileURL,
+                prober: AudioMediaProber { .success($0.lastPathComponent == "a.mp3" ? 9 : 12) }
+            )
+            XCTAssertEqual(result.index.version, BookContentIndex.currentVersion)
+            XCTAssertEqual(result.content.pages.breaks.last, PageBreak(label: "84", characterOffset: 100))
+            XCTAssertEqual(result.index.chapters.first?.audio?.pages, result.content.pages.breaks)
+        }
+    }
+
+    /// A plain segmented ZIP has no navigation to wait for. It should
+    /// finish once and stay out of every later launch's analysis.
+    func testAnUnpagedAudioZipFinishesItsPageCheck() throws {
+        let source = try makeTemporaryZip(prefix: "PlainAudio", entries: ["a.mp3": Data("plain".utf8)])
+        addTeardownBlock { try? FileManager.default.removeItem(at: source) }
+        var book = try oldTalkingBook(keepingPages: false, source: source)
+        let result = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(result.content.pages.isEmpty)
+        book.applyContentIndexSummary(result.index)
+        XCTAssertFalse(LibraryViewModel.needsContentAnalysis(book))
     }
 
     /// Neither a cloud-only archive nor another edition at the same path

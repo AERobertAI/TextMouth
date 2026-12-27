@@ -473,7 +473,11 @@ package enum DAISYAudioConverter {
             maximumEntries: limits.maximumEntries, maximumInflatedBytes: limits.audioArchiveExpansion
         ))
         let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
-        let hasNCC = provider.listFiles().contains { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let files = provider.listFiles()
+        let hasNCC = files.contains { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        // A segmented ZIP need not be DAISY. Finish its one check even
+        // when it contains only a manifest and tracks.
+        guard hasNCC || files.contains(where: { $0.lowercased().hasSuffix(".ncx") }) else { return [] }
         let result = try convert(from: provider, version: hasNCC ? .daisy202 : .daisy3, toDirectory: nil)
         return result.manifest.segments ?? []
     }

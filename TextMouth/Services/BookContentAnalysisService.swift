@@ -691,12 +691,14 @@ enum BookContentAnalysisService {
             audioSegments: parsed.segments,
             audioBaseURL: isDirectory.boolValue ? url : nil
         )
-        // A book may still have its old row after losing the index file.
-        // Give that book the same page check after measuring it afresh.
+        // A book can lose its index file or predate the version on its
+        // row. Check the original only for an installed book. The import
+        // staging a new book has just read the very same archive.
         var chapters = parsed.content.chapters
-        if book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages,
-           index.audioLayout == .segmented, parsed.content.pages.breaks.isEmpty,
-           replaced.isEmpty, url.path == book.filePath {
+        if index.audioLayout == .segmented, parsed.content.pages.isEmpty,
+           book.contentIndexVersion == nil || book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages,
+           replaced.isEmpty, url.path == book.filePath, !book.tmbDirectoryName.isEmpty,
+           ImportStaging.directory(ofStagedPackage: book.tmbDirectoryName) == nil, pageArchive(of: book) != nil {
             index.version = BookContentIndex.versionBeforeAudioPages
             index = addingAudioPages(to: index, of: book, isDataless: isDataless)
             for (position, chapter) in index.chapters.enumerated() {
@@ -720,6 +722,14 @@ enum BookContentAnalysisService {
     }
 
     // MARK: - Printed Pages in an Earlier Audio Index (PG14)
+
+    /// Older conversions kept the path to the original, not a second
+    /// copy. Only seek a ZIP, which can supply the navigation on its own.
+    private static func pageArchive(of book: Book) -> URL? {
+        guard let path = book.sourceFilePath, path.hasPrefix("/"),
+              ["zip", "daisy"].contains((path as NSString).pathExtension.lowercased()) else { return nil }
+        return URL(fileURLWithPath: path)
+    }
 
     /// A 1.0.0 index still has the recording's clock. Restore only the
     /// page breaks, leaving every chapter length, heading and transcript
@@ -760,10 +770,7 @@ enum BookContentAnalysisService {
             // Older imports kept the recording and its manifest, leaving
             // the printed-page links in the original ZIP. Defer when the
             // archive is away, or when it now describes another recording.
-            if !sections.contains(where: { !$0.pages.isEmpty }),
-               let path = book.sourceFilePath, path.hasPrefix("/"),
-               ["zip", "daisy"].contains((path as NSString).pathExtension.lowercased()) {
-                let source = URL(fileURLWithPath: path)
+            if !sections.contains(where: { !$0.pages.isEmpty }), let source = pageArchive(of: book) {
                 guard !isDataless(source), let before = OriginalFileStamp(of: source),
                       (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
                       let reread = try? DAISYAudioConverter.pageSections(in: source),
