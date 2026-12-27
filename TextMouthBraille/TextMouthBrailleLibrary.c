@@ -5643,8 +5643,9 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * put right here, in each record after they have written it (B169, December
  * 21, 2026). `mend_cells` goes over the print and the cells together, by the
  * character each cell came from, and changes nothing but what is listed.
- * UEB has a step of its own (`mend_ueb_cells`), and all other braille stays as
- * liblouis writes it (`print_rules`). The rules are cited from English Braille, American Edition
+ * UEB has a step of its own (`mend_ueb_cells`). Other tables can need
+ * six-dot signs in an address (`mend_computer_addresses`). The rules
+ * are cited from English Braille, American Edition
  * (BANA, 1994), the Library of Congress's Instruction Manual for Braille
  * Transcribing (2009, "the manual"), and British Braille (Braille Authority
  * of the United Kingdom, 2004).
@@ -8167,9 +8168,9 @@ table_name(const char *table) {
 }
 
 /*
- * Only these five tables and their macOS wrappers have six-dot substitutions
- * for computer braille. Leave the file writers' check in force for every other
- * table. The punctuation lists in World Braille Usage (3rd ed.), Ethiopia,
+ * These five tables and their macOS wrappers use computer signs even
+ * in prose. `spell_unknown_characters` handles them separately from the
+ * addresses in B349. The punctuation lists in World Braille Usage (3rd ed.), Ethiopia,
  * p. 41, Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^.
  */
 static int

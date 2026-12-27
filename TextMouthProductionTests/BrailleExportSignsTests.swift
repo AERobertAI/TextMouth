@@ -321,7 +321,7 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// One eight-dot cell fails the export of a whole book. Check the entire
-    /// pack, plus the Mac's own copies of the five tables from B317.
+    /// pack and the Mac's copies of the tables that wrote eight dots.
     func testEveryTableWritesTheMarksOfPrintInSixDots() throws {
         let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
@@ -330,7 +330,15 @@ final class BrailleExportSignsTests: XCTestCase {
             + ["info@example.org", "Reader_1@example.org", "www.example.org/Q"]
         var tables = BrailleTableCatalog.bundledAll.map(\.id)
         #if os(macOS)
-        let names = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl", "zh_HK.tbl", "zh_TW.tbl"]
+        let names = [
+            // B317. Eight dots in prose.
+            "fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl", "zh_HK.tbl", "zh_TW.tbl",
+            // B349. Twenty tables use American computer braille for an address.
+            "as.tbl", "awa.tbl", "bn.tbl", "bra.tbl", "grc-international-en.utb", "gu.tbl", "hi.tbl", "kha.tbl", "kn.tbl",
+            "ko-2006-g1.ctb", "ko-g1.ctb", "ml.tbl", "mni.tbl", "mr.tbl", "ne.tbl", "or.tbl", "pa.tbl", "sa.tbl", "sd.tbl", "te.tbl",
+            // Three use British computer braille.
+            "cy-cy-g1.utb", "cy.tbl", "en-g3.ctb",
+        ]
         tables += names.map { "mac:" + $0 }.filter { BrailleTableCatalog.table(withID: $0) != nil }
         #endif
         for table in tables {
