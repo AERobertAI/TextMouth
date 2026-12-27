@@ -106,7 +106,7 @@ final class ReaderUITests: TextMouthUITestCase {
         handBack(app, on: .reader)
     }
 
-    // MARK: - Show Text By (FR95)
+    // MARK: - Printed Pages in an Audiobook (PG14)
 
     /// A DAISY 2.02 audiobook sent to the app as a ZIP. The phone must
     /// offer the publisher's page label alongside the recording's time.
@@ -122,10 +122,17 @@ final class ReaderUITests: TextMouthUITestCase {
         if !page.exists || !page.isHittable { app.swipeDown() }
         XCTAssertTrue(page.appears(within: Self.patience), "No Page field in Go To:\n\(app.debugDescription)")
         XCTAssertEqual(page.value as? String, "iv")
-        XCTAssertTrue(jump.becomesHittable(within: Self.patience), "No Jump to page:\n\(app.debugDescription)")
+        guard jump.becomesHittable(within: Self.patience) else {
+            return XCTFail("No Jump to page:\n\(app.debugDescription)")
+        }
         jump.tap()
         XCTAssertTrue(app.navigationBars["Go To"].disappears(within: Self.patience))
-        XCTAssertTrue(app.buttons["Go To"].becomesHittable(within: Self.patience))
+        // The button tells VoiceOver both the Roman numeral and the
+        // highest printed number, even though there are only two marks.
+        let goTo = app.buttons["Go To"]
+        XCTAssertTrue(goTo.becomesHittable(within: Self.patience))
+        let place = try XCTUnwrap(goTo.value as? String)
+        XCTAssertTrue(place.hasPrefix("Page iv of 84"), place)
     }
 
     /// Make the book from a silent WAV, its navigation and two phrases.
@@ -159,6 +166,8 @@ final class ReaderUITests: TextMouthUITestCase {
         if let problem { throw problem }
         return try writeFileToSend(named: "Bookbinding.zip", data: XCTUnwrap(archive).get())
     }
+
+    // MARK: - Show Text By (FR95)
 
     /// In a book of three pages, Show text by comes after Show text as while
     /// the text is formatted, and only then. With "Page" the text holds one
