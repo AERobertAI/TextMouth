@@ -34,6 +34,14 @@ SUMMARY_FAILED = ("Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at
                   "FAILED in 5 seconds\n")
 
 
+def setUpModule():
+    """The tree stays as it is meanwhile, so its test files are read once for all these tests. Read anew for each request, more
+    than three seconds of an idle Mac, they made this file the longest of the tools tests by far (TL93)."""
+    reading = runner.ios_ui_tests.one_reading()
+    reading.__enter__()
+    unittest.addModuleCleanup(reading.__exit__, None, None, None)
+
+
 class RunnerTestCase(unittest.TestCase):
     """A request file and an output folder in a temporary directory."""
 
