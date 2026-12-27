@@ -102,6 +102,10 @@ enum FormattedTextLockdown {
         #if os(macOS)
         // Tab passes the page's links, so it never traps the keyboard.
         configuration.preferences.tabFocusesLinks = false
+        #elseif os(iOS)
+        // Keep the book's layout but let the reader pinch to zoom even
+        // when its viewport asks WebKit to forbid it (FU55).
+        configuration.ignoresViewportScaleLimits = true
         #endif
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: scheme)
 

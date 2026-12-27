@@ -69,6 +69,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   Its style keeps the page out of sight and out of VoiceOver's reach until it is set up.
   The two scripts share the style element itself in their isolated world, leaving every id free for the book.
   The script names TextMouth's viewport, which a document that names its own overrides.
+  On the iPhone, `ignoresViewportScaleLimits` keeps pinch zoom available even for a book with `user-scalable=no`.
 - When the load ends, `prepareOwnPage` calls the script's `prepare`, which answers the document's text and its blocks; the words are lined up off the main actor (see the next section).
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.

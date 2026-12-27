@@ -15,7 +15,8 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
 - The `phone` area includes `PhoneReaderControlsTests`, `PhoneAudioEditorTests` and `PhoneReaderModelTests`.
   `PhoneReaderModelTests` checks that Go to Spoken Passage waits for the menu to close and still belongs to the same book.
   See also [Testing where VoiceOver lands](testing-voiceover.md#testing-where-voiceover-lands) and the interface test `ReaderUITests`.
-  The iPhone's own unit tests run `FormattedTextAlignmentTests` too; its other phase 5 classes host a web view, and run on the Mac alone.
+  Both apps run `FormattedTextAlignmentTests` and `FormattedBookSourceTests`.
+  The Mac's `FormattedTextOwnMarkupTests` also host the reader's coordinator.
 - `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
@@ -162,8 +163,10 @@ Nothing here reads the user's library: every book is made by the test or is in `
 - `FormattedTextAlignmentTests` (no web view, on both apps): the alignment and its scores, and a shared document's chapters lined up together.
   It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; and the navigation rule for a document.
   And TextMouth's style sheet for one, whose text size rule is the iPhone's alone, and the map cache's key, read fresh.
-- `FormattedBookSourceTests` (no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
+- `FormattedBookSourceTests` checks each format's map and files, the document size before extraction, a folder that serves nothing outside it, DAISY 2.02 reading order, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
   That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
+  WebKit tests on both platforms check spoken words marked `aria-hidden` and a book element named `tm-wait`.
+  The iPhone also checks that a book cannot turn off pinch zoom in the view's configuration.
 - `FormattedTextOwnMarkupTests` hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
   - the document shown and painted, its pictures named, its footnote link said, and nothing loaded but the book's files, its script never run;
   - the hidden-word rule against a class's rule, an id's important rule, and an element's own important style;

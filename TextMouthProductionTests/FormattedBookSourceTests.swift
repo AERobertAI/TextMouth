@@ -1,4 +1,5 @@
 import SwiftSoup
+import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -169,6 +170,18 @@ final class FormattedBookSourceTests: XCTestCase {
     }
 
     // MARK: - A Document in WebKit
+
+    #if os(iOS)
+    /// A publisher's user-scalable=no or maximum-scale=1 cannot take
+    /// pinch zoom away from someone reading the book (FU55).
+    @MainActor
+    func testABookCannotTurnOffPinchZoom() {
+        let configuration = FormattedTextLockdown.configuration(
+            schemeHandler: FormattedTextSchemeHandler(), messageHandler: FormattedTextMessageRelay()
+        )
+        XCTAssertTrue(configuration.ignoresViewportScaleLimits)
+    }
+    #endif
 
     /// Serve one book through the app's handler and line up its actual DOM
     /// with the spoken chapter, on both platforms (FU55).
