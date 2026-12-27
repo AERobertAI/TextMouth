@@ -142,6 +142,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   The s in "BBC's—a" belongs to the abbreviation and starts no range.
   After a dash the letters "ch" are spelled out because ⠡ means "child" (XI §36), so the T of "DON'T—ch" can keep its capital sign.
   In British braille the letter sign keeps a lowercase i or o distinct from the words I and O beside a dash (5.6.2).
+  At a final stop `writeBeginning` takes the unsigned cell in "i—As." as a word (5.6.3).
+  Before a name it can still be an initial, as in "i—Z. Smith".
 - `put_word_beside_apostrophe` spells out rare forms such as "as'll" (EBAE XI §36b, British 8.2.3), also in capitals.
   Older British exports gave it the same cells as "z'll".
   A British export ends capitals with ⠠⠄ to keep the s lowercase in "YOU's" and "CD's—it" (5.2.2–3).

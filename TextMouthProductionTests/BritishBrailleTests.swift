@@ -93,6 +93,18 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// At a final stop a letter needs a sign (5.6.3). Before a name
+    /// the same unsigned cell can still be an initial (5.6.2).
+    func testAWordSignAfterADashAtTheEndOfASentence() throws {
+        try assertReads([
+            (";I--,Z4", "i -- As."), (";I--;,Z4", "i -- Z."),
+            (";O--,J4", "o -- Just."), (";I--,J4 ,SMI?", "i -- J. Smith"),
+            ("M'S--B4", "more's -- but."), ("M'S--;B4", "more's -- b."),
+            ("M'S--*4", "more's -- child."), (";I--,,/4", "i -- STILL."),
+            (";I--,ST4", "i -- St."), ("--,/4", " -- Still."),
+        ])
+    }
+
     /// The dash before "his" and "was" has two cells even when the word
     /// is spelled out (British 8.4.14).
     func testADashBeforeSpelledOutHisAndWasKeepsBothCells() throws {

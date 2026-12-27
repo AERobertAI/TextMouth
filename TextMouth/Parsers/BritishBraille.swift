@@ -415,7 +415,8 @@ package struct BritishBraille {
         // and an apostrophe before the letter rules out a word sign ("'e's").
         // Leave an abbreviation after a slash ("Mr/m's") and a sign
         // with dot 4 ("£'s") alone.
-        let before = cells[word.lowerBound..<index].last { $0 != Cell.capital }
+        let previous = cells[word.lowerBound..<index].lastIndex { $0 != Cell.capital }
+        let before = previous.map { cells[$0] }
         if canUseGap, Cell.needsGapBeforeS.contains(cells[index]), has(Cell.dot3, Cell.s, at: index + 1),
            !Cell.isUpper(cell(index + 3)), before != Cell.letterSign, before != Cell.dot3, before != Cell.dot4, before != Cell.dots34 {
             // Keep the s a letter before a hyphen in "more's-name".
@@ -427,6 +428,11 @@ package struct BritishBraille {
         }
         let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1
         written += capitals + cells[index..<next]
+        // A letter at the end of a sentence has its own sign (5.6.3).
+        // Keep the stop apart so EBAE reads "i—As." and "i—Still.".
+        // Before a name the unsigned letter can be an initial (5.6.2).
+        if canUseGap, index == cells.count - 2, cells.last == Cell.stop, Cell.isUpper(cells[index]),
+           let previous, has(Cell.hyphen, Cell.hyphen, at: previous - 1) { written.append(Cell.gap) }
         // "to", "into", and "by" join the next word, which has its own signs (8.4.5).
         if [Cell.to, Cell.closingQuote].contains(cells[next - 1]), cell(next) != Cell.blank, !Cell.isLower(cell(next)) { startLetters() }
         return next
