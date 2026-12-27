@@ -585,8 +585,8 @@ final class VoiceOverLandingTests: XCTestCase {
         return area
     }
 
-    /// A panel closes that the listener had opened from inside a text. VoiceOver is asked back at once, before the field it is on has gone. That is
-    /// all if it lands on the words in there. If it goes to the window's toolbar instead, it is asked a second time, having been told its window (B291).
+    /// A panel closes that the listener had opened from inside a text. VoiceOver is asked back a turn later, once the press of the panel's button has
+    /// ended and before VoiceOver leaves by itself. That is all if it lands on the words in there. If it goes to the window's toolbar instead, it is asked a second time, having been told its window (B291).
     func testVoiceOverComesBackIntoATextAsItsPanelCloses() throws {
         for follows in [true, false] {
             let place = Place(marksControl: false)
@@ -597,6 +597,8 @@ final class VoiceOverLandingTests: XCTestCase {
             // The panel's field, which is about to go.
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
             VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            XCTAssertEqual(moves, [], "VoiceOver was asked in the middle of the press")
+            waitForMainQueueTurn()
             XCTAssertEqual(moves, [area], "VoiceOver was left to find its own way")
 
             try VoiceOverLanding.shared.voiceOverLanded(on: follows ? XCTUnwrap(words.cell) : place.other)
@@ -616,6 +618,7 @@ final class VoiceOverLandingTests: XCTestCase {
             moves = []
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
             VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            waitForMainQueueTurn()
             if way == "a key" { VoiceOverLanding.shared.keyGoesOn(in: place.window) }
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             if way == "moved on" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }

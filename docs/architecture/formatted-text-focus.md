@@ -31,7 +31,7 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   Control-Tab and Control-Shift-Tab are `KeyBinding.dialogKeys`, so a sheet keeps them.
 - Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`), and hides the text from it on the way out; its last landing tells if it is there (`isInside`).
   With VoiceOver off it does nothing.
-  Go to Page, asked for from there, asks VoiceOver back at once as its panel closes (`comeBack(into:in:)`, B291): a turn too late, it is on the window's toolbar.
+  Go to Page, asked for from there, asks VoiceOver back as its panel closes, once the press of its button has ended (`comeBack(into:in:)`, B291); by itself it goes to the window's toolbar.
   Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
