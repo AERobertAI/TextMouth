@@ -35,6 +35,7 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("rm/timed.rm", .realMedia),
             ("mpc/tone.mpc", .musepack8),
             ("spx/tones.spx", .oggSpeex),
+            ("spx/wide.spx", .oggSpeex),
         ]
         var mismatches: [String] = []
         for (sample, container) in expected {

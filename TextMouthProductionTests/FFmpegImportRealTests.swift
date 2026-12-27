@@ -75,6 +75,7 @@ final class FFmpegImportRealTests: XCTestCase {
             Expected(sample: "webm/tones-opus.webm", codec: "aac", chapters: ["tones-opus"], title: "tones-opus", author: Book.unknownAuthor),
             Expected(sample: "webm/tones-vorbis.weba", codec: "aac", chapters: ["tones-vorbis"], title: "tones-vorbis", author: Book.unknownAuthor),
             Expected(sample: "spx/tones.spx", codec: "aac", chapters: ["tones"], title: "tones", author: Book.unknownAuthor),
+            Expected(sample: "spx/wide.spx", codec: "aac", chapters: ["wide"], title: "wide", author: Book.unknownAuthor),
             Expected(sample: "spx/tones.spx", name: "Speech.ogg", codec: "aac", chapters: ["Speech"], title: "Speech", author: Book.unknownAuthor),
             Expected(sample: "rm/tones.ra", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: Book.unknownAuthor),
             Expected(sample: "rm/timed.rm", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: Book.unknownAuthor),
@@ -186,6 +187,12 @@ final class FFmpegImportRealTests: XCTestCase {
     /// Omitting the partial third from the check refused the file (FU124).
     func testMusepackCountsItsFinalPartialPacket() async throws {
         try await checkSound("mpc/tone.mpc", seconds: 4.5, accuracy: 0.05)
+    }
+
+    /// An older decoder emitted eight seconds and the length check would
+    /// refuse the import. Measure only the converted AAC with Apple APIs.
+    func testWidebandSpeexImportsAtItsStatedLength() async throws {
+        try await checkSound("spx/wide.spx", seconds: 4)
     }
 
     /// A file only FFmpeg reads is measured by the FFmpeg session the app

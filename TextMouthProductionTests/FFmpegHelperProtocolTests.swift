@@ -127,12 +127,14 @@ final class FFmpegHelperProtocolTests: XCTestCase {
 
     /// The mono floating-point samples the helper writes for `sample`, and the stream that was
     /// read (its END has been checked against the frames that came), with the helper's ending.
-    private func decodedMonoFloat(_ sample: String) async throws -> (samples: [Float], stream: FFmpegHelperStream) {
-        let run = try await runHelper(["decode", "matroska", try formatSampleURL(sample).path])
+    private func decodedMonoFloat(_ sample: String, demuxer: String = "matroska", rate: Double = 22_050) async throws
+        -> (samples: [Float], stream: FFmpegHelperStream)
+    {
+        let run = try await runHelper(["decode", demuxer, try formatSampleURL(sample).path])
         XCTAssertEqual(run.ending, WatchedProcess.Ending(outcome: .exited(status: 0)), sample)
         var stream = FFmpegHelperStream(data: Data(run.bytes))
         let report = try await stream.readReport()
-        XCTAssertEqual([report.sampleRate, report.channels.map(Double.init)], [22_050, 1], sample)
+        XCTAssertEqual([report.sampleRate, report.channels.map(Double.init)], [rate, 1], sample)
         XCTAssertEqual(report.sampleFormat, .f32, sample)
         var samples: [Float] = []
         while let block = try await stream.nextBlock() {
@@ -170,6 +172,18 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         found.count == expected.count && zip(found, expected).allSatisfy {
             abs($0.lowerBound - $1.lowerBound) <= tolerance && abs($0.upperBound - $1.upperBound) <= tolerance
         }
+    }
+
+    /// FFmpeg 7.1.1 added 320 silent samples to every 320 samples of
+    /// wideband Speex (FU120). The bundled session must give four seconds
+    /// and the two pauses in the original, with no gaps within a tone.
+    func testWidebandSpeexKeepsThreeWholeTones() async throws {
+        let (samples, _) = try await decodedMonoFloat("spx/wide.spx", demuxer: "ogg", rate: 16_000)
+        XCTAssertEqual(samples.count, 64_000)
+        let heard = loudRuns(samples)
+        let tones = [0...15_999, 24_000...39_999, 48_000...63_999]
+        // One Speex frame allows for encoder delay at the starts and ends.
+        XCTAssertTrue(runs(heard, match: tones, within: 320), "\(samples.count) samples, runs \(heard)")
     }
 
     /// Sound that changes its form partway is converted to the first form,
