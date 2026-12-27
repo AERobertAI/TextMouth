@@ -97,6 +97,8 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
     TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
     A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26 and iOS 26), and closing the sheet stops a download.
     The sheet and the iPhone's Settings both run it through TranscriptionModelDownload, one download at a time, which hands each share to the main actor and says once how it ended (TranscriptionModelDownloadEnding).
+    Both sheets show progress for a download the system reports, and offer Cancel Download only while their own task runs (`offersCancel`).
+    The Mac's `keepFocus` leaves focus alone while another download runs and still lets the sheet announce its lines.
     The iPhone's Settings run it from PhoneTranscriptionSettingsSection through PhoneSpeechModelDownload.shared (in TextMouth/Phone/, so the Mac's tests run it).
     It is the app's, not the view's: Settings' list makes a row again as it scrolls back into view, and Back closes the screen, so a download outlives both, and the language shown again keeps it.
     It reads the chosen language's model state with TranscriptionAvailability.modelStatus and words it with TranscriptionWording, but for PhoneSettingsWording.speechModelDownloaded, since Settings has no book to transcribe.

@@ -18,6 +18,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
 - **The sheet.**
   It reads its title, Cancel and Transcribe, then the lines of the Mac's sheet, and "Choose the language in Settings, Transcription."
   A speech model not yet on the iPhone is offered as the Download button, and nothing downloads until you press it.
+  If a download is already running elsewhere, you hear its progress without a Cancel Download button.
 - **While the book is transcribed.**
   The sheet has one progress element, which VoiceOver reads when you land on it, as "Transcription progress, 40 percent, file 3 of 12", then Cancel, and Close in the bar.
   Close leaves the transcription running, and a card at the top of the Library then shows its progress and Cancel.
@@ -52,6 +53,7 @@ On macOS 14 and 15 it only says that transcription needs macOS 26 or later, and 
 The sheet gives the audio's length, how long transcribing should take (about a minute for each hour of audio), and the language set in Settings, with its speech model's status, as in "Language: English (United States), installed."
 A model not yet on this Mac is offered as a button, as in "Download the English model, about 140 MB": nothing downloads until you press it, the download shows its progress, and Cancel Download stops it.
 VoiceOver moves to the sheet's first control, then hears its lines.
+If a download is already running elsewhere, the sheet shows progress without Cancel Download and leaves VoiceOver where it is.
 Return presses Transcribe, and Escape presses Cancel.
 While another book is being transcribed, the sheet names it, and Transcribe is unavailable until that finishes.
 ## While a book is transcribed
