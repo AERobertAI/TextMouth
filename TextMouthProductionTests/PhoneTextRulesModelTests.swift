@@ -296,12 +296,9 @@ final class PhoneTextRulesModelTests: XCTestCase {
         XCTAssertEqual(nothing, [])
     }
 
-    /// A count belongs to the rules that are there. Recheck it before
-    /// the first post and after an interruption, even on a braille display.
-    func testAnEarlierCountCannotReturnAfterAnotherEdit() throws {
-        let sandbox = try SubstitutionFileSandbox.capture()
-        defer { sandbox.restore() }
-        let service = TextSubstitutionService(rules: [])
+    /// Gives the test control of completion and interruption while both
+    /// waits run immediately. No words reach VoiceOver.
+    private func capturingResults(_ work: (_ finish: (Bool) -> Void) -> Void) -> [VoiceOverAnnouncement] {
         let previous = PhoneAnnouncer.schedule
         let original = VoiceOverAnnouncer.results
         defer {
@@ -315,12 +312,43 @@ final class PhoneTextRulesModelTests: XCTestCase {
             wait: { _, done in finish = done; return true },
             settle: { $0() }
         )
+        return VoiceOverAnnouncer.collectingAnnouncements { work { finish?($0) } }
+    }
+
+    /// A confirmation belongs to one visit to a screen, including a
+    /// retry. A failure or removal still matters after leaving (B320).
+    func testClosingCancelsOnlyThatVisitsConfirmations() {
+        let screen = SheetConfirmations()
+        let posts = capturingResults { finish in
+            var waiting: [@MainActor () -> Void] = []
+            PhoneTextRulesModel.sayOnceFocusIsBack(["Reset"], confirmingIn: screen) { waiting.append($0) }
+            PhoneTextRulesModel.sayOnceFocusIsBack(["Failed"]) { waiting.append($0) }
+            PhoneTextRulesModel.sayOnceFocusIsBack(["Deleted"]) { waiting.append($0) }
+            screen.close()
+            waiting.forEach { $0() }
+            finish(true)
+            finish(true)
+
+            // A new visit may speak. Leaving before a retry ends it.
+            PhoneTextRulesModel.sayOnceFocusIsBack(["Saved"], confirmingIn: screen) { $0() }
+            screen.close()
+            finish(false)
+        }
+        XCTAssertEqual(posts.map(\.message), ["Failed", "Deleted", "Saved"])
+    }
+
+    /// A count belongs to the rules that are there. Recheck it before
+    /// the first post and after an interruption, even on a braille display.
+    func testAnEarlierCountCannotReturnAfterAnotherEdit() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let service = TextSubstitutionService(rules: [])
         let count = PhoneTextRulesModel.summary(of: service)
-        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+        let posts = capturingResults { finish in
             PhoneTextRulesModel.sayOnceFocusIsBack([count], service: service) { $0() }
-            finish?(false)
+            finish(false)
             service.addRule(SubstitutionRule(pattern: "abc"))
-            finish?(false)
+            finish(false)
             PhoneTextRulesModel.sayOnceFocusIsBack([count], service: service) { $0() }
         }
         XCTAssertEqual(posts.map(\.message), [count, count])

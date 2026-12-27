@@ -275,7 +275,9 @@ Otherwise it returns false without calling back.
 `PhoneAnnouncementWait` matches the exact text and passes the completion flag to its caller, counting a timeout as success.
 An import waits 5 seconds plus 0.15 seconds per character, capped at 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
-`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
+`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:isCurrent:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
+`SheetConfirmations` lets a window or screen retire a confirmation when it closes, even if it opens again before the delay ends or the iPhone retries the sentence.
+Reports of failures and removals outlive the window.
 A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
 The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
 

@@ -243,13 +243,17 @@ enum VoiceOverAnnouncer {
     /// Asks VoiceOver to speak `message` from `window` once a sheet or
     /// dialog over it has closed (`afterSheetCloses(_:)`), as a Library
     /// window says what a subscription, Move to Folder…, Move to Library…,
-    /// or Remove's Delete Download did (REV11 F6).
-    static func announceAfterSheetCloses(_ message: String, from window: PlatformWindow?) {
+    /// or Remove's Delete Download did (REV11 F6). Only a confirmation
+    /// expires with its window. A failure or removal must still be heard.
+    static func announceAfterSheetCloses(
+        _ message: String, from window: PlatformWindow?,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
+    ) {
         let recorder = posterGeneration
         afterSheetCloses {
-            guard recorder == posterGeneration else { return }
+            guard recorder == posterGeneration, isCurrent() else { return }
             #if os(iOS)
-            results.say(message, isCurrent: { ListenerPlace.current != .away })
+            results.say(message, isCurrent: { ListenerPlace.current != .away && isCurrent() })
             #else
             announce(message, from: window)
             #endif
@@ -530,6 +534,31 @@ final class AnnouncementResults {
 }
 
 // MARK: - Said Once a Sheet Has Closed
+
+/// A window's or screen's confirmations after a question or sheet (B320).
+/// SwiftUI can keep a closed window alive and show it again. Give each
+/// visit its own number so reopening cannot revive an old confirmation.
+@MainActor
+final class SheetConfirmations {
+    /// The window that asked the question, when the Mac has one.
+    weak var window: PlatformWindow?
+    private var visit = 0
+
+    /// Retires just this owner's confirmations, even ones queued on iOS.
+    func close() {
+        visit &+= 1
+    }
+
+    /// Capture the visit before the first delay. Check again on a retry.
+    var stillOpen: @MainActor () -> Bool {
+        { [self, visit] in self.visit == visit }
+    }
+
+    /// Confirms success once VoiceOver has landed back in this window.
+    func say(_ message: String) {
+        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: stillOpen)
+    }
+}
 
 /// What a sheet's work left to say, kept while the sheet closes and said
 /// once it has (REV11 F6): VoiceOver hears the closing first, which would

@@ -4,6 +4,14 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthExport
 
+extension SheetConfirmations {
+    /// Follow the Mac window itself. Changing tabs leaves its confirmations
+    /// alone, and closing a window SwiftUI keeps alive cancels them.
+    var windowObserver: WindowAccessor {
+        WindowAccessor(onWindowFound: { self.window = $0 }, onWindowWillClose: close)
+    }
+}
+
 /// The Settings window: one tab for each of `SettingsTab`'s cases, in their
 /// order, each shown as `SettingsTabPage` shows it.
 struct SettingsView: View {

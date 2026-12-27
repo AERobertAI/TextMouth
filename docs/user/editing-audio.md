@@ -228,6 +228,7 @@ The presets are saved in the library in use: a preset saved while the library is
 On the iPhone, Original audio, the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
 There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
 Reset All to Defaults asks first, on the Mac and the iPhone.
+If you close Filter Presets right after the reset, VoiceOver skips the confirmation so you can hear where you landed.
 The presets don't sync: each device has its own.
 
 ## Tracks and the manifest
