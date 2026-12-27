@@ -87,7 +87,6 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
   - If the copies have different original takes, TextMouth stops and tells you why.
     Choose Keep Both to keep both books with their own takes.
-    Choose Keep Both to keep the two recordings.
 
 ### Places in a text book
 <!-- id: replace-keeps-places-text; keys: bookmarks, reading position, skipped headings, PlaceRelocator, words moved; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/DuplicateReplacement.swift -->

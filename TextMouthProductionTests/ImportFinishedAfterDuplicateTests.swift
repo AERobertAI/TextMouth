@@ -954,7 +954,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         // A second independent recording cannot use the same take slot.
         let oldTake = try original("take A", in: old, at: BookOrigin.originalTakeFileName)
         let newTake = try original("take B", in: copy, at: BookOrigin.originalTakeFileName)
-        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy))
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .differentTakes(title: old.title))
+        }
         XCTAssertEqual(
             model.answerCurrentImportDecision(.replaceExisting),
             .failure("The two copies of “\(old.title)” have different original takes. Choose Keep Both to keep both books.")
