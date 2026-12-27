@@ -201,6 +201,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
   In the same folder, harbour.APNX goes with Harbour.azw3 even when the case differs.
   A book with the same name in a different folder stays separate.
+  VoiceOver counts a book and its page file as one book when the import starts.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 - When an .apnx file can't be read, the book is imported without its page numbers, and an alert says so and names the file.
 

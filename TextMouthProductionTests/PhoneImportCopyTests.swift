@@ -51,6 +51,19 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx", "Quay.mobi", "Quay.apnx", "Track.mp3"])
     }
 
+    /// The announcement and the books handed off for the restart record
+    /// count a matched page file with its book, even before any download.
+    func testPageFilesCountWithTheirBooksFromAnnouncementToHandOff() {
+        let root = URL(fileURLWithPath: "/Users/reader", isDirectory: true)
+        let book = root.appendingPathComponent("Quay.mobi")
+        let file = root.appendingPathComponent("quay.APNX")
+        let other = root.appendingPathComponent("Other.epub")
+        XCTAssertEqual(PhoneImportWording.starting([file, book]), "Importing Quay")
+        XCTAssertEqual(PhoneImportWording.starting([book, other, file]), "Importing 2 books")
+        XCTAssertEqual(LibraryViewModel.bookSources([file, book]).books, [book])
+        XCTAssertEqual(LibraryViewModel.bookSources([file, other]).books, [file, other])
+    }
+
     /// A page file picked with its book is copied as the book's name with `.apnx`, whatever the
     /// case of its own name and extension, so the book's import finds it (FU53).
     func testAPageFileIsCopiedUnderItsBooksName() {
