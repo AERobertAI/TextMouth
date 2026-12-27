@@ -4648,8 +4648,11 @@ enum FileImportService {
             } catch {
                 stored = nil
             }
-            let storedBookID = stored?.metadata.bookID
-            let keeper = indices.first { library.books[$0].id == storedBookID } ?? first
+            let owner = indices.first { library.books[$0].id == stored?.metadata.bookID }
+            // Without a known owner the repair would discard every copy
+            // of the text, including changes saved before either edit mark.
+            guard owner != nil || access.isGone(TextMouthPaths.contentMarkdownPath(in: sharedPackage)) else { continue }
+            let keeper = owner ?? first
 
             // The record can be newer than the index after an interrupted
             // save. Never invalidate a text that either one says was edited.
@@ -4742,7 +4745,7 @@ enum FileImportService {
 
             // If the existing metadata did not belong to any referencing book,
             // force the selected keeper through the same normal cache rebuild.
-            if storedBookID == nil || !indices.contains(where: { library.books[$0].id == storedBookID }) {
+            if owner == nil {
                 var repaired = library.books[keeper]
                 forgetDerivedContent(of: &repaired)
                 var info = repaired.makeBookInfo()
@@ -4750,10 +4753,6 @@ enum FileImportService {
                 do {
                     try info.save(to: sharedPackage)
                     library.books[keeper] = repaired
-                    let cache = TextMouthPaths.contentMarkdownPath(in: sharedPackage)
-                    if fm.fileExists(atPath: cache.path) {
-                        try fm.removeItem(at: cache)
-                    }
                 } catch {
                     DiagnosticLog.event(.storage, "SHARED_PACKAGE_INVALIDATE_FAILED: \(error.logSummary)")
                 }

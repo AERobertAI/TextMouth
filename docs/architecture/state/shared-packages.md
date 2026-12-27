@@ -14,7 +14,8 @@ At launch `FileImportService.separateSharedTMBPackages` gives each such row a pa
 It leaves the package alone while a file is in the cloud, a kept row names it or its record can't be read.
 It also skips packages reached through symbolic links below the library root, since a copy could still lead back to the original.
 
-An edit recorded in either the index or the package protects the one `content.md`.
+The books stay together if no record identifies the owner of an existing `content.md`, which can hold an edit that neither row has recorded yet.
+An edit recorded in either the index or the package protects that text too.
 For two volumes with distinct source files, the edited volume can keep the package when its row and record agree on the edit and its bytes, and the other volume has no edit or places.
 A traveling edit or an unreadable, busy or conflicting sync pointer keeps them together.
 The original stays intact, including its pointer.

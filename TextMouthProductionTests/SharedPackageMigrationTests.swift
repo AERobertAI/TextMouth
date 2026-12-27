@@ -223,6 +223,19 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
         XCTAssertEqual(try Data(contentsOf: record), before.dropLast(40))
         XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
+
+        // The editor may have saved before either row recorded the edit.
+        // Neither a missing record nor one naming a third book assigns it.
+        try FileManager.default.removeItem(at: record)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: record.path))
+        let third = try XCTUnwrap(books.first).withID(UUID())
+        try third.makeBookInfo().save(to: package)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, third.id)
+        XCTAssertEqual(library.books, books)
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["Shared.tmb"])
     }
 
     /// The record is gone, and one of the books has a text the listener edited, in the content.md both share. The
