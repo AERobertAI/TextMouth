@@ -174,7 +174,7 @@ The text is the book's content.md, the Markdown TextMouth reads, with any edits 
 Markdown stays the base: every format is written from it, and none is a copy of it.
 
 ### A chapter nested too deeply
-<!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
+<!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
 
 A chapter whose text nests quotes, lists, or emphasis more than 128 levels deep can't be exported with its structure, to any text format but Plain Text.
 No real book comes near it: the deepest nests 12 levels.
@@ -193,6 +193,10 @@ VoiceOver reads the alert's title, its message, and each button's hint as it ope
   It ends as Stop does, so the book's text file is not written either.
   Stop, or closing the dialog, while the alert is open answers it so.
 
+At the end, TextMouth names each book it exported with such a chapter, even if you chose for all of them at once.
+For example, "In 1 book (Deep Notes), deeply nested text was saved as plain paragraphs with its formatting marks."
+If you stop, you hear about the files already finished.
+
 What as written means:
 - The lines between two blank lines are one paragraph, joined by line breaks, so a book whose source was hard-wrapped does not become a paragraph for each line.
 - Each line is trimmed of the spaces and tabs at its ends, and blank lines are dropped.
@@ -202,6 +206,7 @@ What as written means:
 - Nothing nests: a chapter of a thousand ">" marks is one paragraph holding them.
 
 The Plain Text export never asks: it writes a deep chapter's words as written, without TextMouth's marker comments or its backslashes.
+It names those books at the end too.
 The reader shows and speaks such a chapter the same way.
 A place saved in one before TextMouth kept the words of its places may land on other words.
 An export that can't ask, with no one to ask, says "Couldn't export Deep Notes - Text.md: Chapter 1 of this book nests quotes, lists, or emphasis more than 128 levels deep, which TextMouth can't export safely.

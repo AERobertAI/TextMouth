@@ -668,6 +668,14 @@ extension BookExportWording {
         }
         sentences += picturesLeftOut(outcome.pictureLosses)
         sentences += chaptersLeftOut(outcome.chapterLosses)
+        if !outcome.booksWithPlainChapters.isEmpty {
+            // Give every title, including those covered by one answer
+            // earlier in the export. Count books, not chapters or files.
+            let books = outcome.booksWithPlainChapters
+            let titles = CountWording.list(books.map(\.title))
+            // Translators: Export finished. %1$lld counts books and %2$@ lists their titles. In chapters nested too deeply, signs such as > for a quote or * for emphasis remain as characters in plain paragraphs.
+            sentences.append(InterfaceText.line("bookExport.finished.asWritten", "In \(number: books.count) books (\(titles)), deeply nested text was saved as plain paragraphs with its formatting marks."))
+        }
         if let failures = failureSentence(outcome.failures) {
             sentences.append(failures)
         }

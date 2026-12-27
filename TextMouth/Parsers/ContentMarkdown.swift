@@ -416,12 +416,15 @@ package enum ContentMarkdown {
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
-        contentIndex: BookContentIndex? = nil
+        contentIndex: BookContentIndex? = nil,
+        keptRaw: () -> Void = {}
     ) -> DocumentContent {
         let parsed = parseChapters(
             markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
         )
         logKeptRaw(parsed)
+        // A plain text export can name the book without a second parse (FR30).
+        if parsed.refusedCount > 0 { keptRaw() }
         return parsed.content
     }
 

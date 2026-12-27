@@ -2,6 +2,7 @@ import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// Filesystem errors can reach a caller through NSError even when the
 /// original throw used a Swift wrapper. Match both fields, including for
@@ -676,6 +677,85 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Harbour.txt"), encoding: .utf8), "the book")
     }
 
+    // MARK: - Export as Written (FR30)
+
+    /// Two chapters of block quotes, each past the reader's limit.
+    private var twoDeepChapters: String {
+        let quote = DeepMarkdown.quotes(MarkupGuard.Limits.standard.deepestNesting + 1)
+        return "<!-- chapter: One -->\n\(quote)\n\n<!-- chapter: Two -->\n\(quote)"
+    }
+
+    /// The answer for every chapter names even the books nobody was asked
+    /// about. Each is named once, in order, without the ordinary book.
+    func testOnlyDeliveredBooksWithDeepChaptersAreNamed() throws {
+        let folder = try makeSandboxDirectory("Deep chapters")
+        let quote = DeepMarkdown.quotes(MarkupGuard.Limits.standard.deepestNesting + 1)
+        let first = try makeConvertedOffer(in: folder, title: "Minutes", text: twoDeepChapters)
+        let other = try makeConvertedOffer(in: folder)
+        let last = try makeConvertedOffer(in: folder, title: "Proceedings", text: quote)
+        let result = BookExportService.export(
+            [first, other, last], kinds: [.markdown], to: folder.appendingPathComponent("Chosen"),
+            askAboutDeepChapters: { _ in .exportEveryOneAsWritten }
+        )
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.booksWithPlainChapters.map(\.id), [first.book.id, last.book.id])
+        XCTAssertEqual(
+            BookExportWording.finished(result, folderName: nil),
+            "Exported 3 items to the share sheet. In 2 books (Minutes and Proceedings), deeply nested text was saved as plain paragraphs with its formatting marks."
+        )
+
+        // A positive answer alone is insufficient. A file still in
+        // scratch at the time of failure never reaches the listener.
+        let failed = BookExportService.export(
+            [first], kinds: [.markdown], to: folder.appendingPathComponent("Full"),
+            delivery: delivery(recording: ScratchRecord(), delivering: { _, _, _ in throw CocoaError(.fileWriteOutOfSpace) }),
+            askAboutDeepChapters: { _ in .exportEveryOneAsWritten }
+        )
+        XCTAssertEqual(failed.failures.count, 1)
+        XCTAssertTrue(failed.booksWithPlainChapters.isEmpty)
+        XCTAssertFalse(BookExportWording.finished(failed, folderName: "Full").contains("plain paragraphs"))
+    }
+
+    /// Stop in the second book keeps the notice about the first. The
+    /// answer for an earlier chapter of the cancelled file does not count.
+    func testStopKeepsOnlyTheFinishedBooksNotice() throws {
+        let folder = try makeSandboxDirectory("Stopped deep chapters")
+        let quote = DeepMarkdown.quotes(MarkupGuard.Limits.standard.deepestNesting + 1)
+        let first = try makeConvertedOffer(in: folder, title: "Minutes", text: quote)
+        let next = try makeConvertedOffer(in: folder, title: "Letters", text: twoDeepChapters)
+        let result = BookExportService.export(
+            [first, next], kinds: [.markdown], to: folder.appendingPathComponent("Chosen"),
+            askAboutDeepChapters: { $0.chapter == 2 ? .cancelExport : .exportAsWritten }
+        )
+        XCTAssertTrue(result.wasCancelled)
+        XCTAssertEqual(result.booksWithPlainChapters.map(\.id), [first.book.id])
+        XCTAssertEqual(
+            BookExportWording.finished(result, folderName: "Chosen"),
+            "Exported 1 item to Chosen. The export was stopped before the rest. In 1 book (Minutes), deeply nested text was saved as plain paragraphs with its formatting marks."
+        )
+    }
+
+    /// Plain Text silently keeps the marks too. Choosing it alongside
+    /// Markdown for the same book still results in just one name.
+    func testPlainTextReportsTheBookEvenWithoutAPrompt() throws {
+        let folder = try makeSandboxDirectory("Deep plain text")
+        let offer = try makeConvertedOffer(in: folder, text: twoDeepChapters)
+        let source = try XCTUnwrap(offer.item(.markdown)?.files.first)
+        let file = BookExportFile(source: .readingText(fromMarkdown: source.source.url), path: "Book.txt", byteCount: source.byteCount)
+        let plain = BookExportItem(kind: .plainText, folderName: nil, files: [file], fileInCloud: nil)
+        let both = BookExportOffer(book: offer.book, items: offer.items + [plain], isPackageInCloud: false)
+        let selections: [Set<BookExportKind>] = [[.plainText], [.plainText, .markdown]]
+        let every: ExportDeepChapterQuestioner.Ask = { _ in .exportEveryOneAsWritten }
+        for kinds in selections {
+            let result = BookExportService.export(
+                [both], kinds: kinds, to: folder.appendingPathComponent("Output"),
+                askAboutDeepChapters: kinds.count == 1 ? nil : every
+            )
+            XCTAssertEqual(result.exported.count, kinds.count)
+            XCTAssertEqual(result.booksWithPlainChapters.map(\.id), [offer.book.id])
+        }
+    }
+
     // MARK: - Helpers
 
     /// The scratch folders an export asked a delivery for, kept in a lock
@@ -722,14 +802,16 @@ final class BookExportDeliveryTests: XCTestCase {
     }
 
     /// An offer, made by hand, of a book's Markdown, which a conversion converts.
-    private func makeConvertedOffer(in folder: URL) throws -> BookExportOffer {
+    private func makeConvertedOffer(
+        in folder: URL, title: String = "Harbour", text: String = "# Harbour\n\nThe pilot boat ties up at the slip.\n"
+    ) throws -> BookExportOffer {
         let cache = folder.appendingPathComponent("Converted \(UUID().uuidString).md")
-        try Data("# Harbour\n\nThe pilot boat ties up at the slip.\n".utf8).write(to: cache)
-        let book = Book(title: "Harbour", format: .markdown, filePath: cache.path, md5Hash: "")
+        try Data(text.utf8).write(to: cache)
+        let book = Book(title: title, format: .markdown, filePath: cache.path, md5Hash: "")
         let file = BookExportFile(
             source: .converted(from: cache, book: ExportBookDetails(book), by: .markdown),
-            path: "Harbour - Text.md",
-            byteCount: 50
+            path: "\(title) - Text.md",
+            byteCount: Int64(text.utf8.count)
         )
         let item = BookExportItem(kind: .markdown, folderName: nil, files: [file], fileInCloud: nil)
         return BookExportOffer(book: book, items: [item], isPackageInCloud: false)

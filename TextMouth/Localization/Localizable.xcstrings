@@ -85609,6 +85609,510 @@
         }
       }
     },
+    "bookExport.finished.asWritten" : {
+      "comment" : "Export finished. %1$lld counts books and %2$@ lists their titles. In chapters nested too deeply, signs such as > for a quote or * for emphasis remain as characters in plain paragraphs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتابًا (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتاب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتاب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتابين (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "في %lld كتب (%@)، حُفظ النص المتداخل بعمق في فقرات عادية مع إبقاء علامات التنسيق."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে (%@) অনেক স্তরে বিন্যস্ত লেখাটি বিন্যাসের চিহ্নসহ সাধারণ অনুচ্ছেদ হিসেবে সংরক্ষণ করা হয়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে (%@) অনেক স্তরে বিন্যস্ত লেখাটি বিন্যাসের চিহ্নসহ সাধারণ অনুচ্ছেদ হিসেবে সংরক্ষণ করা হয়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld Buch (%@) wurde tief verschachtelter Text mit seinen Formatierungszeichen als einfache Absätze gespeichert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld Büchern (%@) wurde tief verschachtelter Text mit seinen Formatierungszeichen als einfache Absätze gespeichert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In %lld book (%@), deeply nested text was saved as plain paragraphs with its formatting marks."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In %lld books (%@), deeply nested text was saved as plain paragraphs with its formatting marks."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld de libros (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld libro (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "En %lld libros (%@), el texto con demasiados niveles de anidación se guardó en párrafos simples con sus marcas de formato."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "در %lld کتاب (%@)، متن تودرتوی چندلایه با نشانه‌های قالب‌بندی آن به‌صورت پاراگراف‌های ساده ذخیره شد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "در %lld کتاب (%@)، متن تودرتوی چندلایه با نشانه‌های قالب‌بندی آن به‌صورت پاراگراف‌های ساده ذخیره شد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld de livres (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld livre (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dans %lld livres (%@), le texte trop imbriqué a été enregistré en paragraphes simples avec ses marques de mise en forme."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספר (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספרים (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ב־%lld ספרים (%@) טקסט עם רמות קינון רבות נשמר כפסקאות רגילות עם סימני העיצוב שלו."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक (%@) में कई स्तरों तक एक-दूसरे के भीतर रखा गया टेक्स्ट फ़ॉर्मैटिंग के चिह्नों सहित सादे अनुच्छेदों में सहेजा गया।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकों (%@) में कई स्तरों तक एक-दूसरे के भीतर रखा गया टेक्स्ट फ़ॉर्मैटिंग के चिह्नों सहित सादे अनुच्छेदों में सहेजा गया।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dalam %lld buku (%@), teks yang bertumpuk terlalu dalam disimpan sebagai paragraf biasa beserta tanda pemformatannya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld di libri (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld libro (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld libri (%@), il testo con troppi livelli di annidamento è stato salvato in paragrafi semplici con i segni di formattazione."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld冊のブック（%@）で、入れ子が深すぎるテキストは、書式記号を残したまま通常の段落として保存されました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권(%@)에서 너무 깊게 중첩된 텍스트는 서식 기호가 남아 있는 일반 단락으로 저장되었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld boek (%@) is te diep geneste tekst als gewone alinea’s met de opmaaktekens opgeslagen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "In %lld boeken (%@) is te diep geneste tekst als gewone alinea’s met de opmaaktekens opgeslagen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książkach (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książkach (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książce (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "W %lld książki (%@) zbyt głęboko zagnieżdżony tekst zapisano jako zwykłe akapity ze znakami formatowania."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld de livros (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld livro (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Em %lld livros (%@), o texto com muitos níveis de aninhamento foi salvo em parágrafos simples com as marcas de formatação."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книгах (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книгах (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книге (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "В %lld книги (%@) текст со слишком глубокой вложенностью сохранён в виде обычных абзацев со знаками форматирования."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "I %lld bok (%@) sparades text med för många nästlade nivåer som vanliga stycken med formateringstecknen kvar."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "I %lld böcker (%@) sparades text med för många nästlade nivåer som vanliga stycken med formateringstecknen kvar."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ในหนังสือ %lld เล่ม (%@) ข้อความที่ซ้อนกันหลายระดับถูกบันทึกเป็นย่อหน้าธรรมดาโดยคงเครื่องหมายการจัดรูปแบบไว้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta (%@) çok fazla iç içe geçmiş metin, biçimlendirme işaretleri korunarak düz paragraflar halinde kaydedildi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta (%@) çok fazla iç içe geçmiş metin, biçimlendirme işaretleri korunarak düz paragraflar halinde kaydedildi."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книгах (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книгах (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книзі (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "У %lld книги (%@) текст із надто глибокою вкладеністю збережено як звичайні абзаци зі знаками форматування."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب (%@) میں کئی تہوں میں موجود متن کو فارمیٹنگ کی علامات سمیت سادہ پیراگرافوں کی صورت میں محفوظ کیا گیا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابوں (%@) میں کئی تہوں میں موجود متن کو فارمیٹنگ کی علامات سمیت سادہ پیراگرافوں کی صورت میں محفوظ کیا گیا۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Trong %lld cuốn sách (%@), văn bản lồng quá nhiều cấp được lưu thành các đoạn văn thường và vẫn giữ các dấu định dạng."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "在 %lld 本图书（%@）中，嵌套过深的文本已保存为普通段落，并保留了格式标记。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "在 %lld 本書籍（%@）中，巢狀層級過多的文字已儲存為一般段落，並保留了格式標記。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "bookExport.finished.before" : {
       "comment" : "A sentence of what an export says once it ends: it was stopped after it wrote some items.",
       "extractionState" : "manual",

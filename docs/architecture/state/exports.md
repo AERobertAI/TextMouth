@@ -24,7 +24,7 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   When Export is pressed, the model lists the books again as the library holds them, and runs `BookExportService.export` off the main thread with that list and the one the dialog showed (`asOffered`): `noteMissingItems` counts what has gone since as failures.
   With sync on, a file that Download Now would bring back counts as in the cloud (`SyncPlaceholder.missingContent(at:contentFile:)`), and so does an audiobook with any of its files away, and its lists of headings and bookmarks (B187).
   A text book whose file is away offers its saved text still (FR115), and `BookExportModel.cloudNotice` says why something can't be exported.
-  The export leaves out books and items only in the cloud, copies each file with dataless files left in the cloud, and writes the plain text (plainText(fromMarkdown:at:title:tables:): the chapters as the reader parses them).
+  The export leaves out books and items only in the cloud, copies each file with dataless files left in the cloud, and writes the plain text with `plainText(of:)` from the chapters as the reader parses them.
   The Text as Markdown item, and the Markdown of a transcribed audiobook's Transcript, are made from content.md, not copied.
   BookExportService.markdownFile(of:from:as:) lists each as a .converted source by BookExportConversion.markdown, with content.md's size as the offer's.
   Only transcript.json is copied byte for byte.
