@@ -32,6 +32,8 @@ _SOUND_LINE = re.compile(
 _SUITE_LINE = re.compile(r"Test Suite '[^']+' (?:started|passed|failed) at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\.")
 _CASE_START = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' started\b")
 _CASE_END = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' (?:passed|failed|skipped) \(([0-9.]+) seconds\)")
+# What `TestMachine.skipUnlessGitHubRunner` writes into the log of a test that runs on GitHub's Macs only.
+GITHUB_ONLY = "GITHUB_ONLY_TEST"
 _HOST_PID = re.compile(r"\bTextMouth\[(\d+):|\bTextMouthTests-(\d+)\b")
 
 
@@ -102,6 +104,20 @@ def test_at(log_text, when, *, margin=BOUNDARY_MARGIN_SECONDS):
         if len(picked) == 2:
             break
     return tuple(name for _, name in sorted(picked))
+
+
+def github_only_tests(log_text):
+    """Pure: the tests in xcodebuild's `log_text`, as 'Class.method', that run on GitHub's Macs only. An alert sound in one of
+    them is meant (Escape at an alert that must not close), and never sounds on the user's Mac."""
+    found, current = set(), None
+    for line in log_text.splitlines():
+        if match := _CASE_START.search(line):
+            current = f"{match[1]}.{match[2]}"
+        elif _CASE_END.search(line):
+            current = None
+        elif current and GITHUB_ONLY in line:
+            found.add(current)
+    return found
 
 
 def describe_tests(names):

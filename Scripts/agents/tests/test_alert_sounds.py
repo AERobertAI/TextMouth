@@ -53,6 +53,12 @@ class AlertSoundsTests(unittest.TestCase):
             (epoch("2026-12-26 15:00:03.900"), 99999),
         ])
 
+    def test_the_tests_that_run_on_github_only_say_so_themselves(self):
+        log = SAMPLE_RUN_LOG.replace("SheetKeysTests testAlpha]' started.\n", "SheetKeysTests testAlpha]' started.\nGITHUB_ONLY_TEST\n")
+        self.assertEqual(alert_sounds.github_only_tests(log), {"SheetKeysTests.testAlpha"})
+        # Between two tests it is nobody's.
+        self.assertEqual(alert_sounds.github_only_tests("GITHUB_ONLY_TEST\n" + SAMPLE_RUN_LOG), set())
+
     def test_host_pids_reads_textmouth_log_lines(self):
         self.assertEqual(alert_sounds.host_pids(SAMPLE_RUN_LOG), {10639})
         self.assertEqual(alert_sounds.host_pids("TextMouthTests-4242"), {4242})

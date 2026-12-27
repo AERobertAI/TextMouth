@@ -465,7 +465,8 @@ def enforce_no_warnings(request, output, passed, log):
 
 def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
     """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
-    in the summary and fails the run; an unreadable log is noted without changing `passed`."""
+    in the summary and fails the run, unless the test runs on GitHub's Macs only, or may be the one, at the border of two;
+    an unreadable log is noted without changing `passed`."""
     if not log.exists():
         return output, passed
     text = log.read_text(encoding="utf-8", errors="replace")
@@ -484,9 +485,15 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
           f"{','.join(map(str, sorted(pids)))})", flush=True)
     if not hits:
         return output, passed
-    named = list(dict.fromkeys(alert_sounds.describe_tests(alert_sounds.test_at(text, when)) for when, _ in hits))
-    summary = ", ".join(named)
-    output += f"\nAlert sounds: {len(hits)} from test host ({summary})\nFAILED: alert sound played during {summary}\n"
+    here = alert_sounds.github_only_tests(text)
+    tests = [alert_sounds.test_at(text, when) for when, _ in hits]
+    faults = [names for names in tests if not here.intersection(names)]
+    if meant := len(tests) - len(faults):
+        output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
+    if not faults:
+        return output, passed
+    summary = ", ".join(dict.fromkeys(map(alert_sounds.describe_tests, faults)))
+    output += f"\nAlert sounds: {len(faults)} from test host ({summary})\nFAILED: alert sound played during {summary}\n"
     return output, False
 
 
