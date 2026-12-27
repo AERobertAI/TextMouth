@@ -12,9 +12,8 @@ package enum RTFDestination: Equatable {
     /// every `\*` destination not known here. Headers, footers and comments
     /// too, unless the reader was asked for them (`MarginReading`).
     case skipped
-    /// A field. Only its result is text. Its instruction can give the
-    /// result a link, but is never run or read as part of the document.
-    case field
+    /// A field's instruction, which can give what the field shows a link, but
+    /// is never run or read as part of the document.
     case fieldInstruction
     /// A picture or file that Cocoa's writer attaches to the text
     /// (`\NeXTGraphic`, `\NeXTPlainFile`): read by nobody, and followed in
@@ -106,7 +105,7 @@ package enum RTFDestination: Equatable {
     /// an unknown starred destination, as textutil's reading does.
     private static let known: [String: RTFDestination] = {
         var table: [String: RTFDestination] = [
-            "rtf": .body, "field": .field, "fldrslt": .body,
+            "rtf": .body, "field": .body, "fldrslt": .body,
             "fonttbl": .fontTable, "stylesheet": .styleSheet, "info": .info,
             "listtable": .listTable, "listoverridetable": .listTable,
             "listtext": .listText, "pntext": .listText, "tmlisttext": .listText,
@@ -160,6 +159,8 @@ package struct RTFParagraphProperties: Equatable {
 package struct RTFGroupState: Equatable {
     /// Where the group's text goes.
     package var destination = RTFDestination.body
+    /// Whether the group is in a field, `\field`, beside what the field shows.
+    var isInField = false
     /// Whether the group is in what a field shows, `\fldrslt`.
     package var isInFieldResult = false
     /// The enclosing hyperlink's address, inherited by its result's groups

@@ -475,6 +475,22 @@ final class RichDocumentMarkupTests: XCTestCase {
         ], readAs: "[knots](<https://example.org/a b>)")
     }
 
+    /// The words, pictures and notes that stand in a rich text field's own
+    /// group, beside what the field shows, are the document's, and are hidden
+    /// or deleted with it. Its instruction never is.
+    func testWhatStandsBesideAFieldsPartsIsRead() throws {
+        let link = #"{\*\fldinst HYPERLINK "https://example.org/x"}"#, address = "(https://example.org/x)"
+        for (field, expected) in [
+            (link + #"\fldrslt words"#, "See [words]\(address) here."), (link + #"{\fldrslt words} tail"#, "See [words tail]\(address) here."),
+            (" lead " + link + #"{\fldrslt words}"#, "See lead [words]\(address) here."), (" words", "See words here."), (link, "See here."),
+            (#"\v "# + link + #"{\fldrslt words}"#, "See here."), (#"\deleted "# + link + #"{\fldrslt words}"#, "See here."),
+            (link + #"{\fldrslt words}{\*\shppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv Knot}}}\pngblip 00}}"#, "See [words ![Knot](<>)]\(address) here."),
+            (link + #"{\fldrslt words}{\super\chftn}{\footnote\pard\plain {\super\chftn} The note.}"#, "See [words]\(address) here.\n\nThe note."),
+        ] {
+            try check([(field, rtf(#"See {\field"# + field + #"} here.\par"#))], readAs: expected)
+        }
+    }
+
     /// A link that goes on past the end of a paragraph is a link in each.
     func testALinkOverTwoParagraphsIsOneInEach() throws {
         let rich = #"{\field{\*\fldinst HYPERLINK "https://example.org/two"}{\fldrslt Splice\par Whipping}} and more\par"#

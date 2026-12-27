@@ -377,7 +377,7 @@ package struct RTFInterpreter {
         if state.destination != parent.destination {
             // The instruction and result are siblings. Carry the address
             // only on their enclosing field, never into the following text.
-            if state.destination == .fieldInstruction, parent.destination == .field {
+            if state.destination == .fieldInstruction {
                 if parent.link == nil, let fieldInstruction { parent.link = Self.hyperlink(in: fieldInstruction) }
                 fieldInstruction = nil
             }
@@ -392,14 +392,6 @@ package struct RTFInterpreter {
     /// not known starts a skipped destination.
     private mutating func destination(named name: String, starred: Bool) -> RTFDestination? {
         if state.destination.isMargin { return marginDestination(named: name, starred: starred) }
-        if state.destination == .field {
-            if name == "fldinst" { return .fieldInstruction }
-            if name == "fldrslt" {
-                state.isInFieldResult = true
-                return .body
-            }
-            return starred || RTFDestination.named(name) != nil ? .skipped : nil
-        }
         if state.destination == .fieldInstruction {
             // Keep the words of formatting groups, but never let another
             // destination (especially a nested field result) reach the body.
@@ -455,7 +447,13 @@ package struct RTFInterpreter {
             default: return .skipped
             }
         }
-        if name == "fldrslt" { state.isInFieldResult = true }
+        // A field's words are the document's, wherever they stand in it, but not its instruction.
+        switch name {
+        case "field": state.isInField = true
+        case "fldrslt": (state.isInField, state.isInFieldResult) = (false, true)
+        case "fldinst" where state.isInField: return .fieldInstruction
+        default: break
+        }
         // The look of a nested row, which holds the word that ends the row.
         if name == "nesttableprops" { return nil }
         if let known = RTFDestination.named(name) { return known }
@@ -923,7 +921,7 @@ package struct RTFInterpreter {
     /// Whether the text of this group is read by nothing.
     private var isIgnoringText: Bool {
         switch state.destination {
-        case .skipped, .field, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
+        case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
         case .fieldInstruction: return fieldInstruction == nil
         default: return false
         }
@@ -1093,7 +1091,7 @@ package struct RTFInterpreter {
         case .attachment:
             // The first control word after the name ends it.
             attachmentNameEnded = true
-        case .skipped, .field, .shape, .styleSheet, .info:
+        case .skipped, .shape, .styleSheet, .info:
             return
         case .fontTable:
             readFontWord(name, parameter)
