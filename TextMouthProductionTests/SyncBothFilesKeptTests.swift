@@ -245,6 +245,34 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// So does what was changed on a device that has the book's own file away: it was freed, or lost, or the update that
+    /// set it aside was stopped and its pointer then damaged (FU80). The transcript corrected here gave way to the older one on
+    /// every device, and nobody was told.
+    func testWhatTheLaterVersionLeftAloneStaysWhereTheBookIsAway() async throws {
+        let words = TextMouthPaths.transcriptFileName, old = "{\"segments\":[]}", corrected = "{\"segments\":[\"corrected\"]}"
+        for (own, replacesThere) in [(minutes, false), (minutes, true), ("report.txt", true)] {
+            let devices = try await makeDevices(texts: [minutes: "The first minutes.", words: old]), told = "\(own), \(replacesThere)"
+            try write(corrected, as: words, on: devices[0])
+            if own != minutes { try replace(minutes, with: "The minutes, from the Mac.", as: own, on: devices[0]) }
+            try send(from: devices[0], source: own)
+            try write("From the iPhone.", as: replacesThere ? minutes : TextMouthPaths.podcastChaptersFileName, on: devices[1])
+            let later = try send(from: devices[1])
+            try FileManager.default.removeItem(at: devices[0].package.appendingPathComponent(own))
+
+            let outcome = try await take(later, on: devices[0], source: own)
+            XCTAssertEqual(outcome.keptBothFiles, own != minutes, told)
+            XCTAssertEqual(try keptFiles(in: devices[0].package), own == minutes ? [] : ["The minutes, from the Mac."], told)
+            try await devices[0].fetch.fetch(package: devices[0].package)
+            XCTAssertTrue(hasChange(devices[0], since: later), told)
+            let next = try send(from: devices[0])
+            try await take(next, on: devices[1])
+            for device in devices {
+                XCTAssertEqual(try String(contentsOf: device.package.appendingPathComponent(words), encoding: .utf8), corrected, told)
+                XCTAssertEqual(try files(on: device), [minutes: replacesThere ? "From the iPhone." : "The first minutes."], told)
+            }
+        }
+    }
+
     /// The version that wins is the very one that this device's was made from, recorded late. What this device has changed
     /// since stays (FU20).
     func testAVersionAlreadyLeftDoesNotComeBack() async throws {

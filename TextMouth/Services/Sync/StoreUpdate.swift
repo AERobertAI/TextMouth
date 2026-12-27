@@ -396,21 +396,23 @@ extension StorePointer {
     /// was made without it, and not against it. A file that both changed is still the later one's (B161).
     ///
     /// Of a book's own files, those with a new name stay only where the other device changed none, or the package would
-    /// hold two books. A book with a file away, or with a content.md.* source, is left to the other rules.
+    /// hold two books. A file that is away has nothing here to send, and says nothing of the others. Only where it is a new
+    /// one of the book's own does the whole version give way, since the book it went on from comes back with what belongs
+    /// to that, and this one as a copy. A book with a content.md.* source is left to the other rules.
     func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest) -> StorePointer {
         func byPath(_ files: [StoreManifest.File]) -> [String: StoreManifest.File] {
             Dictionary(files.filter(\.travels).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         }
         let before = byPath(base.files), theirs = byPath(manifest.files), here = Set(files.map(\.path))
-        guard files.allSatisfy(\.onThisDevice),
-              !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
+        guard !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
         /// Whether the other device left the file at `path` as it was, or without one.
         func isLeftAlone(_ path: String) -> Bool { theirs[path]?.sha256 == before[path]?.sha256 }
         let leftBook = theirs.values.allSatisfy { !$0.isBookFile || isLeftAlone($0.path) }
+        guard !leftBook || files.allSatisfy({ $0.onThisDevice || $0.role != "content" || $0.sha256 == before[$0.path]?.sha256 }) else { return self }
 
         var pointer = self
         pointer.files = files.compactMap { file -> File? in
-            guard file.travels, isLeftAlone(file.path), file.sha256 != before[file.path]?.sha256 else { return file }
+            guard file.onThisDevice, file.travels, isLeftAlone(file.path), file.sha256 != before[file.path]?.sha256 else { return file }
             // With no time, it is read by the next backup. One added here isn't listed, and is found by that.
             return before[file.path]?.pointerEntry(here: true) ?? (file.role == "content" && !leftBook ? file : nil)
         }
