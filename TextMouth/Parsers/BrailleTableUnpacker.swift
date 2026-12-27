@@ -193,8 +193,7 @@ package final class BrailleTableUnpacker: Sendable {
         let parent = folder.deletingLastPathComponent()
         for url in (try? manager.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.isDirectoryKey])) ?? [] {
             guard url.lastPathComponent != folder.lastPathComponent, BrailleTablePack.isPlainName(url.lastPathComponent),
-                  (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            else { continue }
+                  FolderContents.isFolder(url) else { continue }
             try? manager.removeItem(at: url)
         }
     }

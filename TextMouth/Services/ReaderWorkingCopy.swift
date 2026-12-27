@@ -221,7 +221,7 @@ enum LocalBookFiles {
         if isDataless(url) {
             throw downloadRefusal
         }
-        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return }
+        guard FolderContents.isFolder(url) else { return }
 
         // The enumerator reports a folder it cannot list here, and stops.
         let listing = ListingFailure()

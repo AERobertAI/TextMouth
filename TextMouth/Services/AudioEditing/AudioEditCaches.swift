@@ -107,7 +107,7 @@ enum AudioEditCaches {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: []
         )) ?? []
-        return children.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        return children.filter(FolderContents.isFolder)
     }
 
     /// Removes `folder`, counting it in `result` once it is gone.

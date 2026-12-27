@@ -133,7 +133,7 @@ enum LostPackages {
         var found: Set<String> = []
         for case let url as URL in walk where FileImportService.isManagedPackageName(url.lastPathComponent) {
             // Skipping the contents of a file by such a name would skip the folder listed after it.
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            guard FolderContents.isFolder(url) else { continue }
             walk.skipDescendants()
             if names.contains(url.lastPathComponent), !holdsRecordAtMost(url) { found.insert(url.lastPathComponent) }
         }
