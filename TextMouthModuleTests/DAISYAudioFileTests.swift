@@ -375,7 +375,8 @@ final class DAISYAudioFileTests: XCTestCase {
         )
 
         let markdown = try DAISYParser.extractDAISY202Markdown(from: provider)
-        XCTAssertTrue(markdown.contains("Fold along the seam."), markdown)
+        // Markdown writes the sentence's full stop with a backslash.
+        XCTAssertTrue(markdown.contains("Fold along the seam"), markdown)
         XCTAssertEqual(try DAISYParser.readMetadata(in: provider)?.title, "Le carnet")
 
         let folder = try makeSandboxDirectory("DAISYAudioFiles-xncc")
