@@ -179,21 +179,6 @@ package enum OggHeaderReader {
         let end: Int
     }
 
-    /// A little-endian unsigned integer of type `T` at `index` in `bytes`;
-    /// nil when it does not wholly lie inside the buffer.
-    private static func littleEndian<T: FixedWidthInteger & UnsignedInteger>(
-        _ bytes: [UInt8], at index: Int, as type: T.Type = T.self
-    ) -> T? {
-        let size = MemoryLayout<T>.size
-        guard index >= 0, index <= bytes.count, bytes.count - index >= size else { return nil }
-        var value: T = 0
-        // Most significant byte first, so each earlier byte is shifted up.
-        for offset in (0..<size).reversed() {
-            value = (value << 8) | T(bytes[index + offset])
-        }
-        return value
-    }
-
     /// Whether "OggS" starts at `index` in `bytes`.
     private static func hasMagic(_ bytes: [UInt8], at index: Int) -> Bool {
         index >= 0 && index <= bytes.count && bytes.count - index >= 4
@@ -206,9 +191,9 @@ package enum OggHeaderReader {
     private static func page(in bytes: [UInt8], at index: Int) -> Page? {
         guard hasMagic(bytes, at: index), bytes.count - index >= 27,
               bytes[index + 4] == 0,                                // version
-              let granuleBits = littleEndian(bytes, at: index + 6, as: UInt64.self),
-              let serial = littleEndian(bytes, at: index + 14, as: UInt32.self),
-              let storedCRC = littleEndian(bytes, at: index + 22, as: UInt32.self) else { return nil }
+              let granuleBits = bytes.littleEndian(UInt64.self, at: index + 6),
+              let serial = bytes.littleEndian(UInt32.self, at: index + 14),
+              let storedCRC = bytes.littleEndian(UInt32.self, at: index + 22) else { return nil }
 
         let segmentCount = Int(bytes[index + 26])
         let headerLength = 27 + segmentCount
@@ -594,9 +579,9 @@ package enum OggHeaderReader {
     private static func identify(_ packet: [UInt8]) -> Identification? {
         if hasPrefix(packet, signature: [0x01] + Array("vorbis".utf8)) {
             // 0x01 "vorbis", version (UInt32, 0), channels (byte), sample rate (UInt32).
-            guard littleEndian(packet, at: 7, as: UInt32.self) == 0,
+            guard packet.littleEndian(UInt32.self, at: 7) == 0,
                   packet.count > 11, packet[11] > 0,
-                  let rate = littleEndian(packet, at: 12, as: UInt32.self), rate > 0 else { return nil }
+                  let rate = packet.littleEndian(UInt32.self, at: 12), rate > 0 else { return nil }
             // Vorbis has three header packets (identification, comment, setup).
             return Identification(codec: .vorbis, channels: Int(packet[11]), sampleRate: Double(rate),
                                   headerPackets: 3)
@@ -604,7 +589,7 @@ package enum OggHeaderReader {
         if hasPrefix(packet, signature: Array("OpusHead".utf8)) {
             // "OpusHead", version (byte, high nibble 0), channels (byte), pre-skip (UInt16).
             guard packet.count > 9, packet[8] & 0xF0 == 0, packet[9] > 0,
-                  let preSkip = littleEndian(packet, at: 10, as: UInt16.self) else { return nil }
+                  let preSkip = packet.littleEndian(UInt16.self, at: 10) else { return nil }
             // Opus has two (head, tags).
             return Identification(codec: .opus, channels: Int(packet[9]), sampleRate: opusSampleRate,
                                   preSkip: Int(preSkip), headerPackets: 2)
@@ -697,7 +682,7 @@ package enum OggHeaderReader {
 
         /// The length-prefixed block at `index` and the index after it.
         func block(at index: Int) -> (bytes: ArraySlice<UInt8>, next: Int)? {
-            guard let length = littleEndian(packet, at: index, as: UInt32.self) else { return nil }
+            guard let length = packet.littleEndian(UInt32.self, at: index) else { return nil }
             let start = index + 4
             guard Int(length) <= packet.count - start else { return nil }
             return (packet[start..<(start + Int(length))], start + Int(length))
@@ -705,7 +690,7 @@ package enum OggHeaderReader {
 
         // The vendor string, then the comment count.
         guard let vendor = block(at: signatureLength),
-              let count = littleEndian(packet, at: vendor.next, as: UInt32.self) else { return Tags() }
+              let count = packet.littleEndian(UInt32.self, at: vendor.next) else { return Tags() }
         var index = vendor.next + 4
 
         var values: [String: String] = [:]
