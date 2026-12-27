@@ -4555,23 +4555,16 @@ enum FileImportService {
             book.totalCharacterCount = nil
             book.audioDuration = nil
         }
-        var packageReferences: [String: [Int]] = [:]
-        for index in library.books.indices {
-            let book = library.books[index]
-            guard !book.tmbDirectoryName.isEmpty else { continue }
-            let key = book.folderPath + "\u{0}" + book.tmbDirectoryName
-            packageReferences[key, default: []].append(index)
-        }
+        let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
 
         let kept = library.keptRowPackages
         var separated = 0
-        for indices in packageReferences.values where indices.count > 1 {
-            let firstBook = library.books[indices[0]]
+        for case let (key?, indices) in packageReferences where indices.count > 1 {
             let sharedPackage = libraryDirectory
-                .appendingPathComponent(firstBook.folderPath, isDirectory: true)
-                .appendingPathComponent(firstBook.tmbDirectoryName, isDirectory: true)
+                .appendingPathComponent(key.folder, isDirectory: true)
+                .appendingPathComponent(key.name, isDirectory: true)
             guard access.presence(of: sharedPackage) != .absent,
-                  !kept.owns(folderPath: firstBook.folderPath, tmbDirectoryName: firstBook.tmbDirectoryName) else { continue }
+                  !kept.owns(folderPath: key.folder, tmbDirectoryName: key.name) else { continue }
 
             // The package's owner, as its record names it; nil when there is
             // no record.
@@ -4726,7 +4719,7 @@ enum FileImportService {
         /// A link could keep using the old package even after copying it.
         func source(of book: Book) -> FileIdentity? {
             let file = book.bookFileURL.standardizedFileURL
-            guard namesManagedPackage(book), !book.isFeedItem, !book.format.isAudio,
+            guard namesManagedPackage(book), !book.format.isAudio,
                   file.deletingLastPathComponent().path == package.standardizedFileURL.path,
                   isPackageContentName(file.lastPathComponent), !isSymbolicLink(file) else { return nil }
             return OriginalFileStamp(of: file)?.identity

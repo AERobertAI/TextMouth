@@ -3,6 +3,31 @@ import XCTest
 @testable import TextMouthParsers
 
 final class SharedPackageMigrationTests: XCTestCase {
+    /// An episode uses its feed's folder even when its row spells the same
+    /// library folder and package. Sync and the launch must agree (FU130).
+    func testAnEpisodeWithTheSamePackageNameStaysInItsFeed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Report.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Report.txt")
+        try Data("Report".utf8).write(to: file)
+        let book = Book(title: "Report", format: .txt, filePath: file.path, md5Hash: "report", tmbDirectoryName: "Report.tmb")
+        try book.makeBookInfo().save(to: package)
+        var episode = book.withID(UUID())
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode")
+        var elsewhere = book.withID(UUID())
+        elsewhere.folderPath = "Archive"
+        let rows = [book, episode, elsewhere]
+        var library = Library(books: rows)
+
+        XCTAssertEqual(library.booksInPackage(of: book.id), [book])
+        XCTAssertEqual(library.booksInPackage(of: episode.id), [episode])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, rows)
+    }
+
+    /// The record names the owner even when it comes second in the index.
     func testLegacySharedPackageIsSeparatedWithoutChangingItsOwner() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

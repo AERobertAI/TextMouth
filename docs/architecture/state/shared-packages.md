@@ -23,8 +23,9 @@ So two rows can go on sharing a package, and every command below allows for it.
 They may name the same file in it or two different ones.
 
 ## Who owns a package
-<!-- id: shared-package-owners; keys: RemovalPackages, sharedKeys, needsFiles, wasShared, containsBook, kept rows, unreadable rows, symbolic link; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouthProductionTests/RemovalOutcomeTests.swift -->
+<!-- id: shared-package-owners; keys: RemovalPackages, sharedKeys, needsFiles, wasShared, containsBook, kept rows, unreadable rows, symbolic link; src: TextMouth/Models/Library.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouthProductionTests/RemovalOutcomeTests.swift -->
 
+`LibraryPackageKey` pairs the folder and package names for launch and sync, excluding feed items and rows without a package.
 `RemovalPackages` holds who owned what as a command began, since a row that has gone can't be asked again.
 
 - Rows share a package when their paths resolve to one place, also through a link, by the volume's own rule for names (`FolderPathEquivalence.library`).
