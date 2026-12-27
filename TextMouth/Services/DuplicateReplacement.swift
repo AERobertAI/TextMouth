@@ -359,8 +359,31 @@ enum DuplicateReplacement {
         let saved = existing.relocatablePlaces
         guard areSameKind(existing, copy) else { return saved }
         if copy.format.isAudio {
-            guard let old = oldIndex(), let new = newIndex() else { return saved }
-            return movedAudioPlaces(saved, from: old, to: new)
+            let old = oldIndex()
+            guard let new = newIndex() else { return saved }
+            var moved = old.map { movedAudioPlaces(saved, from: $0, to: new) } ?? saved
+            // Replace Existing gives the carried times to this recording,
+            // even when no number changed. A later rename or edit must
+            // never wait for the file the listener just discarded (B213).
+            guard saved.position?.audioPlace != nil || saved.bookmarks.contains(where: { $0.audioPlace != nil }),
+                  let edition = AudioEditHistoryStore.importedEdition(of: copy, index: new) else { return moved }
+            // A mark an older app left behind at another time is stale.
+            func carried(
+                _ mark: AudioEditPlaces.Mark?, from before: AudioEditPlaces.Place, to after: AudioEditPlaces.Place
+            ) -> AudioEditPlaces.Mark? {
+                guard let mark, mark.at == before else { return nil }
+                return edition.mark(at: after, from: mark.text)
+            }
+            if let before = saved.position, let after = moved.position {
+                moved.position?.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+            }
+            // Both kinds of layout change keep the bookmarks in order.
+            moved.bookmarks = zip(saved.bookmarks, moved.bookmarks).map { before, after in
+                var bookmark = after
+                bookmark.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
+                return bookmark
+            }
+            return moved
         }
         guard existing.holdsPlacesToMove, let newText = newText() else {
             return saved

@@ -49,6 +49,7 @@ extension ReaderViewModel {
 
         // Assigning content also publishes its headings.
         content = rearranged
+        audioEdition = audioEdition?.rearranged(edit.index)
         audioChapterFiles = audioChapterFilesAtCurrentLocation(audioChapterFiles, index: edit.index)
         chapterPauses = edit.pauses
         // The reader's copies of the book's places take the edit's moves,

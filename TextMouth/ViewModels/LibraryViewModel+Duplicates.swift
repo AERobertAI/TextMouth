@@ -90,7 +90,12 @@ extension LibraryViewModel {
         // Only the library's own books: a feed's item may carry the same file
         // as a book, as two shows can carry one file (FR11).
         let others = library.libraryBooks.lazy.filter { $0.id != book.id }
-        return others.first { $0.md5Hash == book.md5Hash } ?? others.first(where: isFromSameSource)
+        // An edited recording can still be this import's earlier copy.
+        // Only the question uses this evidence, never lookForFile or Delete.
+        if let exact = others.first(where: { $0.md5Hash == book.md5Hash }) { return exact }
+        if book.format.isAudio, !book.md5Hash.isEmpty,
+           let edited = others.first(where: { $0.format.isAudio && $0.audioImportHash == book.md5Hash }) { return edited }
+        return others.first(where: isFromSameSource)
             ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
     }
 
@@ -125,7 +130,7 @@ extension LibraryViewModel {
             guard case .read(let reading) = outcome else { return nil }
             let verdict = reading.verdict(on: book, countsAudioEdits: countsAudioEdits)
             if verdict == .isAnothers {
-                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum, countsAudioEdits: countsAudioEdits) }
             }
             return verdict
         }
@@ -158,9 +163,14 @@ extension LibraryViewModel {
 
     /// Gives the row of `book` the checksum of the file it holds, which a reading found to be another than the row's
     /// (B254). A row that changed since the reading keeps its own.
-    func correctChecksum(of book: Book, to checksum: String) {
+    func correctChecksum(of book: Book, to checksum: String, countsAudioEdits: Bool = false) {
         guard let row = bookByID(book.id), row.md5Hash == book.md5Hash, row.filePath == book.filePath else { return }
-        updateBook(id: book.id) { $0.md5Hash = checksum }
+        updateBook(id: book.id) { row in
+            // A legacy edit can still have its archive's checksum (B269).
+            // Keep it for the import question and for unedited tracks.
+            if countsAudioEdits && row.format.isAudio { row.takeEditedAudioHash(checksum) }
+            else { row.md5Hash = checksum }
+        }
         DiagnosticLog.event(.storage, "CHECKSUM_CORRECTED: a book's row had another file's checksum, and has its own file's now")
     }
 

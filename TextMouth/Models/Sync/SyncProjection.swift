@@ -440,6 +440,13 @@ struct SyncProjection: Equatable, Sendable {
             if let value = own[key] { entry.value = value }
             return entry
         }
+        // Remember the companion of a received bookmark just as we do
+        // for one made here. Its wire value alone cannot identify the file.
+        for entry in landed {
+            if let key = entry.key.audioPlaceKey, let mark = winners.entries[key], mark.stamp <= entry.stamp {
+                absorb(mark)
+            }
+        }
         // Removal marks last: a removed book or folder takes all its keys with it, its place on the list too.
         for entry in landed where !entry.key.marksRemoval(entry.value) { absorb(entry) }
         for entry in landed where entry.key.marksRemoval(entry.value) { absorb(entry) }
@@ -455,6 +462,17 @@ struct SyncProjection: Equatable, Sendable {
         } else {
             values[entry.key] = entry.value
         }
+    }
+
+    /// A cut after a bookmark or a replacement can leave the time and
+    /// date unchanged. Send the new file once so the other device won't
+    /// later edit that time as if it still belonged to the old recording.
+    fileprivate func changedRecording(of key: SyncKey, to value: JSONValue) -> Bool {
+        guard key.isSavedPlace, let mark = value["audioPlace"], let file = mark["file"] else { return false }
+        let previous = values[key]?["audioPlace"] ?? key.audioPlaceKey.flatMap { values[$0] }
+        // Only a conversion has a text place to send with a first mark.
+        guard let before = previous?["file"] else { return mark["text"] != nil }
+        return previous?["at"] == mark["at"] && before != file
     }
 
     /// Forgets the key a removal mark is for, and, for a book or a folder, all its keys.
@@ -498,7 +516,7 @@ extension SyncProjection: Codable {
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
-        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.value) }
+        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
             byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
@@ -765,6 +783,7 @@ extension SyncValueCoding {
         case .bookmark:
             guard case .object(var members) = value else { return value }
             members["anchor"] = nil
+            members["audioPlace"] = nil
             return .object(members)
         case .book(_, .skippedHeadings):
             guard case .object(var members) = value else { return value }
@@ -1023,7 +1042,7 @@ extension SyncMerge {
             if now.leavesListAlone, case .readingListOption = key { continue }
             let known = baseline.values[key]
             let differs = known.map { !SyncValueCoding.isSame($0, value, for: key) } ?? true
-            if differs || (now.byHand.contains(key) && !baseline.byHand.contains(key)) {
+            if differs || baseline.changedRecording(of: key, to: value) || (now.byHand.contains(key) && !baseline.byHand.contains(key)) {
                 changes[key] = value
             }
         }

@@ -105,12 +105,11 @@ struct StoreBackup: Sendable {
     /// before a cleanup is no such copy: Undo Cleanup reads it wherever the cleaned transcript went.
     static func isDeviceCopy(_ relativePath: String, source: String? = nil) -> Bool {
         let unusable = LibraryIndexQuarantine.nameMarker
-        let history = AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName
         return relativePath == TextMouthPaths.pictureDescriptionsBeforeDescribingFileName
             || relativePath.hasPrefix(TextMouthPaths.pictureDescriptionsFileName + unusable)
             || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + unusable)
             || PackageFileNames.isKeptCopy(relativePath, source: source)
-            || relativePath.hasPrefix(history + unusable)
+            || relativePath.hasPrefix(AudioEditPackage.historyPath + unusable)
     }
 
     /// A file's role in the manifest: the book's own files are content,
@@ -638,6 +637,23 @@ struct StoreBackup: Sendable {
         if looksChanged(package, since: pointer, source: source) { return .changed }
         guard let rowIsAudio else { return .unchanged }
         return isTurned(package, holding: pointer, isAudio: !rowIsAudio, source: source) ? .holdsAnotherVersion : .changed
+    }
+
+    /// An older backup can have the archive's checksum even after the
+    /// duplicate check repaired the local row (B269). Only the device
+    /// that made this exact, unchanged backup can vouch for the edit.
+    static func needsAudioCorrection(_ content: SyncContent, of book: Book, held: String?, storeID: UUID) -> Bool {
+        guard book.format.isAudio, content.format.isAudio, content.audioImportHash == nil,
+              content.md5Hash != book.md5Hash, !content.md5Hash.isEmpty, !book.md5Hash.isEmpty,
+              held == content.manifest, let pointer = StoreFetch.pointer(in: book.tmbDirectory),
+              pointer.storeID == storeID, pointer.bookID == book.id, pointer.madeHere == true,
+              pointer.manifest == held, pointer.files.allSatisfy(\.onThisDevice),
+              BookFileReading.editedTracks(in: book)?.isEmpty == false else { return false }
+        // B269 used to keep only the corrected checksum. Confirm it from
+        // the actual tracks before associating it with the archive.
+        if let original = book.audioImportHash { return original == content.md5Hash }
+        guard case .read(let files) = try? BookFileReading.read(book) else { return false }
+        return files.checksum == book.md5Hash
     }
 
     /// Whether the package at `package` holds the version `pointer` names, of the kind `isAudio` says, while the book's row
