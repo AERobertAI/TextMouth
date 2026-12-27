@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -252,9 +253,7 @@ final class StorageBoundary: @unchecked Sendable {
 
     /// The generation in use now.
     var current: StorageGeneration {
-        condition.lock()
-        defer { condition.unlock() }
-        return generation
+        condition.withLock { generation }
     }
 
     /// Makes the data directory at `root` the current one, as the next
@@ -265,11 +264,11 @@ final class StorageBoundary: @unchecked Sendable {
     func publish(root: URL) -> StorageGeneration {
         // Resolved before taking the lock: resolving reads the file system.
         let location = DataDirectoryLocation(root)
-        condition.lock()
-        earlierGenerations.append(generation)
-        generation = StorageGeneration(number: generation.number + 1, root: root, location: location)
-        let published = generation
-        condition.unlock()
+        let published = condition.withLock {
+            earlierGenerations.append(generation)
+            generation = StorageGeneration(number: generation.number + 1, root: root, location: location)
+            return generation
+        }
         // Said later, on the main queue, with the lock released and outside the persistence queues' write fence this is
         // called in (`LibraryPersistenceService.betweenWrites`), so no observer can hold either: what reads a file of the data
         // directory by its path (the person's interface lines, FR39) reads it again at its new place.
@@ -282,9 +281,7 @@ final class StorageBoundary: @unchecked Sendable {
 
     /// The current generation and the earlier ones, read together.
     private func generations() -> (current: StorageGeneration, earlier: [StorageGeneration]) {
-        condition.lock()
-        defer { condition.unlock() }
-        return (generation, earlierGenerations)
+        condition.withLock { (generation, earlierGenerations) }
     }
 
     // MARK: - Paths Captured Earlier
@@ -407,32 +404,33 @@ final class StorageBoundary: @unchecked Sendable {
     /// returns its ticket and the generation it runs under. An operation
     /// holding work makes it tell `whileHeld`, outside the lock, and wait.
     private func begin(_ work: StorageWork, whileHeld: (() -> Void)?) -> (ticket: Int, generation: StorageGeneration) {
-        condition.lock()
-        if holdReason != nil, let whileHeld {
-            condition.unlock()
-            whileHeld()
-            condition.lock()
+        /// Always called with the condition held. Check the hold again
+        /// after every wakeup and record the ticket before unlocking.
+        func takeTicket() -> (Int, StorageGeneration) {
+            while holdReason != nil { condition.wait() }
+            let ticket = nextTicket
+            nextTicket += 1
+            workUnderWay[ticket] = work
+            return (ticket, generation)
         }
-        while holdReason != nil {
-            condition.wait()
+        // Drop the lock only if a hold actually needs announcing.
+        let started = condition.withLock {
+            holdReason != nil && whileHeld != nil ? nil : takeTicket()
         }
-        let ticket = nextTicket
-        nextTicket += 1
-        workUnderWay[ticket] = work
-        let generation = self.generation
-        condition.unlock()
-        return (ticket, generation)
+        if let started { return started }
+        whileHeld?()
+        return condition.withLock(takeTicket)
     }
 
     /// Records the work `ticket` as finished, and resumes every move
     /// waiting for a piece of work to finish.
     private func finish(_ ticket: Int) {
-        condition.lock()
-        workUnderWay[ticket] = nil
-        finishedWorkCount += 1
-        let waiters = finishWaiters
-        finishWaiters.removeAll()
-        condition.unlock()
+        let waiters = condition.withLock {
+            workUnderWay[ticket] = nil
+            finishedWorkCount += 1
+            defer { finishWaiters.removeAll() }
+            return finishWaiters
+        }
         for waiter in waiters {
             waiter.resume()
         }
@@ -441,9 +439,7 @@ final class StorageBoundary: @unchecked Sendable {
     /// Whether a piece of `work` is under way on a background thread at this moment. It holds nothing back: a piece
     /// that begins right after the answer runs.
     func isUnderWay(_ work: StorageWork) -> Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        return workUnderWay.values.contains(work)
+        condition.withLock { workUnderWay.values.contains(work) }
     }
 
     // MARK: - Holding Work
@@ -457,13 +453,13 @@ final class StorageBoundary: @unchecked Sendable {
     ///   saying what that operation is doing (#673): only one holds it at a
     ///   time.
     func holdWork(for reason: StorageHoldReason) throws -> StorageWorkHold {
-        condition.lock()
-        defer { condition.unlock() }
-        if let heldFor = holdReason {
-            throw StorageBusyError(reason: heldFor)
+        try condition.withLock {
+            if let heldFor = holdReason {
+                throw StorageBusyError(reason: heldFor)
+            }
+            holdReason = reason
+            return StorageWorkHold(boundary: self)
         }
-        holdReason = reason
-        return StorageWorkHold(boundary: self)
     }
 
     /// What the operation holding new work back is doing, or nil while none
@@ -471,18 +467,14 @@ final class StorageBoundary: @unchecked Sendable {
     /// waits for, as Replace Existing does during a folder edit's moves
     /// (ST04), which it could otherwise race.
     var heldFor: StorageHoldReason? {
-        condition.lock()
-        defer { condition.unlock() }
-        return holdReason
+        condition.withLock { holdReason }
     }
 
     /// How many times an operation has let held work go so far: what a
     /// caller passes to `waitForRelease(after:)`, read when it decides to
     /// wait, so a release that comes before its wait begins is not missed.
     var releases: Int {
-        condition.lock()
-        defer { condition.unlock() }
-        return releaseCount
+        condition.withLock { releaseCount }
     }
 
     /// Returns once an operation has let held work go after `seen` releases
@@ -494,28 +486,27 @@ final class StorageBoundary: @unchecked Sendable {
     /// while one is.
     func waitForRelease(after seen: Int) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            condition.lock()
-            guard releaseCount == seen, holdReason != nil else {
-                condition.unlock()
-                continuation.resume()
-                return
+            let waiting = condition.withLock {
+                guard releaseCount == seen, holdReason != nil else { return false }
+                releaseWaiters.append(continuation)
+                return true
             }
-            releaseWaiters.append(continuation)
-            condition.unlock()
+            if !waiting { continuation.resume() }
         }
     }
 
     /// Lets the held work go on, under the generation current now, counts
     /// the release, and resumes every caller waiting for it, outside the lock.
     fileprivate func releaseWork() {
-        condition.lock()
-        holdReason = nil
-        savesAreProvisional = false
-        releaseCount += 1
-        let waiters = releaseWaiters
-        releaseWaiters.removeAll()
-        condition.broadcast()
-        condition.unlock()
+        let waiters = condition.withLock {
+            holdReason = nil
+            savesAreProvisional = false
+            releaseCount += 1
+            let waiters = releaseWaiters
+            releaseWaiters.removeAll()
+            condition.broadcast()
+            return waiters
+        }
         for waiter in waiters {
             waiter.resume()
         }
@@ -531,9 +522,7 @@ final class StorageBoundary: @unchecked Sendable {
     /// move holds the work.
     @MainActor
     func beginProvisionalSaves() {
-        condition.lock()
-        defer { condition.unlock() }
-        savesAreProvisional = holdReason == .movingDataDirectory
+        condition.withLock { savesAreProvisional = holdReason == .movingDataDirectory }
     }
 
     /// Whether a save of `file` made now is only provisional, because a
@@ -562,11 +551,11 @@ final class StorageBoundary: @unchecked Sendable {
     ///     writes the file as it stands then, wherever the data directory is.
     @MainActor
     func isProvisionalSave(of file: String, rewrite: @escaping @MainActor @Sendable () -> Void) -> Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        guard savesAreProvisional else { return false }
-        rewritesOwed[file] = rewrite
-        return true
+        condition.withLock {
+            guard savesAreProvisional else { return false }
+            rewritesOwed[file] = rewrite
+            return true
+        }
     }
 
     /// Makes again each save that was only provisional while a move held
@@ -579,10 +568,10 @@ final class StorageBoundary: @unchecked Sendable {
     @MainActor
     @discardableResult
     func rewriteFilesSavedDuringTheMove() -> Int {
-        condition.lock()
-        let owed = rewritesOwed
-        rewritesOwed.removeAll()
-        condition.unlock()
+        let owed = condition.withLock {
+            defer { rewritesOwed.removeAll() }
+            return rewritesOwed
+        }
         guard !owed.isEmpty else { return 0 }
         DiagnosticLog.event(
             .storage,
@@ -599,25 +588,23 @@ final class StorageBoundary: @unchecked Sendable {
     /// `StorageWork.allCases`, with how many pieces had finished when it
     /// looked; nil when no work is under way.
     fileprivate func firstWorkUnderWay() -> (work: StorageWork, finished: Int)? {
-        condition.lock()
-        defer { condition.unlock() }
-        let kinds = Set(workUnderWay.values)
-        guard let first = StorageWork.allCases.first(where: kinds.contains) else { return nil }
-        return (first, finishedWorkCount)
+        condition.withLock {
+            let kinds = Set(workUnderWay.values)
+            guard let first = StorageWork.allCases.first(where: kinds.contains) else { return nil }
+            return (first, finishedWorkCount)
+        }
     }
 
     /// Returns once a piece of work finishes after `seen` pieces had, or at
     /// once when one already has.
     fileprivate func workFinished(after seen: Int) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            condition.lock()
-            guard finishedWorkCount == seen else {
-                condition.unlock()
-                continuation.resume()
-                return
+            let waiting = condition.withLock {
+                guard finishedWorkCount == seen else { return false }
+                finishWaiters.append(continuation)
+                return true
             }
-            finishWaiters.append(continuation)
-            condition.unlock()
+            if !waiting { continuation.resume() }
         }
     }
 }
@@ -628,15 +615,11 @@ final class StorageBoundary: @unchecked Sendable {
 /// background thread waits (`StorageBoundary.perform`);
 /// `waitForWorkUnderWay` waits for the work already running. Releasing it
 /// lets the held work go on, under whatever generation is current then.
-///
-/// `@unchecked Sendable`: its one variable is guarded by `lock`.
-final class StorageWorkHold: @unchecked Sendable {
+final class StorageWorkHold: Sendable {
     /// The boundary whose work is held.
     private let boundary: StorageBoundary
-    /// Guards `isReleased`.
-    private let lock = NSLock()
     /// Whether the hold was released.
-    private var isReleased = false
+    private let isReleased = OSAllocatedUnfairLock(initialState: false)
 
     /// A hold on `boundary`'s work, which `StorageBoundary.holdWork(for:)` makes.
     fileprivate init(boundary: StorageBoundary) {
@@ -666,10 +649,10 @@ final class StorageWorkHold: @unchecked Sendable {
 
     /// Lets the held work go on. Releasing a hold again does nothing.
     func release() {
-        lock.lock()
-        let wasReleased = isReleased
-        isReleased = true
-        lock.unlock()
+        let wasReleased = isReleased.withLock { released in
+            defer { released = true }
+            return released
+        }
         if !wasReleased {
             boundary.releaseWork()
         }
