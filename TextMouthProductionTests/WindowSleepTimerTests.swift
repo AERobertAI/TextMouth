@@ -693,23 +693,25 @@ final class WindowSleepTimerTests: XCTestCase {
         // The content makes its timer in the app's registry; the new timer
         // is the one that was not there before.
         let before = Set(SleepTimerRegistry.shared.timers.map(ObjectIdentifier.init))
+        let content = "ReaderWindowContent"
+        let drawsBefore = ViewBodyCounter.count(of: content)
         let hosted = hostOffscreen(
             ReaderWindowContent(bookID: .constant(nil), libraryViewModel: library, settingsViewModel: settings)
         )
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.3)
+        waitForDraw(of: content, in: hosted.hostingView, after: drawsBefore)
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: [content], longerThan: 0))
         let timer = try XCTUnwrap(
             SleepTimerRegistry.shared.timers.first { !before.contains(ObjectIdentifier($0)) },
             "The window content made no timer"
         )
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "ReaderWindowContent"), 0, "The window content never drew")
 
-        // Each change is what a tick of a counting timer publishes.
-        let runs = bodyRuns(of: ["ReaderWindowContent"], in: hosted.hostingView, publishing: 5, warmUps: 2) { _ in
-            timer.remainingSeconds += 1
-        }
+        /// Publish the change a tick of a counting timer makes.
+        func tick() { timer.remainingSeconds += 1 }
+        XCTAssertTrue(publishUntilNoneDraws(of: [content], in: hosted.hostingView, tick))
+        let runs = bodyRuns(of: [content], in: hosted.hostingView, publishing: 5, warmUps: 0) { _ in tick() }
 
-        XCTAssertEqual(runs["ReaderWindowContent"], 0, "A tick of the timer drew the window's content")
+        XCTAssertEqual(runs[content], 0, "A tick of the timer drew the window's content")
     }
 
     // MARK: - Commands Nobody Names a Window For
