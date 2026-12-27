@@ -65,6 +65,23 @@ final class BoxedTests: XCTestCase {
         XCTAssertEqual(original.inner.words, ["changed"])
     }
 
+    /// A write through inout still changes the copy if the call throws after it writes.
+    func testAThrowKeepsTheChangesToTheCopy() {
+        struct Stop: Error {}
+
+        /// Append a word, then end the write by unwinding the accessor.
+        func appendThenThrow(_ words: inout [String]) throws {
+            words.append("two")
+            throw Stop()
+        }
+
+        let original = Boxed(wrappedValue: ["one"])
+        var copy = original
+        XCTAssertThrowsError(try appendThenThrow(&copy.wrappedValue))
+        XCTAssertEqual(copy.wrappedValue, ["one", "two"])
+        XCTAssertEqual(original.wrappedValue, ["one"])
+    }
+
     /// A write to a value nobody shares changes it where it is: a box is copied only when it is shared.
     func testAWriteToAnUnsharedValueKeepsItsBox() {
         var holder = Holder()
