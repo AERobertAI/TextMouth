@@ -244,10 +244,7 @@ enum PhoneImportCopyPlan {
     /// symlink-resolved paths, so "/private/var/…" and "/var/…" agree. The
     /// folder itself is not inside itself.
     static func isInside(_ url: URL, folder: URL) -> Bool {
-        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
-        var folderPath = folder.standardizedFileURL.resolvingSymlinksInPath().path
-        if !folderPath.hasSuffix("/") { folderPath += "/" }
-        return path.hasPrefix(folderPath)
+        MaintenanceFileAccess.isItem(url, inside: folder, resolvingSymlinks: true)
     }
 }
 

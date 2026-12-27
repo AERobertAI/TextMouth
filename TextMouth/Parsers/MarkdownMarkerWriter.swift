@@ -218,17 +218,21 @@ package enum MarkdownMarkerWriter {
         return bytes[start..<end].elementsEqual(memo.marker.utf8)
     }
 
-    /// Ensure `markdown` ends with a blank line (two newlines), unless it is
-    /// empty or already does.
-    package static func ensureBlankLine(_ markdown: inout String) {
-        if markdown.isEmpty { return }
-        if !markdown.hasSuffix("\n\n") {
-            if markdown.hasSuffix("\n") {
-                markdown += "\n"
-            } else {
-                markdown += "\n\n"
-            }
+    /// End a nonempty block with two line feeds. DOCX counts the LF of a
+    /// CR LF pair. Other readers compare whole characters, so changing that
+    /// rule could move a bookmark in a book read again.
+    package static func ensureBlankLine(_ markdown: inout String, countingCRLF: Bool = false) {
+        guard !markdown.isEmpty else { return }
+
+        // LF is one byte, including when it shares a Character with CR.
+        func ends(with suffix: String) -> Bool {
+            guard countingCRLF else { return markdown.hasSuffix(suffix) }
+            return markdown.utf8.suffix(suffix.utf8.count).elementsEqual(suffix.utf8)
         }
+
+        guard !ends(with: "\n\n") else { return }
+        let missing = ends(with: "\n") ? "\n" : "\n\n"
+        markdown += missing
     }
 
     // MARK: - Finding the Place

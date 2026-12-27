@@ -97,15 +97,9 @@ package struct EPUBPictures {
     }
 
     /// Whether `source` begins with a URL scheme ("https:", "data:"), and
-    /// so names nothing inside the book. A scheme is a letter followed by
-    /// letters, digits, `+`, `-`, or `.`, then a colon, before any slash.
+    /// so names nothing inside the book.
     package static func hasScheme(_ source: String) -> Bool {
-        guard let colon = source.firstIndex(of: ":"), let first = source.unicodeScalars.first,
-              first.isASCII, first.properties.isAlphabetic else { return false }
-        return source[..<colon].unicodeScalars.allSatisfy { scalar in
-            scalar.isASCII && (scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)
-                || scalar == "+" || scalar == "-" || scalar == ".")
-        }
+        ParserUtilities.schemeName(in: source) != nil
     }
 
     // MARK: Finding a Text's Pictures

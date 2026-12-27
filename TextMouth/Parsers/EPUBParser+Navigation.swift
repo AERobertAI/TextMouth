@@ -11,7 +11,21 @@ extension EPUBParser {
         /// The path, inside the book's archive, of the document the chapter
         /// was read from, which its pictures' sources are relative to
         /// (`EPUBPictures`); empty for a chapter of a book that is no EPUB.
-        package var path = ""
+        package var path: String
+
+        /// Give a chapter without a heading at its start a navigation entry.
+        /// The annotation goes into the cache without adding any spoken text.
+        init(markdown: String, chapter: Chapter, startTitle: String, path: String = "") {
+            self.markdown = markdown
+            self.chapter = chapter
+            self.path = path
+            if self.chapter.headings.first?.characterOffset != 0 {
+                let heading = MarkdownHeadingAnnotation(level: 1, text: startTitle)
+                self.markdown = heading.markdown + "\n\n" + markdown
+                self.chapter.headings.insert(Heading(level: heading.level, text: heading.text), at: 0)
+            }
+            self.chapter.title = self.chapter.headings.first?.text ?? startTitle
+        }
     }
 
     /// An archive-relative destination retains its fragment and hierarchy so
@@ -450,22 +464,13 @@ extension EPUBParser {
         let fallbackTitle = targets.first(where: { $0.fragment.isEmpty })?.heading.text
             ?? (!documentTitle.isEmpty && documentTitle != bookTitle.whitespaceCollapsed
                 ? documentTitle : "Chapter \(document.number)") // l10n: no (stored id: a chapter title the book keeps as written, question 9)
-        var chapter = try MarkdownDocParser.parseChapter(
+        let chapter = try MarkdownDocParser.parseChapter(
             markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true
         )
-        if chapter.headings.first?.characterOffset != 0 {
-            // An untitled chapter (or one with only a later subheading)
-            // still needs a start entry. Persist it as metadata, never # text.
-            // A broken fragment can still supply a title when no heading
-            // survived. A real later section must not be relabeled as the
-            // start of the chapter as well as keeping its actual target.
-            let title = chapter.headings.isEmpty ? (targets.first?.heading.text ?? fallbackTitle) : fallbackTitle
-            let heading = MarkdownHeadingAnnotation(level: 1, text: title)
-            markdown = heading.markdown + "\n\n" + markdown
-            chapter.headings.insert(Heading(level: heading.level, text: heading.text), at: 0)
-        }
-        chapter.title = chapter.headings.first?.text ?? fallbackTitle
-        return PreparedChapter(markdown: markdown, chapter: chapter, path: document.path)
+        // A broken fragment can name a chapter with no headings. A later
+        // section must keep its own target without also naming the start.
+        let startTitle = chapter.headings.isEmpty ? (targets.first?.heading.text ?? fallbackTitle) : fallbackTitle
+        return PreparedChapter(markdown: markdown, chapter: chapter, startTitle: startTitle, path: document.path)
     }
 
     /// The paths of the documents the book's text is read from, in reading

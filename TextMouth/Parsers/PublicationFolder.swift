@@ -403,10 +403,7 @@ final class MarkerFacts: NSObject, XMLParserDelegate {
     static func read(of components: [String], in folder: URL, limit: Int = PublicationFolder.markerReadLimit) -> MarkerFacts? {
         guard let data = PublicationFolder.readMarker(components, in: folder, limit: limit) else { return nil }
         let facts = MarkerFacts()
-        let parser = XMLParser(data: data)
-        parser.delegate = facts
-        parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: facts, namespaces: true)
         // A cut or damaged file ends the parse with an error; what was read
         // before it counts.
         _ = parser.parse()

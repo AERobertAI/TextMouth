@@ -349,10 +349,22 @@ struct MaintenanceFileAccess: Sendable {
         }
     }
 
-    /// Whether `url` names an item inside the folder `folder`, comparing
-    /// standardized paths.
-    static func isItem(_ url: URL, inside folder: URL) -> Bool {
-        url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
+    /// A file strictly below `folder`. The Inbox checks where a link leads.
+    /// Maintenance normally checks where the link itself is stored.
+    static func isItem(_ url: URL, inside folder: URL, resolvingSymlinks: Bool = false) -> Bool {
+        guard url.isFileURL, folder.isFileURL else { return false }
+        // The Inbox has always standardized before following links.
+        func path(of url: URL) -> String {
+            let standard = url.standardizedFileURL
+            return (resolvingSymlinks ? standard.resolvingSymlinksInPath() : standard).path
+        }
+        let item = path(of: url)
+        let parent = path(of: folder)
+        // Compare complete components without building two arrays per book.
+        // The slash must be a whole Character even before a combining mark.
+        // The root already supplies its slash and cannot be its own child.
+        if parent == "/" { return item != "/" && item.hasPrefix("/") }
+        return !parent.isEmpty && item.hasPrefix(parent + "/")
     }
 }
 
