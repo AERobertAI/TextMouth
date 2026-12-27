@@ -141,6 +141,29 @@ final class LineEndTests: XCTestCase {
         }
     }
 
+    /// A page inside a braille paragraph is written as a soft break
+    /// after a marker. B159 already reads it like any other wrapped line.
+    /// These cells and the translator's answers are from lou_translate
+    /// with zh-hk.ctb and unicode.dis, forward and back (FU96).
+    func testABraillePageInsideAChineseParagraphIsALineEnd() throws {
+        let last = "這本小說"
+        for (first, cells, space) in [
+            ("今天早上我和他去買了", "⠅⠸⠾⠲⠉⠧⠁⠎⠒⠂⠛⠕⠠⠺⠕⠄⠾⠃⠓⠚⠈⠍⠬⠠⠇⠽⠠", ""),
+            ("我買了", "⠛⠕⠠⠍⠬⠠⠇⠽⠠", " "),
+        ] {
+            let page = BrailleBookReader.PageStart(
+                marker: MarkdownPageMarker(label: "2", ordinal: 2), blockIndex: 0, cellOffset: cells.unicodeScalars.count + 1
+            )
+            let book = BrailleBookReader.PagedTranslation(
+                blocks: [.paragraph(text: cells + "\u{2800}⠉⠑⠠⠏⠮⠁⠎⠽⠁⠎⠷⠐")], starts: [page]
+            )
+            let print = [first + " " + last, first, last].map { EmphasizedText($0) }
+            let markdown = try XCTUnwrap(book.markdown(from: print))
+            XCTAssertEqual(markdown, first + page.marker.markdown + "\n" + last)
+            XCTAssertEqual(try reading(markdown), first + space + last)
+        }
+    }
+
     /// The lines recognized on a scanned page are its paragraph's lines.
     func testAScannedPageReadsSo() throws {
         for paragraph in Self.unspaced + Self.spaced {
