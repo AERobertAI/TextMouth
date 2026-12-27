@@ -99,7 +99,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
         let size = OwnAudioTagReader.maximumTagBytes
         // ID3v2.3 counts the body in four seven-bit bytes. TIT2 holds Latin-1.
         var tag = Array("ID3".utf8) + [3, 0, 0] + [21, 14, 7, 0].map { UInt8((size >> $0) & 127) }
-        let frame = Array("TIT2".utf8) + AIFF.big(UInt32(6)) + [0, 0, 0] + Array("Title".utf8)
+        let frame = joinedBytes(Array("TIT2".utf8), AIFF.big(UInt32(6)), [0, 0, 0], Array("Title".utf8))
         tag += frame + [UInt8](repeating: 0, count: max(0, size - frame.count))
         let file = AIFF.file(type: "AIFC", AIFF.common(compressed: true), AIFF.chunk("NAME", Array("Old".utf8)),
                              AIFF.chunk("ID3 ", tag), AIFF.marks(three))
