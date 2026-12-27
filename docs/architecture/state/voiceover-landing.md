@@ -128,6 +128,19 @@ It is back at once with a click, Control-Tab into it again, a sheet, another win
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
 
+## Back from the percent, page and time panels
+<!-- id: voiceover-back-from-panels; keys: B291, comeBack, WayBack, closePanel, jump-panel, isInside, NSCell, window toolbar; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
+
+The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no sheet's rule gives VoiceOver back.
+As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
+
+- `BookInfoBar` keeps a way back (`WayBack`) from the moment a panel is asked for: into the book's text if VoiceOver is in it, or else to the element it is on, such as the panel's button, or Play as Go to Page's key is pressed.
+- `closePanel(hasJumped:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText()`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
+  They ask at once, before the field has gone: into Plain Text VoiceOver followed in 34 of 34, and began nothing else on the way.
+  Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
+- VoiceOver is asked only while it is in the panel, or hasn't come to it yet: a listener who has gone on elsewhere stays there.
+- VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
+
 ## VoiceOver in a web page
 <!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
 
