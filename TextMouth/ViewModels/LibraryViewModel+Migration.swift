@@ -387,7 +387,7 @@ extension LibraryViewModel {
     /// Whether `url` is the package of `book` in the library, or lies in it,
     /// with no symbolic link there nor on the way from the library's folder:
     /// behind one could be the listener's own file, which stays locked.
-    private nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
+    nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
         let library = TextMouthPaths.libraryDir.standardizedFileURL
         let package = book.tmbDirectory.standardizedFileURL.path, path = url.standardizedFileURL.path
         guard package.hasPrefix(library.path + "/"), path == package || path.hasPrefix(package + "/") else { return false }

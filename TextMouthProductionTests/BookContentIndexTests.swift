@@ -687,6 +687,39 @@ final class BookContentIndexTests: XCTestCase {
         }
     }
 
+    /// A package can itself be a link. Comparing a manifest to a package
+    /// after resolving both would let the page check write outside the library.
+    func testAudioPageRecoveryLeavesALinkedPackageAlone() throws {
+        let book = try oldTalkingBook(keepingPages: false, source: talkingBookSource())
+        let outside = try makeSandboxDirectory("LinkedPagePackage").appendingPathComponent("Other.tmb")
+        let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let before = try Data(contentsOf: file)
+        try FileManager.default.moveItem(at: book.tmbDirectory, to: outside)
+        try FileManager.default.createSymbolicLink(at: book.tmbDirectory, withDestinationURL: outside)
+
+        let result = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertEqual(result.index.version, "1.0.0")
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
+    /// With a read-only package even a writable audio subfolder must stay
+    /// as it is. There is nowhere to save the matching index and record.
+    func testAudioPageRecoveryWaitsForAWritablePackage() throws {
+        let book = try oldTalkingBook(keepingPages: false, source: talkingBookSource())
+        let file = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let before = try Data(contentsOf: file)
+        let path = book.tmbDirectory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+
+        let result = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertEqual(result.index.version, "1.0.0")
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        XCTAssertEqual(result.index.restoredAudioSegments()?.first?.title, "Sewing")
+    }
+
     /// A concurrent edit between matching the navigation and writing its
     /// pages must win, even if it changes only a publisher's own fields.
     func testAChangedManifestKeepsTheNewerEdit() throws {

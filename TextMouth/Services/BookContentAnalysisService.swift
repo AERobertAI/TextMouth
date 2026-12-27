@@ -747,7 +747,8 @@ enum BookContentAnalysisService {
         let folder = book.bookFileURL
         return DatalessFiles.withoutDownloading {
             guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
-                  !isDataless(location.url), OriginalFileStamp(of: location.url) != nil,
+                  !isDataless(location.url), canRestorePages(of: book, at: location),
+                  OriginalFileStamp(of: location.url) != nil,
                   let data = try? Data(contentsOf: location.url),
                   var sections = try? AudioManifest.decoded(from: data).segments,
                   sections.count == measured.count else { return saved }
@@ -809,6 +810,19 @@ enum BookContentAnalysisService {
         end == 0 || (end >= measured - 1e-9 && end <= measured + AudioBookParser.endTolerance(forFileLasting: measured))
     }
 
+    /// Compare from the library down, since the package itself can be a
+    /// symbolic link. A writable audio subfolder alone is not enough. The
+    /// matching index and record also need a writable package of this book.
+    private static func canRestorePages(of book: Book, at location: AudioManifestLocation) -> Bool {
+        let package = book.tmbDirectory
+        let folder = package.appendingPathComponent("audio", isDirectory: true)
+        return !book.tmbDirectoryName.isEmpty && location.prefix.isEmpty
+            && location.url.path == folder.appendingPathComponent(AudioManifest.fileName).path
+            && LibraryViewModel.isOwn(location.url, of: book)
+            && FileManager.default.isWritableFile(atPath: package.path)
+            && book.ownStoredRecord() != nil
+    }
+
     /// The manifest travels with the recording, including when an older
     /// device writes its own index back. Add only the page targets. Never
     /// replace another writer's key, a changed file, or a file outside the
@@ -819,10 +833,8 @@ enum BookContentAnalysisService {
         let boundary = BookManifestEditSessions.shared.boundary
         return boundary.perform(.contentAnalysis) { _ in
             let current = boundary.rebasedToCurrent(book)
-            let package = current.tmbDirectory.resolvingSymlinksInPath()
-            let manifest = package.appendingPathComponent("audio").appendingPathComponent(AudioManifest.fileName)
-            guard !current.tmbDirectoryName.isEmpty, location.prefix.isEmpty,
-                  location.url.resolvingSymlinksInPath().path == manifest.path,
+            guard canRestorePages(of: current, at: location),
+                  FileManager.default.isWritableFile(atPath: location.url.path),
                   let encoded = try? JSONEncoder().encode(sections.map(\.pages)),
                   let additions = try? JSONSerialization.jsonObject(with: encoded) as? [[Any]] else { return false }
             return (try? BookManifestFile.change(manifestAt: location, of: current.id, ifStill: data) { object in
