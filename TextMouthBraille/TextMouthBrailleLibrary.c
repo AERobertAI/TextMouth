@@ -7476,9 +7476,11 @@ mend_addresses(int rules, const widechar *print, int count, translation *t) {
 		if (rules == RULES_AMERICAN && t->chars[k] == CELL_46) last = put_literal_word(print, first, count, &out);
 		if (last > first) {
 			while (k < t->length && t->input_pos[k] < last) k++;
-			/* A word sign that liblouis joined to "a" stands apart from
-			   a literal ".a" (Appendix C §3h). */
-			if (last < count && is_print_blank(print[last]) && k < t->length && is_word_sign_cell(t->chars[k])) {
+			/* liblouis can join ".a" to a word sign, or ".to" to any
+			   word or number. Restore the missing blank (§3h), except
+			   beside a dash, which has its own spacing rules. */
+			if (last + 1 < count && is_print_blank(print[last]) && !is_print_dash(print[last + 1]) &&
+					k < t->length && t->chars[k] != CELL_BLANK) {
 				out.at = last;
 				put_cell(&out, CELL_BLANK);
 			}

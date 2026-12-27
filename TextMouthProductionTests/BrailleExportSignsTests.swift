@@ -906,6 +906,20 @@ final class BrailleExportSignsTests: XCTestCase {
         ], contracted, readsAs: [".a_b -- again", "(=c++)-thing"])
     }
 
+    /// Unlike the contractions for "to", "by" and "into", a literal
+    /// file ending stands apart from the word or number after it
+    /// (EBAE Appendix C §3h). A mid-sentence dash still touches it.
+    func testAmericanFileEndingsKeepTheFollowingSpace() throws {
+        try assertWrites([
+            (".to go", "_+.TO_: G"), (".to Go", "_+.TO_: ,G"), (".to 4", "_+.TO_: #D"),
+            (".by him", "_+.BY_: HM"), (".into town", "_+.INTO_: T[N"),
+            (".a go", "_+.A_: G"),
+        ], contracted)
+        try assertWrites([
+            (".to  go", "_+.TO_: G"), (".to — this", "_+.TO_:--?"),
+        ], contracted, readsAs: [".to go", ".to -- this"])
+    }
+
     /// A lowercase file name or expression whose cells could be an italic
     /// word takes computer braille like an address (EBAE Appendix C §3).
     /// A single hyphen keeps the word together. Capitals and numbers have
