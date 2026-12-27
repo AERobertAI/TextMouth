@@ -8,41 +8,43 @@ import TextMouthParsers
 /// overlapping seeks out of order; a plain Boolean lets an older completion
 /// re-enable position observers while a newer seek is still pending.
 ///
-/// `@unchecked Sendable`: its counters are read and changed only under
-/// `lock`, since a seek completes on a thread AVFoundation chooses.
-final class AudioSeekGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var generation = 0
-    private var pendingGeneration: Int?
+/// AVFoundation may finish a seek on any thread. The pending token and
+/// the next token must change under the same lock.
+final class AudioSeekGate: Sendable {
+    private struct State: Sendable {
+        var generation = 0
+        var pendingGeneration: Int?
+    }
 
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// Make a new seek the only one whose completion can release observers.
     @discardableResult
     func begin() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        generation += 1
-        pendingGeneration = generation
-        return generation
+        state.withLock {
+            $0.generation += 1
+            $0.pendingGeneration = $0.generation
+            return $0.generation
+        }
     }
 
+    /// Ignore a completion superseded by another seek or cancellation.
     func complete(_ token: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard pendingGeneration == token else { return }
-        pendingGeneration = nil
+        state.withLock {
+            if $0.pendingGeneration == token { $0.pendingGeneration = nil }
+        }
     }
 
+    /// Invalidate all outstanding completions and release observers.
     func cancelAll() {
-        lock.lock()
-        defer { lock.unlock() }
-        generation += 1
-        pendingGeneration = nil
+        state.withLock {
+            $0.generation += 1
+            $0.pendingGeneration = nil
+        }
     }
 
-    var isSeeking: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return pendingGeneration != nil
-    }
+    /// Whether the newest seek is still pending.
+    var isSeeking: Bool { state.withLock { $0.pendingGeneration != nil } }
 }
 
 /// Counts the plays of an audio service's loaded file, so a notice
@@ -52,23 +54,15 @@ final class AudioSeekGate: @unchecked Sendable {
 ///
 /// AVFoundation may post its notices on any thread, where the count is
 /// read as each is posted, so the count is guarded by a lock.
-final class AudioPlaybackGeneration: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
+private final class AudioPlaybackGeneration: Sendable {
+    private let value = OSAllocatedUnfairLock(initialState: 0)
 
     /// The generation of the play under way.
-    var current: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
+    var current: Int { value.withLock { $0 } }
 
-    /// Begin a new play. Anything posted before now belongs to an earlier
-    /// one.
+    /// Begin a new play. Every earlier notice belongs to an older generation.
     func advance() {
-        lock.lock()
-        defer { lock.unlock() }
-        value += 1
+        value.withLock { $0 += 1 }
     }
 }
 
