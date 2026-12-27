@@ -42,6 +42,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   The helper's optional last argument says of each sound track whether it is encrypted, as in "10" for an encrypted one and then a plain one.
   FFmpeg doesn't say which track a stream comes from, and makes no stream of a track that names no codec, so `choose_stream` matches the marks by order, and only when there is one for each stream of sound.
   In protocol 4, `INFO` gives the start of the chosen sound, the declared picture length, and the channels the file's header states (`stated_channels`).
+  It also says when the file states no length and FFmpeg guesses it from the file's size (`length_guessed`), as for a recording that a crash cut off.
+  Such a guess sets the conversion's limits, and the .m4a is measured instead of held to it (`FFmpegReport.guessesItsLength`).
   `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
   A track length that already measures the sound stays as given.
