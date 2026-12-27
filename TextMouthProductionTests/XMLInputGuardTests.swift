@@ -423,6 +423,8 @@ final class XMLInputGuardTests: XCTestCase {
         </smil:par></smil:smil>
         """.utf8)
         XCTAssertEqual(SMILTextSources.scan(tricky), ["one.html#a", "two.html#b"])
+        XCTAssertEqual(SMILTextSources.scan(tricky, for: "audio"), ["no.mp3"])
+        XCTAssertEqual(SMILTextSources.scan(tricky, for: "textual"), ["no.html"])
         // Unclosed start tags are read in one pass.
         let unclosed = Data("<!DOCTYPE x [<!ENTITY e \"x\">]>".utf8) + Data(String(repeating: "<text ", count: 200_000).utf8)
         let (scanned, elapsed) = ThreadCPUClock.measure { SMILTextSources.scan(unclosed) }

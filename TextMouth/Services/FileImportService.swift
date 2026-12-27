@@ -275,6 +275,9 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
         sources.append(source)
     }
 
+    // Archive imports ask for these two elements in every timing file.
+    private static let sourcePatterns = ["text": sourcePattern(of: "text"), "audio": sourcePattern(of: "audio")]
+
     /// The start tag of an `element`, its prefix allowed (`smil:text`), up to
     /// its `src` attribute in either kind of quotation mark. The white space
     /// after the name is looked at but not consumed (`(?=\s)`), so a `src`
@@ -282,8 +285,8 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     /// attributes are passed over by `[^<>]*?`, which never crosses the start
     /// or the end of another tag, so a file made of unclosed tags is read in
     /// one pass, not once for each. Group 1 and 2 are the source.
-    private static func sourcePattern(of element: String) -> String {
-        #"<(?:[^\s<>:/]+:)?\#(element)(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#
+    private static func sourcePattern(of element: String) -> NSRegularExpression? {
+        try? NSRegularExpression(pattern: #"<(?:[^\s<>:/]+:)?\#(element)(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
     }
 
     /// The `src` of each `element` in `data`, found as text and not as
@@ -293,7 +296,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     /// markup in any ASCII-compatible encoding reads as it is written.
     private static func sourcesWithoutParsing(_ data: Data, of element: String) -> [String] {
         guard let markup = String(data: data, encoding: .isoLatin1),
-              let expression = try? NSRegularExpression(pattern: sourcePattern(of: element)) else { return [] }
+              let expression = sourcePatterns[element, default: sourcePattern(of: element)] else { return [] }
         return expression.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)).compactMap { match in
             [1, 2].lazy.compactMap { Range(match.range(at: $0), in: markup) }.first.map { String(markup[$0]) }
         }

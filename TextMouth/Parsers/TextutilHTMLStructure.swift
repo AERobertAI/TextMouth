@@ -347,11 +347,14 @@ package enum TextutilHTMLStructure {
         return rules
     }
 
+    // A document may have many stylesheets and each one many font sizes.
+    private static let rulePattern = try? NSRegularExpression(pattern: "([^{}]+)\\{([^}]*)\\}")
+    private static let pixelPattern = try? NSRegularExpression(pattern: "(\\d+(?:\\.\\d+)?)px")
+
     /// The `selectors { declarations }` blocks of a stylesheet's text.
     private static func ruleBlocks(in css: String) -> [(selectors: String, declarations: String)] {
-        let pattern = try? NSRegularExpression(pattern: "([^{}]+)\\{([^}]*)\\}")
         let range = NSRange(css.startIndex..., in: css)
-        return pattern?.matches(in: css, range: range).compactMap { match in
+        return rulePattern?.matches(in: css, range: range).compactMap { match in
             guard let selectors = Range(match.range(at: 1), in: css),
                   let declarations = Range(match.range(at: 2), in: css) else { return nil }
             return (String(css[selectors]), String(css[declarations]))
@@ -398,8 +401,7 @@ package enum TextutilHTMLStructure {
 
     /// The first `<n>px` token in `value`, rounded to the half pixel.
     private static func firstPixelSize(in value: String) -> Double? {
-        guard let pattern = try? NSRegularExpression(pattern: "(\\d+(?:\\.\\d+)?)px"),
-              let match = pattern.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+        guard let match = pixelPattern?.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
               let range = Range(match.range(at: 1), in: value),
               let size = Double(value[range]) else { return nil }
         return roundedToHalfPixel(size)
