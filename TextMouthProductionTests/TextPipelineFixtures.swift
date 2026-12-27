@@ -200,8 +200,12 @@ enum TextPipelineFixtures {
     /// The real DOCX files from LibreOffice are held back because the
     /// questions they answer (hidden text, notes, text boxes) are asked of
     /// them in `DOCXRealFileTests`, by name, where a failure says what changed.
+    /// One Word 97-2003 file holds only pictures without a description: an
+    /// import refuses it for having no text, so there is nothing to record.
     static let formatSamplesHeldBack: [String: String] = {
-        var heldBack: [String: String] = [:]
+        var heldBack = [
+            "format-samples/doc/libreoffice-tdf112535.doc": "it has no text, so no import takes it; WordDocumentReaderTests reads its markup",
+        ]
         for name in formatSampleNames where name.hasPrefix("format-samples/docx/libreoffice-") {
             heldBack[name] = "read by name in DOCXRealFileTests instead of a golden"
         }
@@ -210,11 +214,9 @@ enum TextPipelineFixtures {
 
     /// The folders of the format samples whose goldens are compared only on a
     /// Mac of the major version that recorded them: PDFKit's text for "pdf"
-    /// changes with macOS (PG06), and the others' goldens were recorded when
-    /// Apple's readers read them. The other samples are compared everywhere.
-    static let macOSDependentFormatSampleFolders: Set<String> = [
-        "doc", "dot", "odt", "ott", "pdf", "rtf", "rtfd", "wordml",
-    ]
+    /// changes with macOS (PG06). TextMouth's own readers read all the other
+    /// samples, so those are compared everywhere.
+    static let macOSDependentFormatSampleFolders: Set<String> = ["pdf"]
 
     /// The path of the sample `name` (one of `formatSampleNames`) inside the
     /// format samples folder: "rtf/headings.rtf" for
