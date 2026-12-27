@@ -760,8 +760,8 @@ enum FFmpegAudioConverter {
     /// (`Recipe.statedLength(of:as:reported:)`). A file of such
     /// a format whose sound is in a codec FFmpeg does not decode, and Apple's
     /// converter does, is refused on the iPhone with the next step
-    /// (`PhoneImportRefusal.undecodedSound`), and a CAF file of samples
-    /// neither decodes by their form, as on the Mac.
+    /// (`PhoneImportRefusal.undecodedSound`), and a file of samples neither
+    /// decodes by their form, as on the Mac.
     /// - Throws: `Failure`, `ImportAudioConverter.Failure` (a kill, a failed
     ///   run, a failed check, a name, a writer's failure), on the iPhone
     ///   `PhoneImportRefusal`, or `CancellationError`.
@@ -1071,13 +1071,18 @@ enum FFmpegAudioConverter {
     /// (`FFmpegContainer.isAppleConverted`), the refusal that adds the next
     /// step (`PhoneImportRefusal.undecodedSound`, FMT55): Apple's converter
     /// decodes codecs FFmpeg does not (CAF's "apac" and "dvi8" among them),
-    /// so a Mac can make the book. It can't of a CAF file whose samples no
+    /// so a Mac can make the book. It can't of a file whose samples no
     /// decoder reads, which is told in the Mac's own words
     /// (`ImportAudioConverter.unsupportedSamples(of:)`, FU58). Ogg is not one
     /// of those containers: the Mac decodes no Ogg codec the iPhone does not.
     /// The Mac never refuses so: its helper is given no such container.
     private static func onlyAMacDecodes(_ error: any Error, of container: FFmpegContainer, source: URL) -> any Error {
         #if os(iOS)
+        // FFmpeg refuses an AIFF-C file of such samples as a whole, not only its sound.
+        if case .notRecognized? = error as? Failure, container == .aiff,
+           let refusal = ImportAudioConverter.unsupportedSamples(of: source) {
+            return refusal
+        }
         if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {
             if let refusal = ImportAudioConverter.unsupportedSamples(of: source) { return refusal }
             return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)

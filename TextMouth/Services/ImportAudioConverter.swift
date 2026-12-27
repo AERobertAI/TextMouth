@@ -1065,14 +1065,20 @@ enum ImportAudioConverter {
         return Failure.unsupportedSamples(fileName: fileName, form: form)
     }
 
-    /// `Failure.unsupportedSamples` for `source`, a file that nothing opened or no decoder reads, when it is a CAF
-    /// file whose own `desc` chunk names a form the decoders do not read (`AudioSampleForm.isDecodable`); nil for
-    /// any other file. Core Audio opens no CAF file of 8-bit or 128-bit floating-point numbers, so afinfo describes
-    /// none, and the iPhone has no afinfo (FU58).
+    /// `Failure.unsupportedSamples` for `source`, a file that nothing opened or no decoder reads, when its own bytes
+    /// name a form the decoders do not read (`AudioSampleForm.isDecodable`); nil for any other file. Core Audio opens
+    /// some such files not at all (a CAF file of 8-bit floating-point numbers, a Wave64 file of 128-bit ones), so
+    /// afinfo describes none, and the iPhone has no afinfo (FU58).
     static func unsupportedSamples(of source: URL) -> Failure? {
+        let form: AudioSampleForm?
         // The look at the file's first bytes also passes over one that is only in the cloud, or is no regular file.
-        guard FFmpegContainer.ofAppleConverted(fileAt: source) == .caf,
-              let form = CAFMarkerReader.read(at: source)?.sampleForm, !form.isDecodable else { return nil }
+        switch FFmpegContainer.ofAppleConverted(fileAt: source) {
+        case .caf: form = CAFMarkerReader.read(at: source)?.sampleForm
+        case .aiff: form = AIFFMarkerReader.read(at: source)?.sampleForm
+        case .wave, .wave64: form = WaveHeader.read(at: source)?.sampleForm
+        default: form = nil
+        }
+        guard let form, !form.isDecodable else { return nil }
         return .unsupportedSamples(fileName: source.lastPathComponent, form: form)
     }
 

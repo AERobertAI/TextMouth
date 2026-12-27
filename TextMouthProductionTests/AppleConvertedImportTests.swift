@@ -488,35 +488,44 @@ final class AppleConvertedImportTests: XCTestCase {
 
     // MARK: - Samples No Decoder Reads
 
-    /// A CAF file of samples that neither app's decoders read is refused on
-    /// both by the form its own bytes name, and nothing is left beside it
-    /// (FU58): Core Audio doesn't open one of 8-bit or 128-bit floating-point
-    /// numbers, so the Mac could only say that it can't be read, and the
-    /// iPhone sent its listener to the Mac.
+    /// A file of samples that neither app's decoders read is refused on both
+    /// by the form its own bytes name, in every container that stores linear
+    /// PCM, and nothing is left beside it (FU58): Core Audio doesn't open one
+    /// of 128-bit numbers, nor a CAF file of 8-bit floating-point ones, so the
+    /// Mac could only say that it can't be read, and the iPhone sent its
+    /// listener to the Mac.
     func testSamplesNoDecoderReadsAreRefusedByTheirFormOnBoth() async throws {
+        typealias Samples = AppleConvertedSamples
         let tool = try converter()
-        let forms = [8, 16, 24, 128].map { AudioSampleForm(bits: $0, isFloat: true) }
-            + [40, 48, 64, 128].map { AudioSampleForm(bits: $0, isFloat: false) }
-        for form in forms {
-            let folder = try makeSandboxDirectory("apple-converted-undecodable")
-            let source = try AppleConvertedSamples.silentCAF(bits: form.bits, isFloat: form.isFloat, in: folder)
-            do {
-                _ = try await ImportAudioConverter.convert(source, using: tool)
-                XCTFail("\(form): converted")
-            } catch {
-                XCTAssertEqual(
-                    error as? ImportAudioConverter.Failure, .unsupportedSamples(fileName: "Canal Survey.caf", form: form),
-                    "\(form): \(error)")
+        let whole = [40, 48, 64, 128].map { AudioSampleForm(bits: $0, isFloat: false) }
+        let floating = [16, 24, 128].map { AudioSampleForm(bits: $0, isFloat: true) }
+        // AIFF-C has no type for such floating-point numbers, and a WAVE file's of 8 bits are whole ones to the Mac.
+        let files: [(kind: Samples.PCMFile, forms: [AudioSampleForm])] = [
+            (.caf, whole + floating + [AudioSampleForm(bits: 8, isFloat: true)]),
+            (.wave64, whole + floating), (.wave, whole + floating), (.aifc, whole),
+        ]
+        for file in files {
+            for form in file.forms {
+                let folder = try makeSandboxDirectory("apple-converted-undecodable")
+                let source = try Samples.pcmFile(file.kind, bits: form.bits, isFloat: form.isFloat, in: folder)
+                do {
+                    _ = try await ImportAudioConverter.convert(source, using: tool)
+                    XCTFail("\(file.kind) \(form): converted")
+                } catch {
+                    XCTAssertEqual(
+                        error as? ImportAudioConverter.Failure, .unsupportedSamples(fileName: file.kind.name, form: form),
+                        "\(file.kind) \(form): \(error)")
+                }
+                XCTAssertEqual(namesOfFiles(in: folder), [file.kind.name], "\(file.kind) \(form)")
             }
-            XCTAssertEqual(namesOfFiles(in: folder), ["Canal Survey.caf"], "\(form)")
         }
     }
 
     /// Importing such a file says why and what to do, in the same words on
     /// both apps, and adds nothing to the library.
     func testImportingSamplesNoDecoderReadsSaysTheSameOnBoth() throws {
-        let source = try AppleConvertedSamples.silentCAF(
-            bits: 8, isFloat: true, in: try makeSandboxDirectory("apple-converted-undecodable-import"))
+        let source = try AppleConvertedSamples.pcmFile(
+            .caf, bits: 8, isFloat: true, in: try makeSandboxDirectory("apple-converted-undecodable-import"))
         let libraryBefore = namesOfFiles(in: TextMouthPaths.libraryDir)
         XCTAssertThrowsError(try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
             try FileImportService.importFileWithReport(from: source)

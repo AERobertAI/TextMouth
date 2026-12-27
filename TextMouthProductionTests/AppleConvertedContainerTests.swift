@@ -246,6 +246,72 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertNil(afconvert.statedLength(of: unstated, as: .caf, reported: nil))
     }
 
+    // MARK: - The Form of the Samples
+
+    /// The `fmt ` chunk of a WAVE or a Wave64 file names the form of its
+    /// samples, in the short header and the extensible one, also behind
+    /// another chunk (FU58). None is named for coded audio, nor from a depth
+    /// that no file has.
+    func testAWaveHeaderNamesTheFormOfTheSamples() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-header")
+        for isWave64 in [false, true] {
+            /// The form read of a file of `chunks`.
+            func form(_ chunks: [(name: String, body: [UInt8])]) throws -> AudioSampleForm? {
+                let file = try Samples.write(Samples.waveFile(chunks, isWave64: isWave64), named: "Talk.w64", in: folder)
+                return WaveHeader.read(at: file)?.sampleForm
+            }
+            for isExtensible in [false, true] {
+                /// The `fmt ` chunk of sound of the kind `tag` in samples of `bits` bits.
+                func format(_ tag: UInt16, _ bits: Int) -> (name: String, body: [UInt8]) {
+                    ("fmt ", Samples.waveFormat(tag: tag, bits: bits, bytes: bits / 8, isExtensible: isExtensible))
+                }
+                let label = "\(isWave64 ? "Wave64" : "WAVE"), \(isExtensible ? "extensible" : "short")"
+                XCTAssertEqual(try form([format(1, 64)]), AudioSampleForm(bits: 64, isFloat: false), label)
+                XCTAssertEqual(try form([format(3, 16)]), AudioSampleForm(bits: 16, isFloat: true), label)
+                // Three bytes, which each format pads in its own way.
+                XCTAssertEqual(try form([("JUNK", [1, 2, 3]), format(1, 24)]), AudioSampleForm(bits: 24, isFloat: false), label)
+                // Microsoft's ADPCM and MPEG audio.
+                for tag: UInt16 in [0x02, 0x55] { XCTAssertNil(try form([format(tag, 16)]), "\(label): kind \(tag)") }
+                for bits in [0, 136] { XCTAssertNil(try form([format(1, bits)]), "\(label): \(bits) bits") }
+            }
+        }
+    }
+
+    /// A WAVE or Wave64 file that is cut short before its `fmt ` chunk ends,
+    /// has none, or gives a chunk a size it can't have is read as nothing,
+    /// never past its end (FU58).
+    func testADamagedWaveHeaderIsReadAsNothing() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-damage")
+        /// What is read of a file of `bytes`.
+        func read(_ bytes: [UInt8]) throws -> WaveHeader.Contents? {
+            WaveHeader.read(at: try Samples.write(bytes, named: "Talk.w64", in: folder))
+        }
+        let format = Samples.waveFormat(tag: 1, bits: 16, bytes: 2, isExtensible: true)
+        for isWave64 in [false, true] {
+            let name = isWave64 ? "Wave64" : "WAVE"
+            let whole = Samples.waveFile([("fmt ", format)], isWave64: isWave64)
+            XCTAssertNotNil(try read(whole), name)
+            for length in 0..<whole.count { XCTAssertNil(try read(Array(whole.prefix(length))), "\(name): \(length) bytes") }
+            // The first chunk's size, which counts its header of 24 bytes in Wave64.
+            let sizes = isWave64 ? [UInt64(0), 23, 65, .max].map(Samples.little) : [UInt32(41), .max].map(Samples.little)
+            for size in sizes {
+                var changed = whole
+                let place = isWave64 ? 56 : 16
+                changed.replaceSubrange(place..<place + size.count, with: size)
+                XCTAssertNil(try read(changed), "\(name): a size of \(size)")
+            }
+            XCTAssertNil(try read(Samples.waveFile([("fmt ", Array(format.prefix(16)))], isWave64: isWave64)), "\(name): no whole header")
+            XCTAssertNil(try read(Samples.waveFile([("data", [0, 0])], isWave64: isWave64)), "\(name): no format")
+            // More chunks than any writer puts before it: the search ends.
+            let many = [(name: String, body: [UInt8])](repeating: ("JUNK", []), count: 1_000)
+            XCTAssertNil(try read(Samples.waveFile(many + [("fmt ", format)], isWave64: isWave64)), "\(name): a thousand chunks")
+        }
+        XCTAssertNil(try read(Array("These are notes, and no audio at all.".utf8)))
+        XCTAssertNil(WaveHeader.read(at: folder.appendingPathComponent("gone.w64")))
+    }
+
     // MARK: - The Copy FFmpeg Reads
 
     /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no

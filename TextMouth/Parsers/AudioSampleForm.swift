@@ -10,11 +10,12 @@ import TextMouthBase
 /// WAVE or CAF file of 64-bit integers, for one. Such a file is not damaged,
 /// so the import must not say it is. The form comes from the file's own
 /// description (`AudioStreamBasicDescription`, what `afinfo` prints of it, or
-/// a CAF file's `desc` chunk, `CAFMarkerReader.Contents.sampleForm`), but is
-/// named only after a decode has failed (`AudioMediaProbe`, the
-/// converter): a Mac that decodes a form the table below refuses is never
-/// refused by it, and a damaged file, whose decode fails for any form, is told
-/// as damaged unless its description names a form the table refuses.
+/// its own bytes, as `CAFMarkerReader`, `AIFFMarkerReader`, and `WaveHeader`
+/// read them), but is named only after a decode has failed
+/// (`AudioMediaProbe`, the converter): a Mac that decodes a form the table
+/// below refuses is never refused by it, and a damaged file, whose decode
+/// fails for any form, is told as damaged unless its description names a form
+/// the table refuses.
 ///
 /// The table was decided by test, with a file of each, on macOS 26: Core
 /// Audio's `AVAssetReader` and `afconvert` both refuse (the converter fails
@@ -24,9 +25,10 @@ import TextMouthBase
 /// 8, 12, 16, 20, 24, and 32-bit integers (an odd depth is stored at the next
 /// one up, `AudioRenderSettings.readableDepth(bits:isFloat:)`), and 32 and
 /// 64-bit floats. Core Audio opens no CAF file of 8-bit or 128-bit floats at
-/// all, and the FFmpeg in the iPhone's app decodes none of the forms the table
-/// refuses (FU58): of those the CAF file's own chunk names the form. Integers
-/// of fewer than 8 bits were not tried, and are not in the table.
+/// all, nor a Wave64 or AIFF-C file of 128-bit samples, and the FFmpeg in the
+/// iPhone's app decodes none of the forms the table refuses (FU58): of those
+/// the file's own bytes name the form. Integers of fewer than 8 bits were not
+/// tried, and are not in the table.
 package struct AudioSampleForm: Equatable, Sendable, CustomDebugStringConvertible {
     /// The bits in one sample, as the file's description gives them.
     package let bits: Int
@@ -133,5 +135,78 @@ package enum AudioSampleFormWording {
         // Translators: Refuses an audio file whose samples TextMouth can't decode, which is not damaged. %1$@ is the file's name and %2$@ its sample form, such as "64-bit integer".
         let problem = InterfaceText.line("audioSampleForm.refusal", "“\(fileName)” uses \(phrase(for: form)) samples, which TextMouth can't play.")
         return SentenceWording.joined([problem, advice])
+    }
+}
+
+// MARK: - The WAVE and Wave64 Header
+
+/// How a WAVE or a Sony Wave64 file says its samples are stored: its `fmt `
+/// chunk, read from the file's own bytes as Microsoft's `WAVEFORMATEX` and
+/// `WAVEFORMATEXTENSIBLE` lay it out (FU58).
+///
+/// It is asked of a file the Mac hands to afconvert, and the iPhone to
+/// FFmpeg, neither of which names the form it refuses. No Apple audio API is
+/// used, since no decoder of the app may open such a file
+/// (`AudioFormatExtensions.isNeverDecodedInApp`). Every chunk is bounded by
+/// the file's own length before it is read, and the chunks walked are capped
+/// (`maxChunks`): nothing here may trap, or take time or memory without a
+/// bound.
+package enum WaveHeader {
+    /// What the `fmt ` chunk says of linear PCM.
+    package struct Contents: Equatable, Sendable {
+        /// The form of the samples, by the whole bytes each takes up, as Core
+        /// Audio counts them: a file can say that fewer of the bits are valid.
+        package let sampleForm: AudioSampleForm
+    }
+
+    /// The most chunks walked in search of the `fmt ` chunk, which every
+    /// writer puts among the first.
+    private static let maxChunks = 1_000
+    /// The bytes of the `fmt ` chunk read: all that `WAVEFORMATEXTENSIBLE` has.
+    private static let formatLength: UInt64 = 40
+
+    /// What the file at `url` says; nil when it is neither a WAVE nor a
+    /// Wave64 file, has no `fmt ` chunk before its bytes end, or holds coded
+    /// audio.
+    package static func read(at url: URL) -> Contents? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileEnd = try? handle.seekToEnd(), let start = handle.exactBytes(at: 0, count: 12) else { return nil }
+        // Wave64 names a chunk by a GUID that begins with the four letters WAVE has, gives its size in 64 bits with
+        // the chunk's header counted, and starts each at a multiple of 8 bytes; WAVE, whose size leaves the header
+        // out, of 2. The first follows the file's own header.
+        let isWave64 = start.holds("riff")
+        guard isWave64 || start.holds("WAVE", at: 8) else { return nil }
+        let headerLength: UInt64 = isWave64 ? 24 : 8
+        let step: UInt64 = isWave64 ? 8 : 2
+        var position: UInt64 = isWave64 ? 40 : 12
+        for _ in 0..<maxChunks {
+            guard position < fileEnd, let header = handle.exactBytes(at: position, count: Int(headerLength)),
+                  let length = isWave64
+                    ? header.littleEndian(UInt64.self, at: 16)
+                    : header.littleEndian(UInt32.self, at: 4).map({ UInt64($0) + headerLength }),
+                  length >= headerLength, length <= fileEnd - position else { return nil }
+            if header.holds("fmt ") {
+                let read = Int(min(length - headerLength, formatLength))
+                return handle.exactBytes(at: position + headerLength, count: read).flatMap(contents(ofFormat:))
+            }
+            position += (length + step - 1) / step * step
+        }
+        return nil
+    }
+
+    /// What `format`, a `fmt ` chunk's first bytes, says of linear PCM; nil
+    /// for coded audio, and for a chunk that ends too soon.
+    private static func contents(ofFormat format: [UInt8]) -> Contents? {
+        guard var tag = format.littleEndian(UInt16.self, at: 0), let bits = format.littleEndian(UInt16.self, at: 14) else { return nil }
+        // An extensible header leaves its format to a GUID that begins with the tag meant.
+        if tag == 0xFFFE {
+            guard let meant = format.littleEndian(UInt16.self, at: 24) else { return nil }
+            tag = meant
+        }
+        // 1 is whole numbers, and 3 floating-point ones. The size it gives a frame is not looked at, as Core Audio doesn't.
+        guard tag == 1 || tag == 3,
+              let form = AudioSampleForm(bits: Int(bits), isFloat: tag == 3, bytesPerFrame: nil, channels: 1) else { return nil }
+        return Contents(sampleForm: form)
     }
 }
