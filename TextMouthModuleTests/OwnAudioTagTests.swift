@@ -318,9 +318,18 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertNil(OwnAudioLittleEndian.uint32(bytes, 2))
         XCTAssertNil(OwnAudioLittleEndian.uint32(bytes, -1))
         XCTAssertNil(OwnAudioLittleEndian.uint32([], 0))
-        XCTAssertTrue(OwnAudioLittleEndian.holds(Array("xTTA1".utf8), "TTA1", at: 1))
-        XCTAssertFalse(OwnAudioLittleEndian.holds(Array("TTA".utf8), "TTA1", at: 0))
         XCTAssertEqual(OwnAudioCRC32.checksum(Array("123456789".utf8), in: 0..<9), 0xCBF4_3926)
+    }
+
+    /// A signature uses the exact bytes of the text, even for a non-ASCII character.
+    func testSignaturesCheckTheStartAndEnd() {
+        let bytes = Array("xTTA1".utf8)
+        XCTAssertTrue(bytes.holds("TTA1", at: 1))
+        XCTAssertFalse(Array("TTA".utf8).holds("TTA1"))
+        XCTAssertTrue(bytes.holds("", at: bytes.count))
+        XCTAssertFalse(bytes.holds("", at: Int.min))
+        XCTAssertFalse(bytes.holds("TTA1", at: Int.max))
+        XCTAssertFalse(Array("é".utf8).holds("e\u{301}"))
     }
 
     // MARK: - Samples for the Encoder

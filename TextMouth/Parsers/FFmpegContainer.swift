@@ -168,14 +168,14 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         if bytes.starts(with: ASFHeader.headerObjectID) { return .asf }
         if bytes.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) { return .matroska }
         if bytes.starts(with: Array("FLV".utf8) + [0x01]) { return .flv }
-        if bytes.starts(with: Array("RIFF".utf8)), ascii(in: bytes, at: 8, is: "AVI ") { return .avi }
-        if bytes.starts(with: Array(".RMF".utf8)) || bytes.starts(with: Array(".ra".utf8) + [0xFD]) { return .realMedia }
+        if bytes.holds("RIFF"), bytes.holds("AVI ", at: 8) { return .avi }
+        if bytes.holds(".RMF") || bytes.starts(with: Array(".ra".utf8) + [0xFD]) { return .realMedia }
         // Stream version 7 keeps its version in the low four bits of the
         // fourth byte (0x07, or 0x17 for version 7.1).
-        if bytes.starts(with: Array("MP+".utf8)), bytes.count > 3, bytes[3] & 0x0F == 7 { return .musepack7 } // l10n: no (a file-format signature, not interface text)
-        if bytes.starts(with: Array("MPCK".utf8)) { return .musepack8 }
+        if bytes.holds("MP+"), bytes.count > 3, bytes[3] & 0x0F == 7 { return .musepack7 } // l10n: no (a file-format signature, not interface text)
+        if bytes.holds("MPCK") { return .musepack8 }
         if isOggSpeex(bytes) { return .oggSpeex }
-        if bytes.starts(with: Array("OggS".utf8)) { return .ogg }
+        if bytes.holds("OggS") { return .ogg }
         return nil
     }
 
@@ -197,22 +197,15 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         var page = 0
         for _ in 0..<maximumOpeningPages {
             let segmentCountOffset = page + 26
-            guard ascii(in: bytes, at: page, is: "OggS"), segmentCountOffset < bytes.count,
+            guard bytes.holds("OggS", at: page), segmentCountOffset < bytes.count,
                   bytes[page + 5] & 0x02 != 0 else { return false }
             let segments = Int(bytes[segmentCountOffset])
             let packets = segmentCountOffset + 1 + segments
-            if segments > 0, ascii(in: bytes, at: packets, is: "Speex   ") { return true } // l10n: no (a file-format signature, not interface text)
+            if segments > 0, bytes.holds("Speex   ", at: packets) { return true } // l10n: no (a file-format signature, not interface text)
             guard packets <= bytes.count else { return false }
             page = packets + bytes[(segmentCountOffset + 1)..<packets].reduce(0) { $0 + Int($1) }
         }
         return false
-    }
-
-    /// Whether `bytes` hold the ASCII `word` at `offset`, all inside them.
-    private static func ascii(in bytes: [UInt8], at offset: Int, is word: String) -> Bool {
-        let expected = Array(word.utf8)
-        guard offset >= 0, offset + expected.count <= bytes.count else { return false }
-        return Array(bytes[offset..<(offset + expected.count)]) == expected
     }
 
     // MARK: - The Audio the Mac Hands to afconvert (FMT55)

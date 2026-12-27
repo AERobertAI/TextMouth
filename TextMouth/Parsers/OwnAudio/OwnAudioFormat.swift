@@ -78,7 +78,7 @@ package enum OwnAudioFormat: String, CaseIterable, Equatable, Sendable {
     /// The format whose signature starts `head`, a file's first bytes (or
     /// the bytes after its ID3v2 tag), or nil for none.
     package static func starting(_ head: [UInt8]) -> OwnAudioFormat? {
-        allCases.first { format in format.signatures.contains { OwnAudioLittleEndian.holds(head, $0, at: 0) } }
+        allCases.first { format in format.signatures.contains { head.holds($0) } }
     }
 
     /// The format of `bytes`, told from its signature, which may follow an

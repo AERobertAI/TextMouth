@@ -31,6 +31,12 @@ package enum BigEndianBytes {
 }
 
 extension Array where Element == UInt8 {
+    /// Match a file signature byte for byte, without copying or adding its
+    /// length to an unchecked offset. An empty signature fits at the end.
+    package func holds(_ text: String, at offset: Int = 0) -> Bool {
+        offset >= 0 && offset <= count && self[offset...].starts(with: text.utf8)
+    }
+
     /// An unsigned field, most significant byte first. Check by subtraction
     /// so even an offset of Int.max is rejected without overflowing.
     func bigEndian<T: FixedWidthInteger & UnsignedInteger>(_ type: T.Type, at offset: Int) -> T? {

@@ -88,8 +88,8 @@ package struct MonkeysAudioDecoder: OwnAudioDecoder {
     package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
         let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
         let descriptor = bytes.readUpTo(at: start, count: Self.descriptorLength)
-        guard OwnAudioLittleEndian.holds(descriptor, Self.signature, at: 0)
-            || OwnAudioLittleEndian.holds(descriptor, Self.floatSignature, at: 0),
+        guard descriptor.holds(Self.signature)
+            || descriptor.holds(Self.floatSignature),
             let version = OwnAudioLittleEndian.uint16(descriptor, 4) else { throw OwnAudioError.notThisFormat }
         guard Int(version) >= Self.oldestVersion else {
             throw OwnAudioError.unsupported(reason: OwnAudioWording.monkeysAudioOld)

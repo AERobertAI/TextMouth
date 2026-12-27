@@ -214,7 +214,7 @@ package struct TTADecoder: OwnAudioDecoder {
     package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
         let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
         let header = bytes.readUpTo(at: start, count: Self.headerLength)
-        guard header.count == Self.headerLength, OwnAudioLittleEndian.holds(header, Self.signature, at: 0),
+        guard header.count == Self.headerLength, header.holds(Self.signature),
               let format = OwnAudioLittleEndian.uint16(header, 4),
               let channels = OwnAudioLittleEndian.uint16(header, 6),
               let bits = OwnAudioLittleEndian.uint16(header, 8),

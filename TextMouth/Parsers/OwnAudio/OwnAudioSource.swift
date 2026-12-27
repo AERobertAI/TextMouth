@@ -236,13 +236,6 @@ package enum OwnAudioLittleEndian {
     package static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
         bytes.littleEndian(UInt32.self, at: offset)
     }
-
-    /// Whether `bytes` holds the ASCII text `text` at `offset`.
-    package static func holds(_ bytes: [UInt8], _ text: String, at offset: Int) -> Bool {
-        let wanted = Array(text.utf8)
-        guard offset >= 0, bytes.count >= wanted.count, offset <= bytes.count - wanted.count else { return false }
-        return bytes[offset..<offset + wanted.count].elementsEqual(wanted)
-    }
 }
 
 /// The standard CRC-32 (polynomial 0xEDB88320), which True Audio and
@@ -274,7 +267,7 @@ package enum OwnAudioLeadingTag {
     /// the size its four 7-bit bytes give, and a footer when flagged, unless
     /// `countsFooter` is false.
     package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
-        guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
+        guard head.count >= 10, head.holds("ID3") else { return 0 }
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
         return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
