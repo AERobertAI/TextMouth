@@ -623,9 +623,9 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try cachedMarkdown(of: book), before)
     }
 
-    /// Describe Pictures… is offered for an EPUB in a package of its own
-    /// and for nothing else yet, and says so for any other book.
-    func testOnlyAnEPUBsPicturesCanBeDescribedForNow() throws {
+    /// The command needs a package for keeping its descriptions and says
+    /// which formats it supports when another format asks.
+    func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {
         let epub = try makeEPUB()
         let book = try makeBook(holding: epub.url)
         var markdown = book
@@ -636,7 +636,7 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
-        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes the pictures of EPUB books only, for now.")
+        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
     }
 
     /// The pictures are in the book's file: while it is away, the command

@@ -240,6 +240,9 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
   TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
 - `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.
   `MOBIParser.preparedBook` makes chapters of them, as of a Kindle book's parts, so the direct reader and the text cache read one `PreparedBook` (its `content`).
+- Only Describe Pictures and a read that has saved descriptions collect the base64 text of `binary` elements, within the book's 64 MB limit.
+  `FictionBookPictures` decodes one local `#id` at a time, ignoring external links, duplicate IDs and invalid base64.
+  It [matches a picture's description](picture-descriptions.md#the-picture-marker-and-chapterpictures) as an EPUB does.
 - Elements are matched by their local names, whatever the prefix.
   An element it doesn't know is a block, so its words never run into others.
 - The first `body` is the book, and each later one, which the schema keeps for notes, is a chapter at the end; one without a name or a title is divided by its sections' titles.

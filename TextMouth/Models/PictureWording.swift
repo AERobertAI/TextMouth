@@ -253,8 +253,8 @@ enum PictureWording {
 
     /// Said for a book whose format's pictures TextMouth cannot find yet.
     static var unsupportedFormat: String {
-        // Translators: Said by the Describe Pictures command for a book that is not an EPUB book. "EPUB" is a format's name and stays as written.
-        InterfaceText.line("describePictures.unsupported", "TextMouth describes the pictures of EPUB books only, for now.")
+        // Translators: Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.
+        InterfaceText.line("describePictures.unsupported", "TextMouth describes pictures in EPUB and FictionBook files.")
     }
 
     /// Said for a book whose text the user changed in Edit Text, which

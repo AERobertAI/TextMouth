@@ -204962,157 +204962,157 @@
       }
     },
     "describePictures.unsupported" : {
-      "comment" : "Said by the Describe Pictures command for a book that is not an EPUB book. \"EPUB\" is a format's name and stays as written.",
+      "comment" : "Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يصف TextMouth حاليًا صور كتب EPUB فقط."
+            "value" : "يصف TextMouth الصور في ملفات EPUB وFictionBook."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপাতত TextMouth শুধু EPUB বইয়ের ছবির বর্ণনা দেয়।"
+            "value" : "TextMouth EPUB ও FictionBook ফাইলের ছবির বর্ণনা দেয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschreibt vorerst nur die Bilder von EPUB-Büchern."
+            "value" : "TextMouth beschreibt Bilder in EPUB- und FictionBook-Dateien."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth describes the pictures of EPUB books only, for now."
+            "value" : "TextMouth describes pictures in EPUB and FictionBook files."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por ahora, TextMouth solo describe las imágenes de los libros EPUB."
+            "value" : "TextMouth describe las imágenes de los archivos EPUB y FictionBook."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فعلاً TextMouth فقط تصاویر کتاب‌های EPUB را توصیف می‌کند."
+            "value" : "TextMouth تصاویر فایل‌های EPUB و FictionBook را توصیف می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pour l’instant, TextMouth ne décrit que les images des livres EPUB."
+            "value" : "TextMouth décrit les images des fichiers EPUB et FictionBook."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בשלב זה TextMouth מתאר רק תמונות בספרי EPUB."
+            "value" : "TextMouth מתאר תמונות בקובצי EPUB ו-FictionBook."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़िलहाल TextMouth केवल EPUB पुस्तकों के चित्रों का वर्णन करता है।"
+            "value" : "TextMouth EPUB और FictionBook फ़ाइलों में चित्रों का वर्णन करता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Untuk saat ini, TextMouth hanya mendeskripsikan gambar dalam buku EPUB."
+            "value" : "TextMouth mendeskripsikan gambar dalam file EPUB dan FictionBook."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Per ora TextMouth descrive solo le immagini dei libri EPUB."
+            "value" : "TextMouth descrive le immagini nei file EPUB e FictionBook."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "現在、TextMouth が説明できるのは EPUB ブックの画像だけです。"
+            "value" : "TextMouth は EPUB および FictionBook ファイルの画像を説明します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "현재 TextMouth는 EPUB 책의 이미지만 설명합니다."
+            "value" : "TextMouth는 EPUB 및 FictionBook 파일의 이미지를 설명합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschrijft voorlopig alleen de afbeeldingen van EPUB-boeken."
+            "value" : "TextMouth beschrijft afbeeldingen in EPUB- en FictionBook-bestanden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na razie TextMouth opisuje tylko obrazy w książkach EPUB."
+            "value" : "TextMouth opisuje obrazy w plikach EPUB i FictionBook."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por enquanto, o TextMouth descreve apenas as imagens de livros EPUB."
+            "value" : "O TextMouth descreve as imagens dos arquivos EPUB e FictionBook."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пока TextMouth описывает изображения только в книгах EPUB."
+            "value" : "TextMouth описывает изображения в файлах EPUB и FictionBook."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beskriver tills vidare bara bilderna i EPUB-böcker."
+            "value" : "TextMouth beskriver bilder i EPUB- och FictionBook-filer."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ขณะนี้ TextMouth บรรยายได้เฉพาะรูปภาพในหนังสือ EPUB เท่านั้น"
+            "value" : "TextMouth บรรยายรูปภาพในไฟล์ EPUB และ FictionBook"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth şimdilik yalnızca EPUB kitaplarının resimlerini betimliyor."
+            "value" : "TextMouth, EPUB ve FictionBook dosyalarındaki resimleri betimliyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Поки що TextMouth описує зображення лише в книгах EPUB."
+            "value" : "TextMouth описує зображення у файлах EPUB і FictionBook."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فی الحال TextMouth صرف EPUB کتابوں کی تصاویر بیان کرتا ہے۔"
+            "value" : "TextMouth، EPUB اور FictionBook فائلوں میں موجود تصاویر کی وضاحت کرتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hiện tại TextMouth chỉ mô tả hình ảnh trong sách EPUB."
+            "value" : "TextMouth mô tả hình ảnh trong tệp EPUB và FictionBook."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 图书中的图片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 文件中的图片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 書籍中的圖片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 檔案中的圖片。"
           }
         }
       }

@@ -2,6 +2,14 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+extension Book {
+    /// A source the describer can open, and a package to keep its record.
+    /// The command and every later reading of that record agree on both.
+    nonisolated var supportsPictureDescriptions: Bool {
+        (format == .epub || format == .fictionBook) && !tmbDirectoryName.isEmpty
+    }
+}
+
 /// The Pictures line of Book Information (FR62): how many pictures a book has,
 /// and how many of them have no description. Decoration and ornaments, which
 /// the book's text leaves silent, are not counted.

@@ -41,7 +41,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   The marks that point to a note, and the number it stands under, aren't read.
 - A picture is read as its description, or its title if it has none; one with neither, or only its file's name, reads "Image, no description."
   See [Where a description shows](describing-pictures.md#where-a-description-shows).
-  A FictionBook already in the library stays silent for undescribed pictures until Redo Text Extraction.
+  Choose [Describe Pictures…](describing-pictures.md) to have TextMouth describe pictures stored in the book.
+  If you added the book before 0.6.13, use Redo Text Extraction to hear where pictures lack a description.
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.

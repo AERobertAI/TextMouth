@@ -60,6 +60,51 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
     }
 
+    /// On both platforms the command can find the same embedded picture by
+    /// two names, describe it once and use those words at both places. The
+    /// author's caption and unreadable or external sources are left alone.
+    func testDescribePicturesReadsEmbeddedFictionBookPictures() throws {
+        let file = try makeSandboxDirectory("FictionBook pictures").appendingPathComponent("Charts.fb2")
+        let xml = """
+        <FictionBook xmlns:l="urn:xlink"><body><section>
+        <p>One.</p><image l:href="#chart" alt="The account totals"/>
+        <image l:href="#chart"/><p>Two.</p><image l:href="#copy"/>
+        <image l:href="#missing"/><image l:href="other#chart"/><image l:href="#bad"/>
+        <p>End.</p></section></body>
+        <binary id="chart" content-type="image/png">QU
+        JD</binary><binary id="copy"><![CDATA[QUJD]]></binary>
+        <binary id="bad">QU!JD</binary><binary id="unused">QUJE</binary>
+        <binary id="twice">QUJE</binary><binary id="twice">QUJF</binary></FictionBook>
+        """
+        try Data(xml.utf8).write(to: file)
+        let book = try importedForTest(file).book
+        XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
+        let before = try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true)
+        XCTAssertFalse(before.contains("picture: machine"))
+
+        // Bytes are a stand-in. As in the EPUB tests, no recognition runs.
+        let bytes = Data("ABC".utf8)
+        let prepared = try FictionBookParser.bookAndPictures(url: file)
+        let places = prepared.pictures.placesOfPicturesWithoutAlternativeText(in: prepared.book.chapters)
+        let place = try XCTUnwrap(places.first)
+        XCTAssertEqual(places.map(\.digest), [BookPicture.digest(of: bytes)])
+        XCTAssertEqual(prepared.pictures.picture(at: place)?.bytes, bytes)
+        XCTAssertNil(prepared.pictures.bytes(atPath: "bad"))
+        XCTAssertNil(prepared.pictures.bytes(atPath: "twice"))
+        let line = PictureDescription(digest: place.digest, mark: "Image.", text: "Three columns.", createdAt: Date())
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [line]), into: book.tmbDirectory)
+        let after = try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true)
+        XCTAssertEqual(after.components(separatedBy: "<!-- picture: machine ").count - 1, 2)
+        XCTAssertEqual(after.components(separatedBy: MarkdownLiteral.escaped(line.text)).count - 1, 2)
+        XCTAssertTrue(after.contains("The account totals"))
+        XCTAssertTrue(after.contains("picture: none"))
+
+        // A replacement at the same address cannot inherit a description.
+        let replaced = xml.replacingOccurrences(of: "QU\nJD", with: "QUJE").replacingOccurrences(of: "QUJD", with: "QUJE")
+        try Data(replaced.utf8).write(to: file)
+        XCTAssertNil(try FictionBookParser.pictures(at: file).picture(at: place))
+    }
+
     /// With the first part's end missing in the sample, the old cache put
     /// Part Two at level two and its first chapter at level three.
     func testAGroupWithoutItsEndKeepsLaterPartsInTheCachedContents() throws {
