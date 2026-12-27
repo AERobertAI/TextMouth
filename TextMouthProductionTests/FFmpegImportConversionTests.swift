@@ -464,6 +464,29 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// The same holds in RealMedia, which says it in a stream's MIME type.
+    /// The sample's one stream gets an encrypted twin before it, which no
+    /// packet belongs to, so that it would give no sound.
+    func testAnEncryptedRealMediaStreamIsNeverTakenForThePlainOneBesideIt() async throws {
+        let sample = [UInt8](try Data(contentsOf: try formatSampleURL("rm/timed.rm")))
+        let start = try XCTUnwrap(sample.firstRange(of: Array("MDPR".utf8))).lowerBound
+        let end = try XCTUnwrap(sample.firstRange(of: Array("DATA".utf8))).lowerBound
+        let stream = Array(sample[..<end].dropFirst(start))
+        let plain = Array("audio/x-pn-realaudio".utf8), locked = plain + Array("-encrypted".utf8)
+        let type = try XCTUnwrap(stream.firstRange(of: [UInt8(plain.count)] + plain))
+        // The object's size, its version, the stream's number, and all as it was but the type.
+        let size = withUnsafeBytes(of: UInt32(stream.count + locked.count - plain.count).bigEndian, Array.init)
+        let twin = joinedBytes(
+            Array("MDPR".utf8), size, [0, 0], [0, 7], Array(stream[..<type.lowerBound].dropFirst(12)),
+            [UInt8(locked.count)], locked, Array(stream[type.upperBound...]))
+        let file = try makeSandboxDirectory("FFmpegMixedRealMedia").appendingPathComponent("Two Streams.rm")
+        try Data(joinedBytes(Array(sample[..<start]), twin, Array(sample[start...]))).write(to: file)
+
+        let conversion = try await FFmpegAudioConverter.convert(file, using: try bundledFFmpegTool())
+        XCTAssertEqual(try M4ASampleEntry.read(conversion.converted), M4ASampleEntry(codec: "aac", channels: 1, sampleRate: 8_000))
+        XCTAssertEqual(conversion.duration, 4.02, accuracy: 0.1)
+    }
+
     /// Importing a copy-protected Windows Media file, alone or as a track of
     /// a book, says why as the Mac says it, on both platforms: "Could not
     /// import “Locked.wma”. Converting its audio failed: TextMouth cannot open

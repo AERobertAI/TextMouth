@@ -20,7 +20,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
   `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
   A plain audio stream in the same file still goes to the converter.
-  Of a Matroska or WebM file with both, `MatroskaHeader.encryptedSound(fileAt:)` tells the session which sound tracks are encrypted, and it takes none of those (FU05).
+  Of a file with both, `FFmpegContainer.encryptedSound(fileAt:)` tells the session which sound tracks are encrypted, and it takes none of those (FU05).
 - For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
   FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
   For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.

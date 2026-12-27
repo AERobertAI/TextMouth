@@ -199,7 +199,7 @@ Not yet checked:
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
   The same goes for a Matroska or WebM file whose sound tracks are all encrypted, even when the file lists them after the sound.
   TextMouth gives the same message when a RealMedia file marks all its sound tracks as encrypted.
-  When a Matroska or WebM file has encrypted sound tracks and others that aren't, TextMouth chooses among the others.
+  When a Matroska, WebM or RealMedia file has encrypted sound tracks and others that aren't, TextMouth chooses among the others.
 - A damaged copy of TextMouth that has lost its converter refuses the file with "TextMouth can't convert WMA files because its converter is missing from the app.
   Install TextMouth again, then import the file again."
 - A folder, ZIP, or playlist of tracks leaves out a file that only the converter reads and that can't be converted, rather than refuse the whole book, and the notice names it.
