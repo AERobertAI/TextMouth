@@ -2,6 +2,7 @@ import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// Phase 2 of Add from URL… from end to end (FR69): scheduled reloads (due
 /// and not due, a book in use passed over, a network that puts the work off,
@@ -556,6 +557,40 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertTrue(text.contains("A late sailing was added"))
         XCTAssertEqual(textsGiven, 1, "the reader was not given the new text once")
         XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: \(title): the changed copy took its file's place").count, 1)
+    }
+
+    /// A reload in place hands no pointer on, and needs none: the package stays, with the one the sync goes by, and the next
+    /// backup finds the page changed and sends it as the book's next version. Where the page is only in the sync folder, such
+    /// a reload changes nothing (FU80).
+    func testABookReloadedInPlaceGoesUpAsItsNextVersion() async throws {
+        server.serve("/harbour", page(WebTestPages.article()), page(changedArticle), page(WebTestPages.article()))
+        let model = makeLibrary(), book = try await addPage("/harbour", to: model), package = book.tmbDirectory
+        let sandbox = try makeSandboxDirectory("reload-in-place"), drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
+        let folder = SyncFolder(root: drive.root, access: drive), storeID = UUID(), staging = sandbox.appendingPathComponent("Staging")
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+        let first = try backup.back(up: package, bookID: book.id).manifestName
+        /// What the backup's scan finds of the book, whose recorded version is `version`.
+        func look(since version: String) -> StoreBackupLook {
+            StoreBackup.look(at: package, bookID: book.id, storeID: storeID, recorded: version, held: version)
+        }
+        XCTAssertEqual(look(since: first), .unchanged)
+        model.registerOpenBook(book.id)
+        defer { model.unregisterOpenBook(book.id) }
+
+        _ = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(try current(book, in: model).tmbDirectory, package, "the package was replaced, not reloaded in place")
+        XCTAssertEqual(look(since: first), .changed)
+        let next = try backup.back(up: package, bookID: book.id)
+        try backup.markUploaded(package: package, bookID: book.id, result: next)
+        XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.sha256), [try FileDigest.sha256(of: book.bookFileURL)])
+        XCTAssertTrue(try String(contentsOf: book.bookFileURL, encoding: .utf8).contains("A late sailing was added"))
+
+        let removal = StoreRemoval(folder: folder, storeID: storeID, staging: staging)
+        _ = try await removal.removeDownload(of: package, bookID: book.id, mayDownload: true)
+        let freed = StoreFetch.storedPointer(in: package)
+        guard case .kept = await model.reloadFromWeb(bookID: book.id, network: network) else { return XCTFail("the page came back unasked") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.bookFileURL.path))
+        XCTAssertEqual(StoreFetch.storedPointer(in: package), freed)
     }
 
     /// A book reloaded in place has its new file's checksum also when another book holds the same file. With the old

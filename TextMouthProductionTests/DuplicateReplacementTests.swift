@@ -698,7 +698,8 @@ final class DuplicateReplacementTests: XCTestCase {
             try StoreFetch.write(checked, in: package)
             let outOfDate = try prepare {
                 var newer = checked
-                newer.files[0].sha256 = String(repeating: "7", count: 64)
+                let first = try XCTUnwrap(newer.files.indices.first)
+                newer.files[first].sha256 = String(repeating: "7", count: 64)
                 if hasCome { newer.manifest = "newer.json" }
                 try StoreFetch.write(newer, in: package)
             }

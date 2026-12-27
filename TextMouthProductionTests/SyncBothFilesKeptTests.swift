@@ -794,6 +794,30 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertFalse(hasChange(devices[1], since: next))
     }
 
+    /// One device replaced a whole audiobook by another, while the other one gave a track of the old audiobook new sound,
+    /// under its old name or another. Whichever version a device takes, and whether or not its own has gone up, its row names
+    /// the audiobook that the package then holds, and that alone: once it could name an old track that was gone (FU80).
+    func testTheRowNamesTheAudiobookThatThePackageHolds() async throws {
+        let tracks = Dictionary(uniqueKeysWithValues: (1...3).map { ("Tapes/\($0).mp3", "Track \($0).") })
+        for track in ["Tapes/1.mp3", "Tapes/1.m4a"] {
+            for (takesReplacement, isSent) in [(false, false), (false, true), (true, false), (true, true)] {
+                let devices = try await makeDevices(texts: tracks), told = "\(track), \(takesReplacement), \(isSent)"
+                try replace("Tapes/1.mp3", with: "Track 1, from the Mac.", as: track, on: devices[0])
+                try deleteInTextMouth(tracks.keys.sorted(), replacedBy: "Reels/1.mp3", in: devices[1].package)
+                try write("Another reading.", as: "Reels/1.mp3", on: devices[1])
+                let giver = devices[takesReplacement ? 1 : 0], taker = devices[takesReplacement ? 0 : 1]
+                let version = try send(from: giver)
+                if isSent { try send(from: taker) }
+
+                let outcome = try await take(version, on: taker, source: takesReplacement ? "Tapes" : "Reels")
+                XCTAssertTrue(outcome.keptBothFiles, told)
+                // Of two that were sent the later one wins, and one that wasn't sent stays.
+                XCTAssertEqual(outcome.contentPath, takesReplacement == isSent ? "Reels" : "Tapes", told)
+                XCTAssertEqual(Set(try files(on: taker).keys.map(PackageFileNames.topLevelName)), [outcome.contentPath], told)
+            }
+        }
+    }
+
     // MARK: - No conflict
 
     /// Changes made one after the other, each with the last one seen, keep no copy: not one version at a time, and not on a
