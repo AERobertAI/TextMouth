@@ -109,11 +109,25 @@ struct PhoneSettingsView: View {
     }
 
     #if DEBUG
-    /// Only the sandboxed language picker tests start partway through this long form.
-    private static let testingLanguagePicker: Bool = {
-        let environment = ProcessInfo.processInfo.environment
-        return PhoneLaunchRequest.runsInSandbox(environment) && environment["TEXTMOUTH_UI_LANGUAGE_PICKER"] == "1" // l10n: no (test launch flag)
-    }()
+    /// A sandboxed test may ask to start at one section. Pushing a screen and going back must leave the
+    /// list where the test put it, just as it would for a listener.
+    private static let testSection = PhoneLaunchRequest.settingsSection(ProcessInfo.processInfo.environment)
+    @State private var didPositionForTest = false
+
+    /// Use the section's `ForEach` identifier, or an existing row identifier where the test needs particular
+    /// neighbors on screen. The braille and sync checks read the headings above their buttons too.
+    private func positionForTest(_ proxy: ScrollViewProxy) {
+        guard let section = Self.testSection, !didPositionForTest else { return }
+        didPositionForTest = true
+        switch section {
+        case .interfaceLanguage: proxy.scrollTo(PhoneSettingsRow.interfaceLanguage, anchor: .top)
+        case .braille: proxy.scrollTo(PhoneSettingsRow.brailleTable, anchor: .center)
+        case .reading: proxy.scrollTo(PhoneSettingsRow.sounds, anchor: .center)
+        case .feeds: proxy.scrollTo(PhoneSettingsRow.feedItemPolicy, anchor: .center)
+        case .sync: proxy.scrollTo(PhoneSettingsRow.shareLogs, anchor: .center)
+        default: proxy.scrollTo(section, anchor: .top)
+        }
+    }
 
     /// Read the direction inside the form. A layout override on the form would leave Back on
     /// the correct side, even while its rows went the wrong way. Keep the spoken heading intact.
@@ -123,7 +137,7 @@ struct PhoneSettingsView: View {
 
         /// Expose only the two headings the picker test reads, through their test identifiers.
         func body(content: Content) -> some View {
-            if PhoneSettingsView.testingLanguagePicker && (section == .times || section == .about) {
+            if PhoneSettingsView.testSection == .interfaceLanguage && (section == .times || section == .about) {
                 let side = direction == .rightToLeft ? "rtl" : "ltr" // l10n: no (test identifier)
                 let heading = section == .times ? "times" : "about" // l10n: no (test identifier)
                 content.accessibilityIdentifier("\(heading)-\(side)") // l10n: no (test identifier)
@@ -155,13 +169,8 @@ struct PhoneSettingsView: View {
                 }
             }
             #if DEBUG
-            // Save the six or seven initial swipes on the runner. Only position the list on entry.
-            // The test still opens the row, chooses a language and returns to the row itself.
-            .onAppear {
-                if Self.testingLanguagePicker {
-                    proxy.scrollTo(PhoneSettingsRow.interfaceLanguage, anchor: .top)
-                }
-            }
+            // The test still finds and presses the actual control, swiping if it is out of reach.
+            .onAppear { positionForTest(proxy) }
             #endif
             // A row may not have been made by the list when focus is asked
             // for, so the shared helper scrolls it into being first (the

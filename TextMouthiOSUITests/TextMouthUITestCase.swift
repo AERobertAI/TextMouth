@@ -79,6 +79,14 @@ class TextMouthUITestCase: XCTestCase {
     /// reader needs no tap on its title before Book Actions.
     private var hasTappedSinceLaunch = false
 
+    /// The `PhoneSettingsSection` case names these tests use. The interface bundle cannot import the app.
+    enum SettingsSection: String {
+        case text, sleepTimer, reading, braille, documents, feeds, storage, library, interfaceLanguage, sync
+    }
+
+    /// The debug app reads this only for a sandboxed launch (`PhoneLaunchRequest.settingsVariable`).
+    private static let settingsVariable = "TEXTMOUTH_UI_SETTINGS_SECTION"
+
     /// Launches the app with an empty library of its own (TEXTMOUTH_UI_TEST),
     /// sending it the book when `sendingTheBook`, as another app would at a
     /// cold launch (TEXTMOUTH_OPEN_AT_LAUNCH). With no book playing, the app
@@ -95,12 +103,14 @@ class TextMouthUITestCase: XCTestCase {
     /// are added to the launch's, as `-AppleLanguages (es)` starts the app in
     /// Spanish (SpanishUITests). `environment` is added to the launch's
     /// environment, as `TEXTMOUTH_EXPORT_TO` names the folder the Export sheet
-    /// exports to (ExportUITests).
+    /// exports to (ExportUITests). `settingsAt` starts Settings near a section. Always keep the search
+    /// for the row too, since a lazy form may not have laid it out on entry.
     func launch(
         sendingBookAt path: String?,
         textSize: String? = nil,
         arguments: [String] = [],
-        environment: [String: String] = [:]
+        environment: [String: String] = [:],
+        settingsAt section: SettingsSection? = nil
     ) throws -> XCUIApplication {
         continueAfterFailure = false
         // This launch ends the app that a test before it handed back.
@@ -110,6 +120,9 @@ class TextMouthUITestCase: XCTestCase {
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
         app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
         app.launchEnvironment.merge(environment) { _, new in new }
+        if let section {
+            app.launchEnvironment[Self.settingsVariable] = section.rawValue
+        }
         if let textSize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize]
         }
@@ -179,11 +192,13 @@ class TextMouthUITestCase: XCTestCase {
         textSize: String? = nil,
         arguments: [String] = [],
         environment: [String: String] = [:],
+        settingsAt section: SettingsSection? = nil,
         playLabel: String = "Play",
         loadingValue: String = "Loading"
     ) throws -> XCUIApplication {
         let app = try launch(
-            sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment
+            sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment,
+            settingsAt: section
         )
         let play = app.buttons[playLabel]
         XCTAssertTrue(play.appears(within: Self.patience), "The reader never opened:\n\(app.debugDescription)")
@@ -215,14 +230,17 @@ class TextMouthUITestCase: XCTestCase {
     /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
     /// `handBack(_:on:)`. It declines an app after a recorded test failure,
     /// and any fresh launch clears the previous handoff.
-    func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
+    func appToRead(on screen: FirstScreen, settingsAt section: SettingsSection? = nil) throws -> XCUIApplication {
         // Taken, not borrowed: this test has to hand it back itself.
         let waiting = Self.handedBack
         Self.handedBack = nil
-        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen else {
+        // The running app keeps its launch environment. A test that needs the top must never inherit
+        // one that starts farther down, and the same section can serve several tests of its rows.
+        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen,
+              waiting.app.launchEnvironment[Self.settingsVariable] == section?.rawValue else {
             switch screen {
-            case .reader: return try launchIntoTheReader()
-            case .emptyLibrary: return try launch(sendingTheBook: false)
+            case .reader: return try launchIntoTheReader(settingsAt: section)
+            case .emptyLibrary: return try launch(sendingBookAt: nil, settingsAt: section)
             }
         }
         continueAfterFailure = false
