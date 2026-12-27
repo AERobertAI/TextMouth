@@ -110,6 +110,45 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
         PPTDeckBuilder.Master(styles: [PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: levels)])
     }
 
+    /// The same masks as the PowerPoint files numbers.ppt and numbers2.ppt
+    /// in Apache POI's test data. The first list starts at six, the next
+    /// uses the default scheme. A damaged style must never eat the words.
+    func testAutomaticNumbersOnTextBoxesAndPlaceholders() throws {
+        var text = Text(PPTRawText.bodyType, "First\rNext")
+        text.runs = [(11, 0, true)]
+        text.styles9 = [0, 0, 0, 3, 1, 0, 3, 0, 6, 0] + [UInt8](repeating: 0, count: 8)
+        let six = SlideBlock.paragraph(SlideParagraph(text: "First", list: .numbered, number: 6))
+        let seven = SlideBlock.paragraph(SlideParagraph(text: "Next", list: .numbered, number: 7))
+        let other = Text(PPTRawText.otherType, "Aside")
+        let outline = PPTDeckBuilder.Slide(listTexts: [other, text], shapes: [.listText(index: 0), .listText(index: 1)])
+        let slides = try deck(of: [outline, .init(shapes: [.textbox(text)])]).slides
+        XCTAssertEqual(slides.map(\.blocks), [[plain("Aside"), six, seven], [six, seven]])
+        text.styles9 = Array(text.styles9.dropLast())
+        XCTAssertEqual(try blocks([.textbox(text)], masters: []), [item("First"), item("Next")])
+        text.styles9 = [0, 0, 0, 2, 1, 0] + [UInt8](repeating: 0, count: 8)
+        text.runs = [(6, 0, false), (5, 0, true)]
+        XCTAssertEqual(try blocks([.textbox(text)], masters: []), [
+            plain("First"), .paragraph(SlideParagraph(text: "Next", list: .numbered, number: 1)),
+        ])
+    }
+
+    /// Paragraph boundaries, character formatting and numbering can all
+    /// change at different points. The first group also has a picture field.
+    func testNumberingFollowsGroupsOfCharacterRuns() throws {
+        var text = Text(PPTRawText.bodyType, "One\rTwo\rDot\rSix")
+        text.runs = [(16, 0, true)]
+        text.groups = [(2, 0), (6, 0), (4, 1), (4, 2)]
+        let empty = [UInt8](repeating: 0, count: 8)
+        text.styles9 = [0, 0, 128, 3, 255, 255, 1, 0, 3, 0, 1, 0] + empty
+        text.styles9 += [UInt8](repeating: 0, count: 12)
+        text.styles9 += [0, 0, 0, 3, 1, 0, 3, 0, 6, 0] + empty
+        XCTAssertEqual(try blocks([.textbox(text)], masters: []), [
+            .paragraph(SlideParagraph(text: "One", list: .numbered, number: 1)),
+            .paragraph(SlideParagraph(text: "Two", list: .numbered, number: 2)), item("Dot"),
+            .paragraph(SlideParagraph(text: "Six", list: .numbered, number: 6)),
+        ])
+    }
+
     /// A line is a list item as its master says, however many lines there
     /// are and however they are indented, and its own run wins.
     func testABulletIsTheFilesNotAGuess() throws {

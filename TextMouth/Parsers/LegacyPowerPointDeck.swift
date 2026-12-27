@@ -34,6 +34,8 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
         /// Whether the paragraph has a bullet, as the slide or else its
         /// master says; nil when neither does.
         package var hasBullet: Bool?
+        /// The automatic number that replaces the bullet, if any.
+        package var number: Int?
     }
 
     /// One thing on a slide, in the author's order.
@@ -186,6 +188,7 @@ private struct LegacyPowerPointReader {
         // the records together are no longer than the stream.
         var claims = PPTObjectClaims(streamLength: stream.bytes.count)
         guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
+        var outlines = outlineStyles(in: children, slides: Set(slideEntries.map(\.slideIdentifier)))
         let firstNumber = firstSlideNumber(in: children)
         // What a slide that says nothing of its footer shows.
         let usualFooter = footer(in: children, instance: Self.everySlidesFooterInstance)
@@ -193,7 +196,13 @@ private struct LegacyPowerPointReader {
             try checkCancellation()
             var slide = LegacyPowerPointDeck.Slide(number: position + firstNumber)
             slide.footer = usualFooter
-            let listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
+            var listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
+            // Consume each slide's extra records once, even for repeated IDs.
+            if let styles = outlines.removeValue(forKey: entry.slideIdentifier) {
+                for (index, style) in styles where index < listTexts.count && listTexts[index].typeNumber == style.type {
+                    listTexts[index].style9Range = style.range
+                }
+            }
             if let offset = directory.offsets[entry.persistIdentifier],
                let record = stream.record(at: offset, ofType: PPTRecordType.slide), claims.claim(record) {
                 read(record, listTexts: listTexts, notesEntries: notesEntries, masters: &masters, claims: &claims, into: &slide)
@@ -205,6 +214,26 @@ private struct LegacyPowerPointReader {
             deck.slides.append(slide)
         }
         return deck
+    }
+
+    /// A placeholder's extra formatting is in the document, keyed by slide,
+    /// text index and kind ([MS-PPT] 2.9.60–62). Keep only the ranges for
+    /// actual slides, at most six per slide.
+    private func outlineStyles(
+        in children: PPTRecordSequence, slides: Set<Int>
+    ) -> [Int: [Int: (type: Int, range: Range<Int>)]] {
+        guard let info = children.first(where: { $0.type == PPTRecordType.documentInfoList }),
+              let outline = stream.extraStyles(in: info)?.first(where: { $0.type == PPTRecordType.outlineTextProps9 }) else { return [:] }
+        var result: [Int: [Int: (type: Int, range: Range<Int>)]] = [:]
+        var records = stream.records(in: outline.dataRange).makeIterator()
+        while let header = records.next(), let style = records.next() {
+            guard header.type == PPTRecordType.outlineTextPropsHeader9Atom, header.length == 8, header.instance <= 5,
+                  style.type == PPTRecordType.styleTextProp9Atom,
+                  let id = try? stream.bytes.u32(header.dataOffset), slides.contains(id),
+                  let type = try? stream.bytes.u32(header.dataOffset + 4) else { continue }
+            result[id, default: [:]][header.instance] = (type, style.dataRange)
+        }
+        return result
     }
 
     /// The number the deck begins at: in the DocumentAtom, after the sizes
@@ -575,6 +604,7 @@ private struct PPTShapeReader {
     private mutating func shape(in record: PPTRecord) -> Shape {
         var shape = Shape()
         var text: PPTRawText?
+        var style9: Range<Int>?
         var description: String?
         var picture: String?
         // A shape left out: a placeholder that repeats on every slide, or a
@@ -593,6 +623,7 @@ private struct PPTShapeReader {
                 if let number = properties[Self.pictureProperty]?.value, number > 0 { picture = "blip\(number)" } // l10n: no (the name of a picture in the stored text)
                 if let flags = properties[Self.groupFlagsProperty]?.value, flags & Self.hiddenFlags == Self.hiddenFlags { isLeftOut = true }
             case PPTRecordType.clientData:
+                style9 = stream.extraStyles(in: child)?.first { $0.type == PPTRecordType.styleTextProp9Atom }?.dataRange ?? style9
                 // A placeholder's atom: its position, then what it is for.
                 for atom in stream.records(in: child.dataRange) where atom.type == PPTRecordType.placeholderAtom && atom.length >= 5 {
                     if let kind = try? stream.bytes.u8(atom.dataOffset + 4), Self.furniturePlaceholders.contains(kind) { isLeftOut = true }
@@ -605,6 +636,7 @@ private struct PPTShapeReader {
             }
         }
         guard !isLeftOut else { return shape }
+        if let style9 { text?.style9Range = style9 }
         // A shape with words is read by them; one without, by its description.
         let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream, styles: styles) } ?? []
         if let text, !paragraphs.isEmpty {

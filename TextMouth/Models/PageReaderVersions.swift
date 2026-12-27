@@ -400,7 +400,9 @@ enum PageReaderVersions {
             // one there too, so that the Pictures setting applies (B257), and a
             // picture without one says so (FR62). A PowerPoint
             // paragraph's bullet or number is its file's too (FU17).
-            return "1.1.0"
+            // At "1.1.1" an automatic number in a PowerPoint 2000 file
+            // replaces its old bullet (FU127).
+            return "1.1.1"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. At "1.1.0" it is written as every slide deck is, its
@@ -491,6 +493,7 @@ enum PageReaderVersions {
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
         .docx: ("1.5.0", "1.6.0"),
+        .slides: ("1.1.0", "1.1.1"),
         .braille: ("1.5.1", "1.6.0"),
     ]
 
@@ -524,6 +527,11 @@ enum PageReaderVersions {
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+        // Only a legacy PowerPoint list could have gained these numbers.
+        if book.format == .slides {
+            guard ["ppt", "pps", "pot"].contains(book.bookFileURL.pathExtension.lowercased()) else { return { _ in false } }
+            return { $0.range(of: #"(?m)^ *- "#, options: .regularExpression) != nil }
+        }
         // BRF and PEF need their source for the second names. A BRL has
         // no pages. eBraille's own page list already prefers print names.
         if book.format == .braille {

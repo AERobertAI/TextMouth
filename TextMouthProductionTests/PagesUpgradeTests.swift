@@ -37,7 +37,7 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
             .slides,
             // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
             .iworkKeynote,
@@ -50,6 +50,16 @@ final class PagesUpgradeTests: XCTestCase {
             XCTAssertEqual(PageReaderVersions.isOutdated(format: format, stored: nil, tables: nil),
                            withPages.contains(format), format.rawValue)
             XCTAssertFalse(PageReaderVersions.isOutdated(format: format, stored: current, tables: nil), format.rawValue)
+        }
+    }
+
+    /// Only a bullet in a legacy PowerPoint file might stand for a number.
+    func testLegacyPowerPointNumbersOnlyRevisitDecksWithBullets() throws {
+        for ext in ["ppt", "PPS", "pot", "odp"] {
+            let book = Book(title: "Talk", format: .slides, filePath: "/Users/reader/Talk.\(ext)", md5Hash: "m", pageReaderVersion: "1.1.0")
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertEqual(changed("# Start\n\n  - An item"), ext != "odp", ext)
+            XCTAssertFalse(changed("# Start\n\nLine - text"), ext)
         }
     }
 

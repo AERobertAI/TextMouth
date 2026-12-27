@@ -22,7 +22,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
 - A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
   In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
-  In an OpenDocument or PowerPoint 97-2003 file, a number is shown as a bullet.
+  PowerPoint 2000 and later can give an item an automatic number, including a list that begins above 1.
+  An OpenDocument presentation shows a number as a bullet.
   Any other list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
 - A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).

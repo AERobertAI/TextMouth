@@ -91,7 +91,7 @@ package enum LegacyPowerPointSlides {
         _ paragraph: LegacyPowerPointDeck.Paragraph, budget: SlideReadingBudget
     ) throws -> SlideBlock {
         try budget.spend(text: paragraph.text)
-        let isListItem = paragraph.hasBullet ?? false
-        return .paragraph(SlideParagraph(text: paragraph.text, level: paragraph.level, list: isListItem ? .bulleted : .none))
+        let list: SlideParagraph.ListKind = paragraph.number != nil ? .numbered : (paragraph.hasBullet == true ? .bulleted : .none)
+        return .paragraph(SlideParagraph(text: paragraph.text, level: paragraph.level, list: list, number: paragraph.number))
     }
 }

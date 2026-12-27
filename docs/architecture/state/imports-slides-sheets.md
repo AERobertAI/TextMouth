@@ -20,7 +20,8 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
   A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.
-  Automatic numbers (the PowerPoint 2000 records) are not read, so such an item has a bullet.
+  For automatic numbers, the PowerPoint 2000 tag gives each group of character runs a style, on the shape or in the document for a placeholder.
+  The same counter serves both PowerPoint readers.
 - `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
   `SlideBookWriter` uses `SlideWording.heading(number:title:)` for numbered headings, including Keynote's.
   With slide numbers off it keeps the title or uses `SlideWording.untitled`.
