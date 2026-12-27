@@ -18,7 +18,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
     /// the second (train 1128-2138).
     private func openSettingsAtTheSyncSection() throws -> XCUIApplication {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .sync)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         try scrollToTheRun(from: app.buttons[Self.setUp], through: app.buttons[Self.join], in: app)
         return app
@@ -63,7 +63,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     func testSetUpAndStopThroughASandboxFolder() throws {
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent("sync-ui-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path])
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path], settingsAt: .sync)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let setUp = app.buttons[Self.setUp]
         // Scrolled with the screen left still: a tap while the list still coasts from a swipe only stops the scroll, and
@@ -122,7 +122,8 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// button, so every element's label is read, and the test fails if one says it. (That the summary line carries no such
     /// action is `PhoneSyncSettingsTests`'s: this screen can't list a line's actions.)
     func testTheLibraryShowsNothingCalledSyncNowWhileOff() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        // Leave the next test the same empty library, ready for its visit to Settings.
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .sync)
         XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No library:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         XCTAssertFalse(elements.contains { $0.label.contains("Sync Now") }, Self.describe(elements))

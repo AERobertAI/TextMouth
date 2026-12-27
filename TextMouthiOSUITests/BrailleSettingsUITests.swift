@@ -19,7 +19,9 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     /// Opens Settings from the library and scrolls to the Braille code row, which waits among the later sections.
     /// A test that `onlyReads` may take the app from the test before it.
     private func openSettingsAtTheBrailleRow(onlyReads: Bool) throws -> XCUIApplication {
-        let app = try onlyReads ? appToRead(on: .emptyLibrary) : launch(sendingTheBook: false)
+        let app = try onlyReads
+            ? appToRead(on: .emptyLibrary, settingsAt: .braille)
+            : launch(sendingBookAt: nil, settingsAt: .braille)
         try scrollToTheBrailleRow(afterOpeningSettingsIn: app)
         return app
     }

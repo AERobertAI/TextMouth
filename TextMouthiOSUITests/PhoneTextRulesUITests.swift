@@ -62,7 +62,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// are and how many are on as its value. One test, so the screen is
     /// launched once for all three.
     func testTheTextScreenPassesTheAuditAndHasTheMacsOrder() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .text)
         try openTheTextScreen(in: app)
         try audit(app, screen: "Text", informing: .dynamicType, accepting: [.navigationTitle("Text")])
 
@@ -132,7 +132,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// fields, the switches, and the Test group in order; Cancel closes it
     /// with the rule as it was.
     func testARuleOpensItsEditorAndCancelLeavesItAsItWas() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .text)
         try openTheTextScreen(in: app)
         let rule = app.buttons[Self.firstStandardRule]
         XCTAssertTrue(rule.waitForExistence(timeout: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")
@@ -163,7 +163,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// Reset to Defaults asks first, with the Mac's title and its sentence
     /// naming how many rules it replaces; Cancel changes nothing.
     func testResetAsksFirstAndCancelChangesNothing() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .text)
         try openTheTextScreen(in: app)
         let reset = app.buttons[Self.resetTextRules]
         XCTAssertTrue(reset.appears(within: Self.patience), "No Reset to Defaults:\n\(app.debugDescription)")
@@ -191,7 +191,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     func testARuleIsTurnedOffFromItsMenuAndTheCountsFollow() throws {
         // Only the menu's commands and the new values matter. With motion XCTest can wait a minute on each
         // side of the same open menu, even though the long press is well past the launch's first touch.
-        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations, settingsAt: .text)
         try openTheTextScreen(in: app)
         let rule = app.buttons[Self.firstStandardRule]
         XCTAssertTrue(rule.appears(within: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")
@@ -226,7 +226,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// at the end of the list, whole as VoiceOver reads it.
     func testARuleIsAddedByTyping() throws {
         try requireSound("Typing")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .text)
         try openTheTextScreen(in: app)
         let title = "Add Substitution Rule"
         tap(app.buttons["Add a new substitution rule"], until: app.navigationBars[title], in: app, what: "Add Rule")
@@ -261,7 +261,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// filter chain's field in Filter Presets is set up as this one is.
     func testAPatternKeepsTheQuotesAndHyphensTyped() throws {
         try requireSound("Typing")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .text)
         try openTheTextScreen(in: app)
         let title = "Add Substitution Rule"
         tap(app.buttons["Add a new substitution rule"], until: app.navigationBars[title], in: app, what: "Add Rule")
