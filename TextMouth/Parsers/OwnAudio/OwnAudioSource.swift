@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import os
+import TextMouthArchives
 import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
@@ -241,22 +242,9 @@ package enum OwnAudioLittleEndian {
 /// The standard CRC-32 (polynomial 0xEDB88320), which True Audio and
 /// Monkey's Audio put after their headers and frames.
 package enum OwnAudioCRC32 {
-    /// The 256 values a byte steps the checksum by.
-    private static let table: [UInt32] = (0..<256).map { index in
-        var value = UInt32(index)
-        for _ in 0..<8 { value = value & 1 != 0 ? (value >> 1) ^ 0xEDB8_8320 : value >> 1 }
-        return value
-    }
-
-    /// The checksum of `bytes[range]`; the range must lie inside the bytes.
+    /// The same CRC-32 as an archive member, over the caller's checked range.
     package static func checksum(_ bytes: [UInt8], in range: Range<Int>) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        table.withUnsafeBufferPointer { table in
-            bytes.withUnsafeBufferPointer { bytes in
-                for index in range { crc = (crc >> 8) ^ table[Int((crc ^ UInt32(bytes[index])) & 0xFF)] }
-            }
-        }
-        return crc ^ 0xFFFF_FFFF
+        ArchiveCRC32.checksum(bytes[range])
     }
 }
 
