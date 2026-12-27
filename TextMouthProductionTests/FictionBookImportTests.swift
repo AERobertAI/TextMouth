@@ -79,7 +79,7 @@ final class FictionBookImportTests: XCTestCase {
         try Data(xml.utf8).write(to: file)
         let book = try importedForTest(file).book
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
-        let before = try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true)
+        let before = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
         XCTAssertFalse(before.contains("picture: machine"))
 
         // Bytes are a stand-in. As in the EPUB tests, no recognition runs.
@@ -93,7 +93,7 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertNil(prepared.pictures.bytes(atPath: "twice"))
         let line = PictureDescription(digest: place.digest, mark: "Image.", text: "Three columns.", createdAt: Date())
         try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [line]), into: book.tmbDirectory)
-        let after = try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true)
+        let after = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
         XCTAssertEqual(after.components(separatedBy: "<!-- picture: machine ").count - 1, 2)
         XCTAssertEqual(after.components(separatedBy: MarkdownLiteral.escaped(line.text)).count - 1, 2)
         XCTAssertTrue(after.contains("The account totals"))
