@@ -765,7 +765,8 @@ final class GoToPageTests: XCTestCase {
 
     /// The same from inside plain text: as the panel closes, VoiceOver is asked
     /// for the text, which begins at the reading position after the jump and
-    /// after Cancel (B291).
+    /// after Cancel (B291). Asked for from a button in the window, it is asked
+    /// back to that button.
     func testThePagePanelAskedForFromPlainTextGoesBackIntoIt() throws {
         let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
         defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
@@ -775,8 +776,9 @@ final class GoToPageTests: XCTestCase {
         for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
-                var asked: [String] = []
-                VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+                // Who is asked is read after the press: in the middle of one, a question to SwiftUI's button makes the press answer false.
+                var asked: [AnyObject] = []
+                VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }
                 reader.currentCharacterOffset = 120
@@ -804,7 +806,8 @@ final class GoToPageTests: XCTestCase {
                     try pressButton(named: button, in: view)
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
                     // On a slow Mac it is asked twice before it can follow here.
-                    XCTAssertEqual(Set(asked), isInText ? [ReaderTextArea.accessibilityID] : [], what)
+                    let names = asked.map { $0 === percent ? "the button" : $0.accessibilityIdentifier?() ?? "no identifier" }
+                    XCTAssertEqual(Set(names), [isInText ? ReaderTextArea.accessibilityID : "the button"], what)
                     VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words(in: view), "the text has gone"))
                 }
             }
