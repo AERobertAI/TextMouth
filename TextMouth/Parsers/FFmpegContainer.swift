@@ -206,7 +206,8 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
             let rates = [44_100.0, 48_000, 37_800, 32_000]
             let index = Int(bytes[offset] >> 5)
             guard index < rates.count else { return nil }
-            return Double(count - skip) / rates[index]
+            let seconds = Double(count - skip) / rates[index]
+            return AudioMediaProbe.isPlayableLength(seconds) ? seconds : nil
         }
         return nil
     }

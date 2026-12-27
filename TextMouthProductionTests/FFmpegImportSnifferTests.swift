@@ -106,6 +106,11 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast())))
         XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast()) + [0]))
         XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array("MPCKSH".utf8) + Array(repeating: 0xFF, count: 10)))
+        // The CRC is right, but 2^42 samples at 44.1 kHz would give a
+        // cue sheet a section over three years long.
+        let tooLong = joinedBytes(Array("MPCKSH".utf8), [18, 0xCA, 0xAD, 0xF9, 0xBB],
+                                  [8, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 0, 0, 0])
+        XCTAssertNil(FFmpegContainer.musepack8Duration(in: tooLong))
     }
 
     /// Each container only ffmpeg reads names the demuxer ffmpeg knows it by
