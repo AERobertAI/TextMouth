@@ -428,7 +428,7 @@ extension LibraryViewModel: FeedLibraryHost {
     private func feedFolder(
         named name: String, under parent: String, in proposed: inout Library, isGroup: Bool
     ) throws(FeedFolderError) -> BookFolder {
-        let base = FeedFolderNaming.baseName(for: name)
+        let base = isGroup ? FeedFolderNaming.groupName(for: name) : FeedFolderNaming.baseName(for: name)
         for name in FeedFolderNaming.candidates(for: base) {
             do {
                 return try proposed.createFolderThrowing(name: name, parentPath: parent)
@@ -509,6 +509,21 @@ enum FeedFolderNaming {
     static let maximumLength = 80
     /// How many numbered names are tried before giving up: " 2" to " 99".
     static let maximumNumber = 99
+    /// Keep the longest suffix available even for a name of wide letters.
+    private static let roomForName = FileNameLength.limit - FileNameLength(of: " \(maximumNumber)")
+
+    /// A reserved group still has a name worth keeping. Give it the
+    /// first numbered spelling, as for a name occupied by another feed.
+    /// Leave a real group called "Feed" for feeds filed there on purpose.
+    static func groupName(for name: String) -> String {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if title == "." || title == ".." { return "_" + title }
+        let rule = FolderPathEquivalence.library
+        if title.lowercased().hasSuffix(".tmb") || BookFolder.reservedNames.contains(where: { rule.areEquivalent(title, $0) }) {
+            return baseName(for: title + " 2")
+        }
+        return baseName(for: title)
+    }
 
     /// Reserve the last level for the feed. Join excess OPML names on the
     /// deepest available group, or on the feed itself when the listener
@@ -531,8 +546,8 @@ enum FeedFolderNaming {
     /// word where it can be, or "Feed" for a title no folder name can hold.
     static func baseName(for title: String) -> String {
         guard let normalized = BookFolder.normalizedName(title) else { return "Feed" } // l10n: no (a folder name made on disk, stored as made)
-        guard normalized.count > maximumLength else { return normalized }
-        let cut = String(normalized.prefix(maximumLength))
+        let cut = normalized.prefix(maximumLength).droppingMarksAFileNameRefuses().fileNamePrefix(within: roomForName)
+        guard cut != normalized else { return normalized }
         // Cut at the last space, unless that leaves too little of the title.
         if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) >= maximumLength / 2 {
             return BookFolder.normalizedName(String(cut[..<space])) ?? cut

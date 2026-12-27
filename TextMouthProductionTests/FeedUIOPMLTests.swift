@@ -308,6 +308,53 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(parent)/Serials")
     }
 
+    /// A category's private key and a package name cannot become groups
+    /// or silently send their feeds into an unrelated folder named Feed.
+    func testReservedOPMLNamesKeepTheirOwnGroups() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLReserved")
+        let parent = world.folder.path
+        let feed = try world.library.createFolderReturningFolder(name: "Feed", parentPath: parent)
+        let reserved = try XCTUnwrap(LibraryCategory.allItems.sortSettingsKey)
+        try FolderPathEquivalence.withLibraryRule(.caseInsensitive) {
+            for (n, group) in [reserved, reserved.uppercased(), "Talks.TMB"].enumerated() {
+                let id = try world.library.makeFeedFolder(named: "New \(n)", inParentPath: parent, groups: [group])
+                let expected = n == 2 ? "Talks.TMB 2" : "\(reserved) 2"
+                XCTAssertEqual(world.library.feedFolderPath(forFolderID: id), "\(parent)/\(expected)/New \(n)")
+            }
+        }
+        XCTAssertFalse(world.library.library.folders.contains { $0.parentPath == feed.fullPath })
+    }
+
+    /// Reuse the existing spelling on an insensitive volume. A missing
+    /// accent is a different name even when both names ignore capitals.
+    func testOPMLGroupsUseTheVolumeRuleForCapitalsAndKeepAccents() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLCase")
+        let parent = world.folder.path
+        let cafe = try world.library.createFolderReturningFolder(name: "Café", parentPath: parent)
+        try FolderPathEquivalence.withLibraryRule(.caseInsensitive) {
+            let same = try world.library.makeFeedFolder(named: "One", inParentPath: parent, groups: ["CAFE\u{301}"])
+            let another = try world.library.makeFeedFolder(named: "Two", inParentPath: parent, groups: ["Cafe"])
+            XCTAssertEqual(world.library.feedFolderPath(forFolderID: same), "\(cafe.fullPath)/One")
+            XCTAssertEqual(world.library.feedFolderPath(forFolderID: another), "\(parent)/Cafe/Two")
+        }
+    }
+
+    /// Eighty characters can cost more than a directory name permits.
+    /// Keep whole characters and space for the number of a second feed.
+    func testOPMLFolderNamesFitOnDiskWithTheirNumber() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLUnicode")
+        let title = String(repeating: "📻", count: 80)
+        let base = FeedFolderNaming.baseName(for: title)
+        XCTAssertTrue(title.hasPrefix(base))
+        XCTAssertFalse(base.isEmpty)
+        XCTAssertTrue(FileNameLength(of: base + " 99").fits(in: .limit))
+        let parent = world.folder.path
+        let first = try world.library.makeFeedFolder(named: title, inParentPath: parent, groups: ["Read"])
+        let second = try world.library.makeFeedFolder(named: title, inParentPath: parent, groups: ["Read"])
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: first), "\(parent)/Read/\(base)")
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: second), "\(parent)/Read/\(base) 2")
+    }
+
     /// A long path keeps the outer groups and joins only the levels that
     /// cannot fit. A slash in a label never becomes a path separator.
     func testGroupsAtTheLibraryDepthLimit() throws {
