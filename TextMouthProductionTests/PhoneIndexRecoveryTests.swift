@@ -6,6 +6,32 @@ import XCTest
 /// isolated library. No sync folder or network is involved.
 @MainActor
 final class PhoneIndexRecoveryTests: XCTestCase {
+    /// Deleting an empty folder can leave its directory on disk. A readable folder list can distinguish
+    /// it from a real empty folder. A cut-off one cannot, so keep both in that case (FU74).
+    func testRebuildOnlyAddsEmptyDirectoriesWhenTheFolderListIsLost() throws {
+        _ = try makeCurrentDataDirectory("folder-recovery")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let kept = BookFolder(name: "Talks")
+        let left = TextMouthPaths.libraryDir.appendingPathComponent("Removed", isDirectory: true)
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+
+        try sandbox.stage(.unreadableLayout, of: Library(folders: [kept]), at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.folders.map(\.id), [kept.id])
+        model.retryLibraryIndex()
+        model.buildProvisionalLibrary()
+        model.rebuildLibraryIndex()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.folders.map(\.id), [kept.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: left.path))
+
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let fresh = LibraryViewModel(initializeServices: false)
+        fresh.loadLibraryIndex()
+        XCTAssertTrue(fresh.library.folders.contains { $0.fullPath == "Removed" })
+    }
+
     /// One episode's record can be unreadable when recovery starts. Try Again must take its row from
     /// the feed index, even when the session already holds another episode of that feed (FU74).
     func testTryAgainKeepsEveryEpisodeOfAPartlyReadFeed() throws {

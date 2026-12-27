@@ -5422,8 +5422,8 @@ enum FileImportService {
     /// Index would save a library whose folders had vanished.
     ///
     /// Which folders count is the caller's choice:
-    /// - The folders on disk too (the default), when there is no index to go
-    ///   by: the provisional library shown while the index cannot be read
+    /// - The folders on disk too (the default), when there is no complete
+    ///   folder list: recovery with missing or unreadable folder rows
     ///   (`LibraryViewModel.buildProvisionalLibrary()`), and the startup
     ///   repair of a library that began with no books and no folders, its
     ///   library.json missing or empty.
