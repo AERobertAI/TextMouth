@@ -2568,6 +2568,13 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 			if (!end_of_computer_braille(cells, i, end, &after)) after = end;
 			put_cells(out, cells, i, after);
 			i = after;
+			/* After a computer capital, liblouis takes a letter sign
+			   for a semicolon or part of a contraction. Give the letter
+			   its own word. place_own_cells takes the gap back out. */
+			if (i < end && cells[i] == CELL_56) {
+				put_cell(out, OWN_DOTS);
+				put_cell(out, CELL_BLANK);
+			}
 			memset(&part, 0, sizeof part);
 			numbers.marks_end = i;
 			continue;

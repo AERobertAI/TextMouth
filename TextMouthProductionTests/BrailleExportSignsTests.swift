@@ -906,6 +906,20 @@ final class BrailleExportSignsTests: XCTestCase {
         ], contracted, readsAs: [".a_b -- again", "(=c++)-thing"])
     }
 
+    /// Join the two codes where computer braille ends with a capital.
+    /// The next letter sign used to turn "g" into "ong" or leave a
+    /// semicolon before "ç". The cents sign has no letter sign.
+    func testALetterSignAfterAComputerCapitalStartsALetter() throws {
+        for table in [contracted, uncontracted] {
+            let name = try XCTUnwrap(written([".aF"], table).first)
+            let letters = try written(["g", "ç", "¢"], table)
+            let read = try BrailleTranslator.translate(
+                letters.map { brailleCells(name + $0) }, table: table, direction: .brailleToPrint, workingIn: work
+            )
+            XCTAssertEqual(read, [".aFg", ".aFç", ".aF¢"], table)
+        }
+    }
+
     /// Unlike the contractions for "to", "by" and "into", a literal
     /// file ending stands apart from the word or number after it
     /// (EBAE Appendix C §3h). A mid-sentence dash still touches it.
