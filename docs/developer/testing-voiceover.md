@@ -93,6 +93,11 @@ Record a missing, repeated or cut-off reading even if the final control is right
 - **`currentSpeech` repeats VoiceOver's last words at every call, and VoiceOver says nothing for it.**
   Twenty equal answers in two seconds are one phrase, and whether VoiceOver said it twice they can't tell.
   `phrases` puts equal answers together, and `TEXTMOUTH_UI_LOG` ([building for the iPhone](building-ios.md)) hands a test the app's lines on where VoiceOver landed, with their times.
+- **An iPhone test turns VoiceOver on before the app starts, as a listener has it, and moves from the controls to what it checks.**
+  Turned on later, VoiceOver lists the screen anew and finds what it would have passed over, as it did with the formatted text (B357).
+- **VoiceOver reads a web page before XCTest asks it for anything.**
+  iOS decides once for each kind of element in a process whether a web text's value is its own words: yes where a test tool asks first, no where VoiceOver does.
+  Where XCTest had asked first, VoiceOver said every paragraph twice and left out the headings' levels, whatever the app did (B356).
 - **Go to a button in a web page by VoiceOver's moves, not by a tap.**
   VoiceOver's landing scrolls the page, and XCTest can take the button's place from before that: once in fourteen presses the tap fell 38 points beside it, on nothing.
   The double tap that followed pressed a button VoiceOver wasn't on, and VoiceOver ended up below the text.
@@ -110,9 +115,10 @@ The research page holds the runs and the times.
 ## The formatted text tests
 <!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: FU46 -->
 
-`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, phase 4's test of a web link, B58's pause test, and three tests of a long page's cost.
+`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, phase 4's test of a web link, B58's pause test, two tests of the way to the text, and three of a long page's cost.
 They follow the probe's rules above, and the two of phase 2 and the pause test press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
-Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, `VOPROBE formatted-pause`, `VOPROBE formatted-structure`, `VOPROBE formatted-links`, or `VOPROBE formatted-size` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
+Each test writes its calls on `VOPROBE` lines of `ios-ui.log`, with its own name: `formatted-hold`, `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-structure`, `formatted-links`, or `formatted-size`.
+The result keeps them whether the test passes, fails, or never ends.
 The tests that play fail by name on any "Current location" VoiceOver says while the book plays (`currentLocationLines`).
 The page marks a paragraph only while the book rests, since a mark that went with the speech made VoiceOver say it once a paragraph ([Following the speech](../architecture/formatted-text.md#following-the-speech)).
 
@@ -127,6 +133,7 @@ The page marks a paragraph only while the book rests, since a mark that went wit
 - `testMoveVoiceOverFollowsTheSpeechInTheTextAndNotOutsideIt` (the follow test): with Move VoiceOver to the spoken paragraph on, VoiceOver, once in the text, goes to later paragraphs without being moved.
   Put on Skip forward: Sentence, a control outside the text, it stays there while the book plays on (question 46: nothing brings it back).
   The setting is turned on as an iPhone that had Follow in Braille on has it, by the old preference at launch, so the carried value is tested too.
+- `testVoiceOverFindsTheTextOfABookJustOpened` and `testVoiceOverFindsTheTextOfABookOpenedFromTheLibrary` (the way tests, B357): VoiceOver, on before the app starts, moves back from Play to the text's last three paragraphs, and forward to Play again.
 - `testVoiceOverReadsTheBooksListsAndTable` (the structure test): the book is a Markdown file of a bulleted list holding emphasis, a task list, a list numbered from 3, a table with a header row, a quotation, and code, each after a paragraph that says what follows.
   The book is never played, so the test makes no sound, and its mark, set before VoiceOver is turned on, never changes.
   VoiceOver moves forward from the reader's top, at most 50 moves, until the last paragraph, and every move's words are a `VOPROBE formatted-structure` line.
