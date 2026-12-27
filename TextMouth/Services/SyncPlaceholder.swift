@@ -37,23 +37,33 @@ enum SyncPlaceholder {
     ) throws -> Book {
         var book = newBook.book
         let content = newBook.content
-        guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
         book.dateAdded = content.dateAdded
-        if book.tmbDirectoryName.isEmpty { book.tmbDirectoryName = packageName(for: book, in: libraryDirectory) }
-        guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
-
-        let package = packageDirectory(of: book, in: libraryDirectory)
+        let package = try checkedPackage(for: &book, in: libraryDirectory)
         book.nameFile(in: package)
         book.takeFiles(of: content)
         try write(book, holding: content, storeID: storeID, at: package)
         return book
     }
 
+    /// Check the folder before looking for a free name. Both kinds of
+    /// placeholder must stay inside the library, even on a repeated merge.
+    private static func checkedPackage(for book: inout Book, in libraryDirectory: URL) throws -> URL {
+        guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
+        if book.tmbDirectoryName.isEmpty { book.tmbDirectoryName = packageName(for: book, in: libraryDirectory) }
+        guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
+        return packageDirectory(of: book, in: libraryDirectory)
+    }
+
+    /// Both packages need the same record before the pointer or web marker.
+    private static func writeRecord(_ book: Book, at package: URL) throws {
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try book.saveBookInfoThrowing(inPackageAt: package)
+    }
+
     /// Writes the placeholder of `book`, whose files are `content` in the store `storeID`, at `package`: the record of
     /// the row, and the pointer, which says that none of the files is here.
     static func write(_ book: Book, holding content: SyncContent, storeID: UUID, at package: URL) throws {
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        try book.saveBookInfoThrowing(inPackageAt: package)
+        try writeRecord(book, at: package)
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: book.id, manifest: content.manifest, uploaded: nil, files: []
         )
@@ -74,13 +84,9 @@ enum SyncPlaceholder {
     /// - Throws: `Failure` for a name or folder the library refuses, or the file system's error.
     static func makeWebPackage(for book: Book, libraryDirectory: URL = TextMouthPaths.libraryDir) throws -> Book {
         var book = book
-        guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
-        if book.tmbDirectoryName.isEmpty { book.tmbDirectoryName = packageName(for: book, in: libraryDirectory) }
-        guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
-        let package = packageDirectory(of: book, in: libraryDirectory)
+        let package = try checkedPackage(for: &book, in: libraryDirectory)
         book.filePath = package.appendingPathComponent(defaultContentName).path
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        try book.saveBookInfoThrowing(inPackageAt: package)
+        try writeRecord(book, at: package)
         try SavedFile.write(Data(), to: package.appendingPathComponent(webMarkerName))
         return book
     }
