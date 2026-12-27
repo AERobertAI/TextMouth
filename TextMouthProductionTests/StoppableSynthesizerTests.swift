@@ -359,6 +359,36 @@ final class StoppableSynthesizerTests: XCTestCase {
         }
     }
 
+    /// A stopped preview can give no more reports. Its owner no longer
+    /// has a current synthesizer, but its keeper still has those systems.
+    func testClosingAfterStoppingEveryPreviewReleasesAllUnreportedStops() throws {
+        let systems = SilentSystemSynthesizers()
+        let keeper = autoreleasepool {
+            let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+            for _ in 0..<3 {
+                preview.speak(Self.utterance("sample"))
+                preview.stopSpeaking(at: .immediate)
+            }
+            let keeper = preview._keeperForTesting
+            withExtendedLifetime(preview) {
+                XCTAssertEqual(systems.made.filter { keeper.holdsAnything(on: $0) }.count, 3)
+            }
+            return keeper
+        }
+        XCTAssertEqual(systems.made.filter { keeper.holdsAnything(on: $0) }.count, 0)
+        // Hold the original delegate until after the simulated reports so
+        // a regression can never read a dangling delegate.
+        try withExtendedLifetime(keeper) {
+            for system in systems.made {
+                XCTAssertEqual(system.stops, 1)
+                system.takesStops = true
+                report(.start, of: try XCTUnwrap(system.handed.first), on: system)
+                XCTAssertEqual(system.stops, 2)
+                XCTAssertNil(system.delegate)
+            }
+        }
+    }
+
     /// Freed while its synthesizer has yet to start, it stops it; the keeper
     /// stays, stops the start that comes all the same, and goes on the turn
     /// after the synthesizer reports the end of all it held.

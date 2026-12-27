@@ -40,7 +40,8 @@ If the old one starts anyway, its delegate, `SynthesizerKeeper`, sends another s
 If the stop at the start is refused, each word the old synthesizer reports sends another stop until it accepts one.
 The keeper forwards reports on the main thread.
 It holds each utterance until its finish, a later start, the finish or cancel after an accepted stop, or a system cancellation.
-When an owner goes away, the keeper retains itself and the synthesizer while it awaits reports.
+When an owner goes away, the keeper retains itself and the current synthesizer while it awaits the stop it just sent.
+It releases older previews, including ones stopped before closing that have yet to report an end.
 Even when a worker frees `SpeechService`, the keeper stops speech and the timers and rendered audio stop on the main thread.
 Each accepted stop marks only the utterances it reached first.
 A finish racing that stop releases the queue the stop cleared, without waiting for a cancellation that may never come.

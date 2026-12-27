@@ -264,17 +264,19 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
             let last = current
             if let last { detachIfIdle(last) }
             current = nil
-            // Each synthesizer once, in the order it was first handed
-            // something the owner still held.
+            // Include previews stopped before their owner went away.
+            // Those systems may never send another report.
             var holding: [AVSpeechSynthesizer] = []
-            for entry in queue.entries where entry.letGoAt == nil && !holding.contains(where: { $0 === entry.synthesizer }) {
+            for entry in queue.entries where !holding.contains(where: { $0 === entry.synthesizer }) {
                 holding.append(entry.synthesizer)
             }
             for synthesizer in holding {
-                letGo(of: synthesizer)
-                // A replaced synthesizer may never report again after
-                // a stall. Nothing the owner needs remains on it.
-                if synthesizer !== last {
+                let abandoned = letGoTime(of: synthesizer) != nil
+                if !abandoned { letGo(of: synthesizer) }
+                // Keep only the system whose stop we just requested
+                // for the active preview or reader. Guard older starts
+                // without holding on to the systems that could send them.
+                if abandoned || synthesizer !== last {
                     queue.discard(synthesizer)
                     detachIfIdle(synthesizer, mayStartLate: true)
                 }
@@ -562,10 +564,9 @@ final class StoppableSynthesizer: LibraryInfoSynthesizing {
     /// The keeper, which tests follow past this synthesizer's end.
     var _keeperForTesting: SynthesizerKeeper { keeper }
 
-    /// Freed, it lets go of what it still holds, so nothing speaks on for an
-    /// owner that is gone. One that never spoke has nothing to let go of.
+    /// Even without a current synthesizer the keeper can still be waiting
+    /// for a previously stopped preview.
     deinit {
-        guard current != nil else { return }
         keeper.letGoAsTheOwnerGoes()
     }
 }
