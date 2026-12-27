@@ -101,17 +101,41 @@ final class FFmpegImportSnifferTests: XCTestCase {
     /// The SV8 stream header counts 198,450 stereo samples. A cut packet,
     /// a bad checksum or an unending size must never supply a length.
     func testMusepackLengthNeedsAWholeCheckedHeader() throws {
+        /// Use the same bounded packet reads as the converter.
+        func duration(_ bytes: [UInt8]) -> TimeInterval? {
+            FFmpegContainer.musepack8Duration(in: OwnAudioBytes(bytes))
+        }
         let source = try formatSampleURL("mpc/tone.mpc")
         let bytes = try XCTUnwrap(AudioContentSniffer.firstBytes(of: source, upTo: 18))
-        XCTAssertEqual(FFmpegContainer.musepack8Duration(in: bytes), 4.5)
-        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast())))
-        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array(bytes.dropLast()) + [0]))
-        XCTAssertNil(FFmpegContainer.musepack8Duration(in: Array("MPCKSH".utf8) + Array(repeating: 0xFF, count: 10)))
+        XCTAssertEqual(duration(bytes), 4.5)
+        XCTAssertNil(duration(Array(bytes.dropLast())))
+        XCTAssertNil(duration(Array(bytes.dropLast()) + [0]))
+        XCTAssertNil(duration(Array("MPCKSH".utf8) + Array(repeating: 0xFF, count: 10)))
+        // Do not skip an oversized packet or read past audio or the stream end.
+        XCTAssertNil(duration(joinedBytes(Array("MPCKEX".utf8), Array(repeating: 0xFF, count: 8), [0x7F])))
+        for key in ["AP", "SE", "00"] {
+            XCTAssertNil(duration(joinedBytes(Array("MPCK".utf8), Array(key.utf8), [3], Array(bytes.dropFirst(4)))), key)
+        }
         // The CRC is right, but 2^42 samples at 44.1 kHz would give a
         // cue sheet a section over three years long.
         let tooLong = joinedBytes(Array("MPCKSH".utf8), [18, 0xCA, 0xAD, 0xF9, 0xBB],
                                   [8, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 0, 0, 0])
-        XCTAssertNil(FFmpegContainer.musepack8Duration(in: tooLong))
+        XCTAssertNil(duration(tooLong))
+    }
+
+    /// An optional 512-byte packet puts the stream header beyond the
+    /// window used to identify the container. Its size includes the key.
+    func testMusepackChecksItsLengthBeyondTheSniffingWindow() throws {
+        let file = try copyOfFormatSample("mpc/tone.mpc")
+        let source = try Data(contentsOf: file)
+        var prefixed = Data(source.prefix(4))
+        prefixed.append(contentsOf: [0x45, 0x58, 0x84, 0x00]) // EX, size 512
+        prefixed.append(Data(repeating: 0, count: 508))
+        prefixed.append(source.dropFirst(4))
+        try prefixed.write(to: file)
+        XCTAssertEqual(FFmpegContainer.of(fileAt: file), .musepack8)
+        let recipe = FFmpegAudioConverter.Recipe.ffmpegImport
+        XCTAssertEqual(recipe.statedLength(of: file, as: .musepack8, reported: 3.343673), 4.5)
     }
 
     /// Each container only ffmpeg reads names the demuxer ffmpeg knows it by

@@ -193,8 +193,8 @@ enum FFmpegAudioConverter {
         /// over 3 seconds and failed the check). Musepack SV8's header
         /// counts the final partial packet. Otherwise keep FFmpeg's length.
         func statedLength(of source: URL, as container: FFmpegContainer, reported: TimeInterval?) -> TimeInterval? {
-            if container == .musepack8, let bytes = AudioContentSniffer.firstBytes(of: source, upTo: FFmpegContainer.windowLength) {
-                return FFmpegContainer.musepack8Duration(in: bytes) ?? reported
+            if container == .musepack8 {
+                return FFmpegContainer.musepack8Duration(fileAt: source) ?? reported
             }
             guard self == .afconvert, container == .caf,
                   let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }

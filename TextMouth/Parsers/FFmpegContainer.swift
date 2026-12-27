@@ -170,34 +170,43 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// demuxer's duration counts only whole packets (3.344 s of a 4.5 s
     /// file, FU124). Read the checked SH packet before the first AP.
     /// https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet
-    package static func musepack8Duration(in bytes: [UInt8]) -> TimeInterval? {
-        guard bytes.holds("MPCK") else { return nil }
-        var offset = 4
-        /// A size or count uses up to nine big-endian groups of seven
-        /// bits, with the high bit clear on the last. The result fits Int.
-        func number(until end: Int) -> Int? {
-            var value = 0
-            for _ in 0..<9 {
-                guard offset < end else { return nil }
-                let byte = bytes[offset]
-                offset += 1
-                value = value << 7 | Int(byte & 0x7F)
-                if byte & 0x80 == 0 { return value }
-            }
-            return nil
-        }
+    package static func musepack8Duration(fileAt url: URL) -> TimeInterval? {
+        guard let file = OwnAudioBytes(localFile: url) else { return nil }
+        return musepack8Duration(in: file)
+    }
 
-        while offset <= bytes.count - 3, !bytes.holds("AP", at: offset) {
-            let start = offset
-            offset += 2
+    /// Skip optional packets by size, even beyond the sniffing window.
+    /// Bound both the number of reads and the bytes read from each packet.
+    static func musepack8Duration(in file: OwnAudioBytes) -> TimeInterval? {
+        guard file.readUpTo(at: 0, count: 4).holds("MPCK") else { return nil }
+        var position = 4
+        for _ in 0..<1_000 {
+            // At most 36 bytes for SH: key, size, CRC, version, two
+            // counts and two flag bytes. Each variable field takes up to nine.
+            let bytes = file.readUpTo(at: position, count: 36)
+            guard bytes.count >= 3, bytes.prefix(2).allSatisfy({ (0x41...0x5A).contains($0) }),
+                  !bytes.holds("AP"), !bytes.holds("SE") else { return nil }
+            var offset = 2
+            /// Up to nine big-endian groups of seven bits fit in an Int.
+            /// A clear high bit marks the last group.
+            func number(until end: Int) -> Int? {
+                var value = 0
+                for _ in 0..<9 {
+                    guard offset < end else { return nil }
+                    let byte = bytes[offset]
+                    offset += 1
+                    value = value << 7 | Int(byte & 0x7F)
+                    if byte & 0x80 == 0 { return value }
+                }
+                return nil
+            }
             // Each packet's size includes its two-letter key and size field.
-            guard let size = number(until: bytes.count), size >= offset - start, size <= bytes.count - start else { return nil }
-            let end = start + size
-            if !bytes.holds("SH", at: start) {
-                offset = end
+            guard let end = number(until: bytes.count), end >= offset, end <= file.count - position else { return nil }
+            if !bytes.holds("SH") {
+                position += end
                 continue
             }
-            guard end - offset >= 9, let crc = bytes.bigEndian(UInt32.self, at: offset), crc != 0,
+            guard end <= bytes.count, end - offset >= 9, let crc = bytes.bigEndian(UInt32.self, at: offset), crc != 0,
                   crc == OwnAudioCRC32.checksum(bytes, in: (offset + 4)..<end), bytes[offset + 4] == 8 else { return nil }
             offset += 5
             // The last two bytes give the rate, bands, channels and packet size.

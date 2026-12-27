@@ -24,6 +24,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
   FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
   For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
+  It skips optional packets by size to find the header, reading at most 36 bytes from each of up to 1,000 packets.
   The shared import test uses a tagged recording made with mpcenc (Q13).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.
   It names every file only FFmpeg reads when the Mac app's helper is missing; the iPhone's session, in the app, never is.
