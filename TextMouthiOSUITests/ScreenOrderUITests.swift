@@ -100,7 +100,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader(sendingBookAt: book, textSize: textSize, environment: environment)
         let command = app.buttons["Transcribe Audio…"]
         XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        let actions = app.buttons["Book Actions"]
+        // At the largest text the button stands two screens down. XCUITest scrolls
+        // to it by itself, but touched while the reader still moved: the touch
+        // meant for Book Actions fell on Audio speed (December 27, 2026).
+        if textSize != nil { try swipe(to: actions, towardTheEnd: true, in: app) }
+        tap(actions, until: command, in: app, what: "Book Actions")
         return app
     }
 
