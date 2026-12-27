@@ -193,7 +193,8 @@ enum BookSharedValues {
     /// Extraction read a table of the book with commas; for a spreadsheet, `"columnNames"` or
     /// `"commas"`, as the Spreadsheets switch of the device where it was last turned says. A book that
     /// records none reads one space between a row's cells, as before B26, or, a spreadsheet, commas and
-    /// no names, and projects no key, so only the books whose tables a device read with commas or
+    /// no names, or, a rich text or OpenDocument book, commas (`BookFormat.alwaysReadsTableCommas`),
+    /// and projects no key, so only the books whose tables a device read with commas or
     /// names stamp an entry. A device that has read the book reads it again with
     /// the reading, its places moving with the text, so every device reads the book alike; one that
     /// has not takes it for its first reading, which a content.md lost there would not tell it.

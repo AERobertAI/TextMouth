@@ -72,7 +72,8 @@ package enum HTMLToMarkdownConverter {
     /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:notesPictures:)`
     /// converts that markup, so a reader that has parsed a document for
     /// other reasons need not parse it again. Removing duplicate navigation
-    /// changes `document`.
+    /// changes `document`. Only the rich text and OpenDocument readers
+    /// supply `fromRichDocument`, for the markup they generate themselves.
     package static func convert(
         document: Document,
         readingFlow: PublicationSemantics.ReadingFlow,
@@ -80,7 +81,8 @@ package enum HTMLToMarkdownConverter {
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
         includesPages: Bool = true,
-        notesPictures: Bool? = nil
+        notesPictures: Bool? = nil,
+        fromRichDocument: Bool = false
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
@@ -92,7 +94,7 @@ package enum HTMLToMarkdownConverter {
             body, into: &result,
             context: Context(
                 headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages,
-                notesPictures: notesPictures ?? includesPages
+                notesPictures: notesPictures ?? includesPages, fromRichDocument: fromRichDocument
             )
         )
         return result.trimmingCharacters(in: writtenWhitespace)
@@ -236,7 +238,7 @@ package enum HTMLToMarkdownConverter {
         func ends(_ buffer: String) -> Bool { end == HTMLToMarkdownConverter.wordsEnd(of: buffer) }
 
         /// What stands after the numbers of a list that begins at the end of `buffer`.
-        func nextDelimiter(in buffer: String) -> Character { ends(buffer) && delimiter == "." ? ")" : "." }
+        func nextDelimiter(in buffer: String) -> Character { NumberedListParts.delimiter(after: ends(buffer) ? delimiter : nil) }
 
         /// Notes that `buffer` ends with a list whose numbers end in `delimiter`.
         func note(_ delimiter: Character, endOf buffer: String) {
@@ -279,6 +281,9 @@ package enum HTMLToMarkdownConverter {
         /// 0.6.13, since the launch compares that text with the stored one, and
         /// a web page's reload with the page it had.
         let notesPictures: Bool
+        /// The markup the rich text and OpenDocument readers make. They
+        /// can distinguish a table of cells from a web page's layout.
+        let fromRichDocument: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
         /// The numbered list written last in the buffer being written.
@@ -286,6 +291,8 @@ package enum HTMLToMarkdownConverter {
         /// Where the page markers that end the buffer being written begin; a
         /// buffer of its own has a `TrailingMarkers` of its own.
         var trailing = TrailingMarkers()
+        /// Inside a cell of a `DocumentTable`.
+        var insideCell = false
         /// Inside a link. Markdown cannot nest links, so a link here keeps
         /// only its words.
         var insideLink = false
@@ -380,16 +387,8 @@ package enum HTMLToMarkdownConverter {
             for marker in enclosed.markers {
                 emit(marker, inline: false, into: &result, context: context)
             }
-            // The heading line holds the label the direct reader gives it,
-            // as literal text: one line even when the heading contains a line
-            // break or a block, and no link, emphasis, or code syntax, whose
-            // markers the parser would otherwise have to keep out of the label.
-            // A page-break element inside the heading whose text is only its
-            // page's number keeps that number out of the label, as it keeps it
-            // out of the body text: "Part <page 9>Two" is the heading "Part
-            // Two", and the page is the marker written above.
-            let label = HTMLReadingText.label(of: element, leavingOut: enclosed.unreadPageBreaks)
-            result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
+            let label = headingLine(element, leavingOut: enclosed.unreadPageBreaks, context: context)
+            result += String(repeating: "#", count: level) + " " + label + "\n\n"
             // The label holds words alone, so a picture without any keeps its
             // place, where its description is written later, after the heading.
             for picture in undescribedPictures(in: element, context: context) {
@@ -428,7 +427,12 @@ package enum HTMLToMarkdownConverter {
                 inner.insideLink = true
                 let start = result.utf8.count
                 convertNode(element, into: &result, context: inner)
-                wrap(from: start, in: &result, opener: "[", closer: "](" + MarkdownLiteral.destination(href) + ")")
+                var destination = MarkdownLiteral.destination(href)
+                // A bar in the destination would end a table cell. Literal
+                // text already escapes bars, but an address needs its own
+                // protection that the Markdown reader will undo.
+                if context.fromRichDocument { destination = destination.replacingOccurrences(of: "|", with: "&#124;") }
+                wrap(from: start, in: &result, opener: "[", closer: "](" + destination + ")")
             }
 
         // Images — emit alt text for accessibility, read like any other text.
@@ -441,8 +445,9 @@ package enum HTMLToMarkdownConverter {
                 PictureMarkdown.image(core, source: source, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
-        // Lists
-        case "ul", "ol":
+        // Lists. A cell of a rich text or OpenDocument table fits on one
+        // line, so a list in it gives its items' words alone, as Word's does.
+        case "ul" where !context.insideCell, "ol" where !context.insideCell:
             convertListItems(element, ordered: tag == "ol", into: &result, context: context)
 
         // Blockquotes
@@ -476,6 +481,10 @@ package enum HTMLToMarkdownConverter {
             }
             appendSpaced(HTMLReadingText.inlineText(of: element), to: &result, context: context, codeSpan(_:after:))
 
+        // A rich text or OpenDocument table has the form of a Word document's.
+        case "table" where context.fromRichDocument:
+            result += documentTable(element, context: context).markdown ?? ""
+
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
         case "tr" where TableExtraction.current != nil:
@@ -495,6 +504,33 @@ package enum HTMLToMarkdownConverter {
         }
 
         separate(at: boundary, in: &result, context: context)
+    }
+
+    /// A heading takes one line, even across a break. A web document's
+    /// heading has the direct reader's literal label, leaving out a page
+    /// number already written above the heading. In rich text and ODT the
+    /// writer puts links directly in the heading, apart from the breaks
+    /// and pictures. Keep those links as in a paragraph. The heading list
+    /// reads their labels, and Formatted Text has the destinations too.
+    private static func headingLine(_ heading: Element, leavingOut pages: [Element], context: Context) -> String {
+        guard context.fromRichDocument, heading.children().array().contains(where: { $0.tagName() == "a" }) else {
+            return MarkdownLiteral.escaped(HTMLReadingText.label(of: heading, leavingOut: pages))
+        }
+        var label = ""
+        let local = context.forPart()
+        for child in heading.getChildNodes() {
+            if let element = child as? Element {
+                switch element.tagName() {
+                case "br": appendText(" ", to: &label, context: local)
+                case "img": appendText(HTMLReadingText.alternativeText(of: element) ?? "", to: &label, context: local)
+                case "span": break // An empty page marker, already written.
+                default: convertElement(element, into: &label, context: local)
+                }
+            } else {
+                convertChild(child, into: &label, context: local)
+            }
+        }
+        return label.trimmingCharacters(in: writtenWhitespace)
     }
 
     /// The pictures inside `container` that the author gave no words, as
@@ -527,6 +563,34 @@ package enum HTMLToMarkdownConverter {
         let source = (try? image.attr("src")) ?? ""
         guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
         return "recindex:" + number // l10n: no (an address in the stored text)
+    }
+
+    /// A table that `RTFHTMLWriter` wrote, read as a Word document's is:
+    /// the Markdown of each cell, and the tables nested in it. SwiftSoup may
+    /// put the rows in a `tbody`. Each cell is converted once, since
+    /// conversion emits pages once.
+    private static func documentTable(_ table: Element, context: Context) -> DocumentTable {
+        let rows = table.children().array().flatMap { child in
+            child.tagName() == "tr" ? [child] : child.children().array()
+        }
+        return DocumentTable(rows: rows.map { row in
+            row.children().array().map { cell in
+                var contents: DocumentTable.Cell = []
+                var words = ""
+                var local = context.forPart()
+                local.insideCell = true
+                for child in cell.getChildNodes() {
+                    if let nested = child as? Element, nested.tagName() == "table" {
+                        contents += [.text(DocumentTable.line(of: [words])), .table(documentTable(nested, context: context))]
+                        words = ""
+                        local = local.forPart()
+                    } else {
+                        convertChild(child, into: &words, context: local)
+                    }
+                }
+                return contents + [.text(DocumentTable.line(of: [words]))]
+            }
+        })
     }
 
     /// Write one row of a table read with commas (B26). Each cell is
