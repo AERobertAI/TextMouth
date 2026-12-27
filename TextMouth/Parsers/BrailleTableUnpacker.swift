@@ -162,8 +162,7 @@ package final class BrailleTableUnpacker: Sendable {
     /// error's domain and code, never its description, which may hold a path.
     private static func describe(_ error: Error) -> String {
         if let failure = error as? BrailleTablePackFailure { return failure.description }
-        let underlying = error as NSError
-        return "\(underlying.domain) \(underlying.code)"
+        return error.logSummary
     }
 
     /// Logs `reason` for `file` unless the same reason has been logged before: the set is keyed by the error's domain and code

@@ -1212,8 +1212,7 @@ enum ImportAudioConverter {
             // import was cancelled: that, not a lost chapter list, is what
             // the caller hears.
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            let failure = error as NSError
-            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(failure.domain) \(failure.code)")
+            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(error.logSummary)")
         }
     }
 

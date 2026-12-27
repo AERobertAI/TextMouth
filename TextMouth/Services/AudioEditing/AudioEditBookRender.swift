@@ -228,8 +228,7 @@ enum AudioEditBookRender {
                 try SavedFile.flushAllToDisk(at: staged)
                 try SavedFile.moveReplacing(staged, destination)
             } catch {
-                let failure = error as NSError
-                throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
+                throw AudioEditError.renderFailed(error.logSummary)
             }
         }
         return Result(

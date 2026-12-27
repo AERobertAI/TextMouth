@@ -1005,7 +1005,7 @@ extension LibraryViewModel {
                 let failure = error as NSError
                 let detail = isMissing
                     ? "the file was not found" // l10n: no (log-only: the debug log's wording)
-                    : "\(failure.domain) \(failure.code): \(failure.localizedDescription)"
+                    : "\(failure.logSummary): \(failure.localizedDescription)"
                 DiagnosticLog.event(
                     .storage,
                     "EPUB_METADATA_WRITE_FAILED: book=\(book.id.uuidString.prefix(8)) "

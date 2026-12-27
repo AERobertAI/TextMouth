@@ -312,8 +312,7 @@ final class PlaybackMemoryGuard {
             do {
                 try marker.write()
             } catch {
-                let error = error as NSError
-                DiagnosticLog.event(.app, "AUDIO_MEMORY_QUIT_MARKER_FAILED: error=\(error.domain) \(error.code)")
+                DiagnosticLog.event(.app, "AUDIO_MEMORY_QUIT_MARKER_FAILED: error=\(error.logSummary)")
             }
         }
         /// Saves the library and every pending write; called on the main

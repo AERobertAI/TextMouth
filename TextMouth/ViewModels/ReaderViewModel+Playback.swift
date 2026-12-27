@@ -2752,7 +2752,7 @@ extension ReaderViewModel {
     /// again resumes it.
     private func handleAudioPlaybackFailure(_ failure: AudioPlaybackFailure) {
         guard !hasClosed else { return }
-        let errorDescription = failure.underlyingError.map { "\($0.domain) \($0.code)" } ?? "none"
+        let errorDescription = failure.underlyingError?.logSummary ?? "none"
         DiagnosticLog.event(
             .playback,
             "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(DiagnosticLog.loggablePath(failure.url)) "
