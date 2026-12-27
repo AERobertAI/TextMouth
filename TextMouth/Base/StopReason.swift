@@ -5,11 +5,11 @@ import Foundation
 /// or by the iPhone's own limits on the same work inside the app (DR34,
 /// FMT54). Both platforms' watchdogs give one of these.
 ///
-/// A failure that tells of it holds the reason itself, never its words, so
-/// its sentence says it in the interface's language (`clause`) and the debug
-/// log in English (`words`) (B150). It is here, below the parsers, since two
-/// failures of theirs hold one (`TextutilConverter.Failure` and
-/// `BrailleTranslation.Failure`).
+/// A reason can be said in the interface's language (`clause`) and in
+/// English for the debug log (`words`) (B150). The audio editor gives the
+/// listener the clause where it would give ffmpeg's own words. This type
+/// lives below the parsers because two failures there hold a reason
+/// (`TextutilConverter.Failure` and `BrailleTranslation.Failure`).
 package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     /// The work ran longer than `seconds`.
     case tookTooLong(seconds: TimeInterval)
@@ -17,8 +17,8 @@ package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     case usedTooMuchMemory(bytes: Int64)
     /// The file the work writes did not grow for `seconds`.
     case madeNoProgress(seconds: TimeInterval)
-    /// The work used more than `seconds` of processor time: on the Mac the
-    /// kernel ends the helper then (SIGXCPU).
+    /// The kernel (SIGXCPU) or the watchdog stopped the work after it used
+    /// more than `seconds` of processor time.
     case usedTooMuchProcessorTime(seconds: TimeInterval)
     /// The file the work writes grew past `bytes`.
     case wroteTooMuch(bytes: Int64)

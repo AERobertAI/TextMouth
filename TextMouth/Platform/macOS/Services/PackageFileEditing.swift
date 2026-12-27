@@ -1,6 +1,19 @@
 import AppKit
 import TextMouthBase
 
+/// An editor checks the sessions it owns and ends each in its own way.
+@MainActor
+protocol PackageFileEditor: AnyObject {
+    /// The file watchers and the activation observer for this editor.
+    var files: PackageFileEditing { get }
+    /// A snapshot of the books with open sessions.
+    var editedBookIDs: Set<UUID> { get }
+    /// Check for a save made while the user was in the other app.
+    func check(_ bookID: UUID)
+    /// End one session and stop watching that book's file.
+    func end(_ bookID: UUID)
+}
+
 /// What Edit Text (FR05, `BookTextEditor`) and Edit Manifest (FR17,
 /// `BookManifestEditor`) share: a file of a book's package opened in the
 /// user's own editor, and the edits saved there taken back.
@@ -65,9 +78,8 @@ final class PackageFileEditing {
     /// Whether TextMouth is the active app, so an announcement is heard now
     /// rather than when it becomes active; tests say it is.
     let isAppActive: @MainActor () -> Bool
-    /// Checks every book being edited, as TextMouth becomes active: set by
-    /// the editor that owns this.
-    var checkAll: @MainActor () -> Void = {}
+    /// The editor owns this observer, so the return reference must be weak.
+    weak var editor: (any PackageFileEditor)?
 
     /// The watcher of each edited book's file, by book ID.
     private var watchers: [UUID: FileEventWatcher] = [:]
@@ -158,7 +170,10 @@ final class PackageFileEditing {
     /// being edited for an edit saved meanwhile.
     func appBecameActive() {
         announcePending()
-        checkAll()
+        guard let editor else { return }
+        for bookID in editor.editedBookIDs {
+            editor.check(bookID)
+        }
     }
 
     // MARK: Announcing

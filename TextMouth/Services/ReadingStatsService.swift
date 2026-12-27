@@ -772,13 +772,6 @@ final class ReadingStatsService: ObservableObject {
         qos: .utility
     )
 
-    /// The key of the local day in `timeZone` containing `date`: Gregorian
-    /// "yyyy-MM-dd" in ASCII digits, whatever the user's calendar and
-    /// locale (`ListeningDays`).
-    nonisolated static func dateKey(_ date: Date, in timeZone: TimeZone = .current) -> String {
-        ListeningDays(timeZone: timeZone).key(for: date)
-    }
-
     /// Persist stats to disk on a background queue. Safe to call
     /// from the main thread — the actual encoding and file write
     /// are dispatched asynchronously. Nothing is written while the file

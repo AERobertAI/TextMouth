@@ -46,19 +46,18 @@ package final class ImportCancellation: @unchecked Sendable {
 
     /// Whether the imports sharing this cancellation are to stop.
     package var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
+        lock.withLock { cancelled }
     }
 
     /// Stops the imports sharing this cancellation at their next check, and
     /// tells the work running under `whileRunning(_:then:)` to stop now.
     package func cancel() {
-        lock.lock()
-        cancelled = true
-        let running = Array(handlers.values)
-        handlers.removeAll()
-        lock.unlock()
+        let running = lock.withLock {
+            cancelled = true
+            let running = Array(handlers.values)
+            handlers.removeAll()
+            return running
+        }
         // Outside the lock: a handler may take locks of its own.
         for stop in running { stop() }
     }
@@ -69,16 +68,12 @@ package final class ImportCancellation: @unchecked Sendable {
     /// when `body` ends, however it ends.
     package func whileRunning<Value>(_ stop: @escaping @Sendable () -> Void, then body: () throws -> Value) rethrows -> Value {
         let key = UUID()
-        lock.lock()
-        let alreadyCancelled = cancelled
-        if !alreadyCancelled { handlers[key] = stop }
-        lock.unlock()
-        if alreadyCancelled { stop() }
-        defer {
-            lock.lock()
-            handlers[key] = nil
-            lock.unlock()
+        let alreadyCancelled = lock.withLock {
+            if !cancelled { handlers[key] = stop }
+            return cancelled
         }
+        if alreadyCancelled { stop() }
+        defer { lock.withLock { handlers[key] = nil } }
         return try body()
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Lets synchronous code wait for Swift concurrency work and use its result
 /// (TODO Q08).
@@ -229,7 +230,7 @@ package enum AsyncBridge {
 
     /// The files whose read passed its limit, kept until TextMouth quits.
     /// Reads wait on any background queue, so a lock guards the set.
-    package final class AbandonedReads: @unchecked Sendable {
+    package final class AbandonedReads: Sendable {
         /// The app's: every reading wait remembers into it unless given
         /// another, as tests are.
         package static let session = AbandonedReads()
@@ -251,22 +252,17 @@ package enum AsyncBridge {
             }
         }
 
-        private let lock = NSLock()
-        private var reads: Set<Read> = []
+        private let reads = OSAllocatedUnfairLock(initialState: Set<Read>())
 
         /// Whether a read of the file as `read` found it passed its limit.
         package func contains(_ read: Read) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return reads.contains(read)
+            reads.withLock { $0.contains(read) }
         }
 
         /// Remembers that a read of the file as `read` found it passed its
         /// limit.
         package func remember(_ read: Read) {
-            lock.lock()
-            reads.insert(read)
-            lock.unlock()
+            reads.withLock { _ = $0.insert(read) }
         }
     }
 
@@ -281,23 +277,20 @@ package enum AsyncBridge {
 
     /// The result the detached task hands to the waiting thread. The lock
     /// makes the hand-over safe on its own terms, whatever order the
-    /// semaphore already guarantees.
+    /// semaphore already guarantees. The value handed off need not be
+    /// Sendable, so this box keeps its own NSLock.
     private final class Outcome<Value>: @unchecked Sendable {
         private let lock = NSLock()
         private var storedResult: Result<Value, Error>?
 
         /// The stored result, or nil before the task has finished.
         var result: Result<Value, Error>? {
-            lock.lock()
-            defer { lock.unlock() }
-            return storedResult
+            lock.withLock { storedResult }
         }
 
         /// Keeps `result` for the waiting thread.
         func store(_ result: Result<Value, Error>) {
-            lock.lock()
-            storedResult = result
-            lock.unlock()
+            lock.withLock { storedResult = result }
         }
     }
 }

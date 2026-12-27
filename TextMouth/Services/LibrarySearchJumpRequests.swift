@@ -20,6 +20,9 @@ import TextMouthSearch
 /// text there still matches, or, when the book's text changed since the
 /// search (Edit Text, a rebuild), the match nearest the old place.
 struct LibrarySearchJumpRequest: ReaderRequest {
+    /// The app's store for this request alone.
+    @MainActor static let sharedStore = LibrarySearchJumpRequests()
+
     /// The book whose reader moves.
     let bookID: UUID
     /// When the request was made.
@@ -46,17 +49,7 @@ struct LibrarySearchJumpRequest: ReaderRequest {
 /// are.
 typealias LibrarySearchJumpRequests = ReaderRequestStore<LibrarySearchJumpRequest>
 
-/// The store readers and the Search Library window use unless a test gives
-/// a reader its own, made on the main actor at its first use.
-@MainActor private let sharedLibrarySearchJumpRequests = LibrarySearchJumpRequests()
-
 extension ReaderRequestStore where Request == LibrarySearchJumpRequest {
-    /// The store readers and the Search Library window use unless a test
-    /// gives a reader its own.
-    static var shared: LibrarySearchJumpRequests {
-        sharedLibrarySearchJumpRequests
-    }
-
     /// Ask that the reader of `match`'s book move to it, found by `query`
     /// searched with `options`, replacing any request already waiting for
     /// that book, and tell `requestsMade`.
