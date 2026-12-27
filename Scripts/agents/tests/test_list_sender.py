@@ -28,6 +28,187 @@ def job(number, *, lost=False):
             "conclusion": "failure", "steps": [] if lost else [{"name": "Check out the commit"}]}
 
 
+class EndRunTests(remote_case.RemoteTestCase):
+    """TL112: a run that got one Mac of five is ended after the part at work, so that all five are asked for again.
+
+    The case is that of December 27, 2026, with 15 parts of an hour: one job in progress since minute 10 and at p01 since minute 12,
+    four that failed with no runner. At minute 25 the one Mac would need 477 minutes for all, a new run, counted with four Macs, 297."""
+
+    NAMES = [f"p{number:02}" for number in range(1, 16)]
+
+    def setUp(self):
+        super().setUp()
+        self.patch_github(check_workflows=lambda *args, **more: None)
+        self.commit("Scripts/agents/shared_list.py", "END_KEY")
+        self.results = self.folder / "results"
+        self.results.mkdir()
+        self.request = {"list_jobs": 5, "list": [self.part(name) for name in self.NAMES]}
+        github_run.write_list(self.results, {"request": self.request})
+        self.said = []
+        self.gh_state({"annotations": {str(number): [LOST_WORDS] for number in range(2, 6)}})
+        self.start_run(7001)
+        self.marks("claim-p01.1.1.1.1")
+
+    def part(self, name, minutes=60):
+        """A part of an hour, or of `minutes`."""
+        return {"name": name, "kind": "practice", "minutes": minutes, "request": {"seconds": 1}}
+
+    def stamp(self, minute):
+        """The time `minute` minutes into the run, as GitHub writes it."""
+        return f"2026-12-27T14:{minute:02}:00Z"
+
+    def jobs(self, *others):
+        """Has GitHub show one job in progress and four more, each as `others` says: (status, conclusion, runner's name)."""
+        shown = [("in_progress", None, "mac-1"), *(others or [("completed", "failure", "")] * 4)]
+        jobs = [{"id": number, "name": f"tests / work through the list (job {number} of 5)", "status": status,
+                 "conclusion": conclusion, "runner_name": runner, "started_at": self.stamp(10), "completed_at": self.stamp(25),
+                 "steps": [{}] if runner else []} for number, (status, conclusion, runner) in enumerate(shown, 1)]
+        self.patch_github(jobs_of=lambda run: jobs)
+
+    def marks(self, *names):
+        """Has the run show the marks `names`, all uploaded at minute 12."""
+        shown = [{"name": f"mark-{name}", "created_at": self.stamp(12)} for name in names]
+        self.patch_github(artifacts_of=lambda run: shown)
+
+    def start_run(self, number):
+        """Pushes a run of the whole list to the stand-in for TestBuild, with one Mac at minute 25."""
+        self.run_id = number
+        self.commit_of_run = github_run.commit_with_request(self.repo, self.git("rev-parse", "HEAD"), self.request, f"run {number}")
+        self.git("push", "-q", "--force", str(self.remote), f"{self.commit_of_run}:refs/heads/TestBuild")
+        github_run.write_record(self.results / github_run.PENDING_FILE, {"run_id": number, "request": self.request})
+        self.patch_github(WALL_TIME=lambda: github_run.shared_list.seconds_of(self.stamp(25)))
+        self.jobs()
+
+    def sender(self, **more):
+        """A sender's collector, as one that has just started on the folder."""
+        return github_run.Collector(self.repo, self.results, self.results / "run-1", "Test build: list", True, self.said.append,
+                                    **more)
+
+    def poll(self, collector=None):
+        """One look at the run by `collector`, or by a new sender."""
+        (collector or self.sender())({"databaseId": self.run_id}, self.commit_of_run, True)
+
+    def tip(self):
+        """The commit that TestBuild has."""
+        return self.pushed_refs()["refs/heads/TestBuild"]
+
+    def letter(self):
+        """What the request file at TestBuild's tip says."""
+        return json.loads(self.git("show", f"{self.tip()}:{github_run.REQUEST_PATH}", cwd=self.remote))
+
+    def names(self):
+        """The parts of the letter at TestBuild's tip."""
+        return [entry["name"] for entry in self.letter()["list"]]
+
+    def assert_nothing_sent(self):
+        """One look, after which TestBuild has the run's own commit still."""
+        self.poll()
+        self.assertEqual(self.tip(), self.commit_of_run, self.said)
+
+    def test_the_run_is_ended_after_the_part_at_work_and_the_log_says_why_once(self):
+        sender = self.sender()
+        self.poll(sender)
+        letter = self.letter()
+        self.assertEqual((self.names(), letter[github_run.shared_list.END_KEY], letter[github_run.shared_list.MAIL_KEY]),
+                         (["p01"], True, "7001"))
+        first = self.tip()
+        self.poll(sender)
+        self.assertEqual(self.tip(), first)
+        self.assertEqual([line for line in self.said if line.startswith("ending")], [
+            "ending this run after the parts at work, p01 (1 of 5 Macs at work: about 297 minutes in a new run vs 477 with these); "
+            "parts added now wait for the next run"])
+        # The Mac takes it, and begins nothing else.
+        self.assertEqual(github_run.shared_list.from_letter(letter, 7001, self.request["list"]), [self.request["list"][0]])
+
+    def test_neither_a_new_part_nor_a_new_order_brings_the_list_back_also_to_a_sender_started_again(self):
+        sender = self.sender()
+        self.poll(sender)
+        ended = self.tip()
+        content = github_run.read_list(self.results)
+        listed = content["request"]["list"]
+        for changed, started_again in (([*listed, self.part("new")], False), (listed[::-1], False),
+                                       ([self.part("newer"), *listed[::-1]], True)):
+            content["request"]["list"] = changed
+            github_run.write_list(self.results, content)
+            self.poll(None if started_again else sender)
+            self.assertEqual((self.tip(), self.names()), (ended, ["p01"]))
+        self.assertIn("kept for the next run: new (this run ends after the parts at work)", self.said)
+        self.assertIn("kept for the next run: newer (this run ends after the parts at work)", self.said)
+
+    def test_a_sender_stopped_before_it_noted_the_letter_sends_no_list_but_the_parts_at_work(self):
+        self.poll()
+        content = github_run.read_list(self.results)
+        del content[github_run.ENDED_KEY]
+        content["request"]["list"].append(self.part("new"))
+        github_run.write_list(self.results, content)
+        self.poll()
+        self.assertEqual(self.names(), ["p01"])
+        self.assertFalse(any(line.startswith("mailed") for line in self.said), self.said)
+
+    def test_nothing_is_sent_while_a_job_waits_or_when_every_mac_came_or_the_gain_is_small(self):
+        lost = ("completed", "failure", "")
+        self.jobs(lost, lost, lost, ("queued", None, None))
+        self.assert_nothing_sent()
+        self.jobs(*[("completed", "success", "mac-2")] * 4)
+        self.assert_nothing_sent()
+        # One part waits: the Mac at hand ends it at minute 107 from now, a new run at 117.
+        self.jobs()
+        github_run.write_list(self.results, {"request": {**self.request, "list": self.request["list"][:2]}})
+        self.poll()
+        self.assertEqual(self.names(), self.NAMES)
+        self.assertFalse(any(line.startswith("ending") for line in self.said), self.said)
+
+    def test_four_macs_at_hand_are_not_given_up_for_five_hoped_for(self):
+        # Each is at a part of 200 minutes, after which its time holds two more of an hour, so that two of the ten wait for a next
+        # run in any case. Five new Macs would be an hour sooner, four no minute.
+        self.request = {"list_jobs": 5, "list": [*(self.part(f"long{number}", 200) for number in range(1, 5)),
+                                                 *(self.part(name) for name in self.NAMES[:10])]}
+        github_run.write_list(self.results, {"request": self.request})
+        self.start_run(7001)
+        self.jobs(*[("in_progress", None, f"mac-{number}") for number in (2, 3, 4)], ("completed", "failure", ""))
+        self.marks(*(f"claim-long{number}.1.{number}.1.1" for number in range(1, 5)))
+        self.assert_nothing_sent()
+        self.assertEqual(self.said, [])
+
+    def test_a_run_is_not_ended_again_before_a_part_that_began_later_is_done(self):
+        self.poll()
+        self.start_run(7002)
+        # p01 was at work when the last run was ended, so that it is done now counts for nothing.
+        self.marks("done-p01.1.1.1.1", "claim-p02.1.1.1.1")
+        self.assert_nothing_sent()
+        self.marks("done-p01.1.1.1.1", "done-p02.1.1.1.1", "claim-p03.1.1.1.1")
+        self.poll()
+        self.assertEqual(self.names(), ["p03"])
+
+    def test_a_run_with_older_scripts_is_left_alone_and_the_log_says_so_once(self):
+        self.commit("Scripts/agents/shared_list.py", "older")
+        self.start_run(7001)
+        self.marks("claim-p01.1.1.1.1")
+        sender = self.sender()
+        for _ in range(2):
+            self.poll(sender)
+        self.assertEqual(self.tip(), self.commit_of_run)
+        self.assertEqual(sum("older scripts" in line for line in self.said), 1, self.said)
+
+    def test_when_github_does_not_answer_nothing_is_done_and_it_is_asked_again(self):
+        def silent(run_id):
+            """GitHub is out of reach."""
+            raise github_run.RemoteFailure("api unavailable")
+
+        sender = self.sender()
+        self.patch_github(jobs_of=silent)
+        self.poll(sender)
+        self.assertEqual(self.tip(), self.commit_of_run)
+        self.assertIn("while the run goes on: api unavailable", self.said)
+        self.jobs()
+        self.poll(sender)
+        self.assertEqual(self.names(), ["p01"])
+
+    def test_the_last_run_that_the_sender_asks_for_is_not_ended(self):
+        self.poll(self.sender(may_end=False))
+        self.assertEqual(self.tip(), self.commit_of_run)
+
+
 class ListSenderTests(remote_case.RemoteTestCase):
     """What is sent, how often, and when the sender stops."""
 

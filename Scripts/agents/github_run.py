@@ -111,6 +111,9 @@ MOST_FRUITLESS = 2
 LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
 # Part names added with --now, recorded beside `request` in LIST_FILE so the sender mails them unconditionally (TL108).
 MAIL_NOW_KEY = "mail_now"
+# What a list's folder keeps of the last run that the sender ended for want of Macs (TL112): {"run": its number, "listed": the
+# parts the list had then, "spent": those that were done or at work then}.
+ENDED_KEY = "ended"
 # Only a result that left a recording on GitHub needs the ZIP's id and length beside its logs.
 RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
@@ -1263,19 +1266,27 @@ def held_parts(destination, listed):
     return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
-def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(), now=None):
-    """Decides whether `added_names` (already inserted into `request`) should be mailed to `run_id` or kept for the next
-    run (TL108). Returns (MailDecision, active_macs, wanted_macs), or None when GitHub shows no list jobs yet."""
+def run_state(destination, run_id, request, now=None):
+    """How the run `run_id` of the list `request`, whose results come to `destination`, stands: (the list's parts, the names of
+    those done, the names of those at work, the ActiveMacs that the reckoning counts, how many jobs the run has, how many of
+    them still wait for a Mac). None while GitHub shows no list jobs yet."""
     jobs = jobs_of(run_id)
     if not any(shared_list.JOB_NAME.search(job.get("name", "")) for job in jobs):
         return None
     listed = shared_list.parts(request, most=None)
     marks = shared_list.marks_of(artifacts_of(run_id), listed)
-    state = shared_list.active_macs(jobs, marks, listed, WALL_TIME() if now is None else now)
+    macs, at_work, total, waiting = shared_list.active_macs(jobs, marks, listed, WALL_TIME() if now is None else now)
+    return listed, set(shared_list.results(destination)) | set(marks.done), at_work, macs, total, waiting
+
+
+def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(), now=None):
+    """Decides whether `added_names` (already inserted into `request`) should be mailed to `run_id` or kept for the next
+    run (TL108). Returns (MailDecision, Macs that have begun and not ended, wanted_macs), or None when GitHub shows no list
+    jobs yet."""
+    state = run_state(destination, run_id, request, now)
     if state is None:
         return None
-    macs, at_work, total_jobs = state
-    done = set(shared_list.results(destination)) | set(marks.done)
+    listed, done, at_work, macs, total, queued = state
     added_set, kept_set = set(added_names), set(already_kept)
     waiting, added, before = [], [], None
     for part in listed:
@@ -1288,7 +1299,7 @@ def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(),
     if not added:
         return None
     new_jobs = shared_list.job_count(request, [part for part in listed if part.name not in done])
-    return shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before), len(macs), total_jobs
+    return shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before), len(macs) - queued, total
 
 
 def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=False):
@@ -1339,21 +1350,35 @@ def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=
     return has_sender(destination) and read_record(destination / PENDING_FILE) is not None
 
 
-def mail(cwd, run_id, commit, listed, done, message):
+def run_can_end(cwd, commit):
+    """Whether the Macs of the run that `commit` started know the letter that ends a run: theirs are that commit's scripts."""
+    shown = call(["git", "show", f"{commit}:Scripts/agents/shared_list.py"], cwd=cwd)
+    return shown.returncode == 0 and "END_KEY" in shown.stdout
+
+
+def mail(cwd, run_id, commit, listed, done, message, *, ends=False):
     """Sends the run, which `commit` started, the list `listed` if that has parts the run doesn't know, but for those that `done` names.
-    Returns the names of the new ones. The letter is a commit on top of what TestBuild has, pushed without --force and with STARTS_NO_RUN
-    in its message, so that GitHub starts no run, which would cancel this one.
+    Returns the names of the new ones. With `ends`, `listed` holds the parts at work alone, and is sent as it is, as the letter
+    that ends the run (shared_list.END_KEY). The letter is a commit on top of what TestBuild has, pushed without --force and with
+    STARTS_NO_RUN in its message, so that GitHub starts no run, which would cancel this one.
 
     It takes no turn in the line of the senders (push_lock): their turn comes after this run, whose sender keeps its place and mails.
     Should another push have come between all the same, git refuses this one, since it no longer follows on the branch's tip."""
     tip = git(cwd, "ls-remote", PUSH_REMOTE, f"refs/heads/{BRANCH}").partition("\t")[0]
     if not tip or call(["git", "merge-base", "--is-ancestor", commit, tip], cwd=cwd).returncode != 0:
         raise RemoteFailure(f"{BRANCH} no longer belongs to this run")
-    known = {entry["name"] for entry in json.loads(git(cwd, "show", f"{tip}:{REQUEST_PATH}"))[shared_list.LIST_KEY]}
+    last = json.loads(git(cwd, "show", f"{tip}:{REQUEST_PATH}"))
+    # After the letter that ends a run, any other would bring parts back to it. The branch says so even to a sender that was
+    # stopped before it could note that letter.
+    if not ends and last.get(shared_list.MAIL_KEY) == str(run_id) and last.get(shared_list.END_KEY):
+        return []
+    known = {entry["name"] for entry in last[shared_list.LIST_KEY]}
     new = [entry["name"] for entry in listed if entry["name"] not in known and entry["name"] not in done]
-    if new:
+    if new or ends:
         letter = {shared_list.MAIL_KEY: str(run_id),
-                  shared_list.LIST_KEY: [entry for entry in listed if entry["name"] in known or entry["name"] in new]}
+                  shared_list.LIST_KEY: [entry for entry in listed if ends or entry["name"] in known or entry["name"] in new]}
+        if ends:
+            letter[shared_list.END_KEY] = True
         made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}", already_published=(tip,))
         check_push(cwd, made, also_allowed=(tip,))
         result = call(["git", "push", "--no-follow-tags", PUSH_REMOTE, f"{made}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -1365,10 +1390,11 @@ def mail(cwd, run_id, commit, listed, done, message):
 class Collector:
     """Mails new parts before looking for results at each poll. Collects once more when the run ends."""
 
-    def __init__(self, cwd, destination, folder, message, mails, progress, *, collect_only=False):
-        """The list's folder is `destination`, a new run's is `folder`. With `collect_only` no new run may start."""
+    def __init__(self, cwd, destination, folder, message, mails, progress, *, collect_only=False, may_end=True):
+        """The list's folder is `destination`, a new run's is `folder`. With `collect_only` no new run may start. Without `may_end`
+        this run is not ended early, since the sender would ask for no other after it."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.collect_only = collect_only
+        self.collect_only, self.may_end = collect_only, may_end
         self.mails, self.mailed, self.seen, self.refusals, self.kept = mails, [], None, set(), set()
         # An old sender could spread one run over several folders. Skip only the jobs already collected, since
         # another job's failure can overturn a pass. A NO SIMULATOR retry in a new run can reuse the artifact name.
@@ -1477,6 +1503,70 @@ class Collector:
                 pending = {**pending, "mail_refused": {"parts": refused, "reason": reason, "job": content.get("job")}}
                 write_record(self.destination / PENDING_FILE, pending)
 
+    def _say_once(self, key, text):
+        """Tells the sender's log `text` the first time that `key` is seen."""
+        if key not in self.refusals:
+            self.refusals.add(key)
+            self.progress(text)
+
+    def _wait_for_next_run(self, ended, names):
+        """Says which of the list's `names` were added after the letter that ended this run, as `ended` recorded it (TL112)."""
+        later = [name for name in names if name not in ended["listed"] and name not in self.kept]
+        if later:
+            self.kept.update(later)
+            self.progress(f"kept for the next run: {', '.join(later)} (this run ends after the parts at work)")
+
+    def _end_if_sooner(self, run_id, commit, content):
+        """Sends the letter that ends the run after the parts at work, when GitHub gave it fewer Macs than were asked for and a new
+        run would finish all that is left END_GAIN_MINUTES sooner (TL112). `content` is the folder's list. All that the decision
+        rests on is in the folder or comes from GitHub, so a sender that is started again decides the same."""
+        request, ended = content["request"], content.get(ENDED_KEY)
+        state = run_state(self.destination, run_id, request)
+        if state is None:
+            return
+        listed, done, at_work, macs, total, queued = state
+        # While a job still waits for a Mac, one may come. With no part at work there is none for the letter to list.
+        if queued or not at_work:
+            return
+        # Not twice without a part finished that was neither done nor at work at the last time: else a day without free Macs would
+        # end in runs of one part each.
+        if ended and not done - set(ended["spent"]):
+            return
+        unfinished = [part for part in listed if part.name not in done]
+        waiting = [part.minutes for part in unfinished if part.name not in at_work]
+        if not waiting:
+            return
+        # With nothing queued and all that waits as the addition: "mailed" is the Macs at hand going on, "kept" is their end with
+        # the parts at work and then a new run. That one is counted with one Mac fewer than it asks for, since GitHub has just had
+        # too few: so four Macs at hand are never given up for five hoped for.
+        hoped = max(1, shared_list.job_count(request, unfinished) - 1)
+        decision = shared_list.mail_or_keep(macs, [], waiting, hoped)
+        stay, anew = decision.mailed_minutes, decision.kept_minutes
+        # Asked last, since it takes a request for each job that failed: did a job end because GitHub had no Mac for it?
+        if stay - anew < shared_list.END_GAIN_MINUTES or not failed_jobs(run_id, None)[0]:
+            return
+        if not run_can_end(self.cwd, commit):
+            self._say_once("cannot end", "a new run would finish sooner, but the Macs of this one have older scripts, which take no "
+                                         "letter that ends it")
+            return
+        try:
+            check_workflows(self.cwd, commit)
+        except RemoteFailure as refusal:
+            self._say_once("no new run", f"a new run would finish sooner, but none could start: {refusal}")
+            return
+        last = [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in at_work]
+        mail(self.cwd, run_id, commit, last, done, self.message, ends=True)
+        # Written after the push. A sender that is stopped between the two sends the letter again, since mail() holds all else back.
+        with (self.destination / (LIST_FILE + ".lock")).open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            latest = read_list(self.destination)
+            record = {"run": run_id, "listed": [entry["name"] for entry in request[shared_list.LIST_KEY]],
+                      "spent": sorted(done | set(at_work))}
+            write_list(self.destination, {**latest, ENDED_KEY: record})
+        self.progress(f"ending this run after the parts at work, {', '.join(entry['name'] for entry in last)} "
+                      f"({len(macs)} of {total} Macs at work: about {round(anew)} minutes in a new run vs {round(stay)} "
+                      "with these); parts added now wait for the next run")
+
     def __call__(self, run, commit, going):
         """Mail first, even if GitHub can't list artifacts. Never mail a finished run."""
         run_id = run["databaseId"]
@@ -1485,7 +1575,11 @@ class Collector:
             content = read_list(self.destination)
             listed = content["request"][shared_list.LIST_KEY]
             forced = content.get(MAIL_NOW_KEY, [])
-            if going and self.mails and (listed, forced) != self.seen:
+            # After the letter that ends a run, another would bring the whole list back.
+            ended = content.get(ENDED_KEY)
+            if ended and ended["run"] == run_id:
+                self._wait_for_next_run(ended, [entry["name"] for entry in listed])
+            elif going and self.mails and (listed, forced) != self.seen:
                 just_mailed = self._mail(run_id, commit, content["request"], forced)
             wanted = {entry["name"] for entry in listed}
             for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None,
@@ -1493,6 +1587,9 @@ class Collector:
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
                     collected.append(content)
+            if going and self.mails and self.may_end and not (ended and ended["run"] == run_id):
+                # Read again: the list may have grown, and the results that came are counted.
+                self._end_if_sooner(run_id, commit, read_list(self.destination))
         except (RemoteFailure, ValueError, OSError) as trouble:
             if not going:
                 raise
@@ -1592,7 +1689,8 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
                 return {"done": done, "missing": missing, "runs": runs}
         previous = latest_run(destination)
         folder = destination / f"run-{int(previous.name[4:]) + 1 if previous else 1}"
-        collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing)
+        collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing,
+                            may_end=len(runs) + 1 < LIST_ROUNDS)
         result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
                               pending=destination / PENDING_FILE, reruns=0, collect=collect, resume_key=left)
         # A completed collection consumes the checked record. A failed collection raises and leaves it for another send.

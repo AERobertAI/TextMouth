@@ -1,0 +1,167 @@
+# What VoiceOver does, and how sure we are
+<!-- id: voiceover-behavior; keys: VoiceOver rules, screen reader, sources, measured, braille display, WebKit, Chrome, Firefox; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+
+Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
+
+VoiceOver's rules are published nowhere, so each rule here ends with how it is known:
+
+- *measured*: by TextMouth's own runs, with the count and the system; these win over every other source.
+- *read in public code*: in WebKit, Chrome or Firefox, whose authors met the rule; the file is named.
+- *Apple says*: in a header of the 27.2 SDK or in the VoiceOver User Guide.
+- *reported*: in a public bug report, by its number at bugs.webkit.org; not proven.
+
+Where TextMouth lands VoiceOver, and every count behind it, is in [Where VoiceOver lands](voiceover-landing.md) and is not repeated.
+The public code was read at WebKit 3cf0e887a3fa, Chrome 09fbda942670 and Firefox 75dd3802a34c.
+
+## The place VoiceOver stands on
+<!-- id: voiceover-behavior-place; keys: focus notice, destroyed element, replaced element, same task, AXFocusedUIElementChanged, UIElementDestroyed, stale focus; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift -->
+
+The Mac:
+
+- AppKit hands a notice to VoiceOver only once VoiceOver has registered for it, and a new process is too young for that, so WebKit sends a page's load notice from the app's own process (read in public code: WebKit, AXObjectCacheMac.mm).
+- At a focus notice VoiceOver at once asks the app for its focused element, and where the answer is old or nothing it doesn't move (read in public code: WebKit, AXObjectCache.cpp and AXObjectCacheMac.mm).
+  The notice itself crosses to VoiceOver's process later than the call returns.
+- A focus notice for the element VoiceOver is on is ignored (read in public code: Chrome, browser_accessibility_manager_mac.mm; measured: [Current Heading](voiceover-landing.md#current-heading-a-landing-asked-for-again)).
+  Chrome makes a new element to be heard again, and keeps the old one alive for a second, or the new one isn't said.
+- VoiceOver doesn't move when the focus goes to an element that holds the one it is on, as long as that one still answers (read in public code: WebKit, AXObjectCache.cpp).
+  So an element that is only hidden keeps VoiceOver; measured the same way in Plain Text, 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
+- Focus set on an element made in the same turn is often not followed, and a frame later it is (reported: 324278, 314893, 327619, macOS 26 and 27.0).
+  TextMouth asks a turn after its marked control reaches the window, and VoiceOver followed 305 of 305 such requests (measured, macOS 27.2).
+- An element that is no view may post notices only if it lives as long as what it stands for, posts the destroyed notice as that goes, and answers yes to `accessibilityNotifiesWhenDestroyed` (Apple says: NSAccessibility.h).
+  Firefox and Chrome both post the destroyed notice.
+  A `LongListElement` posts none, and VoiceOver was on the next bookmark 0.33 seconds after a Delete all the same, 20 of 20 (measured).
+- A notice from an element that has no window can hang AppKit, and VoiceOver then says that the app is not responding (read in public code: Chrome, ax_platform_node_mac.mm).
+- An element without height or width doesn't exist for VoiceOver (read in public code: Chrome, browser_accessibility_cocoa.mm).
+- With two screens VoiceOver wants a frame's height counted from the first screen, whichever the window is on (read in public code: Firefox, MacUtils.mm).
+
+The iPhone:
+
+- A screen change names "a new view" over most of the screen, a layout change one element that came or went, and both may name where VoiceOver should go (Apple says: UIAccessibilityConstants.h).
+- After a sheet closes VoiceOver goes to its opener and then on to what lies where it stood in the sheet (reported: 273635); TextMouth sees the same two landings (measured, [the arrival rules](voiceover-landing.md#where-voiceover-lands)).
+- VoiceOver's place lags behind the focus while the screen animates or scrolls (reported: 317754).
+
+## The keyboard and VoiceOver's cursor
+<!-- id: voiceover-behavior-keyboard; keys: keyboard focus, first responder, cursor tracking, web view, press, modal, menu closed, AXPress; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/macOS/Views/LongList.swift -->
+
+- Which of the two leads in TextMouth's windows is measured case by case: [Where the keyboard leads](voiceover-landing.md#where-the-keyboard-leads-voiceover-on-the-mac).
+- On the Mac, WebKit makes its view the first responder when VoiceOver sets the focus on something in a page; on the iPhone it leaves the first responder alone on purpose (read in public code: WebKit, AccessibilityObject.cpp).
+  So the keyboard came back into Formatted Text 0.4 to 0.6 seconds before VoiceOver was on its paragraph, 28 of 28 (measured, macOS 27.2).
+- VoiceOver waits for the answer to a press.
+  WebKit puts the pressed element's work off to a later turn "so that VoiceOver doesn't hang indefinitely" where the press opens something modal (read in public code: WebKit, WebAccessibilityObjectWrapperMac.mm).
+  A `LongListElement` answers first and presses a turn later for the same reason.
+- The first action an element names is the one VoiceOver takes as its press (read in public code: WebKit and Chrome).
+- After a press VoiceOver asks for the element's value so fast that it can get the old one, unless the new one is set before the press returns (read in public code: Chrome, browser_accessibility_cocoa.mm).
+- VoiceOver has to hear that a menu closed, or it may not tell of what changes next; a notice from a menu that is already being taken away is not reliably sent (read in public code: Chrome, Firefox mozSelectableElements.mm).
+- A press through accessibility reaches a page as a click of the first mouse button with a count of 1 from WebKit 322978@main on, and with a count of 0 and no pointer events before (read in public code: WebKit, SimulatedClick.cpp).
+  TextMouth's page takes either as a press while VoiceOver runs (`FormattedTextFollowPolicy.clickActivates`).
+
+## Speech: announcements
+<!-- id: voiceover-behavior-announcements; keys: announcementRequested, priority, interrupt, queue, application element, inactive window, announcementDidFinish, dropped announcement; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/FeedDownloadProgress.swift -->
+
+The Mac:
+
+- An announcement "should be posted for the application element", and its priority is required: with it VoiceOver decides to speak "immediately or after the current speech is completed" (Apple says: NSAccessibilityConstants.h).
+  WebKit and Firefox post on the application, and Chrome on a window.
+  TextMouth posts on a window: the one its caller names, else the key window, else the main one (`VoiceOverAnnouncer.postThroughAccessibility`), and its sentences were heard from the key window in every run (measured).
+- An announcement from a window that isn't active isn't spoken (read in public code: Chrome, ax_platform_node_mac.mm, of macOS 10.14); not measured here.
+- High priority stops what VoiceOver is saying (read in public code: Firefox, mozAccessible.mm).
+  Against that, a high-priority message is lost altogether while VoiceOver says an element's name and role, and a lower one still comes (reported: 291748, since macOS 15); not measured here.
+- VoiceOver's own move cuts an announcement off: "Jumped to page 6." was broken off after 0.06 to 0.19 seconds, 12 of 12, as VoiceOver took itself to the toolbar (measured, macOS 27.0.1, B343).
+- A sentence said 0.6 seconds after a sheet closed was heard whole (measured; `VoiceOverAnnouncer.afterSheetDelay`).
+- The Mac sends no notice of an announcement's end.
+- `VoiceOverAnnouncer.audioIsBusy` is always false on the Mac, so what `announceProgress` holds back on the iPhone while a book plays is said on the Mac.
+
+The iPhone:
+
+- High priority interrupts and "cannot be interrupted once started"; default interrupts and can be interrupted by the next thing said; low waits until other speech has ended (Apple says: UIAccessibilityConstants.h).
+- VoiceOver's landing on a new screen cuts off what is being said and drops what waits, without a word to the app (measured, iOS 27.2, B232: `VoiceOverAnnouncer.onceLanded`).
+- A waiting message is lost when the focus moves a few milliseconds after it, on iOS 27 and not on iOS 26 (reported: 337128).
+- The app is told when an announcement ended, with its words and whether it was said to its end (Apple says); TextMouth says an interrupted result again, three times at most (`AnnouncementResults`).
+- A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
+
+## What VoiceOver says by itself
+<!-- id: voiceover-behavior-own-words; keys: updated item, Current location, current item, aria-current, title changed, value changed, percent, said twice; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
+
+- "1 updated item": a layout-changed notice carries a list of the elements "added or changed" (Apple says: NSAccessibilityConstants.h), and SwiftUI's focus state sends one; VoiceOver added the words in 77 of 79 openings (measured, macOS 27.2, B241).
+  TextMouth's own request names one element and no list.
+- "Current location" on the iPhone: said each time a page sets `aria-current`, wherever VoiceOver is (measured, iOS 27.2; reported: 336502 on iOS 27.2.1 and 27.4, 284874 since iOS 18).
+  The Mac has no notice for `aria-current` at all (read in public code: Chrome).
+- On the iPhone, WebKit itself announces the new name of the element that has a page's focus when its label or its text changes (read in public code: WebKit, AXObjectCacheIOS.mm).
+- The Mac has no notice for a changed description, a changed role, or a control that was dimmed (read in public code: Chrome, Firefox), so VoiceOver learns of them only when it asks again.
+- A check box and a radio button should post a value change each time (Apple says: NSAccessibilityProtocols.h).
+- A range control without a value description is said as a percentage (read in public code: Chrome).
+- A group is read only if its name is its description, not its title, and a title element counts only on a control (read in public code: Chrome, ax_platform_node_cocoa.mm).
+- A name is said twice when a label holds its own control, or is a block that ends in a space (read in public code: Firefox, mozAccessible.mm).
+- Positions that an app counts itself make VoiceOver drop "N of N" for the last item; its own count of the children is right (read in public code: Chrome).
+- A test tool is served differently from VoiceOver: WebKit asks who the client is at each request, and the iPhone decides once for each process whether a web text's value is its words (measured, iOS 27.2, B356; read in public code: WebKit, AXObjectCacheMac.mm).
+
+## Braille
+<!-- id: voiceover-behavior-braille; keys: braille display, flash message, alert duration, status cells, panning, auto advance, aria-braillelabel, SSML; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+Nothing here is measured: no run of TextMouth's has had a braille display.
+
+- An announcement is shown on the display as well as spoken, for a few seconds, and then the line that was there comes back (read in public code: Chrome, browser_accessibility_manager_mac.mm).
+  How long is the listener's setting, "Show alert messages for duration" on the Mac (Apple says: VoiceOver User Guide, Braille, Layout).
+  So every sentence TextMouth announces takes the line away from somebody who reads the book there.
+- The general status cell's dots 1 and 2 stand for unread and read announcements, and dots 7 and 8 say that the line can be panned (Apple says: User Guide, Braille, Status).
+- The display shows the items to both sides of VoiceOver's cursor unless the listener turns that off, and marks the cursor with dots 7 and 8 (Apple says: User Guide, Braille, Layout).
+- A pan moves by the display's width, status cells included, with words wrapped whole; with Auto Advance the display goes to the next line by itself after a set time (Apple says).
+- "Turn pages when panning" is for Books alone on the Mac (Apple says).
+  On the iPhone an element with the trait `causesPageTurn` is scrolled on by VoiceOver when its content is read to the end, until the content stops changing (Apple says: UIAccessibilityConstants.h); the iPhone's plain text has it, and Formatted Text has not.
+- To have the line written anew for an element whose words changed, Chrome replaces the element, which also has it spoken again (read in public code: Chrome, browser_accessibility_mac.mm).
+- A page can give braille its own words with `aria-braillelabel` and `aria-brailleroledescription` (read in public code: WebKit WebAccessibilityObjectWrapperIOS.mm, Firefox mozAccessible.mm).
+- With `AXSpeechAttributeSSML` on a range, speech follows the fragment while "the visible and Braille-rendered text remain unchanged" (Apple says: AXAttributeConstants.h, from 27.0).
+- Announcements often come in uncontracted braille though contractions are on (reported: AppleVis, iOS).
+
+## Web pages
+<!-- id: voiceover-behavior-web; keys: WKWebView, AXLoadComplete, remote element, aria-hidden, mark element, role text, heading level, link pieces; src: TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift -->
+
+Both:
+
+- `aria-hidden` doesn't hide the element that has the focus, nor the page's body (read in public code: WebKit, AccessibilityObject.cpp).
+- A paragraph that holds a `mark` element is said as "Highlighted" and loses the words before the mark (reported: 268110, to Safari 26.2).
+  TextMouth paints with CSS highlights, which change nothing VoiceOver reads.
+- VoiceOver's cursor and its scrolling go to the wrong place for an element that wasn't painted when WebKit first made its object, as below the window's edge (reported: 335662, cured after 27.2).
+
+The Mac:
+
+- A page's elements live in WebKit's own process, and the web view answers with one remote element for the focus and for every point; it has none while that process is suspended (read in public code: WebKit, WebViewImpl.mm).
+  That is why AppKit names another element as VoiceOver lands on a paragraph ([VoiceOver in a web page](voiceover-landing.md#voiceover-in-a-web-page)).
+- At a page's load notice VoiceOver "moves focus to the web content", and may read the whole page, "sometimes even when the window is minimized" or another window is in front (read in public code: Chrome, browser_accessibility_manager_mac.mm); not measured here.
+- In a page VoiceOver moves by the selected-text notice on the page's top element, not by the element's own (read in public code: WebKit, AXObjectCacheMac.mm).
+- Rotor lists and "next heading" are answered by one search call with a count of results, -1 for all (read in public code: Chrome, WebKit).
+- A group with nothing in it carries a subrole by which VoiceOver passes over it (read in public code: Chrome).
+
+The iPhone:
+
+- A heading is no element: its texts are, with the header trait and the level as their value.
+  A link is one element only when it holds plain text alone, and text that is only spaces is none (read in public code: WebKit, WebAccessibilityObjectWrapperIOS.mm).
+  So a paragraph with a link is three stops, which is why VoiceOver was on the word before the link after Cancel (measured, iOS 27.2, FU46).
+- VoiceOver presses at the element's click point, not at the middle of its frame (read in public code: WebKit).
+- A press sent two pointer-down events to pages that listen for touches or pointers, until WebKit 324488@main (reported: 328499); TextMouth's page listens for clicks alone.
+- VoiceOver jumped to a page's top from paragraphs in a container that can take focus and is taller than the screen (reported: 175737, gone in iOS 27.5).
+
+## Lists, sliders and speed
+<!-- id: voiceover-behavior-lists-speed; keys: slider, increment, setAccessibilityValue, long list, quadratic, not responding, main thread, tab panel; src: TextMouth/Views/HintedSlider.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/PlatformControlStyles.swift -->
+
+- After an increment or decrement VoiceOver at once sets the slider's value to 5% of its range, and Chrome refuses that call so its sliders don't stick there (read in public code: Chrome, ax_platform_node_cocoa.mm).
+  `SteppedSlider` accepts the call and puts the value on its nearest step; what VoiceOver sends to an AppKit slider is not measured.
+- VoiceOver asks about every row it is given before it lands and again as it speaks, and SwiftUI's cost grows with the square of the rows (measured: [the one list](voiceover-landing.md#the-one-list-of-headings-bookmarks-and-search-in-book)).
+  WebKit met the same on the iPhone: walking a container by index must not build the whole list each time (read in public code: WebAccessibilityObjectWrapperIOS.mm).
+- Only what is on the screen should be given: with every tab's panel in the tree VoiceOver walks through the hidden ones (read in public code: Firefox, mozActionElements.mm).
+- Every question is answered on the main thread, so a busy main thread is silence, and then "not responding" (read in public code: Chrome; WebKit answers VoiceOver from a thread of its own for that reason).
+- Very large texts have made VoiceOver call Safari not responding (reported: 297103, 294055); TextMouth keeps a page to 200,000 units, and VoiceOver's speed above that is not measured.
+- An element whose label or value changes too often for notices has the trait `updatesFrequently` on the iPhone, and VoiceOver asks it again by itself (Apple says).
+
+## Where a source and TextMouth disagree
+<!-- id: voiceover-behavior-disagreements; keys: contradiction, application element, announcement window, slider value, progress while playing, cases to measure; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Views/HintedSlider.swift -->
+
+Each is a case to measure, and until then what was measured stands.
+
+- Apple's header wants announcements on the application element; TextMouth posts on a window, and from the key window they are heard.
+  Not known: a window that isn't key, and TextMouth behind another app, where `postThroughAccessibility` may find no window and post nothing.
+- Firefox takes high priority to interrupt; a report says VoiceOver drops such a message while it names an element.
+  Nearly all of the Mac's sentences are high.
+- Chrome refuses VoiceOver's set-value on a slider; `SteppedSlider` takes it.
+- Chrome holds a page's load notice back unless its window is in front; TextMouth loads the next chapter's page under a book that plays, with VoiceOver on a control, and nobody has listened there.
+- The comment on `announceProgress` says automatic news never competes with a book; on the Mac it does.

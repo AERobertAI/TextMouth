@@ -146,13 +146,12 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 - One plural category, `other`.
 
 ## Polish
-<!-- id: translation-polish; keys: pl, few, many, Macu, iPhonie, Apple's Polish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py; status: incomplete; issues: FU66 -->
+<!-- id: translation-polish; keys: pl, few, many, Macu, iPhonie, Apple's Polish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
 
 - Commands in the imperative ("Otwórz", "Odtwórz", "Anuluj"); hints in the third person ("Odtwarza książkę."); quotation marks „…”.
 - Plural categories `one` (exactly 1), `few` (2 to 4, 22 to 24, 32 to 34, not 12 to 14), `many` (0, 5 to 21, 25 to 31), and `other` (a fraction); every form but `one` keeps the number.
-- Inflect names as Apple's Polish does ("Maca", "na Macu", "z Makiem", "iPhone’a", "na iPhonie", "z iPhone’em", "w Finderze").
+- Inflect names as Apple's Polish does ("Maca", "na Macu", "z Makiem", "na Macach", "iPhone’a", "na iPhonie", "z iPhone’em", "w Finderze"), avoiding "komputer Mac", "urządzenie iPhone" and "program Finder"; keep Apple's own "systemu macOS" and "funkcja iCloud".
   Put a hyphen before an abbreviation's ending ("EPUB-a", "w JSON-ie").
-  Some catalog entries need revision where they say "na komputerze Mac", "na urządzeniu iPhone" or "w programie Finder".
 
 ## Traditional Chinese
 <!-- id: translation-chinese-traditional; keys: zh-Hant, Taiwan, 檔案夾, Apple's Traditional Chinese; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
@@ -169,11 +168,10 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 - Plural categories `one` and `other`.
 
 ## Swedish
-<!-- id: translation-swedish; keys: sv, du, Macen, iPhoner, Apple's Swedish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py; status: incomplete; issues: FU66 -->
+<!-- id: translation-swedish; keys: sv, du, Macen, iPhoner, Apple's Swedish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
 
 - Address the listener as "du"; commands in the imperative ("Öppna", "Spela upp", "Avbryt"); hints in the third person ("Spelar upp boken."); quotation marks ”…”.
-- Attach endings directly to names ("Macen", "Macens", "Macar", "iPhoner") and use a colon after abbreviations ("EPUB:en", "PDF:er", "EPUB:s").
-  Some catalog entries need revision where they say "Mac-datorn", "Mac-datorns" or "Mac-datorer".
+- Attach endings directly to names ("Macen", "Macens", "Macar", "iPhoner") rather than writing "Mac-datorn", and use a colon after abbreviations ("EPUB:en", "PDF:er", "EPUB:s").
 - Plural categories `one` and `other`.
 
 ## Hebrew
