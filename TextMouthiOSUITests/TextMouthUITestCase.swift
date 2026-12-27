@@ -61,7 +61,7 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
     ///
     /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
-    /// time. When the first touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
+    /// time. When an early touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
     /// to settle (TL93). Use `openBookActions` for the reader's menu. A class whose
     /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
     /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
@@ -78,6 +78,10 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the shared tap helper has already sent a touch in this launch. Once it has, even an animated
     /// reader needs no tap on its title before Book Actions.
     private var hasTappedSinceLaunch = false
+
+    /// Only the five tests that saw the minute wait after the title need a held press (TL93).
+    /// This belongs to the test case, so a VoiceOver probe using the same setup keeps its own touches.
+    var holdFirstBookMenu = false
 
     /// The `PhoneSettingsSection` case names these tests use. The interface bundle cannot import the app.
     enum SettingsSection: String {
@@ -782,18 +786,23 @@ class TextMouthUITestCase: XCTestCase {
     /// one tap is not trusted there. `what` names the tap in the failure,
     /// which carries the screen's tree.
     func tap(_ element: XCUIElement, until expected: XCUIElement, in app: XCUIApplication, what: String) {
+        touch(element, until: expected, in: app, what: what, hold: false)
+    }
+
+    /// Retry a held menu press under the same conditions as a tap.
+    private func touch(_ element: XCUIElement, until expected: XCUIElement, in app: XCUIApplication, what: String, hold: Bool) {
         for _ in 0..<3 {
-            // A tap whose screen took longer than the wait to come has worked.
+            // A touch whose screen took longer than the wait to come has worked.
             if expected.exists { return }
             guard element.appears(within: Self.patience) else {
-                XCTFail("No \(what) to tap:\n\(app.debugDescription)")
+                XCTFail("No \(what) to press:\n\(app.debugDescription)")
                 return
             }
             hasTappedSinceLaunch = true
-            element.tap()
+            if hold { element.press(forDuration: 1.5) } else { element.tap() }
             if expected.appears(within: 5) { return }
         }
-        XCTFail("Tapping \(what) three times did not bring up what it should:\n\(app.debugDescription)")
+        XCTFail("Pressing \(what) three times did not bring up what it should:\n\(app.debugDescription)")
     }
 
     /// Checks that the list showing starts on `current`, the choice in force, or marks none when that is nil (FR109).
@@ -915,15 +924,16 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Opens the reader's menu, whose name a translated test supplies. With animations, give the first tap
-    /// to the middle of the reader's inline navigation bar. Its title has no action and is below the status
-    /// bar, where a tap would scroll. In five suites a menu opened first cost a minute 36 times, a later
-    /// one never (TL93). Leave VoiceOver's own touches alone, including setup before it starts.
+    /// to the title, below the status bar where a tap would scroll. Book Actions opens on touch-down,
+    /// so a test that needs the transition can hold through the opening animation, as for a row's menu.
+    /// Leave VoiceOver's own touches alone, including setup before it starts.
     func openBookActions(_ menu: String = "Book Actions", until item: XCUIElement, in app: XCUIApplication) {
-        if !hasTappedSinceLaunch, app.launchEnvironment[Self.stillVariable] == "0",
-           ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1" {
+        let tapTitle = !hasTappedSinceLaunch && app.launchEnvironment[Self.stillVariable] == "0"
+            && ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1"
+        if tapTitle {
             app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        tap(app.buttons[menu], until: item, in: app, what: "the \(menu) menu")
+        touch(app.buttons[menu], until: item, in: app, what: "the \(menu) menu", hold: tapTitle && holdFirstBookMenu)
     }
 
     /// Opens the reader's sheet from its control, waits for the sheet's

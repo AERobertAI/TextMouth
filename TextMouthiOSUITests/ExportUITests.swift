@@ -377,6 +377,7 @@ final class ExportUITests: TextMouthUITestCase {
     /// folder row, and nothing in it is clipped (Dynamic Type is reported,
     /// not failed, as the other sheets' audits report it).
     func testTheSheetHoldsAtTheLargestText() throws {
+        holdFirstBookMenu = true
         let app = try launchIntoTheReader(textSize: Self.largestText)
         _ = try openTheSheet(in: app)
         XCTAssertTrue(kindSwitch("Original file", in: app).appears(within: Self.patience), "No first switch at the largest size:\n\(app.debugDescription)")
