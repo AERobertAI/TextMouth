@@ -232,6 +232,21 @@ final class FFmpegHelperStreamTests: XCTestCase {
 
     // MARK: - What the Report Believes
 
+    /// If a six-second film promises four seconds of sound but its
+    /// packets stop at three, the missing second must still be noticed.
+    /// Only a length that follows the picture can be the film's alone.
+    func testASeparateSoundLengthStillCountsWhenThePictureContinues() throws {
+        for container in [FFmpegContainer.asf, .flv] {
+            var info = ["format": container.demuxer, "codec": "mp3", "channels": "1", "sample_rate": "44100",
+                        "more_than_sound": "1", "duration": "4", "format_duration": "6"]
+            let separate = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(separate.lengthToCheck(separate.duration, in: container, soundEnd: 3, pictureEnd: 6), 4)
+            info["duration"] = "6"
+            let shared = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(shared.lengthToCheck(shared.duration, in: container, soundEnd: 3, pictureEnd: 6), 3)
+        }
+    }
+
     /// A late Matroska track can give either its end or its elapsed time.
     /// Count the starting offset once, and keep chapters on the sound.
     func testMatroskaDistinguishesAnEndTimeFromATrackLength() throws {

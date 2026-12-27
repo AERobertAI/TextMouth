@@ -230,10 +230,14 @@ struct FFmpegReport: Equatable, Sendable {
     /// The converted file must still account for the entire sound span.
     func lengthToCheck(_ stated: TimeInterval?, in container: FFmpegContainer,
                        soundEnd: TimeInterval, pictureEnd: TimeInterval) -> TimeInterval? {
+        let tolerance = ImportAudioConverter.soundLengthError
         guard let stated, holdsMoreThanSound,
               container == .asf || container == .flv || (container == .matroska && streamDuration == nil),
               soundEnd > streamStart, pictureEnd > soundEnd,
-              abs(pictureEnd - (formatDuration ?? stated)) <= ImportAudioConverter.soundLengthError else { return stated }
+              abs(pictureEnd - (formatDuration ?? stated)) <= tolerance else { return stated }
+        // ASF can repeat the picture's length on the sound stream. A
+        // different length belongs to the sound and must be honored.
+        if let streamDuration, abs(pictureEnd - streamDuration) > tolerance { return stated }
         return min(stated, soundEnd - streamStart)
     }
 
