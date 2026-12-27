@@ -446,6 +446,32 @@ final class BookContentIndexTests: XCTestCase {
         }
     }
 
+    /// An entry from a later version must survive a chapter edit without
+    /// hiding the pages this reader knows on either side of it.
+    func testAChapterEditKeepsUnfamiliarEntriesBetweenReadablePages() throws {
+        let bytes = Data("""
+        {"relativeFilePath":"part.mp3","startTime":1,"duration":30,"pages":[
+          {"label":"iv","chapterIndex":0,"characterOffset":0,"publisher":"keep"},
+          {"announcement":"plate 3"},null,
+          {"label":"84","chapterIndex":0,"characterOffset":100}
+        ]}
+        """.utf8)
+        var chapter = try JSONDecoder().decode(BookContentAudioChapterIndex.self, from: bytes)
+        XCTAssertEqual(chapter.pages?.map(\.label), ["iv", "84"])
+        chapter.relativeFilePath = "renamed.mp3"
+        let updated = try JSONEncoder().encode(chapter)
+        let before = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? NSDictionary)
+        let after = try XCTUnwrap(try JSONSerialization.jsonObject(with: updated) as? NSDictionary)
+        XCTAssertEqual(after["pages"] as? NSArray, before["pages"] as? NSArray)
+        XCTAssertEqual(after["relativeFilePath"] as? String, "renamed.mp3")
+
+        // An explicit replacement wins over any previously unreadable list.
+        chapter.pages = [PageBreak(label: "85", characterOffset: 120)]
+        let replaced = try JSONDecoder().decode(BookContentAudioChapterIndex.self, from: JSONEncoder().encode(chapter))
+        XCTAssertEqual(replaced.pages, chapter.pages)
+        XCTAssertTrue(replaced.unknownKeys.isEmpty)
+    }
+
     /// No extra key for a book without pages. An offset from outside an
     /// audio chapter must not become a jump to another chapter.
     func testAudioIndexOmitsAbsentPagesAndChecksTheBoundsOfStoredOnes() throws {

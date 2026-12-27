@@ -216,14 +216,7 @@ extension AudioSegment: Codable {
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
         goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
-        // Consume each entry before trying to read it, so a broken page
-        // loses only itself and cannot trap the decoder at that entry.
-        if var entries = try? container.nestedUnkeyedContainer(forKey: .pages) {
-            while !entries.isAtEnd, entries.currentIndex < MarkdownPageMarker.maximumPagesPerBook {
-                guard let entry = try? entries.superDecoder() else { break }
-                if let page = try? Page(from: entry) { pages.append(page) }
-            }
-        }
+        pages = container.readableAudioPages(Page.self, forKey: .pages)
     }
 
     /// Write a section for manifest.json: its first clip as `file`,
@@ -283,6 +276,21 @@ extension AudioSectionHeading: Codable {
         try container.encode(title, forKey: .title)
         try container.encodeHeadingLevel(level, forKey: .level)
         try container.encodeIfPresent(nameClip, forKey: .nameClip)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Read page targets in a manifest or breaks in a saved chapter.
+    /// Advance before decoding each entry so a bad page loses only
+    /// itself and cannot trap the decoder at that entry.
+    func readableAudioPages<Page: Decodable>(_ type: Page.Type, forKey key: Key) -> [Page] {
+        guard var entries = try? nestedUnkeyedContainer(forKey: key) else { return [] }
+        var pages: [Page] = []
+        while !entries.isAtEnd, entries.currentIndex < MarkdownPageMarker.maximumPagesPerBook {
+            guard let entry = try? entries.superDecoder() else { break }
+            if let page = try? type.init(from: entry) { pages.append(page) }
+        }
+        return pages
     }
 }
 

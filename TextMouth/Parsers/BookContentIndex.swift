@@ -924,7 +924,12 @@ package struct BookContentAudioChapterIndex: Codable, Hashable, KeepsUnknownKeys
     package var clips: [BookContentAudioClipIndex]? = nil
     /// Page starts in this chapter's tenths of a second. Omitted when
     /// there are none, just like clips in a one-clip section.
-    package var pages: [PageBreak]? = nil
+    package var pages: [PageBreak]? = nil {
+        didSet {
+            // Only an explicit replacement supersedes a mixed list.
+            if !unknownKeys.isEmpty { unknownKeys.unreadable["pages"] = nil }
+        }
+    }
     package var unknownKeys = UnknownKeys()
 }
 
@@ -947,12 +952,15 @@ extension BookContentAudioChapterIndex {
         do {
             pages = try fields.decodeIfPresent([WithUnknownKeys<PageBreak>].self, forKey: .pages)?.map(\.value)
         } catch {
+            // Keep the complete original for writing, including entries
+            // a later version put among the breaks we still understand.
+            let known = fields.readableAudioPages(WithUnknownKeys<PageBreak>.self, forKey: .pages)
+            if !known.isEmpty { pages = known.map(\.value) }
             unknownKeys.unreadable["pages"] = try? fields.decode(JSONValue.self, forKey: .pages)
         }
     }
 
-    /// Write only the optional fields present, with a known page list
-    /// taking precedence over an unreadable one.
+    /// A track rename leaves a partly readable page list intact.
     package func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var fields = encoder.container(keyedBy: CodingKeys.self)
@@ -960,8 +968,8 @@ extension BookContentAudioChapterIndex {
         try fields.encode(startTime, forKey: .startTime)
         try fields.encode(duration, forKey: .duration)
         try fields.encodeIfPresent(clips, forKey: .clips)
-        if let pages { try fields.encode(pages.map(WithUnknownKeys.init), forKey: .pages) }
-        else { try fields.encodeIfPresent(unknownKeys.unreadable["pages"], forKey: .pages) }
+        if let original = unknownKeys.unreadable["pages"] { try fields.encode(original, forKey: .pages) }
+        else if let pages { try fields.encode(pages.map(WithUnknownKeys.init), forKey: .pages) }
     }
 
     /// The entry for `segment`, a section of several clips: every clip
