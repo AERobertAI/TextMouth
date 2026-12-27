@@ -189,6 +189,7 @@ final class PhoneBookSearchTests: XCTestCase {
             .init(title: "Intermission", sentences: [], bookStartMilliseconds: 3_000_000),
             .init(title: "Return", sentences: [
                 .init(text: "We boarded.", startMilliseconds: 224_500, endMilliseconds: 226_000),
+                .init(text: "\u{0301}Encore.", startMilliseconds: 226_100, endMilliseconds: 227_000),
             ], bookStartMilliseconds: 3_600_000),
         ]
         let built = try XCTUnwrap(TranscriptTextBuilder.text(of: parts, bookTitle: "Trip", bookAuthor: ""))
@@ -217,6 +218,11 @@ final class PhoneBookSearchTests: XCTestCase {
         for clock in ["55:00", "1:03:44"] {
             XCTAssertEqual(try results(for: clock, in: corpus).map(\.matchedText), ["0:15"])
         }
+        // The leading accent joins the separating space in the chapter
+        // but belongs to the next sentence in the transcript's index.
+        let accented = try XCTUnwrap(results(for: "1:03:46.1", in: corpus).first)
+        XCTAssertEqual(accented.matchedText, "\u{0301}Encore.")
+        XCTAssertEqual(accented.characterOffset, "Return\n\nWe boarded. ".utf16.count)
         let both = try results(for: "0:15", in: corpus)
         XCTAssertEqual(both.map(\.matchedText), ["0:15", "0:15"])
         XCTAssertEqual(Set(both.map(\.id)).count, 2, "A time and the same text need separate rotor entries")
