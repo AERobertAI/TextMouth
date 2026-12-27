@@ -39,7 +39,7 @@ enum WebReloadOutcome: Equatable, Sendable {
 /// (the user's answer to question 12): the copy holds a quarter of the
 /// book's words or less, or its title reads as an error page's. It keeps
 /// the copy fetched, so the answer needs no second fetch.
-final class WebReloadQuestion: Equatable, Sendable, Identifiable {
+final class WebReloadQuestion: Hashable, Sendable, Identifiable {
     /// Tells two questions apart.
     let id = UUID()
     /// The book the copy would replace.
@@ -71,6 +71,10 @@ final class WebReloadQuestion: Equatable, Sendable, Identifiable {
 
     /// Even two identical downloads have different waiting folders.
     static func == (lhs: WebReloadQuestion, rhs: WebReloadQuestion) -> Bool { lhs === rhs }
+
+    /// The same identity, for the weak table of the questions that wait
+    /// (`webReloadQuestions`), which asks each for its hash.
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 }
 
 extension LibraryViewModel {
