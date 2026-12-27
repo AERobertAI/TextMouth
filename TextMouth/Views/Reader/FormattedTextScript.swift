@@ -128,10 +128,6 @@ enum FormattedTextScript {
     static let bookTextSize = ""
     #endif
 
-    /// The id of the style element that keeps a book's own document out of
-    /// sight until its words are lined up (`waitSource`).
-    static let waitID = "tm-wait" // l10n: no (an element id)
-
     /// The viewport every page names: as wide as the screen, at its own
     /// scale. The iPhone lays a page that names none out 980 pixels wide
     /// and shrinks it to fit, so its text would show at about 40% of its
@@ -150,7 +146,9 @@ enum FormattedTextScript {
       if (location.pathname.indexOf('/own/') !== 0 || !document.documentElement) { return; }
       const xhtml = 'http://www.w3.org/1999/xhtml';
       const style = document.createElementNS(xhtml, 'style');
-      style.id = 'tm-wait';
+      // Both scripts run in the same isolated world. Keep the node itself,
+      // so the book can use any id, even tm-wait (FU55).
+      window[Symbol.for('textmouth.waitStyle')] = style;
       style.textContent = 'html{visibility:hidden!important}';
       const viewport = document.createElementNS(xhtml, 'meta');
       viewport.setAttribute('name', 'viewport');
@@ -308,6 +306,7 @@ enum FormattedTextScript {
       let links = [];
       let aligned = null;
       const blockNumber = new Map();
+      const waitStyle = window[Symbol.for('textmouth.waitStyle')];
 
       // The CSS Custom Highlight API (Safari 17.2); without it nothing is
       // painted, and aria-current is still set as the app asks.
@@ -452,7 +451,7 @@ enum FormattedTextScript {
         // With the book's style off, nothing of it stays.
         if (!options.style) {
           document.querySelectorAll('style,link[rel~="stylesheet"]').forEach((element) => {
-            if (element.id !== 'tm-wait') { element.remove(); }
+            if (element !== waitStyle) { element.remove(); }
           });
           document.querySelectorAll('[style]').forEach((element) => element.removeAttribute('style'));
         }
@@ -629,8 +628,7 @@ enum FormattedTextScript {
 
         // The page comes into sight: first, so that what the wait hid does
         // not count as hidden by the book.
-        const wait = document.getElementById('tm-wait');
-        if (wait) { wait.remove(); }
+        waitStyle?.remove();
 
         // TextMouth's rule over the book's style: an element that holds a
         // word that is spoken is shown. Each element is looked at once,

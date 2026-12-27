@@ -63,7 +63,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `load` finds the document off the main actor, gives the scheme handler the book's `files`, the `documentPath`, and `usesBookStyle`, and loads the document's address.
   Only that load gives the handler the book's files.
 - The wait script (`FormattedTextScript.waitSource`) runs as every page starts and acts only at an `/own/` address.
-  Its style (`#tm-wait`) keeps the page out of sight, and so out of VoiceOver's reach, until it is set up, and it names TextMouth's viewport, which a document that names its own overrides.
+  Its style keeps the page out of sight and out of VoiceOver's reach until it is set up.
+  The two scripts share the style element itself in their isolated world, leaving every id free for the book.
+  The script names TextMouth's viewport, which a document that names its own overrides.
 - When the load ends, `prepareOwnPage` calls the script's `prepare`, which answers the document's text and its blocks; the words are lined up off the main actor (see the next section).
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.

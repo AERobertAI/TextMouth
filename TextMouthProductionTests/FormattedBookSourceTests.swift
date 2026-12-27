@@ -212,6 +212,22 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(hidden, [false, false, true, true])
     }
 
+    /// The book may use TextMouth's former waiting-style ID. Its style
+    /// must go with the other styles and the page must come back into view.
+    @MainActor
+    func testABooksWaitIDDoesNotProtectItsStyle() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><head><style id="tm-wait">p { color: red }</style></head>
+            <body><p>The fifth bell rang.</p></body></html>
+            """, reading: "The fifth bell rang.", in: page, styled: false)
+        let ready = await page.script("""
+            return !document.getElementById('tm-wait') && getComputedStyle(document.documentElement).visibility === 'visible';
+            """) as? Bool
+        XCTAssertEqual(ready, true)
+    }
+
     // MARK: - An EPUB
 
     /// Each chapter's document is the one the reader read it from: the
