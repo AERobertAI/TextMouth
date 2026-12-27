@@ -40,9 +40,7 @@ struct AudioEditorFilterSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AudioEditorWording.filterTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.filterTitle).sectionHeading()
             if presets.presets.isEmpty {
                 Text(AudioEditorWording.noPresets)
                     .fixedSize(horizontal: false, vertical: true)

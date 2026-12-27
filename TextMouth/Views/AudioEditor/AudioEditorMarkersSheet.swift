@@ -25,9 +25,7 @@ struct AudioEditorMarkersSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(AudioEditorWording.markersTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.markersTitle).sectionHeading()
             List {
                 Section(AudioEditorWording.markersHeading) {
                     if model.markers.isEmpty {

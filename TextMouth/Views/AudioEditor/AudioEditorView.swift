@@ -125,9 +125,7 @@ struct AudioEditorView: View {
     /// book of several.
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(model.bookTitle)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.bookTitle).sectionHeading(.title2)
             if let track = model.trackTitle {
                 Text(track)
                     .foregroundColor(.secondary)
