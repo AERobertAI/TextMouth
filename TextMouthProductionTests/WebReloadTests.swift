@@ -144,9 +144,66 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         let member = try await addPage("/records.zip", to: model, addsToReadingList: true)
 
         XCTAssertNotNil(file.webSource)
-        XCTAssertNil(member.webSource, "A ZIP member cannot be reloaded from the archive's address")
+        XCTAssertEqual(member.webSource?.address, server.url("/records.zip"))
+        XCTAssertNil(member.sourceFilePath, "the working copy is swept after import")
+        XCTAssertEqual(try BookInfo.load(from: member.tmbDirectory).metadata.webSource, member.webSource)
         XCTAssertEqual([file.folderPath, member.folderPath], [folderPath, folderPath])
         XCTAssertEqual(model.readingList.bookIDs, [file.id, member.id])
+    }
+
+    /// A ZIP in a server reply. A nested archive's temporary directory
+    /// changes between requests, even when every member has the same name.
+    private func archive(_ entries: [String: Data]) throws -> StubResponse {
+        let file = try makeTemporaryZip(prefix: "WebReload", entries: entries)
+        defer { try? FileManager.default.removeItem(at: file) }
+        return StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: file))
+    }
+
+    /// Only the book asked for is reloaded, by its whole path through
+    /// both archives. A namesake must never take a missing book's place.
+    func testReloadFindsOneBookInsideTheSameNestedArchive() async throws {
+        let path = "/rounds.zip"
+        let first = try archive(["Shop/Orders.txt": Data("Seven parcels arrived.".utf8)])
+        let second = try archive(["Shop/Orders.txt": Data("Nine parcels arrived.".utf8)])
+        let other = Data("Four crates on order.".utf8)
+        server.serve(path,
+            try archive(["North.zip": first.body]),
+            try archive(["North.zip": second.body, "Shop/Orders.txt": other]),
+            try archive(["South.zip": first.body, "Shop/Orders.txt": other]))
+        let model = makeLibrary()
+        let book = try await addPage(path, to: model)
+        XCTAssertEqual(book.webSource?.address, server.url(path))
+        let result = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .updated = result else { return XCTFail("the new orders were not read: \(result)") }
+        let updated = try current(book, in: model)
+        XCTAssertTrue(try cachedText(of: updated).contains("Nine parcels arrived"))
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+
+        let missing = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept = missing else { return XCTFail("another file replaced the missing book") }
+        let kept = try current(book, in: model)
+        XCTAssertEqual(kept.webSource?.lastProblem, WebSourceWording.missingArchiveBook)
+        XCTAssertEqual(kept.tmbDirectoryName, updated.tmbDirectoryName)
+        XCTAssertEqual(kept.webSource?.digest, updated.webSource?.digest)
+        XCTAssertTrue(try cachedText(of: kept).contains("Nine parcels arrived"))
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+    }
+
+    /// A whole DAISY ZIP and a batch of books are different sources,
+    /// including when one of the batch's books is another DAISY book.
+    func testAnArchiveOfOneDAISYBookKeepsItsAddressAndRefusesABatch() async throws {
+        let daisy = try archive(DAISYPackageFixtures.packageBook.mapValues { Data($0.utf8) })
+        server.serve("/times.zip", daisy, daisy, try archive(["Notes.txt": Data("Office hours.".utf8)]))
+        let model = makeLibrary()
+        let book = try await addPage("/times.zip", to: model)
+        XCTAssertEqual(book.format, .daisy)
+        XCTAssertEqual(book.webSource?.address, server.url("/times.zip"))
+        let same = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = same else { return XCTFail("the same archive was read again: \(same)") }
+        let batch = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept = batch else { return XCTFail("a batch replaced the DAISY book: \(batch)") }
+        XCTAssertEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
     /// A page is named by its own title, its white space run together, not

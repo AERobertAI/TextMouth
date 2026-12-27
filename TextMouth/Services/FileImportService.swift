@@ -50,11 +50,26 @@ struct WebImportOrigin: Equatable, Sendable {
     var takesNarration = true
     /// A successful reading can have no title. Only an unread page needs a lookup.
     var page: WebPageText.Reading?
+    /// A reload has no batch alert in which to report a partial book.
+    /// Refuse such a replacement before its staged package is published.
+    var reloadingArchive = false
+
+    /// On Add, remember which member came from this address. On Reload,
+    /// refuse a collection that became one DAISY book or one audiobook
+    /// before importing it. The reverse is refused by `importBatch`.
+    func inArchive(at path: [String]) throws -> Self {
+        guard source.archiveMember == nil || source.archiveMember == path else {
+            throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
+        }
+        var origin = self
+        origin.source.archiveMember = path
+        return origin
+    }
 
     /// Name a web book by its page's own title. HTML found after unpacking
     /// a compressed file was never read for a page digest.
     fileprivate func pageTitle(of file: URL, format: BookFormat) -> String? {
-        guard format == .html else { return nil }
+        guard format == .html, source.archiveMember == nil else { return nil }
         if let page { return page.title }
         return WebPageText.title(ofPageAt: file)
     }
@@ -1052,6 +1067,21 @@ enum ZipImportCancellation: Equatable, Sendable {
 struct ImportCandidates: Equatable {
     /// The books to import.
     var books: [URL] = []
+    /// A web archive's nested books, whose temporary folders give no
+    /// clue to the path they had inside the archive (FU37).
+    var nestedMembers: [URL: [String]] = [:]
+
+    /// One name as found under the current extraction's root. No
+    /// component of the temporary folder belongs in the book's record.
+    static func path(of file: URL, in directory: URL) -> String {
+        file.pathComponents.dropFirst(directory.pathComponents.count).joined(separator: "/")
+    }
+
+    /// A nested path already includes its own archive's name. Direct
+    /// members are relative to the directory this search enumerated.
+    func member(_ file: URL, in directory: URL) -> [String] {
+        nestedMembers[file] ?? [Self.path(of: file, in: directory)]
+    }
     /// The archives inside that could not be searched, and the folders of
     /// DAISY books with files the batch passes over.
     var failures: [ZipImportFailure] = []
@@ -1064,6 +1094,7 @@ struct ImportCandidates: Equatable {
     /// `candidates`'.
     static func += (candidates: inout ImportCandidates, other: ImportCandidates) {
         candidates.books += other.books
+        candidates.nestedMembers.merge(other.nestedMembers) { first, _ in first }
         candidates.companions += other.companions
         candidates.failures += other.failures
         candidates.nonBookFiles += other.nonBookFiles
@@ -1087,6 +1118,8 @@ struct NestedArchiveUnpacking {
     let isCancelled: ImportCancellationCheck
     /// Told how far each archive's extraction has got, under its name.
     let progress: ((ZipImportProgress) -> Void)?
+    /// Only a web import needs paths after extraction.
+    var remembersMembers = false
 
     /// The books in `archive`, unpacked within the budget and searched like
     /// the archive itself, with whatever inside it could not be searched;
@@ -1097,7 +1130,7 @@ struct NestedArchiveUnpacking {
     /// - Throws: `ArchiveBudgetError` when the budget refuses `archive`,
     ///   and `ImportCancelled` when the reader cancels while it is unpacked;
     ///   either stops the whole batch.
-    func candidates(inArchive archive: URL) throws -> ImportCandidates {
+    func candidates(inArchive archive: URL, inside parent: URL) throws -> ImportCandidates {
         let name = archive.lastPathComponent
         let maximumDepth = budget.limits.maximumNestingDepth
         guard depth <= maximumDepth else {
@@ -1121,16 +1154,24 @@ struct NestedArchiveUnpacking {
             let reason = ImportFailure(fileName: name, step: .extractingArchive, underlying: error).reason
             return ImportCandidates(failures: [ZipImportFailure(fileName: name, message: reason)])
         }
-        return try FileImportService.importCandidates(
+        var found = try FileImportService.importCandidates(
             in: destination,
             unpacking: NestedArchiveUnpacking(
                 directory: directory,
                 budget: budget,
                 depth: depth + 1,
                 isCancelled: isCancelled,
-                progress: progress
+                progress: progress,
+                remembersMembers: remembersMembers
             )
         )
+        if remembersMembers {
+            let path = ImportCandidates.path(of: archive, in: parent)
+            for book in found.books {
+                found.nestedMembers[book] = [path] + found.member(book, in: destination)
+            }
+        }
+        return found
     }
 
     /// `progress`, told how far the extraction of the archive named
@@ -1522,7 +1563,8 @@ enum FileImportService {
     /// never deleted or offered for deletion (`ImportedBook.isFromFolder`).
     /// - Throws: an `ImportFailure` naming the folder.
     private static func importExportedMailbox(
-        _ messages: URL, in folder: URL, checksum: String?, toFolder folderPath: String, observer: ImportStepObserver?
+        _ messages: URL, in folder: URL, checksum: String?, toFolder folderPath: String, observer: ImportStepObserver?,
+        web: WebImportOrigin?
     ) throws -> ImportedBook {
         var scratch: ArchiveExtractionDirectory?
         defer { scratch?.remove() }
@@ -1537,7 +1579,7 @@ enum FileImportService {
             return link
         }
         var imported = try importFileWithReport(
-            from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer
+            from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer, web: web
         )
         imported.isFromFolder = true
         return imported
@@ -1590,7 +1632,7 @@ enum FileImportService {
         // messages, and imports as that file does (FMT45).
         if original == nil, let messages = EmailMailbox.exportedFile(in: sourceURL) {
             return try importExportedMailbox(
-                messages, in: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer
+                messages, in: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer, web: web
             )
         }
         // A book kept unpacked in a folder (an EPUB, a Word or OpenDocument
@@ -1762,6 +1804,7 @@ enum FileImportService {
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
             if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
+                if web?.reloadingArchive == true { throw BookLockedError() }
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
@@ -1781,7 +1824,8 @@ enum FileImportService {
             // An audio file's transcript beside it is attached (FMT23).
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
-                guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil
+                guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil,
+                refusingIncomplete: web?.reloadingArchive == true
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2637,6 +2681,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
+        refusingIncomplete: Bool = false,
         attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
@@ -2660,6 +2705,16 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        // A partial Add has a warning. A web archive's reload must keep
+        // the existing book instead of silently dropping words or tracks.
+        if refusingIncomplete {
+            if !content.report.isComplete { throw LibraryEditFailure(message: content.report.message) }
+            if let transcriptNotice { throw LibraryEditFailure(message: transcriptNotice) }
+            if run.lacksSound {
+                if let notice = run.audioNotice { throw LibraryEditFailure(message: notice) }
+                throw FileImportError.unreadableArchive
+            }
+        }
         try attachingTranscript(staged, content.index)
         let book = staging.published(staged)
 
@@ -2939,7 +2994,8 @@ enum FileImportService {
         existingBookIDs: Set<UUID> = [],
         match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
-        isCancelled: @escaping ImportCancellationCheck = { false }
+        isCancelled: @escaping ImportCancellationCheck = { false },
+        web: WebImportOrigin? = nil
     ) throws -> ZipImportResult {
         try importBatch(
             named: original ?? zipURL,
@@ -2948,7 +3004,8 @@ enum FileImportService {
             existingBookIDs: existingBookIDs,
             match: match,
             progress: progress,
-            isCancelled: isCancelled
+            isCancelled: isCancelled,
+            web: web
         ) { directory, budget, extraction in
             try ArchiveExtractor.extract(
                 archiveAt: zipURL, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
@@ -2975,7 +3032,8 @@ enum FileImportService {
         existingBookIDs: Set<UUID> = [],
         match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
-        isCancelled: @escaping ImportCancellationCheck = { false }
+        isCancelled: @escaping ImportCancellationCheck = { false },
+        web: WebImportOrigin? = nil
     ) throws -> ZipImportResult {
         try importBatch(
             named: source,
@@ -2984,7 +3042,8 @@ enum FileImportService {
             existingBookIDs: existingBookIDs,
             match: match,
             progress: progress,
-            isCancelled: isCancelled
+            isCancelled: isCancelled,
+            web: web
         ) { directory, budget, extraction in
             try ArchiveExtractor.extract(ownArchive: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
         }
@@ -3002,6 +3061,7 @@ enum FileImportService {
         match: @escaping (String) -> LibraryChecksumMatch,
         progress: ((ZipImportProgress) -> Void)?,
         isCancelled: @escaping ImportCancellationCheck,
+        web: WebImportOrigin?,
         extract: BatchExtraction
     ) throws -> ZipImportResult {
         // Every exit, returned or thrown, removes what was extracted; the
@@ -3034,9 +3094,10 @@ enum FileImportService {
                         budget: budget,
                         depth: 1,
                         isCancelled: isCancelled,
-                        progress: progress
+                        progress: progress,
+                        remembersMembers: web != nil
                     )
-                ))
+                ), in: directory.archiveDirectory)
             } catch is ImportCancelled {
                 // The reader's choice, not a failure: nothing is logged as one.
                 return .cancelled
@@ -3047,7 +3108,19 @@ enum FileImportService {
         switch search {
         case .cancelled:
             result = ZipImportResult(books: [], failures: [], cancellation: .whileExtracting)
-        case .found(let candidates):
+        case .found(let candidates, let root):
+            // A reload imports just the requested book, never a namesake,
+            // a package with its own ID and notes, or a whole second batch.
+            // Compare only with paths found by the ordinary, bounded search.
+            if let wanted = web?.source.archiveMember {
+                let matches = candidates.books.filter { candidates.member($0, in: root) == wanted }
+                guard matches.count == 1, let file = matches.first, !isTMBPackageFolder(file) else {
+                    throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
+                }
+                if isCancelled() { throw ImportCancelled() }
+                let copy = try importFileWithReport(from: file, checksum: nil, toFolder: folderPath, web: web)
+                return ZipImportResult(books: [copy.book], failures: [])
+            }
             let imported = importSupportedFiles(
                 candidates.books,
                 // An archive without any book stays anyway, and its alert says what it holds.
@@ -3057,7 +3130,13 @@ enum FileImportService {
                 existingBookIDs: existingBookIDs,
                 match: match,
                 progress: progress,
-                isCancelled: isCancelled
+                isCancelled: isCancelled,
+                importer: { file, folder, hash, observer in
+                    try importFileWithReport(
+                        from: file, checksum: hash, toFolder: folder, observer: observer,
+                        web: web?.inArchive(at: candidates.member(file, in: root))
+                    )
+                }
             )
             // An archive inside that could not be searched is a failure too,
             // so the original, the only complete copy of its books, is kept.
@@ -3088,7 +3167,7 @@ enum FileImportService {
     /// What extracting a ZIP batch's archives came to: the books found, or a
     /// stop because the reader cancelled.
     private enum ArchiveSearch {
-        case found(ImportCandidates)
+        case found(ImportCandidates, in: URL)
         case cancelled
     }
 
@@ -3173,7 +3252,7 @@ enum FileImportService {
                 if DAISYParser.isDAISYZip(url: url) {
                     found.books.append(url)
                 } else {
-                    found += try nested.candidates(inArchive: url)
+                    found += try nested.candidates(inArchive: url, inside: directory)
                 }
             } else if BookFormat.detectBookAmongOtherFiles(from: url) != nil {
                 // A picture among an archive's files is a cover or artwork,
@@ -3728,7 +3807,8 @@ enum FileImportService {
         standingInFor original: URL?,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil,
-        chapterNames: (any ChapterNameTranscriber)? = nil
+        chapterNames: (any ChapterNameTranscriber)? = nil,
+        web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
         // The archive as the reader knows it (FMT58).
         let shown = original ?? zipURL
@@ -3777,11 +3857,11 @@ enum FileImportService {
                 folderPath: folderPath,
                 dateAdded: dateAdded,
                 staging: staging,
-                source: shown
+                source: shown, web: web
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
-                try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.reloadingArchive == true, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
                     importedTimedText = try ImportCancellation.attempt {
@@ -3799,6 +3879,7 @@ enum FileImportService {
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
             imported.chapterNaming = chapterNaming
+            imported.isFromWeb = web != nil
             return imported
         }
     }
@@ -4069,12 +4150,13 @@ enum FileImportService {
         standingInFor original: URL? = nil,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil,
-        extraction: ((ArchiveExtractionProgress) -> Void)?
+        extraction: ((ArchiveExtractionProgress) -> Void)?,
+        web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
         // The import's Cancel stops the extraction at its next entry, as it
         // stops a large archive's (`importLargeArchiveTracks`).
         let cancellation = ImportCancellation.current
-        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer) { audioDirectory in
+        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
             try ArchiveExtractor.extract(
                 archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(),
                 isCancelled: { cancellation?.isCancelled ?? false }, progress: extraction)
@@ -4092,9 +4174,10 @@ enum FileImportService {
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil,
         extraction: ((ArchiveExtractionProgress) -> Void)? = nil,
-        isCancelled: @escaping ImportCancellationCheck = { false }
+        isCancelled: @escaping ImportCancellationCheck = { false },
+        web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
-        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer) { audioDirectory in
+        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
             try ArchiveExtractor.extract(
                 ownArchive: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
         }
@@ -4115,6 +4198,7 @@ enum FileImportService {
         hashing hashed: URL,
         toFolder folderPath: String,
         observer: ImportStepObserver?,
+        web: WebImportOrigin?,
         extract: (_ audioDirectory: URL) throws -> Void
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
@@ -4142,6 +4226,7 @@ enum FileImportService {
                 source: shown,
                 pairingIn: audioDirectory,
                 archiveFiles: try FolderContents.allRegularFilePaths(in: audioDirectory),
+                web: web,
                 run: &run
             )
         }
@@ -4217,6 +4302,7 @@ enum FileImportService {
         source: URL,
         pairingIn transcriptFolder: URL,
         archiveFiles: [String]? = nil,
+        web: WebImportOrigin? = nil,
         run: inout ImportRun
     ) throws -> ImportedBook {
         let sheets = try arrangeByCueSheets(in: audioDirectory)
@@ -4248,12 +4334,15 @@ enum FileImportService {
                 folderPath: folderPath,
                 dateAdded: dateAdded,
                 staging: staging,
-                source: source
+                source: source, web: web
             )
             let pairing = TranscriptPairing.inFolder(
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
-            var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: pairing)
+            var imported = try publishReadableBook(
+                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.reloadingArchive == true
+            )
+            imported.isFromWeb = web != nil
             if let leftovers {
                 imported.tookOnlyPartOfOriginal = !leftovers.isEmpty || imported.leftOutCompanion
                 imported.archiveLeftovers = leftovers
@@ -4282,7 +4371,8 @@ enum FileImportService {
         folderPath: String,
         dateAdded: Date,
         staging: ImportStaging,
-        source: URL
+        source: URL,
+        web: WebImportOrigin? = nil
     ) -> Book {
         Book(
             id: id,
@@ -4294,8 +4384,9 @@ enum FileImportService {
             folderPath: folderPath,
             dateAdded: dateAdded,
             tmbDirectoryName: staging.name,
-            sourceFilePath: source.path,
-            details: BookDetails(details)
+            sourceFilePath: web == nil ? source.path : nil,
+            details: BookDetails(details),
+            webSource: web?.source
         )
     }
 

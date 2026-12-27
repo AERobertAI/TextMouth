@@ -90,7 +90,9 @@ enum SyncBookValues {
     /// for a book added any other way.
     private static func sourceValue(of book: Book) -> JSONValue {
         guard let source = book.webSource else { return .null }
-        return SyncValueCoding.json(SyncSourceValue(address: source.address, reload: source.reloadHours))
+        return SyncValueCoding.json(SyncSourceValue(
+            address: source.address, reload: source.reloadHours, archiveMember: source.archiveMember
+        ))
     }
 
     /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
@@ -102,6 +104,9 @@ enum SyncBookValues {
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
         source.address = decoded.address
+        // An older device can change the interval without knowing about
+        // members. Such an edit must not erase the book's path.
+        if let member = decoded.archiveMember { source.archiveMember = member }
         // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
         source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
         book.webSource = source

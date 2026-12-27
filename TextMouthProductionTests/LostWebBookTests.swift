@@ -138,6 +138,38 @@ final class LostWebBookTests: XCTestCase {
         }
     }
 
+    /// The book's own record, copied to a second device, names the
+    /// member to reload even when two books have the same file name.
+    func testAnArchiveRestoresOnlyTheMemberNamedInTheBookRecord() throws {
+        let model = try makeLibrary()
+        let zip = try makeTemporaryZip(prefix: "Ledger", entries: [
+            "North/Orders.txt": Data("Order for seven desks.".utf8),
+            "South/Orders.txt": Data("Order for three chairs.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let collection = try CollectionArchive(of: zip, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        let imported = try FileImportService.importCollection(
+            collection, chosen: zip, toFolder: "", observers: CollectionImportObservers(),
+            existingBooks: { ([], []) }, isCancelled: { false }, web: WebImportOrigin(source: WebSource(address: Self.address))
+        )
+        guard case .batch(let batch) = imported else { return XCTFail("expected two individual books") }
+        XCTAssertEqual(batch.books.count, 2)
+        model.library.books = batch.books
+        let chosen = try XCTUnwrap(model.bookAdded(fromWebAddress: Self.address, archiveMember: ["South/Orders.txt"]))
+        let source = try XCTUnwrap(BookInfo.load(from: chosen.tmbDirectory).metadata.webSource)
+        XCTAssertEqual(source.archiveMember, ["South/Orders.txt"])
+        XCTAssertFalse(chosen.reloadsInPlace, "the archive cannot stand in for a text file in the reader")
+        model.openBookIDs = [chosen.id]
+        model.closesReaders = true
+        XCTAssertNotNil(model.webReloadRefusal(of: chosen), "a reload must not close an open text reader on the iPhone")
+        model.openBookIDs = []
+        let reloaded = try FileImportService.reloadArchive(at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil)
+        XCTAssertEqual(reloaded.md5Hash, chosen.md5Hash)
+        XCTAssertEqual(try String(contentsOf: reloaded.bookFileURL, encoding: .utf8), "Order for three chairs.")
+        XCTAssertNil(model.bookAdded(fromWebAddress: Self.address), "a loose file cannot match a member by address alone")
+    }
+
     // MARK: A Lost Book
 
     private static let news = "From Monday the ferry sails at six, an hour earlier than before, until the days grow longer again in the spring."

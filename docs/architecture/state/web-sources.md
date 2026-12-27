@@ -16,7 +16,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - The answer's kind is decided by `WebContentType`, the first of these that names a file TextMouth imports: the Content-Type, the Content-Disposition's name, the address's extension (not .php and its like), then the first 64 KB sniffed.
   `application/octet-stream` and `text/plain` say nothing and are passed over.
   `text/xml` and `application/xml` say only that it is XML (B156): then a name or an ending counts only when it is an XML format's (`xmlImportableExtensions`), so a feed at an .html address stays XML.
-  Else the root element decides, `.ttml` or `.ssml` (`XMLDocumentSniffer`), and any other XML is `.xml`.
+  Else the root element decides, `.ttml`, `.ssml` or `.fb2` (`XMLDocumentSniffer`), and any other XML is `.xml`.
   The file name comes from the suggested name or host, without paths, control characters or leading dots.
   The stem takes at most 80 characters and 200 UTF-8 bytes, and the name with its extension at most 255 UTF-16 units as Foundation passes it, with at most 31 consecutive combining marks (see [FileNameLength](../shared-helpers.md#filenamelength)).
 - `admission(of:savingIn:limits:)` checks the headers and the incoming body for unreadable kinds, pages over the feed limit, files over 2 GB (`maximumFileBytes`) and disks without room above the reserve (`noRoom`).
@@ -29,7 +29,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The book records `Book.webSource`.
   A page starts in reader mode, named by its own `<title>`.
   `WebDownload.page` keeps the title read for the digest through import and any reload question.
-  A file compressed alone keeps the address for the book it holds, and a reload fetches the compressed file and compares its bytes' digest; an archive of several books imports each for itself with no web address, and its folder waits for the sweep.
+  A file compressed alone keeps its address, and a reload fetches the compressed file and compares its bytes' digest.
+  An archive keeps its address too, except on a TextMouth package which keeps its own record.
+  Its working folder waits for the sweep.
   The archive's working file skips After Importing a Book (`ImportRequest.appliesAfterImportingBehavior` is false).
   The download folder's own cleanup still applies.
 - Logged: WEB_ADDED and WEB_ADD_FAILED, naming the host alone.
@@ -43,8 +45,21 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - The digest is of the file's bytes, or, for a page, of the text it reads as (`WebPageText`), since a page's bytes change with every load.
 - It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch, or one whose package is gone from this device.
   It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes `runsScripts` through.
-- Sync carries only the address and the reload hours, in the book's `source` register; a book on a schedule stays off the backup and each device fetches it itself (`Book.staysOffSyncBackup`; see library-sync.md).
+- Sync carries the address, `archiveMember` and reload hours in the book's `source` register.
+  A book on a schedule stays off the backup and each device fetches it itself (`Book.staysOffSyncBackup`, see library-sync.md).
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
+
+## Reloading a book in an archive
+<!-- id: web-archive-members; keys: FU37, archiveMember, nested archive, archive reload; src: TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/WebSource.swift, TextMouth/Models/Sync/SyncApplier.swift -->
+
+- A DAISY or tracks archive imported as one book has an empty `WebSource.archiveMember`.
+  A batch records each book's relative path in each enclosing archive, outermost first (`ImportCandidates.member`).
+  A standalone file has no such key.
+  Sync and duplicate detection distinguish books at one address by this list.
+- `FileImportService.reloadArchive` uses the ordinary archive search and limits, without questions.
+  It compares the stored list only with the paths the search found, never opening a path from the record.
+  A missing or ambiguous match, a change between a whole archive and a member, or a locked or incomplete copy keeps the old book.
+  Both devices wait for the reader to close before replacing a text book from an archive.
 
 ## Reload from Web
 <!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouthProductionTests/LostWebBookTests.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->

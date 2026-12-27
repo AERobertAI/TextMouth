@@ -62,10 +62,10 @@ extension LibraryViewModel {
     /// `url`, compared as `WebSource.comparisonKey(of:)` compares addresses;
     /// nil when none was; `besides` leaves one book out, a new copy asking
     /// which book it is a copy of (`duplicateMatch(for:)`, FU24).
-    func bookAdded(fromWebAddress url: URL, besides: UUID? = nil) -> Book? {
+    func bookAdded(fromWebAddress url: URL, archiveMember: [String]? = nil, besides: UUID? = nil) -> Book? {
         let key = WebSource.comparisonKey(of: url)
         return library.libraryBooks.first { book in
-            guard book.id != besides, let source = book.webSource else { return false }
+            guard book.id != besides, let source = book.webSource, source.archiveMember == archiveMember else { return false }
             return source.comparisonKey == key || source.finalAddress.map(WebSource.comparisonKey(of:)) == key
         }
     }
@@ -165,7 +165,7 @@ extension LibraryViewModel {
             return TextEncodingWording.extractionRefusal
         }
         switch refusal {
-        case .inUse(.openInReader, _)? where closesReaders || reloadsWhileOpen(book):
+        case .inUse(.openInReader, _)? where (closesReaders && book.format.isAudio) || reloadsWhileOpen(book):
             return nil
         case .inUse(let use, _)?:
             return use.refusal(of: RemovalText.quoted(book.title), doing: FeedBookUse.replacingIt, retry: FeedBookUse.tryAgain)
@@ -347,8 +347,9 @@ extension LibraryViewModel {
         let isFirstLoad = book.awaitsFirstWebLoad
         // A file of another kind never replaces the book. What a file compressed alone holds is known
         // only once its import unpacks it, so its kind is checked then (`replace`).
-        let kindIsKnownLater = book.wasNeverFetchedHere || FileImportService.isCompressedFile(download.file)
-        guard !download.isArchive, kindIsKnownLater || copyIsOfBooksKind(download.file, book) else {
+        let kindIsKnownLater = book.wasNeverFetchedHere || download.isArchive || FileImportService.isCompressedFile(download.file)
+        guard download.isArchive == (book.webSource?.archiveMember != nil),
+              kindIsKnownLater || copyIsOfBooksKind(download.file, book) else {
             WebFetcher.discard(download)
             return keepCopy(
                 of: book,
@@ -414,7 +415,8 @@ extension LibraryViewModel {
     /// page added from a web address starts (the reading is each device's
     /// own, and the other device's is not known here).
     private func webReading(of book: Book) -> HTMLReading {
-        book.wasNeverFetchedHere ? .article : book.standingHTMLReading
+        // HTML in an archive starts as a local file on each device.
+        book.wasNeverFetchedHere && book.webSource?.archiveMember == nil ? .article : book.standingHTMLReading
     }
 
     /// Why `page`, a reloaded copy, is asked about before it replaces `book`,
@@ -493,6 +495,12 @@ extension LibraryViewModel {
         if scheduledReloadWaits(for: book, origin: origin) {
             try? FileImportService.deleteBookPackage(copy)
             return .kept("")
+        }
+        // A reader opened during extraction keeps its text and focus.
+        // Only audio uses the iPhone's existing close-and-replace path.
+        if download.isArchive, !book.format.isAudio, !isFirstLoad, let refusal = webReloadRefusal(of: book) {
+            try? FileImportService.deleteBookPackage(copy)
+            return .kept(refusal)
         }
         let outcome = await replaceBook(book.id, with: copy, whileOpenInReader: isFirstLoad)
         if let reason = outcome.failureMessage {

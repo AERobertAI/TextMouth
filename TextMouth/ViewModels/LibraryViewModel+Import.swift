@@ -791,7 +791,8 @@ extension LibraryViewModel {
         applyingAfterImportingBehavior: Bool = true,
         laterVolumes: [URL] = [],
         leftOutOf wholeArchive: String? = nil,
-        asksAboutLockedBooks: Bool = true
+        asksAboutLockedBooks: Bool = true,
+        web: WebImportOrigin? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -848,7 +849,8 @@ extension LibraryViewModel {
                     existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                     match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
-                    chapterNames: chapterNames
+                    chapterNames: chapterNames,
+                    web: web
                 )
                 if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
                 let request = request.reading(laterVolumes: collection.laterFiles, stamps: collection.laterFileStamps)
@@ -984,8 +986,8 @@ extension LibraryViewModel {
     /// download's folder is removed once the import ends.
     ///
     /// An archive is imported as an archive chosen in Open Book… is: each
-    /// book it holds for itself, none recording the address, since a
-    /// reload could not say which of them it brings. Its working copy skips
+    /// book it holds for itself, with the path that identifies it on
+    /// reload (`WebSource.archiveMember`). Its working copy skips
     /// "After Importing a Book" (B43), and its folder waits for the sweep
     /// of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`), since
     /// the archive's questions may come after its import was queued.
@@ -1002,12 +1004,15 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false, reading: HTMLReading = .article
     ) {
         guard !download.isArchive else {
-            importFiles(
-                urls: [download.file],
+            // One download, so there are no other volumes to group.
+            // HTML inside an archive still opens as a local file does.
+            importZipAsync(
+                from: download.file,
                 toFolder: folderPath,
-                from: origin,
+                origin: origin,
                 addingToReadingList: addingToReadingList,
-                applyingAfterImportingBehavior: false
+                applyingAfterImportingBehavior: false,
+                web: WebImportOrigin(source: download.source, reading: .wholePage)
             )
             return
         }
@@ -1057,11 +1062,17 @@ extension LibraryViewModel {
                 let imported: Result<Book, Error> = Result {
                     // Cancelled while it waited: its reload says so.
                     try ImportCancellation.throwIfCancelled()
+                    let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
+                    if download.isArchive {
+                        return try FileImportService.reloadArchive(
+                            at: download.file, web: web, toFolder: folderPath, observer: observer
+                        )
+                    }
                     return try FileImportService.importFileWithReport(
                         from: download.file,
                         checksum: nil,
                         toFolder: folderPath,
-                        observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
+                        observer: observer,
                         web: web
                     ).book
                 }

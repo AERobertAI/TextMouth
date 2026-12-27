@@ -119,18 +119,15 @@ extension FileImportService {
             folderPath: epub.folderPath,
             dateAdded: dateAdded,
             staging: staging,
-            source: epub.shown
+            source: epub.shown,
+            web: epub.web
         )
         staged.epubLanguage = metadata.language
-        if let web = epub.web {
-            staged.sourceFilePath = nil
-            staged.webSource = web.source
-        }
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
             let publish = { (run: inout ImportRun) in
-                try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: epub.web?.reloadingArchive == true, attachingTranscript: { book, index in
                     try NarrationTranscript.attach(narration, to: book, index: index)
                 })
             }

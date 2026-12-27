@@ -106,6 +106,30 @@ struct ArchiveCompanions {
 }
 
 extension FileImportService {
+    /// Read one book again, using the same archive checks, nesting limits
+    /// and recognition as Add from URL. A reload may run unattended, so a
+    /// protected archive is refused without a password prompt.
+    static func reloadArchive(at url: URL, web: WebImportOrigin, toFolder folder: String, observer: ImportStepObserver?) throws -> Book {
+        guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
+        var web = web
+        web.reloadingArchive = true
+        let cancelled: ImportCancellationCheck = ImportCancellation.current?.check ?? { false }
+        let collection = try CollectionArchive(of: url, questions: nil, isCancelled: cancelled)
+        defer { collection.remove() }
+        let imported = try importCollection(
+            collection, chosen: url, toFolder: folder, observers: CollectionImportObservers(book: { observer }),
+            existingBooks: { ([], []) }, isCancelled: cancelled, web: web
+        )
+        switch imported {
+        case .book(let one):
+            return one.book
+        case .batch(let result):
+            if result.cancellation != nil { throw ImportCancelled() }
+            guard let book = result.books.first else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
+            return book
+        }
+    }
+
     /// Imports the archive `url` the person chose, a ZIP or RAR archive of
     /// one book or of many, made ready as `collection` (`CollectionArchive`:
     /// read as it is, its stand-in, or its plain copy), so that a protected
@@ -125,6 +149,8 @@ extension FileImportService {
     ///     (`importSupportedFiles`).
     ///   - chapterNames: what hears a DAISY talking book's audio to name the
     ///     chapters its book names only with numbers (FMT63); nil names none.
+    ///   - web: an archive added by address or fetched again for one of
+    ///     its books. An empty member path means the archive is the book.
     /// - Throws: what each import throws.
     static func importCollection(
         _ collection: CollectionArchive,
@@ -134,19 +160,21 @@ extension FileImportService {
         existingBooks: () -> (hashes: Set<String>, ids: Set<UUID>),
         match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         isCancelled: @escaping ImportCancellationCheck,
-        chapterNames: (any ChapterNameTranscriber)? = nil
+        chapterNames: (any ChapterNameTranscriber)? = nil,
+        web: WebImportOrigin? = nil
     ) throws -> CollectionImport {
         switch collection.form {
         case .largeArchive(let archive, .oneAudiobook):
             return .book(try importLargeArchiveTracks(
                 archive, from: url, toFolder: folderPath,
-                observer: observers.book(), extraction: observers.extraction(), isCancelled: isCancelled))
+                observer: observers.book(), extraction: observers.extraction(), isCancelled: isCancelled,
+                web: web?.inArchive(at: [])))
         case .largeArchive(let archive, .separateBooks):
             let existing = existingBooks()
             return .batch(try importLargeArchive(
                 archive, from: url, toFolder: folderPath,
                 existingHashes: existing.hashes, existingBookIDs: existing.ids, match: match,
-                progress: observers.batch, isCancelled: isCancelled))
+                progress: observers.batch, isCancelled: isCancelled, web: web))
         case .zip(let archiveURL):
             let original = collection.original
             if DAISYParser.isDAISYZip(url: archiveURL) {
@@ -155,23 +183,24 @@ extension FileImportService {
                    DAISYAudioConverter.hasAudio(in: ArchiveFileProvider(archive: archive)) {
                     return .book(try importDAISYAudioZipWithReport(
                         from: archiveURL, standingInFor: original, toFolder: folderPath, observer: observer,
-                        chapterNames: chapterNames))
+                        chapterNames: chapterNames, web: web?.inArchive(at: [])))
                 }
                 return .book(try importFileWithReport(
-                    from: archiveURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer))
+                    from: archiveURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer,
+                    web: web?.inArchive(at: [])))
             }
             if LibraryViewModel.isAudioZip(url: archiveURL) {
                 // Its extraction's items and bytes show on its line while it
                 // is extracted (FR10).
                 return .book(try importAudioZipWithReport(
                     from: archiveURL, standingInFor: original, toFolder: folderPath,
-                    observer: observers.book(), extraction: observers.extraction()))
+                    observer: observers.book(), extraction: observers.extraction(), web: web?.inArchive(at: [])))
             }
             let existing = existingBooks()
             return .batch(try importZip(
                 from: archiveURL, standingInFor: original, toFolder: folderPath,
                 existingHashes: existing.hashes, existingBookIDs: existing.ids, match: match,
-                progress: observers.batch, isCancelled: isCancelled))
+                progress: observers.batch, isCancelled: isCancelled, web: web))
         }
     }
 }

@@ -203,6 +203,23 @@ final class WebSourceSyncTests: XCTestCase {
         XCTAssertEqual(backward.webBooksToAdd.map(\.id), [theirs.id])
     }
 
+    /// The scheduled books of a collection share an address. The first
+    /// book on the receiving device only accounts for its own member.
+    func testAnArchiveSendsEachMemberOnceWithItsWholePath() throws {
+        var one = webBook(reloadEvery: 6)
+        one.webSource?.archiveMember = ["Week.zip", "North/Log.txt"]
+        var two = webBook(reloadEvery: 12)
+        two.webSource?.archiveMember = ["Week.zip", "South/Log.txt"]
+        let entries = recorded(Fixtures.library(books: [one, two]), wall: 5_000, device: "mac")
+        let applied = SyncMerge.apply(Fixtures.registers(entries), to: Fixtures.library(books: [one]), voices: nil)
+        XCTAssertEqual(applied.webBooksToAdd.map(\.id), [two.id])
+        let copy = try XCTUnwrap(applied.webBooksToAdd.first?.webSource)
+        XCTAssertEqual(copy.archiveMember, two.webSource?.archiveMember)
+        XCTAssertEqual(copy.address, Self.address)
+        XCTAssertNil(copy.etag)
+        XCTAssertTrue(copy.awaitsFirstLoad)
+    }
+
     /// The interval a person sets on one device reaches the book on the
     /// other: manual to scheduled takes it off that device's backup too,
     /// and back to manual puts it on again; its own server's record stays.
