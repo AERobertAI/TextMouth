@@ -55,8 +55,8 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
   A separate track gets its own title.
   TextMouth also includes a JPEG or PNG cover of up to 8 MiB, without resizing it.
   It looks for "cover" or "folder" with the extension .jpg, .jpeg, or .png in the book's package, then in its folder of tracks.
-  If neither has a usable picture, it looks in the first recording.
-  Other kinds of cover files, larger pictures, links, and pictures stored only in the cloud stay out of the export.
+  It skips links, pictures stored only in the cloud, other formats, larger pictures and files that changed since you opened Export.
+  If neither folder has a usable picture, TextMouth looks in the recording itself, or the first recording when joining tracks.
 - If a new file has too many chapters, TextMouth writes the first ones and tells you how many it kept.
 
 ## What can go wrong

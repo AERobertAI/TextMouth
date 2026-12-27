@@ -612,7 +612,8 @@ enum BookExportService {
     ) -> BookExportItem? {
         if isHere, !isFolder(file) {
             let folder = file.deletingLastPathComponent()
-            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent, title: book.title)
+            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent,
+                                                title: book.title, coverFiles: AudioExportCover.files(in: folder))
             let audio = audioCopy(track, in: folder)
             return standaloneItem(.audio, files: [audio], access: access)
         }
@@ -2157,7 +2158,7 @@ enum BookExportService {
         /// The length and status-change time catch an in-place save that
         /// keeps the file number and can even restore the modification date.
         /// A folder changes as we fill it, so check only its identity.
-        private let stamp: FileStamp?
+        let stamp: FileStamp?
         private let statusChange: Int64?
 
         /// Use the same fields for an open file and the item at its name.

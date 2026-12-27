@@ -120,12 +120,56 @@ final class AudioExportCoverTests: XCTestCase {
         XCTAssertNil(AudioExportCover(ExportPictureFixtures.gif))
         XCTAssertNil(AudioExportCover(Data(ExportPictureFixtures.png.prefix(12))))
         let source = try book(cover: ExportPictureFixtures.png)
-        let cover = try XCTUnwrap(source.coverFiles.first)
+        let offered = try XCTUnwrap(source.coverFiles.first)
+        let cover = offered.package.appendingPathComponent(offered.path)
         let outside = try makeSandboxDirectory("Other book").appendingPathComponent("cover.png")
         try FileManager.default.moveItem(at: cover, to: outside)
         try FileManager.default.createSymbolicLink(at: cover, withDestinationURL: outside)
         let bytes = try Data(contentsOf: export(source, as: .mp3))
         XCTAssertNil(bytes.range(of: ExportPictureFixtures.png))
         XCTAssertNil(bytes.range(of: Data("APIC".utf8)))
+    }
+
+    /// Checking the last directory alone would still open Tracks through
+    /// a link in place of the package. Check at offer and again at use.
+    func testATrackCoverCannotBeReadThroughALinkedPackage() async throws {
+        let png = try Data(contentsOf: requireFile("format-samples/png/page-one.png"))
+        let source = try book(cover: ExportPictureFixtures.gif, trackCover: png)
+        let track = try XCTUnwrap(source.tracks.first)
+        let base = try await AudioEditBase.load(source.url(of: track), name: track.name)
+        let offered = await AudioExportCover.read(source.coverFiles, in: base, for: .mp3)
+        XCTAssertEqual(offered?.bytes, png)
+
+        let package = source.folder.deletingLastPathComponent()
+        let moved = package.deletingLastPathComponent().appendingPathComponent("Moved.tmb")
+        try FileManager.default.moveItem(at: package, to: moved)
+        try FileManager.default.createSymbolicLink(at: package, withDestinationURL: moved)
+        XCTAssertTrue(AudioExportCover.files(in: source.folder).isEmpty)
+        let linked = await AudioExportCover.read(source.coverFiles, in: base, for: .mp3)
+        XCTAssertNil(linked)
+    }
+
+    /// A sync replacement between opening the panel and pressing Export
+    /// must not put an unchosen picture into the listener's single recording.
+    func testASingleRecordingSkipsAReplacedCover() throws {
+        let source = try book(cover: ExportPictureFixtures.png)
+        let package = source.folder.deletingLastPathComponent()
+        let track = try XCTUnwrap(source.tracks.first)
+        let file = package.appendingPathComponent(track.path)
+        try FileManager.default.moveItem(at: source.url(of: track), to: file)
+        let single = Book(title: "Lecture", format: .audio, filePath: file.path, md5Hash: "",
+                          folderPath: package.deletingLastPathComponent().path, tmbDirectoryName: package.lastPathComponent)
+        let chosen = BookExportService.offer(for: single)
+        let jpeg = try Data(contentsOf: requireFile("format-samples/jpeg/page-one.jpg"))
+        try jpeg.write(to: package.appendingPathComponent("Cover.PNG"), options: .atomic)
+        let result = BookExportService.export(
+            [BookExportService.offer(for: single)], kinds: [.audio],
+            conversions: [.audio: .audio(AudioExportConversion(format: .mp3, joinsTracks: true))],
+            to: try makeSandboxDirectory("Export after replacement"), asOffered: [chosen]
+        )
+        XCTAssertEqual(result.failures, [])
+        let bytes = try Data(contentsOf: XCTUnwrap(result.exported.first))
+        XCTAssertNil(bytes.range(of: Data("APIC".utf8)))
+        XCTAssertNil(bytes.range(of: jpeg))
     }
 }

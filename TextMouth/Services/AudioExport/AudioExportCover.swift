@@ -44,23 +44,33 @@ struct AudioExportCover: Equatable, Sendable {
         colors = indexed ? 1 << bits : 0
     }
 
+    /// The picture as offered, relative to the package so that neither
+    /// a replacement nor a link inside the package can supply its bytes.
+    struct File: Equatable, Sendable {
+        let package: URL
+        let path: String
+        let identity: BookExportService.ItemIdentity
+    }
+
     /// Look once per book, even for an export of hundreds of separate
     /// tracks. Search only its package and its own folder of recordings.
-    static func files(in folder: URL) -> [URL] {
+    static func files(in folder: URL) -> [File] {
         let package = folder.pathExtension.lowercased() == "tmb" ? folder : folder.deletingLastPathComponent()
         guard package.pathExtension.lowercased() == "tmb" else { return [] }
         return DatalessFiles.withoutDownloading {
-            var files: [URL] = []
+            var files: [File] = []
+            let candidates = ["cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png"]
             for directory in package == folder ? [package] : [package, folder] {
-                var status = stat()
-                guard lstat(directory.path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR,
-                      let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { continue }
-                let candidates = ["cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png"]
+                // If the package is a link, do not descend into its tracks either.
+                guard BookExportService.ItemIdentity(ofItemAt: directory)?.kind == S_IFDIR else { break }
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { continue }
                 let matches = names.filter { candidates.contains($0.lowercased()) }.sorted()
                 for candidate in candidates {
-                    if let name = matches.first(where: { $0.lowercased() == candidate }) {
-                        files.append(directory.appendingPathComponent(name))
-                    }
+                    guard let name = matches.first(where: { $0.lowercased() == candidate }),
+                          let identity = BookExportService.ItemIdentity(ofItemAt: directory.appendingPathComponent(name)),
+                          identity.kind == S_IFREG else { continue }
+                    let path = directory == package ? name : directory.lastPathComponent + "/" + name
+                    files.append(File(package: package, path: path, identity: identity))
                 }
             }
             return files
@@ -69,7 +79,7 @@ struct AudioExportCover: Equatable, Sendable {
 
     /// The book's own picture first, otherwise the first track's artwork.
     /// A missing or unsupported picture never prevents an audio export.
-    static func read(_ files: [URL], in track: AudioEditBase, for format: AudioExportFormat) async -> Self? {
+    static func read(_ files: [File], in track: AudioEditBase, for format: AudioExportFormat) async -> Self? {
         guard !format.renderFormat.isPCM else { return nil }
         for file in files {
             if let cover = DatalessFiles.withoutDownloading({ readFile(file) }) { return cover }
@@ -86,18 +96,18 @@ struct AudioExportCover: Equatable, Sendable {
 
     /// Neither the folder nor its file may have become a link to a
     /// picture outside the book since the export was offered.
-    private static func readFile(_ file: URL) -> Self? {
-        let folder = open(file.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    private static func readFile(_ file: File) -> Self? {
+        guard let size = file.identity.stamp?.byteCount, size > 0, size <= maximumBytes else { return nil }
+        let folder = open(file.package.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard folder >= 0 else { return nil }
         defer { close(folder) }
-        let descriptor = openat(folder, file.lastPathComponent, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        let descriptor = openat(folder, file.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW_ANY | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
-              status.st_size > 0, status.st_size <= maximumBytes,
-              let data = try? handle.read(upToCount: Int(status.st_size) + 1), data.count == status.st_size else { return nil }
+        guard BookExportService.ItemIdentity(ofDescriptor: descriptor) == file.identity,
+              let data = try? handle.read(upToCount: Int(size) + 1), data.count == size,
+              BookExportService.ItemIdentity(ofDescriptor: descriptor) == file.identity else { return nil }
         return Self(data)
     }
 

@@ -136,6 +136,8 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   `AudioExportJob.spans` rounds cumulative boundaries once for the audio and its accompanying list.
   A track where no heading starts gets a chapter named after its file.
 - `AudioExportCover` keeps the original JPEG or PNG, up to 8 MiB, from the package or the first track (FR124).
+  Tracks share the picture list from the offer.
+  The read opens each candidate relative to the package without following links and checks its `ItemIdentity` before and after reading.
   The package's picture replaces any common artwork in M4A and M4B.
   A FLAC file exposes its picture through Core Audio's album artwork property.
 - `AudioEditRenderer.DecodeShortfall` limits all the silence added across a book to `ImportAudioConverter.soundLengthError` (B266).
