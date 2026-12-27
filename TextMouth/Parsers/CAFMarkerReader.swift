@@ -172,8 +172,10 @@ package enum CAFMarkerReader {
                 markChunk = (chunk, length)
             case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
                 stringsChunk = handle.exactBytes(at: body, count: Int(length))
-            case ChunkType.information where tags == nil && length <= UInt64(OwnAudioTagReader.maximumTagBytes):
-                tags = handle.exactBytes(at: body, count: Int(length)).map(information)
+            case ChunkType.information where tags == nil:
+                // The chunk may reserve space after its entries. Read only a bounded prefix.
+                let count = Int(min(length, UInt64(OwnAudioTagReader.maximumTagBytes)))
+                tags = handle.exactBytes(at: body, count: count).map(information)
             default:
                 break
             }
@@ -212,7 +214,7 @@ package enum CAFMarkerReader {
     // MARK: - Reading the chunks
 
     /// A big-endian count, then zero-terminated UTF-8 key and value pairs (CAF specification, Information
-    /// chunk). A broken pair ends the list. Bound both the number of entries and the text kept from each.
+    /// chunk). A missing terminator ends the list. Bound the number of entries and the text kept from each.
     private static func information(_ chunk: [UInt8]) -> OwnAudioTags {
         guard chunk.count >= 4 else { return OwnAudioTags() }
         var bytes = chunk.dropFirst(4)
@@ -220,12 +222,16 @@ package enum CAFMarkerReader {
         func next() -> String? {
             guard let end = bytes.firstIndex(of: 0) else { return nil }
             defer { bytes = bytes[(end + 1)...] }
-            return String(bytes: bytes[..<end].prefix(OwnAudioTagReader.maximumFieldBytes), encoding: .utf8)
+            // Back up to the start of a split scalar. An invalid field is empty,
+            // so its terminator still leads to the next pair.
+            var cut = min(end, bytes.startIndex + OwnAudioTagReader.maximumFieldBytes)
+            while cut > bytes.startIndex, bytes[cut] & 0xC0 == 0x80 { cut -= 1 }
+            return String(bytes: bytes[..<cut], encoding: .utf8) ?? ""
         }
         var fields: [String: String] = [:]
         for _ in 0..<min(512, Int(BigEndianBytes.uint32(chunk, at: 0))) {
             guard let key = next()?.lowercased(), let value = next() else { break }
-            if fields[key] == nil, !value.isEmpty { fields[key] = value }
+            if !key.isEmpty, fields[key] == nil, !value.isEmpty { fields[key] = value }
         }
         return OwnAudioTags(fields: fields)
     }
