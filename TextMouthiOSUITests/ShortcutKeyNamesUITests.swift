@@ -40,8 +40,8 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     /// last button, fifty elements, with a few to spare.
     private static let movesThroughTheEditor = 55
 
-    /// Only the two tests that read menu labels use a still screen. Keys pressed and VoiceOver keep motion.
-    private static let stillKeyboard = keyboard.merging(withoutAnimations) { _, new in new }
+    /// Read menu labels or editor controls with a keyboard connected. Key presses and VoiceOver keep motion.
+    static let stillKeyboard = keyboard.merging(withoutAnimations) { _, new in new }
 
     /// The reader's Book Actions names the key of each command that has one.
     func testTheReadersBookActionsNameTheirKeys() throws {
