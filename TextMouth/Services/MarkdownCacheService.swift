@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftSoup
 import TextMouthBase
 import TextMouthParsers
@@ -937,23 +938,12 @@ enum MarkdownCacheService {
     /// content.md goes and before it reads the source, on the thread doing
     /// the work; nil in the app. Tests set it to hold a rebuild there.
     static var extractionObserver: (@Sendable (Book) -> Void)? {
-        get {
-            extractionObserverLock.lock()
-            defer { extractionObserverLock.unlock() }
-            return storedExtractionObserver
-        }
-        set {
-            extractionObserverLock.lock()
-            storedExtractionObserver = newValue
-            extractionObserverLock.unlock()
-        }
+        get { storedExtractionObserver.withLock { $0 } }
+        set { storedExtractionObserver.withLock { $0 = newValue } }
     }
 
-    /// Guards `storedExtractionObserver`, which any cache generation reads.
-    private static let extractionObserverLock = NSLock()
-    // Access is confined by extractionObserverLock. `nonisolated(unsafe)`
-    // documents that contract to Swift's global-state checker.
-    nonisolated(unsafe) private static var storedExtractionObserver: (@Sendable (Book) -> Void)?
+    /// A generation takes a copy under the lock and calls it after unlocking.
+    private static let storedExtractionObserver = OSAllocatedUnfairLock<(@Sendable (Book) -> Void)?>(initialState: nil)
 
     // MARK: - Generation Diagnostics
 
