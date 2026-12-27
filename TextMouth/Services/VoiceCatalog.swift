@@ -372,12 +372,16 @@ final class VoiceLookup: Sendable {
         }
     }
 
-    /// Both answers can be "none", in which case no notice is sent.
-    /// Check the two questions together as the reader plans each passage.
-    func isWaiting(for saved: Question?, or fallback: Question) -> Bool {
+    /// A missing answer sends no notice, so check again at each passage.
+    /// Only a voice ahead of the current one could change what is heard.
+    func isWaiting(for identifiers: [String], before current: String?, or fallback: Question) -> Bool {
         knowledge.withLock { state in
-            if let saved, state.pending.contains(saved) { return true }
-            return state.pending.contains(fallback)
+            guard !state.pending.isEmpty else { return false }
+            for identifier in identifiers {
+                if identifier == current { return false }
+                if state.pending.contains(.identifier(identifier)) { return true }
+            }
+            return current == nil && state.pending.contains(fallback)
         }
     }
 

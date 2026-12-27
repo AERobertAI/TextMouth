@@ -6,6 +6,60 @@ import XCTest
 /// opens. The voice is only a stand-in for the replies. Nothing speaks.
 @MainActor
 final class LateVoiceTests: XCTestCase {
+    /// A book or folder can have a stricter choice than the global one.
+    /// Only unanswered choices ahead of the current voice should hold
+    /// back the long passage. A later listing must win before Play.
+    func testTheBooksPendingVoiceTakesPrecedenceOverAReadyVoice() throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("BookVoice")
+        defaults.set("global.voice", forKey: "selectedVoiceID")
+        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+        let bookVoice = voice.identifier
+        _ = lookup.voice(.identifier(bookVoice))
+        speech.localVoiceIDs = { [bookVoice, "folder.voice"] }
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        var changes = 0
+        speech.onLateVoice = { changes += 1 }
+        lookup.remember([voice])
+        XCTAssertTrue(speech.currentVoice === voice)
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(speech.openingChunkSize, 1_000, "The global wait held up the book's own voice")
+
+        // The same voice now belongs to the folder. A new choice for
+        // the book is unanswered. A less specific wait is irrelevant.
+        _ = lookup.voice(.identifier("new.book"))
+        speech.localVoiceIDs = { ["new.book", bookVoice] }
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        speech.localVoiceIDs = { [bookVoice, "new.book"] }
+        XCTAssertEqual(speech.openingChunkSize, 1_000)
+    }
+
+    /// A synced Settings change can ask for a voice while another one
+    /// is ready. The old voice must not take the next 5,000 units too.
+    func testAChangedSettingGetsShortPassagesWhileItsVoiceIsPending() async throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        lookup.remember([voice])
+        let defaults = makeSandboxedPreferences("ChangedVoice")
+        defaults.set(voice.identifier, forKey: "selectedVoiceID")
+        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+        defaults.set("other.voice", forKey: "selectedVoiceID")
+        speech.reloadSettings()
+
+        XCTAssertTrue(speech.currentVoice === voice)
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        service.answer()
+        let resumed = await eventually(timeout: 5) { speech.openingChunkSize == 1_000 }
+        XCTAssertTrue(resumed)
+        XCTAssertTrue(speech.currentVoice === voice)
+        XCTAssertEqual(service.questions, [.identifier("other.voice")])
+    }
+
     /// A start can reach the main queue ahead of the notice. A reply in
     /// the cache cannot change the voice of words already handed over.
     func testShortPassagesLastUntilSpeechCanTakeTheReplyOnMain() throws {

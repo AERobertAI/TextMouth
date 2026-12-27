@@ -19,7 +19,7 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
   Speech never hands over from direct mode to rendered audio while it runs uninterrupted, because the synthesizer's word callbacks run ahead of the sound by an amount that cannot be known.
   - Direct speech starts with a chunk of at most SpeechService.directModeFirstChunkSize (1,000) UTF-16 units, since the synthesizer reads a whole utterance before its first word.
     It hands the synthesizer each later chunk of at most directModeChunkSize (5,000) as the one before it starts (queueNextDirectChunk()), so speech goes on after the synthesizer's own pause without waiting for the main thread.
-    While a question about the starting voice is outstanding, it hands over about 200 units at a time, ending at a word boundary, and queues nothing ahead.
+    While a voice with higher priority is pending, it hands over about 200 units at a time, ending at a word or phrase boundary, and queues nothing ahead.
     The next passage can then take the late voice without stopping or repeating the current one.
     If both the saved voice and US English are missing, the system voice goes back to ordinary chunks and queues ahead.
     A chunk that begins with a description that a sound comes before isn't queued ahead: the end of the chunk before it starts the sound, and the utterance waits `PictureNoteSound.longestLead` (0.15 s) before its words begin.

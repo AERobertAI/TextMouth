@@ -507,14 +507,11 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(service.questions, [question, fallback, question], "Only an explicit lookup should retry the saved voice")
     }
 
-    /// A late answer gives a book its own voice again: on the lookup's notice
-    /// speech takes the saved voice (`SpeechService.takeLateVoice()`), and
-    /// the reader then gives the book its own, which takes priority, as after
-    /// a change in Settings. So a book whose voice the service had not named
-    /// as its reader opened is read in it once the service names it. Without
-    /// the reader's subscription speech kept the voice it had.
+    /// A late answer gives a book its own voice again. Speech takes the
+    /// reader's current order when the lookup names the voice, even when
+    /// the saved global choice is known too.
     func testALateAnswerGivesABookItsOwnVoiceAgain() throws {
-        // Not the voice saved, which speech takes on the same notice, so that only the reader can give the book's.
+        // Only the reader can give the book this voice.
         let saved = UserDefaults.standard.string(forKey: "selectedVoiceID")
         let voices = Self.sampleVoices.filter { $0.identifier != saved }
         let ownVoice = try XCTUnwrap(voices.first, "needs two installed voices besides the one saved")

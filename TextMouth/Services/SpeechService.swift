@@ -962,12 +962,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// before its first word, which took 111 ms at 5,000 units and 66 ms at
     /// 1,000 (PERF06).
     static let directModeFirstChunkSize = 1_000
-    /// With a lookup still outstanding the system voice stands in for just
-    /// one short passage at a time. Let it finish its word before switching.
-    private var waitingForStartingVoice: Bool {
-        currentVoice == nil && voiceLookup.isWaiting(for: startingVoice, or: .language(Self.fallbackVoiceLanguage))
+    /// A temporary voice speaks just one short passage at a time, even
+    /// when it is a saved voice standing in for the book's own choice.
+    private var waitingForVoice: Bool {
+        voiceLookup.isWaiting(for: preferredVoiceIDs, before: currentVoice?.identifier, or: .language(Self.fallbackVoiceLanguage))
     }
-    var openingChunkSize: Int { waitingForStartingVoice ? 200 : Self.directModeFirstChunkSize }
+    /// End at the next word or phrase after this many UTF-16 units.
+    var openingChunkSize: Int { waitingForVoice ? 200 : Self.directModeFirstChunkSize }
     /// Most UTF-16 units of each later chunk, queued while the one before it
     /// speaks, so its length delays nothing. Keeps the utterances few while
     /// providing enough audio buffer for the engine to render in the
@@ -1170,9 +1171,19 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// without making the main thread wait long on a speech service that does
     /// not answer.
     let voiceLookup: VoiceLookup
-    /// Keep the initial question so each passage can check for a reply
-    /// without reading preferences or asking the speech service again.
-    private let startingVoice: VoiceLookup.Question?
+    /// The reader supplies the book's and its places' choices in order,
+    /// including changes made while the original lookup is still pending.
+    var localVoiceIDs: () -> [String] = { [] }
+    /// Refresh the reader's look-ahead only after taking the winning voice.
+    var onLateVoice: (() -> Void)?
+    /// Check each passage without reading preferences again.
+    private var savedVoiceID: String?
+    /// The book, its places from nearest to farthest, then Settings.
+    private var preferredVoiceIDs: [String] {
+        var choices = localVoiceIDs()
+        if let savedVoiceID { choices.append(savedVoiceID) }
+        return choices
+    }
     /// The language of the voice speech falls back to when no voice is saved,
     /// or the saved one is not installed: US English.
     static let fallbackVoiceLanguage = "en-US"
@@ -1189,7 +1200,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     init(userDefaults: UserDefaults, voiceLookup: VoiceLookup = .standard) {
         self.userDefaults = userDefaults
         self.voiceLookup = voiceLookup
-        startingVoice = userDefaults.string(forKey: "selectedVoiceID").map(VoiceLookup.Question.identifier)
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
         super.init()
         synthesizerKeeper.owner = self
         synthesizerKeeper.attach(directSynth)
@@ -1224,8 +1235,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// `answeredLateNotification`).
     private func takeStartingVoice() {
         let fallback = VoiceLookup.Question.language(Self.fallbackVoiceLanguage)
-        if let startingVoice {
-            switch voiceLookup.voice(startingVoice, lateFallback: fallback) {
+        if let savedVoiceID {
+            switch voiceLookup.voice(.identifier(savedVoiceID), lateFallback: fallback) {
             case .answered(let voice):
                 currentVoice = voice
             case .waitingForTheService:
@@ -1236,16 +1247,24 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         if currentVoice == nil { currentVoice = voiceLookup.answeredVoice(fallback) }
     }
 
-    /// A fallback can fill an empty choice, never replace a voice the
-    /// listener or the book has chosen in the meantime.
+    /// Use the reader's current order in a single observer. Two separate
+    /// observers could give a late global answer priority over the book
+    /// or ask again on the main thread for an absent local voice.
     private func takeLateVoice() {
-        let saved = userDefaults.string(forKey: "selectedVoiceID").map(VoiceLookup.Question.identifier)
-        if let saved, let voice = voiceLookup.knownVoice(saved) {
-            if voice.identifier != currentVoice?.identifier { currentVoice = voice }
-        } else if currentVoice == nil,
-                  let voice = voiceLookup.knownVoice(.language(Self.fallbackVoiceLanguage), unlessWaitingFor: saved) {
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
+        for identifier in preferredVoiceIDs {
+            if identifier == currentVoice?.identifier { return }
+            guard let voice = voiceLookup.knownVoice(.identifier(identifier)) else { continue }
             currentVoice = voice
+            onLateVoice?()
+            return
         }
+        // English may fill an empty choice after the saved lookup ends.
+        guard currentVoice == nil, let voice = voiceLookup.knownVoice(
+            .language(Self.fallbackVoiceLanguage), unlessWaitingFor: savedVoiceID.map(VoiceLookup.Question.identifier)
+        ) else { return }
+        currentVoice = voice
+        onLateVoice?()
     }
 
     /// Makes the saved voice the one speech is made in, when one is saved, it
@@ -1254,7 +1273,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// is not installed, or that the service has not named yet, leaves the
     /// voice speech has.
     private func applySavedVoice() {
-        guard let voiceID = userDefaults.string(forKey: "selectedVoiceID"),
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
+        guard let voiceID = savedVoiceID,
               voiceID != currentVoice?.identifier,
               let voice = voiceLookup.answeredVoice(.identifier(voiceID))
         else { return }
@@ -1282,7 +1302,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     // The voices offered are listed once and shared by `VoiceCatalog`
     // (TODO PERF07), never here.
 
+    /// Keep the voice for this service and for the next reader.
     func selectVoice(_ voice: AVSpeechSynthesisVoice) {
+        savedVoiceID = voice.identifier
         currentVoice = voice
         userDefaults.set(voice.identifier, forKey: "selectedVoiceID")
     }
@@ -1422,7 +1444,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     private func queueNextDirectChunk() {
         // A queued utterance keeps the voice it was made in. While waiting
         // for the first choice, didFinish makes the next passage instead.
-        guard !waitingForStartingVoice, usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
+        guard !waitingForVoice, usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
               directModeChunkEnd < currentText.utf16Length else { return }
         let chunk = DirectSpeechChunk.starting(
             at: directModeChunkEnd,
