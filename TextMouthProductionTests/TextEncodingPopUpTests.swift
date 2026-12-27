@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information's Text Encoding pop-up (encodingchoice), as the sheet
+/// Book Settings' Text Encoding pop-up (encodingchoice), as the sheet
 /// draws it and VoiceOver meets it: its items, with the encoding the book is
 /// read in now selected; a new option asked about first, Cancel leaving the
 /// pop-up as it was, and Read Again reading the book again; a refusal shown
@@ -188,9 +188,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     /// the encoding and what decided it, and its hint says what it does.
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
         let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 530)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
+        let sheet = try bookSettingsSheet(of: book, in: makeModel(with: [book]))
+        try withHostedView(sheet, size: NSSize(width: 480, height: 600), until: { [self] in
             accessibleControls(in: $0).contains { $0.label == TextEncodingWording.bookInfoLabel }
         }) { hosting in
             let control = try control(labelled: "Text Encoding", in: accessibleControls(in: hosting))
@@ -206,9 +205,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     func testThePopUpListsTheOptionsByTheCatalogsNames() throws {
         try skipUnlessMenusMayOpen()
         let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 530)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
+        let sheet = try bookSettingsSheet(of: book, in: makeModel(with: [book]))
+        try withHostedView(sheet, size: NSSize(width: 480, height: 600), until: { [self] in
             !clientPopUps(in: $0).filter { $0.label == TextEncodingWording.bookInfoLabel }.isEmpty
         }) { hosting in
             let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == TextEncodingWording.bookInfoLabel })
@@ -225,13 +223,12 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     func testOnlyTextBooksFromTheListenersFilesHaveThePopUp() throws {
         var typed = try makeTextBook("Typed", bytes: Data("Typed in.\n".utf8))
         typed.sourceFilePath = nil
-        let sheet = LibraryBookInfoSheet(book: typed, libraryViewModel: makeModel(with: [typed]))
-            .frame(width: 400, height: 410)
-        withHostedView(sheet, size: NSSize(width: 400, height: 410), until: { [self] in
-            accessibleControls(in: $0).contains { $0.role == .textField }
+        let sheet = try bookSettingsSheet(of: typed, in: makeModel(with: [typed]))
+        withHostedView(sheet, size: NSSize(width: 480, height: 600), until: { [self] in
+            accessibleControls(in: $0).contains { $0.label == BookSettingsWording.editDetailsButton }
         }) { hosting in
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })
-            XCTAssertTrue(clientPopUps(in: hosting).isEmpty)
+            XCTAssertFalse(clientPopUps(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })
         }
     }
 }

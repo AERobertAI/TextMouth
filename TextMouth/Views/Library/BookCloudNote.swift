@@ -85,7 +85,7 @@ extension BookCloudStates {
         showsCloudNotes && kept.isKept(bookID)
     }
 
-    /// Whether Book Information adds "for the reading list" to the book
+    /// Whether Book Settings adds "for the reading list" to the book
     /// `bookID`'s kept note: in a cloud location, only when the reading list
     /// alone keeps it (`KeptBooks.isKeptOnlyForReadingList(_:)`).
     func listsAsKeptOnlyForReadingList(_ bookID: UUID, in kept: KeptBooks) -> Bool {
@@ -109,10 +109,10 @@ enum KeptOnThisMacNote {
         // Translators: Note in the library list for a book the listener keeps downloaded on this Mac.
         InterfaceText.line("keptOnThisMacNote.text", "Kept on this Mac")
     }
-    /// The words Book Information says when the reading list alone keeps the
+    /// The words Book Settings says when the reading list alone keeps the
     /// book, not the listener's own choice.
     static var forReadingListText: String {
-        // Translators: Note in Book Information for a book that only the reading list keeps downloaded on this Mac.
+        // Translators: Note in Book Settings for a book that only the reading list keeps downloaded on this Mac.
         InterfaceText.line("keptOnThisMacNote.forReadingListText", "Kept on this Mac for the reading list")
     }
     /// The SF Symbol drawn before the words.

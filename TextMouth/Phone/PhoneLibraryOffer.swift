@@ -12,7 +12,7 @@ import TextMouthExport
 enum PhoneLibraryOffer {
     /// What a row's command does.
     enum Action: Hashable, Sendable {
-        /// Opens the book's Book Info sheet.
+        /// Opens the book's Book Settings.
         case bookInfo
         /// Enter Edit Mode checking this book alone.
         case select
@@ -159,14 +159,14 @@ enum PhoneLibraryOffer {
         }
         guard row.kind == .book else { return commands }
         var ordinary = commands
-        // After Book Info, as on the Mac. Speak Info stays last.
+        // After Book Settings, as on the Mac. Speak Info stays last.
         let position = ordinary.first?.action == .bookInfo ? 1 : 0
         ordinary.insert(Command(action: .select, title: LibrarySubviewWording.select), at: position)
         return ordinary
     }
 
     /// The commands of `book`'s row, each only where it applies, in the
-    /// spec's order: Book Info; Add to Reading List or Remove from Reading
+    /// spec's order: Book Settings; Add to Reading List or Remove from Reading
     /// List; Move to Folder...; Export...; Edit Audio… for an audiobook whose
     /// audio can be edited; Move Up and Move Down, where the list shows an
     /// order the listener arranges; then the removal.
@@ -200,7 +200,7 @@ enum PhoneLibraryOffer {
         isTranscribed: Bool = false,
         feedActions: [FeedItemAction] = []
     ) -> [Command] {
-        var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookInfo)]
+        var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookSettings)]
         // The Mac's own rule: a book is offered exactly one of the two, by
         // whether the reading list holds it.
         let inList: Set<UUID> = isInReadingList ? [book.id] : []

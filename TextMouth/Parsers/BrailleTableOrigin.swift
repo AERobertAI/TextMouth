@@ -7,7 +7,7 @@ import Foundation
 /// way the text encoding's guess is kept with `TextEncodingSource`.
 ///
 /// Only a guess is recorded: nil is every book the listener's Braille
-/// setting or Book Information chose a table for, and every book imported
+/// setting or Book Settings chose a table for, and every book imported
 /// before TextMouth could guess, so their rows and records are written
 /// exactly as before. A value this TextMouth cannot read, as a later one's
 /// might be, is nil too.
@@ -15,7 +15,7 @@ package enum BrailleTableOrigin: String, Codable, Equatable, Sendable {
     /// The import found the book clearly written in English Braille,
     /// American Edition (`BrailleCodeDetector`, `BrailleTableGuess`) and read
     /// it with the bundled contracted EBAE table, not the Braille setting's
-    /// contracted UEB table. Choosing a braille code in Book Information
+    /// contracted UEB table. Choosing a braille code in Book Settings
     /// replaces the guess for good.
     case guessed = "guessed"
 }
@@ -44,7 +44,7 @@ package enum BrailleTableGuess {
     /// clearly English Braille, American Edition
     /// (`BrailleCodeDetector.isClearlyEBAE`).
     /// When unsure, nothing changes: the setting's table stands, and the
-    /// suggestion in Book Information remains.
+    /// suggestion in Book Settings remains.
     package static func table(
         forImportedFileAt url: URL,
         fileCode: String?,

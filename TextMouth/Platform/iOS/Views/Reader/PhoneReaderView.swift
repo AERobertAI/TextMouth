@@ -26,8 +26,6 @@ struct PhoneReaderView: View {
 
     /// The sheet open over the reader, if any.
     @State private var sheet: PhoneReaderSheet?
-    /// Leaving the reader retires a pending Book Information confirmation.
-    @State private var confirmations = SheetConfirmations()
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
     /// The actual control that had focus before a keyboard-opened sheet.
@@ -73,9 +71,7 @@ struct PhoneReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
                 sheetView(shown)
-                    .environment(\.bookInfoConfirmations, confirmations)
             }
-            .onDisappear(perform: confirmations.close)
             .phoneAlert(
                 bookmarkToRemove?.title ?? "",
                 isPresented: Binding(
@@ -625,7 +621,7 @@ struct PhoneReaderView: View {
             return { model.showTextTheNextWay() }
         case .showTextBy:
             return { model.showTextByTheNextScope() }
-        case .searchInBook, .navigationUnit, .bookmarks, .headings, .goTo, .sleepTimer, .voice, .bookInfo, .export:
+        case .searchInBook, .navigationUnit, .bookmarks, .headings, .goTo, .sleepTimer, .bookInfo, .export:
             return { openSheet(of: item, from: item) }
         case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
             // The Mac's four commands (FR88): the model makes the move and

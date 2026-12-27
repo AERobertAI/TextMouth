@@ -2,17 +2,17 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
 
-/// Feed Info… on the iPhone (FR53, phase F4): what its folder row says and
+/// Feed Settings… on the iPhone (FR53, phase F4): what its folder row says and
 /// changes, and what its controls do to the Mac's own `FeedInfoModel`. The
 /// engine is a test's own, with a stub server: no test reaches the network or
 /// plays a sound. The feed test world is the Mac host's, so these run there;
-/// what Feed Info's rows say with no engine is `PhoneFeedInfoWordingTests`,
+/// what Feed Settings' rows say with no engine is `PhoneFeedInfoWordingTests`,
 /// which the iPhone's unit bundle runs too.
 @MainActor
 final class PhoneFeedInfoTests: XCTestCase {
     // MARK: - Fixtures
 
-    /// A world subscribed to one feed of one episode, and Feed Info's model for it.
+    /// A world subscribed to one feed of one episode, and Feed Settings' model for it.
     private func feedInfo(label: String) async throws -> (world: FeedTestWorld, model: FeedInfoModel) {
         let world = try FeedTestWorld(self, label: label)
         let item = FeedXML.Item(guid: "ep-1", title: "A map you can touch", enclosure: "https://atlas.example/1.mp3")

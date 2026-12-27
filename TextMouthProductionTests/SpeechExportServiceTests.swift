@@ -419,7 +419,7 @@ final class SpeechExportServiceTests: XCTestCase {
         XCTAssertEqual(
             BookExportWording.failureSentence(outcome.failures),
             "Couldn't export \(stem) - Audio.m4b: “Test Personal” is a Personal Voice, which macOS can't "
-                + "record to a file. Choose another voice with the Voice button in the reader, then export "
+                + "record to a file. Choose another voice with the Book Settings button in the reader, then export "
                 + "again."
         )
         XCTAssertEqual(synthesizer.written, [], "a word was spoken")

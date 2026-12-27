@@ -1,20 +1,20 @@
 import AVFoundation
 import Foundation
 
-/// Speaks Settings' Preview Voice on the phone, pausing the book that's playing
-/// while it speaks and resuming it once it ends, as Where Am I? does (the
-/// spec's outside reviews, November 7). With nothing to pause the book, it
-/// just speaks, as the Mac's preview does.
+/// Speaks Preview Voice, in Book Settings on both apps and in the iPhone's
+/// Settings. On the iPhone it pauses the book that's playing while it speaks and
+/// resumes it once it ends, as Where Am I? does (the spec's outside reviews,
+/// November 7). With nothing to pause the book, it just speaks, as on the Mac.
 ///
 /// Each preview takes the place of one still speaking, as on the Mac. The book
 /// is paused only by the first of a run of previews, and resumed once: when
 /// the last one ends, by itself or cancelled, or when the preview is stopped,
-/// as when Settings is left. An end reported for a preview since replaced or
-/// stopped is ignored, told apart by its utterance, as Speak Info's speaker
-/// tells them (`LibraryInfoSpeaker`), so a book is never resumed under a
-/// preview still speaking, nor twice.
+/// as when its sheet or Settings is left. An end reported for a preview since
+/// replaced or stopped is ignored, told apart by its utterance, as Speak Info's
+/// speaker tells them (`LibraryInfoSpeaker`), so a book is never resumed under
+/// a preview still speaking, nor twice.
 @MainActor
-final class PhoneSettingsVoicePreview {
+final class VoicePreview {
     /// Pauses the open book if it's playing, and returns what resumes it, or
     /// nil when nothing was playing. `PhoneSession` gives it. It's called just
     /// before each run of previews speaks. The resume is called once, at the

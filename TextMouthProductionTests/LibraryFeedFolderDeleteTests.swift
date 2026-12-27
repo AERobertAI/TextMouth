@@ -7,7 +7,7 @@ import XCTest
 /// feeds' folders deeper inside asks first, naming each feed and saying
 /// what happens to it: its folder moves with Move Contents Out, and with
 /// Delete Everything the feed stays, with its downloads, listed by no
-/// folder until Feed Info gives it another.
+/// folder until Feed Settings gives it another.
 final class LibraryFeedFolderDeleteTests: XCTestCase {
 
     /// A feed's folder holding only the feed's download counts as having
@@ -38,7 +38,7 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
     }
 
     /// A feed's folder that holds more than the feed's items, a book of the
-    /// library's own or a folder, as when Feed Info pointed the feed at a
+    /// library's own or a folder, as when Feed Settings pointed the feed at a
     /// folder in use, offers Delete Folder… too (REV14 feeds 7), beside its
     /// feed's Delete Feed…; its questions name the feed, as the feed whose
     /// own folder it is, not one inside it.
@@ -74,7 +74,7 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
     /// Move Contents Out of a feed's own folder does what its question says
     /// (REV14 feeds 7): the folder's contents move to the folder chosen and
     /// the folder goes, while the feed stays, with its record and its
-    /// downloads, listed by no folder until Feed Info gives it another.
+    /// downloads, listed by no folder until Feed Settings gives it another.
     @MainActor
     func testMovingAFeedsFolderContentsOutLeavesTheFeedWithoutAFolder() async throws {
         let world = try FeedTestWorld(self, label: "LibraryFeedFolderDeleteOwn")
@@ -153,26 +153,26 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
                 + "and their files go to the Trash, where you can recover them until the Trash is emptied. "
                 + "It holds the folder of the feed “The Tactile Atlas”. With Move Contents Out, the feed's folder moves "
                 + "with the rest. With Move Everything to Trash, the feed and its downloads stay, listed in no folder "
-                + "until Feed Info gives the feed another; Delete Feed… on its row deletes it."
+                + "until Feed Settings gives the feed another; Delete Feed… on its row deletes it."
         )
         XCTAssertEqual(
             one.confirmationMessage,
             "“Shows” and any subfolders will be removed from the library. "
                 + "Their files go to the Trash, where you can recover them until the Trash is emptied. "
-                + "The feed “The Tactile Atlas” stays, with its downloads, without a folder until Feed Info gives it another."
+                + "The feed “The Tactile Atlas” stays, with its downloads, without a folder until Feed Settings gives it another."
         )
         let two = FolderRemovalWording(mode: .deletePermanently, folderName: "Shows", bookCount: 2, feedTitles: ["Finish It!", "The Harbour Log"])
         XCTAssertTrue(
             two.choiceMessage.hasSuffix(
                 "It holds the folders of the feeds “Finish It!” and “The Harbour Log”. With Move Contents Out, their folders "
                     + "move with the rest. With Delete Everything Permanently, the feeds and their downloads stay, listed in "
-                    + "no folder until Feed Info gives each another; Delete Feed… on a feed's row deletes it."
+                    + "no folder until Feed Settings gives each another; Delete Feed… on a feed's row deletes it."
             ),
             two.choiceMessage
         )
         XCTAssertTrue(
             two.confirmationMessage.hasSuffix(
-                "The feeds “Finish It!” and “The Harbour Log” stay, with their downloads, without folders until Feed Info gives each another."
+                "The feeds “Finish It!” and “The Harbour Log” stay, with their downloads, without folders until Feed Settings gives each another."
             ),
             two.confirmationMessage
         )
@@ -194,13 +194,13 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
                 + "With Move Everything to Trash, the folder and everything in it leave the library, "
                 + "and their files go to the Trash, where you can recover them until the Trash is emptied. "
                 + "It is the folder of the feed “Finish It!”. Either way, the feed and its downloads stay, "
-                + "listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it."
+                + "listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it."
         )
         XCTAssertEqual(
             own.confirmationMessage,
             "“Finish It!”, any subfolders, and the 2 books inside will be removed from the library. "
                 + "Their files go to the Trash, where you can recover them until the Trash is emptied. "
-                + "The feed “Finish It!” stays, with its downloads, without a folder until Feed Info gives it another."
+                + "The feed “Finish It!” stays, with its downloads, without a folder until Feed Settings gives it another."
         )
         let both = FolderRemovalWording(
             mode: .deletePermanently,
@@ -212,7 +212,7 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
         XCTAssertTrue(
             both.choiceMessage.contains(
                 "It is the folder of the feeds “Finish It!” and “The Tactile Atlas”. Either way, the feeds and their downloads stay, "
-                    + "listed in no folder until Feed Info gives each another; "
+                    + "listed in no folder until Feed Settings gives each another; "
                     + "Delete Feed… on a feed's row deletes it. It holds the folder of the feed “The Harbour Log”."
             ),
             both.choiceMessage
@@ -220,7 +220,7 @@ final class LibraryFeedFolderDeleteTests: XCTestCase {
         XCTAssertTrue(
             both.confirmationMessage.hasSuffix(
                 "The feeds “Finish It!”, “The Tactile Atlas”, and “The Harbour Log” stay, with their downloads, "
-                    + "without folders until Feed Info gives each another."
+                    + "without folders until Feed Settings gives each another."
             ),
             both.confirmationMessage
         )

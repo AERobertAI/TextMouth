@@ -154,7 +154,7 @@ After a cleanup, an undo, or a new transcription, choose Edit Text again to edit
 
 A feed episode's transcript can be edited and cleaned up as any audiobook's can:
 - Edit Text in Default Editor, Edit Text With…, and Clean Up Transcript (Experimental)… are offered for a transcribed episode in its feed, in its row's menu and its reader's Book menu,
-- while Edit Audio…, Book Info's editing, and, for a feed's article, Edit Text still are not (see [Feed, episode, and article commands](feed-commands.md)).
+- while Edit Audio…, Edit Details…, and, for a feed's article, Edit Text still are not (see [Feed, episode, and article commands](feed-commands.md)).
 
 Your changes stay with the episode in its feed, even after its download is deleted; Delete Episode… and Delete Feed… delete them, and Move to Library… keeps them with the episode as a book.
 
@@ -328,7 +328,7 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 ### Where a transcript came from
 <!-- id: where-transcript-came-from; keys: TranscriptSource, provenance, Book Info, Book Information; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift -->
 
-- Book Information has a read-only detail named Transcript, which says where the book's transcript came from and when.
+- Book Settings has a read-only detail named Transcript, which says where the book's transcript came from and when.
   VoiceOver reads it as "Transcript: " and the line.
 - Made by recognition: "Transcribed on DATE, in English (United States)."
 - Attached: "Attached from “lecture.vtt” on DATE."

@@ -102,7 +102,7 @@ enum MarkdownCacheService {
         var tableReading: TableReading? = nil
     }
 
-    /// A batch or a Book Information re-read owns one write until the package record accepts the new analysis.
+    /// A batch or a Book Settings re-read owns one write until the package record accepts the new analysis.
     /// Take the backup only after extraction, just before the write, so a refused file
     /// costs no backup and a save made during a long extraction is kept.
     final class BatchWrite {
@@ -114,7 +114,7 @@ enum MarkdownCacheService {
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
 
-        /// Book Information must keep both files or refuse the re-read.
+        /// Book Settings must keep both files or refuse the re-read.
         private let requiresJournal: Bool
         /// A change of a library switch must leave a hand edit in place,
         /// including one saved during extraction. It never drops a synced edit.
@@ -151,7 +151,7 @@ enum MarkdownCacheService {
             do {
                 journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
             } catch where requiresJournal {
-                // Book Information gives a refusal without a path. Batches report
+                // Book Settings gives a refusal without a path. Batches report
                 // the original error themselves through TEXT_CACHE_FAILED.
                 let failure = error as NSError
                 DiagnosticLog.event(
@@ -291,7 +291,7 @@ enum MarkdownCacheService {
     ///
     /// With `decidingEncoding`, the read decides the book's encoding, as an
     /// import of a file the user chose and a re-read in another encoding
-    /// from Book Information do (encodingchoice): the book is read as its
+    /// from Book Settings do (encodingchoice): the book is read as its
     /// own row says, whatever its package record holds, and a plain-text,
     /// Markdown, or HTML file of a row that records nothing (an import, or
     /// Automatic), whose bytes name no encoding, is read in the encoding
@@ -359,7 +359,7 @@ enum MarkdownCacheService {
     /// code's id (braillecodes). A read `decidingEncoding` reads the code the
     /// book's row names, as the row says it: an import of a file the user
     /// chose sets it before the read, and so will a re-read in other braille
-    /// file characters from Book Information. Any other read takes the code
+    /// file characters from Book Settings. Any other read takes the code
     /// that stands between the row and the package record, the record's for
     /// a row that lags behind a re-read or lost its own, and, for a BRF or
     /// BRL that records none, Unicode braille patterns when its bytes say so

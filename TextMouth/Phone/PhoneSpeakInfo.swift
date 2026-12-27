@@ -61,7 +61,7 @@ final class PhoneSpeakInfo {
     /// (nil when nothing played): `PhoneSession.pauseBookForPreview`, as
     /// Preview Voice and Where Am I? pause it, so the app's voice never
     /// talks over a book. Nothing plays in a process that sets none.
-    var pauseBook: PhoneSettingsVoicePreview.PauseBook = { nil }
+    var pauseBook: VoicePreview.PauseBook = { nil }
 
     /// Told when the app's voice has finished with the audio session, after
     /// any book it paused has resumed: the app lets the session go unless a

@@ -563,7 +563,7 @@ struct PlaybackSettingsView: View {
 
             // Audiobooks (FR74, FR81): the speed and pitch of every audiobook
             // without its own, which Save to Global Settings in a book's
-            // Audio Settings sets too. One slider each, on the player's
+            // Book Settings sets too. One slider each, on the player's
             // steps: never a slider and a stepper for one setting.
             Section {
                 audiobookDefaultSlider(

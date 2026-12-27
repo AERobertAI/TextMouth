@@ -10,7 +10,7 @@ import TextMouthBase
 /// every installed voice afresh on each call, 65 to 114 ms, since the system
 /// keeps no list. Settings listed them on the main thread at launch, before
 /// the first window, and again at every change of the voice language; the
-/// reader's voice sheet listed them twice each time its body ran, which
+/// reader's old voice sheet listed them twice each time its body ran, which
 /// during playback is eight times a second. The catalog lists them once,
 /// off the main thread, after the first Library window shows
 /// (`loadIfNeeded()`), and again only when the system says the installed
@@ -440,9 +440,11 @@ final class VoiceLookup: Sendable {
             var firstAnswer = false
             for question in knowledge.pending {
                 if known[question] != nil && knowledge.voices[question] == nil { firstAnswer = true }
-                // A list supplies identifiers, never language choices. Do
-                // not erase a pending reply if the voice is still listed.
-                if case .language = question, let voice = knowledge.voices[question] {
+                // A list supplies the voices' own identifiers: never language
+                // choices, nor another name that the service took for a voice,
+                // as the iPhone does with the Mac's compact Samantha. Do not
+                // erase a pending reply if the voice is still listed.
+                if listed[question] == nil, let voice = knowledge.voices[question] {
                     listed[question] = known[.identifier(voice.identifier)]
                 }
             }

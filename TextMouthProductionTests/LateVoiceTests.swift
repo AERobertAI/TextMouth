@@ -64,8 +64,9 @@ final class LateVoiceTests: XCTestCase {
     /// the cache cannot change the voice of words already handed over.
     func testShortPassagesLastUntilSpeechCanTakeTheReplyOnMain() throws {
         let voice = try OfflineRenderProbe.compactVoice()
-        let identifier = OfflineRenderProbe.compactVoiceIdentifier
-        let cases: [(String?, Bool)] = [(identifier, true), (nil, true), (nil, false)]
+        // The service can name a voice whose own identifier isn't the one asked
+        // for: the iPhone does for the Mac's compact Samantha.
+        let cases: [(String?, Bool)] = [(voice.identifier, true), ("its.other.name", true), (nil, true), (nil, false)]
         for (saved, listed) in cases {
             let service = GatedVoiceService(naming: voice)
             defer { service.answer() }
@@ -85,12 +86,13 @@ final class LateVoiceTests: XCTestCase {
             XCTAssertTrue(lookup.knownVoice(question) === voice)
             XCTAssertNil(speech.currentVoice)
             XCTAssertEqual(speech.openingChunkSize, 200)
-            // A refresh can arrive first. It lists the same voice by
-            // identifier, even when the pending reply was for a language.
+            // A refresh can arrive first. It lists the same voice by its own
+            // identifier, even when the pending reply was for a language or
+            // for another name.
             lookup.remember(listed ? [voice] : [])
             XCTAssertTrue(eventually(within: 5) { speech.openingChunkSize == 1_000 })
             if listed {
-                XCTAssertTrue(speech.currentVoice === voice)
+                XCTAssertTrue(speech.currentVoice === voice, "Speech lost the late answer for \(saved ?? "US English")")
             } else {
                 XCTAssertNil(speech.currentVoice, "The voice was no longer installed")
             }
@@ -205,7 +207,9 @@ final class LateVoiceTests: XCTestCase {
     /// must not wait for the held thread, even if it will return no voice.
     func testTheCatalogCanAnswerForTheSavedVoiceWhileTheServiceIsHeld() async throws {
         let voice = try OfflineRenderProbe.compactVoice()
-        let identifier = OfflineRenderProbe.compactVoiceIdentifier
+        // A list holds a voice by its own identifier, which on the iPhone isn't
+        // the one that the helper asks for.
+        let identifier = voice.identifier
         let service = GatedVoiceService(naming: nil)
         defer { service.answer() }
         let lookup = VoiceLookup(deadline: 0, askService: service.ask)

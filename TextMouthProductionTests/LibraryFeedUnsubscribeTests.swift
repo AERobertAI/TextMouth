@@ -509,7 +509,7 @@ final class LibraryFeedUnsubscribeCommandTests: XCTestCase {
         let action = try XCTUnwrap(FeedAction.actions(for: feed.id, in: world.center).first { $0.command == .unsubscribe })
         XCTAssertEqual(action.title, "Unsubscribe…")
         XCTAssertEqual(action.role, .destructive)
-        XCTAssertTrue(FeedInfoModel(feedID: feed.id, center: world.center, library: world.library).unsubscribeAsks, "Feed Info's button would not ask")
+        XCTAssertTrue(FeedInfoModel(feedID: feed.id, center: world.center, library: world.library).unsubscribeAsks, "Feed Settings' button would not ask")
         let confirmation = try XCTUnwrap(presenter.requestUnsubscribe(feed.id, in: context))
         XCTAssertEqual(
             confirmation.message,

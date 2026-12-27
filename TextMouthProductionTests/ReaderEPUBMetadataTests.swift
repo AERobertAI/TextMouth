@@ -135,7 +135,7 @@ final class ReaderEPUBMetadataTests: XCTestCase {
     }
 
     /// An EPUB whose metadata cannot be read shows none, as when every open
-    /// read it: the metadata editor then opens the library's Book Info. An
+    /// read it: Edit Details… then has only the library's title and author. An
     /// EPUB only in the cloud, whose read is refused rather than download
     /// it, is left alone the same way. Neither keeps anything: the row and
     /// the record still lack the metadata, so the next open tries again.

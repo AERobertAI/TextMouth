@@ -45,7 +45,7 @@ import TextMouthParsers
 ///
 /// A BRF or BRL braille copy of the same file is read in the old copy's
 /// braille file characters, though, not in the Braille setting's its import
-/// read it in, so a choice the user made in Book Information survives the
+/// read it in, so a choice the user made in Book Settings survives the
 /// replacement (`brailleFileCodeToReadAgain(replacing:with:)`, braillecodes).
 /// So is a text copy in the encoding the user chose for the old copy there,
 /// when the choice is about the new file too (`textEncodingToReadAgain(replacing:with:)`,
@@ -113,7 +113,7 @@ enum DuplicateReplacement {
         /// The new copy could not be read in the braille file characters
         /// (braillecodes) or the text encoding (encodingchoice) the copy in
         /// the library is read in, which the listener chose in Book
-        /// Information, though its bytes are the old copy's: taken as its
+        /// Settings, though its bytes are the old copy's: taken as its
         /// import read it, it would undo that choice. It carries the reading's own sentence
         /// (`readCopyAgain(_:as:access:)`), said as it is.
         case copyNotReadAgain(String)
@@ -643,14 +643,14 @@ enum DuplicateReplacement {
     /// ones and its bytes did not say which they are
     /// (`brailleFileCodeToReadAgain(replacing:with:)`, braillecodes). Its
     /// import read it in the Braille setting's characters, so a choice the
-    /// user made in Book Information, such as Eurobraille for a book first
+    /// user made in Book Settings, such as Eurobraille for a book first
     /// read as North American Braille ASCII, would otherwise be undone with
     /// no error, the book read with wrong digits, punctuation, and
     /// contractions. A text copy is read again in the encoding the user
     /// chose for `existing` when the choice is about its file too
     /// (`textEncodingToReadAgain(replacing:with:)`, encodingchoice), as a
     /// Cyrillic file chosen as Windows-1251 would otherwise be read as the
-    /// import guessed. Either is read as Book Information reads a book again
+    /// import guessed. Either is read as Book Settings reads a book again
     /// (`readCopyAgain(_:as:access:)`): its text written anew, and its
     /// package record taking the choice, with the new text's analysis, so its
     /// row and record agree, and the places below move onto that text. A
@@ -1423,7 +1423,7 @@ enum DuplicateReplacement {
     // MARK: A Copy Read Again in the Old Copy's Reading (braillecodes, encodingchoice)
 
     /// How the new copy is read again before it takes the place of the old
-    /// one: the choice the listener made for the old copy in Book Information
+    /// one: the choice the listener made for the old copy in Book Settings
     /// that the import of the new copy could not know.
     private enum CopyReading: Equatable {
         /// In the braille file characters with this id, a BRF or BRL book's
@@ -1467,7 +1467,7 @@ enum DuplicateReplacement {
     /// review, finding 3), or nil when it keeps the reading its import gave
     /// it. The import read it in the Braille setting's characters, while the
     /// user may have chosen others for the library's copy in Book
-    /// Information, which a replacement must not undo. It is read again
+    /// Settings, which a replacement must not undo. It is read again
     /// when all of these hold, the new copy's bytes looked at last:
     /// - both are BRF or BRL braille books (`Book.offersBrailleFileCodeChoice`),
     ///   whose seven-bit codes no byte tells apart;
@@ -1498,7 +1498,7 @@ enum DuplicateReplacement {
     /// read with again before it takes the place of `existing`, or nil when
     /// it keeps the reading its import gave it. The import translated it with
     /// the Braille setting's table, while the listener may have chosen
-    /// another for the library's copy with Book Information's Braille Code
+    /// another for the library's copy with Book Settings' Braille Code
     /// pop-up (FMT21), which a replacement must not undo. It is read again
     /// when both are braille books (`Book.offersBrailleTableChoice`), their
     /// files are the same bytes (the same content hash), so the old copy's
@@ -1523,7 +1523,7 @@ enum DuplicateReplacement {
     /// takes the place of `existing`, or nil when it keeps the reading its
     /// import gave it. The import read it as it reads any new file, while the
     /// listener may have chosen an encoding for the library's copy in Book
-    /// Information because that reading was wrong, which a replacement must
+    /// Settings because that reading was wrong, which a replacement must
     /// not undo. It is read again when all of these hold, the new copy's
     /// bytes looked at last:
     /// - both are books of one text format that offers the choice
@@ -1543,7 +1543,7 @@ enum DuplicateReplacement {
     ///   names its encoding, or that the choice cannot read, is not the file
     ///   the choice was made about, and keeps the reading its import gave it
     ///   (Replace Existing goes ahead with it).
-    /// The option is the old copy's choice as Book Information offers it
+    /// The option is the old copy's choice as Book Settings offers it
     /// (`TextEncodingChoices.option(forIdentifier:)`); an identifier no
     /// option names, as a later TextMouth may have recorded, is carried as
     /// it is, for the reading to refuse by name.
@@ -1594,7 +1594,7 @@ enum DuplicateReplacement {
     }
 
     /// Reads the new copy `copy` again as `reading` says, the old copy's
-    /// (`readingToCarry(replacing:with:)`), as Book Information reads a book
+    /// (`readingToCarry(replacing:with:)`), as Book Settings reads a book
     /// again with other braille file characters or another encoding
     /// (`LibraryViewModel.rereadText(of:as:access:isOpenInReader:)`): its
     /// file checked to read so before anything is written, its content.md

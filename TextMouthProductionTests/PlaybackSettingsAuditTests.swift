@@ -332,34 +332,38 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
     // MARK: - Per-book speed sheet
 
-    /// The sheet's slider moves by the fine step through a binding that
-    /// lands on exact values and updates the live player and the saved book
-    /// immediately.
-    func testSheetBindingMovesAudioSpeedByFineSteps() {
+    /// Book Settings of `reader`'s book, over it.
+    private func bookSettings(over reader: ReaderViewModel) -> BookSettingsModel {
+        BookSettingsModel(book: reader.book, library: reader.libraryViewModel, settings: reader.settingsViewModel, reader: reader)
+    }
+
+    /// The sheet's slider moves by the fine step, lands on exact values, and
+    /// updates the live player and the saved book immediately.
+    func testTheSheetMovesAudioSpeedByFineSteps() {
         let reader = makeReader(format: .audio)
         defer { reader.close() }
-        let speed = BookVoicePickerView(viewModel: reader).audioSpeedBinding
+        let sheet = bookSettings(over: reader)
 
-        speed.wrappedValue += AudioSpeed.fineStep
+        sheet.set(.audioSpeed, to: sheet.value(of: .audioSpeed) + AudioSpeed.fineStep)
         XCTAssertEqual(reader.audioSpeed, 1.05)
-        speed.wrappedValue += AudioSpeed.fineStep
+        sheet.set(.audioSpeed, to: sheet.value(of: .audioSpeed) + AudioSpeed.fineStep)
         XCTAssertEqual(reader.audioSpeed, 1.1)
-        speed.wrappedValue -= AudioSpeed.fineStep
-        XCTAssertEqual(speed.wrappedValue, 1.05)
+        sheet.set(.audioSpeed, to: sheet.value(of: .audioSpeed) - AudioSpeed.fineStep)
+        XCTAssertEqual(sheet.value(of: .audioSpeed), 1.05)
         XCTAssertEqual(reader.audioPlaybackService.playbackSpeed, 1.05)
         XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.localWPM, 1.05)
     }
 
     /// A slider position is lowerBound + k × step, which drifts in binary;
-    /// the binding must still store the exact decimal for that position.
+    /// the sheet must still store the exact decimal for that position.
     func testSheetSliderPositionsLandOnExactSpeeds() {
         let reader = makeReader(format: .audio)
         defer { reader.close() }
-        let speed = BookVoicePickerView(viewModel: reader).audioSpeedBinding
+        let sheet = bookSettings(over: reader)
 
         let expectedSpeedByPosition: [Int: Double] = [0: 0.25, 15: 1, 17: 1.1, 35: 2, 75: 4]
         for (position, expected) in expectedSpeedByPosition {
-            speed.wrappedValue = AudioSpeed.range.lowerBound + Double(position) * AudioSpeed.fineStep
+            sheet.set(.audioSpeed, to: AudioSpeed.range.lowerBound + Double(position) * AudioSpeed.fineStep)
             XCTAssertEqual(reader.audioSpeed, expected, "Slider position \(position)")
         }
     }
@@ -382,7 +386,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         let reader = makeReader(format: .audio, localWPM: 1.25)
         defer { reader.close() }
 
-        try withHostedControls(BookVoicePickerView(viewModel: reader)) { controls in
+        try withHostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let adjustable = controls.filter { [.slider, .incrementor].contains($0.role) }
             XCTAssertEqual(adjustable.map(\.role), [.slider, .slider], "\(controls.map(\.label))")
             XCTAssertEqual(
@@ -421,7 +425,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         let reader = makeReader(format: .audio, localPitch: 1.25)
         defer { reader.close() }
 
-        try withHostedControls(BookVoicePickerView(viewModel: reader)) { controls in
+        try withHostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let slider = try XCTUnwrap(
                 controls.first { $0.role == .slider && $0.label == BookSettingsWording.audioPitchLabel },
                 "\(controls.map(\.label))"
@@ -440,27 +444,6 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             _ = slider.element.accessibilityPerformDecrement()
             XCTAssertEqual(reader.audioPitch, 1.25)
         }
-    }
-
-    /// An audiobook's settings are named "Audio Settings" on the toolbar
-    /// button, to VoiceOver, and on the sheet, since the sheet holds more
-    /// than the speed (TODO A11); a text book's keep their names.
-    func testAnAudiobooksSettingsAreNamedAudioSettings() {
-        XCTAssertEqual(BookSettingsWording.buttonTitle(isAudioBook: true), "Audio Settings")
-        XCTAssertEqual(BookSettingsWording.buttonLabel(isAudioBook: true), "Audio Settings")
-        XCTAssertEqual(BookSettingsWording.heading(isAudioBook: true), "Audio Settings for This Book")
-        XCTAssertEqual(
-            BookSettingsWording.title(isAudioBook: true, bookTitle: "Canal Survey"),
-            "Audio Settings: Canal Survey"
-        )
-
-        XCTAssertEqual(BookSettingsWording.buttonTitle(isAudioBook: false), "Voice")
-        XCTAssertEqual(BookSettingsWording.buttonLabel(isAudioBook: false), "Change voice for this book")
-        XCTAssertEqual(BookSettingsWording.heading(isAudioBook: false), "Voice & Speed for This Book")
-        XCTAssertEqual(
-            BookSettingsWording.title(isAudioBook: false, bookTitle: "Canal Survey"),
-            "Voice & Speed: Canal Survey"
-        )
     }
 
     /// The sheet's Save and Reset buttons take their words from the wording
@@ -489,17 +472,6 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         )
     }
 
-    /// The toolbar button opening the sheet shows a speed gauge for audio
-    /// books. A mistyped symbol name would silently draw nothing.
-    func testBookSettingsToolbarSymbolsExist() {
-        XCTAssertEqual(ReaderView.bookSettingsSymbol(isAudioBook: true), "gauge.with.needle")
-        XCTAssertEqual(ReaderView.bookSettingsSymbol(isAudioBook: false), "person.wave.2")
-        for isAudioBook in [true, false] {
-            let name = ReaderView.bookSettingsSymbol(isAudioBook: isAudioBook)
-            XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
-        }
-    }
-
     /// Only text books offer speech controls. The text sheet is checked too,
     /// proving the harness can see voice and WPM controls when they exist.
     /// An audiobook's Audio pitch slider (FR81) is its recording's pitch, not
@@ -510,7 +482,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     func testRenderedSheetOffersSpeechControlsOnlyForTextBooks() throws {
         let text = makeReader(format: .txt)
         defer { text.close() }
-        try withHostedControls(BookVoicePickerView(viewModel: text)) { controls in
+        try withHostedControls(ReaderBookSettingsSheet(viewModel: text)) { controls in
             XCTAssertTrue(controls.contains { $0.label == "Select voice for this book" })
             XCTAssertTrue(controls.contains { $0.valueDescription.hasSuffix("words per minute") })
             XCTAssertFalse(controls.contains { $0.label == BookSettingsWording.audioPitchLabel }, "\(controls.map(\.label))")
@@ -518,7 +490,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
         let audio = makeReader(format: .audio)
         defer { audio.close() }
-        try withHostedControls(BookVoicePickerView(viewModel: audio)) { controls in
+        try withHostedControls(ReaderBookSettingsSheet(viewModel: audio)) { controls in
             let spoken = controls.map { "\($0.label) \($0.valueDescription)".lowercased() }
             for speechTerm in ["words per minute", "voice"] {
                 XCTAssertFalse(spoken.contains { $0.contains(speechTerm) }, speechTerm)

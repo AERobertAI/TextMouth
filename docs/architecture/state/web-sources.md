@@ -41,7 +41,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 - `WebSource` is in the book's row and its package record (`bookInfo.json`), and in neither for a book added any other way.
   It holds the address (the one every permanent redirect led to), the last answer's address, the ETag and Last-Modified exactly as the server wrote them, a digest, and when it was last checked and last changed.
-  `lastProblem` is the sentence Book Information shows for why the last reload kept the old copy.
+  `lastProblem` is the sentence Book Settings shows for why the last reload kept the old copy.
 - The digest is of the file's bytes, or, for a page, of the text it reads as (`WebPageText`), since a page's bytes change with every load.
 - It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch, or one whose package is gone from this device.
   It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes `runsScripts` through.
@@ -64,7 +64,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 ## Reload from Web
 <!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouthProductionTests/LostWebBookTests.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
 
-- Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
+- Book Settings' Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
 - `LibraryViewModel.reloadingWebBooks` reserves one reload per book through import and replacement.
   A pending question keeps its turn through a weak reference in `webReloadQuestions`, until answered or dismissed.
@@ -91,7 +91,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   Where sync was never set up, a book with an address and no package is fetched by hand too (`isBroughtByItsAddress(_:)`), staying on that device until sync is switched on, when each device keeps its own text without saying so.
 - Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item).
   A menu asks nothing, so a doubtful copy is given up and the listener hears why.
-- Scheduled reloads: Book Information's Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.
+- Scheduled reloads: Book Settings' Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.
   `WebReloadScheduler` runs on the feed engine's loop (`ScheduleLoop`, `FeedEnvironment`): it looks a minute after launch (`firstLookDelay`) and every 15 minutes (`lookInterval`), never in Low Power Mode, never in a process hosting tests, and reloads the due books one at a time.
   A book is due a whole interval after its last check or failure, kept in the record, so a failure is not retried at the next launch (`WebSource.isDue(at:)`).
   A book that is open, edited, exported, or transcribed waits for a later look (`isBookBusyForSync`); offline or a network with data limits puts a turn off with nothing recorded.
@@ -104,11 +104,11 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 - Reader mode finds a page's article with the vendored SwiftReadability, a port of Firefox's Reader View compiled inside the SwiftSoup module, so it can reach SwiftSoup's internals; its notices are in `Licenses/SwiftReadability`.
   TextMouth's edits to it are a patch, `Scripts/vendor/swiftreadability/textmouth.patch`, applied by the vendor script (`Vendor/SwiftReadability/README.md`).
-- `Book.htmlReading` is nil (the whole page, as every HTML book was read), `.article`, or `.wholePage`; a page added from the web starts on `.article`, and Book Information's Reading pop-up offers the choice for any HTML book or web archive that is no feed's item.
+- `Book.htmlReading` is nil (the whole page, as every HTML book was read), `.article`, or `.wholePage`; a page added from the web starts on `.article`, and Book Settings' Reading pop-up offers the choice for any HTML book or web archive that is no feed's item.
 - The book's file stays the page as fetched.
   Both readers of an HTML book (`BookParser.parse` and the Markdown cache's `extractCache`) pass it through `HTMLReaderMode.reading(of:as:)`, so changing the choice re-reads the file with no network.
   The article starts with "From host" and ends with a link to the address.
-- A page with no article of at least 140 characters is read whole, and Book Information says so.
+- A page with no article of at least 140 characters is read whole, and Book Settings says so.
 - A page over any of the limits below is read whole.
   Only a local file set to Article only gets the longer search (`HTMLArticleRequest.searchesLongPages`).
   `ExtractorWork.fits(pagesUpTo:)` scales the work limits with the text limit.

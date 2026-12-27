@@ -93,7 +93,7 @@ The agent:
 
 ## Where things stand
 
-- 0.6.15 is published; 0.6.16 grows on `try/0616-wave1`.
+- 0.6.16 is published; 0.6.17 grows on `try/0617-wave1`.
 - Interface text (FR39): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
 - Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
 - Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.

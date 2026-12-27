@@ -23,8 +23,8 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - An episode's row says its state in the Mac's words ("Not Downloaded", "Downloading", "Waiting to Download", "Download Failed", "In Library"), "Played" once you have heard it, and the place you stopped at; a downloaded one has its book's row.
   A double tap opens an episode in the reader, downloading it first when it isn't here; the reader opening says that download's end.
 - Each row's commands are on VoiceOver's Actions rotor and in its context menu, under the Mac's names.
-  - A feed offers Check Feed, Feed Info…, Mark All Played, Unsubscribe, and Delete Feed….
-    Unsubscribe… with an ellipsis [asks first](#feed-info-and-show-description).
+  - A feed offers Check Feed, Feed Settings…, Mark All Played, Unsubscribe, and Delete Feed….
+    Unsubscribe… with an ellipsis [asks first](#feed-settings-and-show-description).
     While you are unsubscribed, Check Feed is gone and Resubscribe takes the place of Unsubscribe.
   - An episode offers Open, Mark Played or Mark Unplayed, Show Description…, and Delete Episode….
     A row that says Not Downloaded or Download Failed offers Download, one that says Downloading offers Cancel Download, and one that says Waiting to Download offers both.
@@ -34,15 +34,14 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - A command that takes its row away, Delete Download, Move to Library…, Delete Episode…, or Delete Feed…, leaves focus on the row now in its place: the row that took its identity, else the next row, else the one before.
 - Show in Finder is the Mac's alone: the iPhone has no Finder, and a download is not a file the Files app shows.
 
-## Book Information for a feed's episode or article
-<!-- id: iphone-feed-item-book-information; keys: Book Info, Move to Library, read-only; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->
+## Book Settings for a feed's episode or article
+<!-- id: iphone-feed-item-book-information; keys: Book Info, Move to Library, read-only; src: TextMouth/Phone/PhoneBookInfoSave.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Phone/PhoneReaderControls.swift -->
 
-- Choose Book Info on a downloaded episode's or article's row, or in the reader's Book Actions.
-  As on the Mac, Book Information shows the details from the feed under a line explaining how Move to Library… makes the item a book you can edit.
-- Look for [Kept Copies](kept-copies.md) here if TextMouth saved an earlier text.
-- There are no fields to edit, no Save, and no switches to write an EPUB file or keep the book on all devices.
-  Done or VoiceOver's two-finger scrub closes the sheet.
-- In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.
+- Choose Book Settings on a downloaded episode's or article's row, or in the reader's Book Actions.
+  It is [the sheet every book has](book-information.md), with the item's voice, speed, and pitch first.
+- Its details come from the feed, under a line that says how Move to Library… makes the item a book you can edit.
+  So there is no Edit Details…, and no switch to keep it on all devices.
+- [Kept Copies](kept-copies.md) comes last, if TextMouth saved an earlier text.
 
 ## Move to Library
 <!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
@@ -58,17 +57,17 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   Go Back to the Library and VoiceOver looks for the book or its entry in the feed among the rows showing.
 - A move that fails keeps the sheet open and says why.
 
-## Feed Info and Show Description
+## Feed Settings and Show Description
 <!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
-- Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
+- Feed Settings… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
 - VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
   Choose a folder there to list the feed's episodes and articles in it, including those already downloaded.
 - Under the heading "This Feed's Settings" are the feed's two exceptions to [Settings for feeds](#settings-for-feeds), each begun by a switch that names the setting it follows, as in "Use the global setting (Every item listed, newest 5 downloaded)".
   While a switch is on, the feed's own controls after it are dimmed; turn it off to give the feed its own.
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".
   - "Delete downloads after playing", a number of days, then the switch "Never delete played downloads".
-  A [shorter wait before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) takes effect when you leave Feed Info or put the app in the background.
+  A [shorter wait before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) takes effect when you leave Feed Settings or put the app in the background.
   A change of List and download is announced once it takes effect, ten seconds after the last change.
 - After the feed's settings comes the heading "When an episode ends", with four rows, one of them read as selected: "Use the global setting (…)", which names the End of Book choice in Settings, "Play the episode below", "Play the episode above", and "Stop".
   It says "article" or "item" for a feed whose items are those.
@@ -123,7 +122,7 @@ In Settings after Transcription, the Feeds section begins with these controls.
 - "Refresh feeds every", a number of hours you swipe up or down to change, whose hint is "iOS refreshes no sooner than this, when it allows.", then the switch "Only at launch and when I ask", which dims the hours;
 - "List and download", a row that says the choice in force and opens the Mac's three choices, then "How many of the newest", dimmed while downloads are by hand;
 - "Delete downloads after playing", a number of days, then the switch "Never delete played downloads";
-- a line saying that a feed can have its own List and download choice and its own days, in its Feed Info;
+- a line saying that a feed can have its own List and download choice and its own days, in its Feed Settings;
 - "Download on cellular", a switch, off until you turn it on, which is this iPhone's own and is not in config.json.
   Its hint says that it lets an episode you ask for download over cellular data, and that while it is off the episode waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.
 - The two switches for [new episodes and articles](#new-episodes-and-articles).
@@ -132,7 +131,7 @@ A change of List and download is announced once it takes effect, ten seconds aft
 An ended episode's download goes once its days are over and you have [left its reader](feed-listening-and-settings.md#episodes-and-articles).
 Choosing fewer days takes effect when you leave Settings or put the app in the background.
 These settings are this iPhone's own: sync does not carry them, so the Mac's stay as they are.
-A feed's own choices do sync and apply in place of these, and are changed in the feed's Feed Info on either device.
+A feed's own choices do sync and apply in place of these, and are changed in the feed's Feed Settings on either device.
 
 The section ends with the commands on every feed, which the Mac has in its Library menu: Refresh All Feeds Now, Import OPML…, and Export OPML….
 

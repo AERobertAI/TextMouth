@@ -134,7 +134,7 @@ The wording of each of these is built once for both the screen and VoiceOver, by
 - AudioEditWording: audio edits;
 - ReadingListWording: the reading list;
 - ReadingListReaderWording: a book read from it;
-- ListeningOptionsWording: the listening options' controls, which Feed Info and Folder Settings share;
+- ListeningOptionsWording: the listening options' controls, which Feed Settings and Folder Settings share;
 - FolderSettingsWording: the Folder Settings sheet;
 - AddToLibraryWording: the Add to Library button and sheet;
 - EndOfBookWording: the end of a book, with the one word, "Finished" (EndOfBookWording.finishedProgress, P07), that the library row, Speak Info, Where Am I?, and Copy Reading Position say of a book resting at its end, while the reader's status row keeps its percent and time;
@@ -155,13 +155,13 @@ It words counts through CountWording, times through TimeFormatting, dates throug
 ## TextEncodingWording
 <!-- id: textencodingwording; keys: charset, Text Encoding pop-up, Latin-1, code page; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouthProductionTests/TextEncodingChoiceTests.swift -->
 
-TextEncodingWording (Models/LibraryInfoWording.swift, beside LibraryInfoWording): every word of a text book's encoding, made once for the decoder, Speak Info, and Book Information's pop-up (encodingchoice):
+TextEncodingWording (Models/LibraryInfoWording.swift, beside LibraryInfoWording): every word of a text book's encoding, made once for the decoder, Speak Info, and Book Settings' pop-up (encodingchoice):
 - the label "Text Encoding";
 - the notes that say what decided an encoding (describe(name:basis:): guessed, chosen, from its byte order mark, recognized by its bytes, declared in the file, the default);
 - the pop-up's hint and values;
 - the confirmation's title and message;
 - the announcement when a book is read again;
-- and the refusals, among them notValid(in:subject:), which the decoder's error (TextEncodingError.invalidForChosenEncoding) and Book Information's refusal both say, and readingAgainRefusal(bookTitle:), which every entry point that waits for a re-read says.
+- and the refusals, among them notValid(in:subject:), which the decoder's error (TextEncodingError.invalidForChosenEncoding) and Book Settings' refusal both say, and readingAgainRefusal(bookTitle:), which every entry point that waits for a re-read says.
 
 TextEncodingChoiceTests pins the words.
 
@@ -306,7 +306,7 @@ waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes; TextMouth stopped waiting.");
 - and ASYNC_TIME_LIMIT is logged, naming no file or title.
 
-Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Info's LibraryBookInfoReader falls back to the metadata the library keeps).
+Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Settings' LibraryBookInfoReader falls back to the metadata the library keeps).
 Analyzing or parsing an audiobook's audio has AsyncBridge.audioAnalysisTimeLimit (5 minutes: BookParser and BookContentAnalysisService).
 Every other user (audio-edit renders, conversions, textutil) keeps no limit, since each can honestly run for an hour and has its own cancel or watchdog.
 A read of a file that passed its limit is remembered (`waitForResult(reading:timeLimit:abandoned:of:)`), and every later read of it is refused with AbandonedEarlier.

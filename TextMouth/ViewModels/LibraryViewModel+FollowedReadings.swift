@@ -6,7 +6,7 @@ import TextMouthParsers
 
 /// Changing "Say column names before cells" (`SpreadsheetPreferences.namesColumns`)
 /// reads the spreadsheets already in the library again, one after another,
-/// each as Book Information's own choices read a book again
+/// each as Book Settings' own choices read a book again
 /// (`readTextAgain`): its places go with their cells (`SheetCellMap`), a
 /// reader that has it open shows the new text, and a stop half-way is undone
 /// at the next launch. A new spreadsheet is read as the switch says when it

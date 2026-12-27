@@ -13,7 +13,7 @@ import TextMouthBase
 /// is a way of reading that file: both readers of an HTML book
 /// (`BookParser.parse` and the Markdown cache's `extractCache`) pass the
 /// page through `reading(of:as:)` first, so a change of the Reading choice
-/// in Book Information needs no network, and the whole page is always there
+/// in Book Settings needs no network, and the whole page is always there
 /// to go back to.
 ///
 /// Every page is parsed through `MarkupGuard`, as all markup is, so a page

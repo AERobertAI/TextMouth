@@ -28,7 +28,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
     private static let listViews = ["LibraryView.list", "LibraryBookListRow", "BookRow"]
     /// The views whose body evaluations the sheet measurements count.
     private static let sheetViews = [
-        "HeadingNavigatorView", "HeadingRow", "BookVoicePickerView", "BookmarkPanelView", "SleepTimerView",
+        "HeadingNavigatorView", "HeadingRow", "BookSettingsSheet", "BookmarkPanelView", "SleepTimerView",
     ]
 
     // MARK: - VoiceOver Focus (PERF33)
@@ -293,7 +293,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
         _ = waitUntil(timeout: 60) { !reader.isLoading }
         let sheets: [(String, AnyView)] = [
             ("headings", AnyView(ReaderSheetHost(reader: reader) { HeadingNavigatorView(viewModel: $0) })),
-            ("voice", AnyView(ReaderSheetHost(reader: reader) { BookVoicePickerView(viewModel: $0) })),
+            ("bookSettings", AnyView(ReaderSheetHost(reader: reader) { ReaderBookSettingsSheet(viewModel: $0) })),
             ("bookmarks", AnyView(ReaderSheetHost(reader: reader) { BookmarkPanelView(viewModel: $0) })),
             ("sleepTimer", AnyView(ReaderSheetHost(reader: reader) {
                 SleepTimerView(

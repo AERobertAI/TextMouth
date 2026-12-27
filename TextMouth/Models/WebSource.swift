@@ -47,7 +47,7 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// When a fetch last brought a copy unlike the one before it.
     var lastChanged: Date?
     /// Why the last reload kept the old copy, in a sentence Book
-    /// Information shows; nil once a reload succeeds.
+    /// Settings shows; nil once a reload succeeds.
     var lastProblem: String?
     /// How often TextMouth reloads the book by itself, in hours, from 1 to
     /// 168 (`reloadHoursRange`); nil, the default, for never, when only the
@@ -82,7 +82,7 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     // MARK: The Reload Schedule (FR69)
 
     /// The hours a stored reload interval may be: every hour to every week.
-    /// Book Information sets one of `WebReloadChoice`'s; a record edited by
+    /// Book Settings sets one of `WebReloadChoice`'s; a record edited by
     /// hand may hold any other in this range, which is kept as it is.
     static let reloadHoursRange = 1...168
 
@@ -159,7 +159,7 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // MARK: - Coding
 
 // In an extension, so the struct keeps its own initializer.
-/// One choice of Book Information's Reload pop-up (FR69), the user's own
+/// One choice of Book Settings' Reload pop-up (FR69), the user's own
 /// list (question 13 of November 29): only when the listener asks, the
 /// default, or every hour, 6, 12, or 24 hours, or weekly. Its raw value is
 /// the hours it stores in `WebSource.reloadHours` (0 for none), so the
@@ -262,7 +262,7 @@ extension WebSource {
 
 // MARK: - How an HTML Book Is Read (FR67)
 
-/// How an HTML book's page is read (FR67): Book Information's Reading
+/// How an HTML book's page is read (FR67): Book Settings' Reading
 /// pop-up, for every HTML book and web archive (`Book.offersHTMLReadingChoice`).
 ///
 /// Kept in the book's row and its package record by its raw value
@@ -272,7 +272,7 @@ extension WebSource {
 enum HTMLReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Reader mode: the page's article alone, without its navigation,
     /// sidebars, and comments (`HTMLReaderMode`). A page in which no
-    /// article is found is read whole, and Book Information says so.
+    /// article is found is read whole, and Book Settings says so.
     case article
     /// The whole page, as TextMouth has always read HTML.
     case wholePage
@@ -280,7 +280,7 @@ enum HTMLReading: String, Codable, Hashable, Sendable, CaseIterable {
 
 extension Book {
     /// Whether Reload from Web is offered for this book (FR69): the one
-    /// rule of Book Information's button, the Library row's command, the
+    /// rule of Book Settings' button, the Library row's command, the
     /// Book menu's, the iPhone's Book Actions, and the command's key. A book
     /// added from a web address that is no feed's item.
     var offersWebReload: Bool {
@@ -312,7 +312,7 @@ extension Book {
         webSource?.awaitsFirstLoad == true
     }
 
-    /// Whether Book Information offers this book the Reading pop-up: an
+    /// Whether Book Settings offers this book the Reading pop-up: an
     /// HTML book or a web archive that is no feed's item (a feed's article
     /// is written by TextMouth from the article already found) and is not
     /// locked.
@@ -331,7 +331,7 @@ extension Book {
     /// whole page and for every format but HTML and web archives.
     ///
     /// A file of the listener's own reads as an article only because they
-    /// chose Article only in Book Information, so its search goes on past
+    /// chose Article only in Book Settings, so its search goes on past
     /// the length reader mode searches on its own (FU23). A page added from
     /// the web was set to Article only by Add from URL…, which keeps that
     /// length, as a feed's articles do.

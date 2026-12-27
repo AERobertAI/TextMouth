@@ -18,7 +18,7 @@ import XCTest
 /// the development Mac runs them.
 ///
 /// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place (`formatted-hold`,
-/// `formatted-follow`, `formatted-pause`, `formatted-structure`, `formatted-links`, `formatted-size`;
+/// `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-structure`, `formatted-links`, `formatted-size`;
 /// `VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said even where a test fails or never ends. The service
 /// moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so Play from
 /// VoiceOver's place and a paragraph's activation stay hand checks; the links and pause tests try the element's own
@@ -427,6 +427,72 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         let heard = record.speech("currentSpeech after \(Int(Self.holdSeconds)) s of playing again") { try service.currentSpeech() }
         XCTAssertEqual(heard, control, "VoiceOver said something by itself while the book played on after its pause")
         XCTAssertEqual(currentLocationLines(in: record, from: playing), [], "VoiceOver said \"Current location\" while the book played")
+    }
+
+    // MARK: - The Way to the Text from the Controls (B357)
+
+    /// How long the tests of the way listen as the book opens, before they move VoiceOver.
+    static let openingSeconds: TimeInterval = 10
+
+    /// VoiceOver finds the text of a book that opens into the reader, and says each paragraph once.
+    func testVoiceOverFindsTheTextOfABookJustOpened() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try walkToTheText { _, _, _ in }
+    }
+
+    /// VoiceOver finds the text of a book opened from its row in the Library.
+    func testVoiceOverFindsTheTextOfABookOpenedFromTheLibrary() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try walkToTheText(sayingEachOnce: false) { app, service, record in
+            try self.pressUnderVoiceOver(
+                app.navigationBars.buttons.element(boundBy: 0), called: "Library",
+                until: { app.navigationBars["Library"].exists }, service: service, record: record
+            )
+            let row = self.button(beginning: Self.pauseTitle, in: app)
+            XCTAssertTrue(row.waitForExistence(timeout: Self.patience), app.debugDescription)
+            try self.pressUnderVoiceOver(
+                row, called: "the book", until: { app.buttons["Where Am I?"].exists }, service: service, record: record
+            )
+        }
+    }
+
+    /// Opens the pause test's book as formatted text, by `open` after the launch, with VoiceOver on from before the launch, as
+    /// a listener has it. Then it moves VoiceOver back from Play, as a listener swipes, to the text's last three paragraphs,
+    /// and forward to Play again.
+    ///
+    /// VoiceOver made its list of the reader's elements before the page was there, and nothing told it of the page, so it went
+    /// from the controls to the title. Turned on later, it lists the screen anew and finds the text, so a test that turns it on
+    /// late can't see the fault. **XCTest asks the page for nothing before the walk**, or VoiceOver says each paragraph twice,
+    /// whatever the app does (B356, `docs/developer/testing-voiceover.md`); a press after the launch has asked it, so
+    /// `sayingEachOnce` is false there.
+    @available(iOS 27.0, *)
+    private func walkToTheText(
+        sayingEachOnce: Bool = true,
+        after open: (XCUIApplication, XCUIVoiceOverService, VoiceOverProbeRecord) throws -> Void
+    ) throws {
+        let (service, record) = try voiceOver(place: "formatted-way")
+        let book = try writeFileToSend(named: "\(Self.pauseTitle).txt", data: Data(Self.pauseText.utf8))
+        try turnOn(service, record: record)
+        let app = try launch(sendingBookAt: book, arguments: ["-bookContentMode", "formatted"])
+        // What VoiceOver says by itself, for a person to read: the notice of the page must add nothing.
+        func listenToTheOpening() {
+            for phrase in phrases(service, record: record, for: Self.openingSeconds, every: 0.1) {
+                record.note("as the book opens: \"\(phrase.words)\"")
+            }
+        }
+        listenToTheOpening()
+        try open(app, service, record)
+        listenToTheOpening()
+
+        let back = (1...4).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
+        let forth = (1...4).compactMap { step in record.speech("forth \(step)") { try service.moveForward() } }
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertEqual(back.compactMap { Self.paragraph(in: $0) }, [19, 18, 17], "VoiceOver passed over the text:\n\(lines)")
+        XCTAssertEqual(forth.last?.hasPrefix("Play"), true, "The way back from the text didn't lead to Play:\n\(lines)")
+        if sayingEachOnce {
+            let twice = (back + forth).filter { $0.components(separatedBy: " is paragraph ").count > 2 }
+            XCTAssertEqual(twice, [], "VoiceOver said a paragraph twice:\n\(lines)")
+        }
     }
 
     // MARK: - The Book's Structure (FR78's Phase 3)

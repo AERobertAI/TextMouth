@@ -198,7 +198,7 @@ Removing the book, also with Remove from Library Only, throws it away.
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
 A title over 60 characters keeps its beginning and end.
 Those books keep their text, and the debug log says why for each.
-It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [Book Information](book-information.md)).
+It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Settings (see [Book Settings](book-information.md)).
 It starts nothing, and the status line under its button says, and VoiceOver announces once, "TextMouth is reading “Moby-Dick” again in another encoding.
 Try again when that finishes.", naming that book.
 Choose it again once the re-read has ended.

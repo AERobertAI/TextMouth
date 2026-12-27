@@ -17,7 +17,7 @@ import XCTest
 /// silent, but the keyboard clicks and the simulator plays through the Mac's
 /// speakers.
 final class FeedUITests: TextMouthUITestCase {
-    // The stand-in feed, the launch that serves it, and the way into Add Feed are shared with Feed Info's tests
+    // The stand-in feed, the launch that serves it, and the way into Add Feed are shared with Feed Settings' tests
     // (`FeedUITestSupport.swift`).
 
     // MARK: - Add Feed

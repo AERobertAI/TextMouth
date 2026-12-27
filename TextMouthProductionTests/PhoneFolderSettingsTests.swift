@@ -98,7 +98,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
         )
         let info = FeedInfoModel(feedID: UUID(), center: library.feeds, library: library, defaults: defaults)
         XCTAssertFalse(info.continuesToAnotherEpisode)
-        let feedChanged = expectation(description: "Feed Info refreshes")
+        let feedChanged = expectation(description: "Feed Settings refreshes")
         let folderChanged = expectation(description: "Folder Settings refreshes")
         let feedSubscription = info.objectWillChange.prefix(1).sink { feedChanged.fulfill() }
         let folderSubscription = settings.objectWillChange.prefix(1).sink { folderChanged.fulfill() }
@@ -114,7 +114,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
         XCTAssertEqual(settings.globalEndOfBookBehavior, .continueNext)
     }
 
-    /// Feed Info still applies after Unsubscribe. Its global choice bypasses
+    /// Feed Settings still applies after Unsubscribe. Its global choice bypasses
     /// the folder and the reader asks again at the end, even after looking
     /// ahead in the other direction. No file needs downloading.
     func testFeedChoicesReachTheOpenReaderAndLeaveTheFolderAlone() throws {

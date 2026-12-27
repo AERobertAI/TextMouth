@@ -36,12 +36,12 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
         XCTAssertTrue(macView.contains("Button(LibraryListWording.deleteFolder, role: .destructive)"))
     }
 
-    /// Book Info is the book row's own command, in LibrarySubviews.
-    func testBookInfoIsTheRowsCommand() throws {
+    /// Book Settings is the book row's own command, in LibrarySubviews.
+    func testBookSettingsIsTheRowsCommand() throws {
         let macView = try Self.source("Views/Library/LibrarySubviews.swift")
 
-        XCTAssertEqual(PhoneLibraryVocabulary.bookInfo, LibrarySubviewWording.bookInfo)
-        XCTAssertTrue(macView.contains("Button(LibrarySubviewWording.bookInfo)"))
+        XCTAssertEqual(PhoneLibraryVocabulary.bookSettings, BookSettingsWording.name)
+        XCTAssertTrue(macView.contains("Button(BookSettingsWording.name)"))
     }
 
     /// The Continue row's visible title and hint are the Continue button's.
@@ -64,41 +64,31 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
         XCTAssertTrue(macView.contains("Button(CommonWording.cancel, role: .cancel)"))
     }
 
-    /// Book Info's words are the Mac's simple Book Information sheet's, and
-    /// what is said once saved is the Mac's reader's.
-    func testBookInfosWordsAreTheMacs() throws {
-        let sheet = try Self.source("Views/Library/LibrarySheetViews.swift")
+    /// The words of Edit Details for a book whose file keeps no details are the
+    /// Mac's, and what is said once saved is the Mac's reader's.
+    func testEditDetailsWordsAreTheMacs() throws {
+        let sheet = try Self.source("Views/Reader/MetadataEditorView.swift")
         let reader = try Self.source("ViewModels/ReaderViewModel+Bookmarks.swift")
 
         // Each phone word is the Mac's static, and the sheet shows that static (FR34).
         let pairs: [(phone: String, mac: String, shown: String)] = [
-            (PhoneLibraryVocabulary.bookInformation, LibrarySheetWording.bookInformation,
-             "Text(LibrarySheetWording.bookInformation)"),
             (PhoneLibraryVocabulary.titleField, MetadataEditorWording.titleField,
              "TextField(MetadataEditorWording.titleField, text: $title)"),
             (PhoneLibraryVocabulary.titleFieldLabel, MetadataEditorWording.bookTitleLabel,
-             "MetadataEditorWording.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title"),
+             "fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title)"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
              "TextField(MetadataEditorWording.authorField, text: $author)"),
             (PhoneLibraryVocabulary.authorFieldLabel, LibrarySheetWording.bookAuthorLabel,
-             "MetadataEditorWording.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author"),
-            (PhoneLibraryVocabulary.formatRow, MetadataEditorWording.formatRow,
-             "LabeledContent(MetadataEditorWording.formatRow)"),
-            (PhoneLibraryVocabulary.addedRow, LibrarySheetWording.addedRow,
-             "LabeledContent(LibrarySheetWording.addedRow)"),
-            (PhoneLibraryVocabulary.lastOpenedRow, LibrarySheetWording.lastOpenedRow,
-             "LabeledContent(LibrarySheetWording.lastOpenedRow)"),
-            (PhoneLibraryVocabulary.wordCountRow, LibrarySheetWording.wordCountRow,
-             "LabeledContent(LibrarySheetWording.wordCountRow)"),
+             "fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author)"),
         ]
         for pair in pairs {
             XCTAssertEqual(pair.phone, pair.mac, pair.shown)
             XCTAssertTrue(sheet.contains(pair.shown), "The sheet no longer says \(pair.shown)")
         }
-        let phone = try Self.source("Platform/iOS/Views/Library/PhoneBookInfoSheet.swift")
+        let phone = try Self.source("Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift")
         XCTAssertTrue(phone.contains("PhoneActionButton(title: CommonWording.save)"))
-        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel,"))
-        XCTAssertTrue(sheet.contains("Button(CommonWording.save)"))
+        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel)"))
+        XCTAssertTrue(sheet.contains("Button(CommonWording.save, action: save)"))
         XCTAssertTrue(sheet.contains("Button(CommonWording.cancel)"))
         // The Mac reader's words after a save are its localized static, which the
         // phone reads rather than copies (FR35): the same words, their English
@@ -108,9 +98,9 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
         XCTAssertTrue(reader.contains("announceToVoiceOver(Self.metadataUpdatedAnnouncement)"))
     }
 
-    /// An EPUB's and an audiobook's Book Info words are the Mac's metadata
-    /// editor's.
-    func testRichBookInfosWordsAreTheMetadataEditors() throws {
+    /// An EPUB's and an audiobook's words in Edit Details are the Mac's
+    /// metadata editor's.
+    func testRichDetailsWordsAreTheMetadataEditors() throws {
         let editor = try Self.source("Views/Reader/MetadataEditorView.swift")
 
         // The editor says each word through `MetadataEditorWording`, which the phone's word equals.
@@ -127,10 +117,6 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
              "TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
              "fieldLabel(MetadataEditorWording.authorField, for: .author)"),
-            (PhoneLibraryVocabulary.isbnRow, MetadataEditorWording.isbnRow, "LabeledContent(MetadataEditorWording.isbnRow)"),
-            (PhoneLibraryVocabulary.languageRow, MetadataEditorWording.languageRow, "LabeledContent(MetadataEditorWording.languageRow)"),
-            (PhoneLibraryVocabulary.identifierRow, MetadataEditorWording.identifierRow, "LabeledContent(MetadataEditorWording.identifierRow)"),
-            (PhoneLibraryVocabulary.epubVersionRow, MetadataEditorWording.epubVersionRow, "LabeledContent(MetadataEditorWording.epubVersionRow)"),
             (PhoneLibraryVocabulary.artistField, MetadataEditorWording.artistField,
              "TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)"),
             (PhoneLibraryVocabulary.artistFieldLabel, MetadataEditorWording.artistLabel,
@@ -143,7 +129,6 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
              "TextField(MetadataEditorWording.genreField, text: $editedAudioMetadata.genre)"),
             (PhoneLibraryVocabulary.yearField, MetadataEditorWording.yearField,
              "TextField(MetadataEditorWording.yearField, text: $editedAudioMetadata.year)"),
-            (PhoneLibraryVocabulary.durationRow, MetadataEditorWording.durationRow, "LabeledContent(MetadataEditorWording.durationRow)"),
             (PhoneLibraryVocabulary.titleField, MetadataEditorWording.titleField,
              "TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)"),
             (PhoneLibraryVocabulary.titleFieldLabel, MetadataEditorWording.bookTitleLabel,

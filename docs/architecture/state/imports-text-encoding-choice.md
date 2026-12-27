@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 ## Choosing the encoding
 <!-- id: choosing-encoding; keys: mojibake, charset, code page, re-read, TextEncodingOption, Shift JIS, Big5, strict decoding; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift, TextMouthProductionTests/TextEncodingChoiceTests.swift -->
 
-Choosing the encoding (encodingchoice): the listener's way to mend a wrong or missed guess, from Book Information's Text Encoding pop-up (the sheet and its model, in [Windows](windows-sheets.md); the re-read, in [Text caches](text-caches-rereads-edits.md)).
+Choosing the encoding (encodingchoice): the listener's way to mend a wrong or missed guess, from Book Settings' Text Encoding pop-up (the sheet and its model, in [Book Settings](book-settings.md#the-text-encoding-pop-up); the re-read, in [Text caches](text-caches-rereads-edits.md)).
 What is here is what the options and the decoder do with a choice.
 
 - The options: TextEncodingChoices (Models/TextEncodingChoice.swift) lists them as TextEncodingOption values:

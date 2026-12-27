@@ -131,56 +131,6 @@ extension ReaderViewModel {
         )
     }
 
-    /// Copy the settings this book has, its own or those of a place around it,
-    /// to the global ones: a text book's voice, speed, and pitch, or an
-    /// audiobook's speed and pitch (`BookGlobalDefaults`, the one rule for
-    /// both kinds, FR71, FR81).
-    ///
-    /// VoiceOver hears that the settings were applied, not that they were
-    /// saved (TODO A09): the settings model saves them to config.json itself,
-    /// and a save that fails is reported to `PersistenceFailureCenter`, whose
-    /// banner in the Library window announces it, so no second message is
-    /// needed here. An audiobook's announcement names the global audio speed
-    /// and pitch afterwards (FR71, FR81): the book's own, now saved, or, for
-    /// one it keeps none of and so had nothing to save, the one it already
-    /// follows.
-    func saveSettingsToGlobal() {
-        // An audiobook's multiplier is never copied into the words-a-minute
-        // setting: the rule puts it in the audio default beside it.
-        BookGlobalDefaults(of: book, around: playbackLayers).apply(to: settingsViewModel)
-        // The sheets that name the speed a reset goes to follow the reader's
-        // announcements, which a change of the global settings alone makes
-        // none of (`ReaderSnapshot`).
-        objectWillChange.send()
-        announceToVoiceOver(isAudioBook
-            ? VoiceAndSpeedWording.defaultAudioSettings(
-                speed: AudioSpeed.spokenLabel(for: settingsViewModel.defaultAudioSpeed),
-                pitch: AudioPitch.spokenLabel(for: settingsViewModel.defaultAudioPitch)
-            )
-            : VoiceAndSpeedWording.appliedAsGlobalDefaults)
-    }
-
-    /// Whether the book has a setting other than the global one for Save to
-    /// Global Settings to copy; the playback bar's button and the sheets'
-    /// follow it.
-    var canSaveSettingsToGlobal: Bool {
-        !BookGlobalDefaults(of: book, around: playbackLayers).isEmpty
-    }
-
-    /// Reset this book to use global voice, speed, and pitch settings
-    func resetToGlobalSettings() {
-        removeOwnPlayback()
-        if isAudioBook {
-            // The book follows the global speed and pitch again (FR71, FR81).
-            announceToVoiceOver(VoiceAndSpeedWording.audioSettingsReset(
-                speed: AudioSpeed.spokenLabel(for: audioSpeed),
-                pitch: AudioPitch.spokenLabel(for: audioPitch)
-            ))
-            return
-        }
-        announceToVoiceOver(BookSettingsWording.resetDone)
-    }
-
     /// Gives the speech service the global speed, pitch, and voice for each
     /// of the three that neither this book nor a place around it sets. A text
     /// book only: an audiobook's speed is its player's (`audioSpeed`).
@@ -212,17 +162,6 @@ extension ReaderViewModel {
         applyLocalSpeechOverrides()
     }
 
-    /// The speed an audiobook plays at: its own, else that of the nearest
-    /// place around it that sets one (FR23), else the global one (FR71).
-    var audioSpeedInForce: Double {
-        book.effectiveAudioSpeed(fallback: playbackLayers.nearest(\.speed)?.value ?? settingsViewModel.defaultAudioSpeed)
-    }
-
-    /// The pitch an audiobook plays at, found as its speed is (FR81).
-    var audioPitchInForce: Double {
-        book.effectiveAudioPitch(fallback: playbackLayers.nearest(\.pitch)?.value ?? settingsViewModel.defaultAudioPitch)
-    }
-
     /// Gives an audiobook's reader and player the speed and pitch the book
     /// plays at (`audioSpeedInForce`, `audioPitchInForce`). It runs when the
     /// book's own settings or a place's change under
@@ -244,11 +183,6 @@ extension ReaderViewModel {
             audioPitch = pitch
             audioPlaybackService.setPitch(pitch)
         }
-    }
-
-    /// Whether this book has local voice/speed/pitch overrides
-    var hasLocalSettings: Bool {
-        book.hasLocalVoiceSettings
     }
 
     // MARK: - Skip Sections

@@ -77,7 +77,7 @@ An author's description has no mark.
 A picture with no description, or whose description is only its file's name, reads "Image, no description."; pictures side by side share one note, as in "3 images, no descriptions.".
 One marked decorative, or a file shown three times or more in the book, is silent.
 The note shows in the text view, search, braille, and text exports, and is spoken under "Descriptions, including the computer's".
-Book Information has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
+Book Settings has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
 Markdown files, KFX books, SVG pictures in EPUBs, and charts in Apple's iWork documents stay silent for undescribed pictures, and spreadsheets read no pictures at all.
 A FictionBook or web archive that was in the library before 0.6.13 stays silent until Redo Text Extraction, and an ornament in a flat OpenDocument file (.fodt, .fodp) is noted every time.
 

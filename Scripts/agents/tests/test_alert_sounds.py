@@ -98,6 +98,18 @@ class AlertSoundsTests(unittest.TestCase):
                 self.assertEqual(alert_sounds.tests_before(SAMPLE_RUN_LOG, when), tests)
                 self.assertEqual(alert_sounds.describe_time(SAMPLE_RUN_LOG, when), words)
 
+    def test_a_sound_logged_just_before_a_test_may_be_that_tests_when_asked_so(self):
+        early = alert_sounds.EARLY_SECONDS
+        for stamp, tests in [
+            # The two logs' clocks differ: 0.4 seconds before the late suite's test began, and then more than they ever differ.
+            ("15:00:04.600", ("LateTests.testStillRunning",)),
+            ("15:00:04.350", ("SheetKeysTests.testBeta",)),
+        ]:
+            with self.subTest(stamp=stamp):
+                when = epoch(f"2026-12-26 {stamp}")
+                found = alert_sounds.tests_before(SAMPLE_RUN_LOG, when, early=early)
+                self.assertEqual(found[-1:], tests)
+
     def test_cli_joins_sound_log_pid_filter_and_test_log(self):
         with tempfile.TemporaryDirectory() as folder:
             sound = Path(folder) / "sound.log"

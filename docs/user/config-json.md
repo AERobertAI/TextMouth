@@ -74,7 +74,7 @@ Both are keys of the file's top level, as they have been, and are not in an obje
   A file with no defaultAudioPitch reads it as 1, so an older file loses nothing, and an older TextMouth reading a newer file keeps the key without using it.
 - For both, a value of 0 or less reads as 1, the normal speed or pitch, and any other is held within its range.
   A missing key reads as 1 too.
-- Save to Global Settings in an audiobook's Audio Settings writes both, and the sliders of the Audiobooks group do too.
+- Save to Global Settings in an audiobook's Book Settings writes both, and the sliders of the Audiobooks group do too.
 
 ### Shortcuts settings
 <!-- id: shortcuts-settings; keys: keyboardShortcuts, worksIn, shortcutDoublePressSeconds, hotkeys, key names, twice; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift -->

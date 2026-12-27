@@ -280,7 +280,7 @@ final class ZIP64SizeTests: XCTestCase {
         }
     }
 
-    /// `Archive.remove` (which Edit Book Info's save into an EPUB ends in)
+    /// `Archive.remove` (which Edit Details' save into an EPUB ends in)
     /// copies each member it keeps by its recorded size: one recording 2^63
     /// bytes or more is refused with ZIPFoundation's own error, never a trap
     /// (`Int64(localSize)` did), and the archive stays as it was. The test

@@ -121,13 +121,14 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
   The test lets the editing turn's temporary objects go before Save, with the view still on screen, and records the memory held then and the peak of each step of the save.
 
 ## Kept Copies on the Mac and the iPhone
-<!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, KeptCopiesRow, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->
+<!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->
 
 Both apps' lists stand on `KeptCopiesModel`.
-On the Mac, `View.offeringKeptCopies(of:in:)` opens `KeptCopiesSheet` from the three Book Information sheets, whose row is `KeptCopiesRow`; it asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+Book Settings opens either list (`BookSettingsSheet`) and counts the copies again once it closes.
+On the Mac, `KeptCopiesSheet` asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
 On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
 On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
-Closing the list returns to Kept Copies in Book Information if that row remains.
+Closing the list returns to Kept Copies in Book Settings if that row remains.
 The row presents the list, so the row stays as it is while the list shows, even after the last copy is deleted.
 `KeptCopiesUITests` puts a copy back and deletes the rest through the list.
 

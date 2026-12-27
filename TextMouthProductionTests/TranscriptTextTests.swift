@@ -81,7 +81,7 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(secondChapter.sentences.map(\.endMilliseconds), [2_000, 3_500, 7_500])
         XCTAssertEqual(thirdChapter.sentences.map(\.startMilliseconds), [200])
 
-        // Book Information checks only as far as the first usable match,
+        // Book Settings checks only as far as the first usable match,
         // and the words after the last clip cannot enable Text.
         var checked = 0
         XCTAssertTrue(TranscriptTextBuilder.containsMappedSentence(of: transcript, over: audio, bookFileName: "") { _ in
@@ -1422,9 +1422,9 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
     }
 
-    /// Only publisher words timed to the actual tracks offer a choice.
-    /// Both editors keep a draft until Save and reopen with the saved value.
-    func testBookInformationOffersOnlyMappedNarrationAndSavesOnRequest() async throws {
+    /// Only publisher words timed to the actual tracks offer a choice, which
+    /// is kept as it is made: Book Settings opens again with it (FR112).
+    func testBookSettingsOffersOnlyMappedNarrationAndKeepsTheChoiceAtOnce() async throws {
         let world = try makeIntegrationWorld("Narration picker")
         let book = try world.makeSilentAudioBook(title: "Crossings", trackDurations: [9, 6])
         defer { NarrationChoice.save(prefersText: false, for: book.id) }
@@ -1440,14 +1440,13 @@ final class TranscriptTextTests: XCTestCase {
         await model.load(for: book)
         XCTAssertTrue(model.offersNarration)
         XCTAssertFalse(model.prefersText)
-        model.prefersText = true
-        XCTAssertFalse(NarrationChoice.prefersText(for: book.id))
-        model.saveNarration()
+        model.choose(prefersText: true)
+        XCTAssertTrue(model.prefersText)
+        XCTAssertTrue(NarrationChoice.prefersText(for: book.id))
         let reopened = TranscriptBookInfoModel()
         await reopened.load(for: book)
         XCTAssertTrue(reopened.prefersText)
-        reopened.prefersText = false
-        reopened.saveNarration()
+        reopened.choose(prefersText: false)
         XCTAssertFalse(NarrationChoice.prefersText(for: book.id))
         _ = transcript.files.popLast()
         XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: book, lookup: .found(transcript)))

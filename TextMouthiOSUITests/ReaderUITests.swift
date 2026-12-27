@@ -31,7 +31,7 @@ final class ReaderUITests: TextMouthUITestCase {
     static let goneControls = ["Previous Heading", "Next Heading", "Previous in Reading List", "Next in Reading List"]
 
     /// The items of the Book Actions menu, in its order (FR51, FR54).
-    static let bookActionItems = ["Search in Book", "Sleep Timer", "Voice", "Book Info", "Export this book"]
+    static let bookActionItems = ["Search in Book", "Sleep Timer", "Book Settings", "Export this book"]
 
     /// The reader opens on the book, titled with it, with Back first and its
     /// controls in the spec's order after the title.
@@ -350,17 +350,17 @@ final class ReaderUITests: TextMouthUITestCase {
         return found
     }
 
-    /// Book Actions opens a menu of Search in Book, Sleep Timer, Voice, Book
-    /// Info, and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
-    /// order. None of the reader's commands is on the reader by itself, and Book Info in the menu opens the Book
-    /// Information sheet (FR51).
+    /// Book Actions opens a menu of Search in Book, Sleep Timer, Book Settings,
+    /// and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
+    /// order. None of the reader's commands is on the reader by itself, and Book Settings in the menu opens its
+    /// sheet (FR51, FR112).
     func testBookActionsOpensItsMenu() throws {
         let app = try appToRead(on: .reader)
         let before = try elementsInOrder(of: app)
         for item in Self.bookActionItems + SpeakInfoUITests.commands {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
-        tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions")
+        tap(app.buttons["Book Actions"], until: app.buttons["Book Settings"], in: app, what: "Book Actions")
         // A text label alone would satisfy the order check. Both commands
         // must be buttons, though pressing either would speak aloud.
         for command in SpeakInfoUITests.commands {
@@ -368,12 +368,12 @@ final class ReaderUITests: TextMouthUITestCase {
         }
         assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
-        app.buttons["Book Info"].tap()
+        app.buttons["Book Settings"].tap()
         XCTAssertTrue(
-            app.navigationBars["Book Information"].appears(within: Self.patience),
-            "Book Info in the menu opened no sheet:\n\(app.debugDescription)"
+            app.navigationBars["Book Settings"].appears(within: Self.patience),
+            "Book Settings in the menu opened no sheet:\n\(app.debugDescription)"
         )
-        closeSheet(titled: "Book Information", with: "Cancel", in: app)
+        closeSheet(titled: "Book Settings", with: "Done", in: app)
         handBack(app, on: .reader)
     }
 

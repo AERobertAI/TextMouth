@@ -448,7 +448,7 @@ final class TranscriptSearchTests: XCTestCase {
             said(.editHeld(.headingChanged, keptCopy: copy)),
             lead + ", because its edited text can't be used: it changes a chapter's heading, which comes from the audio. "
                 + "Put it back and save again, and the text shows. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         )
         XCTAssertEqual(
             said(.editHeld(.notText, keptCopy: nil)),

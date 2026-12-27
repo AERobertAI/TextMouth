@@ -108,7 +108,7 @@ struct PhoneLibraryView: View {
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
     @State private var afterSheet: (@MainActor () -> Void)?
-    /// New Folder, Sort and Book Information confirm only while this screen is here.
+    /// New Folder and Sort confirm only while this screen is here.
     @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
@@ -133,9 +133,9 @@ struct PhoneLibraryView: View {
     @State private var searchCountTask: Task<Void, Never>?
     /// Whether "No books match." was said for the current run of no results.
     @State private var saidNoMatches = false
-    /// What was read of the book whose Book Info is shown.
+    /// What was read of the book whose Book Settings is shown.
     @State private var bookInfo: LibraryBookInfo = .simple
-    /// The Book Info being read, so a later request replaces one still reading.
+    /// The Book Settings being read, so a later request replaces one still reading.
     @State private var bookInfoRequest: UUID?
     /// The list's scroller, kept for focus requests from outside its builder.
     @State private var scroller: ScrollViewProxy?
@@ -319,7 +319,7 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
             moveToLibrarySheetClosed(moved: moved)
         }
-        // Feed Info's sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
+        // Feed Settings' sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
         // screens under it do nothing.
         .onReceive(PhoneFeedsHub.shared.feedInfoClosings) { sheetClosed() }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
@@ -694,10 +694,11 @@ struct PhoneLibraryView: View {
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
         case .bookInfo(let bookID):
-            // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
-                PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
-                    .environment(\.bookInfoConfirmations, confirmations)
+                BookSettingsSheet(BookSettingsModel(
+                    book: book, library: library, settings: model.settings, info: bookInfo,
+                    fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
+                ))
             }
         case .folder(let request):
             folderSheet(request)
@@ -771,7 +772,7 @@ struct PhoneLibraryView: View {
         sheet = shown
     }
 
-    /// Opens Feed Info for the feed `feedID`, which the root shows, and
+    /// Opens Feed Settings for the feed `feedID`, which the root shows, and
     /// remembers `opener` for focus to return to once it has closed
     /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
     /// sheet, so there is nothing to remember.
@@ -1515,9 +1516,8 @@ struct PhoneLibraryView: View {
         open(.folder(shown), from: .row(.folder(folderID)))
     }
 
-    /// Shows Book Info for `book` once what it shows is read, off the main
-    /// thread, as the Mac's Library reads it: an EPUB's or an audiobook's
-    /// metadata, or nothing more for any other book. A later request replaces
+    /// Shows Book Settings for `book` once its file's details are read, off the
+    /// main thread, as the Mac's Library reads them. A later request replaces
     /// one still reading.
     private func showBookInfo(for book: Book) {
         let request = UUID()

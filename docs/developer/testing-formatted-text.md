@@ -77,6 +77,7 @@ The classes of the area `formatted` that phase 2 added or grew:
   A try whose key reached the app twice (Q75) is left out and counted.
   With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
   After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
+  One more test (`formatted-way-pages`) turns the page by a skip's key while VoiceOver is on a control, and moves VoiceOver back from there to the new page's paragraph (B357).
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.
@@ -141,7 +142,7 @@ Nothing here opens a browser or a mail app, and nothing speaks.
   `WebLinkOpener.open` opens nothing in a test's process and logs `FORMATTED_LINK_NOT_OPENED`, pinned in `LogContentPolicyTests`.
 - `FeedShowNotesFormattedTests` (9 tests) holds the notes:
   - read from their Markdown with its structure, or as plain text when the Markdown is empty;
-  - no feed HTML in the page, and Show Description's and Feed Info's sources;
+  - no feed HTML in the page, and Show Description's and Feed Settings' sources;
   - a page with no place and no highlight, and a pressed link that asks;
   - focus taken once on the first paragraph, or left where the person moved it.
 - `FeedUICommandsTests` hosts the real sheets.

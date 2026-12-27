@@ -7,7 +7,7 @@ import XCTest
 /// replaces (braillecodes review, finding 3): a BRF or BRL copy of the same
 /// file, which its import read in the Braille setting's characters, is read
 /// again in the ones the library's copy is read in, which the listener may
-/// have chosen in Book Information, before the old copy's places are carried
+/// have chosen in Book Settings, before the old copy's places are carried
 /// onto its text (`DuplicateReplacement.brailleFileCodeToReadAgain(replacing:with:)`).
 /// A copy whose bytes are Unicode braille patterns keeps them; one that
 /// cannot be read so is refused in the reading's own words, with nothing
@@ -30,7 +30,7 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
     /// The table the sample is written in: uncontracted UEB.
     private static let table = "en-ueb-g1.ctb"
     /// Another table, contracted UEB, which the listener may choose for the
-    /// book in Book Information (FMT21).
+    /// book in Book Settings (FMT21).
     private static let otherTable = "en-ueb-g2.ctb"
     /// A contracted (grade 2) BRF sample, which the uncontracted table reads
     /// as other words than the contracted one (the grade 1 sample reads the
@@ -94,7 +94,7 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
 
     /// The sample written in Eurobraille, imported with the setting North
     /// American Braille ASCII, reads wrongly until the listener reads it
-    /// again as Eurobraille in Book Information. The same file added again is
+    /// again as Eurobraille in Book Settings. The same file added again is
     /// read with the setting too; answered Replace Existing, the copy taking
     /// the book's place is read in Eurobraille: its row and record hold
     /// "ascii-eurobraille", its content.md is the North American sample's own
@@ -154,7 +154,7 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
     }
 
     /// The sample imported with the Braille setting's uncontracted table,
-    /// then read again with the contracted table in Book Information (the
+    /// then read again with the contracted table in Book Settings (the
     /// Braille Code pop-up). The same file added again is translated with the
     /// setting's table too; answered Replace Existing, the copy taking the
     /// book's place is read again with the table the listener chose: its row
@@ -438,7 +438,7 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
     }
 
     /// A library whose Eurobraille book was read again as Eurobraille in
-    /// Book Information, asked whether the same file, imported with the
+    /// Book Settings, asked whether the same file, imported with the
     /// Braille setting's North American Braille ASCII, replaces it: so that
     /// answering Replace Existing must read the copy again, the long work
     /// the sheets do off the main actor.

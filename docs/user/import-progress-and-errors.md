@@ -212,7 +212,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](import-errors-formats.md#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
-- If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
+- If you turn on "Also write to the library's copy of the EPUB file" in [Edit Details…](editing-book-details.md), Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 
 ### A damaged ZIP archive
@@ -324,7 +324,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
   For a password-protected .cbr or .cb7 comic on the iPhone, the unpacked copy must fit in 256 MiB.
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
-  Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
+  Remove Password…, in the Book menu on the Mac and in Book Settings from the open book on the iPhone, does the same later, once the book is unlocked.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
   The original file you imported keeps its password.
   If the file can't be rewritten, as on a full disk, VoiceOver says so, and the book stays as it was, with its password.

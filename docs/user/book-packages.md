@@ -47,7 +47,7 @@ A downloaded episode's or article's record also names its feed and item, as its 
 ### A text book's encoding
 <!-- id: text-book-encoding; keys: text encoding, charset, Text Encoding pop-up, textEncoding; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Information (see [What TextMouth reads](reads-text-files.md)).
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Settings (see [What TextMouth reads](reads-text-files.md)).
 It keeps the encoding in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
 Every later reading of the book's text, a rebuild of content.md included, uses it.
 A choice is recorded as chosen, in a second key beside it, textEncodingSource, whose value is "chosen", or "automatic" when you chose Automatic.
@@ -73,14 +73,14 @@ Open a library that holds books you set to Eurobraille or Unicode braille patter
 <!-- id: braille-book-guessed-code; keys: guessed braille code, braille table, Book Information; src: TextMouth/Models/Book.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 A braille book whose code TextMouth guessed when the book was added (see [What TextMouth reads](reads-daisy-and-braille.md)) keeps that in its row and in its record, as brailleTableOrigin, whose value is "guessed".
-The key is left out for every other book, for books added before TextMouth could guess, and once you choose a code in Book Information or keep the guess, so those books are written exactly as before.
+The key is left out for every other book, for books added before TextMouth could guess, and once you choose a code in Book Settings or keep the guess, so those books are written exactly as before.
 A TextMouth older than the one that records it ignores the key and drops it at its next save, and the book is then read with the same code but no longer said to be guessed.
 
 ### Older TextMouths and the encoding keys
 <!-- id: older-textmouths-encoding-keys; keys: older version, downgrade, compatibility, Windows-1252; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift -->
 
 A TextMouth older than 0.2.2, 0.1.1 included, does not know the encoding's key or the note's, and drops both from the row and the record when it saves them.
-TextMouth 0.2.2 knows the encoding but not the note, and drops the note, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overrode valid UTF-8, a byte-order mark, or an HTML file's declaration, and Book Information says "guessed".
+TextMouth 0.2.2 knows the encoding but not the note, and drops the note, so a choice becomes a guess of the same encoding: the book is read as before, unless the choice overrode valid UTF-8, a byte-order mark, or an HTML file's declaration, and Book Settings says "guessed".
 Once the row and the record have both lost the encoding, nothing can bring it back, so the next time that book's text is rebuilt (content.md, below) it may be read as Windows-1252 again, as it was before TextMouth guessed.
 Open a library that holds such books with TextMouth 0.2.2 or later, and one that holds a book you chose an encoding for with TextMouth 0.2.3 or later.
 
@@ -103,7 +103,7 @@ For the new table reading it begins with `<!-- TextMouth: table commas -->` and 
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
-A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [Book Information](book-information.md)).
+A choice in a book's Text Encoding pop-up in Book Settings rebuilds it for that book alone, in the encoding chosen (see [Book Settings](book-information.md)).
 
 ### Pages and page markers
 <!-- id: pages-page-markers; keys: page break, page label, page number, pagebreak; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -239,12 +239,12 @@ A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read agai
 
 content.md.edited- followed by a date and time: a copy of text in content.md that Edit Text couldn't take, or that TextMouth replaced,
 
-- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read do this over text you changed with Edit Text, after keeping it here,
+- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Settings of how the book is read do this over text you changed with Edit Text, after keeping it here,
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
 Delete Transcript leaves these copies.
-Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share), put back, or delete a copy.
+Open [Kept Copies](kept-copies.md) in Book Settings to export (on the iPhone, share), put back, or delete a copy.
 It also lists a damaged or replaced record, index, or transcript, which TextMouth keeps as bookInfo.json.edited-, contentIndex.json.edited-, or transcript.json.edited- followed by a date and time.
 
 ## .editedText.json, an edit on its way to your other devices
@@ -344,7 +344,7 @@ Older removal records lack the checksum that makes this possible.
 For a braille book it also keeps its braille table, and the liblouis version of this Mac's tables when it is one of them, so the book reads as before when it is added back, and a braille book whose code was guessed keeps that too, so it is still said to be guessed.
 A text book whose encoding was guessed or chosen keeps that encoding, and who decided it, too, for the same reason, and a BRF or BRL book keeps its braille file characters.
 A book added back from such a package keeps the text its package holds: when reading the book's file would write other text over content.md, TextMouth first keeps content.md as content.md.edited- followed by a date and time, and says "The text of Harbour Pilots was read again from its own file.
-A copy of the text was saved in Book Information under Kept Copies."
+A copy of the text was saved in Book Settings under Kept Copies."
 A marker written before markers carried an edit record gets the same, and a package of a book edited with Edit Text imports with its edit kept.
 When no copy can be kept, adding the book back stops with "Harbour Pilots was not added back: no copy of the text its package held could be kept first, so TextMouth left the text as it was."
 
@@ -367,7 +367,7 @@ It is the whole file, without its extension.
 To open it, export it from [Kept Copies](kept-copies.md), which gives it its old name and extension.
 The name is noted on the file as the extended attribute `com.textmouth.keptCopy`.
 It stays on this device until you delete it.
-Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share) or delete it.
+Open [Kept Copies](kept-copies.md) in Book Settings to export (on the iPhone, share) or delete it.
 
 ## .import- folders, imports in progress
 <!-- id: import-folders-imports-progress; keys: import staging, interrupted import, leftover folder; src: TextMouth/Services/ImportStaging.swift -->

@@ -660,6 +660,29 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// VoiceOver has gone on out of a panel to a text, which can't have the keyboard: the panel has it still, also where its field is typed in and
+    /// the window's editor stands in for that. Before VoiceOver has landed in the window, and without VoiceOver, it isn't known to be outside (B354).
+    func testTheKeyboardStaysInAPanelThatVoiceOverHasLeft() throws {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let landing = VoiceOverLanding.shared
+        let cell = try addPanelField(to: place), field = try XCTUnwrap(cell.controlView as? NSTextField)
+        XCTAssertFalse(landing.isOutside("panel", in: place.window), "VoiceOver has landed nowhere yet")
+        landing.voiceOverLanded(on: cell)
+        XCTAssertFalse(landing.isOutside("panel", in: place.window))
+        landing.voiceOverLanded(on: place.other)
+        XCTAssertTrue(landing.isOutside("panel", in: place.window))
+        VoiceOverLanding.voiceOverRuns = { false }
+        XCTAssertFalse(landing.isOutside("panel", in: place.window), "VoiceOver has been turned off")
+
+        XCTAssertFalse(VoiceOverLanding.keyboardIsInside("panel", in: place.window), "The keyboard is nowhere")
+        XCTAssertTrue(place.window.makeFirstResponder(field))
+        XCTAssertNotNil(field.currentEditor(), "The field isn't typed in, so this shows nothing")
+        XCTAssertTrue(VoiceOverLanding.keyboardIsInside("panel", in: place.window))
+        XCTAssertTrue(place.window.makeFirstResponder(place.another))
+        XCTAssertFalse(VoiceOverLanding.keyboardIsInside("panel", in: place.window), "The keyboard is on a button outside")
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }
@@ -1566,6 +1589,27 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertNotNil(field.currentEditor(), "The field lost the keyboard")
         XCTAssertEqual(moves, [field], "VoiceOver was not asked, though a keyboard that stays tells it nothing")
         XCTAssertEqual(keyboardMoves, [], "The field was given the keyboard that it has")
+    }
+
+    /// A slider that AppKit gives the keyboard as its sheet opens, such as an audiobook's speed in Book Settings, doesn't say that it has it,
+    /// since VoiceOver knows it by its cell. The window takes the keyboard for a turn there too, or VoiceOver would hear of nothing (FR112).
+    func testASliderThatOpensWithTheKeyboardGetsItAnew() {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let slider = NSSlider(value: 1, minValue: 0.5, maxValue: 3, target: nil, action: nil)
+        slider.setAccessibilityIdentifier(voiceOverFocusID)
+        place.window.contentView?.addSubview(slider)
+        XCTAssertTrue(place.window.makeFirstResponder(slider))
+        XCTAssertFalse(slider.isAccessibilityFocused(), "The slider says now that it has the keyboard, so this shows nothing")
+        var hadBeenTaken: [Bool] = []
+        VoiceOverLanding.keyboardMover = { target, window in
+            if target as AnyObject === slider { hadBeenTaken.append(window.firstResponder === window) }
+        }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + Self.aTurn)
+        XCTAssertEqual(hadBeenTaken, [true], "The slider kept the keyboard, and VoiceOver heard nothing")
+        XCTAssertEqual(moves, [], "VoiceOver was asked before it could follow the keyboard")
     }
 
     /// A key pressed in the turn in which the window has the keyboard, as Down Arrow right behind C in Headings: the control gets the

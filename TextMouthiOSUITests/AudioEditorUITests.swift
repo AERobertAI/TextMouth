@@ -119,8 +119,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let command = app.buttons["Edit Audio…"]
         XCTAssertFalse(command.exists, "Edit Audio… is loose on the reader:\n\(app.debugDescription)")
         openBookActions(until: command, in: app)
-        // An audiobook's menu names its settings item differently from a text book's, so only the neighbors are fixed.
-        assertOrder(["Search in Book", "Sleep Timer", "Book Info", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
+        assertOrder(["Search in Book", "Sleep Timer", "Book Settings", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions of an audiobook")
         command.tap()
 

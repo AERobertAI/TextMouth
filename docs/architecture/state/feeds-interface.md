@@ -20,7 +20,7 @@ The List and download choice, and the newest-N rule (FR11's branch B): which of 
   So a feed's record never holds a wait.
   The waits for a network are kept, in order, in FeedDownloadManager.putOff, which quitting lists in this Mac's Downloads at Quit.json ([Downloads](feeds.md)).
 - Who may write it: the Feeds tab of Settings (FeedItemPolicyControls, through SettingsViewModel.feedSettings) and config.json, for the choice for every feed.
-  Feed Info, through FeedCenter.setItemPolicy(_:of:), which sets a feed's own, a change of which the list follows at once while the rule waits the ten seconds, and itemPolicy(of:) reads the one a feed follows.
+  Feed Settings, through FeedCenter.setItemPolicy(_:of:), which sets a feed's own, a change of which the list follows at once while the rule waits the ten seconds, and itemPolicy(of:) reads the one a feed follows.
   The retired settings move once.
   FeedSettings.moveToItemPolicyIfNeeded(in:), first thing in FeedCenter.start(library:), writes the choice from feedKeepEntries and feedAutoDownload through FeedItemPolicy.migrated(keepEntries:autoDownload:): kept as shipped, or with automatic downloads on, the default.
   Every entry kept, everyListedDownloadsByHand.
@@ -80,14 +80,14 @@ A feed's listening options (FR19): how listening goes on from one of its episode
   `ListeningOptions` preserves unfamiliar values in `UnreadableFields` until the listener replaces them.
   A plain folder keeps its own the same way, in BookFolder.listeningOptions, in library.json.
   They follow the folder when it is renamed or moved, which change its name and parentPath in place, and Library.mergeEquivalentFolders gives a surviving folder the first duplicate's options when it has none of its own.
-- Who may write it: FeedCenter.setListeningOptions(_:of:), which stores nil for standard options and writes the record only when its durable form changed, from Feed Info (FeedInfoModel.episodeEnd, nextEpisodeWindow, skipsFinishedEpisodes, and predownloadsNextEpisode).
+- Who may write it: FeedCenter.setListeningOptions(_:of:), which stores nil for standard options and writes the record only when its durable form changed, from Feed Settings (FeedInfoModel.episodeEnd, nextEpisodeWindow, skipsFinishedEpisodes, and predownloadsNextEpisode).
   And, for a folder, LibraryViewModel.setListeningOptions(_:ofFolder:), which saves the library once, and saves nothing for a folder that is gone or for options it already has, from the Folder Settings sheet (FolderSettingsModel, in [Windows](windows-sheets.md)).
 - How others observe it: LibraryViewModel.listeningOptions(of:) finds the options that govern a book: its feed's for an item of a feed (nil when the feed's record is gone), and otherwise those of the folder that holds it directly, never those of a folder above it (nil at the top of the library).
   The reader weighs them against its book's own choice and the global setting (EndOfBookRule, in [The reader](reader-navigation.md)).
-  ListeningOptions.goesOn(under:) says whether listening would go on from one item to another under them, which dims Feed Info's download checkbox (FeedInfoModel.continuesToAnotherEpisode) and the window pop-up of both sheets.
+  ListeningOptions.goesOn(under:) says whether listening would go on from one item to another under them, which dims Feed Settings' download checkbox (FeedInfoModel.continuesToAnotherEpisode) and the window pop-up of both sheets.
   The pop-up is NextBookWindowPicker, whose isAvailable is FeedInfoModel.continuesToAnotherEpisode or FolderSettingsModel.continuesToAnotherBook; NextBookWindowRule.choiceIsAvailable words the same rule.
   So a dimmed choice is in effect nowhere: NextBookWindowRule.choice then gives the global setting, for the end of a book and for Next and Previous in Folder alike (folderMoveWindowChoice, in [The reader](reader-navigation.md)).
-  ListeningOptionsWording words the three older controls once, and NextBookWindowWording the window pop-up (label, choices, hint, and dimmed hint), for Feed Info and Folder Settings.
+  ListeningOptionsWording words the three older controls once, and NextBookWindowWording the window pop-up (label, choices, hint, and dimmed hint), for Feed Settings and Folder Settings.
 
 ## The feed reader's interface
 <!-- id: feed-reader-interface; keys: Add Feed, Feed Info, Library window, context menu, VoiceOver actions, podcast; src: TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedRows.swift, TextMouth/Views/Library/LibraryView.swift -->
@@ -122,9 +122,9 @@ The feed reader's interface in a Library window (FR03).
   A feed's own folder holding only its items offers no Delete Folder… (LibraryViewModel.offersDeleteFolder(_:)), since Delete Feed…, among the feed's own commands, deletes the feed and, when nothing else is in it, its folder, so a feed has one command that deletes it (FR14).
   One that also holds books or folders offers it, its question naming the feed as staying without a folder (feedTitles(of:) fills FolderRemovalWording.ownFeedTitles).
   Delete Folder… on a folder holding feeds' folders at any depth asks first (LibraryViewModel.folderHasContents(_:)), its two questions naming each feed and what becomes of it (FolderRemovalWording.feedTitles, from feedTitles(inside:)), and never deletes a feed.
-  Move Contents Out moves the feed's folder with the rest, and Delete Everything leaves the feed, with its downloads, without a folder until Feed Info gives it another.
+  Move Contents Out moves the feed's folder with the rest, and Delete Everything leaves the feed, with its downloads, without a folder until Feed Settings gives it another.
   LibraryFeedsPresenter, one for each window, kept in @State and never observed, runs the commands (FeedCommandRunner.swift) and holds:
-  - the sheets (Add Feed, Feed Info, an item's description, and Import OPML),
+  - the sheets (Add Feed, Feed Settings, an item's description, and Import OPML),
   - the questions asked before a command that can't be undone,
   - and the notices that follow the commands, which LibraryFeedsWindowSupport shows on the window, applying its parts in turn, each type-checked on its own (body(content): withArrivalsAlert, withMenuCommands, withSheets, and withAlerts).
 
@@ -143,22 +143,22 @@ The feed reader's interface in a Library window (FR03).
   Unsubscribe asks first when it would delete what the feed kept for removed downloads (FR14).
   LibraryFeedsPresenter.requestUnsubscribe(_:in:) decides as it is chosen, from FeedCenter.keptRowsUnsubscribeDeletes(of:), the kept rows but those whose items wait in the download queue or download, unsubscribing at once when there are none and otherwise returning the question.
   FeedItemCounts.keptForRemovedDownloads gives the menus the same answer, titling the command "Unsubscribe…", destructive, or "Unsubscribe" (FeedAction.actions(for:counts:), FeedWording.unsubscribeTitle(asksFirst:)).
-  And Feed Info's one button follows the feed's state, Unsubscribe, Unsubscribe…, or Resubscribe, its title, role, and hint from FeedSubscriptionToggle, so the button VoiceOver is on stays as the state changes (REV13 item 2).
+  And Feed Settings' one button follows the feed's state, Unsubscribe, Unsubscribe…, or Resubscribe, its title, role, and hint from FeedSubscriptionToggle, so the button VoiceOver is on stays as the state changes (REV13 item 2).
   Unsubscribing stops checking and keeps the feed (FeedCenter.unsubscribe(_:deletingKeptOf:), FR11's branch D:
   - Feed.unsubscribedDate set;
   - the rule's downloads not yet under way withdrawn, FeedDownloadManager.withdrawRuleDownloads, while the one under way and the listener's go on;
   - and the packages kept for removed downloads deleted through FeedCenter.deleteKeptPackages(_:of:), in Services/Feeds/FeedLifecycle.swift, as Delete Episode deletes one, the Trash or for good as the removal setting says, a package whose item downloads again staying; FEED_UNSUBSCRIBED),
   - and returns a FeedUnsubscribeOutcome, which FeedWording.unsubscribed(title:outcome:keptParts:noun:) words,
   - naming the parts the kept packages held as keptRowsUnsubscribeDeletes(of:) gave them just before (FeedWording.KeptParts: place, bookmarks, own settings, transcript; REV13 item 5).
-  Its question is FeedWording.unsubscribeMessage(downloadCount:keptCount:keptParts:noun:), counting and naming the rows keptRowsUnsubscribeDeletes(of:) gives as it is asked, and Feed Info stays open across it.
+  Its question is FeedWording.unsubscribeMessage(downloadCount:keptCount:keptParts:noun:), counting and naming the rows keptRowsUnsubscribeDeletes(of:) gives as it is asked, and Feed Settings stays open across it.
   FeedConfirmation.Kind.unsubscribe(feedID:keptItemIDs:) carries the items the question named.
   LibraryFeedsPresenter.unsubscribe(_:deletingKeptOf:in:afterAlert:) and FeedCenter.unsubscribe(_:deletingKeptOf:) delete only those, the rows decided by keptRowsUnsubscribeDeletes(of:among:) before withdrawRuleDownloads, through deleteKeptPackages(_:of:).
-  Feed Info's onUnsubscribe passes the confirmed question to confirm(_:in:).
+  Feed Settings' onUnsubscribe passes the confirmed question to confirm(_:in:).
   What a confirmed command did is said once its alert has closed, VoiceOverAnnouncer.afterSheetDelay later.
   And at once when nothing was asked (LibraryFeedsPresenter's say(_:afterAlert:in:), through VoiceOverAnnouncer.afterSheetCloses(_:); REV13 item 1): Unsubscribe, Delete Episode, and Delete Feed….
-  Delete Feed…, last among a feed's commands (FeedAction.actions(for:noun:isSubscribed:unsubscribeAsks:)) and in Feed Info, asks first (deleteFeedConfirmation(for:in:)).
+  Delete Feed…, last among a feed's commands (FeedAction.actions(for:noun:isSubscribed:unsubscribeAsks:)) and in Feed Settings, asks first (deleteFeedConfirmation(for:in:)).
   The question and message (FeedWording.deleteFeedQuestion(title:) and deleteFeedMessage(downloads:kept:keptParts:noun:folderPath:mode:syncIsOn:)) name what goes, to the Trash or for good, the folder that goes when nothing else is in it, and Move to Library… for a download to keep.
-  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:agreed:in:), which first closes Feed Info should it show the feed.
+  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:agreed:in:), which first closes Feed Settings should it show the feed.
   The question's `RemovalTerms` go along, and the engine asks `stillAgreed` after each of its waits.
   Its FeedDeleteOutcome is worded by FeedWording.deletedFeed(_:noun:keptParts:), with keptParts(ofFeed:in:) serving both the question and the announcement, and a FeedDeleteError by deleteFeedRefused(_:title:mode:) in an alert (the presenter's notice) alone.
   Both refuse(message:) and the OPML notices set notice only, as an alert speaks for itself.
@@ -178,12 +178,12 @@ The feed reader's interface in a Library window (FR03).
   - then the items downloaded, downloading, and new,
   - and last those not played ("5 unplayed", or "5 unread" for articles),
   - each count of 0 left out but the size.
-  The Feeds rows, FeedCenter.folderSummary for the summary bar, entering the folder, Feed Info's items line, Speak Info (LibraryInfoWording adds nothing of its own), FolderRow(feedCounts:), and the Folders rotor all say it, and FeedWording.subscribed(title:counts:) says the size alone.
+  The Feeds rows, FeedCenter.folderSummary for the summary bar, entering the folder, Feed Settings' items line, Speak Info (LibraryInfoWording adds nothing of its own), FolderRow(feedCounts:), and the Folders rotor all say it, and FeedWording.subscribed(title:counts:) says the size alone.
   A feed the listener unsubscribed from says so (FeedItemCounts.isSubscribed):
   - "unsubscribed" after Feed on its row, its folder's row, entering its folder, and the Folders rotor (FeedWording.unsubscribedNote, also an Unsubscribed badge on screen),
   - "Unsubscribed" in Speak Info,
   - and its last check as not checked since then (FeedWording.check(_:isRefreshing:isSubscribed:now:calendar:locale:), "Not checked since" and the date and time of the check).
-  Feed Info adds the date it was unsubscribed (unsubscribedLabel) and offers Resubscribe in place of Unsubscribe.
+  Feed Settings adds the date it was unsubscribed (unsubscribedLabel) and offers Resubscribe in place of Unsubscribe.
   An item In Library says "In Library" (FeedItemState.visibleNote), and its row's hint is "Opens its book in your library" (itemRowHint(_:keptPlace:)).
   FeedWording.sectionTitle(_:count:total:) heads an open feed's items, "Episodes (10 of 381 listed)", given FeedFolderListing.total, which is nil while a search narrows them: "Episodes (2)".
   An item's row content (FeedItemRowContent) carries the item's kept row as FeedKeptProgress (from feedItemRows(of:).kept, by item identity):
@@ -193,7 +193,7 @@ The feed reader's interface in a Library window (FR03).
   FeedFolderSections and FeedFolderListing.make take SettingsViewModel.wordsPerMinute, at which book rows estimate an article's time left.
   FeedItemAction.actions offers Download and Cancel Download for a waiting item.
   And the runner words a waiting item's cancel (waitingDownloadCancelled(title:)) and a kept package's Delete Download (downloadDeleted(title:kept:), naming only what the kept package holds, FeedWording.KeptParts.of(_:package:); feed review item 18).
-  FormattedNotesArea (FormattedNotesArea.swift) is the formatted text both sheets show descriptions in ([A text of its own](../formatted-text-links.md#a-text-of-its-own)), named FeedWording.descriptionTextLabel(title:) with the feed's title in Feed Info, and the item's in Show Description.
+  FormattedNotesArea (FormattedNotesArea.swift) is the formatted text both sheets show descriptions in ([A text of its own](../formatted-text-links.md#a-text-of-its-own)), named FeedWording.descriptionTextLabel(title:) with the feed's title in Feed Settings, and the item's in Show Description.
   And SilentKeyEquivalent (Platform/macOS/Views/SilentKeyEquivalent.swift) is an NSViewRepresentable of no size and no accessibility element whose NSView takes one unmodified key in performKeyEquivalent, which AppKit offers to every view of a window before the focused view sees the key.
   Show Description's Close answers Escape through it while its one SwiftUI shortcut is Return (the default action): a SwiftUI button carries one shortcut, and onExitCommand, sent from an AppKit view's responder chain, never reaches SwiftUI (measured in a hosted test).
   Any sheet with one button can use it, and the report of a speech refusal ([Speech refusal report](reader-playback.md)) uses both it and ReadOnlyTextArea.
@@ -234,7 +234,7 @@ See [iPhone delivery](../platforms-phone-feeds.md#automatic-feed-alerts-and-noti
   It posts a notification for each feed through its FeedNotifying, while feedNotifications is on and notifications are allowed.
   A refresh the listener asked for is answered where it was asked, by VoiceOver (FeedWording.refreshedAll and FeedWording.checked).
   Turning notifications on asks permission the first time (FeedArrivals.settingTurnedOn).
-  FeedArrivals also speaks FeedEvent.itemPolicyApplied(global:feedIDs:), which FeedCenter.itemPolicyChanged(for:) sends as its ten-second wait ends, after a change in Settings, Feed Info, or config.json.
+  FeedArrivals also speaks FeedEvent.itemPolicyApplied(global:feedIDs:), which FeedCenter.itemPolicyChanged(for:) sends as its ten-second wait ends, after a change in Settings, Feed Settings, or config.json.
   FeedWording.itemPolicyApplied(global:feedIDs:in:) gives the global setting's sentence when it changed, then one for each feed whose own changed within that wait that the library still holds, an unsubscribed one included.
   Since its rules still act (feed review item 20; FeedCenter keeps globalItemPolicyChanged apart from the feeds changed, so neither hides the other).
   Its announce is injectable, for the tests.

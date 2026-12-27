@@ -34,8 +34,8 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - The skips are hidden from VoiceOver only while Settings' "Hide skip buttons from VoiceOver" is on, which it is not by default (`isHiddenFromVoiceOver(hidingSkips:)`, `voiceOverOrder`).
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
-- Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Voice, Book Info, and Export this book.
-  - `PhoneReaderControls` gives Book Info a hint from `PhoneReaderState.hasReadOnlyBookInfo`, "Show book information" for an item in its feed and "Edit book metadata" otherwise, but each menu item is a `UIAction` made from its label alone, so VoiceOver never says the hint.
+- Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Book Settings, and Export this book.
+  - Each menu item is a `UIAction` made from its label alone, so VoiceOver says no hint for one.
   - `PhoneControl.setMenuItems` makes the items as the menu opens, and each opens its sheet; the menu is the iPhone's counterpart of the Mac's toolbar.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - A feed item offers Move to Library, keeping the reader open.

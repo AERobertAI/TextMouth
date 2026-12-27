@@ -154,7 +154,7 @@ final class FeedShowNotesFormattedTests: XCTestCase {
         XCTAssertEqual(FormattedNotes.read(empty.notes), FormattedNotes.Read(text: sentence, structure: nil))
     }
 
-    /// Feed Info shows the feed's description from its Markdown, named
+    /// Feed Settings shows the feed's description from its Markdown, named
     /// with the feed's title, on both apps; a feed that describes itself
     /// with nothing shows none.
     func testFeedInfoTakesTheFeedsDescription() throws {
@@ -259,7 +259,7 @@ final class FeedShowNotesFormattedTests: XCTestCase {
 
     /// A person who moved elsewhere while the notes loaded is left there:
     /// the waiting focus is dropped, as a reader's is (B57). And notes that
-    /// were never asked to take focus, as Feed Info's, take none.
+    /// were never asked to take focus, as Feed Settings', take none.
     func testTheNotesLeaveFocusWhereThePersonMovedIt() async throws {
         let read = FormattedNotes.read(FormattedNotes.Source(markdown: Self.markdown, plainText: "", name: Self.name))
         let host = FormattedTextHost(chapters: [])

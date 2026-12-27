@@ -825,8 +825,8 @@ final class WindowSleepTimerTests: XCTestCase {
     }
 
     /// The reader can attach after SwiftUI subscribes. A sheet can toggle
-    /// the timer, but only the reader itself can open Book Info, never close it.
-    func testPanelCommandsReadTheHostAtDeliveryAndKeepBookInfoOpen() throws {
+    /// the timer, but only the reader itself can open Book Settings, never close it.
+    func testPanelCommandsReadTheHostAtDeliveryAndKeepBookSettingsOpen() throws {
         let reader = openReader(for: try makeBook(.text, titled: "Panel commands"), in: makeWindow())
         let host = makeShortcutWindow(.reader)
         let sheet = makeShortcutSheet(on: host)
@@ -841,14 +841,14 @@ final class WindowSleepTimerTests: XCTestCase {
             })
             reader.hostWindow = nil
             center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
-            XCTAssertFalse(box.panels.bookInfo)
+            XCTAssertFalse(box.panels.bookSettings)
             reader.hostWindow = host
             center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": sheet])
-            XCTAssertFalse(box.panels.bookInfo)
+            XCTAssertFalse(box.panels.bookSettings)
             center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
-            XCTAssertTrue(box.panels.bookInfo)
+            XCTAssertTrue(box.panels.bookSettings)
             center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
-            XCTAssertTrue(box.panels.bookInfo, "A second command must not discard unsaved edits")
+            XCTAssertTrue(box.panels.bookSettings, "A second command must not close what the listener is in")
         }
     }
 

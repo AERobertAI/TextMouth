@@ -5,7 +5,7 @@ import TextMouthParsers
 // MARK: - Reading a Book Again in Another Encoding or Other Braille File Characters (encodingchoice, braillecodes)
 
 /// What a re-read of a book's text decides, once the listener has confirmed
-/// it in Book Information (`LibraryViewModel.readTextAgain(bookID:choosing:access:)`):
+/// it in Book Settings (`LibraryViewModel.readTextAgain(bookID:choosing:access:)`):
 /// how the book's file is read from now on. A text book's choice is its
 /// encoding (encodingchoice); a BRF or BRL braille book's is its braille
 /// file characters, the code its file writes its cells in (braillecodes).
@@ -23,7 +23,7 @@ enum TextRereadChoice: Hashable, Sendable {
     /// A braille book's file read with these braille file characters and
     /// this braille table together, one re-read for both: what Replace
     /// Existing carries to a copy of the same file when the listener chose
-    /// both for the old copy in Book Information.
+    /// both for the old copy in Book Settings.
     case brailleFileCodeAndTable(BrailleFileCode, BrailleTable)
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
@@ -33,19 +33,19 @@ enum TextRereadChoice: Hashable, Sendable {
     /// `LibraryViewModel.followColumnNamesSwitch`), or the reading another of
     /// the listener's devices gave the book (`BookSharedValues.tableReading`),
     /// where that switch was turned, or where Redo Text Extraction read its
-    /// tables with commas (B26). No choice of Book Information's.
+    /// tables with commas (B26). No choice of Book Settings'.
     case tableReading(TableReading)
     /// A document's file read with its own choices of headers and footers,
     /// comments and slide numbers (`MarginReading`, DR15, DR16), as the
     /// Documents switches now say
     /// (`LibraryViewModel.followDocumentSwitches`), or as they did on another
-    /// of the listener's devices. No choice of Book Information's.
+    /// of the listener's devices. No choice of Book Settings'.
     case marginReading(MarginReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
     /// the book's own file (FR69): a reload of a book a reader has open,
     /// which shows the new text at its place moved, as it does after any
-    /// re-read. No choice of Book Information's: Reload from Web asks for it
+    /// re-read. No choice of Book Settings': Reload from Web asks for it
     /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it
     /// is, but for tables read before B26: like Replace Existing's copy, the
     /// new one is read with commas between their cells (B92).
@@ -58,7 +58,7 @@ enum TextRereadChoice: Hashable, Sendable {
         return nil
     }
 
-    /// Whether `book` is of the kind this choice reads again, whether or not Book Information offers
+    /// Whether `book` is of the kind this choice reads again, whether or not Book Settings offers
     /// it there: what a choice another device made needs (FU25). A text encoding fits any book read
     /// through the text file decoder; the braille choices fit as they are offered.
     func fits(_ book: Book) -> Bool {
@@ -75,7 +75,7 @@ enum TextRereadChoice: Hashable, Sendable {
         return isOffered(to: book)
     }
 
-    /// Whether Book Information offers `book` a choice of this kind: its
+    /// Whether Book Settings offers `book` a choice of this kind: its
     /// Text Encoding pop-up (`Book.offersTextEncodingChoice`), its braille
     /// file characters (`Book.offersBrailleFileCodeChoice`), or its braille
     /// code (`Book.offersBrailleTableChoice`).
@@ -86,7 +86,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
         case .htmlReading: return book.offersHTMLReadingChoice
-        // Book Information offers no choice of how tables or margins are read.
+        // Book Settings offers no choice of how tables or margins are read.
         case .tableReading, .marginReading: return false
         case .reloadedFile: return book.offersWebReload && book.reloadsInPlace
         }
@@ -124,7 +124,7 @@ enum TextRereadChoice: Hashable, Sendable {
 /// (`TextRereads.begin(_:for:)`), so the sentence that says why something
 /// waits names the work under way.
 enum TextRereadWork: Equatable, Sendable {
-    /// A text book read again in another encoding (Book Information's Text
+    /// A text book read again in another encoding (Book Settings' Text
     /// Encoding pop-up).
     case encoding
     /// A BRF or BRL braille book read again with other braille file
@@ -137,7 +137,7 @@ enum TextRereadWork: Equatable, Sendable {
     /// ready off the main actor, which may read it again in the old copy's
     /// reading.
     case replacement
-    /// An HTML book read again in another reading (Book Information's
+    /// An HTML book read again in another reading (Book Settings'
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
     /// A book read again with another table reading
@@ -220,7 +220,7 @@ extension LibraryViewModel {
     ///   the same words (`StorageBusyError`).
     /// - The library's text is being read again (the launch batch, Redo Text
     ///   Extraction), which may be rewriting this very book.
-    /// - The book is being read again already, from Book Information in the
+    /// - The book is being read again already, from Book Settings in the
     ///   library or in a reader (`readingAgainRefusal(of:)`).
     /// - The book is being exported: the export would write the old text or
     ///   the new, whichever it read. Of the uses Replace Existing waits for
@@ -281,7 +281,7 @@ extension LibraryViewModel {
     // MARK: Reading Again
 
     /// Reads the text of the book `bookID` again from its file as `choice`
-    /// says, once the listener has confirmed it in Book Information: a text
+    /// says, once the listener has confirmed it in Book Settings: a text
     /// book's in one encoding, which the book records as chosen, or
     /// automatically, as an import reads a file, which records the guess, if
     /// it made one, and that the listener chose Automatic (encodingchoice); a
@@ -324,13 +324,13 @@ extension LibraryViewModel {
     /// (`BrailleBookReader.requireReadable(_:as:)`), when the text TextMouth
     /// did not write cannot be kept, and when the reading fails.
     /// - Returns: `.success` with what VoiceOver was told, or `.failure`
-    ///   with why nothing changed, which Book Information shows and
+    ///   with why nothing changed, which Book Settings shows and
     ///   announces.
-    /// - Parameter quietly: true when nobody chose it in Book Information: a sync carries out a
+    /// - Parameter quietly: true when nobody chose it in Book Settings: a sync carries out a
     ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets or
     ///   documents follow their switches, which says once what all of them came to (FR58). The choice then needs
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
-    ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
+    ///   Settings to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
     /// - Parameter notingLastingRefusal: Called before a failure returns when what the book holds is why, and
     ///   would be refused again as it is (`TextReread.refused`), for a caller that would otherwise try again by
@@ -345,7 +345,7 @@ extension LibraryViewModel {
         guard let book = bookByID(bookID) else {
             return .failure(TextEncodingWording.bookGoneRefusal)
         }
-        // Book Information offers no such choice for such a book; refused all the same.
+        // Book Settings offers no such choice for such a book; refused all the same.
         guard choice.isOffered(to: book) || (quietly && choice.fits(book)) else {
             return .failure(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
         }
@@ -532,7 +532,7 @@ extension LibraryViewModel {
             settingBrailleTable(table, on: &updated)
         case .htmlReading(let reading):
             // Nothing to check beforehand: a page in which reader mode finds
-            // no article is read whole, and Book Information says so.
+            // no article is read whole, and Book Settings says so.
             updated.htmlReading = reading
         case .tableReading(let reading):
             // Nothing to check beforehand: a file with no table reads as it did.
@@ -818,7 +818,7 @@ extension LibraryViewModel {
     /// characters (`brailleFileCodeLogLine(title:code:keptCopy:)`) and one
     /// for its table (`brailleTableLogLine(title:table:keptCopy:)`), both
     /// when both were chosen, the kept copy named in the first. One place
-    /// for the re-read of Book Information and the one Replace Existing
+    /// for the re-read of Book Settings and the one Replace Existing
     /// makes of the new copy (`DuplicateReplacement`).
     nonisolated static func rereadLogLines(
         title: String, choice: TextRereadChoice, update: TextCacheUpdate, keptCopy: URL?

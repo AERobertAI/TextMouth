@@ -84,7 +84,7 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
   Its heading, "Titles", is a heading to VoiceOver, and it holds the pop-up button "Leading articles", with the hint "Chooses whether The, A, and An at the start of a title count when sorting and when typing a title's first letters."
   (the pointer shows the same words as its tooltip).
   A sentence under the pop-up says what the choice in force does, as text, so you hear it with hints turned off, and a braille display shows it.
-  The pop-up has three choices, and none of them changes a title: Book Information, a reader window, Now Playing, Speak Info, and Export keep each title as written, and so do the files.
+  The pop-up has three choices, and none of them changes a title: Book Settings, a reader window, Now Playing, Speak Info, and Export keep each title as written, and so do the files.
   - "Part of the Title" is the default, and changes nothing.
     Its sentence reads "Titles sort, and are found by typing, as they are written: The Hobbit is among the T's."
   - "Ignored When Typing" reads "The Hobbit counts as an H when you type.

@@ -34,14 +34,12 @@ A reader's state: its content, cursor (chapter and character offset), headings, 
   It answers the switching key, View > Show Text As, Control-Tab, and Go to Spoken Passage, each only for the reader whose window it came from (ReaderViewModel.acceptsCommand).
   ReaderViewModel.spokenPlace sends the formatted text the place at every refresh, moved or not, since the shown-state announcement fires only when the window's text changes.
   ReaderViewModel.formattedText, weak, is the coordinator showing this book, so the switch back to plain text can ask whether focus was in it.
-  BookSettingsWording (Views/Reader/ReaderView.swift), which holds every word for a book's own settings, names their sheet (BookVoicePickerView) and the toolbar button that opens it: a text book's Voice ("Change voice for this book" to VoiceOver) and Voice & Speed.
-  An audiobook's Audio Settings, the same on screen and to VoiceOver.
-  And audioSpeedLabel and audioPitchLabel, for the audiobook sheet's two controls, a slider each (FR81).
+  The toolbar's Book Settings button opens [Book Settings](book-settings.md), whose own words are BookSettingsWording's (Models/BookSettingsWording.swift).
 
 ### Sheets, clocks, and what the library sees
 <!-- id: reader-state-sheets-clocks; keys: ReaderSnapshot, Headings sheet, Go to Percent, Go to Time, PlaceClock, Search in Book, Find Duplicate Books, checkpoint; src: TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/ReaderViewModel+Jump.swift -->
 
-The Headings, Voice, and Bookmarks sheets observe a ReaderSnapshot of what they show instead, which reads the reader on the main queue's turn after each change and republishes only a value that differs.
+The Headings and Bookmarks sheets observe a ReaderSnapshot of what they show instead, which reads the reader on the main queue's turn after each change and republishes only a value that differs.
 As SheetOverOneReader views they compare equal while they show the same reader, so a playing reader's publishes redraw none of them.
 When playback crosses into another heading, two of the Headings sheet's rows redraw.
 SleepTimerView compares its reader and its auto-close setting.
@@ -83,7 +81,7 @@ A reader's copy of its book.
 
 - Owner: ReaderViewModel.book, a copy of the library's row taken when the reader opens.
   Its library fields (Book.LibraryFields: where the book's files are, its editable metadata with the record of hand edits, the content analysis fields, and the encoding its text file is read in with who decided it) follow the library.
-  Because the encoding record (encodingchoice, a TextEncodingRecord) follows the library, the reader's Book Information shows a new choice and any reading of the file the reader makes uses it.
+  Because the encoding record (encodingchoice, a TextEncodingRecord) follows the library, the reader's Book Settings shows a new choice and any reading of the file the reader makes uses it.
   The rest (the position, bookmarks, voice, speed, and other per-book settings) is the reader's own, and the reader writes each change of it through to the library.
 - Who may write it: the reader, for its own fields and for the metadata its editor saves through the library.
   Otherwise the library fields change only through LibraryViewModel.bookUpdates (LibraryBookUpdates).

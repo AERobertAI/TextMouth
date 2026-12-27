@@ -51,7 +51,7 @@ package enum MachineLocalPaths {
     }
 
     /// A book's text and its index as they were, kept from just before a
-    /// re-read from Book Information replaces them until the book's record
+    /// re-read from Book Settings replaces them until the book's record
     /// holds the new reading (`RereadJournal`, FR33's review): this device's
     /// own, never in the data directory. A launch that finds one puts the
     /// book back as it was, so a re-read the system stopped half-way leaves

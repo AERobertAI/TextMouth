@@ -90,12 +90,12 @@ Whatever a crash left here is removed by a later download, once it is a day old.
 ### Reread Journals
 <!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
-Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
+Reread Journals: a book's text, as it was, kept from just before Book Settings reads the book again (in another text encoding or braille code) until the new reading is saved.
 If the new reading was saved before a power failure or forced quit, it stays.
 If only the text changed and TextMouth can tell the reread wrote it, the next launch puts the earlier text back.
 If it finds a different edit instead, it leaves that edit in place.
 When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
-[Kept Copies](kept-copies.md) in Book Information lists it.
+[Kept Copies](kept-copies.md) in Book Settings lists it.
 A folder is there only while a re-read runs or after one was cut off.
 One that can't be read at a launch stays for the next.
 

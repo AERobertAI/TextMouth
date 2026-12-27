@@ -27,6 +27,17 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// Joined words need their spaces on either side of a dash or between
+    /// two of them (EBAE XI §37). "Thea" and "andrew" still make one word.
+    func testJoinedWordsBesideADash() throws {
+        try assertFixed([
+            ("U--)A FR", "us -- with a friend"), (")A--WELL", "with a -- well"),
+            ("U--)A--(! PLACE", "us -- with a -- of the place"), ("W5T--&=A \"T", "went -- and for a time"),
+            ("U--,8)A FR0'", "us -- 'with a friend'"),
+        ])
+        try assertUnchanged([("U--,!A", "us -- Thea"), ("U--&REW", "us -- andrew")])
+    }
+
     /// The name "Thea" is a capitalized "the" and "a" in braille (⠠⠮⠁), and
     /// is not split into "The a".
     func testTheaIsNotSplit() throws {
@@ -57,6 +68,25 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// The literary dash can touch either end of a computer passage.
+    /// Only the text outside it has word signs or a letter sign.
+    func testDashBesideComputerBrailleKeepsTheWordsOutsideIt() throws {
+        try assertFixed([
+            ("_+WWW.A.ORG_:--)A FR", "www.a.org -- with a friend"),
+            ("_+EXAMPLE_:--;,X-,RAY--B", "example -- X-Ray -- but"),
+            (";,X-,RAY--B--_+.A_:", "X-Ray -- but -- .a"),
+            ("_+ABC DEF_:--HIS FR", "abc def -- his friend"),
+            ("_+;D---;D_:--&!", ";d---;d -- and the"),
+            ("_+IGN_:--;D---;D", "ign -- d --  -- d"),
+            // Keep closing and opening punctuation next to the address.
+            ("7_+WWW.A.ORG_:7--)A FR", "(www.a.org) -- with a friend"),
+            ("8_+WWW.A.ORG_:0--WAS", #""www.a.org" -- was"#),
+            (";,X-,RAY--B--7_+WWW.A.ORG_:7", "X-Ray -- but -- (www.a.org)"),
+            // An ellipsis after a file name leaves the initials alone.
+            ("_+.A_:''',B4,C4", ".a. . .B.C."),
+        ])
+    }
+
     /// In computer braille each cell is the character that braille ASCII has for it,
     /// and ⠸ makes it a capital, or its second sign. The samples in contracted EBAE are
     /// BANA's (Computer Braille Code, 2000, examples 2.3.6, 4.3.2, 4.4.1, 6.3.2, and
@@ -81,6 +111,33 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// BANA's Computer Braille Code (2000), examples 3.6.1, 3.6.2, 3.6.4, 11.2.2
+    /// and 10.1.1. The caps lock and emphasis signs can open the passage themselves.
+    func testComputerBrailleCanBeginWithCapitalsOrEmphasis() throws {
+        let samples = [
+            ("_>ACCOUNTS_:1", "ACCOUNTS,"), ("_>ROM TO _>RAM_:4", "ROM to RAM."),
+            ("_>ADD _>SALES-AMT _>TO _>TOTAL-AREA_:4", "ADD SALES-AMT TO TOTAL-AREA."),
+            ("IS _>ROGERJ_<@EAST.CNIB.CA_:4", "is ROGERJ@east.cnib.ca."),
+            ("_*CHKDSK A:*.* /V_/_:", "chkdsk a:*.* /v"),
+            // Lock survives a continued line (§4.3). A shifted underscore
+            // before a colon is text, so the capitals continue through it.
+            ("_>ABC_& DEF TO _>YZ_:", "ABCDEF to YZ"), ("_>FOO__:BAR_:", "FOO_:BAR"),
+        ]
+        try assertFixed(samples)
+        try assertReads(samples, uncontracted)
+    }
+
+    /// BANA examples 13.1.2, 13.2.1 and 16.1.1. One end sign closes a picture,
+    /// another the passage. A key has a label, other pictures have the transcriber's letters.
+    func testComputerBrailleReadsTheLabelOnAKey() throws {
+        let samples = [
+            ("_$CL_:_:", "cl"), (",HIT _$K_>ENTER_:_: KEY4", "Hit ENTER key."),
+            ("_+GET SANDY,D2 _$K_RETURN_:_:4", "get sandy,d2 Return."),
+        ]
+        try assertFixed(samples)
+        try assertReads(samples, uncontracted)
+    }
+
     /// ⠸⠬ begins computer braille only where ⠸⠱ ends it before another begins: else a
     /// missing sign would turn the rest of a paragraph into braille ASCII. Nor does it in a
     /// list of special symbols, where a blank follows it or stands before ⠸⠱, nor before
@@ -88,7 +145,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testComputerBrailleWithoutItsEndIsNoComputerBraille() throws {
         let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
         let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
-        let samples = withoutEnd + listOfSigns
+        // An emphasis sign must have its end and a shape must have both.
+        let incomplete = ["_>ABC ! BOY", "_>ROM ! BOY _: HAT", "_*CHKDSK_:", ",HIT _$K_>ENTER_: KEY4"]
+        let samples = withoutEnd + listOfSigns + incomplete
         let readingsWithFixes = try readings(samples, contracted)
         let byLiblouis = try readings(samples, contracted, liblouisAlone: true)
         for (sample, (reading, unchanged)) in zip(samples, zip(readingsWithFixes, byLiblouis)) {
@@ -342,6 +401,14 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             (",,K+',S ,,H1D", "KING'S HEAD"), ("8,,DON',T0", "\"DON'T\""), (",I',M", "I'M"), (",,%E',,LL G", "SHE'LL go"), (",,X',S", "IT'S"),
             (",,Y',,RE", "YOU'RE"), (",,P',S1", "PEOPLE'S,"), (",O',,NEIL',S", "O'NEIL'S"),
+            // The two letters "ch" are no word sign. They leave the
+            // capitals before the dash alone.
+            (",,DON'T--CH", "DON'T -- ch"), (",,I'M--CH", "I'M -- ch"), ("O',T--CH", "o'T -- ch"),
+            // The final letter of the capital word needs a letter sign,
+            // but the word across the dash must still be a word.
+            (",,MORE'S--*N", "MORE'S -- children"), (",,I'M--*", "I'M -- child"),
+            (",,DON'T--/", "DON'T -- still"), (",,DON'T--%", "DON'T -- shall"), (",,DON'T--:", "DON'T -- which"),
+            (",,DON'T--*4", "DON'T -- ch."),
             // A letter sign would reach over the dash, to the "It" after it.
             (",,DON',T--,X IS", "DON't -- It is"),
         ])
@@ -450,6 +517,14 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// Older exports wrote only three cells for the double dash. The
+    /// third cannot be "com" (EBAE XIII §44). The letter after it has
+    /// its own sign even when it looks like the ending "tion".
+    func testALetterAfterAShortenedDoubleDash() throws {
+        try assertFixed([(";D---;D", "d --  -- d"), (";D---;N4", "d --  -- n.")])
+        try assertUnchanged([(";D----;D", "d --  -- d"), (";D--;D", "d -- d")])
+    }
+
     /// A letter sign holds up to a hyphen or a dash with a word after it (British 5.6.7), for letters that go on there have a sign of
     /// their own (Rule II.12.a(4)). liblouis took it on to the blank: "vitamin C -- t is" (B338).
     func testALetterSignEndsBeforeTheNextWord() throws {
@@ -463,12 +538,53 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
         // Letters drawn out have no sign of their own (Rule II.13.b), and TextMouth signs capitals after a hyphen. ⠰ begins "-tion" too.
         try assertUnchanged([
+            // An older export without a terminator before the lowercase s.
+            (",,BBC'S--A", "BBC's -- a"),
             ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), ("FR5-;N-*", "fren-n-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
             // liblouis writes a letter with a full stop without the sign (Rule II.12.b(1)).
             ("! ;X-Y4", "the x-y."), (";,A-B4", "A-b."), (";,F--,J4", "F -- J."), ("8;,L--,Z40", "\"L -- Z.\""),
             // The hyphen that begins a word is "com".
             ("-;TS--& M", "comments -- and more"), ("8,-;T-B", "\"Comment-but"), (",,-;TATOR--,,&", "COMMENTATOR -- AND"), ("-;Y--N", "comity -- not"),
         ])
+    }
+
+    /// A letter sign before the hyphen cannot make a letter of the
+    /// word after the dash, even when the second part has a capital.
+    func testALetterSignDoesNotReachPastACompoundAndADash() throws {
+        try assertFixed([
+            (";,X-,RAY--B", "X-Ray -- but"), (";,X-,RAY--,B", "X-Ray -- But"),
+            (",BA';AL-,ZEBUB--T", "Ba'al-Zebub -- that"), (";,X-,,RAY,'S--*1", "X-RAYs -- child,"),
+        ])
+        try assertUnchanged([(";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--;,B", "X-Ray -- B"), (";,X-,RAY--,J4", "X-Ray -- J.")])
+    }
+
+    /// The gap that ends a letter sign is an eight-dot cell. If the
+    /// record or table uses those dots itself, the reader cannot remove
+    /// it again and liblouis would spell it out as "\\78/".
+    func testDashGapsStayOutOfEightDotRecordsAndGradeThree() throws {
+        let paragraphs = [";D----;D", ";,X-,RAY--B", "ME--HIS FR"]
+        let eightDots = paragraphs.map { EmphasizedText(brailleCells($0 + " ") + "\u{28C2}\u{28C7}") }
+        let print = try BrailleTranslator.translate(eightDots, table: contracted, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(print.map(\.text), ["d --  -- d", "X-Ray -- b", "me - his friend"].map { $0 + " \\278/\\12378/" })
+        let gradeThree = "en-g3.ctb"
+        XCTAssertEqual(try readings(paragraphs, gradeThree), try readings(paragraphs, gradeThree, liblouisAlone: true))
+    }
+
+    /// The letter after an ampersand can have a letter sign. It ends
+    /// before the dash. The same sign within "portion" means "tion".
+    func testALetterSignAfterAnAmpersandEndsAtADash() throws {
+        try assertFixed([(",A@&;,B--T", "A&B -- that"), (",A@&;,B--,X", "A&B -- It")])
+        try assertUnchanged([(",A@&;,B--;T", "A&B -- t"), ("POR;N4--X", "portion. -- it")])
+    }
+
+    /// Keep the letter sign on an accented letter without carrying it
+    /// through the next word. A spelling still reads letter by letter.
+    func testAnAccentedLetterBeforeAHyphenKeepsTheNextWord() throws {
+        try assertFixed([
+            (";@C-L", "ç-like"), (";@C-*N", "ç-children"),
+            ("_+.A'_:;@C-L", ".a'ç-like"),
+        ])
+        try assertUnchanged([(";@C-;L", "ç-l"), (";@C-L-L", "ç-l-l"), ("A-;@C-L", "a-ç-l")])
     }
 
     // MARK: - Ellipses
@@ -661,6 +777,23 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(BrailleBookReader.markdownLine(of: try read(".MAN-8NO0 X", contracted)), #"*man\-\"no*\" it"#)
     }
 
+    /// In "‘—I" the opening quote touches a dash. "His" must be spelled
+    /// there (EBAE XIII §39). A double quote already reads correctly.
+    func testASingleQuotationMarkCanOpenBeforeADash() throws {
+        try assertFixed([
+            (",8--,I", "' -- I"), (",8--,I ?9K S40'", "' -- I think so.'"),
+            ("8,8--,I W10' SD ,JOHN40", "\"' -- I will,' said John.\""),
+        ])
+        try assertUnchanged([("8--,I", "\" -- I"), (",HIS--,I", "His -- I")])
+    }
+
+    /// "His" and "was" are spelled out next to a dash (EBAE XIII §39).
+    /// liblouis took the second cell of the dash into the word.
+    func testADashBeforeSpelledOutHisAndWasKeepsBothCells() throws {
+        try assertFixed([("HE--HIS", "he -- his"), ("X--WAS S", "it -- was so"), ("HE--HISS+", "he -- hissing")])
+        try assertUnchanged([("HE--,HIS", "he -- His")])
+    }
+
     /// A closing single quotation mark before a dash, after another mark or, uncontracted, after a letter: "to-day."' -- It".
     func testASingleQuotationMarkBeforeADashCloses() throws {
         try assertFixed([(",8,GO TO-\"D40'--,X IS", "'Go to-day.' -- It is"), (",8,Y80'--SO", "'You?' -- so")])
@@ -718,10 +851,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ], contracted)
     }
 
-    /// Uncontracted EBAE is read as liblouis reads it: ⠨⠍ before a word is micro.
-    func testUncontractedEBAEKeepsMicroBeforeAWord() throws {
-        XCTAssertEqual(try read(";a .mzoo", uncontracted).text, "a µzoo")
-        XCTAssertEqual(try read("#e .m;g of salt", uncontracted).text, "5 µg of salt")
+    /// The same distinction holds without contractions. Keep the letter,
+    /// capital and unit exceptions and the number before a micro sign.
+    func testUncontractedEBAEReadsItalicMAndKeepsMicroUnits() throws {
+        XCTAssertEqual(try read(".me", uncontracted, liblouisAlone: true).text, "µe")
+        try assertReads([
+            (";a .mzoo", "a mzoo"), (".me", "me"), (".m", "µ"), (".m;g", "µg"),
+            (".m,hz", "µHz"), (".mmol", "µmol"), ("#e .mm", "5 µm"),
+            ("7.m7--now", "(µ) -- now"), ("8.m0--now", "\"µ\" -- now"),
+            ("#e .m;g of salt", "5 µg of salt"), ("km_/.m;s", "km/µs"),
+        ], uncontracted)
     }
 
     // MARK: - Numbers

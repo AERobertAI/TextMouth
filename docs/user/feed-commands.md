@@ -17,7 +17,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 For a feed, on its row:
 - Check Feed, which says what came;
-- Feed Info…, which Command-I opens too, as does the Feed Settings button in the Library window's toolbar, in the feed's folder (see [The Library window](library-window.md));
+- Feed Settings…, which Command-I opens too, as does the Feed Settings button in the Library window's toolbar, in the feed's folder (see [The Library window](library-window.md));
 - Mark All Played (Mark All Read for articles);
 - Unsubscribe, or, for a feed you unsubscribed from, Resubscribe in place of Check Feed and Unsubscribe;
 - and, last, Delete Feed… (below).
@@ -35,7 +35,7 @@ While you are unsubscribed, TextMouth never checks the feed; its rules still del
 Resubscribe checks the feed again from then on, and at once, on any network, as in "Resubscribed to Finish It!.
 Checking it now…", then says what came; under a List and download choice that downloads by itself, the newest items it lacks then download, on a network without data limits.
 Add Feed… with an unsubscribed feed's address says "Finish It! is in your library, unsubscribed.
-Choose Resubscribe on its row, or in its Feed Info, to check it again."
+Choose Resubscribe on its row, or in its Feed Settings, to check it again."
 A launch that finds a feed's folder in the data directory with no record of the feed, as after a lost record or an Unsubscribe made by an earlier version, returns its downloads as books at the top of the library, without an announcement.
 The books keep their place, playback times, bookmarks, settings, transcript, place on the reading list, and history in Stats.
 The launch also deletes what the feed kept of removed downloads and then, once nothing else is in it, the feed's own folder.
@@ -45,7 +45,7 @@ Another Mac's launches don't count, a record only in the cloud counts as there, 
 ### Delete Feed
 <!-- id: feeds-delete-feed; keys: remove subscription, Trash, Removal Behavior, Storage settings, open in a reader, being transcribed; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Views/Library/PersistenceFailureBanner.swift -->
 
-Delete Feed…, the last of a feed's commands on its row, among its VoiceOver actions, and in Feed Info, for a feed you subscribe to or one you unsubscribed from, is the one command that deletes a feed.
+Delete Feed…, the last of a feed's commands on its row, among its VoiceOver actions, and in Feed Settings, for a feed you subscribe to or one you unsubscribed from, is the one command that deletes a feed.
 It asks first, as in "Delete the feed “Finish It!”?", saying what goes, to the Trash or for good as Removal Behavior in Storage settings says: "The feed leaves your library, with its list of episodes and its settings.
 It deletes its 5 downloaded episodes and the place and bookmarks kept for 1 removed download: they go to the Trash, where you can recover them until the Trash is emptied.
 Its folder “Podcasts/Finish It!” goes too when nothing else is in it.
@@ -136,7 +136,7 @@ A move that moves only some of the items keeps the sheet open and says both what
 It's a library book now, and its feed lists it In Library.
 “Ep.
 2” stays in its feed: The file couldn't be moved."
-Book Info, Edit Text, and Move to Folder… then work on it as on any book.
+Book Settings, Edit Text, and Move to Folder… then work on it as on any book.
 The feed lists the item "In Library", as in "Ep.
 368, In Library", the episode's date, and its duration, "1 hour, 4 minutes", and its row's hint is "Opens its book in your library":
 - Open opens the book;
@@ -172,7 +172,7 @@ A download that hasn't yet moved into its feed's own folder (see [Downloads kept
 
 Downloading the item again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
 A save of the episode's text that no Edit Text session took, as one made in your editor after its download was deleted, is kept in the new download's package as content.md.edited- followed by the date and time.
-Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ; [Kept Copies](kept-copies.md) in Book Information lists it.
+Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ; [Kept Copies](kept-copies.md) in Book Settings lists it.
 The earlier text is kept that way too when the feed has since added a recording to the article, which then comes back as an episode.
 If TextMouth can't look inside the folder it kept for an episode or article, as when that folder is only in the cloud, as iCloud Drive leaves a package whose download was removed, or can't be read, downloading the item again fails.
 Downloading it again keeps failing until the folder is on this Mac, which TextMouth doesn't download first.
@@ -198,14 +198,14 @@ A selection holding books too asks as for any books, and its Remove from Library
 Delete Download removes its file and keeps its place and bookmarks."
 A feed's record keeps every item you played, and every item whose place it keeps, whatever its List and download choice lists.
 
-### Feed Info
+### Feed Settings
 <!-- id: feeds-feed-info; keys: This Feed's Settings, feed address, publisher, Use the global setting, Description, Unsubscribe button; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-Feed Info… shows the feed's address, web site, publisher, episodes, counted as its row counts them, last check, the date you subscribed, and the date you unsubscribed, while you are unsubscribed.
+Feed Settings… shows the feed's address, web site, publisher, episodes, counted as its row counts them, last check, the date you subscribed, and the date you unsubscribed, while you are unsubscribed.
 Its last check then reads "Not checked since …".
 It also shows a plain-http warning when it applies.
-VoiceOver reads each detail as one line, name then value, as in a feed item's Book Information and Folder Settings.
-And its description, under a Description heading, as formatted text named with the feed's title, as "Description of Planet Money", so VoiceOver says Description once (see [Feed Info and Show Description as formatted text](#feed-info-and-show-description-as-formatted-text)).
+VoiceOver reads each detail as one line, name then value, as in Book Settings and Folder Settings.
+And its description, under a Description heading, as formatted text named with the feed's title, as "Description of Planet Money", so VoiceOver says Description once (see [Feed Settings and Show Description as formatted text](#feed-settings-and-show-description-as-formatted-text)).
 It chooses the library folder that lists the feed's episodes and articles, its downloads included, all of them at once, since the downloads stay in the feed's own folder in the data directory; a feed whose library folder is gone downloads nothing until you choose another.
 It holds This Feed's Settings:
 - the feed's List and download choice and number, worded with its own items, as in "Every episode listed, newest 5 downloaded" and "5 episodes", under Use the global setting (Every item listed, newest 5 downloaded).
@@ -214,12 +214,12 @@ It holds This Feed's Settings:
 - its four listening controls (see [Listening on to the next episode](feed-listening-and-settings.md));
 - and, last, whether it has [a voice, speed, and pitch of its own](own-voice-and-speed.md).
 
-Below the settings is one button, Unsubscribe, or Unsubscribe… while it would ask first, or Resubscribe for a feed you unsubscribed from, whose name and hint follow the feed's state, so pressing it never takes away the button VoiceOver is on, and Feed Info stays open after either.
-- then Delete Feed…, which closes Feed Info once you confirm it;
+Below the settings is one button, Unsubscribe, or Unsubscribe… while it would ask first, or Resubscribe for a feed you unsubscribed from, whose name and hint follow the feed's state, so pressing it never takes away the button VoiceOver is on, and Feed Settings stays open after either.
+- then Delete Feed…, which closes Feed Settings once you confirm it;
 - and Done, which Escape presses.
 
 Return stays with the number fields, entering the number typed, except while the folder picker's New Folder fields are shown, when it presses their Create, and Escape closes the fields before it presses Done.
-Each change is saved as you make it, except that [fewer days before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) take effect when you leave Feed Info.
+Each change is saved as you make it, except that [fewer days before deleting downloads](feed-listening-and-settings.md#episodes-and-articles) take effect when you leave Feed Settings.
 The feed's list follows a change of its List and download choice at once.
 And what downloads or is removed follows ten seconds after the last change, when VoiceOver says, as in "List and download for Finish It! is now in effect: Every episode listed, newest 3 downloaded."
 Once the box is checked again, VoiceOver says "List and download for Finish It! now follows the global setting: Every item listed, newest 5 downloaded."
@@ -231,10 +231,10 @@ Show Description… shows an episode's text as formatted text (see below), with 
 Keyboard focus, and VoiceOver with it, starts in the text.
 VoiceOver reads the web address as one line, name then value.
 
-### Feed Info and Show Description as formatted text
+### Feed Settings and Show Description as formatted text
 <!-- id: feeds-description-formatted-text; keys: description, show notes, web link, Ask before opening web links, Close, Return, Escape, Description of; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift; status: incomplete; issues: FU46 -->
 
-The description in Feed Info and the text in Show Description… are formatted text, the same page the reader's Formatted Text is, in a web area VoiceOver calls "Description of" and the title.
+The description in Feed Settings and the text in Show Description… are formatted text, the same page the reader's Formatted Text is, in a web area VoiceOver calls "Description of" and the title.
 They keep what the feed's description has of lists, emphasis, headings, and links, and nothing else of the feed's own page: it is shown as the words, and the feed's HTML never reaches the page.
 A description with no such structure shows as plain paragraphs.
 
@@ -245,7 +245,7 @@ A description with no such structure shows as plain paragraphs.
   A link has no right-click menu, so there is no Copy Link.
 - Nothing is read aloud from these texts, so nothing is highlighted, and pressing a paragraph plays nothing.
   A very long text is shown in parts, with Previous part and Next part buttons, as a long chapter is.
-- In Feed Info the text takes no focus when the sheet opens.
+- In Feed Settings the text takes no focus when the sheet opens.
   In Show Description… focus starts on the text's first paragraph, a moment after the sheet opens, and a person who has already moved elsewhere is left there.
 - In Show Description…, Return and Escape, by the code: Escape closes the sheet, even from the text.
   Return asks about a link that has the keyboard, and anywhere else presses Close.
@@ -255,16 +255,15 @@ Limits today (FU46):
 - After Cancel, VoiceOver is back in the text but not on the link; it was heard so in the reader on the iPhone, and not on a Mac.
 - A right click on a link showing no menu is not tried by hand.
 
-### Book Information of an episode
-<!-- id: feeds-book-info-episode; keys: read-only Book Info, Show book information, Transcribe Audio, Edit Text With, album, genre; src: TextMouth/Views/Library/FeedItemBookInfoSheet.swift, TextMouth/Models/FeedBookUse.swift -->
+### Book Settings of an episode
+<!-- id: feeds-book-info-episode; keys: read-only Book Info, Show book information, Transcribe Audio, Edit Text With, album, genre; src: TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Models/FeedBookUse.swift -->
 
-While an episode or article belongs to its feed, its Book Info, from the Library (Command-I or Book Info) or from its reader, is read-only: under the heading Book Information and the line "An episode's details come from its feed; Move to Library… makes it a book you can edit."
-(an article's says "An article's details"), it gives its title, artist or author, feed, an episode's album, genre, year, duration, and format, an article's format and word count, and when it was added and last opened.
+While an episode or article belongs to its feed, its [Book Settings](book-information.md) has its voice, speed, and pitch as any book's has, but no Edit Details….
+Under Details stands "An episode's details come from its feed; Move to Library… makes it a book you can edit."
+(an article's says "An article's details"), then its title, artist or author, feed, and an episode's album, genre, year, and duration.
 Each is read as one line whose value you can select and copy on the Mac, and a detail without a value is left out.
 The duration shows as a clock, as in "1:04:00", and is spoken in words, as in "1 hour, 4 minutes", and for an episode only in the cloud the sheet adds "Some details appear once the book is downloaded."
-On the Mac, Done, Return, or Escape closes the sheet.
-VoiceOver calls the Mac reader's button "Show book information" for a feed item and "Edit book metadata" for your own book.
-On the iPhone, Book Info is an item of the reader's Book Actions menu, which says no hint (see [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article)).
+The iPhone shows [the same](feeds-on-iphone.md#book-settings-for-a-feeds-episode-or-article).
 On the Mac, an episode in its feed has the transcript commands of any audiobook:
 - Transcribe Audio…, or Retranscribe Audio… once it has a transcript;
 - Clean Up Transcript (Experimental)…, with Undo Cleanup in its sheet;

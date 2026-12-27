@@ -76,8 +76,8 @@ enum BrailleSettingsWording {
     /// to, that Unicode braille patterns are recognized rather than chosen,
     /// that a BRF export starts with them, and what a book keeps.
     static var fileCodeCaption: String {
-        // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Information is a window.
-        InterfaceText.line("brailleSettings.fileCodeCaption", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Information can change.")
+        // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Settings is a window.
+        InterfaceText.line("brailleSettings.fileCodeCaption.settings", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Settings can change.")
     }
     /// The switch naming a braille book's pages by its print edition (FR68).
     static var printPagesLabel: String {
@@ -102,8 +102,8 @@ enum BrailleSettingsWording {
     }
     /// The caption under the switch: when the guess is made and where it shows.
     static var guessCaption: String {
-        // Translators: The caption under the guess switch in the Braille tab of Settings. English Braille, American Edition is the name of a braille code, and Book Information is a window.
-        InterfaceText.line("brailleSettings.guessCaption", "Only a book that clearly shows English Braille, American Edition changes, when added. Book Information says the code was guessed and can choose another.")
+        // Translators: The caption under the guess switch in the Braille tab of Settings. English Braille, American Edition is the name of a braille code, and Book Settings is a window.
+        InterfaceText.line("brailleSettings.guessCaption.settings", "Only a book that clearly shows English Braille, American Edition changes, when added. Book Settings says the code was guessed and can choose another.")
     }
     /// What the group says in place of the pop-ups when the app's bundle
     /// holds no braille tables.

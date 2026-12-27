@@ -124,7 +124,7 @@ enum BookTextEditWording {
     }
 
     /// A session ended because the listener had its book's file read again
-    /// in another encoding from Book Information (encodingchoice): the new
+    /// in another encoding from Book Settings (encodingchoice): the new
     /// reading replaced the text being edited, which was kept beside it.
     /// Said once the re-read is done, as the last part of what VoiceOver
     /// hears of it (`TextEncodingWording.readAgainAnnouncement`), with what
@@ -142,7 +142,7 @@ enum BookTextEditWording {
     /// it, then where the edited text was kept (`kept(_:)`), as in "Text not
     /// updated: the edited text of Harbour Pilots isn't UTF-8 text. Save it
     /// as UTF-8; the book keeps its old text until then.
-    /// A copy of the text was saved in Book Information under Kept Copies."
+    /// A copy of the text was saved in Book Settings under Kept Copies."
     static func notTaken(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([refused(refusal, bookTitle: bookTitle), kept(keptCopy)])
     }
@@ -207,7 +207,7 @@ enum BookTextEditWording {
     /// book's edited text cannot be taken (`BookTextEditPending`), as in
     /// "Harbour Pilots can't open while its edited text can't be used: it
     /// isn't UTF-8 text. Save it as UTF-8, and the book
-    /// opens. A copy of the text was saved in Book Information under Kept
+    /// opens. A copy of the text was saved in Book Settings under Kept
     /// Copies." The reader opens the book once an edit is taken.
     static func held(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([
@@ -273,7 +273,7 @@ enum BookTextEditWording {
     /// A rebuild read the book's text from its own file again, over other
     /// text in content.md, which was kept first: "The text of Harbour Pilots
     /// was read again from its own file. A copy of the text was saved in Book
-    /// Information under Kept Copies." That text is most often what the user
+    /// Settings under Kept Copies." That text is most often what the user
     /// saved, but may be an earlier reading of the file, so it is not called
     /// theirs.
     static func replaced(bookTitle: String) -> String {

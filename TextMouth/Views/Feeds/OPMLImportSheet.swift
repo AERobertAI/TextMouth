@@ -650,7 +650,7 @@ extension FeedWording {
         guard titles.count != 1, !titles.isEmpty else {
             return FeedSubscribeError.unsubscribedAlready(title: titles.first ?? "").message
         }
-        // Translators: What the Import OPML sheet says of several feeds the file lists that are in the library already, unsubscribed. The first %@ is a list of their titles; the second is the name of the Resubscribe command; the third is the name of the Feed Info sheet.
+        // Translators: What the Import OPML sheet says of several feeds the file lists that are in the library already, unsubscribed. The first %@ is a list of their titles; the second is the name of the Resubscribe command; the third is the name of the Feed Settings sheet.
         return InterfaceText.line("feed.importFoundUnsubscribed", "\(CountWording.list(titles)) are in your library, unsubscribed. Choose \(resubscribeTitle) on a feed's row, or in its \(feedInfoName), to check it again.")
     }
     /// The Save panel's suggested file name.

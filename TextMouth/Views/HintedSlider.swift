@@ -30,10 +30,15 @@ struct HintedSlider: View {
     let spokenValue: String
     /// What VoiceOver says it does, after its name, value, and role.
     let hint: String
+    /// Names the Mac's slider for whatever looks for it, as VoiceOver's landing
+    /// does (`voiceOverFocusID`); empty for no name.
+    var identifier = ""
 
     var body: some View {
         #if os(macOS)
-        AppKitSteppedSlider(value: $value, range: range, step: step, label: label, spokenValue: spokenValue, hint: hint)
+        AppKitSteppedSlider(
+            value: $value, range: range, step: step, label: label, spokenValue: spokenValue, hint: hint, identifier: identifier
+        )
         #else
         Slider(value: $value, in: range, step: step) {
             Text(label)
@@ -58,6 +63,7 @@ private struct AppKitSteppedSlider: NSViewRepresentable {
     let label: String
     let spokenValue: String
     let hint: String
+    let identifier: String
 
     func makeCoordinator() -> Coordinator {
         Coordinator(value: $value)
@@ -94,6 +100,7 @@ private struct AppKitSteppedSlider: NSViewRepresentable {
         slider.setAccessibilityLabel(label)
         slider.setAccessibilityValueDescription(spokenValue)
         slider.setAccessibilityHelp(hint)
+        if !identifier.isEmpty { slider.setAccessibilityIdentifier(identifier) }
     }
 
     /// Hands the slider's moves, put on a step, to the binding.

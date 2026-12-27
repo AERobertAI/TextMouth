@@ -39,7 +39,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
 
-## Book Information's re-read rows
+## Book Settings' re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
 - `BookInfoRereadModelTests` (shared, in the `braille` and `phone` areas) drives the model both sheets share:

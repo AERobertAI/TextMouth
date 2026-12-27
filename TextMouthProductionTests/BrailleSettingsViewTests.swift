@@ -442,7 +442,7 @@ final class BrailleSettingsViewTests: XCTestCase {
             BrailleSettingsWording.fileCodeCaption,
             "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes "
                 + "Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book "
-                + "keeps its import characters, which Book Information can change."
+                + "keeps its import characters, which Book Settings can change."
         )
         XCTAssertEqual(BrailleSettingsWording.noTables, "TextMouth found no braille tables in its bundle.")
     }

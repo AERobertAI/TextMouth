@@ -226,6 +226,13 @@ struct FormattedTextView: NSViewRepresentable {
         return !landed.isDescendant(of: view) && !view.isDescendant(of: landed)
     }
 
+    /// Whether VoiceOver is in `view`, wherever the keyboard is: it has
+    /// landed in the window, and not outside (`voiceOverIsOutside(_:)`).
+    static func holdsVoiceOver(_ view: NSView?) -> Bool {
+        guard let window = view?.window, VoiceOverLanding.shared.element(in: window) != nil else { return false }
+        return !voiceOverIsOutside(view)
+    }
+
     /// The view that holds the keyboard in `view`'s window, when it is a
     /// view outside `view`; nil when the window itself holds it, or `view`,
     /// or a view inside `view` (`holdsFocus`).

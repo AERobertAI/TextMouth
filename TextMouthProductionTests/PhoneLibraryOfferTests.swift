@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class PhoneLibraryOfferTests: XCTestCase {
     /// A book outside the reading list, in no arranged order, offers Book
-    /// Info, Add to Reading List, Move to Folder..., Export..., and the
+    /// Settings, Add to Reading List, Move to Folder..., Export..., and the
     /// removal, in that order, each by the Mac's name.
     func testABooksCommandsInOrder() {
         let commands = PhoneLibraryOffer.bookCommands(
@@ -20,7 +20,7 @@ final class PhoneLibraryOfferTests: XCTestCase {
         XCTAssertEqual(commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .remove])
         XCTAssertEqual(
             commands.map(\.title),
-            ["Book Info", "Add to Reading List", "Move to Folder...", "Export…", "Remove from Library..."]
+            ["Book Settings", "Add to Reading List", "Move to Folder...", "Export…", "Remove from Library..."]
         )
     }
 
@@ -36,7 +36,7 @@ final class PhoneLibraryOfferTests: XCTestCase {
 
         XCTAssertEqual(
             commands.map(\.title),
-            ["Book Info", "Remove from Reading List", "Move to Folder...", "Export…", "Move Up", "Move Down", "Remove from Library..."]
+            ["Book Settings", "Remove from Reading List", "Move to Folder...", "Export…", "Move Up", "Move Down", "Remove from Library..."]
         )
     }
 

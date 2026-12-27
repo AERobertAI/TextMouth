@@ -75,7 +75,7 @@ Tests that act as a person does find what tests of the parts miss.
   - `BrailleLibraryTests` call the braille library in the iPhone app with the bundled tables, and `BrailleBatchLimitsTests` pin that the iPhone's batches read their limits, tables folder, and clock from `BrailleTranslator.tool`, as the Mac's do.
     `InProcessEngineTests` and the braille tests the iPhone shares with the Mac run on both platforms, fenced only where they differ; `BrailleDamagedInputTests` run on GitHub only.
   - `PhoneTranscriptCleanupSheetTests` checks that VoiceOver is sent to why a cleanup failed, and that the app says the reason itself only where VoiceOver never landed (FR96).
-  - `PhoneTextFieldScalingTests` (A11Y-GOTO) checks that the fields in Go To, Search, Search Library, Sleep Timer and Book Information at least double at the largest text size, and a feed item's Book Information has no text input or switch.
+  - `PhoneTextFieldScalingTests` (A11Y-GOTO) checks that the fields in Go To, Search, Search Library, Sleep Timer and Edit Details at least double at the largest text size, and that a feed item's Book Settings has no text field.
     One test fails when SwiftUI turns on UIKit's `adjustsFontForContentSizeCategory`, when [the text fields' accepted finding](testing-iphone-audit.md#the-text-fields-accepted-finding) can go.
   - `PhoneValueRowTests` measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
@@ -93,7 +93,9 @@ Tests that act as a person does find what tests of the parts miss.
   - `ReaderUITests`: the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
     A book whose file is gone says so in a line after the last control, and every control stays (FR115).
   - `LibraryUITests` covers order, audits, the card of a book being converted, and recovery from an unreadable index.
-  - `ScreenOrderUITests` checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer, Voice, Book Information and the navigation unit picker, while `BookInfoRereadUITests` (2 tests) checks the rows that read a book again.
+  - `ScreenOrderUITests` checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer and the navigation unit picker.
+  - `BookSettingsUITests` checks Book Settings: its order from the top, from the reader and the Library, what Edit Details… saves and drops, and the largest text.
+    `BookInfoRereadUITests` checks the rows that read a book again.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
     Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
@@ -185,11 +187,11 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
 - `FeedUITests` (`TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
   Its third test presses Delete Download on the row of the episode playing behind the Library, which then plays nothing (B184).
 - `FeedInfoUITests` (5 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
-  - Feed Info's order, audit, folders and each detail's static text role with the value spoken once;
+  - Feed Settings' order, audit, folders and each detail's static text role with the value spoken once;
   - Move to Library… from the episode row and from Book Actions, checking In Library and that the reader stays open,
-  - a downloaded episode's read-only Book Information, opened from the reader;
+  - a downloaded episode's Book Settings, opened from the reader, without Edit Details…;
   - the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
-  - Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
+  - Feed Settings' audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
   - No test opens the system's file picker or exporter, which belong to another process.
   - The app answers `https://feeds.textmouth.test/atlas.xml` and serves every episode as the silent file the launch names in `TEXTMOUTH_UI_FEED_EPISODE`, so no test reaches the network.
   - The test that types and plays runs only where sound is allowed (see In the simulator, below).
@@ -217,7 +219,7 @@ The rule:
 - `TextMouthUITestCase` decides in one place.
   `requireSound(_:)` skips the test, saying why, unless the variable is 1.
   The helpers that make sound (`pressPlay`, `pressPause`, `startSleepTimer`, `type`) call it first themselves, so a test that forgot still makes no sound on this Mac.
-- `openReaderSheet(_:titled:waitingFor:under:)` opens a reader sheet from its control, and looks for a control that isn't on the reader under the Book Actions menu (`under`), which it opens first: Sleep Timer, Voice, Book Info, and Export this book are items of it (FR51).
+- `openReaderSheet(_:titled:waitingFor:under:)` opens a reader sheet from its control, and looks for a control that isn't on the reader under the Book Actions menu (`under`), which it opens first: Sleep Timer, Book Settings, and Export this book are items of it (FR51).
   The Sleep Timer is on the reader only while a timer runs, so a test asks that it exists then and not before, and `PlaybackUITests.value(of:)` reads "" for a control that has left.
   A test that makes sound calls `requireSound` before it launches anything, so a skip is quick.
 - On this Mac those tests skip.
@@ -234,7 +236,7 @@ The rule:
   What else sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
 
 ## Type-checks and tests
-<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/PhoneVoiceModelTests.swift -->
+<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/VoicePreviewTests.swift, TextMouthProductionTests/VoiceOptionTests.swift -->
 
 - `make typecheck-ios` and `make typecheck-mac` build the app's sources alone, in a package of their own.
   They compile no test file.

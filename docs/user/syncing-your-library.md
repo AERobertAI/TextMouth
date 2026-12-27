@@ -50,7 +50,7 @@ A book's files are on a device only where it is downloaded or kept; every other 
 <!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
 
 A change to a book you added earlier travels too.
-This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or a Book Information save into the library's copy of an EPUB file, from the Mac or the iPhone.
+This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or details you saved into the library's copy of an EPUB file, from the Mac or the iPhone.
 Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words.
 It leaves a book alone while it is open in a reader, while you edit its text or audio, and on the iPhone while Edit Manifest is open.
 A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
@@ -58,7 +58,7 @@ A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
 If you changed the book on two devices before either had the other's change, both end with one version, put together file by file: a file that only one device changed is as that device left it.
 Of a file that both changed, the later version's is used.
-Of the book's own file, the one that isn't in use stays as a copy, in Book Information under [Kept Copies](kept-copies.md).
+Of the book's own file, the one that isn't in use stays as a copy, in Book Settings under [Kept Copies](kept-copies.md).
 VoiceOver says once that the book was changed on two devices at once, and whose file is in use.
 The device whose file isn't in use always keeps it and says so.
 A device that was asked to take the other file while its own change was waiting keeps that one, and says so too.
@@ -265,7 +265,7 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   One sweep after a sync takes at most 25 books, and VoiceOver hears one summary: "Removed downloads of 3 books not opened in 7 days.
   All stay in iCloud Drive."
 
-Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
+Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Settings.
 The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again, or, for a text book, opens its saved text when that fails (see the next section).
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
@@ -308,7 +308,7 @@ It also stays closed, and one more sentence follows the reason why the download 
 
 An audiobook plays from its file, so it opens only once that is downloaded.
 
-What needs the file says so while it isn't here, and changes nothing: [Describe Pictures](describing-pictures.md), the Original file in [Export](exporting-books.md#books-in-the-cloud), and what [Book Information](book-information.md) reads the file for, such as another text encoding.
+What needs the file says so while it isn't here, and changes nothing: [Describe Pictures](describing-pictures.md), the Original file in [Export](exporting-books.md#books-in-the-cloud), and what [Book Settings](book-information.md) reads the file for, such as another text encoding.
 Edit Text needs no file: it changes the saved text, and your edit stays when the file comes back.
 
 ## Keep on All Devices
@@ -318,7 +318,7 @@ Keep on All Devices asks every device that syncs to keep a book's files and to d
 While sync is on it replaces Keep on This Mac, in
 - a book's context menu and VoiceOver actions, as Keep on All Devices or Stop Keeping on All Devices, and with several books selected "Keep 3 Books on All Devices";
 - the Library menu, for the books selected;
-- Book Information, where a checkbox says "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
+- Book Settings, where a checkbox says "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
 
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."
 A kept book's row says "Kept on this Mac", as any kept book's does.

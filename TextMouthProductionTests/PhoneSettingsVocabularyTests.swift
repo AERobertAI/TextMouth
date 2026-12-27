@@ -140,8 +140,7 @@ final class PhoneSettingsVocabularyTests: XCTestCase {
         let sources = try Self.macSettingsSources()
         XCTAssertTrue(sources.contains(".accessibilityValue(SettingsWording.wordsPerMinuteValue(Int(settingsViewModel.wordsPerMinute)))"))
         XCTAssertEqual(SettingsWording.wordsPerMinuteValue(200), "200 words per minute")
-        XCTAssertEqual(PhoneVoiceVocabulary.speedValue(wordsPerMinute: 200), SettingsWording.wordsPerMinuteValue(200))
-        XCTAssertEqual(PhoneVoiceVocabulary.speedValue(wordsPerMinute: 650), "650 words per minute")
+        XCTAssertEqual(PlaybackScopeSlider.speed.words(for: 650), SettingsWording.wordsPerMinuteValue(650))
     }
 
     /// A voice's words are the Mac's: its list of voices names each one by
@@ -153,9 +152,7 @@ final class PhoneSettingsVocabularyTests: XCTestCase {
             sources.contains(".accessibilityLabel(SettingsWording.voiceLabel(name: voice.name, quality: settingsViewModel.voiceQualityLabel(voice)))")
         )
         XCTAssertEqual(SettingsWording.voiceLabel(name: "Samantha", quality: "Enhanced"), "Samantha, Enhanced quality")
-        XCTAssertEqual(
-            PhoneVoiceVocabulary.voiceChoice(name: "Samantha", quality: "Enhanced"),
-            SettingsWording.voiceLabel(name: "Samantha", quality: "Enhanced")
-        )
+        let samantha = VoiceOption(identifier: "samantha", name: "Samantha", qualityLabel: "Enhanced", language: "en-US", isPersonalVoice: false)
+        XCTAssertEqual(samantha.choiceLabel, SettingsWording.voiceLabel(name: "Samantha", quality: "Enhanced"))
     }
 }

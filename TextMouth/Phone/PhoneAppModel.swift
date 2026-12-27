@@ -127,7 +127,7 @@ final class PhoneAppModel: ObservableObject {
         }
         // A hand-over to the next book.
         session.beginHold = hold
-        // A book being read again (Book Info's Text Encoding, Braille Code,
+        // A book being read again (Book Settings' Text Encoding, Braille Code,
         // Braille File Characters, and Reading rows, and a choice another
         // device made), so leaving TextMouth mid-read lets it finish
         // (`TextRereads.beginHold`).

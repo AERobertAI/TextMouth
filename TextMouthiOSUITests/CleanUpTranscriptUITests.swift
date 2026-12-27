@@ -47,11 +47,11 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     }
 
     /// An editable audiobook gives the source of its transcript in one
-    /// accessible Book Information row, as a downloaded episode does.
-    func testBookInformationNamesTheImportedTranscriptOnce() throws {
+    /// accessible row of Book Settings, as a downloaded episode does.
+    func testBookSettingsNameTheImportedTranscriptOnce() throws {
         let app = try launchIntoATranscribedBook(environment: Self.withoutAnimations)
-        let title = "Book Information"
-        _ = try openReaderSheet("Book Info", titled: title, waitingFor: "Save", in: app)
+        let title = "Book Settings"
+        try openBookSettings(in: app)
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript")).firstMatch
         try scrollToTheRun(from: row, through: row, in: app)
         let details = try elementsOfSheet(titled: title, in: app)
@@ -65,9 +65,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         XCTAssertEqual(words.components(separatedBy: "Harbour Survey.vtt").count - 1, 1, words)
         XCTAssertTrue(words.contains("at import"), words)
 
-        let sheet = app.navigationBars[title]
-        sheet.buttons["Cancel"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), app.debugDescription)
+        closeSheet(titled: title, with: "Done", in: app)
     }
 
     /// Opens the Clean Up sheet from the reader's Book Actions, and returns its title bar once the sheet has read the

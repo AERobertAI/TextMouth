@@ -80,7 +80,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 ## Book Actions and the Sleep Timer
 <!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Models/BookSearchTiming.swift -->
 
-- Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
+- Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Book Settings, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
 - Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
   Each says the book's summary and opens nothing.
@@ -198,7 +198,7 @@ Plain text, until you choose, is the text described under Book content above.
   The book goes on playing, and Plain text shows it as before.
 
 ## The formatted text's structure
-<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
@@ -214,7 +214,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
 - A checklist item has a check box, checked or not, dimmed, which you can't change.
-  The box has no name of its own, so VoiceOver should say whether it is checked and then the item's words, once.
+  VoiceOver says the item's words once, and then that the box is dimmed and whether it is checked.
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
@@ -229,12 +229,12 @@ What VoiceOver said, going forward one element at a time through a test book in 
 - A list numbered from 3: "3 List start", "Third step", "4", "Fourth step List end".
   The number is a stop of its own, as the bullet is.
 - A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", then "Port Column header Column 2", "Ada Row 2 Column 1", and "Port 22 Column 2".
+- A checklist: "• List start", "Pack the tent dimmed Checkbox checked 1 of 2", "•", "Buy the stove dimmed Checkbox unchecked 2 of 2".
 - A quotation and a line of code: "A quoted line." and "let a = 1".
 
-Limits today (FR78, FU45):
-- VoiceOver was heard on a checklist only before its box lost its name, when it said each item's words twice: the box as it is now has not been heard.
+Limits today:
 - VoiceOver's own commands for lists and tables, such as the rotor's, have not been tried: Xcode's VoiceOver service has none.
-- VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+- VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
 
 ## Web links in formatted text
@@ -328,7 +328,7 @@ A book of fewer than two pages leaves the page out, and a book still loading has
 VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
 In the Go To sheet, Percent through the book and the time field take your region's decimal mark, the Arabic one, or a point, and the full-width colons and points of a Chinese or Japanese keyboard.
 Percent through the book also accepts a percent sign before or after the number.
-Pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
+Pitch uses the same mark in Settings' Default pitch, Book Settings and Export.
 
 ## Changing the voice
 <!-- id: iphone-reader-voice-change; keys: voice, Voice sheet, speech restarts; src: TextMouth/Services/SpeechService.swift -->
@@ -337,19 +337,18 @@ A voice chosen while the book plays or is paused takes effect at once: speech go
 The place it reads can be a tenth of a second old, so the new voice may say the word just begun once more.
 
 ## An audiobook's speed and pitch
-<!-- id: iphone-audiobook-speed-pitch; keys: Audio Settings, Audio speed, Audio pitch, Book Actions, Reset to Normal Speed and Pitch, Save to Global Settings, FR81; src: TextMouth/Platform/iOS/Views/Reader/PhoneVoiceSheet.swift, TextMouth/Phone/PhoneVoiceModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Services/AudioPitch.swift -->
+<!-- id: iphone-audiobook-speed-pitch; keys: Audio Settings, Audio speed, Audio pitch, Book Actions, Reset to Normal Speed and Pitch, Save to Global Settings, FR81; src: TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Services/AudioPitch.swift -->
 
-For an audiobook, Book Actions has Audio Settings where a text book has Voice, and it opens the sheet Audio Settings for This Book.
-The sheet is the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
+An audiobook's [Book Settings](book-information.md) begins with its speed and pitch, under the heading Audio.
+The controls are the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
 - Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
   The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
 - When this book ends, a row that opens its choices.
 - Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
-  Reset stays in its place and is dimmed while the book has no settings of its own.
   Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.
 - A slider says its new value once, as VoiceOver reads it, and the sheet adds nothing to it.
   Save to Global Settings and Reset say what they did.
-- The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in this sheet.
+- The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in Book Settings.
   It says whose speed it moves where the book's feed, its folder, or the Reading List has [one of its own](own-voice-and-speed.md#changing-them-while-you-read).
 
 The defaults are in Settings, under Audiobooks, after End of Book (see [Settings](settings.md#audiobooks)).

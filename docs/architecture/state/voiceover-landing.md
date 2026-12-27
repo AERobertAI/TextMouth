@@ -43,7 +43,7 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What VoiceOver says after a sheet closes
-<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoSave.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
 While [the announcer](../shared-helpers.md#voiceoverannouncer) waits for VoiceOver to land, the listener may close the window or leave the screen that asked.
 `SheetConfirmations` checks for that change before speaking and on each iPhone retry.
@@ -52,7 +52,7 @@ Failures, omissions and removals still speak.
 
 - On the iPhone, New Folder confirms in the Library or Move sheet that asked.
   Sort confirms while the same Library screen still shows that order.
-  Book Information confirms a save while the Library or reader that opened it is still on screen.
+  Edit Details confirms a save while the Book Settings that opened it is still on screen.
 - Kept Copies on the Mac and Export Interface Text on the iPhone remember the visit before asking where to save.
 - Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
   Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.
@@ -84,9 +84,9 @@ Another shortcut, such as Space to play, leaves VoiceOver on its way to Play.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
-When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
-`KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
-After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
+When Headings, the Sleep Timer, Bookmarks, Search in Book or [Book Settings](book-settings.md) closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+`KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Settings on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
+After the last copy is deleted the button is gone, and VoiceOver is asked to go to the sheet's marked control, the voice or the audio speed (not measured with VoiceOver yet).
 In Formatted Text, which has VoiceOver back by itself, nothing is asked ([how it is known](#voiceover-in-a-web-page)).
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
@@ -125,6 +125,7 @@ The listener counts as out of the text then (`isLeavingText`), so Control-Tab ag
 [Out of Plain Text](#out-of-plain-text-to-play) the same holds, until VoiceOver lands or the arrival ends (`isInside`).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
+A slider doesn't say that it has the keyboard, so for a view its window is asked too (`hasKeyboard`): VoiceOver said an audiobook's speed in Book Settings after 0.9 seconds then (15 of 16; once after 2.5), and after 2.4 seconds without (58 of 58).
 A key in that turn gives the control the keyboard first, and what it does there stands.
 A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
 A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver was on the next bookmark after 0.33 seconds without that turn and 0.43 with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
@@ -145,7 +146,7 @@ Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
 
 ## Back from the percent, page and time panels
-<!-- id: voiceover-back-from-panels; keys: B291, comeBack, WayBack, closePanel, jump-panel, isInside, NSCell, window toolbar; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
+<!-- id: voiceover-back-from-panels; keys: B291, B354, comeBack, WayBack, closePanel, jump-panel, wayToStay, keyboardIsInside; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
 
 The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no sheet's rule gives VoiceOver back.
 As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
@@ -156,7 +157,11 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
   A turn after such a press SwiftUI has taken the panel away, and VoiceOver had gone to the window's title in 24 of 24.
   Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
   SwiftUI answers a press with no when it is asked for its elements in the middle of it, though the button has worked: a test expects that (`pressButton(named:in:saysYes:)`).
-- VoiceOver is asked only while it is in the panel, or hasn't come to it yet: a listener who has gone on elsewhere stays there.
+- A listener who has taken VoiceOver out of the open panel stays where they are (B354), by `wayToStay`.
+  Where the keyboard has gone along, as to a button, nothing is asked.
+  A text can't have the keyboard, which stays in the panel's field and takes VoiceOver along as that goes.
+  So `closePanel` asks at once for what VoiceOver is on (`isOutside(_:in:)`, `keyboardIsInside(_:in:)`).
+  VoiceOver stayed on the text in 4 of 4, by Escape and by Return, on the group "Playback controls" in 6 of 6, and elsewhere in 23 of 23; 0.6.15 lost the text in 3 of 3 and the group in 2 of 2 (`panel-outside`, `panel-outside-4`).
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
 
 ## VoiceOver in a web page

@@ -534,7 +534,7 @@ final class RetainedPackageImportTests: XCTestCase {
         XCTAssertEqual(
             imported.announcement,
             "The text of Hub Gears was read again from its own file. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         )
     }
 

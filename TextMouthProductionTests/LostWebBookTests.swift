@@ -327,7 +327,7 @@ final class LostWebBookTests: XCTestCase {
 
     /// The page at a lost book's address that has neither the book's title nor its text may be another page. It never comes
     /// under the listener's place unasked, however many words it has, and whether or not the book's own words were counted
-    /// (FU111). TextMouth's own reload leaves it, and Book Information says why.
+    /// (FU111). TextMouth's own reload leaves it, and Book Settings says why.
     func testALostBookTakesNoOtherPageUnasked() async throws {
         for words in [nil, 200] as [Int?] {
             let model = try makeLibrary(), book = try addBook(to: model)
@@ -556,7 +556,7 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: first.title)))
     }
 
-    /// A Book Information sheet can go away without answering its
+    /// Book Settings can go away without answering its
     /// question. No other owner should then keep the book busy.
     func testClosingAnUnansweredQuestionLetsTheBookReloadAgain() async throws {
         let model = try makeLibrary(), book = try addBook(to: model)
@@ -600,7 +600,7 @@ final class LostWebBookTests: XCTestCase {
     }
 
     /// A server sends the first byte but never finishes. Stop it from
-    /// Book Information without losing the stored page, places or history.
+    /// Book Settings without losing the stored page, places or history.
     func testCancelDownloadStopsTheRequestAndKeepsTheLocalBook() async throws {
         let model = try makeLibrary()
         let book = try addBook(to: model)

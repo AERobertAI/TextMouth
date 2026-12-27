@@ -295,7 +295,7 @@ struct PhoneSettingsAdjustment: Sendable {
             hint: Words.defaultSpeedCaption.title,
             range: SettingsPolicy.wordsPerMinute.range,
             step: 25,
-            words: { PhoneVoiceVocabulary.speedValue(wordsPerMinute: $0) }
+            words: { SettingsWording.wordsPerMinuteValue(Int($0)) }
         )
     }
 
@@ -420,7 +420,7 @@ struct PhoneSettingsAdjustment: Sendable {
     static var feedNewestCount: PhoneSettingsAdjustment { feedNewestCount(noun: nil) }
 
     /// "How many of the newest" for a feed whose items are called `noun`, as
-    /// Feed Info says it (FR53, phase F4: "5 episodes"); nil words it for
+    /// Feed Settings says it (FR53, phase F4: "5 episodes"); nil words it for
     /// every feed, as Settings does.
     static func feedNewestCount(noun: FeedWording.ItemNoun?) -> PhoneSettingsAdjustment {
         PhoneSettingsAdjustment(
@@ -775,21 +775,21 @@ struct PhoneSettingsVoiceOffer {
     ///     first list arrives, an empty list means nothing, so the row still
     ///     opens, and its sheet fills as the list arrives.
     init(
-        current: PhoneVoiceOption?,
-        forLanguage: [PhoneVoiceOption],
-        installed: [PhoneVoiceOption],
+        current: VoiceOption?,
+        forLanguage: [VoiceOption],
+        installed: [VoiceOption],
         hasListed: Bool
     ) {
-        let usableForLanguage = forLanguage.filter { !$0.isPersonalVoice }
+        let usableForLanguage = forLanguage.offered(onPhone: true)
         // A language with no voices of its own still offers the other
         // languages' voices. Saying none are installed would be false, and a
         // sheet with nothing in it would be a dead end.
-        let offered = usableForLanguage.isEmpty ? installed.filter { !$0.isPersonalVoice } : usableForLanguage
+        let offered = usableForLanguage.isEmpty ? installed.offered(onPhone: true) : usableForLanguage
         let hasNothingToOffer = hasListed && offered.isEmpty
 
         choices = offered.map { PhoneChoice(id: $0.identifier, label: $0.choiceLabel) }
         canOpen = !hasNothingToOffer
-        rowValue = hasNothingToOffer ? PhoneVoiceWording.noVoices : current?.choiceLabel ?? ""
+        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? ""
     }
 }
 
@@ -942,7 +942,7 @@ enum PhoneSettingsModel {
     /// The "List and download" row's choices: the Mac's three, each titled
     /// with the number in force, as the Mac's pop-up menu titles them
     /// ("Every item listed, newest 5 downloaded"). `noun` names one feed's
-    /// items, for Feed Info's own choice (FR53, phase F4: "Every episode
+    /// items, for Feed Settings' own choice (FR53, phase F4: "Every episode
     /// listed, newest 5 downloaded"); nil words them for every feed.
     static func feedItemPolicyChoices(newestCount: Int, noun: FeedWording.ItemNoun? = nil) -> [PhoneChoice<FeedItemPolicy.Choice>] {
         FeedItemPolicy.Choice.allCases.map { choice in

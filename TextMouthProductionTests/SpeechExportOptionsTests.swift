@@ -195,7 +195,7 @@ final class SpeechExportOptionsTests: XCTestCase {
         XCTAssertEqual(
             SpeechExportWording.voiceLine(personal),
             "\u{201C}Evening Voice\u{201D} is a Personal Voice, which macOS can't record to a file. Choose "
-                + "another voice with the Voice button in the reader, then export again."
+                + "another voice with the Book Settings button in the reader, then export again."
         )
     }
 

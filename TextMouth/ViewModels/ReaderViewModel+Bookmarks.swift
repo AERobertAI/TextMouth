@@ -572,10 +572,10 @@ extension ReaderViewModel {
     }
 
     /// What VoiceOver says once a book's edited details are saved: here for an
-    /// audiobook, and in the iPhone's Book Info (`PhoneLibraryVocabulary`), which
+    /// audiobook, and in the iPhone's Book Settings (`PhoneLibraryVocabulary`), which
     /// says the same words through this.
     nonisolated static var metadataUpdatedAnnouncement: String {
-        // Translators: VoiceOver announcement after a book's edited details were saved: an audiobook's title, artist, album, genre, or year on the Mac, or a book's title and author in the iPhone's Book Info.
+        // Translators: VoiceOver announcement after a book's edited details were saved, from Edit Details in Book Settings.
         InterfaceText.line("readerViewModel.metadataUpdatedAnnouncement", "Metadata updated")
     }
 

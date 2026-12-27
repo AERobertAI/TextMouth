@@ -93,9 +93,9 @@ struct PlaybackPlaces: Equatable, Sendable {
     /// The places of a library with these folders, feeds, and Reading List.
     /// - Parameters:
     ///   - feeds: Every feed, by its ID.
-    ///   - feedIDsByFolderID: The feed whose folder each is, as Feed Info and
+    ///   - feedIDsByFolderID: The feed whose folder each is, as Feed Settings and
     ///     the lists have it (`LibraryFeedFolders`). Such a folder's settings
-    ///     are its feed's: the listener finds them in Feed Info, and any the
+    ///     are its feed's: the listener finds them in Feed Settings, and any the
     ///     folder kept from before it held a feed wait until it holds none.
     init(
         folders: [BookFolder],
