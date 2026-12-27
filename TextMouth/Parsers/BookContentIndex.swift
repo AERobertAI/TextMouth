@@ -176,6 +176,7 @@ package struct BookContentIndex: Codable, Hashable {
         )
     }
 
+    /// Index each chapter, keeping segment paths as supplied and other tracks relative to their folder.
     package static func build(
         fromChapters chapters: [Chapter],
         format: BookFormat,
@@ -193,6 +194,8 @@ package struct BookContentIndex: Codable, Hashable {
             return .singleFile
         }()
 
+        // Resolve the folder once, and only if a chapter needs a file path.
+        lazy var canonicalFolder = audioBaseURL.flatMap { canonicalPath(of: $0.path) }
         let chapterIndexes = chapters.enumerated().map { chapterIndex, chapter in
             let characterCount = chapter.text.utf16Length
             let wordCount = isAudio ? 0 : chapter.wordCount
@@ -219,13 +222,8 @@ package struct BookContentIndex: Codable, Hashable {
                     return BookContentAudioChapterIndex(severalClipsOf: segment)
                 }
                 let path = audioFilePaths.flatMap { chapterIndex < $0.count ? $0[chapterIndex] : nil }
-                let relativePath: String?
-                if let segment {
-                    relativePath = segment.file
-                } else if let path {
-                    relativePath = relativeAudioPath(path, baseURL: audioBaseURL)
-                } else {
-                    relativePath = nil
+                let relativePath = segment?.file ?? path.map {
+                    relativeAudioPath($0, baseURL: audioBaseURL, canonicalFolder: canonicalFolder)
                 }
                 let inferredDuration = Double(characterCount) / AudioBookParser.audioCharsPerSecond
                 let startTime = segment?.startTime ?? 0
@@ -387,10 +385,10 @@ package struct BookContentIndex: Codable, Hashable {
     /// while `baseURL` keeps the book's own spelling. Comparing spellings
     /// alone recorded a linked folder's "Disc 2/03.wav" as "03.wav". Paths
     /// that do not exist, as in some tests, are compared as spelled.
-    private static func relativeAudioPath(_ path: String, baseURL: URL?) -> String {
+    private static func relativeAudioPath(_ path: String, baseURL: URL?, canonicalFolder: String?) -> String {
         let fileURL = URL(fileURLWithPath: path)
         guard let baseURL else { return fileURL.lastPathComponent }
-        if let folder = canonicalPath(of: baseURL.path),
+        if let folder = canonicalFolder,
            let file = canonicalPath(of: path),
            let relative = relativePath(of: file, inside: folder) {
             return relative

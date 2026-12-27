@@ -55,6 +55,14 @@ final class AudioFilterChainTests: XCTestCase {
 
     // MARK: - TextMouth's Own Filters
 
+    /// Each name in the refusal has a parser. Only equalizer needs a frequency.
+    func testEveryListedFilterParses() {
+        for name in AudioBuiltInFilter.names {
+            let text = name == "equalizer" ? "equalizer=f=1000" : name
+            XCTAssertEqual(try AudioFilterChain.parse(text).builtInFilters().count, 1, name)
+        }
+    }
+
     /// Every filter TextMouth runs itself reads its options into numbers:
     /// decibels become linear amplitudes, times take ffmpeg's forms, and
     /// what isn't given takes ffmpeg's default.
