@@ -309,8 +309,13 @@ extension ReaderViewModel {
         let copy = book
         let access = MaintenanceFileAccess(isDataless: cloudServices.isDataless)
         let restored = await Self.offMain {
-            LocalBookFiles.availability(of: copy.bookFileURL, isDataless: access.isDataless) == .onThisMac
-                && access.fileInCloud(of: copy, reading: .all) == nil
+            DatalessFiles.withoutDownloading {
+                // A link or an empty file can arrive before the text.
+                // FileStamp checks the target and also accepts RTFD packages.
+                let source = copy.bookFileURL.resolvingSymlinksInPath()
+                return !access.isDataless(source) && (FileStamp(of: source)?.byteCount ?? 0) > 0
+                    && access.fileInCloud(of: copy, reading: .all) == nil
+            }
         }
         guard restored, !hasClosed, book.filePath == copy.filePath, missingFiles == note else { return }
         if case .downloading? = cloudServices.states.state(of: copy.id) { return }

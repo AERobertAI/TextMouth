@@ -105,6 +105,34 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
         try await checkReturn(of: .undownloadedFile)
     }
 
+    /// The file name can reappear before the words do. A dangling link,
+    /// an empty target and a folder in a text file's place are not a restore.
+    @MainActor
+    func testARestoredNameAloneDoesNotClearTheWarning() async throws {
+        let root = try makeSandboxDirectory("RestoredFile")
+        let link = root.appendingPathComponent("Années.txt")
+        let target = root.appendingPathComponent("Original.txt")
+        let book = Book(title: "Années", format: .txt, filePath: link.path, md5Hash: "years")
+        let reader = ReaderFixture(book: book).makeReader()
+        defer { reader.close() }
+        reader.missingFiles = .file
+        let files = FileManager.default
+        try files.createSymbolicLink(at: link, withDestinationURL: target)
+        await reader.lookForRestoredFile()
+        XCTAssertEqual(reader.missingFiles, .file)
+        try files.createDirectory(at: target, withIntermediateDirectories: false)
+        await reader.lookForRestoredFile()
+        XCTAssertEqual(reader.missingFiles, .file)
+        try files.removeItem(at: target)
+        try Data().write(to: target)
+        await reader.lookForRestoredFile()
+        XCTAssertEqual(reader.missingFiles, .file)
+
+        try Data("Les années passent.".utf8).write(to: target)
+        await reader.lookForRestoredFile()
+        XCTAssertNil(reader.missingFiles)
+    }
+
     /// Only the note changes on activation. The reader keeps its place.
     @MainActor
     private func checkReturn(of note: MissingBookFiles) async throws {

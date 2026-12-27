@@ -232,6 +232,7 @@ What the person hears is in [A text book without its file](../../user/syncing-yo
 - How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
   A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
   For `.file` and `.undownloadedFile`, `lookForRestoredFile()` checks the package off the main thread without downloading it when TextMouth becomes active.
+  The note stays while the source is an empty file or a link whose target is missing.
 - A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy
