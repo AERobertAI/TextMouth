@@ -18,8 +18,7 @@ import TextMouthBrailleLibrary
 /// paragraphs to a hidden file, runs the helper on it under the watchdog
 /// (`WatchedProcess`, with a time limit, a memory limit, an output cap, and
 /// an import's Cancel), and reads the translations back. A hang or a crash in
-/// liblouis costs one run of the helper, never the app or the import. This is
-/// the arrangement `TextutilConverter` makes for textutil.
+/// liblouis costs one run of the helper, never the app or the import.
 ///
 /// iOS lets an app start no helper program, so the iPhone calls the same
 /// translation in its own process (DR34): the same records, in batches,
@@ -151,7 +150,7 @@ enum BrailleTranslator {
 
     /// The tool translations use: the bundled helper, unless a test binds a
     /// stand-in with `BrailleTranslator.$tool.withValue(_:operation:)`. It is
-    /// read on the caller's thread, as `TextutilConverter.tool` is: a
+    /// read on the caller's thread: a
     /// detached task does not inherit it.
     @TaskLocal static var tool: Tool = .helper
 

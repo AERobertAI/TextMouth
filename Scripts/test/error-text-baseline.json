@@ -42,7 +42,7 @@
     "TextMouth/Parsers/SheetReadError",
     "TextMouth/Parsers/SlideDeckError",
     "TextMouth/Parsers/TextEncodingError",
-    "TextMouth/Parsers/TextutilConverter.Failure",
+    "TextMouth/Parsers/DocumentReadFailure",
     "TextMouth/Parsers/TimedTextError",
     "TextMouth/Parsers/WebArchiveReader.Failure",
     "TextMouth/Parsers/WordHTMLWriter.PageLimitExceeded",

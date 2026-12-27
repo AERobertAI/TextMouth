@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: rtf__libreoffice-cp950listleveltext2.rtf
+format: rtf
+title: libreoffice-cp950listleveltext2
+author: Hunglm
+chapters: 1
+words: 3
+text length: 16
+text checksum: e81ce08e909049c8
+first 300: Test\n\nTest\n\ntest
+last 300: Test\n\nTest\n\ntest
+page: 1 | 0:0 | Test\n\nTest\n\ntest

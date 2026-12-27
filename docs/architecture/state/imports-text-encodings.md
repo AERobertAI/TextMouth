@@ -77,10 +77,10 @@ Rules 5 and 6 were tried on 91,487 generated files, and no text that was read ri
 7. The Windows-1252 fallback (fallbackText(_:)), which gives every byte a character (windows1252Text(_:)).
 
 ### The policy
-<!-- id: policy; keys: Evidence, legacy reader, Basis, strict read, .m3u, .webarchive, .doc; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: policy; keys: Evidence, legacy reader, Basis, strict read, .m3u, .webarchive, .doc; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/DocumentHTMLReader.swift -->
 
 The policy: TextFileDecoder.EncodingPolicy is what a read does with bytes that name no encoding, and it keeps a book's text from changing under its reader.
-- .fallback is the policy of a book with no recorded encoding and of every reader of a file that is no book (M3UPlaylist.read, WebArchiveReader, and the web page TextutilDocumentReader reads for a .doc that is really one).
+- .fallback is the policy of a book with no recorded encoding and of every reader of a file that is no book (M3UPlaylist.read, WebArchiveReader, and the web page DocumentHTMLReader reads for a .doc that is really one).
 - .guess is the policy of the import of a file the user chose.
 - .recorded(identifier) is the policy of a book with a recorded encoding, and EncodingPolicy.forBook(recording:) chooses between it and .fallback.
 - .chosen(identifier) is the policy of a book whose encoding the listener chose (TextEncodingRecord.policy gives it, from the record's source, in place of forBook(recording:)).

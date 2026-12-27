@@ -1,0 +1,27 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-tdf169882.odt
+format: odt
+title: libreoffice-tdf169882
+author: Unknown
+chapters: 1
+words: 667
+text length: 4669
+text checksum: 7afa918ae04b2e78
+first 300: Heading\n\nHeading\n\nFoo , Bar \n\nHeading\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum consequat mi quis pretium semper. Proin luctus orci ac neque venenatis, quis commodo dolor posuere. Curabitur dignissim sapien quis cursus egestas. Donec blandit auctor arcu, nec pellentesque e
+last 300: urus semper vel.\n\nPraesent tincidunt neque eu pellentesque pharetra. Fusce pellentesque est orci. Integer sodales tincidunt tristique. Sed a metus posuere, adipiscing nunc et, viverra odio. Donec auctor molestie sem, sit amet tristique lectus hendrerit sed. Cras sodales nisl sed orci mattis iaculis.
+heading: 1 | Heading
+heading: 2 | Heading
+heading: 3 | Heading
+heading: 2 | Heading
+heading: 2 | Heading
+heading: 2 | Heading
+heading: 1 | Heading
+heading: 1 | Heading
+heading: 2 | Heading
+page: 1 | 0:0 | Heading\n\nHeading\n\nFoo , 
+page: 2 | 0:18 | Foo , Bar \n\nHeading\n\nLor
+page: 3 | 0:1307 | Foo , Aliquam velit mass
+page: 4 | 0:1444 | Heading\n\nFoo\n\nBar\n\nBaz\n\n
+page: 5 | 0:2067 | Aliquam velit massa, lao
+page: 6 | 0:2316 | Heading\n\nHeading\n\nLorem.
+page: 7 | 0:4155 | Donec blandit auctor arc

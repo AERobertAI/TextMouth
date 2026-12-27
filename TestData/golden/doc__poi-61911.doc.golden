@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: doc__poi-61911.doc
+format: doc
+title: poi-61911
+author: Besprechung
+chapters: 1
+words: 39
+text length: 272
+text checksum: 7a4bcb06d263b274
+first 300: Ich bin irgend ein altes Format, wenn ich mittels\n\nKompatibilitätsmodus->konvertieren\n\nauf das aktuelle “docx” Format konvertiert werde und anschließend\n\nals “Word 97 – 2003” Dokument wieder zurück in das “doc” Format konvertiert werde, mache für Solr keine Probleme mehr.
+last 300: Ich bin irgend ein altes Format, wenn ich mittels\n\nKompatibilitätsmodus->konvertieren\n\nauf das aktuelle “docx” Format konvertiert werde und anschließend\n\nals “Word 97 – 2003” Dokument wieder zurück in das “doc” Format konvertiert werde, mache für Solr keine Probleme mehr.
+page: 1 | 0:0 | Ich bin irgend ein altes

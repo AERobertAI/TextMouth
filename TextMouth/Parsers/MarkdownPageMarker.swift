@@ -17,8 +17,8 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// 65,000 braille pages), so a source that marks more is taken as
     /// hostile, such as a plain text that is almost all form feeds, whose
     /// markers would otherwise cost memory and time each. Each reader says
-    /// what it does past the limit: textutil's reads such a document without
-    /// pages (`TextutilPageBreaks.maximumPages`), and plain text's begins no
+    /// what it does past the limit: a document reader reads such a document
+    /// without pages (`PageBreakMarkup.maximumPages`), and plain text's begins no
     /// further page (`PlainTextParser.pagedBlocks(in:)`).
     package static let maximumPagesPerBook = 100_000
 

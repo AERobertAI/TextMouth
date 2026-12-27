@@ -62,7 +62,7 @@ final class RTFHostileReaderTests: XCTestCase {
         let source = "{\\rtf1 " + String(repeating: "{", count: 100_000) + "text"
         let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try RTFDocumentReader.html(from: Data(source.utf8), includesPages: true)) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtf))
+            XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.rtf))
         }
         XCTAssertLessThan(ThreadCPUClock.seconds(since: start), allowedSeconds)
     }
@@ -162,7 +162,7 @@ final class RTFHostileReaderTests: XCTestCase {
     /// More page breaks than a book has pages are read without pages; the
     /// words stay.
     func testMorePageBreaksThanPagesAreReadWithoutPages() throws {
-        let source = "{\\rtf1 " + String(repeating: "x\\page ", count: TextutilPageBreaks.maximumPages + 10) + "end\\par}"
+        let source = "{\\rtf1 " + String(repeating: "x\\page ", count: PageBreakMarkup.maximumPages + 10) + "end\\par}"
         let html = try XCTUnwrap(read(source, "too many pages"))
         XCTAssertEqual(try rtfPages(html), [])
     }

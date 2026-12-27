@@ -4,7 +4,6 @@
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 Both apps use the same readers and limits for pages and tables.
-The iPhone refuses [the Word files that the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios).
 
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
@@ -102,18 +101,10 @@ The iPhone refuses [the Word files that the Mac tries with textutil](import-prog
 - In Word 2003 XML, pages are the page breaks the author wrote, paragraphs set to start a page, and sections that start a page, numbered from 1.
 
 ### Pages in Word 6 and Word 95 documents
-<!-- id: pages-word-6-word-95; keys: continuous section break, textutil page break; src: TextMouth/Parsers/WordDocumentSections.swift -->
+<!-- id: pages-word-6-word-95; keys: continuous section break; src: TextMouth/Parsers/WordDocumentSections.swift -->
 
 - In Word 6 and Word 95 documents, a page break, a section that starts a page, and a paragraph set to start a page begin pages, as in a Word 97-2003 document.
-- A continuous section break begins none, where textutil began a page.
-
-### Pages in Word files read by textutil
-<!-- id: pages-word-document-older-than; keys: textutil second run, page break, field instructions, dropped break; src: TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
-
-- For [the Word documents it reads](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads), textutil reports page breaks in a second run on the Mac.
-  TextMouth numbers the pages from 1 and separates words textutil ran together at a break.
-- A break whose surroundings differ in textutil's two readings is dropped, never placed wrongly.
-- A Word field such as a table of contents or a link does not put the two readings out of step, since the breaks are placed before textutil's field instructions are removed.
+- A continuous section break begins none.
 
 ### Pages in braille files
 <!-- id: pages-braille-files; keys: braille page number, form feed, print page, preliminary page, p1; src: TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BraillePageAnalyzer.swift -->

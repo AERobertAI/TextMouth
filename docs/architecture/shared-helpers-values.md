@@ -308,7 +308,7 @@ waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 
 Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Settings' LibraryBookInfoReader falls back to the metadata the library keeps).
 Analyzing or parsing an audiobook's audio has AsyncBridge.audioAnalysisTimeLimit (5 minutes: BookParser and BookContentAnalysisService).
-Every other user (audio-edit renders, conversions, textutil) keeps no limit, since each can honestly run for an hour and has its own cancel or watchdog.
+Every other user (audio-edit renders, conversions) keeps no limit, since each can honestly run for an hour and has its own cancel or watchdog.
 A read of a file that passed its limit is remembered (`waitForResult(reading:timeLimit:abandoned:of:)`), and every later read of it is refused with AbandonedEarlier.
 The sentence is AsyncBridgeWording.abandonedEarlier, from InProcessEngineWording.refused: "TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.".
 It is true on both platforms: an iPhone app only switched back to keeps its process.

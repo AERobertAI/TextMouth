@@ -9,7 +9,7 @@ import Foundation
 /// English for the debug log (`words`) (B150). The audio editor gives the
 /// listener the clause where it would give ffmpeg's own words. This type
 /// lives below the parsers because two failures there hold a reason
-/// (`TextutilConverter.Failure` and `BrailleTranslation.Failure`).
+/// (`DocumentReadFailure` and `BrailleTranslation.Failure`).
 package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     /// The work ran longer than `seconds`.
     case tookTooLong(seconds: TimeInterval)

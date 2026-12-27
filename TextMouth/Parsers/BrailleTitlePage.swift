@@ -145,7 +145,7 @@ package enum BrailleTitlePage {
         }
         // Translate what the page names, together, in one run of the helper.
         let braille = [named.title, named.author].compactMap { $0 }
-        let printed = (try? TextutilDocumentReader.withWorkingFolder(for: url) { folder in
+        let printed = (try? WorkingFolder.beside(url) { folder in
             try BrailleTranslation.translate(braille, table: table, direction: .brailleToPrint, workingIn: folder)
         }).map { $0.map(cleaned) } ?? []
         guard printed.count == braille.count else { return (nil, nil) }

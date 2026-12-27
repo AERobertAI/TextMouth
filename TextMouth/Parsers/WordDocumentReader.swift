@@ -20,8 +20,8 @@ import TextMouthBase
 ///    refuses a document protected by a password, and says whether the
 ///    document is Word 97's layout or Word 6's and Word 95's (their
 ///    structures are in the WordDocument stream itself, the text in a code
-///    page, the properties in another form: `WordLegacySprm`); a document
-///    older than Word 6 is left to textutil;
+///    page, the properties in another form: `WordLegacySprm`); a compound
+///    file older than Word 6 is damaged, as no version of Word wrote one;
 /// 3. read the table stream's structures: the piece table (`WordPieceTable`),
 ///    the style sheet (`WordStyleSheet`), the paragraph and character
 ///    properties (`WordDocumentProperties`), and the sections
@@ -32,15 +32,15 @@ import TextMouthBase
 ///
 /// A document is untrusted input: every offset, count, and index it holds is
 /// checked, and one that does not fit ends the read with
-/// `TextutilConverter.Failure.unreadable`, the sentence the textutil reader
-/// gives for a document it cannot read.
+/// `DocumentReadFailure.unreadable`, the sentence for a document that
+/// cannot be read.
 ///
 /// Written from [MS-DOC], [MS-CFB], and [MS-OLEPS], which Microsoft's Open
 /// Specification Promise lets anyone implement. Apache POI's HWPF (Apache 2.0)
 /// and word-extractor (MIT) were read as maps of the algorithm, never copied.
 package enum WordDocumentReader {
 
-    // MARK: The Switch
+    // MARK: List Numbers
 
     /// Whether a list's numbers are written as words before their paragraphs
     /// ("A. Heading 1", "2.2.1. Clause"), so that a listener hears them, or
@@ -52,41 +52,25 @@ package enum WordDocumentReader {
     /// whole and tested: if the answer is yes, this is the one line to change.
     package static let speaksListNumbers = false
 
-    /// Whether this platform reads Word 97-2003 documents with this reader (Word 6 and Word 95 have their own switch):
-    /// iOS, which has no textutil, always; the Mac once the reader has been
-    /// checked against textutil's reading of the same files
-    /// (`WordDocumentComparisonTests`), which it now is.
-    package static var isOn: Bool { true }
-
-    /// Whether this platform reads Word 6 and Word 95 documents with this
-    /// reader: iOS, which has no textutil, always, and the Mac too, since the
-    /// reader was checked against textutil's reading of the same files
-    /// (`WordDocumentLegacyComparisonTests`): the same words in the same order
-    /// on every sample, the same headings, and the same pages but for a
-    /// continuous section break that begins no page. The reader's own entry
-    /// points read the old layout whatever it says, so that the tests can.
-    package static var readsWord6AndWord95: Bool { true }
-
     /// How many characters are written between two asks whether the import
     /// was cancelled (`ImportCancellation`).
     private static let charactersBetweenCancellationChecks = 4096
 
     // MARK: Reading
 
-    /// The HTML document of the Word 6 to Word 2003 document at `url`, or nil
-    /// for one older than Word 6, which is left to textutil. The file is
-    /// held to `DocumentByteLimit`.
+    /// The HTML document of the Word 6 to Word 2003 document at `url`. The
+    /// file is held to `DocumentByteLimit`.
     /// - Throws: `PasswordProtectedDocument`, `DocumentTooLargeError`,
     ///   `FileImportError.noTextToRead` for an empty file, and
-    ///   `TextutilConverter.Failure.unreadable` for a file that is not a
+    ///   `DocumentReadFailure.unreadable` for a file that is not a
     ///   readable Word 6 to Word 2003 document.
-    package static func html(of url: URL, includesPages: Bool, readsOldLayout: Bool = true) throws -> String? {
-        try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages, readsOldLayout: readsOldLayout)
+    package static func html(of url: URL, includesPages: Bool) throws -> String {
+        try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)
     }
 
     /// `speaksListNumbers` for the document at `url`, passed in so that both
     /// forms are tested.
-    package static func html(of url: URL, includesPages: Bool, speaksListNumbers: Bool) throws -> String? {
+    package static func html(of url: URL, includesPages: Bool, speaksListNumbers: Bool) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages, speaksListNumbers: speaksListNumbers)
     }
 
@@ -94,41 +78,66 @@ package enum WordDocumentReader {
     /// `html(of:includesPages:)`.
     package static func html(
         from data: Data, includesPages: Bool, speaksListNumbers: Bool = WordDocumentReader.speaksListNumbers,
-        readsOldLayout: Bool = true, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
-    ) throws -> String? {
+        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+    ) throws -> String {
         do {
             // A document with more page breaks than pages are numbered is
             // read again without any.
             do {
                 return try read(
-                    data, includesPages: includesPages, speaksListNumbers: speaksListNumbers, readsOldLayout: readsOldLayout,
+                    data, includesPages: includesPages, speaksListNumbers: speaksListNumbers,
                     checkCancellation: checkCancellation
                 )
             } catch is WordHTMLWriter.PageLimitExceeded {
                 return try read(
-                    data, includesPages: false, speaksListNumbers: speaksListNumbers, readsOldLayout: readsOldLayout,
+                    data, includesPages: false, speaksListNumbers: speaksListNumbers,
                     checkCancellation: checkCancellation
                 )
             }
         } catch is OLEDamage {
-            throw TextutilConverter.Failure.unreadable(.doc)
+            throw DocumentReadFailure.unreadable(.doc)
         }
     }
 
-    /// Reads `data` once. `checkCancellation` is asked at the start, between the pages of formatting, and
-    /// every few thousand characters written, and throws to stop (by default `ImportCancelled`, when the
-    /// import running on this thread was cancelled); a test passes its own to count the asks.
+    /// Reads `data` once, by the first of its FIB's layouts that holds
+    /// (`WordFileInformationBlock.layouts(of:)`): all but a file whose two
+    /// claims of its version disagree have one. `checkCancellation` is asked
+    /// at the start, between the pages of formatting, and every few thousand
+    /// characters written, and throws to stop (by default `ImportCancelled`,
+    /// when the import running on this thread was cancelled); a test passes
+    /// its own to count the asks.
     private static func read(
-        _ data: Data, includesPages: Bool, speaksListNumbers: Bool, readsOldLayout: Bool, checkCancellation: () throws -> Void
-    ) throws -> String? {
+        _ data: Data, includesPages: Bool, speaksListNumbers: Bool, checkCancellation: () throws -> Void
+    ) throws -> String {
         let file = try CompoundFile(data)
         guard let documentData = try file.stream(named: "WordDocument") else {
             throw OLEDamage(reason: "the file has no WordDocument stream")
         }
         let document = OLEBytes(documentData)
-        guard let fib = try WordFileInformationBlock.read(from: document) else { return nil }
-        // A Word 6 or Word 95 document is left to textutil where the platform says so.
-        guard fib.layout == .modern || readsOldLayout else { return nil }
+        var layouts = try WordFileInformationBlock.layouts(of: document)
+        let last = layouts.removeLast()
+        // A layout that turns out to be damaged gives way to the next one;
+        // the last one's damage is the file's.
+        for layout in layouts {
+            do {
+                return try read(
+                    file, document: document, layout: layout, includesPages: includesPages,
+                    speaksListNumbers: speaksListNumbers, checkCancellation: checkCancellation
+                )
+            } catch is OLEDamage {}
+        }
+        return try read(
+            file, document: document, layout: last, includesPages: includesPages,
+            speaksListNumbers: speaksListNumbers, checkCancellation: checkCancellation
+        )
+    }
+
+    /// Reads the document whose `WordDocument` stream is `document`, by `layout`.
+    private static func read(
+        _ file: CompoundFile, document: OLEBytes, layout: WordFileInformationBlock.Layout, includesPages: Bool,
+        speaksListNumbers: Bool, checkCancellation: () throws -> Void
+    ) throws -> String {
+        let fib = try WordFileInformationBlock.read(from: document, as: layout)
         // Encrypted, whether by Word's password or by obfuscation: the text
         // cannot be read, and the listener is told what to do.
         guard !fib.isEncrypted else { throw PasswordProtectedDocument() }

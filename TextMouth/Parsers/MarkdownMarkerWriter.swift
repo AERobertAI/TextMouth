@@ -81,7 +81,7 @@ package enum MarkdownMarkerWriter {
     ///   - inline: Whether the marker names a place inside running text
     ///     rather than the start of a block.
     ///   - keepingWordsApart: For a source whose page break joined two words
-    ///     (a DOCX page `w:br`, textutil's HTML): within a line, a space is
+    ///     (a DOCX page `w:br`): within a line, a space is
     ///     written beside the marker unless the words are apart already
     ///     (`spaceSide(keepingWordsApartAfter:in:)`).
     ///   - continuationAtMargin: Whether the caller writes each line of a

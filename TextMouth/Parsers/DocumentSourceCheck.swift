@@ -2,27 +2,26 @@ import Foundation
 import TextMouthBase
 import ZIPFoundation
 
-/// What a document's own first bytes say, checked before `textutil` reads
-/// it (FMT13). `textutil` is always told the format by name, so it never
-/// guesses, and it cannot tell a listener two things that a few bytes of the
-/// file can: that a file named .doc is really RTF, and that a document is
-/// protected by a password rather than damaged.
+/// What a document's own first bytes say, checked before a reader reads it
+/// (FMT13). A reader reads the one format it is given, so it cannot tell a
+/// listener two things that a few bytes of the file can: that a file named
+/// .doc is really RTF, and that a document is protected by a password rather
+/// than damaged.
 ///
 /// Every check is a pure function of one file. None of them reads a whole
 /// file at once, so a large or hostile document costs a few kilobytes at
 /// most (a Word file's scan stops at 8 MB). Each answers false for anything
 /// it cannot make sense of: a missing file, a folder, a damaged file. The
 /// reader that follows then fails with its own sentence.
-package enum TextutilSourceCheck {
+package enum DocumentSourceCheck {
 
     // MARK: - RTF under another name
 
     /// Whether the file at `url` begins as RTF: after an optional UTF-8
     /// byte-order mark and any ASCII white space, its next bytes are
     /// `{\rtf`. Many files named .doc are RTF (Word's "Save as RTF" keeps
-    /// the name), and `textutil` told `-format doc` refuses them while
-    /// `-format rtf` reads them well, so such a file is read as RTF
-    /// whatever its extension. Reads at most the first 64 bytes.
+    /// the name), so such a file is read as RTF whatever its
+    /// extension. Reads at most the first 64 bytes.
     package static func beginsAsRTF(_ url: URL) -> Bool {
         guard let head = leadingBytes(of: url, count: 64) else { return false }
         return head.dropFirst(firstContentIndex(in: head)).starts(with: Array(#"{\rtf"#.utf8))
@@ -39,9 +38,8 @@ package enum TextutilSourceCheck {
     /// `htmlSniffLength` bytes, its next bytes are `<!DOCTYPE html` or
     /// `<html` (compared without regard to case), and the name ends there
     /// (white space, `>`, `/`, or the end of what was read). Word's "Web
-    /// Page" format and many web exports keep the name .doc, and `textutil`
-    /// told `-format doc` refuses them as damaged. Such a page is read by
-    /// TextMouth's own HTML reader, never by `textutil`, so no WebKit runs.
+    /// Page" format and many web exports keep the name .doc. Such a page is
+    /// read by TextMouth's own HTML reader.
     /// A page in UTF-16 is not recognized. Reads at most `htmlSniffLength`
     /// bytes.
     package static func beginsAsHTML(_ url: URL) -> Bool {
@@ -138,8 +136,8 @@ package enum TextutilSourceCheck {
 
     /// Whether the file at `url` is a Word 97-2003 document ([MS-DOC]) whose
     /// File Information Block says it is encrypted. False when the file is
-    /// no compound file or holds no such block: `textutil` then tries, and
-    /// fails with its own sentence if it must.
+    /// no compound file or holds no such block: the Word reader then reads it,
+    /// and fails with its own sentence if it must.
     ///
     /// The `WordDocument` stream starts on a 64-byte boundary at least, so
     /// the block is found without parsing the compound file, by
@@ -263,8 +261,8 @@ private final class EncryptionDataFinder: NSObject, XMLParserDelegate {
 
 // MARK: - The Refusal
 
-/// A document protected by a password, which `textutil` would fail on as on
-/// a damaged one. Its sentence tells the listener what to do; it never
+/// A document protected by a password, which a reader would fail on as on a
+/// damaged one. Its sentence tells the listener what to do; it never
 /// names the file, which the import's failure does (`ImportFailure`).
 package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {

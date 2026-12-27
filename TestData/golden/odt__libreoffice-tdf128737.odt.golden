@@ -1,0 +1,15 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-tdf128737.odt
+format: odt
+title: libreoffice-tdf128737
+author: Unknown
+chapters: 1
+words: 457
+text length: 3133
+text checksum: ccfa92558e9012d2
+first 300: Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam quis pellentesque massa. Phasellus egestas id mauris sed interdum. Etiam egestas massa in mauris maximus imperdiet. Vestibulum tempor eget ipsum laoreet aliquet. Proin lacinia a nisi eget auctor. Donec magna tellus, luctus ac urna sit amet
+last 300: Donec vel quam lacus. Nunc imperdiet est quis leo pharetra, accumsan efficitur massa eleifend. Mauris id sem ac dolor pellentesque pretium. Class aptent taciti sociosqu ad litora torquent per conubia nostra, per inceptos himenaeos. Integer eget nibh ac nisl maximus luctus.\n\nFigure 4: A longer image.
+page: 1 | 0:0 | Lorem ipsum dolor sit am
+page: 2 | 0:1208 | Figure 2: Another test i
+page: 3 | 0:1711 | Figure 3: A longer image
+page: 4 | 0:2423 | Curabitur consectetur, l

@@ -257,7 +257,7 @@ package enum BrailleBookReader {
         // one run of the Mac's helper, in a working folder beside the staged
         // package during an import and a temporary one otherwise, or the
         // iPhone's library in its own process, which writes nothing there.
-        let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in
+        let printed = try WorkingFolder.beside(url) { folder in
             try BrailleTranslation.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
         }
 

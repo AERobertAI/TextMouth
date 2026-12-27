@@ -1,5 +1,5 @@
 // Phase 0 stand-in: the Mac's WatchedProcess (Platform/macOS/Services) runs
-// textutil, afconvert, afinfo and the braille helper as child processes that a
+// afconvert, afinfo and the braille helper as child processes that a
 // watchdog kills when they hang or grow too large. iOS lets an app start no
 // child process at all, so here nothing is ever started. `run`, which does a
 // conversion, throws `IOSUnavailable`, and the callers' existing error paths

@@ -314,7 +314,7 @@ enum FFmpegAudioConverter {
     /// The tool conversions use: the bundled helper on the Mac, the session
     /// in the app on the iPhone, unless a test binds a stand-in with
     /// `FFmpegAudioConverter.$tool.withValue(_:operation:)`.
-    /// It is read on the caller's thread, as `TextutilConverter.tool` is: an
+    /// It is read on the caller's thread: an
     /// import reads it before its conversions start in tasks of their own
     /// (`FileImportService.convertTracks`), which do not inherit it.
     @TaskLocal static var tool: Tool = .bundled

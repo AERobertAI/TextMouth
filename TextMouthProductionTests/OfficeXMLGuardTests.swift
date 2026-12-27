@@ -39,7 +39,7 @@ final class OfficeXMLGuardTests: XCTestCase {
 
     private func assertRefused(_ result: Result<String, Error>, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         guard case .failure(let error) = result else { return XCTFail("\(label) was read", file: file, line: line) }
-        XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.odt), label, file: file, line: line)
+        XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.odt), label, file: file, line: line)
     }
 
     private func words(_ result: Result<String, Error>, _ label: String, file: StaticString = #filePath, line: UInt = #line) -> String? {
