@@ -594,6 +594,6 @@ extension XCTestCase {
         let tracksElement = tracks.isEmpty ? [] : ebmlElement([0x16, 0x54, 0xAE, 0x6B], entries)
         let children = clusterFirst ? padding + cluster + tracksElement : padding + tracksElement + cluster
         let segmentSize: [UInt8] = unknownSegmentSize ? [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF] : ebmlSize(children.count)
-        return header + [0x18, 0x53, 0x80, 0x67] + segmentSize + children
+        return joinedBytes(header, [0x18, 0x53, 0x80, 0x67], segmentSize, children)
     }
 }

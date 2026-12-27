@@ -81,7 +81,7 @@ final class FFmpegHelperHostileFileTests: XCTestCase {
         copies.append(("a kilobyte zeroed", zeroed))
         let start = bytes.count / 3
         let stretch = Array(bytes.dropFirst(start).prefix(4_096))
-        copies.append(("4 KB repeated", Array(bytes.prefix(start)) + stretch + stretch + Array(bytes.dropFirst(start))))
+        copies.append(("4 KB repeated", joinedBytes(Array(bytes.prefix(start)), stretch, stretch, Array(bytes.dropFirst(start)))))
         return copies
     }
 
