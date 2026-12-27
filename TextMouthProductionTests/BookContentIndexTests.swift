@@ -677,10 +677,10 @@ final class BookContentIndexTests: XCTestCase {
 
     /// Wait for the worker and the summary it sends to the library.
     @MainActor
-    private func checkPages(in library: LibraryViewModel) async {
+    private func checkPages(in library: LibraryViewModel, access: MaintenanceFileAccess = .live) async {
         let finished = expectation(description: "The statistics pass finished")
         finished.assertForOverFulfill = false
-        library.calculateMissingBookStats { finished.fulfill() }
+        library.calculateMissingBookStats(access: access) { finished.fulfill() }
         await fulfillment(of: [finished], timeout: 10)
     }
 
@@ -793,6 +793,21 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(calls.total, rows.count)
         XCTAssertEqual(calls.main, 0)
         XCTAssertEqual(library.library.books, rows)
+
+        // No original ZIP on this device. In a shared folder a page
+        // pass alone now has no work, even with a thousand old clocks.
+        var shared = rows
+        for i in shared.indices { shared[i].sourceFilePath = nil }
+        library.library = Library(books: shared)
+        await checkPages(in: library, access: access)
+        XCTAssertEqual(seen.withLock { $0.total }, calls.total)
+
+        // Ordinary statistics repair still checks a book it can fix.
+        guard var incomplete = shared.first else { return XCTFail("Expected a recording") }
+        incomplete.audioDuration = nil
+        library.library = Library(books: [incomplete])
+        await checkPages(in: library, access: access)
+        XCTAssertEqual(seen.withLock { $0.total }, calls.total + 1)
     }
 
     /// A missing original on this device says nothing about whether

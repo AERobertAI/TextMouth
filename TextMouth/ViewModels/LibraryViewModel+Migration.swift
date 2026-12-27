@@ -541,7 +541,7 @@ extension LibraryViewModel {
     ///
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
-    /// `commitStatistics(of:access:skips:recovery:inCloudLibrary:)`).
+    /// `commitStatistics(of:access:skips:recovery:pagesOnly:inCloudLibrary:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
     /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
@@ -584,6 +584,14 @@ extension LibraryViewModel {
                 }
             }
             for listedBook in booksNeedingStats {
+                // A shared folder keeps a complete 1.0.0 clock. Without
+                // an original ZIP this pass cannot add to its manifest
+                // either. Leave that package for the reader, which can
+                // still use any pages another device put there.
+                let pagesOnly = BookContentAnalysisService.couldHaveAudioPages(listedBook)
+                    && listedBook.totalWordCount != nil && listedBook.totalCharacterCount != nil
+                    && listedBook.audioDuration != nil
+                if pagesOnly && inCloudLibrary && listedBook.sourceFilePath == nil { continue }
                 let shouldContinue = autoreleasepool {
                     boundary.perform(.contentAnalysis) { _ -> Bool in
                         // The book as listed when the pass began, with its
@@ -591,7 +599,8 @@ extension LibraryViewModel {
                         let book = boundary.rebasedToCurrent(listedBook)
                         guard let self = self else { return false }
                         guard let summary = Self.commitStatistics(
-                            of: book, access: access, skips: skips, recovery: recovery, inCloudLibrary: inCloudLibrary
+                            of: book, access: access, skips: skips, recovery: recovery,
+                            pagesOnly: pagesOnly, inCloudLibrary: inCloudLibrary
                         ) else {
                             return true
                         }
@@ -626,6 +635,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         skips: CloudSkips,
         recovery: BookContentAnalysisService.AudioPageRecovery,
+        pagesOnly: Bool,
         inCloudLibrary: Bool
     ) -> ContentAnalysisSummary? {
         // A book whose text is being edited in the user's editor is left to
@@ -637,8 +647,6 @@ extension LibraryViewModel {
         do {
             // An otherwise complete 1.0.0 recording came here for pages
             // only. Its manifest names every track the check must see.
-            let pagesOnly = BookContentAnalysisService.couldHaveAudioPages(book)
-                && book.totalWordCount != nil && book.totalCharacterCount != nil && book.audioDuration != nil
             try access.requireOnThisMac(book, reading: pagesOnly ? .record : .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
             if pagesOnly {
