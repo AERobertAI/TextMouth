@@ -6,12 +6,21 @@ import Foundation
 /// from speech.
 package enum MarkdownMarkerWriter {
 
-    /// Before FU113 every list started at 1. Newer readers can write any
-    /// CommonMark start, inside a quotation or a list too. A number in a
-    /// paragraph's own words has its stop escaped.
+    /// Whether `markdown`, a book's stored text, has a numbered list: one that
+    /// begins at 1, as each did before FU113, or, with `anyStart`, at any
+    /// number CommonMark allows. The number opens a line, in a quotation or
+    /// another list's item too. A paragraph's own number has its stop escaped.
+    ///
+    /// It reads bytes, since the launch after an update asks this of every
+    /// book, and a pattern takes some twenty times as long.
     package static func hasNumberedList(in markdown: String, anyStart: Bool = false) -> Bool {
-        let pattern = anyStart ? #"(?m)^[ \t>-]*[0-9]{1,9}[.)] "# : #"(?m)^[ \t>-]*1\. "#
-        return markdown.range(of: pattern, options: .regularExpression) != nil
+        markdown.utf8.split(separator: UInt8(ascii: "\n")).contains { line in
+            let item = line.drop { " \t>-".utf8.contains($0) }
+            guard anyStart else { return item.starts(with: "1. ".utf8) }
+            let number = item.prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+            let rest = item[number.endIndex...]
+            return (1...9).contains(number.count) && (rest.starts(with: ". ".utf8) || rest.starts(with: ") ".utf8))
+        }
     }
 
     /// Where the next output lands in the Markdown being built.

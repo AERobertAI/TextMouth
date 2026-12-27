@@ -60,7 +60,8 @@ enum PageReaderVersions {
     /// whose stored text has such a row, such a picture, or a numbered list is
     /// read again for them (`changeToldByText(of:)`). The following versions
     /// keep a list's letters and Roman numerals (FU127), so only a book with
-    /// a numbered list needs its source when that alone has changed.
+    /// a numbered list needs its source when that alone has changed, and is
+    /// read again if the source letters one (`mayLetterLists(in:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -550,6 +551,21 @@ enum PageReaderVersions {
         return false
     }
 
+    /// Whether a document in `file`, an EPUB or a DAISY 2.02 book, gives a
+    /// numbered list letters or Roman numerals (FU127), which a text stored
+    /// before doesn't tell. Few do, and looking takes far less time than
+    /// reading the book again. True of a file that is no such package: a web
+    /// page is read again as quickly, and a Kindle book's text is packed.
+    private static func mayLetterLists(in file: URL) -> Bool {
+        guard let package = try? DAISYParser.makeFileProvider(from: file) else { return true }
+        return package.listFiles().contains { path in
+            guard ["html", "htm", "xhtml", "xht", "xml"].contains((path as NSString).pathExtension.lowercased()),
+                  let document = try? package.readFile(at: path), document.range(of: Data("<ol".utf8)) != nil else { return false }
+            return TextFileDecoder.markupText(document)
+                .range(of: #"<ol\b[^>]*\btype\s*=\s*["']?[aAiI]\b"#, options: .regularExpression) != nil
+        }
+    }
+
     /// Whether the other readers of `toldByText` would give `markdown`, a
     /// stored text, other words or numbers than it has:
     /// - a picture without words, or with its file's name for a description,
@@ -563,7 +579,8 @@ enum PageReaderVersions {
     }
 
     /// Whether the page reader of now would give a stored text other words,
-    /// asked of the text itself, for a `book` that is behind it in such a
+    /// asked of the text itself, and of the file where the text can't tell
+    /// (`mayLetterLists(in:)`), for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book, which is read
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
@@ -576,7 +593,8 @@ enum PageReaderVersions {
         if book.format == .html, stamp == "1.0.5", book.htmlArticleRequest != nil { return nil }
         let previous = self.reader(named: stamp, of: book)
         if previous == decimalReaders[book.format] {
-            return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || mayJoinLines($0) }
+            let file = book.bookFileURL
+            return { mayJoinLines($0) || (MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) && mayLetterLists(in: file)) }
         }
         if book.format == .docx, previous == "1.5.0" {
             return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }

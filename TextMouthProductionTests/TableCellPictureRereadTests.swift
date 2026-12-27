@@ -372,14 +372,35 @@ final class TableCellPictureRereadTests: XCTestCase {
     }
 
     /// The old reader recorded a list's numbers, but only the source can
-    /// say which were letters or Roman numerals. A plain book needs no read.
+    /// say which were letters or Roman numerals, and one that can't be looked
+    /// through, as here, may have them. A plain book needs no read.
     func testListsBeginningAboveOneCanHaveLettersToo() throws {
         for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3"), (.slides, "1.1.0")] {
             let book = Book(title: "Talk", format: format, filePath: "/Users/reader/Talk.pptx", md5Hash: "m", pageReaderVersion: version)
             let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
             XCTAssertTrue(changed("# Text\n\n> 4. The fourth"), format.rawValue)
             XCTAssertTrue(changed("- Item\n  20) A part"), format.rawValue)
-            XCTAssertFalse(changed("A note\n\n4\\. Plain\n\n- Item"), format.rawValue)
+            XCTAssertFalse(changed("A note\n\n4\\. Plain\n\n- Item\n\n1234567890. No list\n\n5.No list"), format.rawValue)
+        }
+    }
+
+    /// An EPUB with numbered lists is read again only if its file letters
+    /// one. Few do, so any other is only stamped.
+    func testOnlyAFileThatLettersAListIsReadAgainForIt() throws {
+        for (list, isReadAgain) in [
+            ("<ol type=\"a\"><li>Rope</li></ol>", true), ("<ol class=\"kit\"\n type = 'I' start=\"4\"><li>Rope</li></ol>", true),
+            ("<ol type=i><li>Rope</li></ol>", true), ("<ol type=\"Arabic\"><li>Rope</li></ol>", false),
+            ("<ol><li>Rope</li></ol>", false), ("<ol type=\"1\"><li>Rope <a type=\"a\">coil</a></li></ol>", false),
+        ] {
+            let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
+            let file = try PictureBookFixtures.makeEPUB(
+                documents: [(path: "text.xhtml", body: "<h1>Gear</h1><p>Take both.</p>\(list)")], files: [], addingWords: false
+            )
+            defer { try? FileManager.default.removeItem(at: file) }
+            try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
+            let old = "# Gear\n\nTake both\\.\n\n1. Rope"
+            let saved = try reading(empty, as: old, byReader: "1.0.5", position: "Take", bookmark: "Rope")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), isReadAgain ? .readAgain : .writtenWithPages, list)
         }
     }
 

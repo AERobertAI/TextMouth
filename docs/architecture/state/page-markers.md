@@ -118,7 +118,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
   A book one version behind those is read again only where its stored text has such a row, such a picture, or a numbered list (`toldByText`, `changeToldByText(of:)`); the others are stamped.
-  For the next change, letters and Roman numerals (FU127), only a numbered list in a book of `decimalReaders` or a PowerPoint XML deck needs the source.
+  For the next change, letters and Roman numerals (FU127), a numbered list in the stored text of a book of `decimalReaders` asks for the source.
+  An EPUB or a DAISY 2.02 book is read again only if one of its documents letters a list (`mayLetterLists(in:)`); a web page, a Kindle book, or a PowerPoint XML deck with a numbered list always is.
   The same versions of EPUB, HTML, MOBI and DAISY also check for a space between Chinese or Japanese characters on one saved line, since only the original tells a space from a line break (FU96).
   HTML's "1.0.8" also searches the saved page again for an Article only book still at "1.0.5", the version that shipped with the first article finder (FU36).
   The stored text cannot show whether that finder skipped the search or chose a different article.
