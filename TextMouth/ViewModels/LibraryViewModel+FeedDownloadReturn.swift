@@ -254,10 +254,7 @@ extension LibraryViewModel {
         }
 
         var updated = library
-        for row in outcome.returned {
-            guard let index = updated.books.firstIndex(where: { $0.id == row.id }) else { continue }
-            updated.books[index].fileLocation = row.fileLocation
-        }
+        updated.adoptFileLocations(of: outcome.returned, keepingFeedIndexes: false)
         let kept = updated.feedShelf.takeRows { $0.feedLink?.feedID == feedID }
         updated.feedShelf.leaveIndexAlone(of: feedID)
         library = updated

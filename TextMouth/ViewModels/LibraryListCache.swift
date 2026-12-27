@@ -312,7 +312,7 @@ final class LibraryListCache {
     /// Each book's index in `library`'s books, by ID, made once for each list
     /// revision and kept (`indexByID`).
     private func bookIndex(of library: Library) -> [UUID: Int] {
-        let index = indexByID ?? Self.index(of: library.books)
+        let index = indexByID ?? library.firstIndexByID
         indexByID = index
         return index
     }
@@ -332,13 +332,6 @@ final class LibraryListCache {
             return books.first { $0.id == id }
         }
         return nil
-    }
-
-    /// Each book's index in `books`, by ID; the first one wins should an ID
-    /// appear twice, as `LibraryViewModel.bookByID` finds the first. The
-    /// feed rows' lookup finds books by ID the same way (`FeedItemRowLookup`).
-    static func index(of books: [Book]) -> [UUID: Int] {
-        Dictionary(books.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: - Folder Counts

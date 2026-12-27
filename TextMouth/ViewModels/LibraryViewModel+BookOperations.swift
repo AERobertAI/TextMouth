@@ -589,8 +589,8 @@ extension LibraryViewModel {
         }
         // Each book is found by ID once, not by a search per affected book,
         // which for a folder of hundreds of books took a tenth of a second.
-        let originals = Self.firstIndexByID(of: library.books)
-        let proposedIndexes = Self.firstIndexByID(of: proposed.books)
+        let originals = library.firstIndexByID
+        let proposedIndexes = proposed.firstIndexByID
         var moves: [LibraryTransitionMove] = []
         for bookID in affectedBookIDs {
             guard let originalIndex = originals[bookID],
@@ -668,17 +668,11 @@ extension LibraryViewModel {
     /// rows the plan was made from, as a reader's checkpoint or another
     /// window's edit makes them differ while the packages move.
     private func rowsChanged(during plan: LibraryTransitionPlan) -> [UUID] {
-        let rows = Self.firstIndexByID(of: library.books)
+        let rows = library.firstIndexByID
         return plan.moves.compactMap { move in
             guard let index = rows[move.original.id], library.books[index] != move.original else { return nil }
             return move.original.id
         }
-    }
-
-    /// The index of each book in `books` by its ID: the first, should an
-    /// ID appear twice, as a search from the start would find it.
-    private nonisolated static func firstIndexByID(of books: [Book]) -> [UUID: Int] {
-        Dictionary(books.indices.map { (books[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The library to hold once `plan`'s packages have moved: `plan.proposed`,
