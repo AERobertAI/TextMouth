@@ -40,6 +40,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Importing its neighbor must leave no __pycache__ folder in the checkout (git does not ignore it).
+sys.dont_write_bytecode = True
 # Its own folder isn't on the path, neither here nor in a script that loads this file by its place.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import process_groups  # noqa: E402
