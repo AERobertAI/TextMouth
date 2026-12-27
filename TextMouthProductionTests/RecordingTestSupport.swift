@@ -459,6 +459,10 @@ final class FakeRecordingSaver {
         held.forEach { $0.resume() }
     }
 
+    /// The save for a test that saves nothing: one that is asked all the same
+    /// fails, as `saver` does once its saver is gone.
+    static let savesNothing: RecordingWindowModel.Saver = { _, _, _, _, _ in throw CancellationError() }
+
     /// The save to hand the window. It holds the saver weakly, so a save a
     /// window starts after its test ended fails rather than reaching a
     /// saver that is gone.
