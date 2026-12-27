@@ -702,7 +702,9 @@ extension StoreFetch {
     func mendPointer(
         in package: URL, of bookID: UUID, newest: String, mayReplace: @Sendable () async -> Bool = { true }
     ) async throws {
-        let here = try Self.marksHere(in: package, listed: [:])
+        // From before the files are read, so that a save made meanwhile is found.
+        let dates = try Dictionary(StoreBackup.files(of: package).map { ($0.path, Self.modified($0.url)) }, uniquingKeysWith: { first, _ in first })
+        let here = try Self.marksHere(in: package, listed: [:]), all = here.own.union(here.others)
         let version = try await versionHere(of: bookID, newest: newest, holding: here, isListed: false)
         let whole = try await storedManifest(named: version, of: bookID)
         /// The pointer for the files of `manifest`, whoever made that version (B161).
@@ -710,9 +712,11 @@ extension StoreFetch {
             var pointer = Self.placeholderPointer(storeID: storeID, manifestName: version, manifest: manifest)
             for (index, file) in pointer.files.enumerated() {
                 pointer.files[index].onThisDevice = file.role == "content" || !Self.isGone(file.path, in: package)
-                // Not the file's own time, so the next backup reads it. A little later, so that what the same power cut
-                // left of it can be told from a change (`StoreBackup.canBeRemnant`).
-                pointer.files[index].modified = Self.modified(package.appendingPathComponent(file.path)) + 1
+                // A file as this version has it has just been read. Any other gets no time of its own, so the next backup
+                // reads it, but a little later one, so that what the same power cut left of it can be told from a change
+                // (`StoreBackup.canBeRemnant`).
+                let isWhole = !all.isDisjoint(with: StoreBackup.travelingVersion([file.manifestEntry]))
+                pointer.files[index].modified = isWhole ? dates[file.path] ?? 0 : Self.modified(package.appendingPathComponent(file.path)) + 1
             }
             pointer.madeHere = true
             return pointer
@@ -722,7 +726,7 @@ extension StoreFetch {
         mended.unheld = unheld.isEmpty ? nil : unheld
         // TextMouth can also have been stopped as files of another version came in. Each is listed as what it is, as the
         // update does itself. Else it would go up as a change made here, over the versions that followed that one.
-        var strays = here.own.union(here.others).subtracting(StoreBackup.travelingVersion(whole.files))
+        var strays = all.subtracting(StoreBackup.travelingVersion(whole.files))
         if !strays.isEmpty {
             let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
             var came = whole

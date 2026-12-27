@@ -2258,6 +2258,8 @@ final class StoreUpdateTests: XCTestCase {
                 let outcome = try await mend(world.first, to: newest, in: world)
                 XCTAssertEqual(outcome.keptBothFiles, isChangedHere && isBookChangedThere, told)
                 XCTAssertFalse(StoreFetch.isMissingFiles(world.first), told)
+                // What is as the version has it was read for the mending, and isn't read again.
+                XCTAssertEqual(look(world.first, world, recorded: newest, held: newest), isChangedHere ? .changed : .unchanged, told)
                 XCTAssertEqual(try keptFiles(in: world.first), outcome.keptBothFiles ? [theirs] : [], told)
 
                 let next = try world.backup.back(up: world.first, bookID: bookID)
