@@ -780,7 +780,7 @@ struct StorageSettingsView: View {
         let isAvailable = unavailability == nil
         HStack {
             Button(StorageLocationWording.chooserTitle(isLibraryAvailable: isAvailable)) {
-                chooseFolder()
+                chooseFolder(comparing: false)
             }
             .accessibilityLabel(StorageLocationWording.chooserLabel(isLibraryAvailable: isAvailable))
             .accessibilityHint(StorageLocationWording.chooserHint(isLibraryAvailable: isAvailable))
@@ -796,7 +796,7 @@ struct StorageSettingsView: View {
                 // confirmation points here: a read-only look at what another
                 // copy of this library holds that this one doesn't.
                 Button(LibraryComparisonWording.buttonTitle) {
-                    chooseFolderToCompare()
+                    chooseFolder(comparing: true)
                 }
                 .accessibilityLabel(LibraryComparisonWording.title)
                 .accessibilityHint(LibraryComparisonWording.buttonHint)
@@ -962,42 +962,22 @@ struct StorageSettingsView: View {
     }
     #endif
 
-    /// Opens the folder chooser, as a sheet on the Settings window, and
-    /// shows the Compare Libraries sheet for the folder chosen.
-    private func chooseFolderToCompare() {
+    /// Compare Libraries only reads the chosen folder. The location
+    /// chooser first assesses what the folder can hold.
+    private func chooseFolder(comparing: Bool) {
         #if os(macOS)
-        let panel = Self.makeCompareFolderPanel().makePanel()
-        let compareChosenFolder: (NSApplication.ModalResponse) -> Void = { response in
+        let settings = comparing ? Self.makeCompareFolderPanel()
+            : Self.makeLibraryFolderPanel(isLibraryAvailable: unavailability == nil)
+        let panel = settings.makePanel()
+        panel.present(on: NSApp.keyWindow) { response in
             guard response == .OK, let folder = panel.url else { return }
-            compareRequest = CompareRequest(folder: folder)
+            if comparing {
+                compareRequest = CompareRequest(folder: folder)
+            } else {
+                assess(folder)
+            }
         }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: compareChosenFolder)
-        } else {
-            panel.begin(completionHandler: compareChosenFolder)
-        }
-        #else
-        // Phase 0: iOS has no folder panel yet, as for choosing a library.
         #endif
-    }
-
-    /// Opens the folder chooser, as a sheet on the Settings window, and
-    /// looks at the folder chosen.
-    private func chooseFolder() {
-        #if os(macOS)
-        let panel = Self.makeLibraryFolderPanel(isLibraryAvailable: unavailability == nil).makePanel()
-        let assessChosenFolder: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .OK, let folder = panel.url else { return }
-            assess(folder)
-        }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: assessChosenFolder)
-        } else {
-            panel.begin(completionHandler: assessChosenFolder)
-        }
-        #else
-        // Phase 0: iOS has no folder panel, so choosing a folder does nothing yet; phase 1 uses a file importer.
-    #endif
     }
 
     /// Looks at `folder` off the main thread (`StorageDestinationAssessment`)

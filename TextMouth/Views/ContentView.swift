@@ -507,7 +507,7 @@ struct LibraryWindowView: View {
         let origin = ImportOrigin(window: hostWindow)
         let addsToReadingList = shownView.addsImportedBooksToReadingList
         let viewModel = libraryViewModel
-        let importChosenFolders: (NSApplication.ModalResponse) -> Void = { response in
+        panel.present(on: hostWindow) { response in
             guard response == .OK else { return }
             viewModel.importDAISYFolders(
                 panel.urls,
@@ -515,11 +515,6 @@ struct LibraryWindowView: View {
                 from: origin,
                 addingToReadingList: addsToReadingList
             )
-        }
-        if let hostWindow {
-            panel.beginSheetModal(for: hostWindow, completionHandler: importChosenFolders)
-        } else {
-            panel.begin(completionHandler: importChosenFolders)
         }
         #else
         // Importing folders on iPhone is phase 1's: there is no folder

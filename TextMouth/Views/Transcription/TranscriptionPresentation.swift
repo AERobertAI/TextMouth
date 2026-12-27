@@ -351,18 +351,13 @@ final class TranscriptionPresenter: ObservableObject {
         if let folder {
             panel.directoryURL = folder
         }
-        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+        panel.present(on: window) { [weak self] response in
             guard let self else { return }
             self.isChoosingTranscriptFile = false
             guard response == .OK, let url = panel.url else { return }
             Task {
                 await self.attachTranscript(fileAt: url, to: book, library: library, window: window)
             }
-        }
-        if let window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
         }
     }
     #endif

@@ -108,14 +108,9 @@ struct KeptCopiesSheet: View {
     /// Asks for a folder, and copies the files of `copy` there.
     private func export(_ copy: KeptCopiesModel.Copy) {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
-        let take: (NSApplication.ModalResponse) -> Void = { [model] response in
+        panel.present(on: NSApp.keyWindow) { [model] response in
             guard response == .OK, let folder = panel.url else { return }
             Self.say(in: model) { await model.export(copy, to: folder) }
-        }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: take)
-        } else {
-            panel.begin(completionHandler: take)
         }
     }
 
