@@ -66,6 +66,10 @@ final class MarkdownPageMarkerTests: XCTestCase {
         // Characters count, not scalars or bytes: a book emoji is one.
         let books = String(repeating: "📖", count: 40)
         XCTAssertEqual(marker(books).label, String(repeating: "📖", count: 32))
+        // A line break becomes a space. The preceding Arabic number sign
+        // and the following accent then share that space's character.
+        let joined = String(repeating: "\u{0600}\r\n\u{301}", count: 80)
+        XCTAssertEqual(marker("Page: " + joined).label, String(repeating: "\u{0600} \u{301}", count: 32))
         // A cut that ends just after spaces is trimmed again.
         let spaced = String(repeating: "a", count: 31) + "b" + "   more text"
         XCTAssertEqual(marker(spaced).label, String(repeating: "a", count: 31) + "b")

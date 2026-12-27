@@ -33,13 +33,14 @@ extension StringProtocol {
     }
 
     /// Some file formats count a character as space only when all its scalars are.
-    /// Inline the test so even a long page label takes one pass and no array of words.
+    /// With a requested prefix the result may end anywhere past that prefix.
     @inlinable @inline(__always)
-    func collapsingWhitespace(where isWhitespace: (Character) -> Bool) -> String {
+    func collapsingWhitespace(minimumPrefix: Int? = nil, where isWhitespace: (Character) -> Bool) -> String {
         guard let first = firstIndex(where: isWhitespace) else { return String(self) }
         var result = String(self[..<first])
         // A separator belongs between words, never at either end.
         var needsSpace = !result.isEmpty
+        var appended = 0
         for character in self[index(after: first)...] {
             if isWhitespace(character) {
                 needsSpace = !result.isEmpty
@@ -50,6 +51,15 @@ extension StringProtocol {
                 needsSpace = false
             }
             result.append(character)
+            // A mark can join the space before it. Count whole characters in
+            // batches and leave the last one free to combine with what follows.
+            if let minimumPrefix {
+                appended += 1
+                if appended == minimumPrefix {
+                    if result.count > minimumPrefix { break }
+                    appended = 0
+                }
+            }
         }
         return result
     }
