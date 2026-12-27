@@ -603,6 +603,26 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(prepared.putNear.bookmarkNumbers, [2])
     }
 
+    /// A word used for matching can begin inside a Devanagari conjunct.
+    /// Separate tied marks at whole characters whether moving on or back.
+    func testSeparatedMarksCannotSplitACharacter() throws {
+        let line = "नमस्कार दुनिया"
+        let text = DocumentContent(title: "", author: "", chapters: [Chapter(text: line)])
+        let words = BookWords(content: text)
+        let second = try place(of: "दुनिया", in: text).place.offset
+        for offset in [0, second] {
+            let here = TextPlace(chapter: 0, offset: offset)
+            let anchor = try XCTUnwrap(TextAnchor(capturingAt: here, in: words))
+            var book = Book(title: "", author: "", format: .audio, filePath: "", md5Hash: "")
+            book.bookmarks = [1, 2].map {
+                Bookmark(number: $0, chapterIndex: 0, characterOffset: offset, anchor: anchor)
+            }
+            let moved = try NarratedPlaces.movedToText(placesOf: book, recording: nil, transcript: nil, text: text)
+            XCTAssertEqual(moved.places.bookmarks.map(\.characterOffset), [0, second])
+            XCTAssertEqual(moved.putNear.bookmarkNumbers, offset == 0 ? [2] : [1])
+        }
+    }
+
     /// Without timed words, use the share of the whole recording, tell the listener which places
     /// were estimated, and leave a finished book finished.
     func testReplacingANarrationWithoutWordsReportsEstimatesInTheText() throws {

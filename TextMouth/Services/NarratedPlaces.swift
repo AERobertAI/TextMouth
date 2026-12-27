@@ -250,14 +250,22 @@ enum NarratedPlaces {
         }
     }
 
-    /// `offsets`, which ascend, each moved on as little as sets it apart from the one before, and back where that would
-    /// pass the end of a chapter `chapterLength` long. Only a chapter with more places than tenths of a second has two at one.
-    static func keptApart(_ offsets: [Int], chapterLength: Int) -> [Int] {
+    /// Move tied places forward, backing up at the chapter's end.
+    /// Every tenth of a second is usable. In text, check only the new
+    /// stops, without walking the whole chapter again for a pair of marks.
+    static func keptApart(_ offsets: [Int], chapterLength: Int, usable: (Int) -> Bool = { _ in true }) -> [Int] {
         var apart = offsets
-        for index in apart.indices.dropFirst() { apart[index] = max(apart[index], apart[index - 1] + 1) }
+        for index in apart.indices.dropFirst() where apart[index] <= apart[index - 1] {
+            var next = apart[index - 1] + 1
+            while next < chapterLength && !usable(next) { next += 1 }
+            apart[index] = next
+        }
         var latest = max(0, chapterLength - 1)
         for index in apart.indices.reversed() {
-            apart[index] = min(apart[index], latest)
+            if apart[index] > latest {
+                while latest > 0 && !usable(latest) { latest -= 1 }
+                apart[index] = latest
+            }
             latest = max(0, apart[index] - 1)
         }
         return apart
@@ -430,8 +438,16 @@ enum NarratedPlaces {
             // A bookmark after the final word has its own stop. Leave
             // room for it only if one already belongs there.
             let stops = offsets.last == count ? count + 1 : count
-            for (index, offset) in zip(inOrder, keptApart(offsets, chapterLength: stops)) {
-                if words.word(at: places[index]) != first + offset { distinct[index] = words.start(ofWord: first + offset) }
+            // FineWords splits at some combining marks. A search can
+            // use both halves of a conjunct, but a reader can't stop there.
+            let text = words.texts[chapter]
+            let apart = keptApart(offsets, chapterLength: stops) { word in
+                guard word < count else { return true }
+                let start = String.Index(utf16Offset: words.starts[first + word], in: text)
+                return String.Index(start, within: text) != nil
+            }
+            for index in inOrder.indices where offsets[index] != apart[index] {
+                distinct[inOrder[index]] = words.start(ofWord: first + apart[index])
             }
         }
         return distinct

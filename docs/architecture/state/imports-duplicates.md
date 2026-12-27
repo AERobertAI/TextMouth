@@ -126,9 +126,11 @@ An old track whose accented name was misread before B188 first gets its right na
 A recording and a text keep the ID, the place in the library and the hand-edited metadata.
 They also keep the saved places if both came from the same file or the recording has its publisher's timed words (`NarratedPlaces.canFollow`).
 For a recording in place of text, each place goes to the time where the recording reads its words, or near them (FU83).
-For text in place of a recording, `movedToText` looks for saved words, then the sentence at the saved time, using the same sentence lookup as Where Am I and one `PlaceRelocator` for the book.
+For text in place of a recording, `movedToText` first checks the words saved before the book became a recording, when the time still matches (`AudioEditPlaces.Mark.text`, B272).
+It then checks the place's own words and the sentence at the saved time, using the same sentence lookup as Where Am I and one `PlaceRelocator` for the book.
 A time without a match goes to the same share of the text.
-Bookmarks that coincide move apart to word starts, and an ambiguous heading waits without skipping a section.
+Bookmarks that coincide move apart to word starts that leave each character whole.
+A bookmark at the end stays there, and an ambiguous heading waits without skipping a section.
 If the recording loses its timed words after the question promised to keep places and nothing else proves a match, `finishReplacing` undoes the preparation (FU111).
 The listener is told which could only be put near (`NarratedPlaces.PutNear`), and when the places can't be worked out (`NarratedPlaces.NotMoved`), nothing is replaced.
 Everything else is the new copy's: its file and text, what reading them measured, its title and author where the user edited neither, and where it came from.
