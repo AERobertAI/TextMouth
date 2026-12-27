@@ -337,6 +337,14 @@ final class RichDocumentMarkupTests: XCTestCase {
             """)
     }
 
+    /// The numbers of a level that never begins again go on under the next item.
+    func testALevelOfRichTextThatNeverBeginsAgainGoesOn() throws {
+        let level = #"{\listlevel\levelnfc0\levelstartat1"#
+        let head = #"{\*\listtable{\list"# + level + "}" + level + #"\levelnorestart1}\listid7}}{\*\listoverridetable{\listoverride\listid7\ls1}}"#
+        let items = [(0, "One"), (1, "Alpha"), (0, "Two"), (1, "Beta")].map { #"\pard\ls1\ilvl\#($0) "# + $1 + #"\par "# }.joined()
+        try check([("rich text", rtf(items, head: head))], readAs: "1. One\n    1. Alpha\n2. Two\n    2. Beta")
+    }
+
     /// Two numbered lists with nothing between them stay two, each with its
     /// own numbers, and an item that starts again begins a list of its own.
     func testListsSideBySideStayApart() throws {
@@ -684,15 +692,30 @@ final class RichDocumentMarkupTests: XCTestCase {
         let sides = "<w:pBdr><w:top w:val=\"single\"/><w:bottom w:val=\"single\"/></w:pBdr>"
         let none = "<w:pBdr><w:top w:val=\"nil\"/><w:bottom w:val=\"none\"/></w:pBdr>"
         let word = "<w:p><w:pPr>\(sides)</w:pPr>\(docxRun("In a box"))</w:p><w:p><w:pPr>\(sides)</w:pPr></w:p>"
-            + "<w:p><w:pPr>\(sides)</w:pPr>\(docxRun("Its end"))</w:p><w:p><w:pPr>\(none)</w:pPr></w:p>" + wordParagraph("After")
+            + "<w:p><w:pPr>\(sides)</w:pPr>\(docxRun("Its end"))</w:p>" + wordParagraph("After") + "<w:p><w:pPr>\(none)</w:pPr></w:p>" + wordParagraph("End")
         let styles = """
             <style:style style:name="Box" style:family="paragraph"><style:paragraph-properties fo:border="0.5pt solid #000000"/></style:style>\
             <style:style style:name="None" style:family="paragraph" style:parent-style-name="Box"><style:paragraph-properties fo:border="none"/></style:style>
             """
         let open = "<text:p text:style-name=\"Box\">In a box</text:p><text:p text:style-name=\"Box\"/><text:p text:style-name=\"Box\">Its end</text:p>"
-            + "<text:p text:style-name=\"None\"/><text:p>After</text:p>"
-        let rich = #"\pard\brdrt\brdrs\brdrb\brdrs In a box\par\par Its end\par\pard\brdrt\brdrnil\brdrb\brdrnone\par\pard After\par"#
+            + "<text:p>After</text:p><text:p text:style-name=\"None\"/><text:p>End</text:p>"
+        let rich = #"\pard\brdrt\brdrs\brdrb\brdrs In a box\par\par Its end\par\pard After\par\pard\brdrt\brdrnil\brdrb\brdrnone\par\pard End\par"#
         try check([("Word document", docx(word)), ("OpenDocument", makeODT(body: open, automaticStyles: styles)), ("rich text", rtf(rich))],
-                   readAs: "In a box\n\nIts end\n\nAfter")
+                   readAs: "In a box\n\nIts end\n\nAfter\n\nEnd")
+    }
+
+    /// A line in a cell is none, since the cell is one line of its table, and
+    /// takes nothing from the line after the table.
+    func testALineInACellIsNone() throws {
+        let line = "<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\"/></w:pBdr></w:pPr></w:p>"
+        let styles = "<style:style style:name=\"L\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"1pt solid #000000\"/></style:style>"
+        let open = "<text:p text:style-name=\"L\"/>", rich = #"\pard\intbl\brdrb\brdrs "#
+        try check([
+            ("Word document", docx(wordTable([[wordParagraph("Rope") + line + wordParagraph("Sail"), wordParagraph("Oar") + line]]) + line + wordParagraph("After"))),
+            ("OpenDocument", makeODT(body: openTable([[openParagraph("Rope") + open + openParagraph("Sail"), openParagraph("Oar") + open]]) + open + openParagraph("After"),
+                                     automaticStyles: styles)),
+            ("rich text", rtf(#"\trowd\cellx1000\cellx2000\pard\intbl Rope\par"# + rich + #"\par\pard\intbl Sail\cell Oar\par"# + rich
+                              + #"\cell\row\pard\brdrb\brdrs\par\pard After\par"#)),
+        ], readAs: "| Rope Sail | Oar |\n| --- | --- |\n\n---\n\nAfter")
     }
 }
