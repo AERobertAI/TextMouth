@@ -54,17 +54,16 @@ final class KeptCopiesSheetTests: XCTestCase {
         let offer = KeptCopiesOffer(summary: "2, 1 MB")
         let epub = EPUBMetadata(title: "Harbour Pilots", author: "Port Authority", publisher: "", publicationDate: "",
                                 isbn: "", language: "", identifier: "", epubVersion: "3.0")
-        let editors = [
-            MetadataEditorView(metadata: epub, isEPUB: true, onSave: { _, _, _ in .success(nil) }),
-            MetadataEditorView(audioMetadata: AudioMetadata(), onSave: { _, _ in }),
-        ]
-        for editor in editors {
+        // Look for the same row in each editor's own form.
+        func checkRow(in editor: some View) {
             withHostedView(editor.environment(\.keptCopies, offer), size: NSSize(width: 450, height: 700),
                            until: { self.hasButton("Kept Copies, 2, 1 MB", in: $0) }) { hosting in
                 let labels = clientElements(in: hosting).compactMap { $0.accessibilityLabel() }
                 XCTAssertTrue(hasButton("Kept Copies, 2, 1 MB", in: hosting), "\(labels)")
             }
         }
+        checkRow(in: EPUBMetadataEditor(metadata: epub, canWriteToFile: true, onSave: { _, _, _ in .success(nil) }))
+        checkRow(in: AudioMetadataEditor(audioMetadata: AudioMetadata(), onSave: { _, _ in }))
     }
 
     /// During a slow export the name stays readable, but the menu and the VoiceOver rotor must both stop offering

@@ -2,119 +2,20 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-/// Unified metadata editor for both EPUB and audio books.
-/// Shows editable fields appropriate to the book format and read-only fields
-/// extracted from the file. For EPUBs, optionally writes changes back to the
-/// library's copy of the EPUB file, never to the file it was imported from;
-/// a save that fails keeps the editor open with the edits and shows why
-/// (TODO A09).
-///
-/// The editor keeps the metadata it opened with for as long as it is open
-/// and hands it to its save beside the edits, so the save changes, and
-/// records as edited by hand, only what the user changed here
-/// (`Book.MetadataEdit`). Whoever shows the editor may make it again with
-/// newer metadata while it is open, as the reader's Book Info does when the
-/// library changes the book; the edits and what it opened with stay.
-struct MetadataEditorView: View {
-    @State private var editedEPUBMetadata: EPUBMetadata
-    @State private var editedAudioMetadata: AudioMetadata
-    /// The EPUB metadata the editor opened with, handed to `onSaveEPUB`.
-    @State private var openedEPUBMetadata: EPUBMetadata
-    /// The audio metadata the editor opened with, handed to `onSaveAudio`.
-    @State private var openedAudioMetadata: AudioMetadata
-    @State private var writeToFile = false
-    /// Why the last save failed (an EPUB's write, or a title emptied), shown
-    /// above the buttons until the user changes an edit or the choice to
-    /// write the file.
-    @State private var failureMessage: String?
-    /// The read-only Transcript detail: what the audiobook's transcript came
-    /// from, empty until it is read and for a book without a transcript.
-    @StateObject private var transcript = TranscriptBookInfoModel()
-    /// The book's kept copies, whose row stands after the read-only details (FU104).
+/// One Book Information sheet around the format's own form sections.
+/// Cancel is the only way to close without saving. Keep the error beside
+/// the buttons so a failed write never costs the user their edits.
+private struct MetadataEditorChrome<Fields: View>: View {
     @Environment(\.keptCopies) private var keptCopies
     @Environment(\.dismiss) private var dismiss
 
-    let isEPUB: Bool
-    let isAudio: Bool
-    /// Which of the book's fields the user edited by hand, said after the
-    /// label of each such field (`MetadataEditorWording.fieldLabel`).
-    let editedByHand: Set<Book.MetadataField>
-    /// The audiobook being shown, whose transcript the read-only Transcript
-    /// detail tells of; nil for an EPUB and where the book is not known.
-    let transcriptBook: Book?
-    /// Saves EPUB metadata: the edits, and the metadata the editor opened
-    /// with, writing the library's copy of the EPUB file too when the Bool
-    /// is true; returns what happened, which the caller has announced. The
-    /// editor closes after a success; after a failure it stays open with the
-    /// edits and shows why.
-    let onSaveEPUB: ((_ edited: EPUBMetadata, _ opened: EPUBMetadata, _ writeToFile: Bool) -> OperationOutcome)?
-    /// Saves audio metadata: the edits, and the metadata the editor opened
-    /// with.
-    let onSaveAudio: ((_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void)?
-
-    /// Initialize for an EPUB book. `editedByHand` is the fields the user
-    /// typed (`Book.fieldsEditedByHand`), which the labels say.
-    init(
-        metadata: EPUBMetadata,
-        isEPUB: Bool,
-        editedByHand: Set<Book.MetadataField> = [],
-        onSave: @escaping (_ edited: EPUBMetadata, _ opened: EPUBMetadata, _ writeToFile: Bool) -> OperationOutcome
-    ) {
-        self._editedEPUBMetadata = State(initialValue: metadata)
-        self._openedEPUBMetadata = State(initialValue: metadata)
-        self._editedAudioMetadata = State(initialValue: AudioMetadata())
-        self._openedAudioMetadata = State(initialValue: AudioMetadata())
-        self.isEPUB = isEPUB
-        self.isAudio = false
-        self.editedByHand = editedByHand
-        self.transcriptBook = nil
-        self.onSaveEPUB = onSave
-        self.onSaveAudio = nil
-    }
-
-    /// Initialize for an audio book. `editedByHand` is the fields the user
-    /// typed (`Book.fieldsEditedByHand`), which the labels say. `book`, when
-    /// given, is the audiobook itself, whose transcript the Transcript detail
-    /// tells of.
-    init(
-        audioMetadata: AudioMetadata,
-        editedByHand: Set<Book.MetadataField> = [],
-        book: Book? = nil,
-        onSave: @escaping (_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void
-    ) {
-        self._editedEPUBMetadata = State(initialValue: Self.noEPUBMetadata)
-        self._openedEPUBMetadata = State(initialValue: Self.noEPUBMetadata)
-        self._editedAudioMetadata = State(initialValue: audioMetadata)
-        self._openedAudioMetadata = State(initialValue: audioMetadata)
-        self.isEPUB = false
-        self.isAudio = true
-        self.editedByHand = editedByHand
-        self.transcriptBook = book
-        self.onSaveEPUB = nil
-        self.onSaveAudio = onSave
-    }
-
-    /// The EPUB metadata an audio book's editor holds, which it never
-    /// shows or saves.
-    private static let noEPUBMetadata = EPUBMetadata(
-        title: "", author: "", publisher: "", publicationDate: "",
-        isbn: "", language: "", identifier: "", epubVersion: ""
-    )
-
-    /// The accessibility label of the field `field`, `label` with "edited
-    /// by hand" after it when the user typed it.
-    private func fieldLabel(_ label: String, for field: Book.MetadataField) -> String {
-        MetadataEditorWording.fieldLabel(label, for: field, in: editedByHand)
-    }
-
-    /// The lines of the book's series and narrator (FR110, FR114), after its
-    /// author's, drawn as the other fields are.
-    private func detailsFields(_ details: Binding<NamedDetails>, openedWith opened: Book.MetadataValues) -> some View {
-        BookDetailsFields(details, openedWith: opened, isAudiobook: isAudio, editedByHand: editedByHand) { name, field, text in
-            TextField(name, text: text)
-                .accessibilityLabel(fieldLabel(name, for: field))
-        }
-    }
+    /// Read the field again at Save, even before the next redraw.
+    @Binding var title: String
+    let openedTitle: String
+    let saveLabel: String
+    @Binding var failureMessage: String?
+    let onSave: (DismissAction) -> Void
+    @ViewBuilder let fields: () -> Fields
 
     var body: some View {
         VStack(spacing: 0) {
@@ -129,16 +30,7 @@ struct MetadataEditorView: View {
 
             Divider()
 
-            Form {
-                if isAudio {
-                    audioEditableSection
-                    audioReadOnlySection
-                } else {
-                    epubEditableSection
-                    epubReadOnlySection
-                    epubWriteBackSection
-                }
-            }
+            Form { fields() }
 
             Divider()
 
@@ -154,89 +46,98 @@ struct MetadataEditorView: View {
                 Spacer()
                 Button(CommonWording.save, action: save)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .accessibilityLabel(saveButtonAccessibilityLabel)
+                    .accessibilityLabel(saveLabel)
             }
             .padding()
         }
         .frame(width: 450, height: 640 + keptCopies.height)
-        .navigationTitle(MetadataEditorWording.navigationTitle(bookTitle: isAudio ? editedAudioMetadata.title : editedEPUBMetadata.title))
-        // The transcript is read off the main thread, without downloading
-        // it; the Transcript row shows once it has answered.
-        .task(id: transcriptBook?.id) {
-            await transcript.load(for: transcriptBook)
-        }
-        // A reason that no longer applies is never read beside new input.
-        .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
-        .clearingFailure($failureMessage, whenChanged: editedAudioMetadata.title)
-        .clearingFailure($failureMessage, whenChanged: writesToFile)
+        .navigationTitle(MetadataEditorWording.navigationTitle(bookTitle: title))
     }
 
-    // MARK: - Saving
-
-    /// Saves the edits the way the book's format needs.
+    /// Refuse an emptied title before either editor dismisses or changes the library.
     private func save() {
-        // A title the user emptied is refused here, in the editor, which stays
-        // open with their edits and says why, so a book is never left with no
-        // name to hear in the library, the windows, or Now Playing.
-        let openedTitle = isAudio ? openedAudioMetadata.title : openedEPUBMetadata.title
-        let editedTitle = isAudio ? editedAudioMetadata.title : editedEPUBMetadata.title
-        if Book.MetadataEdit.clearsTitle(opened: openedTitle, edited: editedTitle) {
+        if Book.MetadataEdit.clearsTitle(opened: openedTitle, edited: title) {
             failureMessage = MetadataEditorWording.titleCleared
             VoiceOverAnnouncer.announce(MetadataEditorWording.titleCleared)
             return
         }
-        if isAudio {
-            saveAudioAfterClosing()
-        } else {
-            saveEPUB()
-        }
+        onSave(dismiss)
+    }
+}
+
+/// How the two editors say which fields the user has edited by hand.
+@MainActor
+private struct MetadataEditorLabels {
+    let editedByHand: Set<Book.MetadataField>
+
+    /// Include the hand-edit marker in the control's own label.
+    func fieldLabel(_ label: String, for field: Book.MetadataField) -> String {
+        MetadataEditorWording.fieldLabel(label, for: field, in: editedByHand)
     }
 
-    /// Saves EPUB edits while the editor is still open, because writing the
-    /// library's copy of the file can fail (TODO A09). The editor closes only
-    /// after a success. After a failure it stays open with the user's edits
-    /// and shows why, so the user can turn off writing to the file or try
-    /// again; the caller has already announced the failure.
-    private func saveEPUB() {
-        guard let onSaveEPUB else { return }
-        let outcome = onSaveEPUB(editedEPUBMetadata, openedEPUBMetadata, writesToFile)
-        if outcome.succeeded {
-            dismiss()
-        } else {
-            failureMessage = outcome.failureMessage
+    /// The original values decide which details appear, even as the user types.
+    func detailsFields(_ details: Binding<NamedDetails>, openedWith opened: Book.MetadataValues, isAudiobook: Bool) -> some View {
+        BookDetailsFields(details, openedWith: opened, isAudiobook: isAudiobook, editedByHand: editedByHand) { name, field, text in
+            TextField(name, text: text)
+                .accessibilityLabel(fieldLabel(name, for: field))
         }
     }
+}
 
-    /// Saves audio edits, which write no file, after closing the editor, so
-    /// the sheet closes before the shared update can move window focus.
-    private func saveAudioAfterClosing() {
-        // Capture the edits, and what the editor opened with, before
-        // dismissing.
+// MARK: - Audio
+
+/// The audiobook editor keeps the original and edited values in state.
+/// A library refresh can rebuild the sheet while the user types. Save
+/// compares against that original so it changes only the user's fields.
+struct AudioMetadataEditor: View {
+    @State private var editedAudioMetadata: AudioMetadata
+    @State private var openedAudioMetadata: AudioMetadata
+    @State private var failureMessage: String?
+    @StateObject private var transcript = TranscriptBookInfoModel()
+    private let transcriptBook: Book?
+    private let labels: MetadataEditorLabels
+    private let onSave: (AudioMetadata, AudioMetadata) -> Void
+
+    /// Seed both copies once. Only a known book can supply a transcript.
+    init(
+        audioMetadata: AudioMetadata,
+        editedByHand: Set<Book.MetadataField> = [],
+        book: Book? = nil,
+        onSave: @escaping (_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void
+    ) {
+        _editedAudioMetadata = State(initialValue: audioMetadata)
+        _openedAudioMetadata = State(initialValue: audioMetadata)
+        transcriptBook = book
+        labels = MetadataEditorLabels(editedByHand: editedByHand)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        MetadataEditorChrome(
+            title: $editedAudioMetadata.title, openedTitle: openedAudioMetadata.title,
+            saveLabel: MetadataEditorWording.saveAudioLabel, failureMessage: $failureMessage,
+            onSave: saveAudioAfterClosing
+        ) {
+            audioEditableSection
+            audioReadOnlySection
+        }
+        .task(id: transcriptBook?.id) { await transcript.load(for: transcriptBook) }
+        .clearingFailure($failureMessage, whenChanged: editedAudioMetadata.title)
+    }
+
+    /// Capture both snapshots before closing. The update that can move
+    /// window focus must wait until the next turn of the main queue.
+    private func saveAudioAfterClosing(_ dismiss: DismissAction) {
         let audioMeta = editedAudioMetadata
         let opened = openedAudioMetadata
         let choice = transcript
-        let saveAudio = onSaveAudio
+        let saveAudio = onSave
         dismiss()
         DispatchQueue.main.async {
             choice.saveNarration()
-            saveAudio?(audioMeta, opened)
+            saveAudio(audioMeta, opened)
         }
     }
-
-    /// Whether Save writes the library's copy of the EPUB file too: only an
-    /// EPUB's can be written, and only when the user asks.
-    private var writesToFile: Bool {
-        isEPUB && writeToFile
-    }
-
-    /// What VoiceOver says for Save. For an EPUB it says where the metadata
-    /// goes, following the choice to write the file; audio metadata only
-    /// ever goes to the library.
-    private var saveButtonAccessibilityLabel: String {
-        isAudio ? MetadataEditorWording.saveAudioLabel : EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile)
-    }
-
-    // MARK: - Audio Sections
 
     /// Editable fields for audio books: title, artist, the details every
     /// book may have, album, genre, year, each labeled "edited by hand" when
@@ -244,21 +145,23 @@ struct MetadataEditorView: View {
     private var audioEditableSection: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
             TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.artistLabel, for: .author))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.artistLabel, for: .author))
 
-            detailsFields($editedAudioMetadata.details, openedWith: Book.MetadataField.values(in: openedAudioMetadata))
+            labels.detailsFields(
+                $editedAudioMetadata.details, openedWith: Book.MetadataField.values(in: openedAudioMetadata), isAudiobook: true
+            )
 
             TextField(MetadataEditorWording.albumField, text: $editedAudioMetadata.album)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.albumLabel, for: .audioAlbum))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.albumLabel, for: .audioAlbum))
 
             TextField(MetadataEditorWording.genreField, text: $editedAudioMetadata.genre)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.genreField, for: .audioGenre))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.genreField, for: .audioGenre))
 
             TextField(MetadataEditorWording.yearField, text: $editedAudioMetadata.year)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.yearField, for: .audioYear))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.yearField, for: .audioYear))
 
             NarrationPicker(model: transcript)
         } header: {
@@ -299,8 +202,61 @@ struct MetadataEditorView: View {
                 .accessibilityAddTraits(.isHeader)
         }
     }
+}
 
-    // MARK: - EPUB Sections
+// MARK: - EPUB
+
+/// The rich text editor can also show metadata for a book whose file
+/// cannot be written. Only an EPUB can offer the write-back switch.
+struct EPUBMetadataEditor: View {
+    @State private var editedEPUBMetadata: EPUBMetadata
+    @State private var openedEPUBMetadata: EPUBMetadata
+    @State private var writeToFile = false
+    @State private var failureMessage: String?
+    private let canWriteToFile: Bool
+    private let labels: MetadataEditorLabels
+    private let onSave: (EPUBMetadata, EPUBMetadata, Bool) -> OperationOutcome
+
+    /// Keep the edits and their baseline through every rebuild of the open sheet.
+    init(
+        metadata: EPUBMetadata,
+        canWriteToFile: Bool,
+        editedByHand: Set<Book.MetadataField> = [],
+        onSave: @escaping (_ edited: EPUBMetadata, _ opened: EPUBMetadata, _ writeToFile: Bool) -> OperationOutcome
+    ) {
+        _editedEPUBMetadata = State(initialValue: metadata)
+        _openedEPUBMetadata = State(initialValue: metadata)
+        self.canWriteToFile = canWriteToFile
+        labels = MetadataEditorLabels(editedByHand: editedByHand)
+        self.onSave = onSave
+    }
+
+    /// The library's copy is written only if the book permits it and the user asks.
+    private var writesToFile: Bool { canWriteToFile && writeToFile }
+
+    var body: some View {
+        MetadataEditorChrome(
+            title: $editedEPUBMetadata.title, openedTitle: openedEPUBMetadata.title,
+            saveLabel: EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile),
+            failureMessage: $failureMessage, onSave: saveEPUB
+        ) {
+            epubEditableSection
+            epubReadOnlySection
+            epubWriteBackSection
+        }
+        .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
+        .clearingFailure($failureMessage, whenChanged: writesToFile)
+    }
+
+    /// A failed write has already been announced. Leave the sheet open for a retry.
+    private func saveEPUB(_ dismiss: DismissAction) {
+        let outcome = onSave(editedEPUBMetadata, openedEPUBMetadata, writesToFile)
+        if outcome.succeeded {
+            dismiss()
+        } else {
+            failureMessage = outcome.failureMessage
+        }
+    }
 
     /// Editable fields for EPUBs: title, author, the details every book may
     /// have, publisher, publication date, each labeled "edited by hand" when
@@ -308,18 +264,20 @@ struct MetadataEditorView: View {
     private var epubEditableSection: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedEPUBMetadata.title)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
             TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.authorField, for: .author))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.authorField, for: .author))
 
-            detailsFields($editedEPUBMetadata.details, openedWith: Book.MetadataField.values(in: openedEPUBMetadata))
+            labels.detailsFields(
+                $editedEPUBMetadata.details, openedWith: Book.MetadataField.values(in: openedEPUBMetadata), isAudiobook: false
+            )
 
             TextField(MetadataEditorWording.publisherField, text: $editedEPUBMetadata.publisher)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.publisherField, for: .publisher))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.publisherField, for: .publisher))
 
             TextField(MetadataEditorWording.publicationDateField, text: $editedEPUBMetadata.publicationDate)
-                .accessibilityLabel(fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate))
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate))
         } header: {
             Text(MetadataEditorWording.editableHeading)
                 .accessibilityAddTraits(.isHeader)
@@ -374,7 +332,7 @@ struct MetadataEditorView: View {
     /// (TODO A09).
     @ViewBuilder
     private var epubWriteBackSection: some View {
-        if isEPUB {
+        if canWriteToFile {
             Section {
                 Toggle(EPUBMetadataSaveWording.writeBackToggleTitle, isOn: $writeToFile)
                     .accessibilityHint(EPUBMetadataSaveWording.writeBackToggleHint)

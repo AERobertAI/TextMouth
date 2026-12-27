@@ -851,9 +851,9 @@ struct ReaderBookInfoSheet: View {
                 feedTitle: viewModel.libraryViewModel.feedTitle(of: viewModel.book)
             )
         } else if let metadata = viewModel.epubMetadata {
-            MetadataEditorView(
+            EPUBMetadataEditor(
                 metadata: metadata,
-                isEPUB: viewModel.book.format == .epub,
+                canWriteToFile: viewModel.book.format == .epub,
                 editedByHand: viewModel.book.fieldsEditedByHand,
                 onSave: { edited, opened, writeToFile in
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
@@ -861,7 +861,7 @@ struct ReaderBookInfoSheet: View {
             )
             .countingPictures(of: viewModel.book)
         } else if let audioMeta = viewModel.audioMetadata {
-            MetadataEditorView(
+            AudioMetadataEditor(
                 audioMetadata: audioMeta,
                 editedByHand: viewModel.book.fieldsEditedByHand,
                 book: viewModel.book,

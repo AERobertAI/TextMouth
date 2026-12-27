@@ -2244,7 +2244,7 @@ struct LibraryView: View {
     }
 
     /// Shows Book Info for `book` once its metadata is read. EPUB and audio
-    /// books get the rich MetadataEditorView; other formats, and an EPUB
+    /// books get their own metadata editors. Other formats, and an EPUB
     /// that cannot be read, get the simple LibraryBookInfoSheet. The reading
     /// happens off the main thread and never downloads a book whose file is
     /// only in the cloud, whose editor shows what the library keeps (FR02).
@@ -2287,9 +2287,9 @@ struct LibraryView: View {
                 }
                 bookInfoWebRows(for: book)
                 // EPUB books get the rich metadata editor with publisher, date, etc.
-                MetadataEditorView(
+                EPUBMetadataEditor(
                     metadata: metadata,
-                    isEPUB: true,
+                    canWriteToFile: true,
                     editedByHand: book.fieldsEditedByHand,
                     onSave: { edited, opened, writeToFile in
                         // Writing an EPUB only in the cloud would download it
@@ -2324,7 +2324,7 @@ struct LibraryView: View {
                 }
                 bookInfoWebRows(for: book)
                 // Audio books get the rich metadata editor with album, genre, etc.
-                MetadataEditorView(
+                AudioMetadataEditor(
                     audioMetadata: metadata,
                     editedByHand: book.fieldsEditedByHand,
                     book: book,
