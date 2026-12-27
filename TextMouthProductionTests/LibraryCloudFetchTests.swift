@@ -424,7 +424,8 @@ final class LibraryCloudFetchTests: XCTestCase {
         gate.release()
         XCTAssertTrue(waitUntil(timeout: 5) { model.hasStartedLibrary }, "the late read never opened the library")
         XCTAssertNil(model.dataDirectoryUnavailability)
-        XCTAssertTrue(model.libraryFilesBeingRead.isEmpty)
+        // The library that opened looks at its launch files at once, and holds each while it does.
+        XCTAssertTrue(waitUntil(timeout: 5) { model.libraryFilesBeingRead.isEmpty }, "still held: \(model.libraryFilesBeingRead)")
         XCTAssertEqual(world.announcements.messages.last, "The library is available.")
     }
 

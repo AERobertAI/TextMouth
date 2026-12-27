@@ -43,6 +43,7 @@ sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import merge_ios_shards  # noqa: E402  (the path above must be set first)
+import process_groups  # noqa: E402
 import runner_module_cache  # noqa: E402
 
 # The repository's root, where make runs.
@@ -108,25 +109,17 @@ def build_command():
     return ["make", "release", "SIGN_APP=:", "EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES"]
 
 
-def signal_group(process, sent):
-    """Sends `sent` to every process of the group `process` leads; a group with no process left is not an error."""
-    try:
-        os.killpg(process.pid, sent)
-    except ProcessLookupError:
-        pass
-
-
 def stop_group(process):
     """Stops `process` and every process of its group (it leads one: run_build starts it in a session of its own), so
     that make, its shell, xcodebuild, and xcodebuild's compilers all end. SIGTERM first, which xcodebuild answers by
     cancelling its build; then, once make has ended or KILL_GRACE_SECONDS have passed, SIGKILL for whatever of the group
     is left, since a compiler may outlive the make that started it."""
-    signal_group(process, signal.SIGTERM)
+    process_groups.signal_group(process.pid, signal.SIGTERM)
     try:
         process.wait(timeout=KILL_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
         pass
-    signal_group(process, signal.SIGKILL)
+    process_groups.signal_group(process.pid, signal.SIGKILL)
     process.wait()
 
 
