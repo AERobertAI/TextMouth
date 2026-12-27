@@ -297,6 +297,29 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
         XCTAssertEqual(narrowed.moved.bookmarks, moving.original.bookmarks + [extra])
     }
 
+    /// Moves are objects their holders share (R08), and are compared by what
+    /// they hold: two built apart alike are equal, and another book or other
+    /// places on either side make them unequal.
+    func testMovesAreComparedByWhatTheyHold() {
+        let moving = Moving()
+        let id = UUID()
+        /// The moves of the book `book` from `original` to `moved`.
+        func moves(of book: UUID, from original: PlaceRelocator.Places, to moved: PlaceRelocator.Places) -> MovedPlaces {
+            MovedPlaces(bookID: book, original: original, moved: moved, snapshot: nil)
+        }
+        let first = moves(of: id, from: moving.original, to: moving.moved)
+
+        XCTAssertEqual(first, moves(of: id, from: moving.original, to: moving.moved))
+        XCTAssertNotEqual(first, moves(of: UUID(), from: moving.original, to: moving.moved))
+        XCTAssertNotEqual(first, moves(of: id, from: moving.moved, to: moving.moved))
+        XCTAssertNotEqual(first, moves(of: id, from: moving.original, to: moving.original))
+
+        // Even with the same places, one rebuild still has a snapshot to discard.
+        let record = PlaceSnapshot.Record(bookID: id, title: "Draft", author: "", places: moving.original, takenAt: .distantPast)
+        let snapshot = PlaceSnapshot(folder: URL(fileURLWithPath: "/Users/reader/copy", isDirectory: true), record: record)
+        XCTAssertNotEqual(first, MovedPlaces(bookID: id, original: moving.original, moved: moving.moved, snapshot: snapshot))
+    }
+
     // MARK: - Fixtures
 
     /// Places a rebuild moves, and the same places moved: every place in
