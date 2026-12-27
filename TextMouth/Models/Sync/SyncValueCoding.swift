@@ -8,37 +8,36 @@ import TextMouthBase
 enum SyncValueCoding {
     /// An encoder with the formats' fixed settings: sorted keys, dates to the second.
     static func makeEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
+        StoredJSON.encoder([.sortedKeys, .withoutEscapingSlashes], isoDates: true)
     }
 
     /// A decoder that reads what `makeEncoder()` wrote.
     static func makeDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+        StoredJSON.decoder(isoDates: true)
     }
 
+    // Keep the per-value coders private so no file reader can change their options.
+    // JSONValue reads a date as text. Only decoding a typed Date uses the ISO strategy.
+    private static let encoder = makeEncoder()
+    private static let decoder = makeDecoder()
+
     /// The value of `thing`, or `.null` when it cannot be encoded (which a
-    /// value of the library's own types never fails to be). A caller that makes
-    /// many values passes one `encoder` for all.
-    static func json<Thing: Encodable>(_ thing: Thing, using encoder: JSONEncoder? = nil) -> JSONValue {
-        guard let data = try? (encoder ?? makeEncoder()).encode(thing),
-              let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return .null }
+    /// value of the library's own types never fails to be).
+    static func json<Thing: Encodable>(_ thing: Thing) -> JSONValue {
+        guard let data = try? encoder.encode(thing),
+              let value = try? decoder.decode(JSONValue.self, from: data) else { return .null }
         return value
     }
 
     /// The `Thing` that `value` holds, or nil when it holds none.
     static func decode<Thing: Decodable>(_ type: Thing.Type, from value: JSONValue) -> Thing? {
-        guard let data = try? makeEncoder().encode(value) else { return nil }
-        return try? makeDecoder().decode(type, from: data)
+        guard let data = try? encoder.encode(value) else { return nil }
+        return try? decoder.decode(type, from: data)
     }
 
     /// A date as the text a value holds it in, to the second.
-    static func json(date: Date?, using encoder: JSONEncoder? = nil) -> JSONValue {
-        date.map { json($0, using: encoder) } ?? .null
+    static func json(date: Date?) -> JSONValue {
+        date.map { json($0) } ?? .null
     }
 
     /// The date a value holds, or nil for `.null` or text that is no date.
@@ -81,7 +80,7 @@ enum SyncValueCoding {
     /// `value` as JSON text with sorted keys: the same text for equal
     /// values on every device, which breaks a tie between two entries.
     static func canonicalText(of value: JSONValue) -> String {
-        guard let data = try? makeEncoder().encode(value) else { return "" }
+        guard let data = try? encoder.encode(value) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
 }
