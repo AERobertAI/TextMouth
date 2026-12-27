@@ -519,10 +519,65 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertEqual(ears.heard, ["start refused", "cancel refused"])
     }
 
-    /// A finish reported after the owner let go, of an utterance that ended
-    /// before the stop, ends only that one: the one after it, which the stop
-    /// ended, is held until its own cancel, and its start is stopped should
-    /// it come.
+    /// No cancel follows when the speaking utterance finished just as
+    /// the stop cleared the queue. Count both objects before and after
+    /// that finish, without another report to release them.
+    func testAFinishRacingAStopFreesTheAbandonedSystemAndKeeper() {
+        weak var heldSystem: SilentSystemSynthesizer?
+        weak var heldKeeper: SynthesizerKeeper?
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            let system = SilentSystemSynthesizer()
+            heldSystem = system
+            heldKeeper = keeper
+            keeper.attach(system)
+            let first = Self.utterance("speaking")
+            keeper.speak(first, on: system)
+            keeper.speak(Self.utterance("queued"), on: system)
+            report(.start, of: first, on: system)
+            system.takesStops = true
+            keeper.letGoAsTheOwnerGoes()
+            XCTAssertTrue(keeper.holdsAnything(on: system))
+            report(.finish, of: first, on: system)
+            XCTAssertFalse(keeper.holdsAnything(on: system), "The stop took the rest of the queue")
+        }
+        waitForMainQueueTurn()
+        XCTAssertNil(heldSystem, "The keeper retained one synthesizer instead of none")
+        XCTAssertNil(heldKeeper)
+    }
+
+    /// A finish for the first stop must not end a second stop's work or
+    /// a new utterance. The live owner hears each report exactly once.
+    func testAFinishRacingAStopReleasesOnlyThatStopsQueue() {
+        let keeper = SynthesizerKeeper()
+        let system = SilentSystemSynthesizer()
+        let ears = OwnerEars()
+        keeper.owner = ears
+        keeper.attach(system)
+        system.takesStops = true
+        let first = Self.utterance("first")
+        let second = Self.utterance("second")
+        let live = Self.utterance("live")
+        keeper.speak(first, on: system)
+        keeper.speak(Self.utterance("queued"), on: system)
+        XCTAssertTrue(keeper.stop(system, at: .immediate))
+        keeper.speak(second, on: system)
+        XCTAssertTrue(keeper.stop(system, at: .immediate))
+        keeper.speak(live, on: system)
+        report(.finish, of: first, on: system)
+        report(.cancel, of: second, on: system)
+        XCTAssertTrue(keeper.holdsAnything(on: system))
+        report(.start, of: live, on: system)
+        report(.finish, of: live, on: system)
+        XCTAssertEqual(system.stops, 2)
+        XCTAssertEqual(ears.heard, ["finish first", "cancel second", "start live", "finish live"])
+        XCTAssertFalse(keeper.holdsAnything(on: system))
+        keeper.letGoAsTheOwnerGoes()
+    }
+
+    /// A queued start can already be on its way when the previous
+    /// finish arrives. The delegate must stop it even if the owner has
+    /// gone and the original keeper is no longer holding that queue.
     func testAFinishFromBeforeTheStopEndsOnlyWhatCameBefore() throws {
         let system = SilentSystemSynthesizer()
         let speaking = Self.utterance("speaking")
@@ -535,7 +590,7 @@ final class StoppableSynthesizerTests: XCTestCase {
         keeper.letGoAsTheOwnerGoes()
 
         report(.finish, of: speaking, on: system)
-        XCTAssertTrue(keeper.holdsAnything(on: system), "the utterance the stop ended was forgotten at an earlier finish")
+        XCTAssertNotNil(system.delegate, "No one remains to stop the late start")
         report(.start, of: queued, on: system)
         XCTAssertEqual(system.stops, 2, "the start of the queued utterance was not stopped")
         report(.cancel, of: queued, on: system)

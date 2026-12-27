@@ -29,9 +29,9 @@ struct MainThreadBound<Value>: @unchecked Sendable {
 /// - The owner hands each utterance to its synthesizers through the keeper
 ///   (`speak(_:on:)`), and sends each stop through it (`stop(_:at:)`). The
 ///   keeper holds each utterance until its synthesizer can report nothing
-///   more of it: its end; the start of one handed after it; the cancel
-///   that ends a stop the synthesizer took, which takes every unspoken
-///   utterance from its queue; or a cancel the system made, after which
+///   more of it: its end, the start of one handed after it, the finish
+///   or cancel of a stop the synthesizer took (which takes every unspoken
+///   utterance from its queue), or a cancel the system made, after which
 ///   the synthesizer never speaks again.
 /// - When the owner lets go of a synthesizer (`letGo(of:at:)`), or is freed
 ///   (`letGoAsTheOwnerGoes()`), the keeper stops it, and stops it again
@@ -66,20 +66,30 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         /// When the owner let go of it, on the system's uptime clock in
         /// nanoseconds, for the log; nil while the owner holds it.
         var letGoAt: UInt64?
-        /// Whether a stop its synthesizer took has reached it (`stop(_:at:)`).
-        /// Stopping "removes all unspoken utterances from the synthesizer's
-        /// queue" (Apple's documentation of `stopSpeaking(at:)`), so the
-        /// cancel of what it was speaking is the last it reports of
-        /// everything the stop reached.
-        var isStopped = false
+        /// The first stop that reached it. A finish or cancel for one
+        /// stop must not clear words handed over before a later stop.
+        var stoppedBy: UInt64?
     }
 
     /// Every utterance handed over and not yet ended, oldest first.
     private var handed: [Handed] = []
 
+    /// Gives each accepted stop its own number, even in the same turn.
+    private var lastStop: UInt64 = 0
+
     /// Only the current synthesizer can be idle and still attached. Once
     /// replaced, its last outstanding utterance keeps it until we detach it.
     private weak var current: AVSpeechSynthesizer?
+
+    /// An accepted stop takes all unspoken utterances from the queue.
+    /// A finish arriving instead of a cancel can mean the next utterance
+    /// already started. Watch for its report even if the owner goes first.
+    private var currentMayStartLate = false
+
+    /// A permanent delegate with no owner, utterances or synthesizers.
+    /// It guards a possible late start without retaining a cleared queue
+    /// forever waiting for a report that need never come.
+    private static let lateStarts = SynthesizerKeeper()
 
     /// The keepers that hold anything let go of, kept for as long as they
     /// do: the synthesizers they hold still report to them. Main thread
@@ -92,14 +102,24 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     func attach(_ synthesizer: AVSpeechSynthesizer) {
         if let current { detachIfIdle(current) }
         current = synthesizer
+        currentMayStartLate = false
         synthesizer.delegate = self
     }
 
     /// The system can keep a dangling delegate. Clear ours before an
     /// idle synthesizer ceases to be the owner's, never another owner's.
-    private func detachIfIdle(_ synthesizer: AVSpeechSynthesizer) {
+    private func detachIfIdle(_ synthesizer: AVSpeechSynthesizer, mayStartLate: Bool = false) {
         guard !holdsAnything(on: synthesizer), synthesizer.delegate === self else { return }
-        synthesizer.delegate = nil
+        let guardStart = mayStartLate || (current === synthesizer && currentMayStartLate)
+        synthesizer.delegate = guardStart ? Self.lateStarts : nil
+    }
+
+    /// A start or word on a retired synthesizer is never wanted. If the
+    /// stop is refused, leave this delegate in place to retry at a word.
+    private func stopIfRetired(_ synthesizer: AVSpeechSynthesizer) -> Bool {
+        guard synthesizer.delegate === Self.lateStarts else { return false }
+        if synthesizer.stopSpeaking(at: .immediate) { synthesizer.delegate = nil }
+        return true
     }
 
     /// Hands `utterance` to `synthesizer`, one the keeper is attached to,
@@ -140,7 +160,7 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
 
     /// Sends `synthesizer`, one the keeper is attached to, a stop at
     /// `boundary`. A stop it takes reaches everything handed to it
-    /// (`Handed.isStopped`), which the cancel of what it was speaking then
+    /// (`Handed.stoppedBy`), which the end of what it was speaking then
     /// ends. An owner that stops its synthesizers itself, as `SpeechService`
     /// does, stops them through here, so the keeper forgets what the stop
     /// takes from the queue, of which the synthesizer reports nothing.
@@ -149,8 +169,9 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     func stop(_ synthesizer: AVSpeechSynthesizer, at boundary: AVSpeechBoundary) -> Bool {
         let stopped = synthesizer.stopSpeaking(at: boundary)
         if stopped {
-            for index in handed.indices where handed[index].synthesizer === synthesizer {
-                handed[index].isStopped = true
+            lastStop &+= 1
+            for index in handed.indices where handed[index].synthesizer === synthesizer && handed[index].stoppedBy == nil {
+                handed[index].stoppedBy = lastStop
             }
         }
         return stopped
@@ -224,10 +245,11 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         utterance: AVSpeechUtterance
     ) {
         handleOnMainThread(synthesizer, utterance) { keeper, synthesizer, utterance in
+            if keeper.stopIfRetired(synthesizer) { return }
             // A word after a refused stop proves the abandoned text is
             // still speaking. A stop that holds marks the whole queue.
             if synthesizer.delegate === keeper, keeper.handed.contains(where: {
-                $0.utterance === utterance && $0.synthesizer === synthesizer && $0.letGoAt != nil && !$0.isStopped
+                $0.utterance === utterance && $0.synthesizer === synthesizer && $0.letGoAt != nil && $0.stoppedBy == nil
             }) {
                 _ = keeper.stop(synthesizer, at: .immediate)
                 return
@@ -279,8 +301,9 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         ofStart utterance: AVSpeechUtterance,
         on synthesizer: AVSpeechSynthesizer
     ) -> (any AVSpeechSynthesizerDelegate)? {
-        guard synthesizer.delegate === self else { return nil }
+        guard !stopIfRetired(synthesizer), synthesizer.delegate === self else { return nil }
         if let index = handed.firstIndex(where: { $0.utterance === utterance }) {
+            if current === synthesizer { currentMayStartLate = false }
             forget(on: synthesizer, before: index)
         }
         guard let letGo = handed.first(where: { $0.synthesizer === synthesizer && $0.letGoAt != nil }),
@@ -314,8 +337,9 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     ///
     /// - With a finish, every utterance handed to the synthesizer before it,
     ///   which a synthesizer speaking in order no longer starts.
-    /// - With the cancel of what a stop the synthesizer took had reached,
-    ///   everything that stop reached, which it took from the queue.
+    /// - With either end of what a stop the synthesizer took had reached,
+    ///   everything that stop reached, which it took from the queue. A
+    ///   finish can race a stop and be the only report the system sends.
     /// - With any other cancel, the system's, everything the synthesizer
     ///   held: one whose speech the system cancelled never speaks again
     ///   (after the engine refused an utterance, a text spoken on it waited
@@ -334,19 +358,26 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         on synthesizer: AVSpeechSynthesizer,
         cancelled: Bool
     ) -> (any AVSpeechSynthesizerDelegate)? {
-        guard synthesizer.delegate === self else { return nil }
+        guard self !== Self.lateStarts, synthesizer.delegate === self else { return nil }
         let wasLetGo = isLetGo(synthesizer)
+        var mayStartLate = false
         if let index = handed.firstIndex(where: { $0.utterance === utterance }) {
-            if !cancelled {
+            if let stop = handed[index].stoppedBy {
                 forget(on: synthesizer, before: index + 1)
-            } else if handed[index].isStopped {
-                handed.removeAll { $0.synthesizer === synthesizer && $0.isStopped }
-            } else {
+                let held = handed.count
+                handed.removeAll { $0.stoppedBy == stop }
+                mayStartLate = !cancelled && handed.count < held
+                if mayStartLate && current === synthesizer { currentMayStartLate = true }
+            } else if cancelled {
                 handed.removeAll { $0.synthesizer === synthesizer }
                 if !wasLetGo { onSystemCancel?(synthesizer) }
+            } else {
+                forget(on: synthesizer, before: index + 1)
             }
         }
-        if wasLetGo || current !== synthesizer { detachIfIdle(synthesizer) }
+        if wasLetGo || current !== synthesizer {
+            detachIfIdle(synthesizer, mayStartLate: mayStartLate)
+        }
         guard wasLetGo else { return owner }
         keepWhileHoldingWhatWasLetGo()
         return nil
