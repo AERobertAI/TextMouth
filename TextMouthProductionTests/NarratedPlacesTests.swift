@@ -463,7 +463,8 @@ final class NarratedPlacesTests: XCTestCase {
         ), wording.message)
         XCTAssertEqual(
             ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps).hint,
-            "Moves your reading position and bookmarks into the recording, estimating times if needed."
+            "Replaces the copy in your library with the recording. "
+                + "Your reading position and bookmarks move to matching words or estimated times."
         )
     }
 }

@@ -359696,151 +359696,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ينقل موضع القراءة والإشارات المرجعية إلى التسجيل ويقدّر الأوقات عند الحاجة."
+            "value" : "يستبدل النسخة في مكتبتك بالتسجيل. ينتقل موضع القراءة والإشارات المرجعية إلى الكلمات المطابقة أو إلى أوقات تقديرية."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "পড়ার অবস্থান ও বুকমার্ক রেকর্ডিংয়ে নিয়ে যায়। প্রয়োজনে সময় অনুমান করে।"
+            "value" : "লাইব্রেরির কপিটির জায়গায় রেকর্ডিংটি রাখে। পড়ার অবস্থান ও বুকমার্ক মিলে যাওয়া শব্দে বা আনুমানিক সময়ে চলে যায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Überträgt Leseposition und Lesezeichen in die Aufnahme und schätzt bei Bedarf die Zeitpunkte."
+            "value" : "Ersetzt die Kopie in deiner Bibliothek durch die Aufnahme. Deine Leseposition und Lesezeichen werden an die passenden Wörter oder an geschätzte Zeitpunkte verschoben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moves your reading position and bookmarks into the recording, estimating times if needed."
+            "value" : "Replaces the copy in your library with the recording. Your reading position and bookmarks move to matching words or estimated times."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Traslada tu posición de lectura y tus marcadores a la grabación y estima los tiempos si hace falta."
+            "value" : "Sustituye la copia de tu biblioteca por la grabación. Tu posición de lectura y tus marcadores pasan a las palabras correspondientes o a tiempos aproximados."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "موقعیت مطالعه و نشانک‌ها را به صدای ضبط‌شده منتقل می‌کند و در صورت نیاز زمان‌ها را تخمین می‌زند."
+            "value" : "نسخهٔ کتابخانه را با صدای ضبط‌شده جایگزین می‌کند. موقعیت مطالعه و نشانک‌ها به کلمه‌های متناظر یا زمان‌های تقریبی منتقل می‌شوند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transfère votre position de lecture et vos signets dans l’enregistrement, en estimant les temps si nécessaire."
+            "value" : "Remplace l’exemplaire de votre bibliothèque par l’enregistrement. Votre position de lecture et vos signets sont déplacés aux mots correspondants ou à des moments approximatifs."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "העברת מיקום הקריאה והסימניות להקלטה, עם הערכת הזמנים לפי הצורך."
+            "value" : "החלפת העותק שבספרייה בהקלטה. מיקום הקריאה והסימניות יעברו למילים המתאימות או לזמנים משוערים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पठन स्थिति और बुकमार्क रिकॉर्डिंग में ले जाता है। ज़रूरत पड़ने पर समय का अनुमान लगाता है।"
+            "value" : "लाइब्रेरी की कॉपी की जगह रिकॉर्डिंग रखता है। पठन स्थिति और बुकमार्क मेल खाते शब्दों या अनुमानित समय पर चले जाते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Memindahkan posisi baca dan markah ke rekaman serta memperkirakan waktunya jika perlu."
+            "value" : "Mengganti salinan di perpustakaan dengan rekaman. Posisi baca dan markah berpindah ke kata yang cocok atau perkiraan waktu yang sesuai."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sposta la posizione di lettura e i segnalibri nella registrazione, stimando i tempi se necessario."
+            "value" : "Sostituisce la copia nella libreria con la registrazione. La posizione di lettura e i segnalibri si spostano sulle parole corrispondenti o su tempi stimati."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み上げ位置とブックマークを録音に移し、必要に応じて時刻を推定します。"
+            "value" : "ライブラリのコピーを録音に置き換えます。読み上げ位置とブックマークは、一致する語句または推定した再生位置に移ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "읽기 위치와 북마크를 녹음으로 옮기고 필요한 경우 시간을 추정합니다."
+            "value" : "보관함의 사본을 녹음으로 대체합니다. 읽기 위치와 북마크는 일치하는 단어나 예상 재생 시간으로 이동합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zet je leespositie en bladwijzers over naar de opname en schat zo nodig de tijdstippen."
+            "value" : "Vervangt het exemplaar in je bibliotheek door de opname. Je leespositie en bladwijzers gaan naar de bijbehorende woorden of naar geschatte tijdstippen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przenosi pozycję czytania i zakładki do nagrania, w razie potrzeby szacując czas."
+            "value" : "Zastępuje kopię w bibliotece nagraniem. Pozycja czytania i zakładki zostaną przeniesione do pasujących słów lub do przybliżonych miejsc w czasie nagrania."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transfere a posição de leitura e os marcadores para a gravação e estima os tempos se necessário."
+            "value" : "Substitui a cópia na biblioteca pela gravação. A posição de leitura e os marcadores passam para as palavras correspondentes ou para tempos aproximados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Переносит позицию чтения и закладки в запись. При необходимости определяет время приблизительно."
+            "value" : "Заменяет копию в библиотеке записью. Позиция чтения и закладки переносятся к совпадающим словам или на примерные отметки времени."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Flyttar läspositionen och bokmärkena till inspelningen och uppskattar tiderna vid behov."
+            "value" : "Ersätter exemplaret i biblioteket med inspelningen. Din läsposition och dina bokmärken flyttas till motsvarande ord eller uppskattade tidpunkter."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ย้ายตำแหน่งการอ่านและที่คั่นหน้าไปยังเสียงบันทึก และประมาณเวลาเมื่อจำเป็น"
+            "value" : "แทนที่สำเนาในไลบรารีด้วยการบันทึกเสียง ตำแหน่งการอ่านและที่คั่นหน้าจะย้ายไปยังคำที่ตรงกันหรือเวลาโดยประมาณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Okuma konumunuzu ve yer imlerinizi kayda taşır, gerekirse zamanları tahmin eder."
+            "value" : "Kitaplığınızdaki kopyayı kayıtla değiştirir. Okuma konumunuz ve yer imleriniz eşleşen kelimelere veya tahmini zamanlara taşınır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Переносить позицію читання й закладки в запис. За потреби визначає час приблизно."
+            "value" : "Замінює копію в бібліотеці записом. Позиція читання й закладки переходять до відповідних слів або приблизних часових позначок."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مطالعے کی پوزیشن اور بک مارکس کو ریکارڈنگ میں منتقل کرتا ہے اور ضرورت پڑنے پر اوقات کا تخمینہ لگاتا ہے۔"
+            "value" : "لائبریری میں موجود نقل کی جگہ ریکارڈنگ رکھتا ہے۔ مطالعے کی پوزیشن اور بک مارکس ملتے جلتے الفاظ یا اندازاً طے کیے گئے اوقات پر منتقل ہو جاتے ہیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chuyển vị trí đọc và dấu trang sang bản ghi âm, ước tính thời gian khi cần."
+            "value" : "Thay bản trong thư viện bằng bản ghi âm. Vị trí đọc và dấu trang chuyển đến các từ trùng khớp hoặc các mốc thời gian ước tính."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "将阅读位置和书签移到录音中，必要时估算时间。"
+            "value" : "用录音替换资料库中的副本。阅读位置和书签会移到匹配的字词或估算的时间点。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "將閱讀位置和書籤移到錄音中，必要時會估算時間。"
+            "value" : "以錄音取代書庫中的副本。閱讀位置和書籤會移到相符的字詞或估算的時間點。"
           }
         }
       }
