@@ -97,8 +97,10 @@ package enum AIFFMarkerReader {
             case "NAME", "AUTH":
                 let text = handle.exactBytes(at: body, count: min(Int(length), OwnAudioTagReader.maximumFieldBytes)).map(name) ?? ""
                 if type == "NAME" { tags.title = text } else { tags.artist = text }
-            case "ID3 " where id3 == nil && length <= UInt64(OwnAudioTagReader.maximumTagBytes):
-                if let tag = handle.exactBytes(at: body, count: Int(length)) { id3 = OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(tag)) }
+            case "ID3 " where id3 == nil:
+                // A large cover or padding need not hide complete frames before it.
+                let count = min(Int(length), OwnAudioTagReader.maximumTagBytes)
+                if let tag = handle.exactBytes(at: body, count: count) { id3 = OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(tag)) }
             default:
                 break
             }
