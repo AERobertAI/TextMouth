@@ -1591,6 +1591,27 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(keyboardMoves, [], "The field was given the keyboard that it has")
     }
 
+    /// A slider that AppKit gives the keyboard as its sheet opens, such as an audiobook's speed in Book Settings, doesn't say that it has it,
+    /// since VoiceOver knows it by its cell. The window takes the keyboard for a turn there too, or VoiceOver would hear of nothing (FR112).
+    func testASliderThatOpensWithTheKeyboardGetsItAnew() {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let slider = NSSlider(value: 1, minValue: 0.5, maxValue: 3, target: nil, action: nil)
+        slider.setAccessibilityIdentifier(voiceOverFocusID)
+        place.window.contentView?.addSubview(slider)
+        XCTAssertTrue(place.window.makeFirstResponder(slider))
+        XCTAssertFalse(slider.isAccessibilityFocused(), "The slider says now that it has the keyboard, so this shows nothing")
+        var hadBeenTaken: [Bool] = []
+        VoiceOverLanding.keyboardMover = { target, window in
+            if target as AnyObject === slider { hadBeenTaken.append(window.firstResponder === window) }
+        }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + Self.aTurn)
+        XCTAssertEqual(hadBeenTaken, [true], "The slider kept the keyboard, and VoiceOver heard nothing")
+        XCTAssertEqual(moves, [], "VoiceOver was asked before it could follow the keyboard")
+    }
+
     /// A key pressed in the turn in which the window has the keyboard, as Down Arrow right behind C in Headings: the control gets the
     /// keyboard before the key does, and is not given it again after the key has moved it on.
     func testAKeyInTheTurnWithoutTheKeyboardIsNotUndone() {

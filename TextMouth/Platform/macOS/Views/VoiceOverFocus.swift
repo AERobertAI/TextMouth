@@ -1032,8 +1032,13 @@ final class VoiceOverLanding: NSObject {
         (keyboardElement(in: window) as? NSObject).map { identifiers(around: $0).contains(identifier) } ?? false
     }
 
-    /// Whether `target` has the keyboard, as it says itself.
-    private static func hasKeyboard(_ target: Any) -> Bool { (target as AnyObject).isAccessibilityFocused?() == true }
+    /// Whether `target` has the keyboard: its window says so of a view, and any other element itself. A slider doesn't say it, since VoiceOver
+    /// knows it by its cell. Where its sheet had opened with the keyboard on it, VoiceOver was told nothing until the second request, 2.4 seconds
+    /// after the sheet and not 0.8 (58 of 58, FR112).
+    private static func hasKeyboard(_ target: Any) -> Bool {
+        if let view = target as? NSView, view.window?.firstResponder === view { return true }
+        return (target as AnyObject).isAccessibilityFocused?() == true
+    }
 
     /// Gives `view` the keyboard, except a field that has it: taking it again would select what was typed meanwhile.
     private static func giveKeyboard(to view: NSView, in window: NSWindow) {
