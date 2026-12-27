@@ -13,7 +13,7 @@ import ZIPFoundation
 ///
 /// Every reader of these formats reads one file, so an unpacked book is
 /// imported by packing its folder into the file it came from
-/// (`pack(_:into:)`), which the import then reads as it reads any file; the
+/// (`pack(_:into:beforeWriting:)`), which the import then reads as it reads any file; the
 /// folder itself is never changed.
 ///
 /// What the folder is is decided in the order of the design
@@ -183,18 +183,18 @@ package struct PublicationFolder: Equatable, Sendable {
     /// so importing the same folder again, from wherever it is, is a duplicate.
     /// Every byte is read, so an import's Cancel stops the reading at the
     /// next file (`ImportCancellation`): a folder may hold gigabytes.
-    /// - Throws: `ImportCancelled` once the import is cancelled, or the
-    ///   error reading a file.
+    /// - Throws: `PackageGuardRefusal` past a limit, `ImportCancelled` once
+    ///   the import is cancelled, or the error reading a file.
     package static func contentHash(of folder: URL) throws -> String {
         try ContentChecksum.folderHash(
-            of: filePaths(in: folder), in: folder, beforeEachFile: ImportCancellation.throwIfCancelled
+            of: inventory(of: folder).paths, in: folder, beforeEachFile: ImportCancellation.throwIfCancelled
         )
     }
 
     /// The checksum of the book whose packed file, in its package, is `file`:
     /// the one `contentHash(of:)` gave the folder it was packed from, made
     /// again from the packed file's entries, which are that folder's files
-    /// under the same paths (`pack(_:into:)`). So the book's package checks
+    /// under the same paths (`pack(_:into:beforeWriting:)`). So the book's package checks
     /// out against its record, which keeps the folder's checksum, as opening
     /// or importing a .tmb package requires
     /// (`FileImportService.inspectContent(of:describedBy:)`). Nil for a file
@@ -238,18 +238,21 @@ package struct PublicationFolder: Equatable, Sendable {
 
     /// The paths, inside `folder`, of the files that make the book: every
     /// regular file but the hidden ones (Finder's `.DS_Store` and `._`
-    /// copies), no symbolic link followed. The one list the checksum reads
-    /// and the packer packs.
-    /// - Throws: the file system's error where `folder` or a visible folder
-    ///   inside it can't be listed, which names that folder (B341).
-    static func filePaths(in folder: URL) throws -> [String] {
-        try FolderContents.allRegularFilePaths(in: folder, keepsHidden: keepsHidden)
+    /// copies), no symbolic link followed. Stop the listing at either ZIP
+    /// limit before hashing or packing. Check afresh for the packer since
+    /// files can change while the checksum is being read (FU48).
+    private static func inventory(of folder: URL) throws -> (paths: [String], byteCount: Int64) {
+        var totals = ArchiveInspection()
+        let paths = try FolderContents.allRegularFilePaths(in: folder, keepsHidden: keepsHidden) { attributes in
+            try ImportCancellation.throwIfCancelled()
+            guard let size = attributes[.size] as? NSNumber else { throw CocoaError(.fileReadUnknown) }
+            try PackageGuard.admitEntry(ofSize: size.uint64Value, counting: &totals)
+        }
+        return (paths, totals.declaredSize)
     }
 
-    /// The bytes of the files that make the book, by the sizes the file
-    /// system records: about what its packed file takes on the disk, which
-    /// the import asks for before it packs and which the iPhone's sent-files
-    /// list reads without failing on an unreadable folder (`PhoneSentFiles`).
+    /// The iPhone's sent-files list shows the size it can find even for a
+    /// folder that is unreadable in part or too large to import.
     package static func byteCount(of folder: URL) -> Int64 {
         FolderContents.regularFilePaths(in: folder, keepsHidden: keepsHidden).reduce(Int64(0)) { total, path in
             let size = (try? folder.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
@@ -268,14 +271,17 @@ package struct PublicationFolder: Equatable, Sendable {
     /// `mimetype` first and stored when there is one (as EPUB and
     /// OpenDocument require), then every other file in name order, each
     /// compressed or stored as `compression(of:)` says. The files are those
-    /// the checksum reads (`filePaths(in:)`): no symbolic link is followed
+    /// the checksum reads (`inventory(of:)`): no symbolic link is followed
     /// and no hidden file but an Office package's `_rels/.rels` is packed.
     /// The folder is only read. An import's Cancel stops the packing at the
     /// next file (`ImportCancellation`).
-    /// - Throws: `ImportCancelled` once the import is cancelled, ZIPFoundation's
-    ///   errors, or a file that cannot be read.
-    package func pack(_ folder: URL, into file: URL) throws {
-        let paths = try Self.filePaths(in: folder)
+    /// The importer checks free space against the current size before the
+    /// archive is created, even if the folder grew during the checksum.
+    /// - Throws: `PackageGuardRefusal`, `ImportCancelled`, or an error
+    ///   checking the disk, reading a file or writing the archive.
+    package func pack(_ folder: URL, into file: URL, beforeWriting: (Int64) throws -> Void = { _ in }) throws {
+        let (paths, bytes) = try Self.inventory(of: folder)
+        try beforeWriting(bytes)
         let archive = try Archive(url: file, accessMode: .create)
         let ordered = paths.filter { $0 == Self.mimetypeName } + paths.filter { $0 != Self.mimetypeName }.sortedStably()
         for path in ordered {

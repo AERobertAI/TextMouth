@@ -1782,9 +1782,10 @@ enum FileImportService {
             // library's disk: a folder too big for it is refused before a
             // byte is written, in the words of a full disk, as a folder of
             // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
-            try requireRoom(forWriting: PublicationFolder.byteCount(of: folder), onVolumeOf: directory.directory)
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
-            try publication.pack(folder, into: packed)
+            try publication.pack(folder, into: packed) { bytes in
+                try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
+            }
             return (packed, checksum)
         }
         var imported = try importFileWithReport(

@@ -142,6 +142,45 @@ final class PublicationFolderImportTests: XCTestCase {
 
     // MARK: - Refusals
 
+    /// The ZIP reader's guard used to come after hashing and packing the
+    /// whole folder. Both bounds must hold even for a checksum alone.
+    func testFolderLimitsApplyBeforeHashingAndBeforeCreatingTheArchive() throws {
+        let files = Fixtures.epub()
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Book", in: sources)
+        let publication = try XCTUnwrap(PublicationFolder.detect(at: folder))
+        let packed = sources.appendingPathComponent("Book.epub")
+        let bytes = files.values.reduce(Int64(0)) { $0 + Int64($1.utf8.count) }
+        let exact = PackageLimits(maximumEntries: files.count, maximumInflatedBytes: bytes)
+        // A hidden file and a link contribute neither entries nor bytes.
+        try Data([1]).write(to: folder.appendingPathComponent(".ignored"))
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("link"), withDestinationURL: folder.appendingPathComponent("mimetype")
+        )
+        try PackageLimits.$current.withValue(exact) {
+            XCTAssertEqual(try PublicationFolder.contentHash(of: folder), try FileImportService.importHash(of: folder))
+        }
+        let cases: [(PackageLimits, PackageGuardRefusal)] = [
+            (PackageLimits(maximumEntries: files.count - 1, maximumInflatedBytes: bytes), .tooManyEntries(limit: files.count - 1)),
+            (PackageLimits(maximumEntries: files.count, maximumInflatedBytes: bytes - 1), .expandsPastLimit(limit: bytes - 1))
+        ]
+        for (limits, refusal) in cases {
+            try PackageLimits.$current.withValue(limits) {
+                XCTAssertThrowsError(try FileImportService.importHash(of: folder)) { error in
+                    XCTAssertEqual(error as? PackageGuardRefusal, refusal)
+                }
+                XCTAssertThrowsError(try publication.pack(folder, into: packed)) { error in
+                    XCTAssertEqual(error as? PackageGuardRefusal, refusal)
+                }
+                XCTAssertFalse(FileManager.default.fileExists(atPath: packed.path))
+                XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+                    let failure = error as? ImportFailure
+                    XCTAssertEqual(failure?.step, .readingSource)
+                    XCTAssertEqual(failure?.underlying as? PackageGuardRefusal, refusal)
+                }
+            }
+        }
+    }
+
     /// The two EPUB indexes in each folder used to give two DAISY errors.
     /// Refuse them once, still importing a real DAISY book beside them.
     @MainActor

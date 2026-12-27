@@ -119,8 +119,8 @@ package struct ArchiveInspection: Equatable, Sendable {
     /// Whether it holds an audio file, or another archive, which may.
     package var holdsAudioOrArchives: Bool
 
-    /// An inspection with exactly these figures.
-    package init(entryCount: Int, declaredSize: Int64, holdsAudioOrArchives: Bool) {
+    /// An inspection with these figures, or empty before the first entry.
+    package init(entryCount: Int = 0, declaredSize: Int64 = 0, holdsAudioOrArchives: Bool = false) {
         self.entryCount = entryCount
         self.declaredSize = declaredSize
         self.holdsAudioOrArchives = holdsAudioOrArchives
@@ -135,17 +135,20 @@ package struct ArchiveInspection: Equatable, Sendable {
 
     /// Use an existing listing when a reader has already made one.
     package init(entries: some Sequence<ArchiveEntry>) {
-        var entryCount = 0
-        var declaredSize: Int64 = 0
-        var holdsAudioOrArchives = false
+        self.init()
         for entry in entries {
-            entryCount += 1
-            declaredSize = declaredSize.clampedPlus(Int64(clamping: entry.uncompressedSize))
+            countEntry(ofSize: entry.uncompressedSize)
             if !holdsAudioOrArchives, entry.type == .file {
                 holdsAudioOrArchives = Self.holdsAudioOrArchive(atPath: entry.path)
             }
         }
-        self.init(entryCount: entryCount, declaredSize: declaredSize, holdsAudioOrArchives: holdsAudioOrArchives)
+    }
+
+    /// Collections and single books count the same bytes. Only a collection
+    /// needs to decode names and look for audio to decide its limit.
+    mutating func countEntry(ofSize size: UInt64) {
+        entryCount = entryCount.clampedPlus(1)
+        declaredSize = declaredSize.clampedPlus(Int64(clamping: size))
     }
 
     /// Inspects the RAR or 7z archive `archive` from its headers: every

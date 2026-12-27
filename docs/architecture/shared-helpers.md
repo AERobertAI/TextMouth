@@ -201,12 +201,15 @@ So list an archive with `Archive.entries`, whose `ArchiveEntry` pairs ZIPFoundat
 The checksum of a BARD braille ZIP is still made from the former names (`formerPath`), so a library's books keep theirs.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; src: TextMouth/Archives/ArchiveBudget.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
 `PackageGuard` checks a ZIP book read in place (FU44).
 - `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
   It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
   Tests lower the limits with `PackageLimits.$current`.
+- `PackageGuard.admitEntry` counts each ZIP entry or file to be packed with `ArchiveInspection.countEntry`.
+  Only an archive of books needs the names for its audio check, so a book can still stop at its first excess entry without reading the rest of the directory.
+  An unpacked book's folder meets both limits before its checksum and again before packing (FU48).
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
 - A file claiming 10 bytes could inflate to the reader's 64 MB limit.
   For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
@@ -233,7 +236,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   Only `BookContentAnalysisService.load` sets `ArchiveListing.isEnforced` to false for a library book missing `content.md`.
   It also relaxes `ArchiveEntryReader.readDocumentPart`'s check of nonzero checksums in DAISY, DOCX and iWork.
-- DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
+- DAISY and BARD ZIP imports have their own archive limits.
 
 ## FileNameLength
 <!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift, TextMouth/Services/BookExportService.swift -->
