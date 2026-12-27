@@ -68,13 +68,14 @@ Outside the Reading List, userChangedSort(_:at:) saves only a sort that LibraryS
 Choosing the field shown again returns the sort unchanged (A11), so nothing is saved, and only LibrarySortChange.reverseDirection, the menu's Sort Ascending or Sort Descending, reverses a direction.
 
 ### A book's row in memory
-<!-- id: book-row-memory; keys: copy-on-write, add a field, new field, Book fields, Mirror, memory size; src: TextMouth/Models/Book.swift, TextMouthProductionTests/BookBoxTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
+<!-- id: book-row-memory; keys: copy-on-write, add a field, new field, Book fields, Mirror, memory size, Boxed; src: TextMouth/Models/Book.swift, TextMouth/Base/Boxed.swift, TextMouthProductionTests/BookBoxTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
 
 A book's row in memory (audit C13): struct Book keeps its whole API, but its stored fields live in one private final class, Book.Storage.
 Every copy of a Book shares that box until one copy is written.
 Each setter and `_modify` calls makeUnique() first, which copies the box with Storage.copy() when isKnownUniquelyReferenced says it is shared.
-Copying an array of 1,500 books copies 1,500 references, leaving each book's 55 fields in its box and saving about 0.9 MB in the Release app.
-The value witness functions (copy, destroy) of Book and of every type that holds one, as LatestDurableState and LoadedContent do, now handle one reference instead of about 30 fields.
+Copying 1,500 books copies 1,500 references, not each one's 55 fields, which also makes the Release app about 0.9 MB smaller.
+BookInfo's metadata and state, and BookContentIndex's transcript and textCacheFingerprint, are `@Boxed` too.
+Don't box a field that a loop reads: a debug build copies the whole value.
 Writing a field of a shared book copies its box once; nothing writes every book of a copy often (the launch refresh, renumbering and a folder rename write only the books they change).
 Storage is `@unchecked Sendable` because a shared box is never written (UncheckedConcurrencyPolicyTests pins it).
 

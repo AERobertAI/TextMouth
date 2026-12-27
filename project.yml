@@ -1618,6 +1618,7 @@ targets:
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
+      - TextMouthModuleTests/BoxedTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
       - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift

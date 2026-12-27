@@ -278,7 +278,11 @@ struct PlaceSnapshot: Equatable, Sendable {
 /// A book's places moved by a rebuild of its text. A writer takes each moved
 /// place only where the book still holds it as it was
 /// (`Book.takeMovedPlaces(original:moved:)`), so a place saved meanwhile wins.
-struct MovedPlaces: Equatable, Sendable {
+///
+/// An object, though it is used as a value: nothing in it ever changes, so
+/// every holder can share one, and the many types that carry the moves with a
+/// text or an analysis copy one reference for them and not some thirty (R08).
+final class MovedPlaces: Equatable, Sendable {
     /// The book.
     let bookID: UUID
     /// The places as they were when the old text was copied aside.
@@ -288,6 +292,20 @@ struct MovedPlaces: Equatable, Sendable {
     /// The copy of the old text and places, deleted once the book's record
     /// holds the moved places; nil when there is none.
     let snapshot: PlaceSnapshot?
+
+    /// The moves from `original` to `moved` of the book `bookID`.
+    init(bookID: UUID, original: PlaceRelocator.Places, moved: PlaceRelocator.Places, snapshot: PlaceSnapshot?) {
+        self.bookID = bookID
+        self.original = original
+        self.moved = moved
+        self.snapshot = snapshot
+    }
+
+    /// Whether two hold the same moves of the same book, whichever objects
+    /// they are.
+    static func == (lhs: MovedPlaces, rhs: MovedPlaces) -> Bool {
+        lhs.bookID == rhs.bookID && lhs.original == rhs.original && lhs.moved == rhs.moved && lhs.snapshot == rhs.snapshot
+    }
 
     /// Discards the snapshot, once the book's record holds the moved places.
     func discardSnapshot() {

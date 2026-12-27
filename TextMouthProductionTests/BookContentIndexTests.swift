@@ -47,6 +47,53 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(content.totalCharacterCount, 456)
     }
 
+    /// An index keeps its fingerprints and its transcript boxed (R08).
+    /// Changing a copy's, one field deep inside, by a call that is handed
+    /// them, or whole, leaves the original's as they were.
+    func testChangingACopyOfAnIndexLeavesTheOriginalAsItWas() {
+        let original = Self.indexWithATranscript()
+        let changes: [(name: String, apply: (inout BookContentIndex) -> Void)] = [
+            ("a fingerprint's field", { $0.textCacheFingerprint?.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
+            ("the transcript's fingerprint", { $0.transcript?.textCacheFingerprint.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
+            ("the transcript's audio files", { $0.transcript?.audioFiles.removeAll() }),
+            ("an inout call", { Self.recount(&$0.transcript) }),
+            ("no transcript", { $0.transcript = nil }),
+        ]
+
+        for change in changes {
+            var copy = original
+            change.apply(&copy)
+            XCTAssertNotEqual(copy, original, change.name)
+            // Built apart, so a write into a box the two still shared shows.
+            XCTAssertEqual(original, Self.indexWithATranscript(), change.name)
+        }
+    }
+
+    /// An audiobook's index with fingerprints and a transcript, equal each
+    /// time it is built.
+    private static func indexWithATranscript() -> BookContentIndex {
+        let fingerprint = TranscriptFixtures.fingerprint()
+        let fingerprints = TextCacheFingerprint(source: fingerprint, cache: fingerprint)
+        var index = BookContentIndex.build(fromChapters: [Chapter(title: "One", text: "one two", headings: [])], format: .audio)
+        index.generatedAt = TranscriptFixtures.date
+        index.textCacheFingerprint = fingerprints
+        index.transcript = BookContentTranscriptIndex(
+            version: BookContentTranscriptIndex.currentVersion,
+            transcript: TranscriptFixtures.twoFiles.note,
+            textCacheFingerprint: fingerprints,
+            audioFiles: TranscriptFixtures.twoFiles.audioFiles,
+            totalWordCount: 2,
+            totalCharacterCount: 7,
+            chapters: []
+        )
+        return index
+    }
+
+    /// Changes a transcript's index where it is, as a mutating method would.
+    private static func recount(_ transcript: inout BookContentTranscriptIndex?) {
+        transcript?.totalWordCount += 1
+    }
+
     /// A package's record keeps the full index and its version summary: the
     /// index in contentIndex.json, and the summary in bookInfo.json, which
     /// never holds the index itself (PERF15).
