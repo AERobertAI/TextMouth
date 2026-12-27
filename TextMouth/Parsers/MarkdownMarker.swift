@@ -1,7 +1,8 @@
 import Foundation
 
 /// A marker of TextMouth's own that content.md carries as an inert HTML
-/// comment: a heading annotation, a page marker (PG01), or the mark after a
+/// comment: a heading annotation, a page marker (PG01) and its optional
+/// print name (FR68), or the mark after a
 /// picture whose words came from the book's picture descriptions.
 ///
 /// Everything that reads content.md's markers asks this one type, so the
@@ -13,8 +14,19 @@ package enum MarkdownMarker {
     case heading(MarkdownHeadingAnnotation)
     /// The start of a page.
     case page(MarkdownPageMarker)
+    /// An alternate name for a braille page at the same place.
+    case printPage(String)
     /// The mark after a picture that says who wrote its words.
     case picture(MarkdownPictureMarker)
+
+    /// The exact opening of a print name in content.md, in every language.
+    private static let printPagePrefix = "<!-- print page: " // l10n: no (Markdown marker syntax)
+
+    /// A braille page's print number consists only of letters, digits and
+    /// hyphens. Keep it separate so older versions still read the page.
+    package static func printPageComment(_ label: String) -> String {
+        printPagePrefix + label + MarkdownPageMarker.suffix
+    }
 
     /// The marker a complete comment holds, or nil for any other text.
     package static func decode(_ comment: String) -> MarkdownMarker? {
@@ -24,12 +36,18 @@ package enum MarkdownMarker {
         if let page = MarkdownPageMarker.decode(comment) {
             return .page(page)
         }
+        if comment.hasPrefix(printPagePrefix), comment.hasSuffix(MarkdownPageMarker.suffix) {
+            let label = comment.dropFirst(printPagePrefix.count).dropLast(MarkdownPageMarker.suffix.count)
+            guard label.utf8.count <= MarkdownPageMarker.maximumLabelLength,
+                  label.wholeMatch(of: /[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+){0,2}/) != nil else { return nil }
+            return .printPage(String(label))
+        }
         return MarkdownPictureMarker.decode(comment).map(MarkdownMarker.picture)
     }
 
     /// The markers of ours that an HTML block begins with, in order, and the
     /// Markdown after them (ST05); nil unless at least one marker is followed
-    /// by something other than whitespace.
+    /// by something other than whitespace, or a print name follows a page.
     ///
     /// CommonMark makes a line that begins with `<!--` an HTML block, the
     /// whole line included, so words that follow a marker on that line belong
@@ -47,12 +65,16 @@ package enum MarkdownMarker {
             indent += 1
         }
         var markers: [MarkdownMarker] = []
+        var hasPrintName = false
         // A deleted newline after a transcript time must not turn the
         // paragraph into silent HTML. Times have no navigation destination.
         var foundTime = false
         while rest.hasPrefix("<!--"), let close = rest.firstRange(of: "-->") {
             let comment = String(rest[..<close.upperBound])
             if let found = decode(comment) {
+                // A line holding just the pair is a single HTML block.
+                // Return both even though there is no following Markdown.
+                if case .printPage = found, case .page? = markers.last { hasPrintName = true }
                 markers.append(found)
             } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil {
                 foundTime = true
@@ -61,7 +83,8 @@ package enum MarkdownMarker {
             }
             rest = rest[close.upperBound...].drop(while: { $0 == " " || $0 == "\t" })
         }
-        guard foundTime || !markers.isEmpty, rest.contains(where: { !$0.isWhitespace }) else { return nil }
+        guard foundTime || !markers.isEmpty else { return nil }
+        if !rest.contains(where: { !$0.isWhitespace }) { return hasPrintName ? (markers, "") : nil }
         return (markers, rest)
     }
 }

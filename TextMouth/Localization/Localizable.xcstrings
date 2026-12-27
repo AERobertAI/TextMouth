@@ -136753,6 +136753,318 @@
         }
       }
     },
+    "brailleSettings.printPagesHint" : {
+      "comment" : "Go to Page, Next Page and Where Am I? are reader commands. Only the page names change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم «الانتقال إلى صفحة» و«الصفحة التالية» أرقام صفحات الكتاب المطبوع. وتسمعها أيضًا مع «أين أنا؟». وتحتفظ الصفحة برقمها في برايل إذا لم يكن لها رقم في الكتاب المطبوع."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“পৃষ্ঠায় যান” ও “পরবর্তী পৃষ্ঠা” ছাপা বইয়ের পৃষ্ঠা নম্বর ব্যবহার করে। “আমি কোথায়?” কমান্ডেও সেই নম্বর শুনতে পাবেন। কোনো পৃষ্ঠায় ছাপা বইয়ের নম্বর না থাকলে তার ব্রেইল নম্বরই থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Zur Seite springen“ und „Nächste Seite“ verwenden die Seitenzahlen der Druckausgabe. Du hörst sie auch bei „Wo bin ich?“. Seiten ohne diese Angabe behalten ihre Braille-Seitenzahl."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Page and Next Page use print page numbers. You also hear them in Where Am I? Pages without one keep their braille number."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Ir a la página» y «Página siguiente» usan los números de página del libro impreso. También los oyes en «¿Dónde estoy?». Las páginas sin número impreso conservan su número en braille."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رفتن به صفحه» و «صفحهٔ بعدی» از شماره صفحه‌های نسخهٔ چاپی استفاده می‌کنند. با «کجا هستم؟» هم این شماره‌ها را می‌شنوید. صفحه‌ای که شمارهٔ چاپی ندارد، شمارهٔ بریل خود را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« Aller à la page » et « Page suivante » utilisent les numéros de page du livre imprimé. Vous les entendez aussi avec « Où suis-je ? ». Les pages sans numéro imprimé gardent leur numéro en braille."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״עבור לעמוד״ ו״העמוד הבא״ משתמשים במספרי העמודים של המהדורה המודפסת. אפשר לשמוע אותם גם עם ״איפה אני?״. עמוד ללא מספר מודפס שומר על מספר הברייל שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“पृष्ठ पर जाएँ” और “अगला पृष्ठ” छपी हुई पुस्तक की पृष्ठ संख्याएँ इस्तेमाल करते हैं। “मैं कहाँ हूँ?” में भी आपको यही संख्याएँ सुनाई देती हैं। जिस पृष्ठ पर छपी हुई संख्या नहीं है, उसकी ब्रेल पृष्ठ संख्या बनी रहती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Buka Halaman” dan “Halaman berikutnya” memakai nomor halaman buku cetak. Anda juga mendengarnya di “Di mana saya?”. Halaman tanpa nomor cetak tetap memakai nomor halaman braille."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Vai a pagina” e “Pagina successiva” usano i numeri di pagina dell’edizione a stampa. Li senti anche con “Dove sono?”. Le pagine senza un numero a stampa mantengono il numero in braille."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「ページへ移動」と「次のページ」では印刷版のページ番号を使います。「ここはどこ？」でもその番号を読み上げます。印刷版の番号がないページでは点字のページ番号を使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘페이지로 이동’과 ‘다음 페이지’에서 인쇄본 페이지 번호를 사용합니다. ‘내 위치는?’에서도 이 번호를 읽어 줍니다. 인쇄본 번호가 없는 페이지는 점자책의 페이지 번호를 그대로 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘Ga naar pagina’ en ‘Volgende pagina’ gebruiken de paginanummers van de gedrukte uitgave. Je hoort die nummers ook bij ‘Waar ben ik?’. Pagina’s zonder gedrukt nummer behouden hun braillepaginanummer."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenia „Przejdź do strony” i „Następna strona” używają numerów stron wydania drukowanego. Usłyszysz je też po wybraniu „Gdzie jestem?”. Strony bez numeru w wydaniu drukowanym zachowują numer brajlowski."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Ir para a página” e “Próxima página” usam os números de página do livro impresso. Você também os ouve em “Onde estou?”. As páginas sem número impresso mantêm o número em braille."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команды «Перейти к странице» и «Следующая страница» используют номера страниц печатного издания. Вы также услышите их по команде «Где я?». Страницы без печатного номера сохраняют номер по Брайлю."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”Gå till sida” och ”Nästa sida” använder den tryckta bokens sidnummer. Du hör dem också med ”Var är jag?”. Sidor utan tryckt sidnummer behåller sitt sidnummer i punktskrift."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ไปที่หน้า” และ “หน้าถัดไป” ใช้เลขหน้าของฉบับพิมพ์ คุณจะได้ยินเลขนี้เมื่อใช้ “ฉันอยู่ที่ไหน” ด้วย หน้าที่ไม่มีเลขหน้าของฉบับพิมพ์จะยังใช้เลขหน้าของฉบับอักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Sayfaya Git” ve “Sonraki sayfa” basılı kitabın sayfa numaralarını kullanır. “Neredeyim?” komutuyla da bu numaraları duyarsınız. Basılı sayfa numarası olmayan sayfalar Braille numarasını korur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команди «Перейти до сторінки» й «Наступна сторінка» використовують номери сторінок друкованого видання. Ви також почуєте їх за командою «Де я?». Сторінки без друкованого номера зберігають свій номер шрифтом Брайля."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”صفحے پر جائیں“ اور ”اگلا صفحہ“ چھپی ہوئی کتاب کے صفحہ نمبر استعمال کرتے ہیں۔ ”میں کہاں ہوں؟“ پر بھی آپ کو یہی نمبر سنائی دیتے ہیں۔ جس صفحے پر چھپا ہوا نمبر نہیں ہے اس کا بریل نمبر برقرار رہتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Đến trang” và “Trang tiếp theo” dùng số trang của bản in. Bạn cũng nghe thấy số này khi dùng “Tôi đang ở đâu?”. Trang không có số của bản in vẫn dùng số trang chữ nổi Braille."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“前往页面”和“下一页”使用印刷版页码。“我在哪里？”也会读出该页码。没有印刷版页码的页面保留盲文页码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「前往頁面」和「下一頁」使用印刷版頁碼。「我在哪裡？」也會讀出該頁碼。沒有印刷版頁碼的頁面保留點字頁碼。"
+          }
+        }
+      }
+    },
+    "brailleSettings.printPagesLabel" : {
+      "comment" : "Label of a switch. A braille book may also carry the page numbers of the printed book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدام أرقام صفحات الكتاب المطبوع في كتب برايل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ব্রেইল বইয়ে ছাপা বইয়ের পৃষ্ঠা নম্বর ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In Braillebüchern die Seitenzahlen der Druckausgabe verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use print page numbers in braille books"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar los números de página del libro impreso en los libros en braille"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استفاده از شماره صفحه‌های نسخهٔ چاپی در کتاب‌های بریل"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utiliser les numéros de page du livre imprimé dans les livres en braille"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שימוש במספרי העמודים של המהדורה המודפסת בספרי ברייל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ब्रेल पुस्तकों में छपी हुई पुस्तक की पृष्ठ संख्याएँ इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan nomor halaman buku cetak di buku braille"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa i numeri di pagina dell’edizione a stampa nei libri in braille"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "点字ブックで印刷版のページ番号を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "점자책에서 인쇄본 페이지 번호 사용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik in brailleboeken de paginanummers van de gedrukte uitgave"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Używaj numerów stron wydania drukowanego w książkach brajlowskich"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar os números de página do livro impresso nos livros em braille"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Использовать номера страниц печатного издания в книгах по Брайлю"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd den tryckta bokens sidnummer i punktskriftsböcker"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้เลขหน้าของฉบับพิมพ์ในหนังสืออักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Braille kitaplarda basılı kitabın sayfa numaralarını kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Використовувати номери сторінок друкованого видання в книжках шрифтом Брайля"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بریل کتابوں میں چھپی ہوئی کتاب کے صفحہ نمبر استعمال کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng số trang của bản in trong sách chữ nổi Braille"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在盲文图书中使用印刷版页码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在點字書中使用印刷版頁碼"
+          }
+        }
+      }
+    },
     "brailleSettings.refusal.cant" : {
       "comment" : "Announced when one of this Mac's braille tables, just chosen, was refused by its check. %1$@ is the table's name as macOS gives it and %2$@ the reason, a clause.",
       "extractionState" : "manual",

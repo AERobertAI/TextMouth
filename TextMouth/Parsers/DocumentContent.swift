@@ -23,6 +23,8 @@ package struct DocumentContent {
     /// status row asks for them often; `chapters` is never changed after
     /// `init` (nothing assigns it), so the pages cannot go stale.
     package let pages: BookPages
+    /// The same breaks with print names where a braille book gives them.
+    package let printPages: BookPages?
 
     package init(
         title: String,
@@ -34,6 +36,17 @@ package struct DocumentContent {
         self.author = author
         self.chapters = chapters
         pages = BookPages(breaks: Self.pageBreaks(of: chapters))
+        // The reader asks on every cursor move. Compute both sets of
+        // names and totals just once, and only if a second name exists.
+        if pages.breaks.contains(where: { $0.printLabel != nil }) {
+            var printed = pages.breaks
+            for index in printed.indices {
+                if let label = printed[index].printLabel { printed[index].label = label }
+            }
+            printPages = BookPages(breaks: printed)
+        } else {
+            printPages = nil
+        }
         self.contentIndex = contentIndex ?? BookContentIndex.build(
             fromChapters: chapters,
             format: .txt
@@ -65,12 +78,13 @@ package struct DocumentContent {
             let next = chapter.pages.contains { $0.characterOffset >= length }
                 ? firstWord(after: index, in: chapters)
                 : nil
-            for page in chapter.pages {
+            for var page in chapter.pages {
+                page.chapterIndex = index
                 if page.characterOffset >= length, let next {
-                    breaks.append(PageBreak(label: page.label, chapterIndex: next.chapterIndex, characterOffset: next.offset))
-                } else {
-                    breaks.append(PageBreak(label: page.label, chapterIndex: index, characterOffset: page.characterOffset))
+                    page.chapterIndex = next.chapterIndex
+                    page.characterOffset = next.offset
                 }
+                breaks.append(page)
             }
         }
         return breaks

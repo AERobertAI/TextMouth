@@ -15,7 +15,8 @@ BraillePageNumbers.braillePageLabel reads the braille page number as print throu
 The cells are letters, then the number sign with its digits (a to j for 1 to 9 and 0), then letters, a capital sign or a letter sign standing where one is needed, as "⠼⠁⠃" reads 12 and "⠏⠼⠁" reads p1.
 The label is nil for a word with a second number, a cell outside these, an indicator with no letter after it, or no digit, and the page is then labelled by its place among the pages kept.
 BraillePageNumbers.hasText says whether the page holds text.
-The print page numbers are kept for a later move by print page, and a page is a braille page whatever print pages it holds.
+`BraillePageNumbers.printPageLabel` reads the print number at the top, including its continuation letters or a range, for [the reader's choice of names](reader.md#book-pages-how-others-observe-them).
+A print page change further down the page adds no break.
 Which number is which depends on the book's layout (below).
 The analyzer reads centered runs of rows first, so a title of several lines is one level-1 heading, then rows at cell 5 and cell 7 as level-2 and level-3 headings, and the rest as paragraphs, with the runovers of paragraphs and list items, whose stretches it then judges (Lists, below).
 It drops the blank rows at a page's top, except in a book of block-style paragraphs.

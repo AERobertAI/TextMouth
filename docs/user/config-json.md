@@ -119,7 +119,10 @@ The rules themselves are in substitutions.json.
 ### Braille settings
 <!-- id: braille-settings; keys: brailleTable, brailleFileCode, mac: tables, ascii-na, ascii-eurobraille, en-ueb-g2.ctb; src: TextMouth/Services/ConfigService.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
-Braille: brailleTable, the table braille files are read and written with, by its file name:
+`usesPrintPageNumbers` is false by default.
+Set it to true for [print page numbers in braille books](settings-braille.md#use-print-page-numbers-in-braille-books).
+
+The `brailleTable` field names the table for reading and writing braille by its file name.
 
 - "en-ueb-g1.ctb" or "en-ueb-g2.ctb" for Unified English Braille, uncontracted or contracted,
 - and "en-us-g1.ctb" or "en_US.tbl" for English Braille, American Edition, uncontracted or contracted,

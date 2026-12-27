@@ -12,7 +12,15 @@ extension ReaderViewModel {
     /// The book's pages in book order; none for a book without pages or one
     /// that is not loaded.
     var bookPages: BookPages {
-        content?.pages ?? .none
+        guard let content else { return .none }
+        if usesPrintPageNumbers, let printed = content.printPages { return printed }
+        return content.pages
+    }
+
+    /// Commands and Formatted Text agree, even if a book in a different
+    /// format contains a comment like a braille page's second name.
+    var usesPrintPageNumbers: Bool {
+        book.format == .braille && content?.printPages != nil && settingsViewModel.usesPrintPageNumbers
     }
 
     /// Whether the book has any page to move by.

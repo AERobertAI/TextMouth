@@ -8,7 +8,8 @@ import Foundation
 /// becomes a page marker in content.md (`MarkdownPageMarker`) where its first
 /// row's first word is read, labelled by its braille page number read as
 /// print (`BraillePageNumbers.braillePageLabel`), or by its place among the
-/// file's pages when it has none that reads. A BRL has no pages, and gets none.
+/// file's pages when it has none that reads. A second comment keeps the
+/// print name for the reader (FR68). A BRL has no pages, and gets none.
 ///
 /// The analyzer says where each page begins: its first block, and the cell
 /// of that block's braille its first row begins at (`BraillePageNumbers
@@ -53,6 +54,14 @@ extension BrailleBookReader {
         /// The index of the volume the page is in, for a book of several
         /// volumes (FMT56); 0 for any other.
         package var volumeIndex: Int = 0
+        /// The print number on the page's first line, when it has one.
+        package var printLabel: String?
+
+        /// Keep the braille marker intact for older readers and exports.
+        /// Both comments stand at the same word and add no reading text.
+        var markdown: String {
+            marker.markdown + (printLabel.map(MarkdownMarker.printPageComment) ?? "")
+        }
     }
 
     /// The pages of the book `structure` describes, in order: where each
@@ -76,7 +85,8 @@ extension BrailleBookReader {
                 marker: MarkdownPageMarker(label: page.braillePageLabel ?? "", ordinal: starts.count + 1),
                 blockIndex: page.firstBlockIndex,
                 cellOffset: page.firstCellOffset,
-                volumeIndex: page.volumeIndex
+                volumeIndex: page.volumeIndex,
+                printLabel: page.printPageLabel
             ))
         }
         return starts
@@ -222,7 +232,7 @@ extension BrailleBookReader {
             var listLevel = 0
             /// Writes a page's marker as a block of its own, which ends a list.
             func writeBlockMarker(_ start: PageStart) {
-                MarkdownMarkerWriter.write(start.marker.markdown, inline: false, into: &markdown)
+                MarkdownMarkerWriter.write(start.markdown, inline: false, into: &markdown)
                 listLevel = 0
             }
             // The next page to write, and the next volume to head.
@@ -298,7 +308,7 @@ extension BrailleBookReader {
                     markdown += margin.dropLast(2) + "- "
                     // Each marker on a line of its own, as a comment that
                     // begins a line takes the whole line (`MarkdownMarker`).
-                    for start in atStart { markdown += start.marker.markdown + "\n" + margin }
+                    for start in atStart { markdown += start.markdown + "\n" + margin }
                     writeParagraph(whole, pages: inside, margin: margin, into: &markdown)
                 case .paragraph:
                     writeParagraph(whole, pages: inside, margin: "", into: &markdown)
@@ -353,7 +363,7 @@ extension BrailleBookReader {
                 // feeds put a hundred thousand pages at one place.
                 var markers = ""
                 while index < pages.endIndex, pages[index].place == place {
-                    markers += pages[index].start.marker.markdown
+                    markers += pages[index].start.markdown
                     index += 1
                 }
                 MarkdownMarkerWriter.write(markers, inline: true, into: &markdown)

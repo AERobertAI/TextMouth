@@ -282,6 +282,7 @@ final class OnDiskContractTests: XCTestCase {
             "restartTimerGestureEnabled", "restartTimerGesturePattern", "restartTimerGestureWindow",
             "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls", "showSpeedInPlaybackControls",
             "showExportInReaderToolbar", "includeSpeedWithTimes", "showsPageInReader", "saysPageInWhereAmI",
+            "usesPrintPageNumbers",
             "highlightsEachWord", "playsFromVoiceOverPlace", "asksBeforeOpeningWebLinks", "usesBookStyle",
             "soundEffectsEnabled", "soundEffectsVolume", "soundEffectAssignments", "substitutionsEnabled",
             "repeatedSymbolStyle", "repeatedSymbolThreshold", "repeatedSymbolSet", "recordingInputDeviceID",
@@ -831,7 +832,8 @@ final class OnDiskContractTests: XCTestCase {
                     // contracted Hungarian reads "kicsi" as written (B317), and
                     // contracted American and British "vitamin C--that" (B338);
                     // only a book in one of those three tables is read again.
-                    "braille": "1.5.1",
+                    // 1.6.0 also keeps print names on braille pages (FR68).
+                    "braille": "1.6.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.4",
@@ -862,12 +864,11 @@ final class OnDiskContractTests: XCTestCase {
     /// a newer TextMouth could write, and an older one would refuse or
     /// ignore.
     func testTheLayoutVersions() {
-        // 3 since each chapter's pictures (`PictureLine`), raised on purpose
-        // by the picture descriptions: a kept reading text of layout 2 is
-        // not read, and the book's text is parsed again once.
+        // 4 since a braille page can carry its print name (FR68). An old
+        // reading text is parsed from content.md again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            3,
+            4,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"
@@ -927,6 +928,7 @@ final class OnDiskContractTests: XCTestCase {
         config.includeSpeedWithTimes = true
         config.showsPageInReader = true
         config.saysPageInWhereAmI = true
+        config.usesPrintPageNumbers = true
         config.highlightsEachWord = true
         config.playsFromVoiceOverPlace = true
         config.asksBeforeOpeningWebLinks = true

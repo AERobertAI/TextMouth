@@ -1224,6 +1224,7 @@ final class ConfigSyncTests: XCTestCase {
             "includeSpeedWithTimes": true,
             "showsPageInReader": false,
             "saysPageInWhereAmI": false,
+            "usesPrintPageNumbers": true,
             "highlightsEachWord": false,
             "playsFromVoiceOverPlace": true,
             "asksBeforeOpeningWebLinks": false,

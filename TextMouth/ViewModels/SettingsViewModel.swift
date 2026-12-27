@@ -409,6 +409,11 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var saysPageInWhereAmI: Bool {
         didSet { syncToConfig() }
     }
+    /// A braille page keeps its usual name unless the listener asks for
+    /// print numbers. Open readers use the other names at once (FR68).
+    @AppStorage var usesPrintPageNumbers: Bool {
+        didSet { objectWillChange.send(); syncToConfig() }
+    }
     /// How readers show a text book's words: as Formatted Text, as Plain
     /// Text, or not at all (FR78). One choice for every book, switched by
     /// Option-Command-R on the Mac, and published, so open readers follow it
@@ -761,6 +766,7 @@ final class SettingsViewModel: ObservableObject {
         _includeSpeedWithTimes = AppStorage(wrappedValue: false, "includeSpeedWithTimes", store: userDefaults)
         _showsPageInReader = AppStorage(wrappedValue: true, "showsPageInReader", store: userDefaults)
         _saysPageInWhereAmI = AppStorage(wrappedValue: true, "saysPageInWhereAmI", store: userDefaults)
+        _usesPrintPageNumbers = AppStorage(wrappedValue: false, "usesPrintPageNumbers", store: userDefaults)
         _bookContentMode = Published(initialValue: BookContentMode.preference.read(from: userDefaults))
         _highlightsEachWord = AppStorage(wrappedValue: true, "highlightsEachWord", store: userDefaults)
         _playsFromVoiceOverPlace = AppStorage(wrappedValue: false, "playsFromVoiceOverPlace", store: userDefaults)
@@ -933,6 +939,7 @@ final class SettingsViewModel: ObservableObject {
         config.includeSpeedWithTimes = includeSpeedWithTimes
         config.showsPageInReader = showsPageInReader
         config.saysPageInWhereAmI = saysPageInWhereAmI
+        config.usesPrintPageNumbers = usesPrintPageNumbers
         config.highlightsEachWord = highlightsEachWord
         config.playsFromVoiceOverPlace = playsFromVoiceOverPlace
         config.asksBeforeOpeningWebLinks = asksBeforeOpeningWebLinks
@@ -1040,6 +1047,7 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.includeSpeedWithTimes, into: \.includeSpeedWithTimes)
             adopt(config.showsPageInReader, into: \.showsPageInReader)
             adopt(config.saysPageInWhereAmI, into: \.saysPageInWhereAmI)
+            adopt(config.usesPrintPageNumbers, into: \.usesPrintPageNumbers)
             adopt(config.highlightsEachWord, into: \.highlightsEachWord)
             adopt(config.playsFromVoiceOverPlace, into: \.playsFromVoiceOverPlace)
             adopt(config.asksBeforeOpeningWebLinks, into: \.asksBeforeOpeningWebLinks)

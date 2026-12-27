@@ -67,6 +67,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The book's pages, while the person has them shown one at a time
         /// (FR95, `FormattedTextScope`); nil shows a chapter.
         var pages: () -> BookPages? = { nil }
+        /// Whether page breaks take their print name in a braille book (FR68).
+        var usesPrintPageNumbers: () -> Bool = { false }
         /// How the person has the text follow the speech, from Settings.
         var following: () -> FormattedTextFollowPolicy.Following = { FormattedTextFollowPolicy.Following() }
         /// Reads the structure of the book's chapter `index`, which the
@@ -315,6 +317,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Whether the page's plain paragraphs tell of VoiceOver's swipes
     /// (`tellOfSwipes()`).
     private var tellsOfSwipes = false
+
+    /// The writer gives each new page its braille names first.
+    private var showsPrintNumbers = false
 
     /// Where that block stands in the chapter's reading text; nil for none.
     private var focusedBlockRange: Range<Int>? {
@@ -886,6 +891,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         call("return textmouth.tellOfSwipes(tells)", ["tells": tells]) // l10n: no (script)
     }
 
+    /// Change both names in place, even when an entire chapter is shown.
+    /// Loading the page again would take VoiceOver away from its paragraph.
+    private func updatePageNames() {
+        guard isReady, ownPage == nil, let usePrint = reader?.usesPrintPageNumbers(), usePrint != showsPrintNumbers else { return }
+        showsPrintNumbers = usePrint
+        call("return textmouth.namePages(usePrint)", ["usePrint": usePrint]) // l10n: no (script)
+    }
+
     /// VoiceOver left the text, on the iPhone: the view catches up with
     /// speech, as when the Mac's page loses focus.
     func voiceOverLeftText() {
@@ -1050,6 +1063,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         tellOfSwipes()
+        updatePageNames()
         guard reader.following() != paintedFollowing else { return }
         follow()
     }
@@ -1190,6 +1204,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         focusedBlock = nil
         endWaitForVoiceOver()
         tellsOfSwipes = false
+        showsPrintNumbers = false
         partButtonHasFocus = false
         linkHasFocus = false
         lastClick = nil
@@ -1402,6 +1417,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         reloadAwaitsReady = false
         // Before VoiceOver comes to a paragraph, which this makes another element.
         tellOfSwipes()
+        updatePageNames()
         follow()
     }
 
@@ -1945,7 +1961,9 @@ extension FormattedTextCoordinator {
             },
             // Checked as an exported book's is, since it comes from the file.
             language: ExportBookDetails(viewModel.book).language,
-            pages: { [weak viewModel] in viewModel?.formattedTextScope == .page ? viewModel?.bookPages : nil },
+            // Keep the original label alongside its alternate in either scope.
+            pages: { [weak viewModel] in viewModel?.formattedTextScope == .page ? viewModel?.content?.pages : nil },
+            usesPrintPageNumbers: { [weak viewModel] in viewModel?.usesPrintPageNumbers ?? false },
             following: { [weak viewModel] in
                 viewModel?.settingsViewModel.formattedTextFollowing ?? FormattedTextFollowPolicy.Following()
             }

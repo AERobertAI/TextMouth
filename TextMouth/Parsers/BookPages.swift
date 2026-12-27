@@ -8,6 +8,8 @@ import TextMouthBase
 package struct PageBreak: Equatable, Hashable, Sendable {
     /// The page's label, never empty.
     package var label: String
+    /// A braille page's alternate name from the printed book (FR68).
+    package var printLabel: String?
     /// The chapter holding the page's first word. A parse leaves it 0 in
     /// `Chapter.pages`, as `Chapter.headings` carry 0; `DocumentContent.pages`
     /// holds each break with its chapter's index.
@@ -16,8 +18,9 @@ package struct PageBreak: Equatable, Hashable, Sendable {
     /// page's first word.
     package var characterOffset: Int
 
-    package init(label: String, chapterIndex: Int = 0, characterOffset: Int) {
+    package init(label: String, chapterIndex: Int = 0, characterOffset: Int, printLabel: String? = nil) {
         self.label = label
+        self.printLabel = printLabel
         self.chapterIndex = chapterIndex
         self.characterOffset = characterOffset
     }
