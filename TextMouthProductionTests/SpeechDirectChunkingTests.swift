@@ -637,6 +637,32 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertFalse(speech.isPaused)
     }
 
+    /// The synthesizer refuses both the initial stop and the one at
+    /// the late start. The new passage must not wait behind the old one
+    /// or play twice when the next word finally takes the stop.
+    func testRefusedStopAtALateStartMovesLiveSpeechToAFreshSynthesizer() throws {
+        let (speech, recorder) = makeDirectSpeech(lookup: VoiceLookup { _ in nil })
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let old = try synthesizer(0, by: recorder)
+        let stale = try handedOver(0, by: recorder)
+        speech._directStopRefusedForTesting = true
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let requested = try handedOver(1, by: recorder)
+        XCTAssertNotEqual(requested.speechString, stale.speechString)
+
+        report(start: stale, to: speech)
+
+        let fresh = try synthesizer(2, by: recorder)
+        XCTAssertFalse(fresh === old, "The next passage was queued behind the refused stop")
+        XCTAssertTrue(speech._reportsToSpeechForTesting(fresh))
+        XCTAssertFalse(speech._reportsToSpeechForTesting(old))
+        XCTAssertNotNil(old.delegate, "A word of the stopped passage must still be stopped")
+        XCTAssertEqual(recorder.utterances.count, 3)
+        XCTAssertEqual(recorder.utterances.last?.speechString, requested.speechString)
+        XCTAssertTrue(speech.isSpeaking)
+    }
+
     /// A start of stopped speech's utterance, whose stop the synthesizer
     /// refuses all the same: the line says the synthesizer stopped nothing,
     /// so a train's log shows the speech B53 left going on. Before, the

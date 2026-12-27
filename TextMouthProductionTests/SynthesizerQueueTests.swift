@@ -88,6 +88,27 @@ final class SynthesizerQueueTests: XCTestCase {
         XCTAssertEqual(queue.entries.map(\.utterance), [next])
     }
 
+    /// Retiring a system after a refused stop must release both its
+    /// old words and the passage that now belongs to its replacement.
+    func testRetiringAfterARefusalLeavesOnlyTheReplacement() {
+        var queue = Queue()
+        let old = NSObject()
+        let fresh = NSObject()
+        let stale = NSObject()
+        let requested = NSObject()
+        queue.hand(stale, to: old)
+        queue.recordStop(false, on: old)
+        queue.hand(requested, to: old)
+        XCTAssertTrue(queue.started(stale, on: old))
+        queue.recordStop(false, on: old)
+        queue.discard(old)
+        queue.hand(requested, to: fresh)
+        XCTAssertFalse(queue.started(requested, on: old))
+        XCTAssertEqual(queue.ended(stale, on: old, cancelled: true), .ordinary)
+        XCTAssertEqual(queue.entries.map(\.synthesizer), [fresh])
+        XCTAssertTrue(queue.started(requested, on: fresh))
+    }
+
     /// A new start passes earlier words on that synthesizer. Only words
     /// left behind by their owner need another stop after a refusal.
     func testAWordNeedsAStopOnlyUntilTheAbandonedSystemAcceptsIt() {
