@@ -7330,10 +7330,12 @@ opens_before_apostrophe(const widechar *print, int i, int count) {
  * the first after a word that has no apostrophe at its end (`ends_with_apostrophe`);
  * or else the last one after a word, when a mark follows it or the quotation is
  * short, "‘old Fireworks’ did it": one that a paragraph leaves open has possessives
- * too, "the horses’ heads". -1 when there is none.
+ * too, "the horses’ heads". -1 when there is none. Inside another quotation
+ * (`is_within`), "‘I knew ‘Boz’ well,’", the one after a mark is the outer one's, when
+ * such a word comes before it. A quotation without either has the next one inside it.
  */
 static int
-closing_quote(const widechar *print, int i, int count) {
+closing_quote(const widechar *print, int i, int count, int *is_within) {
 	enum { SHORT_WORDS = 4 };
 	int after_word = -1;
 	int last = -1;
@@ -7345,14 +7347,16 @@ closing_quote(const widechar *print, int i, int count) {
 			if (print[k] == '\'' && begins_quotation(print, k) && !begins_with_apostrophe(print, k, count)) break;
 			continue;
 		}
-		if (!is_word_character(print[k - 1])) return k;
+		if (!is_word_character(print[k - 1])) return *is_within && after_word >= 0 ? after_word : k;
 		if (!ends_with_apostrophe(print, k)) {
 			if (after_word < 0) after_word = k;
 		} else if (words <= SHORT_WORDS || !(k + 2 < count && is_print_blank(print[k + 1]) && is_print_letter(print[k + 2]))) {
 			last = k;
 		}
 	}
-	return after_word < 0 ? last : after_word;
+	if (after_word >= 0) return after_word;
+	*is_within = 1;
+	return last;
 }
 
 /*
@@ -7364,8 +7368,9 @@ closing_quote(const widechar *print, int i, int count) {
  */
 static void
 settle_quotes(int rules, widechar *print, int count) {
-	/* The mark that ends the quotation that is open. */
+	/* The mark that ends the quotation that is open, and whether another one is open around it. */
 	int end = -1;
+	int is_within = 0;
 	for (int i = 0; i < count; i++) {
 		int is_typed = print[i] == '\'';
 		int is_after = i > 0 && is_word_character(print[i - 1]);
@@ -7374,7 +7379,7 @@ settle_quotes(int rules, widechar *print, int count) {
 		int is_doubled = opens_before_apostrophe(print, i, count);
 		int is_before = is_before_dots || is_doubled || (i + 1 < count && is_word_character(print[i + 1]));
 		if (print[i] == OPENING_QUOTE) {
-			end = closing_quote(print, i, count);
+			end = closing_quote(print, i, count, &is_within);
 		} else if (!is_apostrophe(print[i]) || is_in_address(print, i, count)) {
 			continue;
 		} else if (i == end) {
@@ -7385,15 +7390,16 @@ settle_quotes(int rules, widechar *print, int count) {
 			print[i] = '\'';
 		} else if (is_before && begins_quotation(print, i)) {
 			int is_opening = is_typed && !begins_with_apostrophe(print, i, count);
-			if (is_opening) end = closing_quote(print, i, count);
+			if (is_opening) end = closing_quote(print, i, count, &is_within);
 			print[i] = is_opening ? OPENING_QUOTE : '\'';
 			/* The second mark is the apostrophe of the word. */
 			if (is_doubled) print[++i] = '\'';
 		} else if (is_before) {
 			/* "a.m.'s" */
 			print[i] = '\'';
-		} else if (is_typed && i > 0 && !is_print_blank(print[i - 1]) && print[i - 1] != '\'') {
+		} else if (i > 0 && !is_print_blank(print[i - 1]) && print[i - 1] != '\'') {
 			print[i] = CLOSING_QUOTE;
+			is_within = 0;
 		}
 	}
 }
