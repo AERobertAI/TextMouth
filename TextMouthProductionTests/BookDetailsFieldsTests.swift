@@ -28,7 +28,7 @@ final class BookDetailsFieldsTests: XCTestCase {
 
     /// The labels of the simple sheet's fields over `book`.
     private func simpleSheetLabels(_ book: Book) throws -> [String] {
-        try fieldLabels(of: LibraryBookInfoSheet(book: book, libraryViewModel: LibraryViewModel(initializeServices: false)))
+        try fieldLabels(of: SimpleDetailsEditor(book: book, library: LibraryViewModel(initializeServices: false)))
     }
 
     // MARK: - The Lines
@@ -99,9 +99,9 @@ final class BookDetailsFieldsTests: XCTestCase {
         func edit(_ change: (inout NamedDetails) -> Void) throws -> Book.MetadataEdit {
             let row = try XCTUnwrap(model.bookByID(book.id))
             var details = row.namedDetails
-            let opened = LibraryBookInfoSheet.values(title: row.title, author: row.author, details: details)
+            let opened = SimpleBookDetails.values(title: row.title, author: row.author, details: details)
             change(&details)
-            return try XCTUnwrap(LibraryBookInfoSheet.edit(from: opened, title: row.title, author: row.author, details: details))
+            return try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: row.title, author: row.author, details: details))
         }
         XCTAssertEqual(try edit { _ in }.changes, [:])
 

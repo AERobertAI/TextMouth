@@ -148,12 +148,12 @@ final class BrailleBookInfoTests: XCTestCase {
         XCTAssertEqual(parts[bookmarks + 3], "In Cloud")
     }
 
-    // MARK: - Book Information
+    // MARK: - Book Settings
 
     /// Every text the hosted sheet exposes to an accessibility client, labels
     /// and values together.
     private func texts(of book: Book) throws -> [String] {
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: LibraryViewModel(initializeServices: false))
+        let sheet = try bookSettingsSheet(of: book)
         var found: [String] = []
         try withHostedControls(sheet) { controls in
             found = controls.flatMap { [$0.label, $0.valueDescription, $0.element.accessibilityValue() as? String ?? ""] }

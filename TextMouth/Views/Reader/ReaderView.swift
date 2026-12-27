@@ -1385,7 +1385,7 @@ enum ReaderViewWording {
             : PlaybackControlsWording.wordsPerMinute(wordsPerMinute)
     }
 
-    // MARK: Voice sheet
+    // MARK: Voice and speed
 
     /// The choice of the languages that shows every one.
     static var allLanguages: String {

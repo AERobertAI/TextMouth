@@ -264,12 +264,12 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     // MARK: - The Screen and the Menu
 
-    /// Book Actions holds Search in Book (FR54), Sleep Timer, Voice, Book
-    /// Info, and Export this book, in that order, none of them on the screen
+    /// Book Actions holds Search in Book (FR54), Sleep Timer, Book Settings
+    /// (FR112), and Export this book, in that order, none of them on the screen
     /// as well; every control is on the screen or in the menu, never both
     /// (FR51).
     func testBookActionsGathersTheLessFrequentActions() {
-        XCTAssertEqual(PhoneReaderControl.bookActionItems, [.searchInBook, .sleepTimer, .voice, .bookInfo, .export])
+        XCTAssertEqual(PhoneReaderControl.bookActionItems, [.searchInBook, .sleepTimer, .bookInfo, .export])
         // A book with pages read from the Reading List has every control there is.
         let screen = PhoneReaderControl.screen(timerRuns: false, readFromReadingList: true, offersTextBy: true)
         XCTAssertTrue(Set(screen).isDisjoint(with: PhoneReaderControl.bookActionItems), "\(screen)")
@@ -279,7 +279,7 @@ final class PhoneReaderControlsTests: XCTestCase {
         }
         let actions = describe(.bookActions, in: state())
         XCTAssertEqual(actions.label, "Book Actions")
-        XCTAssertEqual(actions.hint, "Search, sleep timer, voice, book information, and export.")
+        XCTAssertEqual(actions.hint, "Search, sleep timer, book settings, and export.")
         XCTAssertEqual(actions.value, "")
         XCTAssertEqual(actions.traits, .button)
         XCTAssertNil(PhoneReaderControl.bookActions.sheet, "Book Actions opens a menu, not a sheet")
@@ -341,7 +341,7 @@ final class PhoneReaderControlsTests: XCTestCase {
                 XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: control, timerRuns: timerRuns), control)
             }
             // The menu's items have no button on the screen but the timer's.
-            XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .voice, timerRuns: timerRuns), .play)
+            XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .bookInfo, timerRuns: timerRuns), .play)
         }
     }
 
@@ -390,7 +390,7 @@ final class PhoneReaderControlsTests: XCTestCase {
     func testTheControlsThatOpenASheet() {
         XCTAssertEqual(PhoneReaderControl.navigationUnit.sheet, .navigationUnit)
         XCTAssertEqual(PhoneReaderControl.headings.sheet, .headings)
-        XCTAssertEqual(PhoneReaderControl.voice.sheet, .voice)
+        XCTAssertEqual(PhoneReaderControl.bookInfo.sheet, .bookInfo)
         XCTAssertEqual(PhoneReaderControl.export.sheet, .export)
         XCTAssertEqual(PhoneReaderControl.searchInBook.sheet, .search)
         XCTAssertNil(PhoneReaderControl.play.sheet)
@@ -636,30 +636,14 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(control.hint, "Opens the list of headings.")
     }
 
-    /// Go To, Return, Book Info: their words.
-    func testGoToReturnAndBookInfo() {
+    /// Go To, Return, Book Settings: their words.
+    func testGoToReturnAndBookSettings() {
         XCTAssertEqual(describe(.goTo, in: state()).label, "Go To")
         XCTAssertEqual(describe(.goTo, in: state()).hint, "Goes to a page, a percent, or a time.")
         XCTAssertEqual(describe(.returnToPlace, in: state()).label, "Return to previous reading position")
         XCTAssertEqual(describe(.returnToPlace, in: state()).hint, "Goes back to where the last jump began.")
-        XCTAssertEqual(describe(.bookInfo, in: state()).label, "Book Info")
-    }
-
-    /// Book Info's hint follows the book, as the Mac's reader button does
-    /// (FU62): a book of the listener's own says it edits, and an episode or
-    /// article in its feed, whose Book Info only shows, says that.
-    func testBookInfoHintFollowsWhetherTheBooksInfoIsReadOnly() {
-        let own = describe(.bookInfo, in: state())
-        XCTAssertEqual(own.hint, "Edit book metadata")
-        XCTAssertEqual(own.hint, FeedItemBookInfoWording.readerButtonLabel(readOnly: false))
-
-        let episode = describe(.bookInfo, in: state { $0.hasReadOnlyBookInfo = true })
-        XCTAssertEqual(episode.hint, "Show book information")
-        XCTAssertEqual(episode.hint, FeedItemBookInfoWording.readerButtonLabel(readOnly: true))
-
-        // Only the hint differs: the label and the trait are one button's.
-        XCTAssertEqual(episode.label, own.label)
-        XCTAssertEqual(episode.traits, own.traits)
+        XCTAssertEqual(describe(.bookInfo, in: state()).label, "Book Settings")
+        XCTAssertEqual(describe(.bookInfo, in: state()).hint, "", "its name says all")
     }
 
     /// Book content keeps its twelve lines while they fit in 55 percent of the
@@ -723,17 +707,6 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(timer.traits, .button)
         XCTAssertEqual(timer.actions, [.resetSleepTimer, .cancelSleepTimer])
         XCTAssertEqual(timer.actions.map(\.name), ["Reset Timer", "Cancel Timer"])
-    }
-
-    /// Voice for a text book, with the Mac's label as its hint; Audio
-    /// Settings for an audiobook, with no hint repeating its label.
-    func testVoice() {
-        let text = describe(.voice, in: state())
-        XCTAssertEqual(text.label, "Voice")
-        XCTAssertEqual(text.hint, "Change voice for this book")
-        let audio = describe(.voice, in: state { $0.isAudioBook = true })
-        XCTAssertEqual(audio.label, "Audio Settings")
-        XCTAssertEqual(audio.hint, "")
     }
 
     /// The skip buttons name the unit in force, and have no value or hint.

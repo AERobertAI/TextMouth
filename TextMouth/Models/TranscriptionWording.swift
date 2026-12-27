@@ -823,14 +823,6 @@ enum TranscriptionWording {
         InterfaceText.line("common.transcript", "Transcript")
     }
 
-    /// What VoiceOver says for the editor's Transcript detail whose line is
-    /// `line`: "Transcript: Attached from “lecture.vtt” on October 30, 2026."
-    /// (Details of the read-only sheet are spoken by `FeedInfoValue`.)
-    static func bookInfoSpokenDetail(_ line: String) -> String {
-        // Translators: What VoiceOver says for a detail of Book Settings. %1$@ is the detail's label; %2$@ is its value.
-        InterfaceText.line("common.valueColonValue", "\(bookInfoLabel): \(line)")
-    }
-
     /// What Book Settings' detail says of a book's transcript, from what
     /// a read of it found: nil when the book has none the sheet could name
     /// (none, or one set aside as unusable, as the Transcribe Audio sheet

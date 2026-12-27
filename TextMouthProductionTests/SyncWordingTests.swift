@@ -109,11 +109,11 @@ final class SyncWordingTests: XCTestCase {
     func testBothFilesKeptSaysWhereTheOtherOneIs() {
         XCTAssertEqual(
             SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: true),
-            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(BookSettingsWording.name), under \(KeptCopyWording.title)."
         )
         XCTAssertEqual(
             SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: false),
-            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(BookSettingsWording.name), under \(KeptCopyWording.title)."
         )
     }
 

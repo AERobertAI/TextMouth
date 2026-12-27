@@ -88,7 +88,9 @@ struct BookSettingsSheet: View {
                         }
                     }
                 }
-                .voiceOverLands(on: landing, $focus, row: openingRow) { proxy.scrollTo(landing) }
+                .voiceOverLands(on: landing, $focus, row: openingRow) {
+                    if let landing { proxy.scrollTo(landing) }
+                }
             }
             .phoneSheetEscape(perform: close)
             .navigationTitle(BookSettingsWording.name)

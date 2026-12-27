@@ -21,9 +21,9 @@ struct PhoneReaderSheetContent: View {
     /// Plays the reader's book for a sleep timer, once it has loaded
     /// (`PhoneReaderModel.playScreenBookUnlessUnderWay(ifItIs:)`).
     let playBook: @MainActor () -> Void
-    /// The library Book Settings saves to.
+    /// The library whose book Export takes.
     let library: LibraryViewModel
-    /// Pauses the book that plays for the Voice sheet's Preview Voice
+    /// Pauses the book that plays for Book Settings' Preview Voice
     /// (`PhoneSession.pauseBookForPreview`).
     let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
     /// Begins a hold that keeps the app running while an export does, and

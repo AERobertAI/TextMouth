@@ -3,13 +3,11 @@ import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Which Book Information the iPhone opens (FU62): the Library's command and
-/// the reader's button both ask `PhoneBookInfoKind`, and an episode or article
-/// in its feed gets the Mac's read-only details, with nothing to edit and no
-/// switch that writes into its file, while a book of the listener's own keeps
-/// its editor. The kind is plain and compiles on both apps, so both bundles
-/// run this file; nothing here draws, plays, or speaks.
-final class PhoneBookInfoKindTests: XCTestCase {
+/// What the iPhone's Edit Details says once it has saved (`PhoneBookInfoSave`),
+/// and the kept copies of a book (`PhoneKeptCopy`), which Book Settings lists on
+/// both apps. All of it compiles on both, so both bundles run this file;
+/// nothing here draws, plays, or speaks.
+final class PhoneBookInfoSaveTests: XCTestCase {
     // MARK: - Fixtures
 
     /// A link to an item of some feed.
@@ -20,16 +18,15 @@ final class PhoneBookInfoKindTests: XCTestCase {
         Book(title: "Ep. 368", format: .audio, filePath: "/Ep. 368.m4a", md5Hash: "", tmbDirectoryName: "Ep. 368.tmb", feedLink: link)
     }
 
-    /// An article in its feed, which may be an EPUB: the book whose editor offers
-    /// to write the library's copy of the file.
+    /// An article in its feed, which may be an EPUB.
     private var epubArticle: Book {
         Book(title: "Night trams", format: .epub, filePath: "/Night trams.epub", md5Hash: "", tmbDirectoryName: "Night trams.tmb", feedLink: link)
     }
 
-    // MARK: - The Choice
+    // MARK: - Saving
 
-    /// Book Information closes on Save. Its confirmation belongs to
-    /// the Library or reader that opened it, including after a retry.
+    /// Edit Details closes on Save. Its confirmation belongs to the Book
+    /// Settings that opened it, including after a retry.
     @MainActor
     func testSavingConfirmsOnlyOnTheScreenThatOpenedTheEditor() async {
         let screen = SheetConfirmations()
@@ -46,54 +43,14 @@ final class PhoneBookInfoKindTests: XCTestCase {
         XCTAssertEqual(heard.messages, ["Current save"])
     }
 
-    /// An episode or article in its feed gets the read-only details, whatever
-    /// its format. That they offer nothing to edit is the sheet's, which the
-    /// iPhone's hosted test (`PhoneTextFieldScalingTests`) and interface test
-    /// (`FeedInfoUITests`) read.
-    func testAFeedItemGetsTheReadOnlyDetails() {
-        for book in [episode, epubArticle] {
-            XCTAssertEqual(PhoneBookInfoKind(of: book), .readOnly, book.title)
-        }
-    }
+    // MARK: - Kept Copies
 
-    /// A book of the listener's own, of every format, gets the editor.
-    func testABookOfTheListenersOwnGetsTheEditor() {
-        let own: [Book] = [
-            Book(title: "Field notes", format: .txt, filePath: "/notes.txt", md5Hash: ""),
-            Book(title: "Dune", format: .epub, filePath: "/Dune.epub", md5Hash: "", tmbDirectoryName: "Dune.tmb"),
-            Book(title: "Breakwater Soundings", format: .audio, filePath: "/Breakwater.m4a", md5Hash: "", tmbDirectoryName: "Breakwater.tmb"),
-        ]
-        for book in own {
-            XCTAssertEqual(PhoneBookInfoKind(of: book), .editable, book.title)
-        }
-    }
-
-    /// The choice is the Mac's own rule (`Book.hasReadOnlyBookInfo`), so the two
-    /// apps never disagree.
-    func testTheChoiceIsTheMacsRule() {
-        let books = [episode, epubArticle, Book(title: "Field notes", format: .txt, filePath: "/notes.txt", md5Hash: "")]
-        for book in books {
-            XCTAssertEqual(PhoneBookInfoKind(of: book) == .readOnly, book.hasReadOnlyBookInfo, book.title)
-        }
-    }
-
-    /// Move to Library… makes an episode a book of the listener's own, which
-    /// clears its link: from then on its Book Information is the editor.
-    func testAFeedItemMovedToTheLibraryGetsTheEditor() {
-        var moved = episode
-        XCTAssertEqual(PhoneBookInfoKind(of: moved), .readOnly)
-        moved.feedLink = nil
-        XCTAssertEqual(PhoneBookInfoKind(of: moved), .editable)
-    }
-}
-
-extension PhoneBookInfoKindTests {
     /// Both apps name the list, and neither the package (FU104).
     func testReplacedAndRefusedTextNameAPlaceTheListenerCanReach() {
         let file = URL(fileURLWithPath: "/books/Notes.tmb/content.md.edited-1")
         for line in [BookTextEditWording.kept(file), BookTextEditWording.replaced(bookTitle: "Notes"), TextEncodingWording.keptTextNote,
                      ImportDecisionWording.replacingKeepsTextSentence, StorageSettingsWording.redoMessage(editedBooks: 1)] {
-            XCTAssertTrue(line.contains("Book Information under \(KeptCopyWording.title)"), line)
+            XCTAssertTrue(line.contains("\(BookSettingsWording.name) under \(KeptCopyWording.title)"), line)
             XCTAssertFalse(line.contains("package"), line)
         }
         XCTAssertFalse(BookTextEditWording.kept(nil).contains("Kept Copies"))

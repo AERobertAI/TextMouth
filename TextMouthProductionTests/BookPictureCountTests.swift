@@ -156,21 +156,18 @@ final class BookPictureCountTests: XCTestCase {
 
     // MARK: - The Row
 
-    /// Book Information on the Mac shows the count, whichever sheet the book
-    /// has: the one of every text book, and an EPUB's editor.
-    func testBothSheetsShowTheCount() throws {
+    /// Book Settings on the Mac shows the count, for a web page as for an EPUB.
+    func testBookSettingsShowsTheCount() throws {
         let text = noted("![Pier](<p.png>)\n\nWords.\n\n![](<a.png>)")
         let count = "2, 1 without a description"
-        let page = try book(.html, text: text)
-        assertShown(count, in: LibraryBookInfoSheet(book: page, libraryViewModel: LibraryViewModel(initializeServices: false)))
-        let epub = try book(.epub, text: text)
-        let editor = EPUBMetadataEditor(metadata: epub.storedEPUBMetadata, canWriteToFile: true) { _, _, _ in .success(nil) }
-        assertShown(count, in: editor.countingPictures(of: epub))
+        for format in [BookFormat.html, .epub] {
+            try assertShown(count, in: bookSettingsSheet(of: book(format, text: text)))
+        }
     }
 
     /// Asserts that `sheet`, once drawn, has the row with `count`.
     private func assertShown(_ count: String, in sheet: some View, line: UInt = #line) {
-        withHostedView(sheet, size: NSSize(width: 450, height: 640), until: { self.clientDump(in: $0).contains(count) }) { hosting in
+        withHostedView(sheet, size: NSSize(width: 480, height: 600), until: { self.clientDump(in: $0).contains(count) }) { hosting in
             let dump = clientDump(in: hosting)
             XCTAssertTrue(dump.contains(count), dump, line: line)
             XCTAssertTrue(dump.contains(PictureWording.countRow), dump, line: line)

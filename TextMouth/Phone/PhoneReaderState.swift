@@ -80,7 +80,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// Bookmarks, and Headings together in the second. Previous Heading and
     /// Next Heading are gone for everyone, since Play adjusted by the heading
     /// unit makes their moves (FR54). Book Actions ends the last row, in place
-    /// of Search in Book, Sleep Timer, Voice, Book Settings, and Export this book,
+    /// of Search in Book, Sleep Timer, Book Settings, and Export this book,
     /// which it gathers (FR51, FR54).
     ///
     /// The moves to another book come next (FR88), Previous before Next as

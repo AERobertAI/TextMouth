@@ -270,7 +270,7 @@ final class PhoneSpeakInfoTests: XCTestCase {
     /// twice, since a command's action is its identity in the list.
     func testAFeedsRowsOfferBothAndASentenceOffersNothing() {
         let feedID = UUID()
-        let own = PhoneLibraryOffer.Command(action: .bookInfo, title: "Book Info")
+        let own = PhoneLibraryOffer.Command(action: .bookInfo, title: BookSettingsWording.name)
         for id in [PhoneRowID.feed(feedID), .feedItem(feedID: feedID, itemID: "episode-12")] {
             let row = PhoneRowValue(id: id, label: "Row", title: "Row", detail: nil, commands: [own])
             XCTAssertEqual(row.offeredCommands.map(\.action), [.bookInfo, .spokenInfo(.brief), .spokenInfo(.full)], "\(id)")

@@ -71,13 +71,13 @@ final class MetadataEditorBaselineTests: XCTestCase {
     /// author.
     func testTheBookInfoSheetCountsNoTrimmedSpacesAsAChange() throws {
         let (model, listed) = try makeLibrary(title: "Notes ")
-        let opened = LibraryBookInfoSheet.values(title: listed.title, author: listed.author)
+        let opened = SimpleBookDetails.values(title: listed.title, author: listed.author)
 
-        let untouched = try XCTUnwrap(LibraryBookInfoSheet.edit(from: opened, title: listed.title, author: listed.author))
+        let untouched = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: listed.title, author: listed.author))
         XCTAssertEqual(untouched.changes, [:])
         XCTAssertEqual(model.updateBookMetadata(untouched, of: listed.id), listed)
 
-        let attributed = try XCTUnwrap(LibraryBookInfoSheet.edit(from: opened, title: listed.title, author: "Harbour Survey"))
+        let attributed = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: listed.title, author: "Harbour Survey"))
         let saved = model.updateBookMetadata(attributed, of: listed.id)
         XCTAssertEqual(saved?.title, "Notes ", "the title was trimmed although the user left it alone")
         XCTAssertEqual(saved?.author, "Harbour Survey")
@@ -88,10 +88,10 @@ final class MetadataEditorBaselineTests: XCTestCase {
     /// when the user saves a new title from it, and is not marked.
     func testTheBookInfoSheetKeepsAnAuthorFoundWhileItWasOpen() throws {
         let (model, listed) = try makeLibrary(author: Book.unknownAuthor)
-        let opened = LibraryBookInfoSheet.values(title: listed.title, author: listed.author)
+        let opened = SimpleBookDetails.values(title: listed.title, author: listed.author)
         model.updateBook(id: listed.id) { $0.author = Self.newerAuthor }
 
-        let retitled = try XCTUnwrap(LibraryBookInfoSheet.edit(from: opened, title: "Tide Tables, Second Edition", author: listed.author))
+        let retitled = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: "Tide Tables, Second Edition", author: listed.author))
         let saved = model.updateBookMetadata(retitled, of: listed.id)
 
         XCTAssertEqual(saved?.title, "Tide Tables, Second Edition")
@@ -294,7 +294,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
 
     // MARK: - The Editors Keep What They Opened With
 
-    /// The reader's Book Info for an EPUB, open while the refresh finds the
+    /// The reader's Edit Details for an EPUB, open while the refresh finds the
     /// book's author, keeps the author it opened with in its field; the
     /// user types a new title and presses Command-Return, and the save
     /// changes the title alone: the author the refresh found stays,
@@ -307,7 +307,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertNil(reader.errorMessage, "The book did not open")
         XCTAssertTrue(waitUntil(timeout: 10) { reader.epubMetadata != nil }, "The reader showed no EPUB metadata")
 
-        try withHostedView(ReaderBookInfoSheet(viewModel: reader), until: { self.editableFields(in: $0).count >= 4 }) { hostingView in
+        try withHostedView(detailsEditor(over: reader), until: { self.editableFields(in: $0).count >= 4 }) { hostingView in
             world.library.updateBook(id: book.id) { $0.author = Self.newerAuthor }
             letViewSettle(hostingView)
             XCTAssertEqual(reader.epubMetadata?.author, Self.newerAuthor, "the refresh did not reach the reader")
@@ -322,7 +322,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         }
     }
 
-    /// The reader's Book Info for an audiobook, open while another window
+    /// The reader's Edit Details for an audiobook, open while another window
     /// renames the book, keeps the title it opened with in its field; the
     /// user types a genre and presses Command-Return, and the save changes
     /// the genre alone: the new title stays, unmarked.
@@ -334,7 +334,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertNil(reader.errorMessage, "The book did not open")
         XCTAssertNotNil(reader.audioMetadata, "The reader read no audio metadata")
 
-        try withHostedView(ReaderBookInfoSheet(viewModel: reader), until: { self.editableFields(in: $0).count >= 5 }) { hostingView in
+        try withHostedView(detailsEditor(over: reader), until: { self.editableFields(in: $0).count >= 5 }) { hostingView in
             world.library.updateBook(id: book.id) { $0.title = "Breakwater Soundings, Second Survey" }
             letViewSettle(hostingView)
 
@@ -352,8 +352,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         }
     }
 
-    /// The reader's Book Info for a plain text book, the Book Info sheet,
-    /// open while another window credits an author, keeps the author it
+    /// The reader's Edit Details for a plain text book, open while another window credits an author, keeps the author it
     /// opened with in its field; the user types a new title and presses
     /// Return, and the save changes the title alone: the new author stays,
     /// unmarked.
@@ -366,7 +365,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         waitForReaderToLoad(reader)
         XCTAssertNil(reader.errorMessage, "The book did not open")
 
-        try withHostedView(ReaderBookInfoSheet(viewModel: reader), until: { self.editableFields(in: $0).count >= 2 }) { hostingView in
+        try withHostedView(detailsEditor(over: reader), until: { self.editableFields(in: $0).count >= 2 }) { hostingView in
             world.library.updateBook(id: book.id) { $0.author = "Port Authority" }
             letViewSettle(hostingView)
 

@@ -487,7 +487,7 @@ final class HandEditedMetadataTests: XCTestCase {
         reader.saveAudioMetadata(metadata, openedAs: opened)
 
         XCTAssertEqual(reader.book.handEdits?.fields, [.title])
-        let labels = try textFieldLabels(ofBookInfoOver: reader)
+        let labels = try textFieldLabels(ofDetailsOver: reader)
         XCTAssertTrue(labels.contains("Book title, edited by hand"), "\(labels)")
         XCTAssertTrue(labels.contains("Artist or author"), "\(labels)")
     }
@@ -511,17 +511,17 @@ final class HandEditedMetadataTests: XCTestCase {
 
         XCTAssertTrue(outcome.succeeded, "\(outcome)")
         XCTAssertEqual(reader.book.handEdits?.fields, [.author])
-        let labels = try textFieldLabels(ofBookInfoOver: reader)
+        let labels = try textFieldLabels(ofDetailsOver: reader)
         XCTAssertTrue(labels.contains("Author, edited by hand"), "\(labels)")
         XCTAssertTrue(labels.contains("Book title"), "\(labels)")
     }
 
-    /// The labels VoiceOver reads for the text fields of the reader's Book
-    /// Info sheet (`ReaderBookInfoSheet`) over `reader`, hosted offscreen.
+    /// The labels VoiceOver reads for the text fields of Edit Details over
+    /// `reader`, hosted offscreen.
     @MainActor
-    private func textFieldLabels(ofBookInfoOver reader: ReaderViewModel) throws -> [String] {
+    private func textFieldLabels(ofDetailsOver reader: ReaderViewModel) throws -> [String] {
         var labels: [String] = []
-        try withHostedControls(ReaderBookInfoSheet(viewModel: reader)) { controls in
+        try withHostedControls(detailsEditor(over: reader)) { controls in
             labels = controls.filter { $0.role == .textField }.map(\.label)
         }
         return labels
