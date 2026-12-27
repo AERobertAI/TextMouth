@@ -943,7 +943,7 @@ final class GoToPageTests: XCTestCase {
                 VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)
                 return isBroughtBack
             }
-            let (jump, cancel) = (JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle)
+            let (jump, cancel) = (JumpInputValidator.jumpTitle, CommonWording.cancel)
             for closing in [jump, cancel] {
                 for hint in [percent, page, time] {
                     XCTAssertEqual(try comesBack(to: hint, closing: closing), true, "\(closing): \(hint)")
