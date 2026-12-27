@@ -273,6 +273,58 @@ final class StoppableSynthesizerTests: XCTestCase {
         keeper.letGoAsTheOwnerGoes()
     }
 
+    /// One stall and 64 more handoffs once left 65 entries, even though
+    /// speech had forgotten the first. Its late start must still stop.
+    func testAStalledSynthesizerFallsOutAtTheSameLimitAsSpeech() {
+        let keeper = SynthesizerKeeper()
+        let old = SilentSystemSynthesizer()
+        let current = SilentSystemSynthesizer()
+        let stalled = Self.utterance("stalled")
+        keeper.attach(old)
+        keeper.speak(stalled, on: old)
+        keeper.attach(current)
+        let first = Self.utterance("current")
+        keeper.speak(first, on: current)
+        for _ in 1..<63 { keeper.speak(Self.utterance("queued"), on: current) }
+        XCTAssertTrue(keeper.holdsAnything(on: old))
+        keeper.speak(Self.utterance("last"), on: current)
+        XCTAssertFalse(keeper.holdsAnything(on: old), "A replaced synthesizer that never reports would stay forever")
+        XCTAssertTrue(keeper.holdsAnything(on: current))
+        report(.start, of: stalled, on: old)
+        XCTAssertEqual(old.stops, 1)
+        old.takesStops = true
+        report(.word, of: stalled, on: old)
+        XCTAssertEqual(old.stops, 2)
+        XCTAssertNil(old.delegate)
+        XCTAssertEqual(current.stops, 0)
+        report(.cancel, of: first, on: current)
+        keeper.letGoAsTheOwnerGoes()
+    }
+
+    /// Closing a reader must leave no stalled replacements retained,
+    /// even below the limit and with no reports from either synthesizer.
+    func testAReaderGoingAwayReleasesEveryStalledReplacement() throws {
+        let keeper = SynthesizerKeeper()
+        let systems = [SilentSystemSynthesizer(), SilentSystemSynthesizer()]
+        for system in systems {
+            keeper.attach(system)
+            keeper.speak(Self.utterance("late"), on: system)
+        }
+        let idle = SilentSystemSynthesizer()
+        keeper.attach(idle)
+        XCTAssertEqual(systems.filter { keeper.holdsAnything(on: $0) }.count, 2)
+        keeper.letGoAsTheOwnerGoes()
+        XCTAssertEqual(systems.filter { keeper.holdsAnything(on: $0) }.count, 0)
+        for system in systems {
+            system.takesStops = true
+            let words = try XCTUnwrap(system.handed.first)
+            report(.start, of: words, on: system)
+            XCTAssertEqual(system.stops, 2)
+            XCTAssertNil(system.delegate)
+        }
+        XCTAssertEqual(idle.stops, 0)
+    }
+
     /// Closing an idle preview clears its system delegate. Hold the keeper
     /// separately until the assertion so the old failure is safe to inspect.
     func testACompletedPreviewDetachesWhenItsOwnerGoes() throws {

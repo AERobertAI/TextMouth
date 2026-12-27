@@ -792,18 +792,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// stopped as a stale start, can start no more because one handed after
     /// it has started on the same synthesizer
     /// (`forgetUtterancesLetGoOfBeforeThisStart()`), or is pushed out by
-    /// newer ones (`handedUtteranceLimit`).
+    /// newer ones (`SynthesizerKeeper.handedUtteranceLimit`).
     private var handedUtterances: [HandedUtterance] = []
-
-    /// How many handed utterances speech keeps at most. Those on the
-    /// synthesizer speech speaks with go at each start of one it holds, so
-    /// the bound is reached only by utterances that end without a callback
-    /// saying so, on a synthesizer that starts nothing more (one speech
-    /// replaced, or one stopped for good), and the oldest of those go
-    /// first. Speech hands at most a chunk, the chunk queued after it, and
-    /// a sleep fade's 8 segments at a time, so 64 is many times what can
-    /// still start.
-    private static let handedUtteranceLimit = 64
 
     /// An utterance speech let go of whose start was heard while live
     /// speech waited behind it on the synthesizer speech speaks with, until
@@ -1536,8 +1526,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
                 length: utterance.speechString.utf16.count
             )
         )
-        if handedUtterances.count > Self.handedUtteranceLimit {
-            handedUtterances.removeFirst(handedUtterances.count - Self.handedUtteranceLimit)
+        if handedUtterances.count > SynthesizerKeeper.handedUtteranceLimit {
+            handedUtterances.removeFirst()
         }
         if let record = _directUtteranceRecorderForTesting {
             record(utterance)

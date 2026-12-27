@@ -74,6 +74,10 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// Every utterance handed over and not yet ended, oldest first.
     private var handed: [Handed] = []
 
+    /// The same bound as direct speech. At most two chunks and eight fade
+    /// segments are live. The rest can include stalls with no end report.
+    static let handedUtteranceLimit = 64
+
     /// Gives each accepted stop its own number, even in the same turn.
     private var lastStop: UInt64 = 0
 
@@ -127,6 +131,13 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// the synthesizer can report nothing more of it.
     func speak(_ utterance: AVSpeechUtterance, on synthesizer: AVSpeechSynthesizer) {
         handed.append(Handed(utterance: utterance, synthesizer: synthesizer))
+        if handed.count > Self.handedUtteranceLimit {
+            // Only a replaced synthesizer can drop out altogether. Its
+            // delegate can still stop a late start without retaining it.
+            let oldest = handed.removeFirst()
+            detachIfIdle(oldest.synthesizer, mayStartLate: true)
+            if oldest.letGoAt != nil { keepWhileHoldingWhatWasLetGo() }
+        }
         synthesizer.speak(utterance)
     }
 
@@ -183,7 +194,8 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// otherwise on the next turn of the main queue.
     func letGoAsTheOwnerGoes() {
         Self.onMainThread { [self] in
-            if let current { detachIfIdle(current) }
+            let last = current
+            if let last { detachIfIdle(last) }
             current = nil
             // Each synthesizer once, in the order it was first handed
             // something the owner still held.
@@ -191,7 +203,16 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
             for entry in handed where entry.letGoAt == nil && !holding.contains(where: { $0 === entry.synthesizer }) {
                 holding.append(entry.synthesizer)
             }
-            holding.forEach { letGo(of: $0) }
+            for synthesizer in holding {
+                letGo(of: synthesizer)
+                // A replaced synthesizer may never report again after
+                // a stall. Nothing the owner needs remains on it.
+                if synthesizer !== last {
+                    handed.removeAll { $0.synthesizer === synthesizer }
+                    detachIfIdle(synthesizer, mayStartLate: true)
+                }
+            }
+            keepWhileHoldingWhatWasLetGo()
         }
     }
 

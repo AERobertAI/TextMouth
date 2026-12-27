@@ -12,8 +12,8 @@ In that measurement, a stop sent after the start returned true and held.
 Every callback of the synthesizer was heard on the main thread.
 
 - Speech tracks the latest 64 utterances still awaiting an end report (`handedUtterances`).
-  Its delegate, `SynthesizerKeeper`, keeps a separate list without a limit.
-  If a synthesizer replaced after a stall never reports again, the keeper can retain it indefinitely (FU70).
+  Its delegate, `SynthesizerKeeper`, keeps the same limit.
+  When the oldest entry drops out or the reader closes, a replaced synthesizer with no entries left can still be stopped at a late start, without waiting for another report to release it.
   `stopDirectSynthesizer()` marks every one still held as let go of before it sends the stop, and marks them `stopRefused` when the synthesizer says it stopped nothing (`sendStop(to:)`).
 - A start heard for an utterance let go of is stopped (`stopLetGoUtterance(_:)`, DIRECT_STALE_STOPPED, with offset and length, never words):
   - at once, on a synthesizer speech has replaced, or on the current one when speech holds nothing on it (stopped, paused after a seek, or playing rendered audio);
