@@ -784,6 +784,20 @@ class StaleCacheTests(RunnerTestCase):
 class WatchdogTests(RunnerTestCase):
     """Exercise one watchdog tick with a fixed log age and no real process signals."""
 
+    def test_the_candidate_watchdog_targets_only_the_release_host(self):
+        """A stalled candidate must leave a Debug host from another part alone."""
+        log = self.folder / "run.log"
+        log.write_text("Test Suite 'A' started at x")
+        finished = mock.Mock()
+        finished.wait.side_effect = [False, True]
+        with mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + 900), \
+                mock.patch.object(runner.subprocess, "run") as stop:
+            runner.watch_for_a_hung_run(log, finished, self.folder, "Release")
+        pattern = stop.call_args.args[0][-1]
+        host = str(self.folder / "Build/Products/Release/TextMouth.app/Contents/MacOS/TextMouth")
+        self.assertRegex(host, pattern)
+        self.assertNotRegex(host.replace("/Release/", "/Debug/"), pattern)
+
     def test_silence_only_stops_the_current_host_or_an_already_finished_build(self):
         """Wait through a compile, a stalled test, and a build that lingered past its last test."""
         log = self.folder / "run.log"
@@ -1272,6 +1286,29 @@ class ShardTests(RunnerTestCase):
 
 class FullSuiteTests(RunnerTestCase):
     """A request for the full suite, whose output is its log."""
+
+    def test_the_candidate_runs_the_whole_mac_suite_with_the_testable_full_profile(self):
+        """The list asks for the whole optimized suite. An ordinary run keeps Debug."""
+        self.write_request({"candidate": "mac"})
+        request = runner.read_request(self.request)
+        self.assertTrue(request["full"])
+        self.assertTrue(request["no_warnings"])
+        settings = runner.runner_arguments(request, [])
+        self.assertIn("SWIFT_LTO=YES", settings)
+        self.assertIn("ENABLE_TESTABILITY=YES", settings)
+        self.assertEqual(settings[settings.index("-configuration") + 1], "Release")
+        self.assertNotIn("-internalize-at-link", " ".join(settings))
+        self.assertNotIn("-configuration", runner.runner_arguments({"areas": [], "classes": [], "full": True}, []))
+
+    def test_the_candidate_cannot_start_a_full_link_on_a_development_mac(self):
+        """Fail before any build or system settings. No test ever runs the command."""
+        self.write_request({"candidate": "mac"})
+        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "false"}), \
+                mock.patch.object(runner, "run_tests", side_effect=AssertionError("started a candidate")), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            status, _ = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("GitHub", error.getvalue())
 
     def test_the_full_suite_is_run_with_the_shared_command_and_its_log_is_summarised(self):
         self.write_request({"areas": [], "classes": [], "full": True})
