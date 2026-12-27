@@ -221,8 +221,8 @@ struct MaintenanceFileAccess: Sendable {
 
     /// Whether Download Now can bring `file`, which `fileInCloud(of:reading:)`
     /// found: with sync off, nothing brings one that only the sync has.
-    func canBeDownloaded(_ file: URL) -> Bool {
-        SyncActivity.isOn || isInCloud(file)
+    func canBeDownloaded(_ file: URL, syncIsOn: Bool = SyncActivity.isOn) -> Bool {
+        syncIsOn || isInCloud(file)
     }
 
     /// The item at `url` when it is in the cloud, or else the first item in
@@ -447,6 +447,38 @@ struct BookFileReading: Equatable, Sendable {
     /// Whether the files of `book` are still the ones read, by their sizes and times. Quick enough for the main thread.
     func isCurrent(for book: Book) -> Bool {
         DatalessFiles.withoutDownloading { (try? Files(of: book))?.stamps == stamps }
+    }
+
+    /// A title, author or ISBN can outlive every file. Count files here or available through Download Now,
+    /// without downloading or hashing them. A track folder holding only a manifest or cover is empty too.
+    static func hasContent(_ book: Book, syncIsOn: Bool = SyncActivity.isOn) -> Bool {
+        DatalessFiles.withoutDownloading {
+            guard !book.filePath.isEmpty else { return false }
+            let access = MaintenanceFileAccess.live
+            if let away = access.fileInCloud(of: book, reading: .content) {
+                return access.canBeDownloaded(away, syncIsOn: syncIsOn)
+            }
+            let source = book.bookFileURL
+            if book.format == .rtfd {
+                // A picture left in the package isn't the document.
+                guard let text = try? RTFDocumentReader.documentFile(at: source, as: .rtfd) else { return false }
+                return (FileStamp(of: text)?.byteCount ?? 0) > 0
+            }
+            if FolderContents.isFolder(source) {
+                guard book.format.isAudio, let tracks = try? AudioBookParser.audioFiles(in: source, scan: .package) else {
+                    return false
+                }
+                // The manifest can name more tracks than the folder still holds.
+                if let location = AudioManifestLocation.find(in: source),
+                   (try? AudioManifestCheck.checkedManifest(at: location, audioFolder: source, scan: .package)) == nil {
+                    return false
+                }
+                return !tracks.isEmpty && tracks.allSatisfy { (FileStamp(of: $0)?.byteCount ?? 0) > 0 }
+            }
+            guard let files = try? Files(of: book) else { return false }
+            if case .loose(let package) = files, !package.missingPaths.isEmpty { return false }
+            return files.stamps?.values.contains { $0.byteCount > 0 } == true
+        }
     }
 
     /// A book's own files, as its kind keeps them.

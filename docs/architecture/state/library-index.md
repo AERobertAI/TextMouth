@@ -260,21 +260,21 @@ Retirement markers: books removed with Remove from Library Only.
   - the repair spares, unread, a book whose marker is only in the cloud, which a read would download.
 
 ## Duplicate books
-<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Parsers/EPUBMetadata.swift -->
+<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Parsers/EPUBMetadata.swift -->
 
-Duplicate books: what Find Duplicate Books, in Storage settings, groups and removes.
-
-- `DuplicateFinderModel` owns one sheet's criteria, ISBNs, groups and selection on both apps.
+- In Storage settings, `DuplicateFinderModel` owns the criteria, ISBNs, groups and selection for Find Duplicate Books.
   The Mac pages the groups, the phone uses one form.
 
-  The criteria combine: DuplicateFinderEngine.findDuplicates puts a book in a group only when every checked criterion has a value for it, and books share a group only when every value matches.
-  A book without an author is left out while author is checked.
-  DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
-- Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
+  `DuplicateFinderEngine.findDuplicates` requires a matching value for each checked criterion, so checking Author excludes books without one.
+  The heading joins `DuplicateGroup.matchDescription` (the criteria, using ListFormatter) and `matchKey` (shared values such as "Title by Author").
+- Scan for Duplicates uses the checked criteria on `LibraryViewModel.booksForDuplicateScan`, which excludes feed items (FR11).
   The iPhone always asks and uses Recently Deleted.
-- What a removal checks first, asked or not: the last scan still lists every book selected, the groups that would keep none are those the question or the list showed, and no book of their groups has another file, or another value of a criterion, since the scan.
-  `confirm` also refuses when sync went on or off while the question was open.
-  A refusal removes nothing, says `RemovalText.libraryChanged`, and scans again.
+- Before removal, the scan must still list all selected books, and the files and matching values in their groups must be unchanged.
+  Only the groups shown as losing every copy may lose every copy.
+  `confirm` also checks that sync stayed on or stayed off.
+  When a selection leaves rows behind, it may not take the group's only available files.
+  `BookFileReading.hasContent` counts a file Download Now can bring, the text in an RTFD or the tracks in an audio manifest.
+  A refusal removes nothing, names the group without files or says `RemovalText.libraryChanged`, and scans again.
 - ISBNs (`DuplicateISBNCache`): one that an EPUB's row lacks is read while the sheet is open, from the book's record when that is of the same file, or else from the file, off Swift's own threads (`OffMainWork`).
   A file in the cloud is not downloaded, and counts as skipped (`skippedInCloud`).
   A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.

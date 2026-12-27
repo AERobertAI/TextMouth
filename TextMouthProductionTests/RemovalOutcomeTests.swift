@@ -660,6 +660,32 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// With confirmation off, a title alone can't justify deleting the only file. A third, intact copy is enough.
+    func testATitleMatchWithAMissingPackageDoesNotCostTheOnlyFile() throws {
+        try withRemovalPreferences(confirmsFirst: false, movesToTrash: false) {
+            let copies = try identicalBooks(3, titled: "Edition")
+            let selected = try XCTUnwrap(copies.first), other = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+            finder.setFilter(.md5Hash, isOn: false)
+            finder.setFilter(.title, isOn: true)
+            scan(with: finder)
+            try FileManager.default.removeItem(at: other.tmbDirectory)
+            finder.selectedForRemoval = Set(copies.dropLast().map(\.id))
+            finder.requestRemoval(preferences: library.removalPreferences)
+
+            XCTAssertEqual(finder.removalOutcome?.succeeded, false)
+            XCTAssertEqual(library.library.books, copies)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: selected.filePath))
+
+            finder.selectedForRemoval = [selected.id]
+            finder.requestRemoval(preferences: library.removalPreferences)
+            XCTAssertEqual(finder.removalOutcome?.succeeded, true)
+            XCTAssertEqual(library.library.books.map(\.id), copies.dropFirst().map(\.id))
+        }
+    }
+
     /// A sync can also put another edition in the copy that was to stay,
     /// whose row keeps its ID (B127). The copy selected is then the only one
     /// of its edition, so it stays, with a question open or with none asked.

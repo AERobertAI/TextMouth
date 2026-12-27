@@ -138,6 +138,9 @@ On the Mac with confirmation off, the selected books go at once, even if you che
 When TextMouth asks, the question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
 While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
 If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
+If you leave a copy unchecked, TextMouth checks that you can still read or download a copy after removal.
+If the only files you have or can download would go, nothing is removed and TextMouth names the group.
+If every copy has already lost its files, you can still remove the rows.
 
 Neither app removes anything when the list you chose from is no longer right:
 

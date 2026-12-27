@@ -1314,6 +1314,106 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// The same title in two packages. Only the first has a local file to begin with.
+    private func duplicateRemovalFixture(
+        syncing: Bool, saying sayOutcome: @escaping (String) -> Void = { _ in }
+    ) throws -> (RecentlyDeleted, Book, Book, LibraryViewModel, DuplicateFinderModel) {
+        let (store, book, folder) = try removalFixture(current: true, file: "book.txt")
+        var other = book.withID(UUID())
+        other.tmbDirectoryName = "Other.tmb"
+        other.filePath = other.tmbDirectory.appendingPathComponent("book.txt").path
+        try FileManager.default.createDirectory(at: other.tmbDirectory, withIntermediateDirectories: true)
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let finder = DuplicateFinderModel(library: host, sayOutcome: sayOutcome, syncIsOn: { syncing })
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.title, isOn: true)
+        finder.performScan()
+        finder.selectedForRemoval = [book.id]
+        return (store, book, other, host, finder)
+    }
+
+    /// No copy loses a file if both are already gone. A listener may still tidy up the list.
+    func testDuplicateFinderCanRemoveARowWhenNeitherCopyHasFiles() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        try FileManager.default.removeItem(at: book.bookFileURL)
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [other.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+    }
+
+    /// Two copies added on another device can be pruned without downloading either one.
+    func testDuplicateFinderCanRemoveOneOfTwoDownloadsStillToCome() throws {
+        try checkKeepingDownload(removingDownload: true)
+    }
+
+    /// Keeping a copy the listener can download is enough, even when the one going is here.
+    func testDuplicateFinderCanKeepADownloadInsteadOfALocalFile() throws {
+        try checkKeepingDownload(removingDownload: false)
+    }
+
+    /// The survivor loses its pointer while the question is open, then gets it back as at a sync (B173).
+    /// The first answer must keep the only available copy. The second may remove it, without fetching a file.
+    private func checkKeepingDownload(removingDownload: Bool) throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: true)
+        let storeID = UUID()
+        /// A sync placeholder lists no files until the first download.
+        func leaveInCloud(_ row: Book) throws {
+            let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: storeID,
+                                       bookID: row.id, manifest: "manifest", uploaded: nil, files: [])
+            try StoreFetch.write(pointer, in: row.tmbDirectory)
+        }
+        if removingDownload {
+            try FileManager.default.removeItem(at: book.bookFileURL)
+            try leaveInCloud(book)
+        }
+        try leaveInCloud(other)
+        XCTAssertFalse(BookFileReading.hasContent(other, syncIsOn: false), "The old pointer alone cannot bring a file with sync off")
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        finder.dropPendingRemoval()
+        try FileManager.default.removeItem(at: other.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        finder.confirm(question)
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        try leaveInCloud(other)
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [other.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+        XCTAssertEqual(StoreFetch.pointer(in: other.tmbDirectory)?.bookID, other.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.filePath))
+    }
+
+    /// A title can still match a row whose file is gone. Keep the working copy, even if the file disappears
+    /// after the question opens. Selecting the empty row instead removes only that row.
+    func testDuplicateFinderCannotLeaveOnlyAMissingFile() throws {
+        var said: [String] = []
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false) { said.append($0) }
+        try FileManager.default.copyItem(at: book.bookFileURL, to: other.bookFileURL)
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        finder.dropPendingRemoval()
+        try FileManager.default.removeItem(at: other.bookFileURL)
+
+        finder.confirm(question)
+
+        XCTAssertEqual(said, ["Nothing was removed. In the group “Venice”, keep a copy whose files are here or can be downloaded."])
+        XCTAssertEqual(host.library.books.count, 2)
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+        XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
+
+        finder.selectedForRemoval = [other.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id])
+        XCTAssertEqual(try store.entries().first?.record?.book.id, other.id)
+    }
+
     /// A missing package loses no more data. Its row and notes return
     /// after an interrupted removal and the listener hears what is missing.
     func testRemoveAndRecoverRowWhosePackageWasAlreadyMissing() throws {

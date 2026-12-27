@@ -468,7 +468,7 @@ final class DuplicateFinderModel: ObservableObject {
     }
 
     /// Removes the books, and shows and says what happened. When the library
-    /// is no longer what the listener chose from (`listHolds`), nothing goes,
+    /// is no longer what the listener chose from (`listRefusal`), nothing goes,
     /// and the new scan shows what is left.
     /// - Parameter expected: The groups that keep no book, as the question or
     ///   the list said.
@@ -483,8 +483,12 @@ final class DuplicateFinderModel: ObservableObject {
             // A second device can take the other copy before the listener
             // answers, or sync can start while a conversion finishes.
             guard sync == syncIsOn(), !promisedTrash || library.removalPreferences.movesToTrash,
-                  sharing.stillHolds(for: books, in: library), listHolds(for: bookIDs, emptying: expected) else {
+                  sharing.stillHolds(for: books, in: library) else {
                 finish(with: .failure(RemovalText.libraryChanged))
+                return false
+            }
+            if let refusal = listRefusal(for: bookIDs, emptying: expected, syncIsOn: sync) {
+                finish(with: .failure(refusal))
                 return false
             }
             return true
@@ -493,7 +497,7 @@ final class DuplicateFinderModel: ObservableObject {
         }
     }
 
-    /// Whether the last scan still holds for the removal of `bookIDs`. A sync
+    /// Why the last scan no longer permits removing `bookIDs`, if so. A sync
     /// can have changed a group of theirs since:
     /// - It took the copy that was to stay. The last one would then go, and
     ///   its group isn't among those `expected` to keep none.
@@ -506,7 +510,7 @@ final class DuplicateFinderModel: ObservableObject {
     ///
     /// A scan can also have ended since the question was asked, and no longer
     /// list a book at all.
-    private func listHolds(for bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) -> Bool {
+    private func listRefusal(for bookIDs: Set<UUID>, emptying expected: [DuplicateGroup], syncIsOn: Bool) -> String? {
         let isbns = isbnCache.isbns
         /// The file of `book`, and what a scan compares it by.
         func facts(_ book: Book) -> [String]? {
@@ -518,12 +522,30 @@ final class DuplicateFinderModel: ObservableObject {
             guard let files = comparedFiles[book.id], files.describes(book) else { return false }
             return files.reading?.isCurrent(for: book) == true
         }
-        let touched = scanResults.filter { $0.books.contains { bookIDs.contains($0.id) } }.flatMap(\.books)
-        return bookIDs.isSubset(of: touched.map(\.id))
-            && emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id)
-            && touched.allSatisfy { found in
-                library.bookByID(found.id).map { facts($0) == facts(found) && isAsCompared($0) } ?? true
+        let touched = scanResults.filter { $0.books.contains { bookIDs.contains($0.id) } }
+        let books = touched.flatMap(\.books)
+        guard bookIDs.isSubset(of: books.map(\.id)),
+              emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id),
+              books.allSatisfy({ found in
+                  library.bookByID(found.id).map { facts($0) == facts(found) && isAsCompared($0) } ?? true
+              }) else { return RemovalText.libraryChanged }
+
+        // Don't take the only available copy while leaving an empty row.
+        // If no copy has files, removing a row loses no files either.
+        let emptied = Set(expected.map(\.id))
+        for group in touched where !emptied.contains(group.id) {
+            /// Check the current rows, including a download restored since the question opened (B173).
+            func hasFiles(selected: Bool) -> Bool {
+                group.books.contains { found in
+                    guard bookIDs.contains(found.id) == selected, let row = library.bookByID(found.id) else { return false }
+                    return BookFileReading.hasContent(row, syncIsOn: syncIsOn)
+                }
             }
+            if !hasFiles(selected: false) && hasFiles(selected: true) {
+                return DuplicateFinderWording.noFilesToKeep(in: group.matchKey)
+            }
+        }
+        return nil
     }
 
     /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans

@@ -212437,6 +212437,162 @@
         }
       }
     },
+    "duplicateFinder.noFilesToKeep" : {
+      "comment" : "Find Duplicate Books refused a removal. %@ is the group's name, such as a title, author or ISBN.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تتم إزالة أي شيء. في المجموعة “%@”، احتفظ بنسخة تتوفر ملفاتها هنا أو يمكن تنزيلها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কিছুই সরানো হয়নি। “%@” দলে এমন একটি কপি রাখুন যার ফাইলগুলো এখানে আছে বা ডাউনলোড করা যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nichts wurde entfernt. Behalte in der Gruppe „%@“ eine Kopie, deren Dateien hier sind oder heruntergeladen werden können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was removed. In the group “%@”, keep a copy whose files are here or can be downloaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha eliminado nada. En el grupo “%@”, conserva una copia cuyos archivos estén aquí o se puedan descargar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چیزی حذف نشد. در گروه «%@» نسخه‌ای را نگه دارید که فایل‌هایش اینجا باشند یا بتوانید آن‌ها را دانلود کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun livre n’a été retiré. Dans le groupe « %@ », gardez un exemplaire dont les fichiers sont ici ou peuvent être téléchargés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "דבר לא הוסר. בקבוצה ״%@״ יש להשאיר עותק שהקבצים שלו נמצאים כאן או שניתן להוריד אותם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कुछ भी नहीं हटाया गया। “%@” समूह में ऐसी कॉपी रखें जिसकी फ़ाइलें यहाँ हैं या डाउनलोड की जा सकती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang dihapus. Di grup “%@”, sisakan satu salinan yang berkasnya ada di sini atau bisa diunduh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato rimosso nulla. Nel gruppo “%@”, conserva una copia i cui file siano qui o si possano scaricare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "何も削除されませんでした。「%@」グループには、ファイルがこのデバイスにあるか、ダウンロードできるコピーを残してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "아무것도 제거하지 않았습니다. ‘%@’ 그룹에 파일이 이 기기에 있거나 다운로드할 수 있는 사본을 남겨 두세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is niets verwijderd. Bewaar in de groep ‘%@’ een exemplaar waarvan de bestanden hier staan of te downloaden zijn."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niczego nie usunięto. W grupie „%@” zachowaj kopię, której pliki są tutaj lub można je pobrać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nada foi removido. No grupo “%@”, mantenha uma cópia cujos arquivos estejam aqui ou possam ser baixados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ничего не удалено. В группе «%@» оставьте копию, файлы которой есть на этом устройстве или доступны для загрузки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inget togs bort. Behåll ett exemplar i gruppen ”%@” vars filer finns här eller går att hämta."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้นำอะไรออก ในกลุ่ม “%@” ให้เก็บสำเนาที่มีไฟล์อยู่ในอุปกรณ์นี้หรือดาวน์โหลดได้ไว้อย่างน้อยหนึ่งชุด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiçbir şey kaldırılmadı. “%@” grubunda dosyaları bu aygıtta bulunan veya indirilebilen bir kopya bırakın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Нічого не вилучено. У групі «%@» залиште копію, файли якої є тут або доступні для завантаження."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کچھ بھی نہیں ہٹایا گیا۔ گروپ “%@” میں ایسی نقل رکھیں جس کی فائلیں یہاں موجود ہیں یا ڈاؤن لوڈ کی جا سکتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không có gì bị xóa. Trong nhóm “%@”, hãy giữ lại một bản có tệp trên thiết bị này hoặc có thể tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未移除任何图书。请在“%@”组中保留一份文件已在此设备上或可供下载的副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未移除任何書籍。請在「%@」群組中保留一份檔案已在此裝置上或可供下載的副本。"
+          }
+        }
+      }
+    },
     "duplicateFinder.notScannedYet" : {
       "comment" : "What Find Duplicate Books shows before its first scan. %@ is the title of the scan button.",
       "extractionState" : "manual",
