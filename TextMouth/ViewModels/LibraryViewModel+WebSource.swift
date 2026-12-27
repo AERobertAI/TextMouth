@@ -195,7 +195,7 @@ extension LibraryViewModel {
             return use.refusal(of: RemovalText.quoted(book.title), doing: FeedBookUse.replacingIt, retry: FeedBookUse.tryAgain)
         default:
             // Whatever else refuses a replacement (the audio being edited), in its own words.
-            return refusal?.sentence
+            return refusal?.sentence(toRepeat: WebSourceWording.reloadButton)
         }
     }
 

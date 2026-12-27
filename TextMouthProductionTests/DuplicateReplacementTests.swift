@@ -377,22 +377,25 @@ final class DuplicateReplacementTests: XCTestCase {
         )
     }
 
-    /// A refusal names the button to choose again as the question's sheet does, and what choosing it now would cost, in
-    /// the interface's language (B150). Until December 21, 2026 both stayed English inside the translated sentences, so
-    /// the button a refusal named was on no sheet.
-    func testRefusalsNameTheButtonAsTheQuestionDoes() {
-        typealias Refusal = DuplicateReplacement.Refusal
+    /// The refusals that name the button to choose again, each of the copy "Atlas of Tides".
+    private let refusalsNamingTheButton: [DuplicateReplacement.Refusal] = {
         let title = "Atlas of Tides"
-        let refusals: [Refusal] = [
+        return [
             .inUse(.openInReader, title: title), .inUse(.transcribing, title: title), .inUse(.exporting, title: title),
             .audioBeingEdited(title: title), .filesInCloud(title: title),
             .storageBusy(.movingBooksBetweenFolders), .storageBusy(.rebuildingDirectory),
         ]
+    }()
+
+    /// A refusal names the button to choose again as the question's sheet does, and what choosing it now would cost, in
+    /// the interface's language (B150). Until December 21, 2026 both stayed English inside the translated sentences, so
+    /// the button a refusal named was on no sheet.
+    func testRefusalsNameTheButtonAsTheQuestionDoes() {
         for (language, region) in [("ar", "EG"), ("de", "DE"), ("ja", "JP"), ("ru", "RU")] {
             InterfaceLanguage.withScope(language: language, region: region) {
                 let button = ImportDecisionChoiceWording.replaceExisting.title
                 XCTAssertNotEqual(button, "Replace Existing", language)
-                for refusal in refusals {
+                for refusal in refusalsNamingTheButton {
                     XCTAssertTrue(refusal.sentence.contains(button), "\(language): \(refusal.sentence)")
                     XCTAssertFalse(refusal.sentence.contains("replacing it"), "\(language): \(refusal.sentence)")
                 }
@@ -400,10 +403,25 @@ final class DuplicateReplacementTests: XCTestCase {
         }
         InterfaceLanguage.withScope(language: "de", region: "DE") {
             XCTAssertEqual(
-                Refusal.inUse(.transcribing, title: title).sentence,
+                DuplicateReplacement.Refusal.inUse(.transcribing, title: "Atlas of Tides").sentence,
                 "„Atlas of Tides“ wird gerade transkribiert, und das Ersetzen würde jetzt zum Verlust des Transkripts führen. "
                     + "Warte, bis die Transkription endet, oder brich sie ab, dann wähle Vorhandenes ersetzen erneut."
             )
+        }
+    }
+
+    /// A reload from the web replaces a book too, and its refusals name the button that the listener pressed, in the
+    /// interface's language. They named Replace Existing, which was nowhere on the screen (B361).
+    func testTheRefusalsOfAReloadNameItsOwnButton() {
+        for (language, region) in [("en", "US"), ("ar", "EG"), ("de", "DE"), ("ja", "JP"), ("ru", "RU")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let button = WebSourceWording.reloadButton
+                for refusal in refusalsNamingTheButton {
+                    let sentence = refusal.sentence(toRepeat: button)
+                    XCTAssertTrue(sentence.contains(button), "\(language): \(sentence)")
+                    XCTAssertFalse(sentence.contains(DuplicateReplacement.replaceExistingName), "\(language): \(sentence)")
+                }
+            }
         }
     }
 
