@@ -152,7 +152,7 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
 - On a runner both builds start that retry from an empty derived-data folder and write the stamp again.
   Emptying only the caches would leave the build database claiming scans that were gone.
   Keep `--out` outside the folder that a retry can clear or the script refuses the run.
-  The runner keeps the first result if the folder is linked or outside the checkout.
+  The Mac and Simulator builds keep their first result if the folder is linked or lies outside the checkout's `build/` folder.
   Off a runner only the module caches are emptied.
 - The iPhone build's `ios-summary.txt` then has a `Retried:` line, and a Mac shard's `summary.md` a `Module caches:` line.
   The standalone suite identifies an iPhone build whose only errors are cache failures and lists any other errors by file.

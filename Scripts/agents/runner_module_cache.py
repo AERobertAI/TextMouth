@@ -266,7 +266,8 @@ def reset_for_retry(derived, root):
     if not on_github_runner(os.environ) and checkout_folder(derived, root):
         empty_module_caches(derived)
         return False
-    if not start_folder_over(derived, root):
+    # A custom --derived-data may name a source directory. Only a folder under build/ is disposable.
+    if Path(root).resolve() / "build" not in Path(derived).parents or not start_folder_over(derived, root):
         # Clearing caches here instead could follow the very link that kept us from starting over.
         print(f"module cache: cannot safely start {derived} over, keeping the first result")
         return None

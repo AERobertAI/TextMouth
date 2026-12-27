@@ -229,6 +229,16 @@ class EmptyingTests(CacheTestCase):
             self.assertIsNone(cache.reset_for_retry(root / "linked-build" / self.derived.name, root))
         self.assertTrue(self.present("ModuleCache.noindex"))
 
+    def test_a_custom_build_path_does_not_make_a_source_folder_disposable(self):
+        """An iPhone --derived-data typo must never let a cache failure discard sources."""
+        root = self.folder / "work"
+        sources = root / "TextMouth"
+        sources.mkdir(parents=True)
+        (sources / "Reader.swift").write_text("struct Reader {}")
+        with mock.patch.dict(os.environ, RUNNER), mock.patch.object(cache, "prepare"), mock.patch("builtins.print"):
+            cache.reset_for_retry(sources, root)
+        self.assertTrue((sources / "Reader.swift").exists())
+
     def test_a_runner_never_discards_the_checkout_or_follows_a_link_to_start_over(self):
         """A restored link at the build folder or above it must never authorize deleting its target."""
         self.fill_caches()
