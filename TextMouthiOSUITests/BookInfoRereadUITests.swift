@@ -31,13 +31,11 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         let row = app.buttons["Text Encoding"]
         let list = app.navigationBars["Text Encoding"]
         let other = "Windows-1252 (Western European)"
-        try scrollToTheRun(from: row, through: row, in: app)
+        let elements = try elementsOfBookSettings(in: app)
+        assertOrder(["Book Settings", "Done", "Edit Details…", "Plain Text", "Text Encoding", "File"], in: elements)
+        try swipe(to: row, towardTheEnd: false, in: app)
         // The row says "Checking the file" until the file has been looked at, off the main thread.
         try waitForValue("UTF-8", of: row, in: app)
-        let elements = try elementsOfSheet(titled: "Book Settings", in: app)
-        assertOrder(["Book Settings", "Done", "Edit Details…", "Plain Text", "Text Encoding", "File"], in: elements)
-        let found = try XCTUnwrap(elements.first { $0.label == "Text Encoding" && $0.type == .button }, Self.describe(elements))
-        XCTAssertEqual(found.value, "UTF-8", "The row says the encoding in use as its value")
         keepScreenshot(of: app, named: "Book Settings, Text Encoding")
 
         // Another encoding asks first, and Cancel leaves the row as it was.
@@ -74,7 +72,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader(sendingBookAt: sample.path)
         try openBookSettings(in: app)
         // The braille rows come after the screen's end.
-        let elements = try elementsOfSheet(titled: "Book Settings", scrolling: true, in: app)
+        let elements = try elementsOfBookSettings(in: app)
         assertOrder(
             ["Book Settings", "Done", "Details", "Edit Details…", "Braille", "Braille Code", "Braille File Characters", "File", "Format, …"],
             in: elements

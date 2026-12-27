@@ -274,9 +274,8 @@ final class FeedInfoUITests: TextMouthUITestCase {
         try openBookSettings(in: app)
         keepScreenshot(of: app, named: "An episode's Book Settings")
 
-        // Accepted: only the two findings every sheet of the app is known to draw (the bar's title, which iOS truncates
-        // and VoiceOver reads whole; the bar's Done, which iOS shows in the Large Content Viewer). Dynamic Type is
-        // reported and not failed, as for every sheet.
+        // Accepted: only what the audit finds in every book's settings. Dynamic Type is reported and not failed, as for
+        // every sheet.
         try audit(
             app,
             screen: "An episode's Book Settings",
@@ -284,7 +283,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
             accepting: Accepted.bookSettings(under: "Audio"), acceptingTextCutByTheScroll: true
         )
 
-        let elements = try elementsOfSheet(titled: "Book Settings", scrolling: true, in: app)
+        let elements = try elementsOfBookSettings(in: app)
         assertOrder(
             [
                 "Book Settings", "Done", "Audio", "Audio speed", "Audio pitch", "Details", Self.episodeWhyReadOnly,

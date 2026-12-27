@@ -31,7 +31,7 @@ final class BookSettingsUITests: TextMouthUITestCase {
             accepting: Accepted.bookSettings(under: "Voice and Speed"), acceptingTextCutByTheScroll: true
         )
 
-        let elements = try elementsOfLongSheet(in: app) { try elementsOfSheet(titled: Self.bookSettings, in: app) }
+        let elements = try elementsOfBookSettings(in: app)
         let hasVoices = !elements.contains { $0.label.hasPrefix("No voices are installed") }
         assertOrder(
             [Self.bookSettings, "Done", "Voice and Speed"]
@@ -55,7 +55,7 @@ final class BookSettingsUITests: TextMouthUITestCase {
     func testAnAudiobooksSettingsBeginWithItsSpeed() throws {
         let app = try launchIntoTheReader(sendingBookAt: writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6))
         try openBookSettings(in: app)
-        let elements = try elementsOfLongSheet(in: app) { try elementsOfSheet(titled: Self.bookSettings, in: app) }
+        let elements = try elementsOfBookSettings(in: app)
         assertOrder(
             [
                 Self.bookSettings, "Done", "Audio", "Audio speed", "Audio pitch", "End of book behavior for this book",
@@ -227,6 +227,12 @@ extension TextMouthUITestCase {
     @discardableResult
     func openBookSettings(in app: XCUIApplication) throws -> [Element] {
         try openReaderSheet(Self.bookSettings, titled: Self.bookSettings, waitingFor: "Done", in: app)
+    }
+
+    /// Every element of Book Settings, which is open at its top, in order to its
+    /// end, where it is left.
+    func elementsOfBookSettings(in app: XCUIApplication) throws -> [Element] {
+        try elementsOfLongSheet(in: app) { try elementsOfSheet(titled: Self.bookSettings, in: app) }
     }
 
     /// Opens Edit Details… of Book Settings, which is open, and returns the bar
