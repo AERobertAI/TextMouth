@@ -897,6 +897,8 @@ final class BrailleExportSignsTests: XCTestCase {
                 (".cat’s", "_+.CAT'S_:"), ("(.exe's)", "7_+.EXE'S_:7"),
                 (".a_b-like", "_+.A__B-LIKE_:"), (".git_config", "_+.GIT__CONFIG_:"),
                 (".a-b-c", "_+.A-B-C_:"), ("=c++", "_+=C++_:"),
+                // A query stays inside the name. A final question mark is literary.
+                (".cat?x-like", "_+.CAT?X-LIKE_:"), (".cat?", "_+.CAT_:8"),
                 // An apostrophe or two before a bracket mustn't turn it into 7.
                 ("=f'(x)", "_+=F_:'7;X7"), ("=f''(x)", "_+=F_:''7;X7"),
             ], table)
@@ -905,8 +907,8 @@ final class BrailleExportSignsTests: XCTestCase {
         }
         try assertWrites([
             (".a_b--again", "_+.A__B_:--AG"), ("(=c++)-thing", "7_+=C++_:7-?+"),
-            ("(.a')-thing", "7_+.A_:'7-?+"),
-        ], contracted, readsAs: [".a_b -- again", "(=c++)-thing", "(.a')-thing"])
+            ("(.a')-thing", "7_+.A_:'7-?+"), (".cat?x--again", "_+.CAT?X_:--AG"),
+        ], contracted, readsAs: [".a_b -- again", "(=c++)-thing", "(.a')-thing", ".cat?x -- again"])
     }
 
     /// Join the two codes where computer braille ends with a capital.

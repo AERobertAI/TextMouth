@@ -7475,14 +7475,14 @@ put_literal_word(const widechar *print, int i, int count, cell_list *out) {
 	if (i < 0 || i + 1 >= count || (print[i] != '.' && print[i] != '=') ||
 			print[i + 1] < 'a' || print[i + 1] > 'z' || !begins_quotation(print, i) ||
 			is_compound_hyphen(print, i - 1, count)) return i;
-	/* Keep the signs within a name, including apostrophes, underscores
-	   and single hyphens (§3d). A dash or surrounding punctuation ends
+	/* Keep the signs within a name or query, including apostrophes,
+	   underscores and single hyphens (§3d). A dash or final mark ends
 	   it. Ending at the apostrophe left the s of ".cat's" to mean "so". */
 	int end = i + 2;
 	for (; end < count && print[end] > ' ' && print[end] <= '~'; end++) {
 		widechar c = print[end];
 		/* In settled print an ellipsis can be three apostrophes. */
-		if (c == '.' || c == '-' || c == '\'') {
+		if (c == '.' || c == '?' || c == '-' || c == '\'') {
 			if (end + 1 == count || !is_word_character(print[end + 1])) break;
 		} else if (is_opening_mark(c) || literary_mark(c, 0)) break;
 	}
