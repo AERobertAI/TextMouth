@@ -65,7 +65,7 @@ A light build has no link-time optimization, so its link takes about 0.2 GB of m
   The light Mac app's size, and a light build's memory and time on a Mac with 8 GB, are not measured yet.
 
 ## The Mac app's size on GitHub
-<!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, not measured, size-files; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py; status: incomplete; issues: TL44 -->
+<!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, not measured, size-files; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py -->
 
 `build-train.py request --mac-size` has the train's run build the Mac app as it ships and measure it, in the size job beside the other jobs ([How a run goes](testing-github.md#how-a-run-goes)).
 
@@ -73,7 +73,7 @@ A light build has no link-time optimization, so its link takes about 0.2 GB of m
   The Makefile's `EXTRA_SETTINGS`, empty by default, adds its words to the build rule's `xcodebuild` line, so the app measured is `make release`'s own build, not a copy of its settings.
 - **The measurement** is `Scripts/ios/app-size.py`'s, labeled "Mac app": the app against the 30 and 40 MB limits, its biggest files, and the executable by library.
   Its first detail names the executable's architectures from its Mach-O header (`mac_size.architectures_line`): arm64 alone as the app ships, or each slice of a universal file with its size, since the link map covers arm64 alone.
-  Until `app-size.py` finds an executable inside `Contents/MacOS` (TL44), the split gives the kept symbols' total, not the executable's size.
+  The split's lines add up to the executable's size.
   A train's `summary.md` prints it as "Mac app size" lines after the iPhone app's, and each agent's result has the headline.
 - **Its files:** the build's executable, its link map, and xcodebuild's whole log go to the run's artifact `size-files` (`mac_size.FILES_FOLDER`), with the iPhone build's when the request asked for both, kept three days.
   `gh run download <run> -n size-files -D <new empty folder>` fetches them for `otool`, `size`, and `nm`; the trains never download them, and on this public repository any signed-in GitHub user can.
