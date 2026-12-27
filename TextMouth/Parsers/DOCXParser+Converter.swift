@@ -933,6 +933,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 }
             } else {
                 paragraph.openListItems.removeAll()
+                // Only a list that begins at 1 can follow words without a blank line
+                if keepsLineBreaks, box.markdown.first?.isNumber == true { ensureBlankLine() }
                 markdown += box.markdown
             }
         }

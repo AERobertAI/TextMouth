@@ -426,6 +426,19 @@ final class DOCXTextBoxTests: XCTestCase {
         XCTAssertEqual(compact(markdown), "1. One\n2. Two\n\nSide\n\n3. Three")
     }
 
+    /// A box that begins with an item is a list of its own, whatever its first
+    /// number: no number is read as a word of the paragraph before it.
+    func testABoxThatBeginsWithAnItemIsAList() throws {
+        let box = "<w:r><w:pict><w:txbxContent>\(item(docxRun("Two")))</w:txbxContent></w:pict></w:r>"
+        for (body, expected) in [
+            (item(docxRun("One")) + docxParagraph(docxRun("Words") + box), "One\n\nWords\n\nTwo"),
+            (item(docxRun("One") + box) + docxParagraph(docxRun("Words")), "One\n\nTwo\n\nWords"),
+        ] {
+            let markdown = try docxMarkdown(body: body, numbering: numbering, includesPages: true)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, expected, markdown)
+        }
+    }
+
     /// A box anchored in a table cell is read in the cell, after the words of
     /// the paragraph that holds it.
     func testABoxInACellStaysInTheCell() throws {
