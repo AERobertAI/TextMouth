@@ -94,7 +94,7 @@ struct PhoneTextRuleEditorView: View {
             .accessibilityLabel(Words.patternLabel)
         asTyped(TextField(Words.replacementPrompt, text: $rule.replacement))
             .accessibilityLabel(Words.replacementLabel)
-            .accessibilityHint(SubstitutionRuleEditorView.replacementHint)
+            .accessibilityHint(SubstitutionsWording.replacementHint)
         if let error = rule.patternError {
             // Words, never colour alone, say that the pattern is broken and why.
             Text(error)
