@@ -196,7 +196,7 @@ final class ViewsAndWindowsClosedWindowTests: XCTestCase {
             XCTAssertTrue(publishUntilSteady(of: watched, in: hosted.hostingView, isSteady: {
                 ($0["LibraryView.list", default: 0] > 0) == open
             }, changeOneBook), "The list did not settle with the window \(open ? "open" : "closed")")
-            let runs = bodyRuns(of: watched, in: hosted.hostingView, warmUps: 0) { _ in changeOneBook() }
+            let runs = bodyRuns(of: watched, in: hosted.hostingView) { _ in changeOneBook() }
             return runs["LibraryView.list", default: 0]
         }
 

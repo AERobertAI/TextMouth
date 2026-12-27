@@ -290,7 +290,7 @@ final class ReaderShownStateTests: XCTestCase {
         var announcements = 0
         let listener = reader.objectWillChange.sink { announcements += 1 }
         defer { listener.cancel() }
-        let runs = bodyRuns(of: names, in: hosted.hostingView, publishing: moves.count, warmUps: 0) { index in
+        let runs = bodyRuns(of: names, in: hosted.hostingView, publishing: moves.count) { index in
             reader.currentCharacterOffset = moves[index]
             reader.refreshPlaybackUI(chapterIndex: 0, offset: moves[index])
         }

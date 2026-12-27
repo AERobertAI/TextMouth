@@ -49,7 +49,7 @@ final class ViewsAndWindowsStorageSettingsTests: XCTestCase {
         XCTAssertTrue(publishUntilSteady(of: watched, in: hosted.hostingView, isSteady: {
             $0["StorageSettingsView", default: 0] > 0
         }, changeBook))
-        let runs = bodyRuns(of: watched, in: hosted.hostingView, warmUps: 0) { _ in changeBook() }
+        let runs = bodyRuns(of: watched, in: hosted.hostingView) { _ in changeBook() }
         // A second directory check, if started by a redraw, runs off the main thread.
         XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
 

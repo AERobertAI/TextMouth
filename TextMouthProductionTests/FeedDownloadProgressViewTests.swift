@@ -214,7 +214,7 @@ final class FeedDownloadProgressViewTests: XCTestCase {
         // Byte reports publish nothing. Let the opening draw finish,
         // then count all ten reports from the first change.
         XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: [section], longerThan: 0))
-        let runs = bodyRuns(of: [section], in: hosted.hostingView, publishing: 10, warmUps: 0) { index in
+        let runs = bodyRuns(of: [section], in: hosted.hostingView, publishing: 10) { index in
             progress.receive(FeedDownloadProgressTests.transfer(Int64(10 + index) * 1_000_000, of: 63_000_000))
         }
         // At most one redraw: the section's own tick may fall in the

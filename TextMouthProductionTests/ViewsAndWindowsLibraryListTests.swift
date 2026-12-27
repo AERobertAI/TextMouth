@@ -141,7 +141,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         let publishes = 10
         // Counted one change at a time, the same publishes and flushes, so a failure says which change drew more.
         let eachChange = (0..<publishes).map { _ in
-            bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in changeTheBook() }
+            bodyRuns(of: watched, in: hosted.hostingView, publishing: 1) { _ in changeTheBook() }
         }
         let listDraws = eachChange.map { $0["LibraryView.list", default: 0] }
         let rowDraws = eachChange.map { $0["LibraryBookListRow", default: 0] }
@@ -154,7 +154,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
         // A publish that changes nothing draws the list, and no row once the rows compare by ==.
         publishUntilNoneDraws(of: ["LibraryBookListRow"], in: hosted.hostingView) { model.objectWillChange.send() }
-        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { _ in
+        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes) { _ in
             model.objectWillChange.send()
         }
         XCTAssertEqual(republish["LibraryBookListRow"], 0, "A publish that changed nothing redrew rows")
@@ -209,7 +209,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         }
         publishUntilNoneDraws(of: drawn, in: hosted.hostingView) { changeTheShortcut() }
         let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
-        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10, warmUps: 0) { _ in changeTheShortcut() }
+        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10) { _ in changeTheShortcut() }
         XCTAssertEqual(runs, Dictionary(uniqueKeysWithValues: drawn.map { ($0, 0) }), "A changed shortcut drew the list again")
         // Counted before anything reads the list: macOS 27.2 makes every row for a client that goes through them all, as the
         // looks below do, and each row made then names its actions anew.

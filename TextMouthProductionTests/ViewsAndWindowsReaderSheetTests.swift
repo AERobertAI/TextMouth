@@ -117,7 +117,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             readyForCounting(hosted.hostingView, watching: watched, ownDelay: ownDelay, reader: reader)
 
             let publishes = 20
-            let runs = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { _ in
+            let runs = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes) { _ in
                 reader.objectWillChange.send()
             }
 
@@ -167,13 +167,13 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         moveCursor(to: sections[0].characterOffset)
         readyForCounting(hosted.hostingView, watching: watched, ownDelay: Self.headingsSheetOwnDelay, reader: reader)
 
-        let withinTheHeading = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
+        let withinTheHeading = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1) { _ in
             moveCursor(to: sections[0].characterOffset + 1)
         }
         XCTAssertEqual(withinTheHeading["HeadingNavigatorView"], 0, "Moving within a heading drew the sheet again")
         XCTAssertEqual(withinTheHeading["HeadingRow"], 0, "Moving within a heading redrew rows")
 
-        let intoTheNext = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
+        let intoTheNext = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1) { _ in
             moveCursor(to: sections[1].characterOffset + 1)
         }
         XCTAssertGreaterThanOrEqual(intoTheNext["HeadingNavigatorView", default: 0], 1, "Crossing a heading did not draw the sheet")
@@ -207,7 +207,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
 
         // Rows redrawn by `change`, once the sheet has caught up with it.
         func rowRedraws(_ change: () -> Void) -> Int {
-            let runs = bodyRuns(of: ["HeadingRow"], in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
+            let runs = bodyRuns(of: ["HeadingRow"], in: hosted.hostingView, publishing: 1) { _ in
                 change()
                 XCTAssertTrue(self.settleUntilQuiet(hosted.hostingView, watching: ["HeadingRow"], longerThan: 0))
             }

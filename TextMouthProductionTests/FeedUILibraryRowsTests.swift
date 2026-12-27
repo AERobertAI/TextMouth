@@ -668,7 +668,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         // list's opening work before counting the ten silent byte reports.
         let watched = ["LibraryView.list", "FeedFolderSections"]
         XCTAssertTrue(settleUntilQuiet(inside.hostingView, watching: watched, longerThan: ViewsAndWindowsFixtures.listOwnDelay))
-        let runs = bodyRuns(of: watched, in: inside.hostingView, publishing: 10, warmUps: 0) { index in
+        let runs = bodyRuns(of: watched, in: inside.hostingView, publishing: 10) { index in
             let written = Int64(10 + index * 5)
             progress.receive(BookDownloadProgress(completedFiles: 0, totalFiles: 1, completedBytes: written, totalBytes: 100))
         }
@@ -686,7 +686,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         XCTAssertTrue(publishUntilSteady(of: watched, in: inside.hostingView, isSteady: {
             $0["LibraryView.list"] == 0 && $0["FeedFolderSections", default: 0] > 0
         }, changeState))
-        let stateRuns = bodyRuns(of: watched, in: inside.hostingView, publishing: 10, warmUps: 0) { _ in changeState() }
+        let stateRuns = bodyRuns(of: watched, in: inside.hostingView, publishing: 10) { _ in changeState() }
         XCTAssertEqual(stateRuns["LibraryView.list"], 0, "an item's state drew the whole list again")
         XCTAssertGreaterThan(stateRuns["FeedFolderSections", default: 0], 0, "the feed's rows never followed an item's state")
     }

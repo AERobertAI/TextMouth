@@ -709,7 +709,7 @@ final class WindowSleepTimerTests: XCTestCase {
         /// Publish the change a tick of a counting timer makes.
         func tick() { timer.remainingSeconds += 1 }
         XCTAssertTrue(publishUntilNoneDraws(of: [content], in: hosted.hostingView, tick))
-        let runs = bodyRuns(of: [content], in: hosted.hostingView, publishing: 5, warmUps: 0) { _ in tick() }
+        let runs = bodyRuns(of: [content], in: hosted.hostingView, publishing: 5) { _ in tick() }
 
         XCTAssertEqual(runs[content], 0, "A tick of the timer drew the window's content")
     }

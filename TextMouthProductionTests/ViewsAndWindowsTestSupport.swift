@@ -210,21 +210,15 @@ extension XCTestCase {
     }
 
     /// How many times the body of each view in `names` ran while `publish`
-    /// was called `count` times, each followed by a flush of `view`, after
-    /// `warmUps` publishes that are not counted; by view name. A change made
-    /// once, such as a move into another heading, counts with no warm-up.
+    /// was called `count` times, each followed by a flush of `view`. Count
+    /// from the first call. Wait for quiet or steady draws separately.
     @MainActor
     func bodyRuns(
         of names: [String],
         in view: NSView?,
         publishing count: Int = 10,
-        warmUps: Int = 3,
         _ publish: (Int) -> Void
     ) -> [String: Int] {
-        for warmUp in 0..<warmUps {
-            publish(-1 - warmUp)
-            flush(view)
-        }
         let before = names.map { ViewBodyCounter.count(of: $0) }
         for index in 0..<count {
             publish(index)
@@ -328,7 +322,7 @@ extension XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var steadyInARow = 0
         while steadyInARow < inARow, Date() < deadline {
-            let runs = bodyRuns(of: names, in: view, publishing: 1, warmUps: 0) { _ in publish() }
+            let runs = bodyRuns(of: names, in: view, publishing: 1) { _ in publish() }
             steadyInARow = isSteady(runs) ? steadyInARow + 1 : 0
         }
         return steadyInARow >= inARow
