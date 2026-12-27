@@ -142,8 +142,8 @@ struct PhoneTranscribeSheet: View {
     /// Download only for the task this sheet started.
     @ViewBuilder
     private var downloadControls: some View {
-        if model.offersDownload {
-            PhoneActionButton(title: TranscriptionWording.downloadTitle(languageName: model.modelLanguageName)) {
+        if let title = model.downloadTitle {
+            PhoneActionButton(title: title) {
                 cancelDownloadPressed = false
                 model.downloadModel()
                 // The progress takes the place of the button just pressed, and VoiceOver's focus follows it there.

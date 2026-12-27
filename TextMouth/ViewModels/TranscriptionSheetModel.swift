@@ -516,6 +516,12 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
         phase == .ready && modelState == .needsDownload
     }
 
+    /// The two sheets use the same title for the resolved model.
+    var downloadTitle: String? {
+        guard offersDownload, let language else { return nil }
+        return TranscriptionWording.downloadTitle(for: language)
+    }
+
     /// Only a download started here has a task this sheet can stop.
     /// The system also reports downloads other apps started.
     var offersCancel: Bool {

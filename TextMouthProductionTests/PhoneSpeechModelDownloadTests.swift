@@ -136,10 +136,12 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
 
     /// The sheet shared by both apps, asking only the same scripted
     /// system and installer as Settings. No book or library is opened.
-    private func makeSheet(status: ScriptedStatus, installer: ScriptedInstaller) -> TranscriptionSheetModel {
+    private func makeSheet(
+        language: String = "en-US", status: ScriptedStatus, installer: ScriptedInstaller
+    ) -> TranscriptionSheetModel {
         var services = TranscriptionSheetServices.live
         services.systemSupport = { .available }
-        services.languagesToTry = { ["en-US"] }
+        services.languagesToTry = { [language] }
         services.modelStatus = { _ in await status.answer() }
         services.installer = installer
         services.readTranscript = { _ in .missing }
@@ -207,6 +209,27 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         XCTAssertEqual(model.languageLine, "Language: English (United States), needs download.")
         XCTAssertTrue(model.offersDownload)
         XCTAssertEqual(model.downloadTitle, "Download the English model, about 140 MB")
+    }
+
+    /// Every English region uses the measured model. No size was
+    /// measured for French, even with a region in the chosen identifier.
+    func testOnlyTheMeasuredModelHasASizeInSettingsAndBothSheets() async {
+        for (language, title) in [
+            ("en-GB", "Download the English model, about 140 MB"),
+            ("fr-CA", "Download the French model"),
+            ("de-DE", "Download the German model")
+        ] {
+            let status = ScriptedStatus(.needsDownload(Locale(identifier: language)))
+            let installer = ScriptedInstaller(.finish)
+            let settings = makeModel(status: status, installer: installer)
+            let sheet = makeSheet(language: language, status: status, installer: installer)
+            await settings.show(language: language)
+            await sheet.load()
+            XCTAssertEqual(settings.downloadTitle, title, language)
+            XCTAssertEqual(sheet.downloadTitle, title, language)
+            let requested = await installer.requested
+            XCTAssertTrue(requested.isEmpty, "Showing a size must not start a download")
+        }
     }
 
     /// A language the recognizer cannot transcribe says so and offers no download.

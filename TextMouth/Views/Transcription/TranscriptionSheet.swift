@@ -98,8 +98,8 @@ struct TranscriptionSheet: View {
     /// Download only for the task this sheet started.
     @ViewBuilder
     private var downloadControls: some View {
-        if model.offersDownload {
-            Button(TranscriptionWording.downloadTitle(languageName: model.modelLanguageName)) {
+        if let title = model.downloadTitle {
+            Button(title) {
                 model.downloadModel()
             }
             .accessibilityHint(TranscriptionWording.downloadHint)

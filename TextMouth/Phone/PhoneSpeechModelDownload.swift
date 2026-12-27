@@ -245,9 +245,9 @@ final class PhoneSpeechModelDownload: ObservableObject {
         downloadingLanguage == language && downloadLine != nil
     }
 
-    /// The Download button's words: "Download the English model, about 140 MB".
+    /// The Download button names the language and gives a size when known.
     var downloadTitle: String {
-        TranscriptionWording.downloadTitle(languageName: modelLanguageName)
+        TranscriptionWording.downloadTitle(for: language)
     }
 
     /// The download's progress line while the model downloads: "Downloading the English model: 40 percent."
