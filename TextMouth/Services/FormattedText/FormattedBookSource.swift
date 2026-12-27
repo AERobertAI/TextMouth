@@ -351,8 +351,16 @@ actor FormattedBookFiles {
             // File names can run backwards. Follow the importer's links,
             // checking the navigation files as we check the page itself.
             guard let navigation = try? DAISYParser.navigation202(from: book, includesPages: false, admit: { path in
+                // A heading may have no link or name a missing file or
+                // folder. Skip those as the importer does, after checking
+                // that a named file stays inside the book.
+                guard !path.isEmpty else { return false }
                 try Self.checkPath(path)
-                if let folder = provider as? DirectoryFileProvider { try Self.admit(path, in: folder.baseURL) }
+                if let folder = provider as? DirectoryFileProvider {
+                    do { try Self.admit(path, in: folder.baseURL) }
+                    catch Refusal.noSuchFile, CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile { return false }
+                }
+                return true
             }) else { return nil }
             // Consecutive fragments belong to one file. A return to a
             // previous file or a name that could mean two files is ambiguous.

@@ -423,12 +423,15 @@ final class FormattedBookSourceTests: XCTestCase {
     /// Keep the two fragments of part 10 together and ignore the link
     /// back to a navigation label. File names alone would reverse the book.
     func testDAISYDocumentsPairWithChaptersInReadingOrder() async throws {
-        let book = try makeSandboxDirectory("OwnDAISY")
+        let shelf = try makeSandboxDirectory("OwnDAISY")
+        let book = shelf.appendingPathComponent("book", isDirectory: true)
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: false)
         let navigation = book.appendingPathComponent("ncc.html")
-        try Data("""
+        let contents = """
             <html><body><h1 id="title"><a href="start.smil#begin">Departures</a></h1>
             <h1><a href="end.smil">Arrivals</a></h1></body></html>
-            """.utf8).write(to: navigation)
+            """
+        try Data(contents.utf8).write(to: navigation)
         try Data("""
             <smil><body><seq><par id="begin"><text src="ncc.html#title"/></par>
             <par><text src="part10.html#a"/></par><par><text src="part10.html#b"/></par></seq></body></smil>
@@ -448,6 +451,25 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(back, 0)
         let three = await files.document(forChapter: 0, of: 3)
         XCTAssertNil(three, "two documents and three chapters do not pair")
+
+        // The importer skips headings without a file, including a link
+        // to the book's own folder. A damaged file or a link outside the
+        // book must still stop the map, even if skipping it would work.
+        let external = shelf.appendingPathComponent("outside.smil")
+        try Data(#"<smil><body><par><text src="part10.html#a"/></par></body></smil>"#.utf8).write(to: external)
+        try FileManager.default.createSymbolicLink(at: book.appendingPathComponent("link.smil"), withDestinationURL: external)
+        try FileManager.default.createDirectory(at: book.appendingPathComponent("notes"), withIntermediateDirectories: false)
+        try Data("<smil><body>".utf8).write(to: book.appendingPathComponent("damaged.smil"))
+        for (link, skipped) in [
+            ("", true), ("#title", true), ("absent.smil", true), ("notes", true),
+            ("damaged.smil", false), ("link.smil", false),
+        ] {
+            let label = link.isEmpty ? "Part I" : #"<a href="\#(link)">Part I</a>"#
+            let ncc = contents.replacingOccurrences(of: "<body>", with: "<body><h1>\(label)</h1>")
+            try Data(ncc.utf8).write(to: navigation)
+            let part = await FormattedBookFiles(source: source, maps: try mapCache()).document(forChapter: 0, of: 2)
+            XCTAssertEqual(part?.path, skipped ? "part10.html" : nil, label)
+        }
 
         try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: navigation)
         let unknown = await FormattedBookFiles(source: source, maps: try mapCache()).document(forChapter: 0, of: 2)

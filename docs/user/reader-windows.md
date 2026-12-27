@@ -180,6 +180,7 @@ TextMouth's own page of the chapter shows instead, with nothing said, when:
 - the book's page is larger than 2 MB, is missing, or is only in the cloud;
 - a web archive holds a page of plain text.
 For DAISY 2.02, TextMouth follows the book's reading order and uses its own page if it cannot match a document to a chapter.
+A heading with no file of its own does not keep the other chapters from showing their pages.
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FU55):

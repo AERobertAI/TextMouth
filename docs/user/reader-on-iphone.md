@@ -275,6 +275,7 @@ The words read aloud and the highlight are as in plain text.
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
 - Pinch zoom stays available even when the book tries to prevent zooming.
 - For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
+  A heading with no file of its own does not keep the other chapters from showing their pages.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
 - TextMouth's own page shows instead for a chapter whose words don't match its page well enough, a chapter with no words, such as a cover, a chapter longer than about 200,000 characters, and a page larger than 2 MB, missing, or only in iCloud.

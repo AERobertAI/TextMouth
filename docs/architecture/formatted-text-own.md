@@ -41,6 +41,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - An HTML book or a web archive: its one file, for every chapter.
 - A DAISY 2.02 book uses its one HTML document for every chapter when there is only one.
   With several, the map follows the importer's navigation headings and SMIL links (`DAISYParser.navigation202`), counting consecutive fragments of a document together.
+  Both skip a heading that names no file, a missing file or a folder.
+  A damaged SMIL file or a link that leads out of the book's folder stops the map.
   The navigation file is `ncc.html` or `ncc.htm` in any case (`DAISYParser.isNCCFileName`).
   A file such as `ncc.notes.html` can hold text.
   A name that matches two files, a return to a file after another, or an unknown order gives no map.

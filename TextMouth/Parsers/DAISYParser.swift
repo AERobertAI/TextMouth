@@ -937,18 +937,18 @@ package enum DAISYParser {
 
     /// The importer and formatted text follow the same headings and SMIL
     /// links (FU55). A page asks only for the text order and checks each
-    /// path it reads against its own folder before opening the file.
+    /// path against its folder before opening it. Its check returns false
+    /// for a missing file and throws for a file it must refuse.
     package static func navigation202(
-        from provider: DAISYFileProvider, includesPages: Bool, admit: (String) throws -> Void = { _ in }
+        from provider: DAISYFileProvider, includesPages: Bool, admit: (String) throws -> Bool = { _ in true }
     ) throws -> (ncc: DAISY202NCCResult, references: [String], markers: [String: [DAISY202PageMarker]]) {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
-        guard let nccPath = nccPath(in: allFiles) else {
+        guard let nccPath = nccPath(in: allFiles), try admit(nccPath) else {
             throw DAISYParserError.missingContent("No ncc.html found for DAISY 2.02")
         }
 
         // Parse NCC for metadata and navigation structure
-        try admit(nccPath)
         let nccResult = try DAISY202NCCParser(path: nccPath, in: provider).parse()
 
         // Collect text fragments referenced by SMIL files, preserving NCC
@@ -1005,7 +1005,7 @@ package enum DAISYParser {
         _ pages: [NCCPage],
         nccPath: String,
         smilFiles: inout DAISY202SMILCache,
-        admit: (String) throws -> Void
+        admit: (String) throws -> Bool
     ) throws -> [String: [DAISY202PageMarker]] {
         var markers: [String: [DAISY202PageMarker]] = [:]
         for (index, page) in pages.enumerated() {
@@ -1281,11 +1281,10 @@ private struct DAISY202SMILCache {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged, whether the provider refused it or its XML breaks off; a
     ///   file is never half-read.
-    mutating func references(at path: String, admit: (String) throws -> Void) throws -> DAISYSMILReferences? {
+    mutating func references(at path: String, admit: (String) throws -> Bool) throws -> DAISYSMILReferences? {
         if let known = filesByPath[path] { return known }
-        try admit(path)
         let references: DAISYSMILReferences?
-        if let data = try provider.readFileIfPresent(at: path) {
+        if try admit(path), let data = try provider.readFileIfPresent(at: path) {
             references = try DAISYSMILParser(data: data, file: path).parseReferences()
         } else {
             references = nil
