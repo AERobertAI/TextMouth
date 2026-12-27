@@ -553,11 +553,17 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(result.index.totalAudioDuration, old.totalAudioDuration)
         var newer = book
         newer.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 127)
+        newer.bookmarks = [Bookmark(
+            number: 1, chapterIndex: 0, characterOffset: 117, label: "Added while reading",
+            dateCreated: Date(timeIntervalSince1970: 100)
+        )]
         LibraryPersistenceService.saveBookInfo(for: newer)
         let saved = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
             for: book, index: result.index, cacheFormatVersion: nil
         ))
         XCTAssertEqual(saved.readingPosition?.characterOffset, 127)
+        XCTAssertEqual(saved.bookmarks, newer.bookmarks)
+        XCTAssertEqual(saved.storedBookInfo()?.bookmarks, newer.bookmarks)
         XCTAssertFalse(LibraryViewModel.needsContentAnalysis(saved))
         let again = try BookContentAnalysisService.load(book: saved)
         XCTAssertTrue(again.usedPersistedIndex)
@@ -601,12 +607,13 @@ final class BookContentIndexTests: XCTestCase {
     }
 
     /// An old import left the links in the original ZIP. Keep them in
-    /// the manifest once, alongside unknown publisher fields. The saved
-    /// index is still 1.0.0 on the second load, as if written by an older
-    /// device, and its original archive is now unavailable.
+    /// the manifest once, alongside unknown publisher fields. Then write
+    /// the original 1.0.0 index over the new one, as the older reader
+    /// can do, and load again without access to the original archive.
     func testPageRecoverySurvivesAnOlderReaderRewritingTheIndex() throws {
         let source = try talkingBookSource()
         let book = try oldTalkingBook(keepingPages: false, source: source)
+        let oldIndex = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
         let result = try BookContentAnalysisService.load(book: book)
         XCTAssertEqual(result.content.pages.breaks, [
             PageBreak(label: "iv", characterOffset: 0), PageBreak(label: "84", characterOffset: 100)
@@ -618,9 +625,18 @@ final class BookContentIndexTests: XCTestCase {
         let sections = try XCTUnwrap(fields["segments"] as? [[String: Any]])
         XCTAssertEqual(sections.first?["publisherNote"] as? String, "Revised")
         XCTAssertEqual((sections.first?["pages"] as? [[String: Any]])?.count, 2)
-        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.version, "1.0.0")
-        let again = try BookContentAnalysisService.load(book: book, isDataless: { $0.path == source.path })
+        let upgraded = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: result.index, cacheFormatVersion: nil
+        ))
+        XCTAssertEqual(upgraded.storedBookInfo()?.contentIndex?.version, "1.1.0")
+        let rewritten = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: upgraded, index: oldIndex, cacheFormatVersion: nil
+        ))
+        XCTAssertEqual(rewritten.storedBookInfo()?.contentIndex?.version, "1.0.0")
+        XCTAssertNil(rewritten.storedBookInfo()?.contentIndex?.chapters.first?.audio?.pages)
+        let again = try BookContentAnalysisService.load(book: rewritten, isDataless: { $0.path == source.path })
         XCTAssertEqual(again.content.pages, result.content.pages)
+        XCTAssertEqual(rewritten.readingPosition?.characterOffset, 115)
         XCTAssertEqual(try Data(contentsOf: file), data)
     }
 
