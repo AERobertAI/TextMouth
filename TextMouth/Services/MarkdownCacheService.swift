@@ -225,13 +225,6 @@ enum MarkdownCacheService {
 
     // MARK: - Cache Generation
 
-    /// Generate and write the content.md cache file for a book.
-    /// Returns true if the cache was successfully created.
-    @discardableResult
-    static func generateCache(for book: Book) -> Bool {
-        generateCacheContent(for: book) != nil
-    }
-
     /// Generate the cache and its reading content together, with the book's
     /// places moved to the new text, treating any failure as no cache.
     /// Chapters the source could not supply are still recorded in the debug
@@ -738,11 +731,6 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The Markdown of `extractedText(for:includesPages:)`.
-    static func extractedMarkdown(for book: Book, includesPages: Bool) throws -> String? {
-        try extractedText(for: book, includesPages: includesPages)?.markdown
-    }
-
     /// Copies the book's old content.md aside with its saved places, before
     /// a rebuild replaces it (T06's branch D), so the places can be moved to
     /// the new text. Nil, with nothing copied, unless all of these hold,
@@ -863,27 +851,7 @@ enum MarkdownCacheService {
         )
     }
 
-    /// Generate a cache and advance the stored format version, with the
-    /// statistics and fingerprints recorded alongside it, only after the
-    /// cache file has been written successfully.
-    @discardableResult
-    static func generateCacheAndStampVersion(for book: inout Book) -> Bool {
-        generateCacheAnalyzeAndStamp(for: &book) != nil
-    }
-
-    /// Variant that also computes the persisted navigation index while
-    /// already executing on a background queue, treating any failure as no
-    /// cache. Cache rebuilds use it: they log omissions but never alert.
-    static func generateCacheAnalyzeAndStamp(for book: inout Book) -> BookContentIndex? {
-        do {
-            return try generateReportedCacheAnalyzeAndStamp(for: &book)?.content.contentIndex
-        } catch {
-            logGenerationFailure(error, for: book)
-            return nil
-        }
-    }
-
-    /// Import-time variant: write the cache, stamp `book` with the cache
+    /// Write the cache, stamp `book` with the cache
     /// version and its index summary, and return the content with the report
     /// of chapters the source could not supply.
     /// With `adoptingDocumentNames`, `book` also takes the title and author
@@ -1066,12 +1034,6 @@ enum MarkdownCacheService {
     static func cacheExists(for book: Book) -> Bool {
         guard !book.tmbDirectoryName.isEmpty else { return false }
         return FileManager.default.fileExists(atPath: cacheURL(for: book).path)
-    }
-
-    /// Delete the cached content.md for a book (used before re-extraction).
-    static func deleteCache(for book: Book) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        try? FileManager.default.removeItem(at: cacheURL(for: book))
     }
 
     // MARK: - Cache Loading
