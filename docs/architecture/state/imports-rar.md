@@ -88,6 +88,7 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
   What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive (`RARWording`).
   An empty file or folder name, or one longer than 65,535 UTF-8 bytes, also refuses it with the same explanation for every format (`ArchiveStandInWording`).
 - The stand-in holds at most `0xFFFF0000` bytes and `0xFFFF` entries, since it has no ZIP64.
+  The estimate counts the end record and both copies of each name, including the slash that marks a folder.
   It also counts every byte unpacked for it, kept or dropped, against the same limit, so files that each unpack to the limit and then fail cannot go on file after file.
   A batch past that is not refused: it is extracted straight into the library after the Large Archive question (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
   Links are left out.

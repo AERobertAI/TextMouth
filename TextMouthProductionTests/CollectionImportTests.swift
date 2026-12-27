@@ -481,14 +481,8 @@ final class CollectionImportTests: XCTestCase {
 
     func testAStandInFitsByItsDeclaredSizesAndHeaders() throws {
         let archive = try RARSamples.open(volumeBytes: [RAR5Builder.archive(twoBookMembers.map { RAR5Builder.file($0.name, data: $0.data) })])
-        // Every entry costs its bytes, two headers, a descriptor, and its name twice; the end record 22 bytes.
-        // In steps: Xcode 26.0.1 on GitHub times out type-checking it as one expression.
-        var exact: Int64 = 22
-        for member in twoBookMembers {
-            let headers: Int = 30 + 46 + 16 + 1
-            let names: Int = 2 * member.name.utf8.count
-            exact += Int64(headers + names + member.data.count)
-        }
+        // Check the estimate against the actual bytes of both headers and files.
+        let exact = Int64(try ArchiveStandIn.plainArchive(of: archive).count)
         XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
         XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         XCTAssertTrue(ArchiveStandIn.fits(archive))

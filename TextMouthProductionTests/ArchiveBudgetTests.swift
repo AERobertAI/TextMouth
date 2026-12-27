@@ -59,9 +59,27 @@ final class ArchiveBudgetTests: XCTestCase {
         let archive = try RARSamples.open(volumeBytes: [bytes])
         // Header and name, data, descriptor, directory and name, end record.
         let exact: Int64 = 31 + 1 + 16 + 47 + 22
+        XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+        XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         XCTAssertEqual(try ArchiveStandIn.plainArchive(of: archive, limit: exact).count, Int(exact))
         XCTAssertThrowsError(try ArchiveStandIn.plainArchive(of: archive, limit: exact - 1)) {
             XCTAssertEqual($0 as? RARError, .tooLarge(.member))
+        }
+    }
+
+    /// The estimate decides whether to extract directly. A folder needs a
+    /// slash in each header, and even a ZIP without entries has an end record.
+    func testStandInCountsEachFolderSlashAndTheEmptyDirectory() throws {
+        let empty = try RARSamples.open(volumeBytes: [RAR5Builder.archive([])])
+        XCTAssertTrue(ArchiveStandIn.fits(empty, limit: 22))
+        XCTAssertFalse(ArchiveStandIn.fits(empty, limit: 21))
+        for name in ["café", "café/"] {
+            let entry = RAR5Builder.file(name, data: [], isDirectory: true)
+            let archive = try RARSamples.open(volumeBytes: [RAR5Builder.archive([entry])])
+            let exact = Int64(try ArchiveStandIn.plainArchive(of: archive).count)
+            XCTAssertEqual(exact, 126)
+            XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+            XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         }
     }
 

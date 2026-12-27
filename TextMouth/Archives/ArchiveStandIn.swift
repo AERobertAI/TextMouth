@@ -203,15 +203,21 @@ package enum ArchiveStandIn {
     /// fit is extracted straight to disk instead (FR66,
     /// `ArchiveExtractor.extract(ownArchive:into:budget:isCancelled:progress:)`).
     package static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
-        guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
-        for member in archive.members {
+        guard archive.members.count <= largestEntryCount, total <= limit else { return false }
+        for member in archive.members where !member.isLink {
             // Each entry's two headers and descriptor, its name twice, and its bytes.
-            let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * member.name.utf8.count + 1)
+            let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * zipName(of: member).utf8.count)
             total = total.clampedPlus(headers.clampedPlus(member.unpackedSize ?? 0))
             if total > limit { return false }
         }
         return true
+    }
+
+    /// Both ZIP headers store the folder's trailing slash, even when the
+    /// source archive marks the folder only by its attributes.
+    private static func zipName(of member: some OwnArchiveMember) -> String {
+        member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name
     }
 
     /// Hosted launches must never sweep a running app's temporary folder.
@@ -465,7 +471,7 @@ package enum ArchiveStandIn {
         var passwordIsProven = archive.headersAreEncrypted
         for (index, member) in archive.members.enumerated() where !member.isLink {
             if isCancelled() { throw ImportCancelled() }
-            let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
+            let name = Array(zipName(of: member).utf8)
             guard !member.name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
             let start = output.count
             directoryBytes += Int64(centralHeaderSize + name.count)
