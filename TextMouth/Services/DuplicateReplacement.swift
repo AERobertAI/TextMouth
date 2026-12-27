@@ -99,6 +99,9 @@ enum DuplicateReplacement {
         /// A file the replacement carries over, or the package that lists
         /// them, is only in the cloud.
         case filesInCloud(title: String)
+        /// The list of the copy's files that the sync keeps in its package is damaged (`StorePointer`), so nothing tells
+        /// whether some of them are only in the cloud. The next sync writes it anew (`StoreFetch.mendPointer`, FU80).
+        case fileListDamaged(title: String)
         /// A single book cannot keep two different original recordings.
         case differentTakes(title: String)
         /// Another operation holds the library's storage work, as a folder
@@ -138,6 +141,9 @@ enum DuplicateReplacement {
             case .filesInCloud(let title):
                 // Translators: Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
                 return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(DuplicateReplacement.replaceExistingName) again.")
+            case .fileListDamaged(let title):
+                // Translators: Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.
+                return InterfaceText.line("refusal.sentence.fileListDamaged", "TextMouth can't tell whether all files of “\(title)” are on this device, since its list of them for syncing is damaged. Choose \(SyncWording.syncNowTitle) to repair the list, then try again.")
             case .storageBusy(.movingBooksBetweenFolders):
                 // Translators: Why Replace Existing waits: TextMouth is moving books between folders. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
                 return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(DuplicateReplacement.replaceExistingName) again.")
@@ -951,7 +957,8 @@ enum DuplicateReplacement {
         /// that says of a file the new copy doesn't stand in for that it is away (`StoreFetch.canCarry`) stops the
         /// replacement while sync is on: the missing files can come first. With sync off nothing can bring them, and they
         /// stay in the book without being here (`StorePointer.replacementVersion`, B255). A pointer that can't be read
-        /// stops it too; with sync off, the new copy then stays on this device alone, and the other devices lose nothing.
+        /// stops it too, until the next sync has written a damaged one anew; with sync off, the new copy then stays on this
+        /// device alone, and the other devices lose nothing.
         ///
         /// The pointer can name another book that shares the package, or did. The new package has it alone, so the next
         /// sync makes it this book's there (`StoreFetch.handOver`, FU80).
@@ -961,7 +968,9 @@ enum DuplicateReplacement {
             do {
                 try requireOnThisMac(url)
                 guard let pointer = try read(url, { StoreFetch.pointer(in: package) }), !pointer.manifest.isEmpty,
-                      !SyncActivity.isOn || StoreFetch.canCarry(pointer) else { throw refusal }
+                      !SyncActivity.isOn || StoreFetch.canCarry(pointer) else {
+                    throw StoreFetch.isPointerDamaged(in: package) ? .fileListDamaged(title: book.title) : refusal
+                }
                 return pointer
             } catch where !SyncActivity.isOn {
                 return nil
