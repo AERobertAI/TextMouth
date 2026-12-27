@@ -324,8 +324,11 @@ def watch_for_a_hung_run(log, finished, derived):
     other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely.
     Both process patterns name this run's derived-data folder.
     """
+    # Match the executable itself. bundles_beside.py carries the whole command as arguments
+    # and can still be running the other bundle when the first bundle has printed its summary.
     host = derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth"
-    runner = f"xcodebuild test .*-derivedDataPath {re.escape(str(derived))}( |$)"
+    host_pattern = f"^{re.escape(str(host))}( |$)"
+    runner = f"^([^ ]*/)?xcodebuild test (.* )?-derivedDataPath {re.escape(str(derived))}( |$)"
     while not finished.wait(60):
         try:
             idle = time.time() - log.stat().st_mtime
@@ -336,7 +339,7 @@ def watch_for_a_hung_run(log, finished, derived):
             if subprocess.run(["pkill", "-f", runner], check=False).returncode == 0:
                 print(f"notice: stopped silent xcodebuild after its tests ended. Results in {log}", flush=True)
         elif idle >= HUNG_RUN_MINUTES * 60:
-            if subprocess.run(["pkill", "-9", "-f", re.escape(str(host))], check=False).returncode == 0:
+            if subprocess.run(["pkill", "-9", "-f", host_pattern], check=False).returncode == 0:
                 print(f"notice: stopped the test host after {HUNG_RUN_MINUTES} silent minutes. See {log}", flush=True)
 
 

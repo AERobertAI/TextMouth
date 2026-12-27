@@ -785,11 +785,19 @@ class WatchdogTests(RunnerTestCase):
                 pattern = command[-1]
                 if expected == "host":
                     self.assertEqual(command[:-1], ["pkill", "-9", "-f"])
-                    self.assertRegex(str(derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth"), pattern)
+                    host = str(derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth")
+                    self.assertRegex(host, pattern)
+                    self.assertRegex(f"{host} -argument", pattern)
+                    self.assertNotRegex(f"{host}Helper", pattern)
+                    self.assertNotRegex(f"inspect {host}", pattern)
                 else:
                     self.assertEqual(command[:-1], ["pkill", "-f"])
                     self.assertRegex(f"xcodebuild test -derivedDataPath {derived}", pattern)
                     self.assertNotRegex(f"xcodebuild test -derivedDataPath {derived}-other", pattern)
+                    suite = " ".join(test_command.full_suite_command(derived))
+                    self.assertRegex(f"/usr/bin/{suite}", pattern)
+                    # The wrapper can still be running the other bundle when one summary appears.
+                    self.assertNotRegex(f"/usr/bin/python3 -I -B Scripts/agents/bundles_beside.py {suite}", pattern)
                 self.assertNotRegex("xcodebuild test -derivedDataPath /other/build", pattern)
 
 
