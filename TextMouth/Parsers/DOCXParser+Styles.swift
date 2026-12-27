@@ -16,11 +16,21 @@ package struct DOCXStyles {
     /// Style IDs that represent numbered list paragraphs
     package var numberedListStyles: Set<String> = []
 
+    /// The list and the level in it that each style's paragraphs are numbered
+    /// in (`w:numPr`), by the style's own properties or those of the style it
+    /// is based on, "0" for none. The headings of such a style count in the
+    /// list (B345).
+    var lists: [String: (numId: String, level: Int)] = [:]
+
     /// Style IDs whose paragraphs begin a new page (PG07): the style's own
     /// properties hold `w:pageBreakBefore`, or the style it is based on
     /// (`w:basedOn`) does and it does not turn that off with a `w:val` of
     /// "0", "false", or "off".
     package var pageBreakBeforeStyles: Set<String> = []
+
+    /// Style IDs whose paragraphs have a line above or below them
+    /// (`DOCXParagraphLine`), inherited in the same way.
+    var lineStyles: Set<String> = []
 
     /// What each paragraph style says about hiding its text: `w:vanish` in the
     /// style's own run properties (true, or false for a `w:val` of "0"), or
@@ -114,6 +124,18 @@ package enum DOCXRunFonts {
     }
 }
 
+/// A line above or below a paragraph: `w:top` and `w:bottom` in its borders
+/// (`w:pBdr`). One without words that has a line is a line between two parts
+/// of the text, as Word makes one of three hyphens.
+enum DOCXParagraphLine {
+    /// Whether the element last in `stack` draws such a line; nil for an
+    /// element that says nothing about one.
+    static func isDrawn(_ stack: [String], _ attributes: [String: String]) -> Bool? {
+        guard stack.count > 1, stack[stack.count - 2] == "pBdr", let side = stack.last, side == "top" || side == "bottom" else { return nil }
+        return !["nil", "none"].contains(attributes["w:val"] ?? "none")
+    }
+}
+
 /// Whether the `w:val` of an on/off property (`w:pageBreakBefore`) turns it
 /// on. A property with no `w:val` is on; "0", "false", and "off" turn it off
 /// (ISO/IEC 29500-1, ST_OnOff), and every other value leaves it on.
@@ -172,10 +194,16 @@ package class DOCXStylesParser: DOCXSAXParser {
         var ownHeading: OwnHeading?
         /// The style it is based on (`w:basedOn`), if any.
         var basedOn: String?
+        /// The list the style's own properties name, "0" for none; nil when
+        /// they say nothing, so the style it is based on decides.
+        var ownList: (numId: String, level: Int)?
         /// What the style's own properties say about starting a page
         /// (`w:pageBreakBefore`); nil when they say nothing, so the style it
         /// is based on decides.
         var ownPageBreakBefore: Bool?
+        /// Whether the style's own properties draw a line above or below the
+        /// paragraph; nil when they name none, as above.
+        var ownLine: Bool?
         /// What the style's own run properties say about hiding its text
         /// (`w:vanish`); nil when they say nothing, so the style it is based
         /// on decides.
@@ -197,7 +225,10 @@ package class DOCXStylesParser: DOCXSAXParser {
     private var currentBasedOn: String?
     private var inStyle = false
     private var currentOutlineLevel: DOCXOutlineLevel?
+    private var currentNumId: String?
+    private var currentListLevel = 0
     private var currentPageBreakBefore: Bool?
+    private var currentLine: Bool?
     private var currentHidden: Bool?
     private var currentFont: String?
     private var currentStyleType = "paragraph"
@@ -219,7 +250,9 @@ package class DOCXStylesParser: DOCXSAXParser {
     package func parse() throws -> DOCXStyles {
         try parseDocument()
         styles.headingLevels = Self.headingLevels(of: declarations)
+        styles.lists = Self.inherited(through: declarations, own: \.ownList)
         styles.pageBreakBeforeStyles = Self.pageBreakBeforeStyles(of: declarations)
+        styles.lineStyles = Set(Self.inherited(through: declarations, own: \.ownLine).filter(\.value).keys)
         let hiding = Self.inherited(through: declarations, own: \.ownHidden)
         styles.paragraphHiding = hiding.filter { declarations[$0.key]?.type == "paragraph" }
         styles.characterHiding = hiding.filter { declarations[$0.key]?.type == "character" }
@@ -249,7 +282,10 @@ package class DOCXStylesParser: DOCXSAXParser {
             currentStyleName = ""
             currentBasedOn = nil
             currentOutlineLevel = nil
+            currentNumId = nil
+            currentListLevel = 0
             currentPageBreakBefore = nil
+            currentLine = nil
             currentHidden = nil
             currentFont = nil
             // A style that names no type is a paragraph style (ST_StyleType).
@@ -276,6 +312,10 @@ package class DOCXStylesParser: DOCXSAXParser {
         case "rFonts" where !inStyle && trackedChangeDepth == 0 && Self.isDocumentDefaultRunProperty(elementStack):
             // The font of all text that no style or run names another for
             styles.documentDefaultsFont = DOCXRunFonts.name(in: attributes)
+        case "ilvl" where inStyle && trackedChangeDepth == 0:
+            currentListLevel = DOCXNumberingParser.levelIndex(attributes["w:val"]) ?? 0
+        case "numId" where inStyle && trackedChangeDepth == 0:
+            currentNumId = attributes["w:val"]
         case "pageBreakBefore" where inStyle && trackedChangeDepth == 0:
             // The style's paragraphs begin a page (PG07), unless turned off
             currentPageBreakBefore = DOCXOnOff.isOn(attributes["w:val"])
@@ -291,7 +331,9 @@ package class DOCXStylesParser: DOCXSAXParser {
                 currentOutlineLevel = outline
             }
         default:
-            break
+            if inStyle, trackedChangeDepth == 0, let isDrawn = DOCXParagraphLine.isDrawn(elementStack, attributes) {
+                currentLine = isDrawn || currentLine == true
+            }
         }
     }
 
@@ -310,7 +352,9 @@ package class DOCXStylesParser: DOCXSAXParser {
             declarations[currentStyleId] = Declaration(
                 ownHeading: ownHeading(),
                 basedOn: currentBasedOn,
+                ownList: currentNumId.map { ($0, currentListLevel) },
                 ownPageBreakBefore: currentPageBreakBefore,
+                ownLine: currentLine,
                 ownHidden: currentHidden,
                 ownFont: currentFont,
                 type: currentStyleType

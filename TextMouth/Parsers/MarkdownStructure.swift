@@ -181,4 +181,9 @@ package enum NumberedListParts {
     package static func goesOn(at start: Int, afterItems count: Int) -> Bool {
         start != 1 || count == 1
     }
+
+    /// What stands after the numbers of a list straight after one whose
+    /// numbers have `delimiter` after them, nil where no numbered list is
+    /// before it. Markdown knows two such lists apart by this alone.
+    static func delimiter(after delimiter: Character?) -> Character { delimiter == "." ? ")" : "." }
 }

@@ -529,6 +529,12 @@ final class BrailleTranslatorTests: XCTestCase {
             ))),
             "ab coop x and/or \u{2014}so \u{2764} \u{645}\u{6CC}\u{200C}\u{62E} \u{E01}\u{200B}\u{E02}"
         )
+        // Persian's half-space stays before a letter whatever comes before it, but not inside a Latin word (B317).
+        let persian = EmphasizedText("CD\u{200C}ROM\u{200C}\u{647}\u{627}")
+        for (isPersian, expected) in [(true, "CDROM\u{200C}\u{647}\u{627}"), (false, "CDROM\u{647}\u{627}")] {
+            let scalars = BrailleTranslator.prepared(persian, direction: .printToBraille, isPersian: isPersian).scalars
+            XCTAssertEqual(String(String.UnicodeScalarView(scalars)), expected)
+        }
         // Of braille, whose pages are counted in its characters, they stay.
         XCTAssertEqual(BrailleTranslator.prepared("⠁\u{200E}⠃", direction: .brailleToPrint).count, 3)
         // A CR then an LF is one break; two LFs are two.

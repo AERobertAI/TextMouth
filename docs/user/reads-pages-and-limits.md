@@ -134,7 +134,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Markdown file has pages only where it holds page lines (see [Editing a book's text](editing-book-text.md)).
 
 ### Pages in MOBI books
-<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Base/WordRange.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; status: incomplete; issues: B82 -->
+<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Base/WordRange.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; -->
 
 - A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
@@ -182,7 +182,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   An empty cell, or one holding only a no-break space, adds nothing.
   A picture alone in a cell is a paragraph of its own after its row, read as [any picture is](describing-pictures.md#where-a-description-shows).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
-- Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
+  In Word, rich text and OpenDocument, a cell's headings, lists and paragraphs are read on one line, and only a table in it stands apart.
+- Rich text and OpenDocument books already in the library get the commas when 0.6.15 reads them again.
+  All others read their tables as before: cells one space apart, or, in Word 97-2003, Word 2003 XML and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
   Use it on the device where you want to read the tables again.
   It also reads the other text books on that device, so check the warning about any text you edited.

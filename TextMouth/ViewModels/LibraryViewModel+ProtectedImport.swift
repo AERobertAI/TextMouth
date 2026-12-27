@@ -524,14 +524,20 @@ extension LibraryViewModel {
     /// book, for a password, so the launch's passes and the list find the
     /// answers kept (they are saved in this Mac's caches, so a later launch
     /// looks only at files that changed), and then redraws the list if a row
-    /// begins or stops saying "Locked" (FR41).
+    /// begins or stops saying "Locked" (FR41): the Mac's by a change of this
+    /// model, the iPhone's by `lockedNotesChanged`, row by row.
     func lookForProtectedBooks(among books: [Book]? = nil) {
         let books = books ?? library.books
+        // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
+        let shown = books.map(\.isProtectedForDisplay)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let shown = books.map(\.isLockedForDisplay)
             for book in books { _ = book.protectionScheme }
-            guard books.map(\.isLockedForDisplay) != shown else { return }
-            DispatchQueue.main.async { self?.objectWillChange.send() }
+            let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
+            guard !changed.isEmpty else { return }
+            DispatchQueue.main.async {
+                self?.objectWillChange.send()
+                self?.lockedNotesChanged.send(changed)
+            }
         }
     }
 }

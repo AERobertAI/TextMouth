@@ -306,6 +306,39 @@ class ReadyTests(MacCase):
                 self.assertEqual({command[0].split("/")[-1] for _, command in world.commands}, {"swiftc", "machine-speed"})
 
 
+class SlowMacTests(MacCase):
+    """A Mac that slows down after hours of work: a fixed piece of work is timed before its first part and before each choice."""
+
+    def slowed(self, *seconds):
+        """A list of two parts on a Mac whose fixed pieces of work take these `seconds`, one after the other."""
+        left = list(seconds)
+
+        def outcome(command):
+            if command == list(runner_list.PULSE):
+                return left.pop(0), 0
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(ReadyTests.SPEED, ReadyTests.OTHER, outcome=outcome)
+        self.assertEqual(left, [], "the work was asked for as often as expected")
+        return world
+
+    def test_a_mac_that_stays_slow_leaves_the_rest_to_others(self):
+        world = self.slowed(1, 6, 5, 9)
+        self.assertEqual(list(world.results()), ["speed"])
+        self.assertEqual(self.commands(world, "sleep"), [f"sleep {runner_list.PULSE_PAUSE}"] * 2)
+
+    def test_a_mac_that_is_slow_for_a_moment_goes_on_and_its_result_says_how_slow_it_was(self):
+        results = self.slowed(1, 6, 2.5, 1).results()
+        self.assertEqual({name: result["slower"] for name, result in results.items()}, {"speed": 1, "other": 2.5})
+        self.assertIn("; this Mac worked 2.5 times slower than at its start", shared_list.result_line(results["other"]))
+        self.assertNotIn("slower", shared_list.result_line(results["speed"]))
+
+    def test_the_state_of_the_mac_is_written_down_before_each_part(self):
+        self.assertEqual(self.commands(self.slowed(1, 1, 1)).count(" ".join(runner_list.MACHINE_STATE)), 2)
+
+
 class ResultTests(MacCase):
     """What a part leaves for its sender."""
 

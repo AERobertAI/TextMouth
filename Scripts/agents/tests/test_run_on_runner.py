@@ -34,6 +34,14 @@ SUMMARY_FAILED = ("Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at
                   "FAILED in 5 seconds\n")
 
 
+def setUpModule():
+    """The tree stays as it is meanwhile, so its test files are read once for all these tests. Read anew for each request, more
+    than three seconds of an idle Mac, they made this file the longest of the tools tests by far (TL93)."""
+    reading = runner.ios_ui_tests.one_reading()
+    reading.__enter__()
+    unittest.addModuleCleanup(reading.__exit__, None, None, None)
+
+
 class RunnerTestCase(unittest.TestCase):
     """A request file and an output folder in a temporary directory."""
 
@@ -66,7 +74,7 @@ class RunnerTestCase(unittest.TestCase):
                    f"sys.stdout.write({printed!r}); sys.stdout.flush()\n"
                    f"time.sleep({sleep})\n"
                    f"sys.exit({status})\n")
-        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [sys.executable, "-I", "-B", "-c", program, str(log)]
+        return lambda areas, classes, derived, log, jobs=3, extra=(), **_: [sys.executable, "-I", "-B", "-c", program, str(log)]
 
     @staticmethod
     def bundle_in(extra):
@@ -186,8 +194,8 @@ class AreaRunTests(RunnerTestCase):
     def test_the_command_gets_the_requests_areas_classes_and_the_runners_jobs(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
-            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra, beside=beside)
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False, needed_files=False):
+            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra, beside=beside, needed=needed_files)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
         with mock.patch.object(test_command, "area_command", spy):
@@ -195,6 +203,25 @@ class AreaRunTests(RunnerTestCase):
         self.assertEqual((seen["areas"], seen["classes"], seen["jobs"]), (["stats"], ["FooTests"], runner.RUNNER_JOBS))
         self.assertEqual(Path(seen["log"]).resolve(), (self.out / "run.log").resolve())
         self.assertTrue(seen["beside"], "the host-free bundle runs beside the hosted one (TL93)")
+        # The same request compiles less only as a part of a shared list, and only when it names classes alone.
+        for listed, request, needed in ((False, {"classes": ["FooTests"]}, False), (True, {"classes": ["FooTests"]}, True),
+                                        (True, {"areas": ["stats"], "classes": ["FooTests"]}, False)):
+            with self.subTest(listed=listed, request=request), mock.patch.object(test_command, "area_command", spy), \
+                    mock.patch.dict(runner.os.environ, {"LIST_JOB": "1"} if listed else {}):
+                if not listed:
+                    runner.os.environ.pop("LIST_JOB", None)
+                self.write_request(request)
+                self.run_main()
+                self.assertIs(seen["needed"], needed)
+
+    def test_only_a_lists_part_that_names_classes_alone_compiles_only_the_needed_test_files(self):
+        few, listed = {"classes": ["FooTests"]}, {"LIST_JOB": "2"}
+        self.assertTrue(runner.compiles_only_needed(few, listed))
+        for request, environment in ((few, {}), ({"classes": [], "areas": ["all"]}, listed), ({**few, "areas": ["stats"]}, listed),
+                                     ({**few, "full": True}, listed), ({**few, "shard": "1 of 2"}, listed),
+                                     ({**few, "every_test_file": True}, listed)):
+            with self.subTest(request=request, environment=environment):
+                self.assertFalse(runner.compiles_only_needed(request, environment))
 
 
 class GateRulesTests(RunnerTestCase):
@@ -268,7 +295,7 @@ class GateRulesTests(RunnerTestCase):
                                             query=lambda **kw: ([(t_inside, 10639)], 0.12))
         self.assertFalse(ok)
         self.assertIn("Alert sounds: 1 from test host (HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest)", out)
-        self.assertIn("FAILED: alert sound played during HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
+        self.assertIn("FAILED: alert sound played: HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
 
         # 3. Sound near a boundary names both tests with "about".
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
@@ -276,7 +303,24 @@ class GateRulesTests(RunnerTestCase):
         self.assertFalse(ok)
         self.assertIn("about HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest or HostedTestIsolationTests.testNext", out)
 
-        # 4. Unreadable log is noted in the summary without changing the verdict.
+        # 4. A sound in a test that runs on GitHub's Macs only is meant, also where it may be the next test's: up to two seconds
+        # after such a test, since the sound service may be slow to log it.
+        text = log.read_text(encoding="utf-8")
+        log.write_text(text.replace("OnRequest]' started.\n", "OnRequest]' started.\nGITHUB_ONLY_TEST\n"), encoding="utf-8")
+        t_next = runner.alert_sounds._timestamp("2026-12-26 15:00:01.000")
+        t_late = runner.alert_sounds._timestamp("2026-12-26 15:00:03.000")
+        for sounds, passes, said in [
+            ([t_inside, t_boundary, t_next], True, "Alert sounds: 3 in tests that run on GitHub's Macs only, where they are meant"),
+            ([t_inside, t_late], False, "FAILED: alert sound played: soon after HostedTestIsolationTests.testNext"),
+        ]:
+            out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
+                                                query=lambda **kw: ([(when, 10639) for when in sounds], 0.12))
+            self.assertEqual(ok, passes, out)
+            self.assertIn(said, out)
+        self.assertNotIn("FAILED", runner.check_alert_sounds("", True, log, 0, 1, query=lambda **kw: ([(t_inside, 10639)], 0.1))[0])
+        log.write_text(text, encoding="utf-8")
+
+        # 5. Unreadable log is noted in the summary without changing the verdict.
         def broken(**kw):
             raise RuntimeError("log show exited 1: permission denied")
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2, query=broken)
@@ -457,7 +501,7 @@ class StaleCacheTests(RunnerTestCase):
                    f"sys.stdout.write({second_printed!r} if again else {SUMMARY_FAILED!r})\n"
                    "sys.exit(0 if again else 1)\n")
 
-        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [
+        return lambda areas, classes, derived, log, jobs=3, extra=(), **_: [
             sys.executable, "-I", "-B", "-c", program, str(log), self.bundle_in(extra)]
 
     def run_count(self):
@@ -615,7 +659,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_both_commands_get_the_limit(self):
         seen = {}
 
-        def spy_area(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+        def spy_area(areas, classes, derived, log, jobs=3, extra=(), **_):
             seen["area"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -636,7 +680,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_an_area_run_keeps_its_result_bundle_where_the_workflow_uploads_it_from(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), **_):
             seen["extra"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -856,7 +900,7 @@ class VoiceOverProbeHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), **_):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -898,7 +942,7 @@ class SizeTrialHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), **_):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -982,7 +1026,7 @@ class ShardTests(RunnerTestCase):
         self.write_request({"areas": ["stats"], "classes": []})
         seen = []
 
-        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), **_):
             seen.append((areas, classes))
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 

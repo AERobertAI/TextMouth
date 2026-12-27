@@ -40,11 +40,14 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     /// last button, fifty elements, with a few to spare.
     private static let movesThroughTheEditor = 55
 
+    /// Read menu labels or editor controls with a keyboard connected. Key presses and VoiceOver keep motion.
+    static let stillKeyboard = keyboard.merging(withoutAnimations) { _, new in new }
+
     /// The reader's Book Actions names the key of each command that has one.
     func testTheReadersBookActionsNameTheirKeys() throws {
-        let app = try launchIntoTheReader(environment: Self.keyboard)
+        let app = try launchIntoTheReader(environment: Self.stillKeyboard)
 
-        tap(app.buttons["Book Actions"], until: button(beginning: "Speak Full Info", in: app), in: app, what: "Book Actions")
+        openBookActions(until: button(beginning: "Speak Full Info", in: app), in: app)
 
         let commands: [(name: String, keys: String?)] = [
             ("Search in Book", "Command + F"), ("Sleep Timer", "Shift + Command + T"), ("Voice", nil),
@@ -59,7 +62,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     /// to. With no book checked, that menu's Remove is dimmed and does
     /// nothing, so it names no key.
     func testTheLibrarysMenusNameTheirKeys() throws {
-        let app = try launchIntoTheReader(environment: Self.keyboard)
+        let app = try launchIntoTheReader(environment: Self.stillKeyboard)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let row = button(beginning: "\(Self.bookTitle), by \(Self.bookAuthor)", in: app)
         XCTAssertTrue(row.appears(within: Self.patience), "No row for the book:\n\(app.debugDescription)")

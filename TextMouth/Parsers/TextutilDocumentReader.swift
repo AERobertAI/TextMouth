@@ -129,7 +129,9 @@ package enum TextutilDocumentReader {
         let author = named.author.isEmpty ? AuthorPlaceholder.unknownAuthor : named.author
 
         let text = try markdown(from: document, source: source, fileName: url.lastPathComponent, includesPages: true)
-        let content = try MarkdownDocParser.parse(markdown: text, title: title)
+        let content = try MarkdownDocParser.parse(
+            markdown: text, title: title, usesTableCommas: source.isRichDocument && TableExtraction.current != nil
+        )
         return DocumentContent(title: title, author: author, chapters: content.chapters)
     }
 
@@ -160,10 +162,16 @@ package enum TextutilDocumentReader {
         /// Whether pages were asked for and the plain-text run failed or was
         /// stopped (PG16).
         var pageRunFailed = false
-        /// True for HTML that TextMouth's own reader made
-        /// (`OwnDocumentReaders`), whose headings, lists, and page breaks
+        /// The format TextMouth's own reader found, when it made this
+        /// HTML (`OwnDocumentReaders`). Its headings, lists, and page breaks
         /// are in its markup already, so nothing is restored or lined up.
-        var isOwnReading = false
+        var ownFormat: TextutilInputFormat?
+
+        /// Only rich text and OpenDocument opt into the reading of their
+        /// links and tables. The bytes decide, even for a misnamed file.
+        var isRichDocument: Bool {
+            ownFormat == .rtf || ownFormat == .rtfd || ownFormat == .odt
+        }
     }
 
     /// How a document is read, decided from its first bytes
@@ -233,7 +241,7 @@ package enum TextutilDocumentReader {
         // A format this platform reads with TextMouth's own reader never
         // reaches textutil (`OwnDocumentReaders`).
         if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {
-            return Source(html: own, isOwnReading: true)
+            return Source(html: own, ownFormat: format)
         }
 
         #if os(iOS)
@@ -329,11 +337,11 @@ package enum TextutilDocumentReader {
     ) throws -> String {
         // TextMouth's own reader wrote its structure and its pages into its
         // markup, so its HTML goes to the shared converter as it is.
-        guard !source.isOwnReading else {
+        guard source.ownFormat == nil else {
             return try HTMLToMarkdownConverter.convert(
                 document: document,
                 readingFlow: PublicationSemantics.ReadingFlow(source: source.html),
-                includesPages: includesPages
+                includesPages: includesPages, fromRichDocument: source.isRichDocument
             )
         }
         // The page breaks go in while the field instructions are still in the

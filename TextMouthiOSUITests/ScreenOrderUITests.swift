@@ -25,7 +25,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// must keep its other unsaved edits and read the updated test as a whole.
     /// Each list starts VoiceOver on the choice in force (FR109).
     func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
-        let app = try launch(sendingBookAt: nil, environment: Self.withAnimations)
+        let app = try launch(sendingBookAt: nil, environment: Self.withAnimations, settingsAt: .library)
         openSettings(in: app)
         try pressInSettings("Views", until: app.buttons["New View…"], in: app)
         let editor = app.navigationBars["New View"]
@@ -300,7 +300,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Each switch starts in its original state, changes independently and
     /// keeps the change when Settings reopens. Restore all three and leave.
     func testTheDocumentsSwitchesStartOffAndKeepWhatTheyAreTurnedTo() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .documents)
         let headers = app.switches["Read headers and footers"]
         let comments = app.switches["Read comments"]
         let numbers = app.switches["Read slide numbers"]
@@ -334,7 +334,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// is a switch that is off until the listener turns it on. Nothing is
     /// changed, and nothing here reaches the network or makes a sound.
     func testTheFeedsSectionHasItsChoiceSheetAndItsCellularSwitch() throws {
-        let app = try appToRead(on: .emptyLibrary)
+        let app = try appToRead(on: .emptyLibrary, settingsAt: .feeds)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["List and download"]
         try swipe(to: row, towardTheEnd: true, in: app)

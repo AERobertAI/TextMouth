@@ -28,7 +28,8 @@ otherwise, since it costs about 72 seconds and its findings are settled), "speec
 for the probes of SpeechStopSameTurnProbeTests (48 seconds), "flac_block_size_probe": true, which lets the tiny-block
 FLAC test of FLACEncoderTests run (B331), "alert_sound_probe": true, which lets the intentional beep probe of
 HostedTestIsolationTests run (TL105), or "large_benchmarks": true, which lets the benchmarks run
-that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). A part of a shared list that names classes
+compiles only the test files they need, unless it says "every_test_file": true (compiles_only_needed). One may also ask for the
 VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
 whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
 verdict on the tests.
@@ -316,6 +317,14 @@ def set_first_try_bundle_aside(bundle):
     return target
 
 
+def compiles_only_needed(request, environment):
+    """Whether the run compiles only the test files that its classes need (run-area.py --needed-files). A part of a shared list that
+    names classes and nothing else does (LIST_JOB is set by the list's workflow), unless it says "every_test_file": true. A train, an
+    area and a slice of the suite compile them all, since their verdict stands for the whole test bundle."""
+    return ("LIST_JOB" in environment and bool(request["classes"])
+            and not any(request.get(key) for key in ("areas", "full", "shard", "every_test_file")))
+
+
 def execute(train, command, sink_log, request, log, limit_minutes):
     """Runs `command` once under the train's watchdog and the time limit; returns (the printed result, whether the time
     limit stopped it). `sink_log` is True for the full suite, whose whole output is its log and whose result is
@@ -377,6 +386,7 @@ def run_tests(train, request, out, limit_minutes):
     else:
         command = test_command.area_command(request["areas"], request["classes"], derived, log,
                                             jobs=RUNNER_JOBS, beside=True,
+                                            needed_files=compiles_only_needed(request, os.environ),
                                             extra=runner_arguments(request, read_skips())
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):
@@ -465,7 +475,8 @@ def enforce_no_warnings(request, output, passed, log):
 
 def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
     """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
-    in the summary and fails the run; an unreadable log is noted without changing `passed`."""
+    in the summary and fails the run, unless a test that runs on GitHub's Macs only may have made it, being under way then or a
+    moment before; an unreadable log is noted without changing `passed`. The run's log says when each sound came."""
     if not log.exists():
         return output, passed
     text = log.read_text(encoding="utf-8", errors="replace")
@@ -479,14 +490,21 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
         elapsed = time.monotonic() - began
         print(f"run-on-runner: alert-sound log check failed after {elapsed:.2f}s: {error}", flush=True)
         return output + f"\nAlert sounds: log could not be read ({error})\n", passed
-    hits = [(when, pid) for when, pid in events if pid in pids]
+    hits = [when for when, pid in events if pid in pids]
     print(f"run-on-runner: alert-sound log check took {elapsed:.2f}s ({len(hits)} sound(s) for host PID(s) "
           f"{','.join(map(str, sorted(pids)))})", flush=True)
+    for when in hits:
+        print(f"  at {alert_sounds.clock(when)}: {alert_sounds.describe_time(text, when)}", flush=True)
     if not hits:
         return output, passed
-    named = list(dict.fromkeys(alert_sounds.describe_tests(alert_sounds.test_at(text, when)) for when, _ in hits))
-    summary = ", ".join(named)
-    output += f"\nAlert sounds: {len(hits)} from test host ({summary})\nFAILED: alert sound played during {summary}\n"
+    here = alert_sounds.github_only_tests(text)
+    faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when))]
+    if meant := len(hits) - len(faults):
+        output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
+    if not faults:
+        return output, passed
+    summary = ", ".join(dict.fromkeys(alert_sounds.describe_time(text, when) for when in faults))
+    output += f"\nAlert sounds: {len(faults)} from test host ({summary})\nFAILED: alert sound played: {summary}\n"
     return output, False
 
 
