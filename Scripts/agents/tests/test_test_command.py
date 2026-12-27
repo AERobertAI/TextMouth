@@ -2,16 +2,11 @@
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
-The train, the full suite, and the GitHub workflow all take the command from here, so these
-tests pin it: what the Mac's train and suite ran before November 9, 2026 is what they run now.
+Pin the arguments the full suite and GitHub runner pass to xcodebuild and run-area.py.
 """
 import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import run_suite  # noqa: E402
@@ -54,9 +49,9 @@ class FullSuiteCommandTests(unittest.TestCase):
 
 
 class AreaCommandTests(unittest.TestCase):
-    """The train's run of areas and classes."""
+    """The runner's selection of areas and classes."""
 
-    def test_areas_and_classes_make_the_trains_command(self):
+    def test_areas_and_classes_make_the_runner_command(self):
         self.assertEqual(
             test_command.area_command(["feeds", "logs"], ["FooTests", "BarTests"], "/d", "/l"),
             ["python3", "-I", "Scripts/test/run-area.py", "feeds", "logs", "--classes", "FooTests,BarTests",
@@ -93,50 +88,6 @@ class AreaCommandTests(unittest.TestCase):
     def test_the_command_is_made_of_plain_strings(self):
         command = test_command.area_command(["feeds"], [], Path("/d"), Path("/l"))
         self.assertTrue(all(isinstance(word, str) for word in command))
-
-
-class TrainRunsTheSharedCommandTests(unittest.TestCase):
-    """build-train.py's local run_tests builds its command with area_command."""
-
-    def test_the_local_train_runs_what_it_ran_before_November_9(self):
-        train = test_command.load_build_train()
-        with tempfile.TemporaryDirectory() as folder:
-            train_dir = Path(folder)
-            seen = {}
-
-            def fake_run(command, **more):
-                seen["command"] = command
-                return SimpleNamespace(stdout="Executed 1 tests, with 0 failures\nPASSED in 1 seconds\n", stderr="")
-
-            with mock.patch.object(train, "DERIVED", Path("/derived")), \
-                    mock.patch.object(train, "known_names", lambda cwd: ({"all", "feeds"}, {"FooTests"})), \
-                    mock.patch.object(train.subprocess, "run", fake_run):
-                output = train.run_tests([{"areas": ["feeds"], "classes": ["FooTests"]}], train_dir)
-            self.assertEqual(seen["command"],
-                             ["python3", "-I", "Scripts/test/run-area.py", "feeds", "--classes", "FooTests",
-                              "--jobs", "2", "--no-slot", "--derived-data", "/derived",
-                              "--log", str(train_dir / "run.log"), *RETRY_ARGUMENTS_AS_RUN_AREA_TAKES_THEM])
-            self.assertIn("PASSED", output)
-            self.assertEqual((train_dir / "run-summary.txt").read_text(), output)
-
-
-class LoadBuildTrainTests(unittest.TestCase):
-    """Loading build-train.py by path must not disturb the caller."""
-
-    def test_the_callers_command_line_is_put_back(self):
-        before = list(sys.argv)
-        test_command.load_build_train()
-        self.assertEqual(sys.argv, before)
-
-    def test_it_leaves_no_pycache_folder_in_the_repository(self):
-        agents = Path(test_command.AGENTS)
-        test_command.load_build_train()
-        self.assertFalse((agents / "__pycache__").exists())
-
-    def test_the_trains_reading_of_a_log_is_reachable(self):
-        train = test_command.load_build_train()
-        self.assertTrue(all(callable(getattr(train, name)) for name in
-                            ("summarize", "tests_have_ended", "tests_all_passed", "watch_for_a_hung_run")))
 
 
 class DryRunTests(unittest.TestCase):

@@ -82,9 +82,9 @@ class RequestTests(FolderTestCase):
             self.assertEqual(self.quietly(lambda: trial.run(request, 1, count, self.out, 80, RUNNER)), 1)
             self.assertIn(said, (self.out / "run-summary.txt").read_text())
 
-    def test_no_train_suite_or_workflow_sets_the_key(self):
+    def test_no_list_suite_or_workflow_sets_the_key(self):
         repository = AGENTS.parents[1]
-        for path in (AGENTS / "build-train.py", AGENTS / "run_suite.py", *sorted((repository / ".github").rglob("*.yml"))):
+        for path in (AGENTS / "mac-list.py", AGENTS / "run_suite.py", *sorted((repository / ".github").rglob("*.yml"))):
             self.assertNotIn(trial.REQUEST_KEY, path.read_text(), path.name)
 
 

@@ -22,6 +22,7 @@ An import in progress.
   A TextMouth package is staged as every import is (REV13).
   ImportStaging.makeEmpty makes the staged package, then the .copying step copies the source package's items into it (copyContents(of:)), so the import overlay names the copy, and a package whose own folder is read-only imports, since the staged folder is TextMouth's own.
   A failure removes whatever was staged and throws an ImportFailure naming the file and the step, and the original file is never touched after a failure.
+  Each new package gets its ID and its date once, in `FileImportService.beginStaging`, and its caller discards it on every way out before it is published, Cancel included, wherever it was built.
   A ZIP is inspected and extracted within an ArchiveBudget into an Archive Extraction folder on the same condition, this Mac's or the data directory's (ArchiveExtraction), and every format reader takes entries out of archives through ArchiveEntryReader, which holds each entry to its limits.
   A reader that looks up more than a member or two, as the EPUB, Word, and DAISY readers do, finds them in an IndexedArchive, the archive's entries read into an index by path once, since ZIPFoundation finds each by reading the archive's central directory from its start.
   The index answers exactly as the archive would, the first entry at a path winning.

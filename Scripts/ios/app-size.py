@@ -543,7 +543,7 @@ def module_report(result):
 
 # What a line of a run's ios-summary.txt starts with when it carries the size: the three headline lines (the app, the IPA,
 # the download) first, then the detail lines (the biggest files, the libraries). Scripts/agents/merge_ios_shards.py
-# reads these two prefixes back, for the train's and the suite's reports.
+# reads these two prefixes back, for the joined report.
 SUMMARY_PREFIX = "Size: "
 SUMMARY_DETAIL_PREFIX = "Size detail: "
 

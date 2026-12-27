@@ -7,7 +7,7 @@ Every Mac build and test names the scheme TextMouth. project.yml's `schemes:` bl
 host-free bundle, TextMouthModuleTests, after the hosted one; without the block xcodebuild makes a scheme of its own
 that tests only the bundles the app hosts, and the host-free bundle's classes would never run. These tests read the
 committed project, so a regeneration that lost the block, reordered the bundles, or gave the host-free bundle a test
-host fails here, before a train.
+host fails here, before the run on GitHub.
 
 xcodebuild's own scheme also built only the run destination's architecture, arm64, where the committed scheme builds
 the targets' own; so the project names the Mac's architecture itself, and a regeneration that lost it, which would
