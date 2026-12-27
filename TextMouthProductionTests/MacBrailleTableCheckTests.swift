@@ -634,28 +634,25 @@ final class MacBrailleTableCheckTests: XCTestCase {
         try XCTSkipIf(checked == 0, "This Mac offers none of its French, German, or Spanish tables")
     }
 
-    /// This Mac's Cantonese tables, which give no dots line, write capitals
-    /// with eight dots, so the sample refuses them (review R1). Its
-    /// Hungarian ones wrote ’ and ‘ so, and were refused too until the
-    /// helper gave them six-dot cells for these.
-    func testCantoneseIsRefusedForEightDotsAndHungarianIsOffered() throws {
+    /// A capital or a quotation mark in the sample once kept a whole
+    /// table out of the list. Check the Mac's wrappers too (B316, B317).
+    func testTablesWithSixDotCapitalsAndMarksAreOffered() throws {
         var checked = 0
-        // Nil stands for a usable table.
-        for (id, expected) in [("mac:zh_HK.tbl", MacBrailleTableCheck.Refusal?.some(.writesEightDots)),
-                               ("mac:zh-hk.ctb", .writesEightDots), ("mac:hu.tbl", nil), ("mac:hu-hu-g2.ctb", nil), ("mac:sv-g1.ctb", nil)]
-        where BrailleTableCatalog.table(withID: id) != nil {
+        let names = [
+            "zh_HK.tbl", "zh-hk.ctb", "zh_TW.tbl", "zh-tw.ctb", "zh_CHN.tbl", "gez.tbl", "fa-ir-g1.utb",
+            "hu.tbl", "hu-hu-g2.ctb", "sv-g1.ctb",
+        ]
+        for name in names {
+            let id = "mac:" + name
+            guard BrailleTableCatalog.table(withID: id) != nil else { continue }
             checked += 1
             try isolated {
                 let verdict = try MacBrailleTableCheck.check(id, workingIn: work)
-                if let expected {
-                    XCTAssertEqual(verdict, .refused(expected), id)
-                } else {
-                    XCTAssertTrue(verdict.isUsable, "\(id): \(verdict)")
-                }
+                XCTAssertTrue(verdict.isUsable, "\(id): \(verdict)")
             }
         }
         assertWorkFolderEmpty()
-        try XCTSkipIf(checked == 0, "This Mac offers none of its Cantonese, Hungarian, or Swedish tables")
+        try XCTSkipIf(checked == 0, "This Mac offers none of the tables under test")
     }
 
     /// This Mac's Greek table does not load in TextMouth's liblouis, so the

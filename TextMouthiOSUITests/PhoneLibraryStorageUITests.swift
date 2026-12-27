@@ -42,7 +42,7 @@ extension TextMouthUITestCase {
     }
 
     /// Goes back from Settings to the Library, and leaves the app there for the next test that only reads (`handBack(_:on:)`).
-    /// Settings opens at its top each time.
+    /// When Settings opens again it starts at the section requested at launch, or at the top.
     func leaveSettings(in app: XCUIApplication) {
         app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
         handBack(app, on: .emptyLibrary)
@@ -114,9 +114,8 @@ extension TextMouthUITestCase {
 /// answered; Redo Text Extraction and Reset All to Defaults ask first; and a
 /// filter preset is added and deleted.
 ///
-/// Each test does all it does in one launch, since Storage is far down in
-/// Settings and the way there takes half a minute. The app runs in a sandbox
-/// of its own (TEXTMOUTH_UI_TEST), with no book but those a test makes.
+/// Each test starts Settings at Storage, in a sandbox of its own
+/// (TEXTMOUTH_UI_TEST) with no book but those the test makes.
 /// Nothing here plays. Both tests type, so they run only where sound is
 /// allowed. Where VoiceOver is as each screen closes is
 /// `PhoneLibraryStorageVoiceOverUITests`'.
@@ -132,7 +131,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     /// then counts one book, and its Redo Text Extraction asks first.
     func testADuplicateGoesOnlyOnceTheQuestionIsAnswered() throws {
         try requireSound("Typing the books")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .storage)
         try openTheFinderWithTwoBooksByOneAuthor(in: app)
         let criteria = "Match criteria (checked filters are combined):"
         assertOrder([
@@ -222,7 +221,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     /// returns to Settings.
     func testAFilterPresetIsAddedAsTypedAndDeletedFromItsMenu() throws {
         try requireSound("Typing the preset")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .storage)
         openSettings(in: app)
         let presets = app.navigationBars[StorageScreen.presets]
         try pressInSettings(StorageScreen.filterPresets, until: presets, in: app)

@@ -17,7 +17,7 @@ final class SpeakInfoUITests: TextMouthUITestCase {
     /// Held down, a book's row in the Library offers its commands, and Speak
     /// Info and Speak Full Info come after the row's own, Export… among them.
     func testALibraryRowsCommandsEndWithSpeakInfoAndSpeakFullInfo() throws {
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rowStart)).firstMatch

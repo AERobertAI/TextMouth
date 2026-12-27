@@ -163,6 +163,16 @@ enum PhoneLaunchRequest {
         runsInSandbox(environment) && environment[stillVariable] == "1"
     }
 
+    /// The case name of the section where a test starts reading Settings (TL93). The heading can change
+    /// language while the test is running, so it cannot identify the section.
+    static let settingsVariable = "TEXTMOUTH_UI_SETTINGS_SECTION"
+
+    /// Only a sandbox with a known section may start partway down the form. A plain launch starts at the top.
+    static func settingsSection(_ environment: [String: String]) -> PhoneSettingsSection? {
+        guard let name = sandboxText(settingsVariable, environment) else { return nil }
+        return PhoneSettingsSection.allCases.first { String(describing: $0) == name }
+    }
+
     /// An absolute path: the folder that stands for the app's Inbox (B274).
     static let inboxVariable = "TEXTMOUTH_UI_INBOX"
 

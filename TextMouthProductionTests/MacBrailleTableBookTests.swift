@@ -463,37 +463,29 @@ final class MacBrailleTableBookTests: XCTestCase {
         XCTAssertTrue(xml.contains("⠐⠳⠽⠁⠋⠋⠙⠃⠐"), xml)
     }
 
-    /// A table that writes a rare symbol in eight-dot computer braille stays
-    /// offered, and a book holding the symbol fails its export by name (the
-    /// coordinator's decision on review F5): the Mac's Ethiopic and Mainland
-    /// Chinese tables pass their check, yet write "@" with eight dots, so a
-    /// book holding an e-mail address fails, naming "@", in a BRF and a PEF
-    /// alike, and leaves no file.
-    func testABookHoldingAnAtSignFailsItsExportByName() throws {
-        guard let table = ["mac:gez.tbl", "mac:zh_CHN.tbl"].first(where: { BrailleTableCatalog.table(withID: $0) != nil }) else {
-            throw XCTSkip("This Mac offers neither its Ethiopic nor its Mainland Chinese table (\(BrailleTableCatalog.macTablesFolder.path))")
-        }
-        let folder = try makeSandboxDirectory("MacBrailleAtSign")
+    /// Both tables passed their check and then refused a whole book for the @ of
+    /// an address. Both files must keep the code of @ and the rest of the address (B317).
+    func testABookHoldingAnAtSignKeepsItsAddressInBothFiles() throws {
+        let tables = ["mac:gez.tbl", "mac:zh_CHN.tbl"].filter { BrailleTableCatalog.table(withID: $0) != nil }
+        try XCTSkipIf(tables.isEmpty, "This Mac offers neither its Ethiopic nor its Mainland Chinese table")
         let note = try ExportDocumentWalker.document(
             fromMarkdown: "write to info@example.org\n", book: ExportBookDetails(title: "Note", author: nil, language: nil)
         )
-        let options = BrailleExportOptions(table: table)
-        let sentence = "The braille table writes \u{201C}@\u{201D} as an eight-dot cell, but TextMouth's BRF "
-            + "and PEF files are six-dot only."
-        try MacBrailleTableCheck.$verdicts.withValue(MacBrailleTableCheck.Verdicts()) {
-            XCTAssertTrue(try MacBrailleTableCheck.check(table, workingIn: folder).isUsable, "\(table) is not offered")
-            XCTAssertThrowsError(try BRFExportWriter().write(
-                note, options: options, to: folder.appendingPathComponent("note.brf"), cancellation: BookExportCancellation()
-            )) {
-                XCTAssertEqual($0 as? TextExportError, TextExportError(sentence), table)
+        for table in tables {
+            let folder = try makeSandboxDirectory("MacBrailleAtSign")
+            let options = BrailleExportOptions(table: table)
+            let brf = folder.appendingPathComponent("note.brf")
+            let pef = folder.appendingPathComponent("note.pef")
+            try MacBrailleTableCheck.$verdicts.withValue(MacBrailleTableCheck.Verdicts()) {
+                XCTAssertTrue(try MacBrailleTableCheck.check(table, workingIn: folder).isUsable, "\(table) is not offered")
+                _ = try BRFExportWriter().write(note, options: options, to: brf, cancellation: BookExportCancellation())
+                _ = try PEFExportWriter().write(note, options: options, to: pef, cancellation: BookExportCancellation())
             }
-            XCTAssertThrowsError(try PEFExportWriter().write(
-                note, options: options, to: folder.appendingPathComponent("note.pef"), cancellation: BookExportCancellation()
-            )) {
-                XCTAssertEqual($0 as? TextExportError, TextExportError(sentence), table)
-            }
+            let text = try String(contentsOf: brf, encoding: .ascii)
+            XCTAssertTrue(text.contains("INFO'\\X0040'EXAMPLE.ORG"), "\(table) \(text)")
+            let xml = try String(contentsOf: pef, encoding: .utf8)
+            XCTAssertTrue(xml.contains("⠊⠝⠋⠕⠄⠳⠭⠴⠴⠲⠴⠄⠑⠭⠁⠍⠏⠇⠑⠨⠕⠗⠛"), "\(table) \(xml)")
         }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
     /// An export with a Mac table that is gone is refused by name.

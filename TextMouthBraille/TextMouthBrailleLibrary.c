@@ -170,6 +170,10 @@ enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
    English UEB, or any other's, which stays as liblouis writes it. */
 enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
+/* Tables which mix computer signs into literary braille (`computer_signs`). The print of mainland China's, Taiwan's and
+   Iran's is settled too before it is written. */
+enum { SIGNS_NONE = 0, SIGNS_ONLY, SIGNS_MAINLAND, SIGNS_TAIWAN, SIGNS_PERSIAN };
+
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
  * give them, each with TextMouth's flag for it and its prefix in the two
@@ -264,9 +268,10 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
-	/* The eight-dot sign for an unknown character, or zero. Only tables with such a sign need the cells
-	   of the ASCII characters in liblouis's escapes (`look_up_unknown_sign`). */
+	/* A single sign for every unknown character, or, in a few tables, different eight-dot
+	   signs for different characters. Both need the cells of liblouis's escapes. */
 	widechar unknown_sign;
+	int computer_signs;
 	widechar escape_cells[128];
 	/* What the table is given for each of TYPESET_MARKS when it writes (`look_up_typeset_marks`). */
 	widechar settled_marks[TYPESET_MARK_COUNT];
@@ -489,7 +494,7 @@ translate(const char *table, int forward, const widechar *in, const formtype *in
 	const int mode = dotsIO | ucBrl;
 	memset(result, 0, sizeof *result);
 	for (int multiple = FIRST_ROOM; multiple <= MOST_ROOM; multiple *= 2) {
-		/* MAX_LINE * MOST_ROOM + 64 is far below INT_MAX. */
+		/* For the longest text too, 8 * MAX_LINE + 1 (`write_braille`), this is below INT_MAX. */
 		int room = length * multiple + 64;
 		int wants_typeform = forward ? in_typeform != NULL : reads_emphasis;
 		translation t = {0};
@@ -1058,7 +1063,7 @@ has_six_dots(const widechar *cells, int n) {
    TextMouth's own that stands for one (`OWN_CELLS`). */
 static int
 is_closing_mark(widechar cell) {
-	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS);
+	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS) || cell == (CELL_6 | OWN_DOTS);
 }
 
 /* Whether `cells[i..end)` are all marks that may end a word. */
@@ -1130,9 +1135,10 @@ put_letters(cell_list *out, const char *letters) {
 /*
  * The length of the opening punctuation at `cells[i..end)` that may stand
  * before an EBAE sign, with more of its word after it: an opening
- * parenthesis ⠶ or bracket ⠠⠶, an opening quotation mark ⠦ or ⠠⠦, or a
- * dash ⠤⠤, which come before the sign in that order (EBAE 15.1a(2), 15.7:
- * ⠦⠨⠠⠓⠑⠇⠏⠖⠴ for "Help!" emphasized in quotation marks); 0 for none.
+ * parenthesis ⠶ or bracket ⠠⠶, an opening quotation mark ⠦ or ⠠⠦ (or its own
+ * cell, `put_own_letters`), or a dash ⠤⠤, which come before the sign in that
+ * order (EBAE 15.1a(2), 15.7: ⠦⠨⠠⠓⠑⠇⠏⠖⠴ for "Help!" emphasized in quotation
+ * marks); 0 for none.
  */
 static int
 opening_punctuation(const widechar *cells, int i, int end) {
@@ -1144,6 +1150,7 @@ opening_punctuation(const widechar *cells, int i, int end) {
 			{{CELL_6, CELL_2356}, 2},
 			{{CELL_236}, 1},
 			{{CELL_6, CELL_236}, 2},
+			{{CELL_6 | OWN_DOTS}, 1},
 			{{CELL_36, CELL_36}, 2},
 	};
 	for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++)
@@ -1301,10 +1308,13 @@ is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
  * EBAE_BOLD_PASSAGE) as a sign before the cell `next`: liblouis, reading as
  * `back` read before the pass, writes nothing for it there
  * (`find_strippable_signs`), so leaving it out keeps the words liblouis
- * reads, and only the emphasis is added.
+ * reads, and only the emphasis is added. So it does before a letter of
+ * TextMouth's own (`put_own_letters`), the first of "w-will".
  */
 static int
 may_strip(const table_emphasis *emphasis, int sign, widechar next) {
+	unsigned own = next & OWN_DOTS;
+	if ((own == D7 || own == D8) && is_letter_cell(next & (widechar)~OWN_DOTS)) return 1;
 	return next >= BRAILLE_FIRST && next - BRAILLE_FIRST < 64 &&
 			emphasis->strippable[sign][next - BRAILLE_FIRST];
 }
@@ -3291,7 +3301,7 @@ spell_shortform_inside(const widechar *cells, int lead, int i, int end, cell_lis
  */
 static int
 spell_chapter(const widechar *cells, int start, int lead, int end, int n, cell_list *out) {
-	if (!spells(cells, lead + (cells[lead] == CELL_6), end, "*4") || end == n || !is_number_at(cells, end + 1, n)) return 0;
+	if (end == n || !spells(cells, lead + (cells[lead] == CELL_6), end, "*4") || !is_number_at(cells, end + 1, n)) return 0;
 	put_cells(out, cells, start, end - 2);
 	put_letters(out, "ch4");
 	return 1;
@@ -3496,6 +3506,9 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
 	return touched;
 }
 
+/* How many parts of a word a stammer goes on for at most, "s-s-s-super". Each part of a line of them looks that far ahead. */
+enum { MOST_STAMMERS = 8 };
+
 /*
  * A part of a word between hyphens, `cells[at..end)`: its first cell after its signs ⠰ and
  * ⠠, `first`, and whether it is one letter, or "ch", "sh", "st", "th", or "wh", in one cell,
@@ -3529,11 +3542,10 @@ part_at(const widechar *cells, int at, int stop) {
 static int
 is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 	static const char *const compounds[] = {"gett", "pl1s]", "pl1s+", "p]son", "p[]", "his-"};
-	enum { MOST_PARTS = 8 };
 	int is_first = part.at == start;
 	/* Before it is its like alone. */
 	if (!is_first && !(cells[part.at - 2] == cells[part.first] && (part.at - 2 == start || is_one_of(cells[part.at - 3], "-,;")))) return 0;
-	for (int parts = 0; parts < MOST_PARTS && part.end + 1 < stop; parts++) {
+	for (int parts = 0; parts < MOST_STAMMERS && part.end + 1 < stop; parts++) {
 		spoken_part next = part_at(cells, part.end + 1, stop);
 		if (next.first == next.end || cells[next.first] != cells[part.first]) return 0;
 		if (next.end > next.first + 1) {
@@ -3544,6 +3556,28 @@ is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 			return cells[part.first] != CELL_34 || !is_first || parts > 0 || spells(cells, next.first, next.end, "/ill");
 		}
 		part = next;
+	}
+	return 0;
+}
+
+/*
+ * Whether `part`, two letters or more, is a stammer before the last part of its word, which begins with the same letters and
+ * has a vowel among them or right after them (Rule II.13.a; British 8.13): liblouis read the letters as their shortform,
+ * "Bl-blood" ⠠⠃⠇⠤⠃⠇⠕⠕⠙ as "Blind-blood" (B338). "Him-himself" and "friend-friendly" are words twice (Rule XVI.47.f).
+ */
+static int
+is_stammered_shortform(const widechar *cells, spoken_part part, int stop) {
+	int length = part.end - part.first;
+	spoken_part next = part;
+	for (int k = part.first; k < part.end; k++)
+		if (!is_letter_cell(cells[k])) return 0;
+	for (int parts = 0; parts < MOST_STAMMERS && length > 1 && next.end < stop; parts++) {
+		next = part_at(cells, next.end + 1, stop);
+		if (!has_cells(cells, next.first, next.end, cells + part.first, length)) return 0;
+		if (next.end == next.first + length) continue;
+		for (int k = next.first; k <= next.first + length; k++)
+			if (is_one_of(cells[k], "aeiou$5]9\\[>1.")) return next.end == stop;
+		return 0;
 	}
 	return 0;
 }
@@ -3572,21 +3606,43 @@ is_spelled_word(const widechar *cells, int start, int stop) {
 			(parts > LONGEST_PHRASE || !spells_one_of(letters, 0, parts, phrases, sizeof phrases / sizeof phrases[0]));
 }
 
-/* The letter that a part ends with whose last cell is `cell`: h for "sh", and r for "er" ⠻. */
+/* The letter that a part ends with whose last cell is `cell`: itself, or the last one of a contraction, r for "er" ⠻. */
 static widechar
 last_letter(widechar cell) {
-	if (is_one_of(cell, "*%?:")) return letter_cell('h');
-	return is_one_of(cell, "]>") ? letter_cell('r') : cell;
+	static const char last[][3] = {"*h", "%h", "?h", ":h", "<h", ")h", "]r", ">r", "=r", "5n", "9n", "\\u", "$d", "&d", "/t", "+g", "[w", "(f", "!e", "#e"};
+	for (size_t k = 0; k < sizeof last / sizeof last[0]; k++)
+		if (cell == letter_cell(last[k][0])) return letter_cell(last[k][1]);
+	return cell;
+}
+
+/*
+ * Writes the letters of `part` up to `cells[stop]` as cells of TextMouth's own, which are letters wherever they stand, in place of
+ * its signs: a capital after one capital sign, and all capitals after two. An apostrophe among them stays. A single quotation mark
+ * before them, and before a sign for italics, becomes such a cell too, for liblouis reads its ⠦ and a letter of this kind as "his".
+ */
+static void
+put_own_letters(const widechar *cells, spoken_part part, int stop, cell_list *out) {
+	static const widechar single_quote[] = {CELL_6, CELL_236};
+	int capitals = 0;
+	/* Where the quotation mark would end. */
+	int at = out->count;
+	while (at > 2 && (out->cells[at - 1] == CELL_46 || out->cells[at - 1] == ITALIC_BEGINS)) at--;
+	if (at > 1 && has_cells(out->cells, at - 2, at, single_quote, 2)) {
+		out->cells[at - 2] = CELL_6 | OWN_DOTS;
+		memmove(out->cells + at - 1, out->cells + at, (size_t)(out->count - at) * sizeof(widechar));
+		out->count--;
+	}
+	for (int k = part.at; k < part.first; k++) capitals += cells[k] == CELL_6;
+	for (int k = part.first; k < stop; k++) put_cell(out, cells[k] == CELL_3 ? CELL_3 : cells[k] | (capitals > (k > part.first) ? D7 : D8));
 }
 
 /*
  * Writes the word `cells[start..stop)`, which has no dash or slash, for `spell_stammers`: the parts
  * that are letters in letters, "th" for ⠹. A letter becomes a cell of TextMouth's own, as in
- * computer braille, for ⠰ would reach over the hyphen, "c-could" as "c-cd"; but after a
- * single quotation mark, `is_quoted`, liblouis reads ⠦ and such a cell as "his".
+ * computer braille, for ⠰ would reach over the hyphen, "c-could" as "c-cd".
  */
 static void
-spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list *out) {
+spell_parts(const widechar *cells, int start, int stop, cell_list *out) {
 	int is_spelled = is_spelled_word(cells, start, stop);
 	/* The letter that the part before ends with, blank after a word sign; whether that part was a letter; and whether
 	   it was drawn out, "we-e-ek", as all single letters after it are then, "hel-l-l-p". */
@@ -3599,6 +3655,8 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
 		widechar cell = part.first < part.end ? cells[part.first] : CELL_BLANK;
 		const char *digraph = part.is_one ? digraph_letters(cell) : NULL;
 		int is_letters;
+		/* Where the cells begin that stay. */
+		int rest = part.at;
 		is_drawn_out = part.is_one && (is_drawn_out || (last == cell && (was_letters || (next.first < next.end && cells[next.first] == cell))));
 		is_letters = part.is_one && cells[part.at] != CELL_56 && (is_spelled || is_drawn_out || is_stammer_part(cells, start, part, stop) ||
 				/* "Sh-h-h" */
@@ -3606,16 +3664,15 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
 		if (digraph != NULL && is_letters) {
 			put_cells(out, cells, part.at, part.first);
 			put_letters(out, digraph);
-		} else if (is_letters && is_quoted && at == start) {
-			put_cell(out, CELL_56);
-			put_cells(out, cells, part.at, part.first + 1);
-		} else if (is_letters) {
-			put_cell(out, cell | (part.first > part.at ? D7 : D8));
+			rest = part.first + 1;
+		} else if (is_letters || is_stammered_shortform(cells, part, stop)) {
+			rest = is_letters ? part.first + 1 : part.end;
+			put_own_letters(cells, part, rest, out);
 		}
 		last = part.first == part.end || (part.is_one && !is_letters) ? CELL_BLANK : last_letter(cells[part.end - 1]);
 		was_letters = is_letters;
 		at = part.end < stop ? part.end + 1 : stop;
-		put_cells(out, cells, is_letters ? part.first + 1 : part.at, at);
+		put_cells(out, cells, rest, at);
 	}
 }
 
@@ -3627,25 +3684,22 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
  */
 static void
 spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
-	static const widechar single_quote[] = {CELL_6, CELL_236};
 	static const widechar square_bracket[] = {CELL_6, CELL_2356};
 	static const widechar dash[] = {CELL_36, CELL_36};
 	static const widechar slash[] = {CELL_456, CELL_34};
 	(void)n;
 	for (int at = start; has_letter_sign && at < end; start = at) {
-		int is_quoted;
 		int stop;
 		int next;
 		at = skip_opening_marks(cells, at, end);
 		/* ⠸ before a letter is a part of its word, "world-wide" ⠸⠺⠤⠺⠊⠙⠑, "many-minded", and "had-his". */
 		if (at > start && cells[at - 1] == CELL_456) at--;
-		is_quoted = at > start + 1 && has_cells(cells, at - 2, at, single_quote, 2);
 		if (has_cells(cells, at, end, square_bracket, 2)) at += 2;
 		at += joined_word(cells, at, end);
 		for (next = at; next < end && !has_cells(cells, next, end, dash, 2) && !has_cells(cells, next, end, slash, 2); next++) {}
 		for (stop = next; stop > at && is_closing_mark(cells[stop - 1]); stop--) {}
 		put_cells(out, cells, start, at);
-		spell_parts(cells, at, stop, is_quoted, out);
+		spell_parts(cells, at, stop, out);
 		at = next < end ? next + 2 : end;
 		while (at < end && cells[at] == CELL_36) at++;
 		put_cells(out, cells, stop, at);
@@ -3911,7 +3965,8 @@ is_lowercase_ending(const widechar *cells, int start, int letters, int i, int st
  * "O'CONNOR" as "O'connor" (B219). Another capital sign ends it, "NYU-Albany"
  * ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a), and so do ⠠⠄ (Rule II.11), a dash, a slash
  * (15.9), a number, and a bracket before an apostrophe, "(UK)'s". The ⠰ of
- * "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it liblouis read "Cd". The ⠠⠄ before
+ * "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it liblouis read "Cd", and so does
+ * that of "BA'AL-ZEBUB" ⠠⠠⠃⠁⠄⠰⠁⠇⠤⠵⠑⠃⠥⠃. The ⠠⠄ before
  * a hyphen, "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, is left out: liblouis's capitals end at the hyphen, and
  * it read no wordsign before ⠠⠄, "US-led" ⠠⠠⠥⠠⠄⠤ as "U-led".
  */
@@ -3956,9 +4011,80 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 		} else if (cells[i] == CELL_3 && is_lowercase_ending(cells, start, letters, part, stop, end, n)) {
 			letters = 0;
 		} else {
+			int is_signed = cells[i] == CELL_56 && length > 1;
+			out->count -= is_signed;
 			/* One letter after a hyphen, with no ⠰, is a word, "SO-SO" ⠠⠠⠎⠤⠎. */
 			put_cell(out, CELL_6);
 			if (length > 1 || !is_letter_cell(cells[part]) || cells[i] == CELL_36) put_cell(out, CELL_6);
+			if (is_signed) put_cell(out, CELL_56);
+		}
+	}
+}
+
+/*
+ * Whether the reach of a letter sign ends before the part of a word at `cells[at]`, after a hyphen or a dash and before `end`:
+ * a letter there has a sign of its own. It goes on over letters drawn out, which have none (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, over
+ * capitals after a hyphen, whose sign may be TextMouth's: "AB-CD" (`repeat_capitals`) and "Chapters V-X", and over a letter with a
+ * full stop, which liblouis writes without one as if it were an initial (Rule II.12.b(1)): "F--J." and "x-y." "a", "i", and "o" are
+ * no word signs, and liblouis may capitalize them alone.
+ */
+static int
+ends_letter_sign(const widechar *cells, int at, int end) {
+	spoken_part part = part_at(cells, at, end);
+	int is_alone = only_trailing_marks(cells, part.first + 1, part.end);
+	if (part.first == part.end) return 0;
+	if (cells[at] == CELL_56) return 1;
+	if (is_alone && part.first + 1 < part.end && cells[part.first + 1] == CELL_256) return 0;
+	if (part.first > at) return cells[at - 2] == CELL_36;
+	return is_upper_sign(cells[at]) && !(is_alone && (cells[at] == cells[at - 2] || is_one_of(cells[at], "aio")));
+}
+
+/*
+ * Where the letters end that have a letter sign among their signs at `cells[at]`, apostrophes among them, "y'll", in the word that
+ * begins at `cells[start]`, when only marks part them from a hyphen or a dash that ends its reach (`ends_letter_sign`); `at` for all
+ * else, and for a letter that is the last one before its hyphen again, "su-u-ch" ⠎⠥⠤⠰⠥⠤⠡.
+ */
+static int
+signed_letters_end(const widechar *cells, int start, int at, int end) {
+	spoken_part part = part_at(cells, at, end);
+	int stop = part.first;
+	int next = part.end;
+	int is_signed = 0;
+	for (int k = at; k < part.first; k++) is_signed = is_signed || cells[k] == CELL_56;
+	while (stop < part.end && (is_letter_cell(cells[stop]) || cells[stop] == CELL_3)) stop++;
+	while (next < end && cells[next] == CELL_36) next++;
+	if (!is_signed || stop == part.first || next == part.end || !only_trailing_marks(cells, stop, part.end)) return at;
+	if (at > start + 1 && cells[at - 1] == CELL_36 && last_letter(cells[at - 2]) == cells[part.first]) return at;
+	return ends_letter_sign(cells, next, end) ? stop : at;
+}
+
+/* Whether ⠤ at `cells[i]`, in the word that begins at `cells[start]`, is no hyphen or dash but the "com" that begins a word,
+   "comments" ⠤⠰⠞⠎. */
+static int
+is_com(const widechar *cells, int start, int i) {
+	return cells[i] == CELL_36 && (i == start || cells[i - 1] != CELL_36) && opens_word(cells, start, i);
+}
+
+/*
+ * Writes the word `cells[start..end)` with the letters after a letter sign as TextMouth's own (`put_own_letters`) where a hyphen
+ * or a dash and another word follow, since the sign's influence ends there (British 5.6.7; Rule II.12.a(4)):
+ * liblouis took it on to the blank, and read "al-always" ⠰⠁⠇⠤⠁⠇⠺ as "al-alw" and "vitamin C--that" ⠰⠠⠉⠤⠤⠞ as "vitamin
+ * C--t" (B338). After the letters of a word, or "com", ⠰ is no such sign, but begins "-tion" ⠰⠝ and its like.
+ */
+static void
+end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+	(void)n;
+	for (int i = start; i < end; i++) {
+		/* After an apostrophe ⠰ alone, "'n--n--not", or after ⠠⠠, "HA'AF--BUT": before one capital of TextMouth's own, "s'I", liblouis
+		   would read "so'I". */
+		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
+				(cells[i - 1] == CELL_3 && (cells[i] == CELL_56 || is_in_capitals(cells, i, end))));
+		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
+		if (stop > i) {
+			put_own_letters(cells, part_at(cells, i, end), stop, out);
+			i = stop - 1;
+		} else {
+			put_cell(out, cells[i]);
 		}
 	}
 }
@@ -4109,7 +4235,8 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
  * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the ellipses
  * (`sign_ellipsis`), the capitals (`repeat_capitals`), and the numbers
  * (`sign_numbers`), when `signs` is set, and then, in contracted EBAE, the
- * stammered words (`spell_stammers`), `signs` again, and all others (`fix_ebae_word`). Returns the new cells, which the caller frees, and
+ * stammered words (`spell_stammers`), `signs` again, all others (`fix_ebae_word`),
+ * and how far a letter sign reaches (`end_letter_signs`). Returns the new cells, which the caller frees, and
  * sets `*count` to how many there are; or returns NULL and leaves `*count` alone,
  * for the caller to read the cells as they are, when there is nothing to rewrite
  * or no memory.
@@ -4126,6 +4253,8 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 			{signs, emphasis->contracted, sign_numbers},
 			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
 			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
+			/* After the pass that writes letter signs of its own. */
+			{emphasis->contracted, emphasis->has_letter_sign, end_letter_signs},
 	};
 	widechar *words = NULL;
 	for (size_t k = 0; k < sizeof passes / sizeof passes[0]; k++) {
@@ -5807,33 +5936,35 @@ holds_capitals(const cell_list *out, const capital_range *capitals) {
  * goes with the one after an apostrophe, but the letter of "PLAN-B" keeps both.
  * The ⠠ of ⠠⠄, the end of underlining, is no capital sign, nor is a cell after
  * letters of its own place, the ⠰ of "portion" ⠏⠕⠗⠰⠝, which one rule writes, and the
- * ⠠ of "information" after a stammer. No letter right after an apostrophe has a letter
- * sign, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑). With `needs_sign` the word's first letter
- * has one, `is_letter_with_s`.
+ * ⠠ of "information" after a stammer. The letter `print[sign]` has a letter sign, -1 for
+ * none, and no other one right after an apostrophe has, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑).
  */
 static void
-put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int needs_sign, cell_list *out) {
+put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int sign, cell_list *out) {
 	int written = -1;  /* the place whose letters have begun */
+	int is_signed = 0;  /* whether the letter sign of `print[sign]` is written */
 	for (int k = word.start; k < word.end; k++) {
 		int i = t->input_pos[k];
 		int is_sign = i != written && (t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3)));
 		int is_later = is_sign && i > capitals->start && i < capitals->end && !is_print_letter(print[i - 1]) &&
 				holds_capitals(out, capitals);
+		/* liblouis's letter sign after an apostrophe, and the one that is written here. */
+		int is_dropped = t->chars[k] == CELL_56 && ((is_sign && i == sign) || (k > word.start && t->chars[k - 1] == CELL_3));
 		if (!is_sign) written = i;
-		if (needs_sign && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
-			if (t->chars[k] != CELL_56) put_cell(out, CELL_56);
-			needs_sign = 0;
-		}
 		if (is_later && t->chars[k] == CELL_56 && is_print_hyphen(print[i - 1])) {
 			put_cells(out, t->chars, k, word.end);
 			return;
+		}
+		if (i == sign && !is_signed && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
+			put_cell(out, CELL_56);
+			is_signed = 1;
 		}
 		if (is_sign && i == capitals->start && t->chars[k] == CELL_6) {
 			/* The first of one or two signs brings both. */
 			if (k > word.start && t->chars[k - 1] == CELL_6) continue;
 			capitals->sign = out->count;
 			put_cells(out, (const widechar[]){CELL_6, CELL_6}, 0, 2);
-		} else if (!is_later && !(t->chars[k] == CELL_56 && k > word.start && t->chars[k - 1] == CELL_3)) {
+		} else if (!is_later && !is_dropped) {
 			put_cell(out, t->chars[k]);
 		}
 	}
@@ -5996,6 +6127,24 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	return (letter == 'a' || is_print_capital(letter)) && begins_quotation(print, word.i) ? -1 : 0;
 }
 
+/*
+ * Where the letters of `word` begin that would be a word beside its last apostrophe in contracted braille, or -1. A letter
+ * sign tells them from it (Rule II.12; British 5.6.1): the letters of a shortform after the apostrophe, "ha'af" ⠓⠁⠄⠰⠁⠋
+ * and "Ba'al", which came back as "ha'after" and "Ba'also" (Rule II.12.a(3); British 8.7.5), and the letter of a familiar
+ * word before its ending, "y'll" ⠰⠽⠄⠇⠇, which came back as "you'll" (Rule XI.36.b; British 8.2.3). American braille does not
+ * require the sign beside an apostrophe (Rule II.12.b(4)), but nothing else tells these cells from the word (B334).
+ */
+static int
+letters_like_a_word(const widechar *print, print_piece word) {
+	/* The shortforms of letters alone in Rule XVI and British 3.6, but "ll", which is the ending 'll here. */
+	static const char shortforms[] = " ab abv ac acr af afn afw ag alm alr al alt alw bl brl cd dcv dcvg dcl dclg ei fr gd grt hm hmf imm xs xf lr"
+			" myf nec nei pd qk rcv rcvg rjc rjcg sd td tgr tm tn wd yr yrf yrvs ";
+	int last = word.next;
+	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
+	if (last > word.i && is_listed(print, last, word.next, shortforms)) return last;
+	return last == word.i + 2 && is_listed(print, word.i, word.i + 1, " c p s t w x y ") && is_listed(print, last, word.next, " d ll re t ve ") ? word.i : -1;
+}
+
 /* Writes the word `print[start..end)`, which has a sign of one cell, to `out` in letters, with the contractions they have. */
 static void
 put_spelled_word(const widechar *print, int start, int end, cell_list *out) {
@@ -6050,17 +6199,21 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
  * (`put_signed_word`) and in `capitals`, which it moves on to its own.
  */
 static void
-put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
+put_word(const table_emphasis *emphasis, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
+	int rules = emphasis->rules;
 	widechar after = cell_after_number(print, word.i, out);
 	/* A number's sign ends at an apostrophe. */
 	if (after == CELL_BLANK || (word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'')) {
 		int next = word.next + 1;
 		int sign;
+		int signed_letter;
 		find_capitals(rules, print, count, word, capitals);
 		sign = letter_sign(rules, print, count, t, word, capitals);
+		signed_letter = sign > 0 ? word.i : -1;
+		if (sign <= 0 && emphasis->is_written_contracted) signed_letter = letters_like_a_word(print, word);
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		if ((capitals->start <= word.i && word.i < capitals->end) || !put_word_beside_apostrophe(rules, print, count, t, word, out))
-			put_capitals(print, t, word, capitals, sign > 0, out);
+			put_capitals(print, t, word, capitals, signed_letter, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);
@@ -6311,11 +6464,26 @@ is_word_at(const widechar *print, int i, int count) {
 }
 
 /*
+ * Whether the apostrophe `print[i]` of a British text is given to liblouis as a cell, which parts the letters on either side
+ * of it. The tables' rules for "ha'p", "o'd", and "o'l" write the capital sign of their last letter after it, "O'dOwd" (B346), and
+ * "be, con and dis may not be contracted before or after the apostrophe" (8.4.17), "O'Connor" (8.10.5).
+ */
+static int
+parts_letters(const widechar *print, int i, int count) {
+	int start = i;
+	if (print[i] != '\'' || i + 2 >= count) return 0;
+	while (start > 0 && is_print_letter(print[start - 1])) start--;
+	return is_listed(print, start, i + 2, " ha'p o'd o'l ") || is_listed(print, i + 1, i + 3, " be ") ||
+			(i + 3 < count && is_listed(print, i + 1, i + 4, " con dis "));
+}
+
+/*
  * What liblouis is given for `print[i]`: a digit for the fraction of a British text, so that
  * the marks and letters after it are written as after a number, and a letter for an ellipsis
  * of an American one, since it is "punctuated as a word", but not after "to", "into", and "by",
  * which are joined to a word and never to a mark (Rule XIII.41.d). `put_fraction` and
- * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them.
+ * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them,
+ * and a cell for some of its apostrophes (`parts_letters`).
  * The tables know the Greek letter "µ" as the sign alone.
  */
 static widechar
@@ -6324,6 +6492,7 @@ stand_in(int rules, const widechar *print, int i, int count) {
 	int start;
 	if (fraction_of(print[i]) != NULL) return '2';
 	if (is_micro(print[i])) return MICRO_SIGN;
+	if (rules == RULES_BRITISH && parts_letters(print, i, count)) return CELL_3;
 	if (rules != RULES_AMERICAN || print[i] != ELLIPSIS || is_in_address(print, i, count)) return print[i];
 	while (end > 0 && is_print_blank(print[end - 1])) end--;
 	for (start = end; start > 0 && is_print_letter(print[start - 1]); start--) {}
@@ -7105,7 +7274,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		else if (is_american && print[piece.i] == ELLIPSIS)
 			put_ellipsis_cells(t, piece, &out);
 		else if (is_word)
-			put_word(emphasis->rules, print, count, t, piece, &capitals, &out);
+			put_word(emphasis, print, count, t, piece, &capitals, &out);
 		else if (print[piece.i] == '\'' || print[piece.i] == OPENING_QUOTE || print[piece.i] == CLOSING_QUOTE)
 			piece.end += put_quote(print, t, piece, &out);
 		else if (!is_american && is_leading_point(print, piece.i, count) && piece.end < t->length && t->chars[piece.end] == CELL_3456) {
@@ -7177,15 +7346,18 @@ opens_before_apostrophe(const widechar *print, int i, int count) {
 
 /*
  * The place of the mark that ends the quotation which `print[i]` opened, before
- * the next one opens: the first after a mark or after a word that has no
- * apostrophe at its end (`ends_with_apostrophe`), or else the last one after a
- * word, when a mark follows it or the quotation is short, "‘old Fireworks’ did it":
- * one that a paragraph leaves open has possessives too, "the horses’ heads". -1 when
- * there is none.
+ * the next one opens: the first after a mark, "‘You might ha’ been there,’"; or else
+ * the first after a word that has no apostrophe at its end (`ends_with_apostrophe`);
+ * or else the last one after a word, when a mark follows it or the quotation is
+ * short, "‘old Fireworks’ did it": one that a paragraph leaves open has possessives
+ * too, "the horses’ heads". -1 when there is none. Inside another quotation
+ * (`is_within`), "‘I knew ‘Boz’ well,’", the one after a mark is the outer one's, when
+ * such a word comes before it. A quotation without either has the next one inside it.
  */
 static int
-closing_quote(const widechar *print, int i, int count) {
+closing_quote(const widechar *print, int i, int count, int *is_within) {
 	enum { SHORT_WORDS = 4 };
+	int after_word = -1;
 	int last = -1;
 	int words = 1;
 	for (int k = i + 1; k < count && print[k] != OPENING_QUOTE && !opens_before_apostrophe(print, k, count); k++) {
@@ -7195,9 +7367,15 @@ closing_quote(const widechar *print, int i, int count) {
 			if (print[k] == '\'' && begins_quotation(print, k) && !begins_with_apostrophe(print, k, count)) break;
 			continue;
 		}
-		if (!is_word_character(print[k - 1]) || !ends_with_apostrophe(print, k)) return k;
-		if (words <= SHORT_WORDS || !(k + 2 < count && is_print_blank(print[k + 1]) && is_print_letter(print[k + 2]))) last = k;
+		if (!is_word_character(print[k - 1])) return *is_within && after_word >= 0 ? after_word : k;
+		if (!ends_with_apostrophe(print, k)) {
+			if (after_word < 0) after_word = k;
+		} else if (words <= SHORT_WORDS || !(k + 2 < count && is_print_blank(print[k + 1]) && is_print_letter(print[k + 2]))) {
+			last = k;
+		}
 	}
+	if (after_word >= 0) return after_word;
+	*is_within = 1;
 	return last;
 }
 
@@ -7210,8 +7388,9 @@ closing_quote(const widechar *print, int i, int count) {
  */
 static void
 settle_quotes(int rules, widechar *print, int count) {
-	/* The mark that ends the quotation that is open. */
+	/* The mark that ends the quotation that is open, and whether another one is open around it. */
 	int end = -1;
+	int is_within = 0;
 	for (int i = 0; i < count; i++) {
 		int is_typed = print[i] == '\'';
 		int is_after = i > 0 && is_word_character(print[i - 1]);
@@ -7220,7 +7399,7 @@ settle_quotes(int rules, widechar *print, int count) {
 		int is_doubled = opens_before_apostrophe(print, i, count);
 		int is_before = is_before_dots || is_doubled || (i + 1 < count && is_word_character(print[i + 1]));
 		if (print[i] == OPENING_QUOTE) {
-			end = closing_quote(print, i, count);
+			end = closing_quote(print, i, count, &is_within);
 		} else if (!is_apostrophe(print[i]) || is_in_address(print, i, count)) {
 			continue;
 		} else if (i == end) {
@@ -7231,15 +7410,16 @@ settle_quotes(int rules, widechar *print, int count) {
 			print[i] = '\'';
 		} else if (is_before && begins_quotation(print, i)) {
 			int is_opening = is_typed && !begins_with_apostrophe(print, i, count);
-			if (is_opening) end = closing_quote(print, i, count);
+			if (is_opening) end = closing_quote(print, i, count, &is_within);
 			print[i] = is_opening ? OPENING_QUOTE : '\'';
 			/* The second mark is the apostrophe of the word. */
 			if (is_doubled) print[++i] = '\'';
 		} else if (is_before) {
 			/* "a.m.'s" */
 			print[i] = '\'';
-		} else if (is_typed && i > 0 && !is_print_blank(print[i - 1]) && print[i - 1] != '\'') {
+		} else if (i > 0 && !is_print_blank(print[i - 1]) && print[i - 1] != '\'') {
 			print[i] = CLOSING_QUOTE;
+			is_within = 0;
 		}
 	}
 }
@@ -7275,7 +7455,7 @@ has_same_letters(const widechar *print, int i, int j, int length, int count) {
  */
 static int
 stammered_letters(const widechar *print, int i, int count) {
-	enum { MOST_LETTERS = 3, MOST_PARTS = 8 };
+	enum { MOST_LETTERS = 3 };
 	int start = i - 1;
 	int end = i;
 	int length;
@@ -7293,7 +7473,7 @@ stammered_letters(const widechar *print, int i, int count) {
 	}
 	if (length > 1) {
 		/* On to the last part, "sh-sh-she", but not over a line of them, which would take long for each. */
-		for (int parts = 0; parts < MOST_PARTS && is_compound_hyphen(print, i + length, count) &&
+		for (int parts = 0; parts < MOST_STAMMERS && is_compound_hyphen(print, i + length, count) &&
 				has_same_letters(print, start, i + length + 1, length, count); parts++) i += length + 1;
 		if (has_vowel(print, start, start + length, "aeiou") || !has_vowel(print, i, word_end(print, i, count), "aeiouy")) return 0;
 	}
@@ -7552,6 +7732,22 @@ static const char *
 table_name(const char *table) {
 	const char *slash = strrchr(table, '/');
 	return slash != NULL ? slash + 1 : table;
+}
+
+/*
+ * Only these five tables and their macOS wrappers have six-dot substitutions
+ * for computer braille. Leave the file writers' check in force for every other
+ * table. The punctuation lists in World Braille Usage (3rd ed.), Ethiopia,
+ * p. 41, Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^.
+ */
+static int
+computer_signs(const char *table) {
+	const char *name = table_name(table);
+	if (strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0) return SIGNS_ONLY;
+	if (strcmp(name, "zh_CHN.tbl") == 0) return SIGNS_MAINLAND;
+	if (strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0) return SIGNS_TAIWAN;
+	if (strcmp(name, "fa-ir-g1.utb") == 0) return SIGNS_PERSIAN;
+	return SIGNS_NONE;
 }
 
 /* Whether `table` is one of the language `code`, of two letters: "en" for "en-ueb-g1.ctb" and "en_US.tbl". liblouis's
@@ -7847,7 +8043,9 @@ check_readable(const char *table, table_emphasis *emphasis) {
 }
 
 /*
- * Look up the table's sign for a character it doesn't know. Only a single cell with dot 7 or 8 needs replacing.
+ * Look up the table's sign for a character it doesn't know. A few tables also give
+ * individual characters computer braille, even after `add_rules` has supplied the
+ * signs of the language's six-dot code. In these alone, spell those characters too.
  * Use the table's own cells for the code, as liblouis does without an `undefined` rule (manual §2.15).
  * For example, the apostrophe is dot 5 in sv-6common.uti and dot 3 in lt-6dot.utb. Return 0 on failure.
  */
@@ -7861,6 +8059,18 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 	enum { LETTERS = sizeof alphabet / sizeof alphabet[0] };
 	widechar dots[LETTERS];
 	translation t;
+	if (emphasis->computer_signs) {
+		/* The Chinese and Ethiopic tables spell codes in Braille ASCII (even
+		   zh_CHN, whose display has no digits). Persian writes the escape
+		   itself in eight dots. Use the same six-dot alphabet for the whole
+		   escape, as with liblouis's en-us-comp6.ctb. Keeping Persian's raised
+		   digits would make 6 and f, hence '\x0026' and '\x002f', identical. */
+		for (int i = 0; i < LETTERS; i++) {
+			widechar c = alphabet[i];
+			emphasis->escape_cells[c] = c == '\\' ? CELL_ESCAPE : letter_cell((char)c);
+		}
+		return 1;
+	}
 	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
 	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
@@ -7875,6 +8085,44 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 	return 1;
 }
 
+/* An escape's backslash is already written in six dots by the file writers. */
+static int
+needs_six_dots(const table_emphasis *emphasis, widechar cell) {
+	return emphasis->computer_signs ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
+}
+
+/*
+ * Writes the letter `print[at]`, for which a table has eight dots, in six, and returns 1, or 0 when it is no Latin letter.
+ * Hong Kong, Iran and Taiwan have the English alphabet for these (World Braille Usage, third edition, pp. 52, 71 and 137),
+ * with dot 6 before a capital and twice before a word of them: "Taiwan" and "WHO" in the textbook of the Taipei School for
+ * the Visually Impaired (特殊需求領域點字科目教材, p. 129, and p. 158 for files,
+ * https://www.tmsb.tp.edu.tw/uploads/1762758468538G9Al9Xpg.pdf), and Iran's manual, pp. 102-103 (`is_persian_letter`).
+ * Before a small letter 6-3 ends a run of capitals (the Rules of Unified English Braille, 2024, 8.6.3). Taking dots 7 and 8
+ * away doesn't always leave the letter.
+ */
+static int
+put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
+	widechar c = print[at];
+	widechar before = at > 0 ? print[at - 1] : 0;
+	widechar after = at + 1 < count ? print[at + 1] : 0;
+	int follows_capital = before >= 'A' && before <= 'Z';
+	if (c >= 'a' && c <= 'z') {
+		put_cell(out, letter_cell((char)c));
+		return 1;
+	}
+	if (c < 'A' || c > 'Z') return 0;
+	if (!follows_capital) {
+		put_cell(out, CELL_6);
+		if (after >= 'A' && after <= 'Z') put_cell(out, CELL_6);
+	}
+	put_cell(out, letter_cell((char)(c - 'A' + 'a')));
+	if (follows_capital && after >= 'a' && after <= 'z') {
+		put_cell(out, CELL_6);
+		put_cell(out, CELL_3);
+	}
+	return 1;
+}
+
 /*
  * Writes the code of each unknown character in `t` (`look_up_unknown_sign`), made from `print`: '\x2610' for "☐",
  * '\y1f642' for "🙂", cell for cell as liblouis writes it with a table that has no such sign. No file of TextMouth's holds
@@ -7885,11 +8133,10 @@ static int
 spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	/* '\z0010fffd', the longest code. */
 	enum { MOST_CELLS = 12 };
-	widechar sign = emphasis->unknown_sign;
 	int unknown = 0;
 	cell_list out = {0};
 	for (int i = 0; i < t->length; i++) {
-		if (t->chars[i] != sign) continue;
+		if (!needs_six_dots(emphasis, t->chars[i])) continue;
 		/* A code must name the character that made the cell. Never guess a missing position. */
 		if (t->input_pos[i] < 0 || t->input_pos[i] >= count) {
 			free_translation(t);
@@ -7898,16 +8145,30 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 		unknown++;
 	}
 	if (unknown == 0) return 1;
-	/* Each code replaces one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
+	/* Each code replaces at least one cell. Even after adding the Persian
+	   language signs, ((2 * MAX_LINE + 1) * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
 	if (!begin_mending(&out, (size_t)t->length + (size_t)unknown * (MOST_CELLS - 1), t)) return 0;
-	for (int i = 0; i < t->length; i++) {
+	for (int i = 0, end; i < t->length; i = end) {
 		char code[MOST_CELLS + 1];
 		unsigned character;
-		if (t->chars[i] != sign) {
-			put_cell(&out, t->chars[i]);
+		int at = t->input_pos[i];
+		int spell = needs_six_dots(emphasis, t->chars[i]);
+		end = i + 1;
+		/* Replace a character's entire sign once, including any six-dot cells in it.
+		   With an `undefined` sign only, leave the surrounding indicators alone. */
+		if (emphasis->computer_signs) {
+			while (end < t->length && t->input_pos[end] == at) {
+				if (needs_six_dots(emphasis, t->chars[end])) spell = 1;
+				end++;
+			}
+		}
+		/* A braille cell in the print is the reader's own. Never mask a genuine eight-dot cell. */
+		if (!spell || (emphasis->computer_signs && print[at] >= BRAILLE_FIRST && print[at] <= BRAILLE_LAST)) {
+			put_cells(&out, t->chars, i, end);
 			continue;
 		}
-		character = (unsigned)print[t->input_pos[i]];
+		if (emphasis->computer_signs && put_latin_letter(print, at, count, &out)) continue;
+		character = (unsigned)print[at];
 		snprintf(code, sizeof code,
 				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
 		for (const char *c = code; *c != '\0'; c++) put_cell(&out, emphasis->escape_cells[(unsigned char)*c]);
@@ -7967,13 +8228,30 @@ look_up_typeset_marks(const char *table, table_emphasis *emphasis) {
 	}
 }
 
-/* Puts in `print` what the table is given for each of TYPESET_MARKS (`look_up_typeset_marks`). */
+/*
+ * Whether a table with the computer signs `signs` is given the ordinary character, 0xFEE0 before it, for the full-width `c`.
+ * Mainland China's has no sign for a full-width letter or digit, and Taiwan's puts a blank after each, inside words and
+ * numbers, and after a square bracket. Hong Kong's has signs of its own for them.
+ */
+static int
+is_settled_width(int signs, widechar c) {
+	if (signs != SIGNS_MAINLAND && signs != SIGNS_TAIWAN) return 0;
+	return (c >= 0xFF10 && c <= 0xFF19) || (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A) ||
+			(signs == SIGNS_TAIWAN && (c == 0xFF3B || c == 0xFF3D));
+}
+
+/* Puts in `print` what the table is given for each of TYPESET_MARKS (`look_up_typeset_marks`), and for each full-width
+   character (`is_settled_width`). */
 static void
 settle_typeset_marks(const table_emphasis *emphasis, widechar *print, int count) {
 	for (int i = 0; i < count; i++) {
 		size_t k = 0;
 		/* Nearly all print is below the first of them. */
 		if (print[i] < 0xAB) continue;
+		if (is_settled_width(emphasis->computer_signs, print[i])) {
+			print[i] -= 0xFEE0;
+			continue;
+		}
 		while (k < TYPESET_MARK_COUNT && print[i] != TYPESET_MARKS[k][0]) k++;
 		if (k < TYPESET_MARK_COUNT) print[i] = emphasis->settled_marks[k];
 	}
@@ -7992,6 +8270,160 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 		if (print[i] == 0x66A) print[i] = '%';
 		else if (print[i] == 0x66B) print[i] = '.';
 		else if (print[i] == 0x66C) print[i] = ',';
+	}
+}
+
+/*
+ * The letters of Persian print, by "the manual" of what follows here: Iran's National Organization for Special Education,
+ * مجموعه علائم بریل, 1393 (2014), pp. 32-33 (https://github.com/liblouis/liblouis/issues/2053).
+ */
+static int
+is_persian_letter(widechar c) {
+	return (c >= 0x621 && c <= 0x63A) || (c >= 0x641 && c <= 0x64A) ||
+			c == 0x67E || c == 0x686 || c == 0x698 || c == 0x6A9 || c == 0x6AF || c == 0x6CC;
+}
+
+/*
+ * What braille has for the half-space `print[i]` (U+200C) between two pieces of a Persian word, for which there is no sign:
+ * nothing, which is 0, or a blank. `out` ends with the print before it. The manual joins the pieces (میروم, کتابها, آسانتر,
+ * pp. 53-62), but parts them after a silent heh (خانه ها, خنده دار, pp. 58 and 61), before alef, though not before آ
+ * (بی انتها, می افتد, pp. 53 and 60), where equal letters meet in a compound (هم معنی, p. 59), and after a closing quotation
+ * mark (p. 62). A heh after alef is spoken, and so are those of گروه (p. 62) and کوه
+ * (https://sites.la.utexas.edu/persian_online_resources/phonology/silent-letters-silent-and-consonantal/).
+ */
+static widechar
+persian_half_space(const settled_print *out, const widechar *print, int i, int count) {
+	enum { ALEF = 0x627, TEH = 0x62A, REH = 0x631, HEH = 0x647, WAW = 0x648, KEHEH = 0x6A9 };
+	widechar after = i + 1 < count ? print[i + 1] : ' ';
+	/* The three characters before it, the nearest first. */
+	widechar before[3];
+	for (int k = 0; k < 3; k++) before[k] = k < out->count ? out->print[out->count - 1 - k] : ' ';
+	if (is_print_gap(before[0]) || is_opening_mark(before[0]) || !is_persian_letter(after)) return 0;
+	if (after == ALEF || !is_persian_letter(before[0])) return ' ';
+	if (before[0] == HEH) return before[1] == ALEF || (before[1] == WAW && (before[2] == REH || before[2] == KEHEH)) ? 0 : ' ';
+	/* The endings تر and ترین are joined to every other letter: درشتتر (p. 54). */
+	return before[0] == after && !(after == TEH && i + 2 < count && print[i + 2] == REH) ? ' ' : 0;
+}
+
+/* Marks which may enclose a Latin passage in Persian print. */
+static int
+ends_latin_passage(widechar c) {
+	return c == ')' || c == ']' || c == '}' || c == 0xBB || c == CLOSING_DOUBLE_QUOTE || is_apostrophe(c);
+}
+
+/*
+ * Settles Persian print into `out`. Dots 25 stand at both ends of a Latin word or sentence, which is written without
+ * contractions, outside its parentheses or quotation marks (the manual, p. 46): spaces and punctuation between Latin words
+ * stay inside one pair. Straight double quotes get the table's guillemets (236 and 356, p. 35).
+ */
+static void
+settle_persian(widechar *print, int count, settled_print *out) {
+	int inside = 0;
+	for (int i = 0; i < count; i++) {
+		if (print[i] != '"') continue;
+		inside = !inside && i + 1 < count && begins_quotation(print, i);
+		print[i] = inside ? 0xAB : 0xBB;
+	}
+	for (int i = 0; i < count;) {
+		/* Find the first and last letters in a run of Latin text and its
+		   possible punctuation. Only adjoining enclosures extend the run. */
+		int first = i, end;
+		while (first < count && !is_print_letter(print[first])) first++;
+		end = first;
+		for (int k = first; k < count; k++) {
+			widechar c = print[k];
+			if (is_print_letter(c)) end = k + 1;
+			else if (c > 0x7E && !is_print_gap(c) && !is_opening_mark(c) && !ends_latin_passage(c)) break;
+		}
+		if (first < count) {
+			while (first > i && (is_opening_mark(print[first - 1]) || print[first - 1] == '\'')) first--;
+			while (end < count && (ends_latin_passage(print[end]) || is_print_digit(print[end]))) end++;
+		}
+		while (i < first) {
+			widechar c = print[i] == 0x200C ? persian_half_space(out, print, i, count) : print[i];
+			if (c != 0) put_print(out, c, i);
+			i++;
+		}
+		if (i == count) break;
+		put_print(out, CELL_25, i);
+		for (; i < end; i++) put_print(out, print[i], i);
+		put_print(out, CELL_25, i - 1);
+	}
+}
+
+/* The five printed tone marks in Taiwan's Zhuyin, or zero for any other character. */
+static widechar
+zhuyin_tone(widechar c) {
+	if (c == 0x2C9) return CELL_3;
+	if (c == 0x2CA) return CELL_2;
+	if (c == 0x2C7) return CELL_4;
+	if (c == 0x2CB) return CELL_5;
+	return c == 0x2D9 ? CELL_A : 0;
+}
+
+/* The 37 letters on the Taiwanese chart run from ㄅ to ㄩ. */
+static int
+is_zhuyin_letter(widechar c) {
+	return c >= 0x3105 && c <= 0x3129;
+}
+
+/* Most Taiwanese books use characters alone and need no room for phonetic spelling. */
+static int
+has_zhuyin(const widechar *print, int count) {
+	for (int i = 0; i < count; i++)
+		if (is_zhuyin_letter(print[i]) || zhuyin_tone(print[i])) return 1;
+	return 0;
+}
+
+/*
+ * Both Taiwan tables distinguish a printed phonetic letter from a character
+ * with dots 7 and 8. Use the six-dot alphabet of the Taipei School's
+ * 特殊需求領域點字科目教材, appendix 5, pp. 84-85 (URL at put_latin_letter).
+ * National Taiwan Library, 國語點字自學手冊, 使用規則 1-3: combined finals,
+ * empty final, and the tone after each syllable.
+ * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1871
+ * For the omitted first tone and the leading neutral tone in print see
+ * https://language.moe.gov.tw/001/Upload/files/site_content/M0001/juyin/html_ch/
+ */
+static void
+settle_zhuyin(const widechar *print, int count, settled_print *out) {
+	/* Braille ASCII in Unicode order, ㄅ to ㄙ and ㄚ to ㄩ. */
+	static const char letters[] = "opmqdfncklrkjeabighje" "><!5w0%(vuxz:*/\\";
+	/* Rows ㄧ ㄨ ㄩ, columns ㄚ ㄛ ㄜ ㄝ ㄞ ㄟ ㄠ ㄡ ㄢ ㄣ ㄤ ㄥ. A space means no pair. */
+	static const char pairs[][13] = {")0 +5 [st?.y", "93  7$  ]=_&", "   8    ^4 6"};
+	for (int i = 0; i < count;) {
+		int neutral = print[i] == 0x2D9 && i + 1 < count && is_zhuyin_letter(print[i + 1]);
+		widechar tone;
+		if (neutral) i++;
+		int first = i;
+		if (!is_zhuyin_letter(print[i])) {
+			tone = zhuyin_tone(print[i]);
+			put_print(out, tone ? tone : print[i], i);
+			i++;
+			continue;
+		}
+		if (print[i] < 0x311A) {
+			put_print(out, letter_cell(letters[print[i] - 0x3105]), i);
+			i++;
+		}
+		if (i < count && print[i] >= 0x311A && print[i] <= 0x3129) {
+			char pair = ' ';
+			if (print[i] >= 0x3127 && i + 1 < count && print[i + 1] >= 0x311A && print[i + 1] <= 0x3125)
+				pair = pairs[print[i] - 0x3127][print[i + 1] - 0x311A];
+			put_print(out, letter_cell(pair == ' ' ? letters[print[i] - 0x3105] : pair), i);
+			i += pair == ' ' ? 1 : 2;
+		}
+		/* A neutral mark belongs to the next syllable, all other tones to this one. */
+		tone = i < count && print[i] != 0x2D9 ? zhuyin_tone(print[i]) : 0;
+		if (neutral || tone) {
+			/* ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ with a tone and no vowel take the empty final. */
+			if (i == first + 1 && print[first] >= 0x3113 && print[first] < 0x311A) put_print(out, CELL_156, first);
+			put_print(out, neutral ? CELL_A : tone, neutral ? first - 1 : i);
+			if (!neutral) i++;
+		} else if (i > first + 1) {
+			/* Supply the first tone for a syllable. A lone letter can be the letter itself. */
+			put_print(out, CELL_3, i - 1);
+		}
 	}
 }
 
@@ -8038,6 +8470,8 @@ static int
 write_braille(const char *table, const table_emphasis *emphasis, widechar *original, formtype *typeform, int length, translation *result) {
 	int rules = emphasis->rules;
 	int is_settled = rules != RULES_OTHER;
+	int persian = emphasis->computer_signs == SIGNS_PERSIAN;
+	int zhuyin = emphasis->computer_signs == SIGNS_TAIWAN && has_zhuyin(original, length);
 	int has_stand_ins = is_settled && rules != RULES_UEB;
 	widechar *print = original, *stand_ins = NULL;
 	int count = length;
@@ -8047,16 +8481,20 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	int ok = 0;
 	settle_arabic_marks(table, print, count);
 	settle_typeset_marks(emphasis, print, count);
-	if (is_settled) {
-		/* "×" between two digits, " times ", and "⁻" of UEB, ⠰⠰⠔⠣⠐⠤⠜, are the most that one character becomes. */
-		size_t room = 8 * (size_t)count + 1;
+	if (is_settled || persian || zhuyin) {
+		/* English can turn one character into eight. Persian adds two signs per
+		   Latin passage, at most one passage every other character. Zhuyin adds
+		   at most one cell per pair of letters or letter and tone. */
+		size_t room = (is_settled ? 8 : 2) * (size_t)count + 1;
 		out = (settled_print){malloc(room * sizeof(widechar)), typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, typeform, 0};
 		if (out.print == NULL || (typeform != NULL && out.typeform == NULL)) goto done;
-		settle_print(rules, print, count, &out);
+		if (persian) settle_persian(print, count, &out);
+		else if (zhuyin) settle_zhuyin(print, count, &out);
+		else settle_print(rules, print, count, &out);
 		print = out.print;
 		typeform = out.typeform;
 		count = out.count;
-		settle_quotes(rules, print, count);
+		if (is_settled) settle_quotes(rules, print, count);
 	}
 	if (has_stand_ins) {
 		stand_ins = malloc((size_t)count * sizeof(widechar));
@@ -8078,7 +8516,8 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	}
 	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
 	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
-	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis, print, count, result);
+	if (ok && (emphasis->unknown_sign || emphasis->computer_signs))
+		ok = spell_unknown_characters(emphasis, print, count, result);
 	else if (ok && strcmp(table_name(table), "el.ctb") == 0) ok = mend_greek_quotes(print, count, result);
 	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
 	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
@@ -8092,6 +8531,117 @@ done:
 	return ok;
 }
 
+/* Hungarian capitals are in Latin-1 except for Ő and Ű. */
+static widechar
+hungarian_lower(widechar c) {
+	if (c == 0x150 || c == 0x170) return c + 1;
+	return is_print_capital(c) ? c + 32 : c;
+}
+
+/* The rounded front vowels ö ő ü ű. */
+static int
+is_hungarian_rounded_front(widechar c) {
+	return c == 0xF6 || c == 0x151 || c == 0xFC || c == 0x171;
+}
+
+/*
+ * The front ending of a Hungarian word, e or ö for -hez or -höz, zero to
+ * leave the table's choice. Follow the last vowel for rounding. Keep the
+ * back form for a stem with any back vowel, as in kocsiban. Of stems
+ * with only unrounded front vowels, take a final short e or several vowels
+ * without é. This leaves ambiguous forms like híd, sír, férfi and derék
+ * alone, while covering kertben, könyvhöz and kicsivel.
+ * Rebrus and Szigetvári, Diminutives: Exceptions to Harmonic Uniformity,
+ * pp. 103-105, https://real.mtak.hu/45643/1/186_568_2_PB_u.pdf
+ * For rounding: https://publicatio.bibl.u-szeged.hu/4968/1/Fenyvesi_Hungarian%20in%20the%20USA.pdf p. 288.
+ */
+static widechar
+hungarian_front_ending(const widechar *print, int end) {
+	widechar last = 0;
+	int vowels = 0, rounded = 0, has_long_e = 0;
+	for (int i = end - 1; i >= 0 && is_print_letter(print[i]); i--) {
+		widechar c = hungarian_lower(print[i]);
+		if (c == 'a' || c == 0xE1 || c == 'o' || c == 0xF3 || c == 'u' || c == 0xFA) return 0;
+		if (is_hungarian_rounded_front(c)) rounded = 1;
+		else if (c == 0xE9) has_long_e = 1;
+		else if (c != 'e' && c != 'i' && c != 0xED) continue;
+		if (!last) last = c;
+		vowels++;
+	}
+	if (!rounded && last != 'e' && (vowels < 2 || has_long_e)) return 0;
+	return is_hungarian_rounded_front(last) ? 0xF6 : 'e';
+}
+
+/*
+ * Each of the following endings shares its cells with another (the same
+ * seven word endings cited below). liblouis reads the back form every time.
+ * Adjust only an expansion: all three letters must come from the same
+ * position, at the suffix's first cell. Never respell a literal ending.
+ */
+static void
+choose_hungarian_ending(translation *t, int i, int kept, widechar cell) {
+	widechar *ending = t->chars + i;
+	widechar first, middle, last, before, vowel;
+	int upper;
+	if (kept == 0 || !is_print_letter(t->chars[kept - 1]) || i + 3 > t->length ||
+			(i + 3 < t->length && is_print_letter(ending[3])) ||
+			t->input_pos[i] != t->input_pos[i + 1] || t->input_pos[i] != t->input_pos[i + 2] ||
+			t->input_pos[i] == t->input_pos[i - 1]) return;
+	first = hungarian_lower(ending[0]);
+	middle = hungarian_lower(ending[1]);
+	last = hungarian_lower(ending[2]);
+	if (first > 'z' || cell != letter_cell((char)first)) return;
+	before = hungarian_lower(t->chars[kept - 1]);
+	upper = is_print_capital(ending[1]);
+	vowel = hungarian_front_ending(t->chars, kept);
+	if (!vowel) return;
+	if (middle == 'a' && first == 'b' && last == 'n') {
+		/* Leave a doubled b or a one-letter stem to the table. */
+		if (before == 'b' || kept < 2 || !is_print_letter(t->chars[kept - 2])) return;
+		ending[1] = upper ? 'E' : 'e';
+	} else if (middle == 'a' && first == 'v' && last == 'l') {
+		/* After a consonant -val and -vel have their own assimilation rules. */
+		if (before == 'e' || before == 0xE9 || before == 'i' || before == 0xED || is_hungarian_rounded_front(before))
+			ending[1] = upper ? 'E' : 'e';
+	} else if (middle == 0xF3 && (first == 'b' || first == 'r' || first == 't') && last == 'l') {
+		ending[1] = upper ? 0x150 : 0x151; /* -ből, -ről, -től */
+	} else if (middle == 'o' && first == 'h' && last == 'z') {
+		ending[1] = upper ? vowel - 32 : vowel;
+	}
+}
+
+/*
+ * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "7 szóvégi rövidítés"
+ * (https://liblouis.io/braille-specs/hungarian/): -ban and -ben use b (12), not l (123).
+ * Both tables' hu-hu-g2_exceptions.cti read a final l as "-BAN", even in "hal" (B317).
+ * Only undo that single-cell expansion. A real "-BAN" has several cells, and the table
+ * has already read the l in -bl, -rl and -tl or the word "lesz". Keep each letter's
+ * emphasis. The record needs only the print and emphasis after this last use of positions.
+ */
+static void
+mend_hungarian_endings(const widechar *cells, int n, translation *t) {
+	static const widechar suffix[] = {'-', 'B', 'A', 'N'};
+	int kept = 0;
+	if (t->input_pos == NULL) return;
+	for (int i = 0; i < t->length; i++) {
+		widechar c = t->chars[i];
+		int at = t->input_pos[i];
+		if (t->typeform != NULL) t->typeform[kept] = t->typeform[i];
+		if (c == '-' && at >= 0 && at < n && cells[at] == letter_cell('l') &&
+				has_cells(t->chars, i, t->length, suffix, 4) && t->input_pos[i + 1] == at &&
+				t->input_pos[i + 2] == at && t->input_pos[i + 3] == at) {
+			widechar before = kept > 0 ? t->chars[kept - 1] : 0;
+			c = before != hungarian_lower(before) ? 'L' : 'l';
+			i += 3;
+		} else if (at >= 0 && at < n) {
+			choose_hungarian_ending(t, i, kept, cells[at]);
+		}
+		t->chars[kept] = c;
+		kept++;
+	}
+	t->length = kept;
+}
+
 /*
  * Translates one record, the text `line[0..bytes)` and its codes
  * `codes[0..code_bytes)`, each as `getline` read it, and writes its record
@@ -8099,8 +8649,9 @@ done:
  * is invalid input. Returns the exit status.
  */
 static int
-translate_record(const char *table, int forward, const table_emphasis *emphasis, const char *line,
+translate_record(const char *table, tmb_mode mode, const table_emphasis *emphasis, const char *line,
 		size_t bytes, const char *codes, size_t code_bytes, size_t max_chars, FILE *output) {
+	int forward = mode == TMB_MODE_FORWARD;
 	size_t count = 0;
 	widechar *chars;
 	translation out;
@@ -8155,6 +8706,8 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 	}
 	translated = forward ? write_braille(table, emphasis, chars, typeform, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
+	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "hu-hu-g2.ctb") == 0)
+		mend_hungarian_endings(chars, (int)count, &out);
 	free(chars);
 	free(typeform);
 	if (!translated) return TMB_EXIT_TRANSLATION;
@@ -8306,10 +8859,86 @@ static const char *const GREEK_MARKS[] = {
 	"noback always \\x201D 356-3",
 };
 
-/* Hebrew's and Yiddish's, whose table has the other brackets' cells everywhere. */
-static const char *const HEBREW_MARKS[] = {
+/* Hebrew and Yiddish, Ethiopic and Cantonese (World Braille Usage, 3rd ed., pp. 41, 171). */
+static const char *const SQUARE_BRACKETS[] = {
 	"noback always [ 6-2356",
 	"noback always ] 2356-3",
+};
+
+/* Ethiopic's letters that the table lacks, ኈ to ጕ (the same, p. 40). Its numerals (p. 41) are rare and stay codes. */
+static const char *const ETHIOPIC_LETTERS[] = {
+	"noback always \\x1288 156-2456-26",
+	"noback always \\x128A 156-2456-24",
+	"noback always \\x128B 156-1346",
+	"noback always \\x128C 156-2456-15",
+	"noback always \\x128D 156-2456-136",
+	"noback always \\x12B0 13-2456-26",
+	"noback always \\x12B2 13-2456-24",
+	"noback always \\x12B4 13-2456-15",
+	"noback always \\x12B5 13-2456-136",
+	"noback always \\x1310 1245-2456-26",
+	"noback always \\x1314 1245-2456-15",
+	"noback always \\x1315 1245-2456-136",
+};
+
+/* Cantonese's (the same, p. 171): "！" with a blank after it, as the table has "？", and "·" and "・" as it has "‧". There is
+   a blank before an opening bracket and after a closing one (notes 1 and 2), and two brackets that meet share one. */
+static const char *const CANTONESE_MARKS[] = {
+	"noback always \\xFF01 2346-0",
+	"noback always \\x00B7 56-23",
+	"noback always \\x30FB 56-23",
+	"noback correct \"][\" \"]\\s[\"",
+	"noback correct _!$s[\"[\"] \"\\s[\"",
+	"noback correct [\"]\"]!$s \"]\\s\"",
+};
+
+/*
+ * National Taiwan Library, 國語點字自學手冊, 四, nos. 9 and 17 (dash and
+ * square brackets, with a blank after a closing bracket before more text).
+ * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1884
+ * The en dash, which print has in ranges, is the English dash 36-36 of the
+ * Taipei text, p. 132 (put_latin_letter).
+ */
+static const char *const TAIWAN_MARKS[] = {
+	/* Both tables try 6,800 Chinese spelling corrections at each Latin letter,
+	   slow enough to refuse a table at the Mac's speed check even in six dots.
+	   None acts on these characters. Copy Latin runs in the correction pass
+	   only (liblouis manual §§2.12-13, *), keeping each letter's position for
+	   the ordinary translation. Leave square brackets to the rules below. */
+	"attribute TMProse abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\\s.,:;!?'-()\\x0022"
+		"\\x00AB\\x00BB\\x2010\\x2011\\x2012\\x2013\\x2014\\x2015\\x2018\\x2019\\x201A\\x201C\\x201D\\x201E\\x2026\\x2039\\x203A\\x2212",
+	"noback correct [%TMProse.] *",
+	"noback always \\x2013 36-36",
+	"noback always \\x2014 5-2",
+	"noback always [ 12346",
+	"noback always ] 13456",
+	"noback correct [\"]\"]$ld \"]\\s\"",
+	/* The pronouns 你 妳 and 他 她 牠 祂. The Ministry of Education's 重編國語辭典修訂本
+	   gives ㄋㄧˇ and ㄊㄚ. The Taipei text, pp. 63 and 78, prints the two syllables.
+	   Only the computer table distinguishes the homophones with dots 7 and 8. */
+	"noback always \\x4F60 1345-16-4",
+	"noback always \\x59B3 1345-16-4",
+	"noback always \\x4ED6 124-345-3",
+	"noback always \\x5979 124-345-3",
+	"noback always \\x7260 124-345-3",
+	"noback always \\x7942 124-345-3",
+};
+
+/*
+ * Persian's, by the manual (`is_persian_letter`): quotation marks (p. 35), the line of a fraction (p. 40), where a simple
+ * one has its lower number lowered instead, and the degree sign (pp. 182 and 203). For the dash see World Braille Usage, p. 72.
+ * After a silent heh the hamza of the ezafe is a yeh of its own, خانه ی (p. 57). The apostrophe between letters already has
+ * dot 3. The manual gives & and ^ one sign in American computer braille and another in British (pp. 210 and 214), so in
+ * prose they stay codes.
+ */
+static const char *const PERSIAN_MARKS[] = {
+	"noback pass2 @2367 @236",
+	"noback pass2 @3567 @356",
+	"noback midnum / 34",
+	"noback always \\x00B0 356",
+	"noback always \\x2014 36-36",
+	"noback correct \"\\x0647\\x0654\" \"\\x0647\\s\\x06CC\"",
+	"noback correct \"\\x06C0\" \"\\x0647\\s\\x06CC\"",
 };
 
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
@@ -8366,6 +8995,27 @@ static const char *const NORWEGIAN_RAISED_ONE[] = {
 	"noback pass2 @1-27 @46-1",
 };
 
+/*
+ * What contracted Hungarian is given for reading, where a rule with "nofor" acts. The table's list of exceptions has words
+ * made of two one-cell words, such as "csakis" of cs (csak) and i (is), and reads the two cells so inside "kicsi", "csiga"
+ * and "kacsint" too. There each goes back to its letters, after the table has read its longer forms ("csakilyen") and parted
+ * the article from its word. In "dehogyis" and "dehogynem" the first two cells do mean "dehogy" (B317). The words are of
+ * "16 egyjegyű rövidítés" in the Hungarian Braille Committee's Magyar nagy rövid írás szabálykönyv
+ * (https://liblouis.io/braille-specs/hungarian/). `_$l` looks back one letter, and `$l` after the brackets ahead one.
+ */
+#define AFTER_LETTER(word, letters) "nofor correct _$l[\"" word "\"] \"" letters "\""
+#define WITHIN_WORD(word, letters) AFTER_LETTER(word, letters), "nofor correct [\"" word "\"]$l \"" letters "\""
+static const char *const HUNGARIAN_WORDS_READ[] = {
+	WITHIN_WORD("csakis", "csi"), WITHIN_WORD("CSAKIS", "CSI"),
+	WITHIN_WORD("csak\\x00EDgy", "cs\\x00ED"), WITHIN_WORD("CSAK\\x00CDGY", "CS\\x00CD"),
+	WITHIN_WORD("csak\\x00FAgy", "cs\\x00FA"), WITHIN_WORD("CSAK\\x00DAGY", "CS\\x00DA"),
+	AFTER_LETTER("nemcsak", "ncs"), AFTER_LETTER("NEMCSAK", "NCS"),
+	AFTER_LETTER("nemde", "nd"), AFTER_LETTER("NEMDE", "ND"),
+	AFTER_LETTER("dehogy", "dh"), AFTER_LETTER("DEHOGY", "DH"),
+};
+#undef WITHIN_WORD
+#undef AFTER_LETTER
+
 /* The dots of `cell`, one of the 64 of six dots, as a rule of liblouis's names them, "1234", or "0" for none, in `names`. */
 static void
 name_dots(widechar cell, char names[7]) {
@@ -8377,19 +9027,21 @@ name_dots(widechar cell, char names[7]) {
 }
 
 /*
- * Gives `table` our own rules for writing, before its first use, after which liblouis takes none. Returns 1, or 0 when it
- * can't be loaded or doesn't take one. A table that is read has none of them: "noback" keeps a rule itself from the reading,
- * but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
+ * Gives `table` our own rules for writing, or for reading (`is_read`), before its first use, after which liblouis takes none.
+ * Returns 1, or 0 when it can't be loaded or doesn't take one. A table that is read has none of those for writing: "noback"
+ * keeps a rule itself from the reading, but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
  * - Every table writes a braille cell in the print as itself, as most do by liblouis's braille-patterns.cti, whose rules
  *   these are. Some sixty, Akkadian's among them, have none, and wrote the code of a character they lack (B283).
  * - Contracted British and American braille have rules of their own, above, and so have the marks of some tables.
+ * - Contracted Hungarian alone has rules for reading.
  */
 static int
-add_rules(const char *table) {
+add_rules(const char *table, int is_read) {
 	static const struct {
 		const char *table;
 		const char *const *rules;
 		size_t count;
+		int is_read;
 	} added[] = {
 #define RULES(list) list, sizeof list / sizeof list[0]
 			{"en_GB.tbl", RULES(BRITISH_SHORTFORMS)},
@@ -8397,12 +9049,22 @@ add_rules(const char *table) {
 			{"ko-g2.ctb", RULES(KOREAN_COM)},
 			{"ko-2006-g2.ctb", RULES(KOREAN_COM)},
 			{"el.ctb", RULES(GREEK_MARKS)},
-			{"he-IL.utb", RULES(HEBREW_MARKS)},
-			{"yi.utb", RULES(HEBREW_MARKS)},
+			{"he-IL.utb", RULES(SQUARE_BRACKETS)},
+			{"yi.utb", RULES(SQUARE_BRACKETS)},
+			{"gez.tbl", RULES(SQUARE_BRACKETS)},
+			{"gez.tbl", RULES(ETHIOPIC_LETTERS)},
+			{"zh-hk.ctb", RULES(SQUARE_BRACKETS)},
+			{"zh_HK.tbl", RULES(SQUARE_BRACKETS)},
+			{"zh-hk.ctb", RULES(CANTONESE_MARKS)},
+			{"zh_HK.tbl", RULES(CANTONESE_MARKS)},
+			{"zh-tw.ctb", RULES(TAIWAN_MARKS)},
+			{"zh_TW.tbl", RULES(TAIWAN_MARKS)},
+			{"fa-ir-g1.utb", RULES(PERSIAN_MARKS)},
 			/* The iPhone's two tables, and the names macOS has for them. */
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
+			{"hu-hu-g2.ctb", RULES(HUNGARIAN_WORDS_READ), 1},
 			{"ba.utb", RULES(BASHKIR_CAPITALS)},
 			{"sv-g0.utb", RULES(SWEDISH_MARKS)},
 			{"sv-g1.ctb", RULES(SWEDISH_MARKS)},
@@ -8418,7 +9080,7 @@ add_rules(const char *table) {
 			{"no.tbl", RULES(NORWEGIAN_RAISED_ONE)},
 #undef RULES
 	};
-	for (widechar cell = 0x2800; cell < 0x2840; cell++) {
+	for (widechar cell = 0x2800; cell < 0x2840 && !is_read; cell++) {
 		char dots[7];
 		char rule[32];
 		name_dots(cell, dots);
@@ -8426,7 +9088,7 @@ add_rules(const char *table) {
 		if (!lou_compileString(table, rule)) return 0;
 	}
 	for (size_t k = 0; k < sizeof added / sizeof added[0]; k++) {
-		if (strcmp(table_name(table), added[k].table) != 0) continue;
+		if (added[k].is_read != is_read || strcmp(table_name(table), added[k].table) != 0) continue;
 		for (size_t i = 0; i < added[k].count; i++)
 			if (!lou_compileString(table, added[k].rules[i])) return 0;
 	}
@@ -8440,10 +9102,10 @@ add_rules(const char *table) {
  */
 int
 tmb_load_table(const char *table, tmb_mode mode) {
-	int is_read = mode == TMB_MODE_BACK || mode == TMB_MODE_BACK_LIBLOUIS;
 	/* liblouis's warnings would only slow a long book down; errors stay. */
 	lou_setLogLevel(LOU_LOG_ERROR);
-	return (is_read || add_rules(table)) && lou_checkTable(table) != 0;
+	/* The comparison mode reads with liblouis's own table, without any rule of ours. */
+	return (mode == TMB_MODE_BACK_LIBLOUIS || add_rules(table, mode == TMB_MODE_BACK)) && lou_checkTable(table) != 0;
 }
 
 /* Frees every table liblouis loaded, as the header says. */
@@ -8478,6 +9140,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	int status = TMB_EXIT_DONE;
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
+	if (forward) emphasis.computer_signs = computer_signs(table);
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
 	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	if (forward) look_up_typeset_marks(table, &emphasis);
@@ -8505,7 +9168,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 			break;
 		}
 		status = translate_record(
-				table, forward, &emphasis, line, (size_t)got, codes, (size_t)code_bytes, max_chars, output);
+				table, mode, &emphasis, line, (size_t)got, codes, (size_t)code_bytes, max_chars, output);
 		/* The caller's cap on the output, checked once each record is written. */
 		if (status == TMB_EXIT_DONE && allowed->max_output_bytes > 0) {
 			off_t written = ftello(output);

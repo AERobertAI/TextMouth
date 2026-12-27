@@ -12,26 +12,36 @@ import XCTest
 /// though the iPhone tests run on GitHub's runners only.
 @MainActor
 final class SpanishUITests: TextMouthUITestCase {
+    /// Both tests read the words of a sheet once it is open.
+    override class var showsAnimations: Bool { false }
+
     /// The launch arguments that start the app in Spanish, with Spain's formats.
     static let spanish = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
+    /// The reader's menu, also the control to find after closing a sheet.
+    private static let bookActions = "Acciones del libro"
 
     /// Launches in Spanish into the reader, which is known by its Play button: "Reproducir" ("Play"), whose value
     /// reads "Cargando" ("Loading") until the book has loaded (Q17: waiting for the English "Play" timed out).
-    func launchIntoTheSpanishReader() throws -> XCUIApplication {
-        try launchIntoTheReader(arguments: Self.spanish, playLabel: "Reproducir", loadingValue: "Cargando")
+    override func launchReaderToRead(settingsAt section: SettingsSection?) throws -> XCUIApplication {
+        try launchIntoTheReader(arguments: Self.spanish, settingsAt: section, playLabel: "Reproducir", loadingValue: "Cargando")
+    }
+
+    /// Only the reader offers Book Actions. Its Spanish name also opens the timer below.
+    override func readersOwnButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons[Self.bookActions]
     }
 
     /// The Sleep Timer, with no timer running, in the catalog's Spanish: reached through Book Actions, then in the
     /// sheet the New Timer heading, each preset's label, the custom minutes field's label, the stepper's label, the
     /// custom Set button's label, and the Stop At heading and buttons.
     func testTheSleepTimerSheetIsInSpanish() throws {
-        let app = try launchIntoTheSpanishReader()
+        let app = try appToRead(on: .reader)
         // The Book Actions menu's item and the sheet's title are both "Sleep Timer" in Spanish, and Close is the
         // Mac's own localized word since the pilot's review (finding 4), so the sheet is not half English. The
         // menu itself is "Book Actions" (FR51).
         let elements = try openReaderSheet(
             "Temporizador de apagado", titled: "Temporizador de apagado", waitingFor: "Cerrar",
-            under: "Acciones del libro", in: app
+            under: Self.bookActions, in: app
         )
         keepScreenshot(of: app, named: "Sleep Timer sheet in Spanish")
         assertOrder([
@@ -54,12 +64,14 @@ final class SpanishUITests: TextMouthUITestCase {
             elements.contains { $0.label == "Pausar la reproducción después de:" },
             "No Spanish note under New Timer in: \(Self.describe(elements))"
         )
+        closeSheet(titled: "Temporizador de apagado", with: "Cerrar", in: app)
+        handBack(app, on: .reader)
     }
 
     /// The Bookmarks sheet of a book with no bookmark, in the catalog's Spanish: Done, Add Bookmark, and the empty
     /// list's two sentences, the second naming Add Bookmark by its own Spanish title.
     func testTheBookmarksSheetIsInSpanish() throws {
-        let app = try launchIntoTheSpanishReader()
+        let app = try appToRead(on: .reader)
         // The reader's button and the sheet's title are both "Bookmarks" in Spanish; Done is the sheet's own.
         let elements = try openReaderSheet("Marcadores", titled: "Marcadores", waitingFor: "OK", in: app)
         keepScreenshot(of: app, named: "Bookmarks sheet in Spanish")
@@ -74,5 +86,7 @@ final class SpanishUITests: TextMouthUITestCase {
             elements.contains { $0.label.contains("Agregar marcador agrega uno en la posición actual.") },
             "No Spanish help under the empty list in: \(Self.describe(elements))"
         )
+        closeSheet(titled: "Marcadores", with: "OK", in: app)
+        handBack(app, on: .reader)
     }
 }

@@ -25,7 +25,8 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         + "The transcript changed since this was shown. Reopen Clean Up Transcript to see the changes."
 
     /// Opens the reader on a silent audiobook of six seconds, whose transcript is two sentences.
-    private func launchIntoATranscribedBook() throws -> XCUIApplication {
+    /// Keep motion for the nested sheets, Escape and VoiceOver. The other tests check the resulting words.
+    private func launchIntoATranscribedBook(environment: [String: String] = [:]) throws -> XCUIApplication {
         let recording = URL(fileURLWithPath: try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6))
         // Inside the recording's own folder, which goes as the test ends.
         let folder = recording.deletingPathExtension()
@@ -42,13 +43,13 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
 
         """
         try transcript.write(to: folder.appendingPathComponent("Harbour Survey.vtt"), atomically: true, encoding: .utf8)
-        return try launchIntoTheReader(sendingBookAt: folder.path)
+        return try launchIntoTheReader(sendingBookAt: folder.path, environment: environment)
     }
 
     /// An editable audiobook gives the source of its transcript in one
     /// accessible Book Information row, as a downloaded episode does.
     func testBookInformationNamesTheImportedTranscriptOnce() throws {
-        let app = try launchIntoATranscribedBook()
+        let app = try launchIntoATranscribedBook(environment: Self.withoutAnimations)
         let title = "Book Information"
         _ = try openReaderSheet("Book Info", titled: title, waitingFor: "Save", in: app)
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript")).firstMatch
@@ -73,7 +74,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     /// transcript and the rules.
     private func openTheSheet(in app: XCUIApplication) -> XCUIElement {
         let command = app.buttons[Self.command]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         tap(command, until: app.buttons[Self.editRules], in: app, what: "the Clean Up command")
         return app.navigationBars[Self.sheetTitle]
     }
@@ -203,7 +204,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     /// changes the text the reader shows; and Undo Cleanup, offered then, puts it back.
     func testATypedRuleCleansUpTheTranscriptAndUndoPutsItBack() throws {
         try requireSound("Typing")
-        let app = try launchIntoATranscribedBook()
+        let app = try launchIntoATranscribedBook(environment: Self.withoutAnimations)
         try waitForTheText(toHold: "The breakwater needs painting.", in: app)
 
         let sheet = try openTheSheetWithARule(in: app)
@@ -226,7 +227,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     /// reader shows as it was.
     func testACleanupThatFailsSaysWhyAndLeavesTheText() throws {
         try requireSound("Typing")
-        let app = try launchIntoATranscribedBook()
+        let app = try launchIntoATranscribedBook(environment: Self.withoutAnimations)
         let sheet = try openTheSheetWithARule(in: app)
         try changeTheTranscriptBehindTheSheet()
 
