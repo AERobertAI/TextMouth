@@ -150,8 +150,9 @@ final class ArchiveBudgetTests: XCTestCase {
     /// cannot represent it, even though another copy would read the same.
     func testANameTheTemporaryZIPCannotHoldIsNotDamage() throws {
         let reason = "A file name in this archive is empty or too long for TextMouth to use."
-        for name in ["", String(repeating: "é", count: 32_768)] {
-            let bytes = RAR5Builder.archive([RAR5Builder.file(name, data: [1])])
+        // A trailing slash in the ZIP must not supply a missing folder name.
+        for (name, folder) in [("", false), ("", true), (String(repeating: "é", count: 32_768), false)] {
+            let bytes = RAR5Builder.archive([RAR5Builder.file(name, data: folder ? [] : [1], isDirectory: folder)])
             let archive = try RARSamples.open(volumeBytes: [bytes])
             let file = try makeSandboxDirectory("stand-in-name").appendingPathComponent("copy.zip")
             XCTAssertThrowsError(try ArchiveStandIn.writeStandIn(of: archive, passwordGiven: false, to: file)) {

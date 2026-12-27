@@ -466,7 +466,7 @@ package enum ArchiveStandIn {
         for (index, member) in archive.members.enumerated() where !member.isLink {
             if isCancelled() { throw ImportCancelled() }
             let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
-            guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
+            guard !member.name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
             let start = output.count
             directoryBytes += Int64(centralHeaderSize + name.count)
             let dataEnd = limit - directoryBytes - Int64(dataDescriptorSize)

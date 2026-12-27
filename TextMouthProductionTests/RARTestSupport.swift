@@ -252,10 +252,10 @@ enum RAR5Builder {
     /// `data` is that member encrypted.
     static func file(
         _ name: String, data: [UInt8], declaredSize: UInt64? = nil, compression: UInt64 = 0, dataSize: UInt64? = nil,
-        flags: UInt64 = 0, extra: [UInt8] = [], plainData: [UInt8]? = nil
+        flags: UInt64 = 0, extra: [UInt8] = [], plainData: [UInt8]? = nil, isDirectory: Bool = false
     ) -> [UInt8] {
-        // File flags 0x0004: a CRC32 follows the attributes.
-        var fields = vint(0x0004)
+        // File flag 0x0004 puts a CRC32 after the attributes. Bit 0 marks a folder.
+        var fields = vint(isDirectory ? 0x0005 : 0x0004)
         fields += vint(declaredSize ?? UInt64(data.count))
         fields += vint(0)
         let crc = ArchiveCRC32.checksum((plainData ?? data)[...])
