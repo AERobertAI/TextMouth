@@ -243,7 +243,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
   If space runs out, you hear "There isn't enough free storage for this file."
   When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
-- A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
+- Reader mode keeps the article and leaves out menus, sidebars and comments, and the page's first title stays the library title even when the headline changes.
   See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
   A web page you replace the book with is read as that book is.

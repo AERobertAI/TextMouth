@@ -379,6 +379,25 @@ final class LostWebBookTests: XCTestCase {
     }
     #endif
 
+    /// A closed page used to take the new headline while an open one
+    /// kept the library title. Test both on the same change of headline.
+    func testAnEstablishedPageKeepsItsLibraryTitleOpenOrClosed() async throws {
+        for open in [false, true] {
+            let model = try makeLibrary(), book = try addBook(to: model)
+            model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+            if open { model.registerOpenBook(book.id) }
+            defer { if open { model.unregisterOpenBook(book.id) } }
+            OnePageServer.page.value = Self.page(news: Self.news, titled: "New crossing times")
+            let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+            XCTAssertEqual(outcome, .updated(WebSourceWording.updated(bookTitle: book.title)))
+            let after = try row(book, in: model)
+            XCTAssertEqual(after.title, book.title)
+            XCTAssertEqual(try BookInfo.load(from: after.tmbDirectory).metadata.title, book.title)
+            XCTAssertTrue(try String(contentsOf: after.bookFileURL, encoding: .utf8).contains("New crossing times"))
+            try assertIsBack(book, in: model, with: "sails at six")
+        }
+    }
+
     /// A lost book that the listener gave a title of its own takes the page it had without a question.
     func testALostBookOfAnotherTitleTakesThePageItHad() async throws {
         let model = try makeLibrary(), book = try addBook(to: model)

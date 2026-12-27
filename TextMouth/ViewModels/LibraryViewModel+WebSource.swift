@@ -511,10 +511,14 @@ extension LibraryViewModel {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
         let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page)
-        let copy: Book
+        var copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
             copy = imported
+            // A changing headline must not rename a closed page that
+            // would keep its name in an open reader. A first fetch still
+            // replaces the placeholder's name with the page's own.
+            if download.isPage, !book.wasNeverFetchedHere { copy.title = book.title }
         case .failure(let error) where origin == .scheduled && error is ImportCancelled:
             // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
             return .kept("")

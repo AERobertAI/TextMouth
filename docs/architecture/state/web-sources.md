@@ -77,6 +77,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A replacement is Replace Existing's (`replaceBook`): places move to the new text, the same announcement reports the update and where any edited text was kept.
   The previous source file is discarded.
   A page is compared with the book's own copy read the same way.
+  Both a closed and an open page keep their library title, except on the first fetch for a placeholder (`wasNeverFetchedHere`).
 - A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`).
   A book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
   So does an audiobook open in a reader on the Mac.
