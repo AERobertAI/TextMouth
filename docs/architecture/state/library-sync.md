@@ -298,6 +298,7 @@ They would send a bookmark back if it had an extra key, so its mark goes in a se
 An older device can rename a bookmark without changing that mark.
 A mark whose numbers have changed no longer applies.
 Replace Existing gives a carried time the new recording's mark even when its chapter and time stay the same.
+The baseline remembers the file for a received bookmark too, so a change of recording goes out once even at the same time.
 A place saved without a mark still travels by chapter and offset alone.
 
 ### Places of a book that became a recording

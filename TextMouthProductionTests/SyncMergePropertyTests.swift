@@ -1136,6 +1136,50 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(arrived.place, bookmark.place)
     }
 
+    /// A replacement can leave every number and date alone. Send which
+    /// recording owns the times once, even from the device that received
+    /// the original bookmark. Never put a new field on its wire value.
+    func testUnchangedTimesInAReplacementTravelOnce() async throws {
+        let root = try makeSandboxDirectory("replaced-same-times")
+        var book = Fixtures.book(format: .audio, md5: "earlier")
+        var mac = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var phone = try SyncHistory.Device(2, root: root, library: mac.library, time: 1_000)
+        var position = ReadingPosition(characterOffset: 40)
+        position.lastUpdated = Date(timeIntervalSince1970: 950)
+        position.audioPlace = .init(file: .init(book: book.md5Hash), at: position.place)
+        var bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 40, dateCreated: position.lastUpdated)
+        bookmark.audioPlace = position.audioPlace
+        book.readingPosition = position
+        book.bookmarks = [bookmark]
+        mac.library.books = [book]
+        try await mac.record()
+        try await phone.receive(mac.entries, time: 1_010)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, book.bookmarks)
+
+        // Replace Existing carried the same two places onto another recording.
+        var copy = book
+        copy.md5Hash = "replacement"
+        position.audioPlace = .init(file: .init(book: copy.md5Hash), at: position.place)
+        bookmark.audioPlace = position.audioPlace
+        copy.readingPosition = position
+        copy.bookmarks = [bookmark]
+        phone.library.books = [copy]
+        try await phone.record()
+        let sent = Fixtures.registers(phone.entries)
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        XCTAssertNil(sent.entries[key]?.value["audioPlace"])
+        XCTAssertEqual(sent.entries[try XCTUnwrap(key.audioPlaceKey)]?.value, SyncValueCoding.json(bookmark.audioPlace))
+        XCTAssertEqual(sent.entries[.book(book.id, .position)]?.value, SyncValueCoding.json(position))
+
+        // The file has now arrived at the Mac, which still has its old places.
+        mac.library.edit(book.id) { $0.md5Hash = copy.md5Hash }
+        try await mac.receive(phone.entries, time: 1_020)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [bookmark])
+        XCTAssertEqual(mac.library.books.first?.readingPosition, position)
+        try await phone.receive(mac.entries, time: 1_030)
+        XCTAssertEqual(Fixtures.registers(phone.entries), sent)
+    }
+
     /// Two devices can play the very same track under different chapter
     /// numbers. Neither may answer the other with its own numbering (B213).
     func testListeningAfterARearrangementUsesTheTrackOnce() throws {
