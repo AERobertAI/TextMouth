@@ -91,16 +91,8 @@ package struct SheetRowLines {
         }
         let row = SheetRow(cells, labels: labels)
         if labels == nil, cells.lazy.filter({ !$0.isEmpty }).count > 1 {
-            labels = cells.map(Self.label(of:))
+            labels = cells.map(TableColumnNames.label(of:))
         }
         return extraction.line(of: row)
-    }
-
-    /// The words said before a cell in the column named `name`: the name, a
-    /// colon, and a space, without the colon for a name that ends in one or
-    /// is a question, as a survey's are; none for an unnamed column.
-    private static func label(of name: String) -> String {
-        if name.isEmpty { return "" }
-        return name + (name.hasSuffix(":") || name.hasSuffix("?") ? " " : ": ")
     }
 }
