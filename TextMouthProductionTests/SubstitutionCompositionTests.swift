@@ -5,6 +5,20 @@ import XCTest
 /// Regression coverage for mappings across sequential pronunciation rules.
 @MainActor
 final class SubstitutionCompositionTests: XCTestCase {
+    /// Even an imported list with a repeated ID keeps regex groups apart
+    /// from whole-word literals, on the first pass and a cache hit.
+    func testRegexAndWholeWordCachesStaySeparate() {
+        let id = UUID()
+        let service = TextSubstitutionService(rules: [
+            SubstitutionRule(id: id, pattern: "(cat)", replacement: "<$1>", isRegex: true),
+            SubstitutionRule(id: id, pattern: "|", replacement: "$1", wholeWord: true),
+            SubstitutionRule(pattern: "[", replacement: "invalid", isRegex: true)
+        ])
+        for _ in 0..<2 {
+            XCTAssertEqual(service.transform("CAT | é| |2").modifiedText, "<CAT> $1 é| |2")
+        }
+    }
+
     /// Editing an earlier word in a later rule shifts an existing breakpoint.
     func testLaterExpansionPreservesEarlierReplacementCoordinates() {
         let service = TextSubstitutionService(rules: [
