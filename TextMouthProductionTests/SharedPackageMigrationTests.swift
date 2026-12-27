@@ -27,6 +27,40 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(library.books, rows)
     }
 
+    /// Copying the link would send edits of the staged files back to the
+    /// original. A link in a parent would publish outside the library.
+    func testASplitDoesNotFollowAPackageOrFolderLink() throws {
+        let root = try makeSandboxDirectory("LinkedSplit")
+        let libraryDir = root.appendingPathComponent("Library", isDirectory: true)
+        let outside = root.appendingPathComponent("Elsewhere", isDirectory: true)
+        let package = outside.appendingPathComponent("Shared.tmb", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: libraryDir, withIntermediateDirectories: true)
+        try manager.createDirectory(at: package, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: libraryDir.appendingPathComponent("Shared.tmb"), withDestinationURL: package)
+        try manager.createSymbolicLink(at: libraryDir.appendingPathComponent("Shelf"), withDestinationURL: outside)
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        let words = Data("Revised by hand".utf8)
+        try words.write(to: text)
+        for folder in ["", "Shelf"] {
+            let path = libraryDir.appendingPathComponent(folder).appendingPathComponent("Shared.tmb")
+            let books = try ["First", "Second"].map { name in
+                let file = path.appendingPathComponent(name + ".txt")
+                try Data(name.utf8).write(to: file)
+                return Book(title: name, format: .txt, filePath: file.path, md5Hash: name,
+                            folderPath: folder, tmbDirectoryName: "Shared.tmb")
+            }
+            let owner = try XCTUnwrap(books.first)
+            try owner.makeBookInfo().save(to: package)
+            var library = Library(books: books)
+            XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: libraryDir), 0)
+            XCTAssertEqual(library.books, books)
+            XCTAssertEqual(try Data(contentsOf: text), words)
+            XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, owner.id)
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: outside.path), ["Shared.tmb"])
+        }
+    }
+
     /// The record names the owner even when it comes second in the index.
     func testLegacySharedPackageIsSeparatedWithoutChangingItsOwner() throws {
         let root = FileManager.default.temporaryDirectory

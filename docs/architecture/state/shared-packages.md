@@ -12,6 +12,7 @@ Now it ends with the book's ID (`TextMouthPaths.tmbName(title:author:dateAdded:b
 
 At launch `FileImportService.separateSharedTMBPackages` gives each such row a package of its own, and the row that the package's record names keeps the old one.
 It leaves the package alone while a file is in the cloud, a kept row names it or its record can't be read.
+It also skips packages reached through symbolic links below the library root, since a copy could still lead back to the original.
 
 An edit recorded in either the index or the package protects the one `content.md`.
 For two volumes with distinct source files, the edited volume can keep the package when its row and record agree on the edit and its bytes, and the other volume has no edit or places.

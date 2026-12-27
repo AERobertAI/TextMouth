@@ -4610,13 +4610,20 @@ enum FileImportService {
         let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
 
         let kept = library.keptRowPackages
+        lazy var root = libraryDirectory.resolvingSymlinksInPath()
         var separated = 0
         for case let (key?, indices) in packageReferences where indices.count > 1 {
+            guard let first = indices.first, namesManagedPackage(library.books[first]),
+                  !kept.owns(folderPath: key.folder, tmbDirectoryName: key.name) else { continue }
             let sharedPackage = libraryDirectory
                 .appendingPathComponent(key.folder, isDirectory: true)
                 .appendingPathComponent(key.name, isDirectory: true)
-            guard access.presence(of: sharedPackage) != .absent,
-                  !kept.owns(folderPath: key.folder, tmbDirectoryName: key.name) else { continue }
+            // A copied link can still point at the original's text. A linked
+            // parent would put the new package in somebody else's folder.
+            guard access.presence(of: sharedPackage) != .absent, DatalessFiles.withoutDownloading({
+                sharedPackage.resolvingSymlinksInPath().path == root.appendingPathComponent(key.folder, isDirectory: true)
+                    .appendingPathComponent(key.name, isDirectory: true).path
+            }) else { continue }
 
             // The package's owner, as its record names it; nil when there is
             // no record.
@@ -4642,7 +4649,7 @@ enum FileImportService {
                 stored = nil
             }
             let storedBookID = stored?.metadata.bookID
-            let keeper = indices.first { library.books[$0].id == storedBookID } ?? indices[0]
+            let keeper = indices.first { library.books[$0].id == storedBookID } ?? first
 
             // The record can be newer than the index after an interrupted
             // save. Never invalidate a text that either one says was edited.
@@ -4795,7 +4802,7 @@ enum FileImportService {
         /// A link could keep using the old package even after copying it.
         func source(of book: Book) -> FileIdentity? {
             let file = book.bookFileURL.standardizedFileURL
-            guard namesManagedPackage(book), !book.format.isAudio,
+            guard !book.format.isAudio,
                   file.deletingLastPathComponent().path == package.standardizedFileURL.path,
                   isPackageContentName(file.lastPathComponent), !isSymbolicLink(file) else { return nil }
             return OriginalFileStamp(of: file)?.identity
@@ -4805,7 +4812,7 @@ enum FileImportService {
               record.metadata.originalFileName == owner.bookFileURL.lastPathComponent,
               let edit = owner.editedText, record.state.editedText?.cacheDigest == edit.cacheDigest,
               other.editedText == nil, other.unreadableFields.isEmpty, other.relocatablePlaces == PlaceRelocator.Places(),
-              !isSymbolicLink(package), !isSymbolicLink(TextMouthPaths.bookInfoPath(in: package)),
+              !isSymbolicLink(TextMouthPaths.bookInfoPath(in: package)),
               access.isGone(EditedTextTravel.url(in: package)),
               let first = source(of: owner), let second = source(of: other), first != second,
               !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second,
