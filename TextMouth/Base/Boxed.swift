@@ -84,9 +84,8 @@ extension Boxed: Hashable where Value: Hashable {
 
 // Swift's synthesized coding reads and writes a wrapped property through its
 // wrapper. A box is nothing a file knows of, so each of these passes the value
-// through; and the two for keyed containers, which the synthesized coding of
-// an optional property picks, leave a nil out of the file and take a missing
-// key for nil, as they are for an optional without a box.
+// through. The two for keyed optional properties leave a nil out of the file
+// and take a missing key for nil, as for an optional without a box.
 
 extension Boxed: Codable where Value: Codable {
     /// Reads the value, in the decoder's own way for a date or an address.
@@ -102,6 +101,12 @@ extension Boxed: Codable where Value: Codable {
 }
 
 extension KeyedDecodingContainer {
+    /// Read a required field through its key. A single-value container can
+    /// report a different coding path for a malformed ISO date.
+    package func decode<Value: Decodable>(_ type: Boxed<Value>.Type, forKey key: Key) throws -> Boxed<Value> {
+        Boxed(wrappedValue: try decode(Value.self, forKey: key))
+    }
+
     /// A boxed optional property: nil when its key is missing or null.
     package func decode<Value: Decodable>(_ type: Boxed<Value?>.Type, forKey key: Key) throws -> Boxed<Value?> {
         Boxed(wrappedValue: try decodeIfPresent(Value.self, forKey: key))

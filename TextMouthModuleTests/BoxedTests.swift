@@ -161,6 +161,15 @@ final class BoxedTests: XCTestCase {
             object[missing] = nil
             assertSameError(try JSONSerialization.data(withJSONObject: object), "no \(missing)")
         }
+
+        // A string of the right kind can still fail the decoder's own date check.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var badDate = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(Plain())) as? [String: Any])
+        badDate["date"] = "later"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        assertSameError(try JSONSerialization.data(withJSONObject: badDate), "invalid ISO date", decoder: decoder)
     }
 
     // MARK: - Helpers
@@ -173,10 +182,12 @@ final class BoxedTests: XCTestCase {
 
     /// Asserts that reading `data` fails for the boxed and the plain type with the same words, which name the kind of
     /// the error and its place.
-    private func assertSameError(_ data: Data, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertSameError(
+        _ data: Data, _ name: String, decoder: JSONDecoder = JSONDecoder(), file: StaticString = #filePath, line: UInt = #line
+    ) {
         var boxed = "read", plain = "read"
-        do { _ = try JSONDecoder().decode(Holder.self, from: data) } catch { boxed = "\(error)" }
-        do { _ = try JSONDecoder().decode(Plain.self, from: data) } catch { plain = "\(error)" }
+        do { _ = try decoder.decode(Holder.self, from: data) } catch { boxed = "\(error)" }
+        do { _ = try decoder.decode(Plain.self, from: data) } catch { plain = "\(error)" }
         XCTAssertEqual(boxed, plain, name, file: file, line: line)
         XCTAssertNotEqual(plain, "read", name, file: file, line: line)
     }
