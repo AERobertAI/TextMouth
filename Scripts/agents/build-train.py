@@ -86,7 +86,6 @@ sys.dont_write_bytecode = True
 
 # The heavy-work lock, beside this script (python3 -I leaves its folder out of sys.path).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import app_log_lines  # noqa: E402
 import github_run  # noqa: E402
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import ios_ui_tests  # noqa: E402
@@ -100,7 +99,7 @@ import repo_paths  # noqa: E402
 import runner_skips  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
-import test_bundles  # noqa: E402
+from test_results import summarize, tests_have_ended, tests_all_passed  # noqa: E402
 import test_command  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -503,56 +502,6 @@ def errors_in_branch(errors, base, commit):
     # A changed name with no file-name character before it, and none after it but a closing full stop.
     whole = re.compile(r"(?<![\w.+-])(?:" + "|".join(map(re.escape, sorted(names))) + r")(?!\.?[\w+-])")
     return [error for error in errors if whole.search(error)]
-
-
-def tests_have_ended(log):
-    """Whether a run's log ends with its last test suite's summary, so that all
-    its results are already written and only xcodebuild's own wrapping up is left.
-
-    A run of several test bundles (TL43) starts the next bundle's root suite after
-    one bundle's summary, and the bundle after it may be quiet in a long test: the
-    summary must be the tail's last suite line, with no suite started after it."""
-    with open(log, "rb") as handle:
-        handle.seek(0, os.SEEK_END)
-        handle.seek(max(0, handle.tell() - 4096))
-        tail = handle.read().decode("utf-8", "replace")
-    summaries = list(re.finditer(r"Test Suite '(Selected tests|All tests)' (passed|failed) at", tail))
-    return bool(summaries) and re.search(r"Test Suite '[^']*' started at", tail[summaries[-1].end():]) is None
-
-
-def tests_all_passed(log):
-    """Whether a run's log says its last test suite passed, for a run whose
-    xcodebuild was stopped before it could print its own verdict.
-
-    A host that crashed or quit is restarted by xcodebuild, and the suite after
-    the restart can pass though the test that ended the host failed: on
-    November 7, 2026 one run's last suite passed and xcodebuild still said
-    TEST FAILED. So a restart anywhere in the log means not passed.
-
-    A run that retries failing tests prints a `failed` suite line though every test finally passed (a test
-    that failed on try 1 and passed on try 2 fails its suite), so there the tests' own last results decide.
-
-    A run of several test bundles (TL43) closes each bundle under a root suite of its own, so the last root suite
-    speaks for the last bundle alone: a bundle whose own suite failed (test_bundles.py) is not passed, unless the run
-    retries and every test's last result passed. And a run stopped inside a bundle, whose suite started and never
-    ended, is not passed, whatever the bundles before it said; xcodebuild prints TEST SUCCEEDED only when every
-    bundle ended, so a log with it is judged by its suites alone, as before.
-
-    The log is read once the lines the app's own log lines cut in two are put back together (app_log_lines.rejoin,
-    TL71): a passed last try cut in two read as a failed one."""
-    text = app_log_lines.rejoin(Path(log).read_text(encoding="utf-8", errors="replace"))
-    if "Restarting after unexpected exit, crash, or test timeout" in text:
-        return False
-    lines = text.splitlines()
-    if "** TEST SUCCEEDED **" not in text[-4096:] and test_bundles.unfinished(lines):
-        return False
-    bundle_failed = test_bundles.any_failed(test_bundles.bundle_totals(lines))
-    if not bundle_failed and re.search(r"Test Suite '(Selected tests|All tests)' passed at", text[-4096:]) is not None:
-        return True
-    if not test_tries.has_retries(text) or (test_tries.last_suite_verdict(text) != "failed" and not bundle_failed):
-        return False
-    found = test_tries.outcomes(text)
-    return bool(found) and all(outcome.result != "failed" for outcome in found.values())
 
 
 def watch_for_a_hung_run(log, finished, stopped):
@@ -1205,22 +1154,6 @@ NO_TEST_EXECUTED = re.compile(r"^Executed 0 tests\b")
 def ran_no_tests(executed):
     """Whether `executed`, summarize's Executed line, says that no test ran: there was none, or it counts 0 tests."""
     return executed == "no tests ran" or bool(NO_TEST_EXECUTED.match(executed))
-
-
-def summarize(output):
-    """The run's verdict, its Executed line, its failures, and its compile errors. The Executed line is the last line
-    that begins with "Executed ", as run-area.py and merge_shards.py print it, or "no tests ran" when there is none."""
-    lines = [line.strip() for line in output.splitlines()]
-    # Only a line that begins so. The failures and errors come after it, and one that names a test or a symbol with the
-    # word inside (the suite has WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart) was read as the
-    # Executed line: a result then showed a FAILED line for the count, and in a build that failed, ran_no_tests did not see
-    # that no test ran, so the train kept the branch that broke the build (TL40).
-    executed = next((line for line in reversed(lines) if line.startswith("Executed ")), "no tests ran")
-    failures = [line for line in lines if test_tries.FAILED_TEST.fullmatch(line)]
-    errors = [line for line in lines if line.startswith("ERROR ")]
-    crashed = any(line.startswith("CRASH") for line in lines)
-    verdict = "PASSED" if lines and lines[-1].startswith("PASSED") else "FAILED"
-    return verdict, executed, failures, errors, crashed
 
 
 def retried_tests(output):

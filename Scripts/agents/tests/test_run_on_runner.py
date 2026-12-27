@@ -17,7 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+import repo_paths  # noqa: E402
 import test_command  # noqa: E402
+import test_results  # noqa: E402
 import swift_warnings  # noqa: E402
 
 AGENTS = Path(test_command.AGENTS)
@@ -90,7 +92,9 @@ class AreaRunTests(RunnerTestCase):
     """A request for areas and classes."""
 
     def test_a_passing_run_writes_its_four_files_and_exits_zero(self):
-        with mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
+        """A list part reads its own request and log without looking for a local coordinator's checkout."""
+        with mock.patch.object(repo_paths, "main_checkout", side_effect=AssertionError("a Mac part opened the local checkout")), \
+                mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
             status, out = self.run_main()
         self.assertEqual(status, 0, out)
         self.assertEqual(self.files(), ["request.json", "run-summary.txt", "run.log", "summary.md"])
@@ -101,22 +105,20 @@ class AreaRunTests(RunnerTestCase):
         self.assertIn("Executed 3 tests, with 0 failures", summary)
         self.assertIn("areas stats; classes FooTests", summary)
 
-    def test_the_summary_is_one_the_trains_own_reader_reads_as_passed(self):
-        train = test_command.load_build_train()
+    def test_the_summary_reports_the_count_and_no_failures(self):
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
             self.run_main()
-        verdict, executed, failures, errors, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, executed, failures, errors, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, executed, failures, errors), ("PASSED", "Executed 3 tests, with 0 failures", [], []))
 
     def test_a_failing_run_exits_one_and_lists_the_failure(self):
-        train = test_command.load_build_train()
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, None, status=1)):
             status, _ = self.run_main()
         self.assertEqual(status, 1)
         summary = (self.out / "summary.md").read_text()
         self.assertIn("- Verdict: FAILED", summary)
         self.assertIn("FAILED FooTests.testBar at Foo.swift:9: wrong", summary)
-        verdict, _, failures, _, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, _, failures, _, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, len(failures)), ("FAILED", 1))
 
     def test_a_run_of_iterations_says_so_on_its_page(self):
@@ -137,9 +139,8 @@ class AreaRunTests(RunnerTestCase):
         self.assertNotIn("FAILED in ", page)
         self.assertNotIn("no test failed", page)
 
-    def test_the_pages_executed_line_is_the_trains_reading_and_not_a_failure_whose_name_holds_the_word(self):
-        # The page and the train read the Executed line alike (build-train.py's summarize): only a line that begins with
-        # "Executed ". The suite has a test named testAToolThatCannotBeExecutedCouldNotStart.
+    def test_the_page_ignores_executed_in_a_failing_tests_name(self):
+        """Only a line starting with Executed gives the count."""
         printed = ("Executed 3 tests, with 1 failures\nFAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart "
                    "at WatchedProcessSafetyTests.swift:212: wrong\nFAILED in 5 seconds\n")
         with mock.patch.object(test_command, "area_command", self.child(printed, None, status=1)):
@@ -174,9 +175,10 @@ class AreaRunTests(RunnerTestCase):
                 limits = []
                 real_judge = runner.judge
 
-                def spy(train, output, log, timed_out, limit):
+                def spy(output, log, timed_out, limit):
+                    """Record the effective time limit and keep the verdict reader in the test."""
                     limits.append(limit)
-                    return real_judge(train, output, log, timed_out, limit)
+                    return real_judge(output, log, timed_out, limit)
 
                 with mock.patch.object(runner, "judge", spy), \
                         mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
@@ -343,7 +345,7 @@ class GateRulesTests(RunnerTestCase):
         self.assertEqual(seen["env"]["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"], "1")
 
     def test_the_run_reads_swift_warnings_by_make_checks_shared_rule(self):
-        # TL56: one module holds the rule for make check, the build train, and this runner; test_swift_warnings.py tests
+        # TL56: one module holds the rule for make check and this runner; test_swift_warnings.py tests
         # it. The tests below see it at work: WARNING_LOG's warning twice, the linker's warning, and a test's runtime
         # issue (which XCTest prints as an <unknown> warning naming the test) make 2 Swift warnings, not 5.
         self.assertIs(runner.swift_warnings, swift_warnings)
@@ -504,8 +506,7 @@ class StaleCacheTests(RunnerTestCase):
             self.assertEqual(runner.set_first_try_bundle_aside(bundle), self.out / expected)
             self.assertFalse(bundle.exists())
 
-    def test_the_summary_says_the_run_went_twice_and_why_and_the_trains_reader_still_reads_it(self):
-        train = test_command.load_build_train()
+    def test_the_summary_says_why_the_run_went_twice_and_keeps_the_final_verdict(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)):
             self.run_main()
         summary = (self.out / "summary.md").read_text()
@@ -514,7 +515,7 @@ class StaleCacheTests(RunnerTestCase):
         self.assertIn("has been modified since the module file", notes[0])
         self.assertIn("emptied", notes[0])
         self.assertIn("- Verdict: PASSED", summary)
-        verdict, executed, failures, errors, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, executed, failures, errors, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, executed, failures, errors), ("PASSED", "Executed 3 tests, with 0 failures", [], []))
 
     def test_a_retry_that_fails_again_is_the_last_and_its_failure_is_the_result(self):
@@ -572,6 +573,38 @@ class StaleCacheTests(RunnerTestCase):
         self.assertEqual(status, 0)
         self.assertEqual(len(summaries), 2)
         self.assertIn("Module caches:", (self.out / "summary.md").read_text())
+
+
+class WatchdogTests(RunnerTestCase):
+    """Exercise one watchdog tick with a fixed log age and no real process signals."""
+
+    def test_silence_only_stops_the_current_host_or_an_already_finished_build(self):
+        """Wait through a compile, a stalled test, and a build that lingered past its last test."""
+        log = self.folder / "run.log"
+        derived = self.folder / "build" / "remote-DerivedData"
+        for text, minutes, expected in (("Compiling", 4, None), ("Test Suite 'A' started at x", 15, "host"),
+                                        (LOG_PASSED, 2, None), (LOG_PASSED, 3, "build")):
+            with self.subTest(log=text, minutes=minutes):
+                log.write_text(text)
+                finished = mock.Mock()
+                finished.wait.side_effect = [False, True]
+                with mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + minutes * 60), \
+                        mock.patch.object(runner.subprocess, "run") as stop:
+                    runner.watch_for_a_hung_run(log, finished, derived)
+                if expected is None:
+                    stop.assert_not_called()
+                    continue
+                stop.assert_called_once()
+                command, = stop.call_args.args
+                pattern = command[-1]
+                if expected == "host":
+                    self.assertEqual(command[:-1], ["pkill", "-9", "-f"])
+                    self.assertRegex(str(derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth"), pattern)
+                else:
+                    self.assertEqual(command[:-1], ["pkill", "-f"])
+                    self.assertRegex(f"xcodebuild test -derivedDataPath {derived}", pattern)
+                    self.assertNotRegex(f"xcodebuild test -derivedDataPath {derived}-other", pattern)
+                self.assertNotRegex("xcodebuild test -derivedDataPath /other/build", pattern)
 
 
 class ProgressTests(RunnerTestCase):

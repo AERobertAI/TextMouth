@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """run-on-runner.py: runs the tests a request file names, on a GitHub Actions runner.
 
-The workflow (.github/workflows/test-build.yml) calls this once the project is
-generated. It reads the request the train or the suite pushed
-(.github/test-request.json), runs the tests with the command every caller
-shares (test_command.py), and writes four files into the output folder, which
-the workflow uploads and the Mac downloads:
+The shared list and the workflow's test shards call this after generating the project.
+It reads a part's request or .github/test-request.json, runs the tests through test_command.py,
+and writes four files for the job to upload.
 
   request.json       the request, as it ran
   run.log            xcodebuild's whole output
-  run-summary.txt    the short result, in the form build-train.py's `summarize`
-                     reads: the Executed line, each FAILED and ERROR line, and
-                     a last line of PASSED or FAILED
+  run-summary.txt    the Executed line, failures and errors, and the verdict
   summary.md         the same in a few lines, for the run's summary page
 
 A request may carry "limit_minutes" to shorten that limit (it cannot lengthen it). It may also carry
@@ -19,8 +15,7 @@ A request may carry "limit_minutes" to shorten that limit (it cannot lengthen it
 fails, and a busy machine does not skip them), and "no_warnings": true, which fails the run when the build's log
 shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild reports a file's warnings only when it
 compiles that file, so a build from the cache refuses only the warnings of the files it compiled, and a build from
-nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing; the merge gate's
-full suite (run_suite.py --remote) asks for "no_warnings" on a build from the cache.
+nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing.
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
@@ -42,7 +37,7 @@ any test started, empties them and runs once more in what is left of the time li
 
 It exits 0 when the tests passed and 1 when they did not. Every wait has a
 limit: the whole run (--limit-minutes), and a test host that writes nothing
-to the log for too long is killed, as the Mac's train kills one.
+to the log for too long is killed.
 
 The host-free test bundle runs beside the hosted one, not after it (bundles_beside.py, TL93), as in make check.
 
@@ -57,6 +52,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import threading
@@ -82,6 +78,7 @@ import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
 import test_command  # noqa: E402
+import test_results  # noqa: E402
 import test_tries  # noqa: E402
 from runner_skips import (BadSkipLine, SKIPS_FILE, read_skips, selected_skips, skip_arguments)  # noqa: E402,F401
 sys.path.insert(0, str(AGENTS.parent / "test"))
@@ -172,7 +169,7 @@ MAX_PARALLEL_WORKERS = 3
 def parallel_arguments(request):
     """The xcodebuild arguments that run the tests in the request's "parallel_workers" clones of the test host (2 to
     MAX_PARALLEL_WORKERS), or none for any other value. They come after the command's own `-parallel-testing-enabled NO`,
-    so they win. A request sent by hand asks for them to see whether the runner's cores make the tests faster; no train or
+    so they win. A request sent by hand tests whether the runner's cores make the tests faster. No
     suite sets it."""
     workers = request.get("parallel_workers")
     if isinstance(workers, bool) or not isinstance(workers, int) or not 2 <= workers <= MAX_PARALLEL_WORKERS:
@@ -190,7 +187,7 @@ def iteration_arguments(request):
     """The xcodebuild arguments that run every test the request's "test_iterations" times (MIN_TEST_ITERATIONS to
     MAX_TEST_ITERATIONS), or none for any other value. A failure in any iteration fails the run, since a run that repeats
     its tests takes no retry (`test_command.retry_arguments`). A request sent by hand asks for it to prove a fix for a
-    flaky test; no train or suite sets it."""
+    flaky test. A normal suite leaves it unset."""
     count = request.get("test_iterations")
     if isinstance(count, bool) or not isinstance(count, int) or not MIN_TEST_ITERATIONS <= count <= MAX_TEST_ITERATIONS:
         return []
@@ -229,11 +226,8 @@ def print_progress(log, finished):
     started = time.monotonic()
     while not finished.wait(PROGRESS_SECONDS):
         try:
-            with open(log, "rb") as handle:
-                handle.seek(0, 2)
-                size = handle.tell()
-                handle.seek(max(0, size - 4096))
-                lines = [l for l in handle.read().decode("utf-8", "replace").splitlines() if l.strip()]
+            size, tail = test_results.log_tail(log)
+            lines = [line for line in tail.splitlines() if line.strip()]
         except OSError:
             size, lines = 0, []
         print(f"progress: {(time.monotonic() - started) / 60:.0f} min, log {size} bytes, last: "
@@ -316,8 +310,35 @@ def set_first_try_bundle_aside(bundle):
     return target
 
 
-def execute(train, command, sink_log, request, log, limit_minutes):
-    """Runs `command` once under the train's watchdog and the time limit; returns (the printed result, whether the time
+# An unfinished test with no output for this many minutes can hold up every later test.
+HUNG_RUN_MINUTES = 15
+
+
+def watch_for_a_hung_run(log, finished, derived):
+    """Stop only this build's silent test host, or xcodebuild itself after the final suite ended.
+
+    A quiet compile has no host and no finished suite. A hung test can be killed without ending the
+    other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely.
+    Both process patterns name this run's derived-data folder.
+    """
+    host = derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth"
+    runner = f"xcodebuild test .*-derivedDataPath {re.escape(str(derived))}( |$)"
+    while not finished.wait(60):
+        try:
+            idle = time.time() - log.stat().st_mtime
+            ended = test_results.tests_have_ended(log)
+        except OSError:
+            continue  # The build hasn't created the log yet.
+        if ended and idle >= test_results.HUNG_AFTER_TESTS_MINUTES * 60:
+            if subprocess.run(["pkill", "-f", runner], check=False).returncode == 0:
+                print(f"notice: stopped silent xcodebuild after its tests ended. Results in {log}", flush=True)
+        elif idle >= HUNG_RUN_MINUTES * 60:
+            if subprocess.run(["pkill", "-9", "-f", re.escape(str(host))], check=False).returncode == 0:
+                print(f"notice: stopped the test host after {HUNG_RUN_MINUTES} silent minutes. See {log}", flush=True)
+
+
+def execute(derived, command, sink_log, request, log, limit_minutes):
+    """Runs `command` once under the watchdog and the time limit; returns (the printed result, whether the time
     limit stopped it). `sink_log` is True for the full suite, whose whole output is its log and whose result is
     run-area.py's reading of that log; for an area run, run-area.py writes the log and prints the result."""
     # The suite's whole output is its log; run-area.py writes its own log.
@@ -325,8 +346,7 @@ def execute(train, command, sink_log, request, log, limit_minutes):
     print("command:", " ".join(command), flush=True)
     process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, env=runner_environment(request))
     finished = threading.Event()
-    threading.Thread(target=train.watch_for_a_hung_run, args=(log, finished, threading.Event()),
-                     daemon=True).start()
+    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived), daemon=True).start()
     threading.Thread(target=print_progress, args=(log, finished), daemon=True).start()
     timed_out = False
     try:
@@ -350,7 +370,7 @@ def execute(train, command, sink_log, request, log, limit_minutes):
     return (output or b"").decode("utf-8", "replace"), timed_out
 
 
-def run_tests(train, request, out, limit_minutes):
+def run_tests(request, out, limit_minutes):
     """Runs the request's tests; returns (the printed result, whether the time
     limit stopped the run). The result is run-area.py's own output, or, for the
     full suite, run-area.py's reading of the log the suite wrote. A run whose build fails
@@ -358,12 +378,6 @@ def run_tests(train, request, out, limit_minutes):
     started = time.monotonic()
     derived = (ROOT / "build" / "remote-DerivedData").resolve()
     log = out / "run.log"
-    # The train's watchdog (a silent test host is killed, an xcodebuild that
-    # outlives its tests is stopped) names the derived-data folder it watches,
-    # and posts to the Mac's message board, which the runner has not. It is the
-    # train's own code on purpose: one definition of "hung" for the Mac and the runner.
-    train.DERIVED = derived
-    train.post = lambda to, topic, tag="build": print(f"{tag}: {topic}", flush=True)
     if not request["full"] and not request["classes"] and (request.get("shard") or not request["areas"]):
         # A shard dealt no classes (more shards than classes) has nothing to run, nor has a request that names only
         # the iPhone's interface tests (which the iPhone job runs).
@@ -393,7 +407,7 @@ def run_tests(train, request, out, limit_minutes):
         runner_audio_probe.probe(out / "audio-probe")
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
     runner_module_cache.prepare(derived)
-    output, timed_out = execute(train, command, request["full"], request, log, limit_minutes)
+    output, timed_out = execute(derived, command, request["full"], request, log, limit_minutes)
     left = limit_minutes - (time.monotonic() - started) / 60
     if stopped_by_stale_cache(log, timed_out) and left >= MINIMUM_RETRY_MINUTES:
         # The cache that failed the build is emptied and the run goes again in what is left of the limit.
@@ -402,33 +416,31 @@ def run_tests(train, request, out, limit_minutes):
         runner_module_cache.empty_module_caches(derived)
         # The retry's command names the same result bundle, which xcodebuild refuses to write over.
         set_first_try_bundle_aside(out / "result.xcresult")
-        output, timed_out = execute(train, command, request["full"], request, log, left)
+        output, timed_out = execute(derived, command, request["full"], request, log, left)
         output = RETRY_NOTE.format(marker=runner_module_cache.STALE_MARKER) + "\n" + output
     return output, timed_out
 
 
-def judge(train, output, log, timed_out, limit_minutes):
+def judge(output, log, timed_out, limit_minutes):
     """Returns (the output with a closing FAILED line when the run did not pass,
-    whether it passed). The train's reading of the output decides, and its
-    reading of the log has the last word, as it has for the Mac's own runs: a
-    test host that restarted can leave a passing last suite behind a failure."""
-    passed = train.summarize(output)[0] == "PASSED" and not timed_out
+    whether it passed). A host that restarted can leave a passing last suite behind a failure."""
+    passed = test_results.summarize(output)[0] == "PASSED" and not timed_out
     reason = f"the run was stopped after {limit_minutes:g} minutes" if timed_out else ""
-    if passed and log.exists() and not train.tests_all_passed(log):
+    if passed and log.exists() and not test_results.tests_all_passed(log):
         passed, reason = False, "the log shows the test host restarted or its last suite did not pass"
     if not passed:
         # "FAILED:" with a colon is not a failed-test line, which has a space after FAILED.
-        output += f"\nFAILED: {reason or unexplained_failure(train, output, log)}\n"
+        output += f"\nFAILED: {reason or unexplained_failure(output, log)}\n"
     return output, passed
 
 
-def unexplained_failure(train, output, log):
+def unexplained_failure(output, log):
     """Why a run that did not pass says so, when no time limit or restart explains it: the first compile or log
     ERROR line, else the first CRASH line, else (with a log that lacks it) that xcodebuild never printed TEST SUCCEEDED,
     or, in a run of two bundles side by side, that it printed TEST EXECUTE FAILED for one of them.
     A failed test needs no reason, for it is named in the summary. Run 42911613586 had 11,849 tests and no failure and
     was judged FAILED for an ERROR line of the log, and its page said only "the tests did not pass"."""
-    _, _, failures, errors, crashed = train.summarize(output)
+    _, _, failures, errors, crashed = test_results.summarize(output)
     if failures:
         return "the tests did not pass"
     if errors:
@@ -490,12 +502,11 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
     return output, False
 
 
-def write_results(train, request, out, output, passed, seconds, left_out=0):
-    """Writes request.json, run-summary.txt and summary.md into `out`. The page uses the train's own
-    reading of the Executed line, failed tests and errors, so both count the same failures."""
+def write_results(request, out, output, passed, seconds, left_out=0):
+    """Writes request.json, run-summary.txt and summary.md into `out`."""
     (out / "request.json").write_text(json.dumps(request, indent=2) + "\n")
     (out / "run-summary.txt").write_text(output)
-    _, executed, failures, errors, _ = train.summarize(output)
+    _, executed, failures, errors, _ = test_results.summarize(output)
     failed = failures + errors
     wanted = "the full suite" if request["full"] else (
         "areas " + (", ".join(request["areas"]) or "none") + "; classes " + (", ".join(request["classes"][:20]) or "none")
@@ -510,7 +521,7 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
     # Notes on stale module caches and alert-sound checks (TL105) go into summary.md as top-level bullets.
     lines += [f"- {line.strip()}" for line in output.splitlines() if line.startswith(("Module caches:", "Alert sounds:"))]
     # Tests that passed or skipped on a later try (test_tries.py): no failure, but listed under separate headings (TL78).
-    retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
+    retried = [line.strip() for line in output.splitlines() if line.strip().startswith("RETRIED ")]
     passed_retry, skipped_retry = test_tries.split_retried(retried)
     lines += [f"- Passed on a later try: {len(passed_retry)}", *[f"  - {line}" for line in passed_retry[:40]]]
     if skipped_retry:
@@ -556,12 +567,10 @@ def main(argv):
     except BadSkipLine as error:
         print(f"run-on-runner: {error}", file=sys.stderr)
         return 2
-    # The train's reading of a run (summarize, and its watchdog), which the results below use too.
-    train = test_command.load_build_train()
     problem = time_scale_problem(request)
     if problem:
         # An error, not a crash: the results are written, saying why no test ran, and the run fails.
-        write_results(train, request, out, f"no tests ran\nFAILED: {problem}\n", False, 0.0,
+        write_results(request, out, f"no tests ran\nFAILED: {problem}\n", False, 0.0,
                       len(selected_skips(request, read_skips())))
         print((out / "summary.md").read_text())
         return 1
@@ -574,14 +583,14 @@ def main(argv):
     started = time.monotonic()
     # A request may ask for a shorter limit than the default (never a longer one), as a trial run does.
     limit = min(args.limit_minutes, float(request.get("limit_minutes", args.limit_minutes)))
-    output, timed_out = run_tests(train, request, out, limit)
-    output, passed = judge(train, output, out / "run.log", timed_out, limit)
+    output, timed_out = run_tests(request, out, limit)
+    output, passed = judge(output, out / "run.log", timed_out, limit)
     output, passed = enforce_no_warnings(request, output, passed, out / "run.log")
     output, passed = check_alert_sounds(output, passed, out / "run.log", started_wall, time.time())
     if request.get("update_goldens") is True:
         # A request sent by hand records the document goldens; the log carries them back to the Mac (runner_goldens.py).
         print(f"run-on-runner: {runner_goldens.emit(ROOT, out / 'run.log')} goldens written into run.log", flush=True)
-    write_results(train, request, out, output, passed, time.monotonic() - started,
+    write_results(request, out, output, passed, time.monotonic() - started,
                   len(selected_skips(request, read_skips())))
     print((out / "summary.md").read_text())
     return 0 if passed else 1
