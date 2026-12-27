@@ -173,7 +173,7 @@ extension DataDirectoryLocation {
     /// perhaps as the folder it leads to.
     private func spelling(of path: String) -> String? {
         let spellings = named.path == real.path ? [named.path] : [named.path, real.path]
-        return spellings.first { path == $0 || path.hasPrefix($0 + "/") }
+        return spellings.first { Library.isPath(path, inTreeAt: $0) }
     }
 
     /// Foundation does not reliably resolve a symlink ancestor when the final

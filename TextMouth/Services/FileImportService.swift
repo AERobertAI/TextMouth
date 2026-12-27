@@ -4867,7 +4867,7 @@ enum FileImportService {
         /// depth, is one a kept row owns.
         func holdsSomethingKept(_ directory: URL, at path: String) throws -> Bool {
             let key = equivalence.comparisonKey(for: path)
-            if keptFolderKeys.contains(where: { $0 == key || $0.hasPrefix(key + "/") }) { return true }
+            if keptFolderKeys.contains(where: { Library.isPath($0, inTreeAt: key) }) { return true }
             return try items(in: directory).contains { item in
                 guard item.isDirectory else { return false }
                 let name = item.url.lastPathComponent

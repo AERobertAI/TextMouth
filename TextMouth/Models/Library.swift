@@ -546,11 +546,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         folderSortSettings[folderPath] = applied
         for folder in folders {
             let path = folder.fullPath
-            if path == folderPath || path.hasPrefix(folderPath.isEmpty ? "" : folderPath + "/") {
-                // For root (empty folderPath), apply to all folders
-                if folderPath.isEmpty || path != folderPath {
-                    folderSortSettings[path] = applied
-                }
+            // The root reaches every folder. The selected folder is set above.
+            if folderPath.isEmpty || (Self.isPath(path, inTreeAt: folderPath) && path != folderPath) {
+                folderSortSettings[path] = applied
             }
         }
     }

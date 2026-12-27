@@ -1542,7 +1542,7 @@ extension LibraryViewModel {
         guard let available = availableDataDirectory else { return }
         let volumePath = volume.standardizedFileURL.path
         let isOnVolume = [available.named.path, available.real.path].contains {
-            $0 == volumePath || $0.hasPrefix(volumePath + "/")
+            Library.isPath($0, inTreeAt: volumePath)
         }
         guard isOnVolume else { return }
         DiagnosticLog.event(

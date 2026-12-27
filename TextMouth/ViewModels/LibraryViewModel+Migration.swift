@@ -390,7 +390,7 @@ extension LibraryViewModel {
     private nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
         let library = TextMouthPaths.libraryDir.standardizedFileURL
         let package = book.tmbDirectory.standardizedFileURL.path, path = url.standardizedFileURL.path
-        guard package.hasPrefix(library.path + "/"), path == package || path.hasPrefix(package + "/") else { return false }
+        guard package.hasPrefix(library.path + "/"), Library.isPath(path, inTreeAt: package) else { return false }
         return url.resolvingSymlinksInPath().path == library.resolvingSymlinksInPath().path + path.dropFirst(library.path.count)
     }
 
