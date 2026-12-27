@@ -199,7 +199,11 @@ final class PhoneBookSearchTests: XCTestCase {
         )
         let text = TranscriptText(chapters: built.chapters, index: layer)
         var corpus = BookSearchCorpus(
-            chapterTexts: text.chapters.map(\.text), chapterTitles: parts.map(\.title), headings: [], bookTitle: "Trip",
+            chapterTexts: text.chapters.map(\.text), chapterTitles: parts.map(\.title),
+            headings: [
+                Heading(level: 1, text: "Tickets", chapterIndex: 0, characterOffset: 0),
+                Heading(level: 1, text: "Last train", chapterIndex: 2, characterOffset: 0),
+            ], bookTitle: "Trip",
             timing: BookSearchTiming(transcript: text, chapterStarts: [0, 3_000, 3_600])
         )
         let source = PhoneBookSearchSource(corpus: corpus, totalCharacterCount: layer.totalCharacterCount,
@@ -213,6 +217,8 @@ final class PhoneBookSearchTests: XCTestCase {
             XCTAssertEqual(model.results.map(\.chapterIndex), [2, 0])
             XCTAssertEqual(model.results.first?.globalOffset, target.globalOffset)
             XCTAssertEqual(model.results.first?.locationTitle, target.locationTitle)
+            // The first literal hit is earlier in the book than the timed hit.
+            XCTAssertEqual(model.results.map(\.locationTitle), ["Last train", "Tickets"])
             XCTAssertEqual(model.results.first?.time, 3_824.5)
         }
         for clock in ["55:00", "1:03:44"] {

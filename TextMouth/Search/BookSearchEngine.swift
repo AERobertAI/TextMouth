@@ -15,8 +15,8 @@ package enum BookSearchEngine {
     /// limit until then, took over a second and some 200 megabytes.
     package static let resultLimit = 500
 
-    /// Search every chapter of `corpus` for `query`, in reading order,
-    /// ignoring case.
+    /// Ignore case and list any sentence at the requested time before
+    /// the text matches in reading order.
     /// - Throws: `CancellationError` once `isCancelled` returns true. A
     ///   cancelled search reports nothing, never a partial result.
     package static func search(
@@ -97,8 +97,8 @@ package enum BookSearchEngine {
     }
 
     /// Name each match's location by the heading containing it, using the
-    /// same rule and fallback as the reader header. Matches should arrive in
-    /// reading order, as a search produces them, so one sweep serves them all.
+    /// same rule and fallback as the reader header. The sweep restarts if
+    /// the first text match comes before the sentence found by time.
     /// Search in Book's sheet, Search Library, and the reader's bookmarks all
     /// name places so, off the main actor or on it.
     package static func locationTitles(

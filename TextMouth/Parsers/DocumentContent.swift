@@ -385,7 +385,7 @@ package struct HeadingPosition: Equatable {
 }
 
 /// Locates a series of positions within one heading list. When positions
-/// arrive in reading order, as book search results do, each heading is
+/// arrive in reading order, as text matches do, each heading is
 /// visited once in total instead of once per position. Every answer equals
 /// `HeadingPosition(in:chapterIndex:characterOffset:)` for the same list,
 /// whatever order the list is in; a position earlier than the previous one
