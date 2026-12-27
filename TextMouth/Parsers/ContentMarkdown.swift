@@ -464,7 +464,8 @@ package struct TableRowMarkdown {
 /// records the same reading for the one copy it begins. A copy that lost the
 /// marker reads as its book records (`ContentMarkdown.cacheText(from:at:tables:)`,
 /// B92). A spreadsheet that
-/// records none reads as `.commas` does, as spreadsheets always have.
+/// records none reads as `.commas` does, as spreadsheets always have, and
+/// so do the books of `BookFormat.alwaysReadsTableCommas`.
 package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
     /// readers join them (`SheetBookWriter.cellSeparator`).

@@ -397,6 +397,12 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// OpenDocument one, delimited text, or a Numbers one.
     package var isSpreadsheet: Bool { self == .spreadsheet || self == .csv || self == .iworkNumbers }
 
+    /// Whether a comma stands between the cells of a row in every book of the
+    /// format, also in one that doesn't record it (B26): in rich text and
+    /// OpenDocument. A cell was a paragraph of its own there until a row
+    /// became one (FR125), so nothing else would keep its cells apart.
+    package var alwaysReadsTableCommas: Bool { self == .rtf || self == .rtfd || self == .odt }
+
     /// What the reader of this format can read of a document's margins: its
     /// headers and footers (DR16) and its comments (DR15). It has neither for
     /// a format whose file doesn't say which of its words they are, as a PDF

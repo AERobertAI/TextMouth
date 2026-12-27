@@ -733,7 +733,10 @@ final class PagesUpgradeTests: XCTestCase {
     /// lists' numbers were kept (FR125) are read again at the next launch. The
     /// words are what they were, but the cells of a row, each a paragraph then,
     /// are one now: a position in a cell, a bookmark in a later row, and a
-    /// skipped heading after the table stay on their words.
+    /// skipped heading after the table stay on their words. A book from before
+    /// commas stood between cells (B26) gets them too, or nothing would keep its
+    /// cells apart, but doesn't record them, which would have the listener's
+    /// other devices read it again.
     func testBooksWhoseLinksAndTablesAreKeptNowKeepTheirPlaces() async throws {
         let table = [["Knot", "Use"], ["Bowline", "A loop that holds"], ["Reef", "Bundles of twine"]]
         let heading = #"\pard\s1\outlinelevel0 "#
@@ -766,17 +769,18 @@ final class PagesUpgradeTests: XCTestCase {
         for (format, earlier, url) in files {
             let world = try makeIntegrationWorld("Pages Upgrade Links And Tables \(format)")
             let fixture = try makeBookBeforePages(
-                file: url, places: places, withPages: true, changingText: flattened, stamp: earlier,
-                adjustingBook: { $0.tableReading = nil }, in: world
+                file: url, places: places, withPages: true, changingText: flattened, stamp: earlier, beforeTableCommas: true, in: world
             )
             XCTAssertEqual(fixture.book.format, format)
+            XCTAssertNil(fixture.book.tableReading, "the book must be one from before B26")
             XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("Bowline\n\nA loop that holds\n\nReef") }, "\(format)")
 
             await runBatch(in: world)
 
             let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
             let content = try MarkdownCacheService.loadFromCache(for: row)
-            XCTAssertTrue(content.chapters.contains { $0.text.contains("Bowline A loop that holds\n\nReef Bundles of twine") }, "\(format)")
+            XCTAssertTrue(content.chapters.contains { $0.text.contains("Bowline, A loop that holds\n\nReef, Bundles of twine") }, "\(format)")
+            XCTAssertNil(row.tableReading, "\(format)")
             let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
             for markup in ["[the index](<https://example.org/index>)", "| Bowline | A loop that holds |", "3. Dress the end"] {
                 XCTAssertTrue(markdown.contains(markup), "\(format): \(markdown)")
@@ -1500,8 +1504,10 @@ final class PagesUpgradeTests: XCTestCase {
     /// file gives with its page markers, which `changingText` can make an
     /// earlier page reader's (`asAnEarlierReaderWroteIt`), and `stamp` is
     /// the page reader the record names (V05). With `adjustingBook`, the row
-    /// is changed as it says before its record is written. The book's title
-    /// is made unique so that its log lines can be counted.
+    /// is changed as it says before its record is written. With
+    /// `beforeTableCommas`, the book is one read before B26, whose text and
+    /// record know nothing of commas. The book's title is made unique so that
+    /// its log lines can be counted.
     private func makeBookBeforePages(
         sample: String = PagesUpgradeTests.epubSample,
         file: URL? = nil,
@@ -1511,6 +1517,7 @@ final class PagesUpgradeTests: XCTestCase {
         recordingEdit: Bool = false,
         damagingSource: Bool = false,
         stamp: String? = nil,
+        beforeTableCommas: Bool = false,
         adjustingBook: ((inout Book) -> Void)? = nil,
         kindleHalf: MOBIBook.HybridChoice? = nil,
         in world: IntegrationWorld
@@ -1519,6 +1526,11 @@ final class PagesUpgradeTests: XCTestCase {
         var book = try world.importBook(from: file ?? copyOfFormatSample(sample))
         book.title = "Pages Upgrade \(UUID().uuidString)"
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        if beforeTableCommas {
+            // A record keeps the reading that its row has lost, so the import's goes.
+            try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(PackageFileNames.bookInfoFileName))
+            book = try TextPipelineFixtures.asReadBeforeB26(book)
+        }
 
         // The text as it was written before pages, or with them.
         var markdown = try XCTUnwrap(
