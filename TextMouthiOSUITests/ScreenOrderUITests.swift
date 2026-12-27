@@ -93,9 +93,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     // MARK: - Transcribe Audio
 
     /// At both sizes a silent book with a missing speech model offers Download.
-    private func transcriptionActions(textSize: String? = nil) throws -> XCUIApplication {
+    private func transcriptionActions(textSize: String? = nil, sample: Bool = false) throws -> XCUIApplication {
         let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book, textSize: textSize, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
+        var environment = ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"]
+        if sample { environment["TEXTMOUTH_UI_SIZE_SAMPLE"] = "Download the English model, about 140 MB" }
+        let app = try launchIntoTheReader(sendingBookAt: book, textSize: textSize, environment: environment)
         let command = app.buttons["Transcribe Audio…"]
         XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
         tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
@@ -157,6 +159,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             ),
         ])
 
+        // Keep the original order and audit above, before any scrolling.
+        try measureTranscriptionRows(in: app, on: "Transcribe Audio sheet", at: .large)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
     }
@@ -168,28 +172,54 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let app = try transcriptionActions(textSize: Self.largestText)
         let title = Self.transcribeTitle
         tap(app.buttons["Transcribe Audio…"], until: app.navigationBars[title], in: app, what: "Transcribe Audio…")
-        let caption = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.languageCaption)).firstMatch
-        let download = button(beginning: Self.downloadStart, in: app)
-        try scrollToTheRun(from: caption, through: download, in: app)
-        try waitUntilStill(app)
-        XCTAssertGreaterThanOrEqual(caption.frame.minY + Self.frameRounding, app.navigationBars[title].frame.maxY)
-        XCTAssertLessThanOrEqual(download.frame.maxY, app.frame.maxY + Self.frameRounding)
-        for (row, style) in [(caption, UIFont.TextStyle.caption1), (download, .body)] {
-            let frame = row.frame
-            let needed = Self.wrappedHeight(
-                of: row.label, style: style, width: frame.width + Self.frameRounding,
-                at: .accessibilityExtraExtraExtraLarge
-            )
-            print("TRANSCRIBE_SIZE sheet \(style.rawValue) frame \(frame), needs \(needed)")
-            XCTAssertGreaterThanOrEqual(frame.height + Self.frameRounding, needed, row.label)
-        }
-        XCTAssertLessThanOrEqual(caption.frame.maxY, download.frame.minY + Self.frameRounding)
+        // The bar appears while the model is still being checked. Only
+        // the ready sheet has Transcribe and the two rows under test.
+        XCTAssertTrue(app.buttons["Transcribe"].appears(within: Self.patience), "The sheet never became ready")
+        try measureTranscriptionRows(in: app, on: "Transcribe Audio at the largest text", at: .accessibilityExtraExtraExtraLarge)
         try audit(
             app, screen: "Transcribe Audio at the largest text", types: [.dynamicType, .textClipped],
             accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")],
             acceptingTextCutByTheScroll: true
         )
         closeSheet(titled: title, with: "Cancel", in: app)
+    }
+
+    /// Measure the same words and ask the same audit on plain controls
+    /// without TextMouth's styles or any rows above them to push them
+    /// offscreen (FU61). Keep every finding for comparison. A short
+    /// field or row fails even if the audit reports nothing.
+    func testTheSizeAuditOnPlainSwiftUIRows() throws {
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            let app = try transcriptionActions(textSize: size.rawValue, sample: true)
+            let screen = "Plain SwiftUI rows \(size.rawValue)"
+            let field = app.textFields["Title"]
+            tap(app.buttons["Transcribe Audio…"], until: field, in: app, what: "Transcribe Audio…")
+            try measureTranscriptionRows(in: app, on: screen, at: size)
+            XCTAssertGreaterThanOrEqual(field.frame.minY + Self.frameRounding, app.navigationBars[Self.transcribeTitle].frame.maxY)
+            try checkTitleField(in: app, on: screen, at: size)
+            let kinds: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
+            try audit(app, screen: screen, types: kinds, informing: kinds)
+            closeSheet(titled: Self.transcribeTitle, with: "Cancel", in: app)
+            app.terminate()
+        }
+    }
+
+    /// Require both rows to be entirely on screen before comparing the
+    /// audit to the height of their words at their actual widths.
+    private func measureTranscriptionRows(in app: XCUIApplication, on screen: String, at size: UIContentSizeCategory) throws {
+        let caption = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.languageCaption)).firstMatch
+        let download = button(beginning: Self.downloadStart, in: app)
+        try scrollToTheRun(from: caption, through: download, in: app)
+        try waitUntilStill(app)
+        XCTAssertGreaterThanOrEqual(caption.frame.minY + Self.frameRounding, app.navigationBars[Self.transcribeTitle].frame.maxY)
+        XCTAssertLessThanOrEqual(download.frame.maxY, app.frame.maxY + Self.frameRounding)
+        for (row, style) in [(caption, UIFont.TextStyle.caption1), (download, .body)] {
+            let frame = row.frame
+            let needed = Self.wrappedHeight(of: row.label, style: style, width: frame.width + Self.frameRounding, at: size)
+            print("TRANSCRIBE_SIZE \(screen) \(style.rawValue) frame \(frame), needs \(needed)")
+            XCTAssertGreaterThanOrEqual(frame.height + Self.frameRounding, needed, row.label)
+        }
+        XCTAssertLessThanOrEqual(caption.frame.maxY, download.frame.minY + Self.frameRounding)
     }
 
     // MARK: - Settings

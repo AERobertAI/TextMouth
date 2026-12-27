@@ -101,12 +101,12 @@ Part of [TextMouth's documentation](../../README.md).
 - The finding came and went from one launch to the next (A11Y-GOTO), so `testTheGoToSheetHasTheSpecsOrder` audits Go To once, and the old test that audited it on five launches in a row is gone.
 
 ## Audits that report without failing
-<!-- id: audits-that-report-without-failing; keys: soft audit, report only, XCTAttachment, warning; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
+<!-- id: audits-that-report-without-failing; keys: soft audit, report only, XCTAttachment, warning, FU61, TEXTMOUTH_UI_SIZE_SAMPLE; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift -->
 
 - `audit(_:screen:types:informing:accepting:)` takes `informing`, a kind of finding that is kept with the results and does not fail the test.
   The note is an attachment named "SCREEN: findings reported, not failed".
 - It is for a kind that another test checks, or whose cause is not known.
-  Five audits use it, all for Dynamic Type at the normal text size:
+  Examples for Dynamic Type at the normal text size include the following.
   - the Library with a book (`testTheLibraryWithABookPassesTheAudit`), for its summary row;
   - Settings (`testSettingsPassesTheAudit`), for the lower rows: a slider's value and caption, and the switch;
   - Sleep Timer, for its stepper's label, a system control's;
@@ -116,12 +116,18 @@ Part of [TextMouth's documentation](../../README.md).
 - A test that reports is not proof that the screen passes.
   `LargeTextUITests` audits the same screens at the largest size.
 - Every other kind of finding on those screens still fails.
+- `testTheSizeAuditOnPlainSwiftUIRows` compares the real sheets with three plain controls in Transcribe Audio at the default and largest sizes (FU61).
+  Only a debug build in a sandbox with a scripted missing model and a `TEXTMOUTH_UI_SIZE_SAMPLE` button title shows the sample.
+  It keeps all Dynamic Type and clipping findings for comparison.
+  A short Title field, caption or Download button fails on its measurements alone.
+  Compare `AUDIT_SIZE` with `TITLE_SIZE` and `TRANSCRIBE_SIZE` for each screen and size.
+  A warning that also names a plain control with room for its words can occur without the app's styling.
+  A warning on the real sheet alone still needs investigation.
 
 ## LargeTextUITests
 <!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth, TITLE_SIZE; src: TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/NewFromTextUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
 
-- It audits for Dynamic Type and clipped text only (`sizeFindings`), at the largest size iOS offers, Accessibility Extra Extra Extra Large.
-  A bigger size does not exist.
+- It audits Dynamic Type and clipped text (`sizeFindings`) at the largest size iOS offers, Accessibility Extra Extra Extra Large.
 - The size is set at launch with `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL` (`TextMouthUITestCase.largestText`), as the Larger Text setting would.
   Nothing changes the simulator's own settings.
 - **Dynamic Type and clipped text fail** (0.4.3).
@@ -144,13 +150,9 @@ Part of [TextMouth's documentation](../../README.md).
   - `testTheTitleFieldsHaveRoomAtTheLargestText` opens New Book from Text and New Recording and checks each Title field for the complete suggested name and date and room for a full line.
     It closes both without making a book.
     At the default size both screens' audits check the title's width too before accepting "Text clipped" on that field (`measuredTitleField`, `TITLE_SIZE`, FU61).
-  - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
-    - the field,
-    - the status line,
-    - the switch, and
-    - the "Search results" heading.
-
-    Each must have grown by at least its own bound (`minimumGrowth`: the field 2.4, the status line 1.55, the switch 2.5, the heading 1.75, as height at the largest size over height at the default).
+  - `testTheSearchSheetHoldsAtTheLargestText` types a search in Search in Book at the default size and again at the largest, so it runs only where sound is allowed.
+    It divides each row's height in points at the largest size by its height at the default.
+    The minimum ratios (`minimumGrowth`) are 2.4 for the field, 1.55 for the status line, 2.5 for the switch and 1.75 for the "Search results" heading.
     Each bound lies about halfway between what the sheet measures with every part capped at Accessibility 2 and what it measures as it is (run 43374972739 on a proof branch that capped it, never merged, and run 43066870675).
     So a cap at Accessibility 2 or any smaller size fails, naming every part that fell short, and the sheet as it is passes.
     Text in a fixed font would not grow at all.
