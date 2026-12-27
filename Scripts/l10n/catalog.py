@@ -354,8 +354,8 @@ def compare_placeholders(english, translation, may_drop_numbers=False):
     """The sentences that say how the placeholders of `translation` differ from those of `english`, none when they
     agree: the same slots with the same types. A translation may put them in another order only with positions
     (`%2$@ ... %1$@`), since unnumbered ones are taken in order. With `may_drop_numbers`, a number placeholder the
-    translation leaves out is not a problem (the `one` form of a language whose `one` means exactly 1 may say "one" in
-    words); one it has that the English lacks still is."""
+    translation leaves out is not a problem (a plural form that selects one exact integer, such as English `one` or
+    Arabic `zero`/`one`/`two`, may say the number in words); one it has that the English lacks still is."""
     wanted, _ = slots(english)
     got, problems = slots(translation)
     problems = list(problems) + percent_problems(english, translation)
@@ -514,6 +514,25 @@ def one_is_exactly_one(language):
         return [number for number in range(1001) if one_selects(language, number)] == [1]
     except KeyError:
         return False
+
+
+# Plural categories other than `one` that select a single exact integer in CLDR and `PluralRules.swift`:
+# Arabic `zero` (0) and `two` (2), and Hebrew `two` (2). (`one` is decided from ONE_RULES above.)
+_EXACT_NON_ONE_CATEGORIES = {
+    "ar": frozenset({"zero", "two"}),
+    "he": frozenset({"two"}),
+}
+
+
+def plural_form_is_exact(language, category):
+    """Whether `category` in `language` selects a single exact integer (1 for English `one`, 0/1/2 for Arabic
+    `zero`/`one`/`two`, 1/2 for Hebrew `one`/`two`), so a translation of that form may leave out the number placeholder
+    and name the count in words."""
+    if not category:
+        return False
+    if category == "one":
+        return one_is_exactly_one(language)
+    return category in _entry_or(_EXACT_NON_ONE_CATEGORIES, language, frozenset())
 
 
 def _choice(items):

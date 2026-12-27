@@ -725,7 +725,7 @@ package enum TextFileDecoder {
     /// the C1 control characters of the same value there, so every byte has
     /// a character; Foundation's own decoder refuses a whole file holding
     /// any of the five.
-    private static let windows1252C1Range: [Unicode.Scalar] = [
+    package static let windows1252C1Range: [Unicode.Scalar] = [
         "\u{20AC}", "\u{0081}", "\u{201A}", "\u{0192}", "\u{201E}", "\u{2026}", "\u{2020}", "\u{2021}",
         "\u{02C6}", "\u{2030}", "\u{0160}", "\u{2039}", "\u{0152}", "\u{008D}", "\u{017D}", "\u{008F}", // l10n: no (a character or encoding name, not interface text)
         "\u{0090}", "\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}", "\u{2022}", "\u{2013}", "\u{2014}",

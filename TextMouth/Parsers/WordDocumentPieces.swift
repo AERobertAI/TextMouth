@@ -347,19 +347,10 @@ package struct WordPieceTable {
 
     // MARK: Windows-1252
 
-    /// The code units of Windows-1252's bytes 0x80 to 0x9F; every other byte
-    /// is the code unit of the same number (as in Latin-1). The five bytes
-    /// Windows-1252 leaves undefined keep their control characters, which the
-    /// reader drops.
-    private static let windows1252Upper: [UInt16] = [
-        0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
-        0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
-        0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-        0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-    ]
-
     /// The UTF-16 code unit of the Windows-1252 byte `byte`.
     private static func unicode(ofWindows1252 byte: UInt8) -> UInt16 {
-        (0x80...0x9F).contains(byte) ? windows1252Upper[Int(byte) - 0x80] : UInt16(byte)
+        (0x80...0x9F).contains(byte)
+            ? UInt16(truncatingIfNeeded: TextFileDecoder.windows1252C1Range[Int(byte - 0x80)].value)
+            : UInt16(byte)
     }
 }
