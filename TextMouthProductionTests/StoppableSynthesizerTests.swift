@@ -654,6 +654,30 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertNil(heldKeeper)
     }
 
+    /// A stop as the reader closes can clear the next passage before
+    /// the first stop reports. A late word must still get a stop even
+    /// after the first cancel releases the whole abandoned queue.
+    func testClosingBeforeTheFirstCancelGuardsALateWordWithoutKeepingTheSecondStop() {
+        let keeper = SynthesizerKeeper()
+        let system = SilentSystemSynthesizer()
+        keeper.attach(system)
+        system.takesStops = true
+        let first = Self.utterance("first")
+        let next = Self.utterance("next")
+        keeper.speak(first, on: system)
+        XCTAssertTrue(keeper.stop(system, at: .immediate))
+        keeper.speak(next, on: system)
+        keeper.letGoAsTheOwnerGoes()
+        XCTAssertEqual(system.stops, 2)
+        XCTAssertTrue(keeper.holdsAnything(on: system))
+        report(.cancel, of: first, on: system)
+        XCTAssertFalse(keeper.holdsAnything(on: system))
+        report(.word, of: next, on: system)
+        XCTAssertEqual(system.stops, 3)
+        XCTAssertNil(system.delegate)
+        report(.cancel, of: next, on: system)
+    }
+
     /// A finish for the first stop must not end a second stop's work or
     /// a new utterance. The live owner hears each report exactly once.
     func testAFinishRacingAStopReleasesOnlyThatStopsQueue() {

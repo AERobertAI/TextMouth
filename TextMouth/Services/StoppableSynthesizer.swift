@@ -30,7 +30,7 @@ struct SynthesizerQueue<System: AnyObject, Utterance: AnyObject> {
 
     /// Whether ending one utterance needs special treatment by its delegate.
     enum End {
-        case ordinary, clearedAtFinish, systemCancel
+        case ordinary, guardLateStart, systemCancel
     }
 
     /// Outstanding reports, oldest first, and the most recent stop number.
@@ -96,9 +96,17 @@ struct SynthesizerQueue<System: AnyObject, Utterance: AnyObject> {
         let stop = entries[index].stoppedBy
         forget(on: system, before: index + 1)
         if let stop {
-            let held = entries.count
-            entries.removeAll { $0.stoppedBy == stop }
-            if !cancelled && entries.count < held { return .clearedAtFinish }
+            // A later stop before this report can have cleared the next
+            // passage without earning an end of its own. Release it only
+            // if abandoned, guarding against a start already on its way.
+            var guardStart = false
+            entries.removeAll { entry in
+                guard entry.synthesizer === system, let group = entry.stoppedBy,
+                      group == stop || entry.letGoAt != nil else { return false }
+                if !cancelled || group != stop { guardStart = true }
+                return true
+            }
+            if guardStart { return .guardLateStart }
         } else if cancelled {
             discard(system)
             return .systemCancel
@@ -462,9 +470,9 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
         let wasLetGo = letGoTime(of: synthesizer) != nil
         let end = queue.ended(utterance, on: synthesizer, cancelled: cancelled)
         if end == .systemCancel && !wasLetGo { onSystemCancel?(synthesizer) }
-        if end == .clearedAtFinish && current === synthesizer { currentMayStartLate = true }
+        if end == .guardLateStart && current === synthesizer { currentMayStartLate = true }
         if wasLetGo || current !== synthesizer {
-            detachIfIdle(synthesizer, mayStartLate: end == .clearedAtFinish)
+            detachIfIdle(synthesizer, mayStartLate: end == .guardLateStart)
         }
         guard wasLetGo else { return owner }
         keepWhileHoldingWhatWasLetGo()

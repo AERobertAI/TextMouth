@@ -40,12 +40,35 @@ final class SynthesizerQueueTests: XCTestCase {
         queue.recordStop(true, on: system)
         queue.hand(next, to: system)
 
-        XCTAssertEqual(queue.ended(first, on: system, cancelled: false), .clearedAtFinish)
+        XCTAssertEqual(queue.ended(first, on: system, cancelled: false), .guardLateStart)
         XCTAssertEqual(queue.entries.map(\.utterance), [second, next])
         XCTAssertEqual(queue.ended(second, on: system, cancelled: true), .ordinary)
         XCTAssertEqual(queue.entries.map(\.utterance), [next])
         XCTAssertEqual(queue.ended(next, on: system, cancelled: false), .ordinary)
         XCTAssertTrue(queue.entries.isEmpty)
+    }
+
+    /// Two stops can have only one end to report. Once the owner goes,
+    /// release both stopped groups, but leave another system alone.
+    func testClosingDuringTwoStopsNeedsOnlyOneEnd() {
+        for cancelled in [false, true] {
+            var queue = Queue()
+            let system = NSObject()
+            let other = NSObject()
+            let first = NSObject()
+            let unrelated = NSObject()
+            queue.hand(first, to: system)
+            queue.recordStop(true, on: system)
+            queue.hand(unrelated, to: other)
+            XCTAssertTrue(queue.abandon(other))
+            queue.recordStop(true, on: other)
+            queue.hand(NSObject(), to: system)
+            XCTAssertTrue(queue.abandon(system))
+            queue.recordStop(true, on: system)
+
+            XCTAssertEqual(queue.ended(first, on: system, cancelled: cancelled), .guardLateStart)
+            XCTAssertEqual(queue.entries.map(\.utterance), [unrelated])
+        }
     }
 
     /// A system cancel abandons the rest of only that system's queue.

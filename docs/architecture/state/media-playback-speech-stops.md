@@ -47,6 +47,7 @@ It releases older previews, including ones stopped before closing that have yet 
 Even when a worker frees `SpeechService`, the keeper stops speech and the timers and rendered audio stop on the main thread.
 Each accepted stop marks only the utterances it reached first.
 A finish racing that stop releases the queue the stop cleared, without waiting for a cancellation that may never come.
+When the owner has left, that first finish or cancellation also releases words a later stop cleared on the same synthesizer.
 If a start from that queue is already on its way when the owner leaves, a shared delegate stops it without keeping the synthesizer alive.
 The keeper clears its delegate on an idle synthesizer when the owner goes away or replaces it, and on a busy one when it has no more reports to give.
 After a system cancellation, the next preview uses a fresh synthesizer even when the voice picker has no delegate of its own.
