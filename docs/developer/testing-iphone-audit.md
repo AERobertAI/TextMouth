@@ -48,7 +48,7 @@ Part of [TextMouth's documentation](../../README.md).
   - **Large text, by element:** `librarySummary` is the Dynamic Type finding ("partially unsupported") on the Library's summary row, matched by the first words of its label, "1 book."
     The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots), and the cause is unknown.
     The same finding is accepted on Add to Library's later rows and their summaries (`addFeedRow` and the others), and on the choice in force in List and download, whose words `PhoneValueRowTests` measures growing (FU61).
-    `PhoneWholeWordsTests` measures Transcribe Audio's language caption and Download button against the height their words need at the largest size (`TRANSCRIBE_SIZE`).
+    At the largest size, `PhoneWholeWordsTests` measures Transcribe Audio’s caption and Download button alone and `testTranscribeAudioHoldsBothRowsAtTheLargestText` measures and audits them together without those exceptions (`TRANSCRIBE_SIZE`).
   - **Large text, with no element**, used only on the audits of `LargeTextUITests`, and matched by an empty label, the kind, and Apple's exact words:
     - `unnamedUnsupported`: "Dynamic Type font sizes are unsupported".
       Probably the system stepper's minus and plus, which iOS does not grow, but this is unproven.

@@ -164,14 +164,10 @@ final class LargeTextUITests: TextMouthUITestCase {
         XCTAssertTrue(label.exists, "No sleep timer switch label in Settings after \(swipes) swipes:\n\(app.debugDescription)")
         try waitUntilStill(app)
         let frame = label.frame
-        let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
-        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
-        let needed = ("Close sleep timer sheet after setting a timer" as NSString).boundingRect(
-            with: CGSize(width: frame.width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font],
-            context: nil
-        ).height
+        let needed = Self.wrappedHeight(
+            of: "Close sleep timer sheet after setting a timer", style: .body, width: frame.width,
+            at: .accessibilityExtraExtraExtraLarge
+        )
         print("SLEEP-LABEL frame \(frame), needs \(needed) points at that width")
         // A whole point to spare: before the fix the frame was 249.33 for words measuring 249.25, a fit so exact that the audit
         // read it as clipped in some runs.

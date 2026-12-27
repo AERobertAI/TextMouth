@@ -92,6 +92,21 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Transcribe Audio
 
+    /// At both sizes a silent book with a missing speech model offers Download.
+    private func transcriptionActions(textSize: String? = nil) throws -> XCUIApplication {
+        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
+        let app = try launchIntoTheReader(sendingBookAt: book, textSize: textSize, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
+        let command = app.buttons["Transcribe Audio…"]
+        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        return app
+    }
+
+    /// The download goes on to name the model's language and size.
+    private static let downloadStart = "Download the"
+    private static let languageCaption = "Choose the language in Settings, Transcription."
+    private static let transcribeTitle = "Transcribe Harbour Survey"
+
     /// An audiobook's Book Actions offer Transcribe Audio… and Attach Transcript… after Edit Audio… (DR27), in the
     /// Mac's Book menu's order. The Transcribe Audio sheet, on a phone whose speech model is not downloaded (the
     /// launch scripts that, so the test reads the same sheet on any device), reads its title, Cancel and Transcribe,
@@ -99,27 +114,20 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// the Download button, and passes the audit but for Apple's two findings on its caption and Download button (below).
     /// Nothing is pressed but Cancel: nothing downloads, and nothing is transcribed or played.
     func testTheTranscribeAudioSheetHasItsOrder() throws {
-        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
-
-        let command = app.buttons["Transcribe Audio…"]
-        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        let app = try transcriptionActions()
         assertOrder(
             ["Export this book", "Edit Audio…", "Transcribe Audio…", "Attach Transcript…"],
             in: try elementsInOrder(of: app)
         )
         XCTAssertFalse(app.buttons["Delete Transcript…"].exists, "a book with no transcript is offered its deletion")
-        command.tap()
+        app.buttons["Transcribe Audio…"].tap()
 
-        let title = "Transcribe Harbour Survey"
-        // Where the language is chosen, and the beginning of the Download button's words, which go on to name the model's
-        // language and size ("Download the English model, about 140 MB").
-        let caption = "Choose the language in Settings, Transcription."
-        let downloadStart = "Download the"
+        let title = Self.transcribeTitle
+        let caption = Self.languageCaption
+        let downloadStart = Self.downloadStart
         XCTAssertTrue(app.navigationBars[title].appears(within: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
         // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
-        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", downloadStart)).firstMatch
+        let download = button(beginning: downloadStart, in: app)
         XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["Transcribe"].isEnabled, "Transcribe can be pressed with no speech model")
 
@@ -151,6 +159,37 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
+    }
+
+    /// Compare the isolated rows in PhoneWholeWordsTests with the real
+    /// sheet at the largest size. Bring both clear of the scroll's edges
+    /// before measuring and auditing them. Neither row has an exception here.
+    func testTranscribeAudioHoldsBothRowsAtTheLargestText() throws {
+        let app = try transcriptionActions(textSize: Self.largestText)
+        let title = Self.transcribeTitle
+        tap(app.buttons["Transcribe Audio…"], until: app.navigationBars[title], in: app, what: "Transcribe Audio…")
+        let caption = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.languageCaption)).firstMatch
+        let download = button(beginning: Self.downloadStart, in: app)
+        try scrollToTheRun(from: caption, through: download, in: app)
+        try waitUntilStill(app)
+        XCTAssertGreaterThanOrEqual(caption.frame.minY + Self.frameRounding, app.navigationBars[title].frame.maxY)
+        XCTAssertLessThanOrEqual(download.frame.maxY, app.frame.maxY + Self.frameRounding)
+        for (row, style) in [(caption, UIFont.TextStyle.caption1), (download, .body)] {
+            let frame = row.frame
+            let needed = Self.wrappedHeight(
+                of: row.label, style: style, width: frame.width + Self.frameRounding,
+                at: .accessibilityExtraExtraExtraLarge
+            )
+            print("TRANSCRIBE_SIZE sheet \(style.rawValue) frame \(frame), needs \(needed)")
+            XCTAssertGreaterThanOrEqual(frame.height + Self.frameRounding, needed, row.label)
+        }
+        XCTAssertLessThanOrEqual(caption.frame.maxY, download.frame.minY + Self.frameRounding)
+        try audit(
+            app, screen: "Transcribe Audio at the largest text", types: [.dynamicType, .textClipped],
+            accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")],
+            acceptingTextCutByTheScroll: true
+        )
+        closeSheet(titled: title, with: "Cancel", in: app)
     }
 
     // MARK: - Settings
