@@ -379,6 +379,26 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertGreaterThan(unnamed.last?.left ?? 0, 0)
     }
 
+    /// Three to eight channels that nothing names are taken for the usual
+    /// ones: the fronts keep their sides, the third is in both ears alike,
+    /// where speech would be, and none but the low-frequency one, the fourth
+    /// of six or more, is lost. Of more, each is in both ears.
+    func testChannelsThatNothingNamesAreTakenForTheUsualOnes() {
+        for channels in 3...8 {
+            let gains = OwnAudioSamples.stereoGains(channels: channels, mask: nil)
+            XCTAssertEqual(OwnAudioSamples.assumedLayouts[channels]?.mask.nonzeroBitCount, channels)
+            guard gains.count == channels else { return XCTFail("\(channels) channels have \(gains.count) gains") }
+            XCTAssertGreaterThan(gains[0].left, gains[0].right)
+            XCTAssertGreaterThan(gains[1].right, gains[1].left)
+            XCTAssertEqual(gains[2].left, gains[2].right)
+            let lost = gains.indices.filter { gains[$0].left == 0 && gains[$0].right == 0 }
+            XCTAssertEqual(lost, channels >= 6 ? [3] : [], "\(channels) channels")
+        }
+        let many = OwnAudioSamples.stereoGains(channels: 9, mask: nil)
+        XCTAssertEqual(many.count, 9)
+        XCTAssertTrue(many.allSatisfy { $0.left > 0 && $0.left == $0.right })
+    }
+
     /// Two channels are one only when every sample of the two is the same,
     /// whatever the samples are, a float's bit pattern among them.
     func testTwoChannelsAreOneOnlyWhileTheyAreTheSame() {

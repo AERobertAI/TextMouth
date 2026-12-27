@@ -144,7 +144,8 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
     Its tags and markers are read from the AIFF-C itself.
 - **What differs from afconvert's file:**
   - The encoder is AVAssetWriter's, not afconvert's, given the same codec, rate, channels, and bit rate.
-  - More than two channels are mixed by `OwnAudioSamples.stereoGains`, and a layout the file does not state is taken as FFmpeg's default, where the Mac refuses.
+  - More than two channels are mixed by `OwnAudioSamples.stereoGains`, from the loudspeakers the file names (`channel_mask`), in whose order the session writes them whatever the file's own is (`settle_channels`).
+    Of more than eight that the file does not name, each goes to both ears, where the Mac refuses.
   - Opus in CAF is written at 48,000 Hz, FFmpeg's decoding rate, not the CAF's stated rate.
   - A raw stream's estimated length can move the AAC rate one standard step.
 - **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.

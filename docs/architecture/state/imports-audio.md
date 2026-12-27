@@ -82,13 +82,15 @@ The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can
 FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
 
 ## Audio of more than two channels
-<!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, stereo, channel layout, centre channel, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, channel layout, centre channel, assumedLayouts, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift -->
 
 Audio of more than two channels (maximumChannels is 2) takes two steps (write(_:to:info:target:using:)):
 - downmixArguments writes a hidden stereo CAF ("`.<UUID>.audio-downmix.caf`", linear PCM, 16 bits for AAC and the lossless depth (24 for 17 to 20 bits), with -c 2 --mix, because without --mix afconvert drops channels by position and a PCM source's centre came out silent), and
 - afconvertArguments encodes that file, which is removed as soon as the second step ends.
 
-Before the first step the volume's free space must hold the PCM file and a 512 MB reserve (downmixBytesNeeded(duration:target:), Failure.notEnoughSpace), and a source of more than two channels that names no layout is refused (Failure.unlabelledChannels).
+Before the first step the volume's free space must hold the PCM file and a 512 MB reserve (downmixBytesNeeded(duration:target:), Failure.notEnoughSpace).
+Of a source that names no layout (AudioFileInfo.hasChannelLayout), afconvert would keep the first two channels, often not the speech.
+So for three to eight channels downmixArguments names the usual layout, `-l MPEG_5_1_A -l Stereo` for six (OwnAudioSamples.assumedLayouts, which both apps mix by), and with more the source is refused (Failure.unlabelledChannels).
 Apple's normalized mix puts the centre in both channels about 10.7 dB down for PCM and 13.7 dB down for AC-3, measured on macOS 26.3.1.
 
 ## What watches a conversion

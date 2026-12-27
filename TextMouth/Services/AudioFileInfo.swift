@@ -34,10 +34,10 @@ struct AudioFileInfo: Equatable, Sendable {
     let isFloat: Bool
     /// Whether the file says which channel is which (a layout such as
     /// "5.1 (L C R Ls Rs LFE)"), as afinfo prints it for the track or its
-    /// format. False when the layout is "NA" or only "Discrete" channels:
-    /// a mix to stereo then cannot tell the centre from a rear channel.
-    /// True when afinfo prints no layout at all (nothing is known against
-    /// the file).
+    /// format. False when the layout is "NA", only "Discrete" channels, or
+    /// only unknown ones, "6.0 (? ? ? ? ? ?)": a mix to stereo then cannot
+    /// tell the centre from a rear channel. True when afinfo prints no
+    /// layout at all (nothing is known against the file).
     var hasChannelLayout = true
     /// The first track's markers, as afinfo lists them (FMT17): a WAVE
     /// file's cue points with their labels, an AIFF file's MARK chunk, a CAF
@@ -335,12 +335,15 @@ struct AudioFileInfo: Equatable, Sendable {
 
         /// Whether the layouts afinfo printed (the track's, and its format's,
         /// where AAC in an .m4a keeps it) say which channel is which: any
-        /// one that is named and not "NA" or "Discrete" does; all absent
-        /// counts as saying so.
+        /// one that is named and not "NA", "Discrete", or a "?" for every
+        /// channel does; all absent counts as saying so.
         private static func hasChannelLayout(_ layouts: String?...) -> Bool {
             let printed = layouts.compactMap { trimmed($0) }
             guard !printed.isEmpty else { return true }
-            return printed.contains { $0 != "NA" && !$0.isEmpty && !$0.localizedCaseInsensitiveContains("discrete") }
+            return printed.contains { layout in
+                let isUnknown = layout.contains("?") && !layout.contains(where: \.isLetter)
+                return layout != "NA" && !layout.isEmpty && !isUnknown && !layout.localizedCaseInsensitiveContains("discrete")
+            }
         }
 
         /// `text` without the white space around it; nil stays nil.

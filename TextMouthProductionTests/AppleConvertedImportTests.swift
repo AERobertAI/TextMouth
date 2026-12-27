@@ -323,6 +323,74 @@ final class AppleConvertedImportTests: XCTestCase {
         }
     }
 
+    // MARK: - More Than Two Channels
+
+    /// The two ears of `file`, a stereo .m4a of Apple Lossless that a
+    /// conversion wrote, its samples from -1 to 1: read by Apple's audio file
+    /// reader on the Mac, and on the iPhone, whose unit tests name no audio
+    /// framework, by the FFmpeg in the app.
+    private func ears(of file: URL) async throws -> [[Float]] {
+        #if os(macOS)
+        let samples = try samplesOfConvertedFile(at: file).map { Float($0) / Float(Int32.max) }
+        #else
+        let seconds = TestMachine.allowed(20)
+        let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 1_073_741_824, maximumStalledSeconds: seconds)
+        let run = try await runFFmpegHelper(try bundledFFmpegHelper(), ["decode", "mov", file.path], limits: limits)
+        var stream = FFmpegHelperStream(data: Data(run.bytes))
+        let report = try await stream.readReport()
+        XCTAssertEqual([report.channels, report.bits], [2, 16], file.lastPathComponent)
+        var samples: [Float] = []
+        while let block = try await stream.nextBlock() { samples += block.map { Float($0) / 32_768 } }
+        #endif
+        return (0..<2).map { ear in stride(from: ear, to: samples.count, by: 2).map { samples[$0] } }
+    }
+
+    /// Every channel of a file of more than two is heard in the ears its
+    /// loudspeaker is for, on both apps alike: each holds a tone of its own,
+    /// and each ear of the .m4a has as much of it as TextMouth's own mix
+    /// gives, within 3 dB of afconvert's on the Mac, or none. A file that
+    /// names no loudspeakers, numbers its channels, or marks each as unknown
+    /// is taken for the usual layout of that many, up to eight, with the
+    /// third channel, where speech would be, in both ears (FU58). One that
+    /// keeps its 5.1 in another order than a WAVE file's is heard by its own.
+    func testEveryChannelIsHeardWhereItsLoudspeakerIs() async throws {
+        typealias Samples = AppleConvertedSamples
+        /// Core Audio's three other orders of 5.1 (`kAudioChannelLayoutTag_MPEG_5_1_B`, `_C`, and `_D`), with the
+        /// place of each of the file's channels in a WAVE file's order: the centre fifth, second, and first.
+        let orders: [(name: String, layout: Samples.CAFLayout?, places: [Int])] = [
+            ("sides before the centre", Samples.CAFLayout(tag: 122 << 16 | 6), [0, 1, 4, 5, 2, 3]),
+            ("centre between the fronts", Samples.CAFLayout(tag: 123 << 16 | 6), [0, 2, 1, 4, 5, 3]),
+            ("centre first", Samples.CAFLayout(tag: 124 << 16 | 6), [2, 0, 1, 4, 5, 3]),
+        ]
+        let unnamed = (3...8).map { (name: "\($0) unnamed", layout: Samples.CAFLayout?.none, places: Array(0..<$0)) }
+        let unmarked = [Samples.CAFLayout.discrete(6), .unknown(6)].enumerated().map {
+            (name: "six that say nothing \($0)", layout: Optional($1), places: Array(0..<6))
+        }
+        let tool = try converter()
+        for file in unnamed + unmarked + orders {
+            let channels = file.places.count
+            let folder = try makeSandboxDirectory("many-channels")
+            let source = try Samples.manyChannelCAF(file.name, channels: channels, layout: file.layout, in: folder)
+            let conversion = try await ImportAudioConverter.convert(source, using: tool)
+            let gains = OwnAudioSamples.stereoGains(channels: channels, mask: nil)
+            for (ear, samples) in try await ears(of: conversion.converted).enumerated() {
+                XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, file.name)
+                for (channel, place) in file.places.enumerated() {
+                    let heard = ToneMeasurement.amplitude(
+                        of: Samples.channelTone(channel), in: samples, sampleRate: Samples.cafSampleRate) / Samples.channelToneLevel
+                    guard let gain = gains[checked: place] else { return XCTFail("\(file.name): no gain for channel \(channel)") }
+                    let wanted = ear == 0 ? gain.left : gain.right
+                    let label = "\(file.name): channel \(channel) in ear \(ear)"
+                    if wanted == 0 {
+                        XCTAssertLessThan(heard, 0.01, label)
+                    } else {
+                        XCTAssertEqual(20 * log10(max(heard, 1e-6) / wanted), 0, accuracy: 3, label)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Importing
 
     /// Each sample imports as an .m4a with the expected codec, book

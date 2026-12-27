@@ -2,8 +2,9 @@ import Foundation
 
 /// Samples the tests of FMT55 build, which the repository's own lack: an
 /// AIFF-C file and a CAF file with markers, a CAF file whose sound is in a
-/// codec TextMouth's FFmpeg does not decode, a CAF file with the chunks of
-/// an HE-AAC file, and damaged copies of a sample.
+/// codec TextMouth's FFmpeg does not decode, CAF files of many channels, a
+/// CAF file with the chunks of an HE-AAC file, and damaged copies of a
+/// sample.
 /// Each is built by hand from its format's specification, with no Core Audio
 /// call, so the iPhone's unit bundle shares the file.
 enum AppleConvertedSamples {
@@ -22,18 +23,20 @@ enum AppleConvertedSamples {
     /// The sample rate of the CAF files built here, in hertz: the samples' own.
     static let cafSampleRate: Double = 22_050
 
-    /// A CAF file's header and its `desc` chunk, of mono sound at `rate`
+    /// A CAF file's header and its `desc` chunk, of sound at `rate`
     /// (`cafSampleRate` unless given) in the codec `format`, with packets of
     /// `bytesPerPacket` bytes (0: each its own size) and `framesPerPacket`
-    /// frames, and `bits` bits a sample.
+    /// frames, `bits` bits a sample, and `channels` channels (one unless
+    /// given).
     private static func cafStart(
-        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate
+        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate,
+        channels: UInt32 = 1
     ) -> [UInt8] {
         // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
-        // whole numbers, for linear PCM), the packet's bytes and frames, one channel, and the bits.
+        // whole numbers, for linear PCM), the packet's bytes and frames, the channels, and the bits.
         let description = joinedBytes(
             big(rate.bitPattern), Array(format.utf8), big(UInt32(0)),
-            big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(bits)
+            big(bytesPerPacket), big(framesPerPacket), big(channels), big(bits)
         )
         return joinedBytes(Array("caff".utf8), big(UInt16(1)), big(UInt16(0)), cafChunk("desc", description))
     }
@@ -76,6 +79,49 @@ enum AppleConvertedSamples {
         let bytes = cafStart(format: "lpcm", bytesPerPacket: 2, framesPerPacket: 1, bits: 16) + info
             + cafChunk("mark", marks) + cafChunk("strg", table + names) + cafData(samples)
         return try write(bytes, named: "Harbour Talk.caf", in: folder)
+    }
+
+    /// What a CAF file of many channels says of its loudspeakers: a layout
+    /// tag of Core Audio's, and a label for each channel where the tag (0)
+    /// says that they follow.
+    struct CAFLayout {
+        let tag: UInt32
+        var labels: [UInt32] = []
+
+        /// The channels are numbered only (`kAudioChannelLayoutTag_DiscreteInOrder`).
+        static func discrete(_ channels: Int) -> CAFLayout { CAFLayout(tag: 147 << 16 | UInt32(channels)) }
+        /// Each channel is marked, as unknown (`kAudioChannelLabel_Unknown`).
+        static func unknown(_ channels: Int) -> CAFLayout {
+            CAFLayout(tag: 0, labels: [UInt32](repeating: .max, count: channels))
+        }
+    }
+
+    /// How loud the tone of each channel of `manyChannelCAF` is, of 1.
+    static let channelToneLevel = 0.1
+
+    /// The tone that channel number `channel` of `manyChannelCAF` holds, in
+    /// hertz: a whole number of turns a second, each its own.
+    static func channelTone(_ channel: Int) -> Double { Double(300 + 110 * channel) }
+
+    /// "`name`.caf" in `folder`: a second of 16-bit PCM at `cafSampleRate`
+    /// in `channels` channels, each with a tone of its own (`channelTone(_:)`),
+    /// that names their loudspeakers as `layout` says, or not at all.
+    static func manyChannelCAF(_ name: String, channels: Int, layout: CAFLayout? = nil, in folder: URL) throws -> URL {
+        var samples: [UInt8] = []
+        for frame in 0..<Int(cafSampleRate) {
+            for channel in 0..<channels {
+                let turns = channelTone(channel) * Double(frame) / cafSampleRate
+                samples += big(Int16(channelToneLevel * 32_767 * sin(2 * .pi * turns)))
+            }
+        }
+        // The tag, no bitmap, the count of descriptions; each a label, flags, and three coordinates.
+        let chunk = layout.map { layout in
+            cafChunk("chan", big(layout.tag) + big(UInt32(0)) + big(UInt32(layout.labels.count))
+                + layout.labels.flatMap { big($0) + [UInt8](repeating: 0, count: 16) })
+        }
+        let start = cafStart(
+            format: "lpcm", bytesPerPacket: UInt32(2 * channels), framesPerPacket: 1, bits: 16, channels: UInt32(channels))
+        return try write(start + (chunk ?? []) + cafData(samples), named: "\(name).caf", in: folder)
     }
 
     /// "Clip.caf" in `folder`: a CAF file that says its sound is Apple's

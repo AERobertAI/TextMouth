@@ -173,9 +173,10 @@ enum ImportAudioConverter {
         /// a downmix and the room to spare (`downmixBytesNeeded`); nothing
         /// was run. `bytesNeeded` is the free space it needs.
         case notEnoughSpace(fileName: String, bytesNeeded: Int64)
-        /// The file has `channels` channels (more than two) and does not say
-        /// which is which, so a mix to stereo would keep two arbitrary
-        /// channels, often not the speech. Nothing was run.
+        /// The file has `channels` channels, more than any layout TextMouth
+        /// takes for granted (`OwnAudioSamples.assumedLayouts`), and does not
+        /// say which is which, so afconvert would keep the first two, often
+        /// not the speech. Nothing was run.
         case unlabelledChannels(fileName: String, channels: Int)
         /// One of TextMouth's own readers (`OwnAudioFormat`) gave the file
         /// up, for `problem`: it is damaged, cut short, or of a form the
@@ -466,8 +467,9 @@ enum ImportAudioConverter {
         /// Whether the file says which channel is which. Always true for an
         /// Ogg file, whose channel order its specification fixes, and for
         /// mono and stereo; false only for a file of more than two channels
-        /// that gives no layout (`AudioFileInfo.hasChannelLayout`), which
-        /// cannot be mixed to stereo (`Failure.unlabelledChannels`).
+        /// that gives no layout (`AudioFileInfo.hasChannelLayout`), which is
+        /// mixed to stereo as the usual one for that many channels
+        /// (`OwnAudioSamples.assumedLayouts`).
         var hasChannelLayout = true
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
         /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
@@ -795,16 +797,19 @@ enum ImportAudioConverter {
     /// the centre channel came out silent in both channels (-93 dBFS
     /// against the centre's -21 dBFS); with it both channels carry the
     /// centre, 10.7 dB down (the normalized ITU downmix). AC-3 and E-AC-3
-    /// are mixed by their own decoder either way. A PCM source with no
-    /// channel layout cannot be mixed: afconvert keeps its first two
-    /// channels, so `convert` refuses it first (`Failure.unlabelledChannels`).
+    /// are mixed by their own decoder either way. Of a source that does not
+    /// say which channel is which, afconvert keeps the first two, so it is
+    /// told what `info`'s channels are taken for
+    /// (`OwnAudioSamples.assumedLayouts`): with two layouts, the first is the
+    /// source's and the second the output's.
     /// These arguments are in this one function so that the mix
     /// can be changed in one place.
-    static func downmixArguments(from input: URL, to output: URL, target: Target) -> [String] {
-        [
+    static func downmixArguments(from input: URL, to output: URL, info: SourceInfo, target: Target) -> [String] {
+        let assumed = info.hasChannelLayout ? nil : OwnAudioSamples.assumedLayouts[info.channels]
+        return [
             "-f", "caff", "-d", "LEI\(downmixBitDepth(for: target))@\(Int(target.sampleRate))", // l10n: no (afconvert's arguments)
-            "-c", String(maximumChannels), "--mix", input.path, output.path,
-        ]
+            "-c", String(maximumChannels), "--mix",
+        ] + (assumed.map { ["-l", $0.coreAudioName, "-l", "Stereo"] } ?? []) + [input.path, output.path]
     }
 
     // MARK: - The Converting Process
@@ -820,9 +825,9 @@ enum ImportAudioConverter {
         /// PCM, from `input`, a source of more than two channels: step 1 of
         /// a downmix. Afconvert's by default; a test's stand-in replaces it
         /// together with `command`, so it drives each step.
-        var downmixCommand: @Sendable (_ input: URL, _ output: URL, _ target: Target)
-            -> (executable: URL, arguments: [String]) = { input, output, target in
-                (URL(fileURLWithPath: "/usr/bin/afconvert"), downmixArguments(from: input, to: output, target: target))
+        var downmixCommand: @Sendable (_ input: URL, _ output: URL, _ info: SourceInfo, _ target: Target)
+            -> (executable: URL, arguments: [String]) = { input, output, info, target in
+                (URL(fileURLWithPath: "/usr/bin/afconvert"), downmixArguments(from: input, to: output, info: info, target: target))
             }
         /// The bytes free on the volume that holds the given folder, or nil
         /// when unknown (the conversion then goes on). The real reading by
@@ -991,8 +996,10 @@ enum ImportAudioConverter {
         guard info.sampleRate.isFinite, info.sampleRate <= maximumCappedSampleRate else {
             throw Failure.unreadable(fileName: name)
         }
-        // Without a layout afconvert keeps the first two channels, and the speech is often the third.
-        if needsDownmix(info), !info.hasChannelLayout {
+        // Told of no layout, afconvert keeps the first two channels, and the speech is often the third. The mix for
+        // TextMouth's own readers keeps every one.
+        if needsDownmix(info), !info.hasChannelLayout, info.ownReader == nil,
+           OwnAudioSamples.assumedLayouts[info.channels] == nil {
             throw Failure.unlabelledChannels(fileName: name, channels: info.channels)
         }
         let bytesBefore = fileSize(of: source)
@@ -1097,7 +1104,7 @@ enum ImportAudioConverter {
         }
         defer { try? FileManager.default.removeItem(at: stereo) }
         try await run(
-            tool.downmixCommand(source, stereo, target), named: name, duration: info.duration, tool: tool,
+            tool.downmixCommand(source, stereo, info, target), named: name, duration: info.duration, tool: tool,
             watching: stereo, cap: outputCap(of: .downmix, duration: info.duration, target: target)
         )
         // What step 1 wrote: linear PCM in stereo, at the rate and depth step 2 keeps.

@@ -221,7 +221,7 @@ enum OwnAudioConverter {
         // Sixteen bits go to the encoder as they are; anything wider in 32-bit numbers.
         let container = bits <= 16 ? 16 : 32
         let gains = stream.channels > target.channels
-            ? OwnAudioSamples.stereoGains(channels: stream.channels, mask: stream.channelMask ?? 0) : []
+            ? OwnAudioSamples.stereoGains(channels: stream.channels, mask: stream.channelMask) : []
         let settings = AudioRenderSettings(
             format: target.appleLosslessBitDepth == nil ? .aacM4A : .alacM4A,
             sampleRate: target.sampleRate, channels: target.channels, bitRate: target.bitRate,

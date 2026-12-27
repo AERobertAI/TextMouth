@@ -42,11 +42,30 @@ package enum OwnAudioSamples {
         }
     }
 
+    /// What the channels of a file are taken for when it has three to eight
+    /// of them and does not say which is which, by their number: the
+    /// loudspeakers as a WAVE channel mask, and Core Audio's name for the
+    /// same ones in the same order, which afconvert is given, so that both
+    /// apps mix alike. They are the orders films and WAVE files keep. The
+    /// last of three is taken for the centre, where the speech would be; as
+    /// the low-frequency channel, FFmpeg's guess, nobody would hear it.
+    package static let assumedLayouts: [Int: (mask: UInt32, coreAudioName: String)] = [
+        3: (0x007, "MPEG_3_0_A"), // left, right, centre
+        4: (0x107, "MPEG_4_0_A"), // left, right, centre, back centre
+        5: (0x037, "MPEG_5_0_A"), // left, right, centre, back left and right
+        6: (0x03F, "MPEG_5_1_A"), // left, right, centre, low frequency, back left and right
+        7: (0x70F, "WAVE_6_1"),   // left, right, centre, low frequency, back centre, side left and right
+        8: (0x63F, "WAVE_7_1"),   // left, right, centre, low frequency, back left and right, side left and right
+    ]
+
     /// The left and right gains of each of `channels` channels laid out as
     /// `mask` says (its set bits, lowest first, name the channels in
     /// order; a channel past the mask's bits goes to both ears), scaled so
-    /// that neither ear can clip: each side's gains sum to at most 1.
-    package static func stereoGains(channels: Int, mask: UInt32) -> [(left: Double, right: Double)] {
+    /// that neither ear can clip: each side's gains sum to at most 1. With
+    /// no mask the channels are those of `assumedLayouts`, and past eight
+    /// each goes to both ears.
+    package static func stereoGains(channels: Int, mask: UInt32?) -> [(left: Double, right: Double)] {
+        let mask = mask ?? assumedLayouts[channels]?.mask ?? 0
         let bits = (0..<32).filter { mask & (UInt32(1) << UInt32($0)) != 0 }
         var gains = (0..<max(channels, 0)).map { index in
             index < bits.count ? stereoGains(forSpeakerBit: bits[index]) : (left: 0.5, right: 0.5)

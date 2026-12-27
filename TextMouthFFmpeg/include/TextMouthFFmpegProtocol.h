@@ -27,10 +27,10 @@
  *   name of the codec), stream (its index), streams, audio_streams, more_than_sound (1 when the
  *   file holds a stream other than sound and a cover picture), default (1 when the file marks it
  *   so), sample_rate, channels, stated_channels (the channels the file's header states, read
- *   before any sound is decoded; 0 when it states none), channel_mask (the loudspeakers, as a WAVE
- *   channel mask; 0 when unknown), sample_format (s16, s32, or f32, as the PCM records hold it),
- *   bits (of each sample:
- *   1 to 16 for s16, 17 to 32 for s32, 32 for f32), and, when the file says them, duration
+ *   before any sound is decoded; 0 when it states none), channel_mask (the loudspeakers the file
+ *   names for its channels, as a WAVE channel mask, in whose order the PCM records hold them; 0
+ *   when it names none), sample_format (s16, s32, or f32, as the PCM records hold it), bits (of
+ *   each sample: 1 to 16 for s16, 17 to 32 for s32, 32 for f32), and, when the file says them, duration
  *   (seconds, the stream's own), start_time (the stream's first timestamp in seconds),
  *   format_duration (the file's), picture_duration (the longest moving picture
  *   track's declared length in seconds), bit_rate (the stream's, in bits

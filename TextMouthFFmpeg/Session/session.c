@@ -87,9 +87,9 @@ enum { PCM_RECORD_TARGET = 256 * 1024 };
 /* The cap every open gives FFmpeg (tmff_set_allocation_cap), MAX_ALLOCATION_BYTES unless lowered. */
 static size_t allocation_cap = MAX_ALLOCATION_BYTES;
 
-/* The loudspeakers a WAVE channel mask names (its bits 0 to 17), which FFmpeg's native order
-   names with the same bits; a layout with any other bit is sent as unknown. */
-#define WAVE_CHANNEL_BITS 0x3FFFFull
+/* The loudspeakers a WAVE channel mask can name, by its bits 0 to 17: FFmpeg's channels 0 to 17
+   are the same ones. */
+#define WAVE_SPEAKERS 18
 
 /* The most errors in a row the decoder may give without a frame between: past them the file is
    damaged, rather than a decoder that answers every call with an error being asked for ever. It
@@ -188,7 +188,8 @@ struct tmff_session {
     /* The samples' form, from the first frame (a decode) or the decoder (a probe). */
     int sample_rate;
     int channels;
-    uint64_t channel_mask;
+    uint64_t channel_mask;          /* the loudspeakers they are (settle_channels); 0 when none is named */
+    int channel_order[TMFF_MAX_CHANNELS]; /* the decoder's channel written in each place of a frame */
     out_format out;
     int bits;
     int frame_format;               /* the decoder's AVSampleFormat the first frame had */
@@ -763,26 +764,28 @@ void tmff_session_close(tmff_session *session) {
  * The samples' form
  * ------------------------------------------------------------------------------------------- */
 
-/* The WAVE channel mask of `layout` with `channels` channels: its own in FFmpeg's native order,
-   FFmpeg's default for that many channels when it says none, and 0 (unknown) when it names a
-   loudspeaker past a WAVE mask's or does not hold as many channels. */
-static uint64_t wave_mask(const AVChannelLayout *layout, int channels) {
-    uint64_t mask = 0;
-    if (layout->order == AV_CHANNEL_ORDER_NATIVE) {
-        mask = layout->u.mask;
-    } else {
-        AVChannelLayout fallback;
-        memset(&fallback, 0, sizeof fallback);
-        av_channel_layout_default(&fallback, channels);
-        if (fallback.order == AV_CHANNEL_ORDER_NATIVE) {
-            mask = fallback.u.mask;
+/* Settles the loudspeakers the channels are, from the decoder's `layout`, and the order they are
+   written in. Where each channel is another loudspeaker of a WAVE mask's, they are written in the
+   mask's order, whatever the file's is: a CAF of 5.1 may keep the centre first, or fifth. Where
+   the file names no loudspeakers, or one that no mask has, the channels are written as they come
+   with the mask 0, and what they are taken for is the app's to say (OwnAudioSamples). */
+static void settle_channels(tmff_session *session, const AVChannelLayout *layout) {
+    int named = 0;
+    session->channel_mask = 0;
+    for (int speaker = 0; speaker < WAVE_SPEAKERS; speaker++) {
+        /* Negative for a loudspeaker the layout does not have, and for each when it names none. */
+        const int channel = av_channel_layout_index_from_channel(layout, (enum AVChannel)speaker);
+        if (channel >= 0 && channel < session->channels) {
+            session->channel_order[named++] = channel;
+            session->channel_mask |= 1ull << speaker;
         }
-        av_channel_layout_uninit(&fallback);
     }
-    if ((mask & ~WAVE_CHANNEL_BITS) != 0 || __builtin_popcountll(mask) != channels) {
-        return 0;
+    if (named != session->channels) {
+        session->channel_mask = 0;
+        for (int channel = 0; channel < TMFF_MAX_CHANNELS; channel++) {
+            session->channel_order[channel] = channel;
+        }
     }
-    return mask;
 }
 
 /* Settles the PCM records' form from a decoder's sample format `format` and depth `raw_bits`
@@ -1374,8 +1377,9 @@ static int take_next_source(tmff_session *session) {
     }
 }
 
-/* Appends `count` frames of `frame`, from frame position `from`, interleaved, to the PCM record
-   being made. Returns 0, or TMFF_EXIT_MEMORY when the record cannot grow. */
+/* Appends `count` frames of `frame`, from frame position `from`, interleaved in the order
+   settle_channels gave, to the PCM record being made. Returns 0, or TMFF_EXIT_MEMORY when the
+   record cannot grow. */
 static int append_frames(tmff_session *session, const AVFrame *frame, int from, int count) {
     const size_t width = session->out == OUT_S16 ? 2 : 4;
     if (reserve(session, (size_t)count * (size_t)session->channels * width) != 0) {
@@ -1383,7 +1387,7 @@ static int append_frames(tmff_session *session, const AVFrame *frame, int from, 
     }
     for (int position = from; position < from + count; position++) {
         for (int channel = 0; channel < session->channels; channel++) {
-            if (append_sample(session, frame, channel, position) != 0) {
+            if (append_sample(session, frame, session->channel_order[channel], position) != 0) {
                 return TMFF_EXIT_MEMORY;
             }
         }
@@ -1401,7 +1405,7 @@ static int adopt_first_form(tmff_session *session, AVFrame *frame, int raw_bits)
     }
     session->sample_rate = frame->sample_rate;
     session->channels = frame->ch_layout.nb_channels;
-    session->channel_mask = wave_mask(&frame->ch_layout, session->channels);
+    settle_channels(session, &frame->ch_layout);
     av_channel_layout_uninit(&session->first_layout);
     if (av_channel_layout_copy(&session->first_layout, &frame->ch_layout) != 0
         || make_layout(&session->layout, &frame->ch_layout) != 0) {
@@ -1431,8 +1435,7 @@ static void read_form_from_decoder(tmff_session *session) {
     const AVCodecParameters *parameters = session->format->streams[session->stream_index]->codecpar;
     session->sample_rate = decoder->sample_rate > 0 ? decoder->sample_rate : parameters->sample_rate;
     session->channels = decoder->ch_layout.nb_channels > 0 ? decoder->ch_layout.nb_channels : parameters->ch_layout.nb_channels;
-    session->channel_mask = wave_mask(decoder->ch_layout.nb_channels > 0 ? &decoder->ch_layout : &parameters->ch_layout,
-                                      session->channels);
+    settle_channels(session, decoder->ch_layout.nb_channels > 0 ? &decoder->ch_layout : &parameters->ch_layout);
     const int raw = decoder->bits_per_raw_sample > 0 ? decoder->bits_per_raw_sample : parameters->bits_per_raw_sample;
     settle_form(session, decoder->sample_fmt != AV_SAMPLE_FMT_NONE ? decoder->sample_fmt : parameters->format, raw);
 }

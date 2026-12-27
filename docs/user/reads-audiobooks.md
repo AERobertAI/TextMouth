@@ -88,7 +88,8 @@ Not yet checked:
 
 - TextMouth writes at most two channels, so audio of more than two channels is mixed to stereo as it is converted, with Apple's standard mix: the centre channel, where speech usually is, keeps its place in both ears.
 - Such a book plays about 11 to 14 dB quieter than a stereo book: 11 when the source is linear PCM and 14 when it is AC-3.
-- A file of more than two channels that does not say which is which can't be mixed, and is refused.
+- A file of three to eight channels that does not say which is which is mixed as if they came in the usual order: left, right, centre, then the others.
+  With more than eight there is no usual order, and the Mac refuses the file.
 
 ### Ogg audio
 <!-- id: ogg-audio; keys: Vorbis, Opus, Ogg FLAC, Skeleton, OggHeaderReader, macOS 15.4, hang; src: TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift -->
@@ -123,7 +124,7 @@ Not yet checked:
 - What differs from the Mac's file:
   - Opus sound in a CAF file is written at 48,000 Hz, where the Mac writes it at the rate the CAF names, often 24,000 Hz.
   - Sound of more than two channels is mixed to stereo by TextMouth's own mix, not Apple's, so its loudness can differ from the Mac's.
-    A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
+    With more than eight channels that the file does not name, each is heard in both ears.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
 - The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with three differences:
   - Any kind its converter doesn't read stays as it is on the iPhone.
@@ -149,7 +150,7 @@ Not yet checked:
   The iPhone names the correction you can choose if you have it.
   Some recordings have none.
   - A correction file that is damaged or belongs to another recording fails the import with "The correction file NAME.wvc is damaged or belongs to another recording, so NAME.wv could not be converted."
-- Audio of more than two channels is mixed to stereo, as the other converted audio is.
+- Audio of more than two channels is mixed to stereo, as the other converted audio is, on both apps however many there are.
 - The tags are written into the .m4a: APEv2, ID3v2, and ID3v1, as the file holds them, and the book is named by them.
   The narrator, series, and number in the series are written too, where other audiobook apps look for them.
   With a series name, TextMouth writes a whole number from 1 to 32,767 into the .m4a.
