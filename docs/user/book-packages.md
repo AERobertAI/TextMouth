@@ -335,6 +335,8 @@ Earlier versions of TextMouth leave the folder alone.
 
 removedFromLibrary.json: present only when you chose Remove from Library Only.
 It keeps the package on disk without the book returning to the library.
+When you add a book back, TextMouth can recognize its original unpacked folder again, even if you choose a copy from another location.
+Older removal records lack the checksum that makes this possible.
 For a braille book it also keeps its braille table, and the liblouis version of this Mac's tables when it is one of them, so the book reads as before when it is added back, and a braille book whose code was guessed keeps that too, so it is still said to be guessed.
 A text book whose encoding was guessed or chosen keeps that encoding, and who decided it, too, for the same reason, and a BRF or BRL book keeps its braille file characters.
 A book added back from such a package keeps the text its package holds: when reading the book's file would write other text over content.md, TextMouth first keeps content.md as content.md.edited- followed by a date and time, and says "The text of Harbour Pilots was read again from its own file.

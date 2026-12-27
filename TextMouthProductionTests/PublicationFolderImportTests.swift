@@ -347,6 +347,44 @@ final class PublicationFolderImportTests: XCTestCase {
 
     // MARK: - Duplicates and the Original
 
+    /// Remove from Library Only deletes the record. Identification and
+    /// rebuilding from the marker must both recover the folder checksum,
+    /// including when another copy is selected from a different path.
+    @MainActor
+    func testRestoredPublicationStillRecognizesItsFolder() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let other = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Copy", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        model.removeBooksFromLibraryOnly([book])
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: book.tmbDirectory).path))
+        let identified = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+        XCTAssertEqual(identified.md5Hash, book.md5Hash)
+        let restored = try FileImportService.importTMBPackage(identified)
+        XCTAssertEqual(restored.book.md5Hash, try FileImportService.importHash(of: other))
+        model.library = Library(books: [restored.book])
+        let copy = try FileImportService.importFileWithReport(from: other, toFolder: folderPath)
+        XCTAssertEqual(model.duplicateMatch(for: copy.book)?.id, book.id)
+    }
+
+    /// A marker is no proof. A replacement file must not pass for the
+    /// previous folder, and a ZIP imported as one file keeps its own hash.
+    func testRemovalChecksumHasToMatchTheRetainedContent() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let file = book.bookFileURL
+        let packed = try FileImportService.md5Hash(of: file)
+        XCTAssertNotEqual(packed, book.md5Hash)
+        XCTAssertEqual(try FileImportService.contentHash(of: file, bookID: book.id), packed, "Legacy marker")
+        XCTAssertEqual(try FileImportService.contentHash(of: file, bookID: book.id, recorded: packed), packed)
+        try replaceEntry("OEBPS/ch1.xhtml", ofFileAt: file, with: Data("A different chapter".utf8))
+        let actual = try FileImportService.contentHash(of: file, bookID: book.id, recorded: book.md5Hash)
+        XCTAssertEqual(actual, try FileImportService.md5Hash(of: file))
+        XCTAssertNotEqual(actual, book.md5Hash)
+    }
+
     /// The same folder again, here from a copy elsewhere, has the same
     /// checksum, which `importHash(of:)` computes before anything is copied:
     /// the library recognizes it as a duplicate and asks, and never offers

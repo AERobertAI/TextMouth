@@ -73,7 +73,7 @@ extension FileImportService {
                 inspection: nil,
                 marker: marker,
                 bookID: marker.bookID,
-                md5Hash: try contentHash(of: content, bookID: marker.bookID),
+                md5Hash: try contentHash(of: content, bookID: marker.bookID, recorded: marker.md5Hash),
                 title: marker.title,
                 author: marker.author,
                 dateAdded: creationDate(of: packageURL)
@@ -498,7 +498,7 @@ extension FileImportService {
             author: marker.author,
             format: format,
             filePath: content.path,
-            md5Hash: try contentHash(of: content, bookID: marker.bookID),
+            md5Hash: try contentHash(of: content, bookID: marker.bookID, recorded: marker.md5Hash),
             folderPath: folderPath,
             dateAdded: dateAdded,
             tmbDirectoryName: package.lastPathComponent,
@@ -586,10 +586,15 @@ extension FileImportService {
     /// no other book shares and which stays the same if it is taken back
     /// again. An RTFD, a folder that is a document, is known by its folder
     /// checksum (`contentChecksum(of:format:)`), as an import computes it.
-    static func contentHash(of content: URL, bookID: UUID) throws -> String {
+    /// A publication folder keeps its checksum only when the retained
+    /// entries still give the exact checksum the removal marker saved.
+    static func contentHash(of content: URL, bookID: UUID, recorded: String? = nil) throws -> String {
         if isRTFDFolder(content) { return try contentChecksum(of: content, format: .rtfd) }
-        guard FolderContents.isFolder(content) else { return try md5Hash(of: content) }
-        return "package-\(bookID.uuidString.lowercased())"
+        if FolderContents.isFolder(content) { return "package-\(bookID.uuidString.lowercased())" }
+        let packed = try md5Hash(of: content)
+        guard let recorded, !recorded.isEmpty, packed != recorded,
+              try PublicationFolder.contentHash(ofPackedFileAt: content) == recorded else { return packed }
+        return recorded
     }
 
     // MARK: - File Facts

@@ -207,6 +207,9 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
   Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.
   A check stopped by Cancel is no failed check: read as one, it rebuilt the book from its removal marker, and the book lost its place and bookmarks.
+- The removal marker keeps the book's checksum in its optional `md5Hash` field.
+  Identification and reconstruction use a folder's checksum only when the packed entries still give that value.
+  With an older marker or changed entries they use the file's checksum.
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.

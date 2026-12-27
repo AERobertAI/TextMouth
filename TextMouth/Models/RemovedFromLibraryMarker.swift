@@ -27,6 +27,10 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     let author: String
     /// When the book was removed.
     let removedAt: Date
+    /// A packed folder and an ordinary file can look identical in the
+    /// package. Keep the checksum to verify which one the import used.
+    /// Earlier markers have no checksum.
+    @LenientOptional var md5Hash: String? = nil
     /// The braille table the book was read with when it was removed (FMT21),
     /// by its stored value as `Book.brailleTable` keeps it ("mac:" before
     /// the file name of one of this Mac's tables), or nil for a book that is
@@ -122,6 +126,7 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
         brailleTableVersion = book.brailleTableVersion
         textEncoding = book.textEncoding
         // The wrapped fields last, once every stored constant is set.
+        md5Hash = book.md5Hash
         brailleFileCode = book.brailleFileCode
         textEncodingSource = book.textEncodingSource
         brailleTableOrigin = book.brailleTableOrigin
