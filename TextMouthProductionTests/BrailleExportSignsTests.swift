@@ -884,6 +884,19 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A ''' PAUSE"])
     }
 
+    /// Each letter of a range needs its own sign (EBAE II §12a(4)).
+    /// Without them "A–Z." has the very cells of "A—As."
+    func testLettersJoinedByADashKeepTheirSignsBeforeAStop() throws {
+        let prints = ["A–Z.", "A—Z.", "A--Z.", "a--z.", "A—As.", "I—I", "A-Z."]
+        XCTAssertEqual(try written(["A–Z.", "a--z."], uncontracted), [";,A--;,Z4", ";A--;Z4"])
+        let cells = try written(prints, contracted)
+        XCTAssertEqual(cells, [";,A--;,Z4", ";,A--;,Z4", ";,A--;,Z4", ";A--;Z4", ",A--,Z4", ",I--,I", ";,A-,Z4"])
+        XCTAssertEqual(
+            try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
+            ["A -- Z.", "A -- Z.", "A -- Z.", "a -- z.", "A -- As.", "I -- I", "A-Z."]
+        )
+    }
+
     /// Two dashes need four cells (EBAE I §6). Contracted American
     /// braille gave them three and the next letter began with "com".
     func testAmericanDoubleDashKeepsAllFourCells() throws {

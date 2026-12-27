@@ -6148,6 +6148,22 @@ is_dotted_letter(const widechar *print, int count, print_piece word) {
 	return first == 0 || begins_quotation(print, first) || is_print_hyphen(print[first - 1]) || print[first - 1] == '/';
 }
 
+/* The length in print of a dash at `i`, or 0 for none. */
+static int dash_length(const widechar *print, int i, int count);
+
+/* Both letters of a range such as "A–Z." have a letter sign (EBAE II
+   §12a(4)). A full stop had made the last one look like an initial.
+   Two of the same letter, as in "I—I", can be a stammer. */
+static int
+is_range_letter(const widechar *print, int i, int count) {
+	int left = i > 0 && is_print_dash(print[i - 1]) ? i - (print[i - 1] == '-' ? 3 : 2) : i;
+	int dash = dash_length(print, left + 1, count);
+	int right = left + 1 + dash;
+	return left >= 0 && dash && right < count && (left == i || right == i) &&
+			is_print_letter(print[left]) && is_print_letter(print[right]) && !is_same_letter(print[left], print[right]) &&
+			(left == 0 || !is_word_character(print[left - 1])) && (right + 1 == count || !is_word_character(print[right + 1]));
+}
+
 /*
  * Whether the letter `word` ends the paragraph as a letter, "Vitamin C.": it follows a word, and the full stop after it,
  * maybe with closing marks, is the sentence's and no abbreviation's. "I" is a word there, "so am I.", and V, X, and L
@@ -6203,6 +6219,7 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	if ((after == '/' && word.next + 1 < count && is_print_letter(print[word.next + 1])) || (before == '/' && word.i > 1 && is_print_letter(print[word.i - 2])))
 		return rules == RULES_BRITISH ? 1 : -1;
 	if (rules == RULES_AMERICAN && is_last_letter(print, count, word)) return 1;
+	if (rules == RULES_AMERICAN && is_range_letter(print, word.i, count)) return 1;
 	if (letter > 'z' || strchr("AIOaio", (char)letter) == NULL) return 0;
 	if (is_compound_hyphen(print, word.next, count) || is_compound_hyphen(print, word.i - 1, count)) {
 		if (rules == RULES_AMERICAN && word.next + 1 < count && is_print_digit(print[word.next + 1])) return 1;
