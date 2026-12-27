@@ -234,6 +234,23 @@ package struct MOBIBook {
         return metadata(of: [headers], database: database)
     }
 
+    /// The markup of each half of the book in `data` as it is unpacked, before
+    /// it is cut into sections, for a search that needs none
+    /// (`TableHeaderSearch`). A half that doesn't unpack is left out, as when
+    /// the book is read.
+    /// - Throws: `MOBIError` for a file that is not a readable Kindle book, and
+    ///   why its MOBI 6 half, or a book without halves, doesn't unpack.
+    static func markup(in data: Data) throws -> [[UInt8]] {
+        let database = try MOBIPalmDatabase(data: data)
+        let headers = try MOBIHeaders(
+            record0: try database.record(0, "Record 0"),
+            requiresMOBIHeader: database.type == MOBIPalmDatabase.mobiSignature.type
+        )
+        try refuseProtected(headers)
+        let second = secondHalf(of: database, firstHeaders: headers).flatMap { try? MOBIText.bytes(of: $0.database, headers: $0.headers) }
+        return try [second, MOBIText.bytes(of: database, headers: headers)].compactMap { $0 }
+    }
+
     // MARK: Refusals
 
     /// Throws for a book that is protected, before any of its text is

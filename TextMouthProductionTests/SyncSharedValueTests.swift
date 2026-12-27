@@ -315,6 +315,29 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: plain.id, name: "tableReading", value: .string("commas"))])
     }
 
+    /// The column names of a book's tables travel the same way (FR25), but by a word of their own: with a
+    /// spreadsheet's, an older TextMouth would read the book again without any, and say so to every device.
+    /// A format whose tables never name their columns is not read again for them.
+    func testABooksColumnNamesTravelByAWordOfTheirOwn() throws {
+        for (format, word) in [(BookFormat.epub, "tableColumnNames"), (.html, "tableColumnNames"), (.csv, "columnNames")] {
+            var named = Fixtures.book(format: format)
+            named.tableReading = .columnNames
+            let projection = SyncProjection.of(Fixtures.library(books: [named]), contents: [:])
+            XCTAssertEqual(projection.values[.bookValue(named.id, name: "tableReading")], .string(word), "\(format)")
+            XCTAssertEqual(BookSharedValues.tableReading.reread(.string(word)), .tableReading(.columnNames), "\(format)")
+            XCTAssertTrue(BookSharedValues.tableReading.isUsableHere(.string(word)), "\(format)")
+            XCTAssertTrue(TextRereadChoice.tableReading(.columnNames).fits(named), "\(format)")
+
+            var plain = Fixtures.book(format: format)
+            XCTAssertTrue(BookSharedValues.tableReading.set(.string(word), &plain))
+            XCTAssertEqual(plain.tableReading, .columnNames, "\(format)")
+        }
+        XCTAssertNil(TableReading(rawValue: "tableColumnNames"), "an older TextMouth would take the word for a spreadsheet's")
+        for format in [BookFormat.txt, .pdf, .audio] {
+            XCTAssertFalse(TextRereadChoice.tableReading(.columnNames).fits(Fixtures.book(format: format)), "\(format)")
+        }
+    }
+
     /// What is read of a document's margins travels the same way (DR15, DR16): a document read with its
     /// headers projects it, one that records nothing projects nothing, a reading this TextMouth does not
     /// know is no reading, and a device that holds the document is handed the other's to read it again

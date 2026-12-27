@@ -1322,7 +1322,8 @@ enum DuplicateReplacement {
     /// and author it will be listed under; nil for a copy without one, as an
     /// audiobook, or whose content.md cannot be read. A spreadsheet that says
     /// its columns' names where the old copy didn't, or the other way round,
-    /// brings the map that carries the places by their cells (FR58).
+    /// brings the map that carries the places by their cells (FR58). Any other
+    /// text tells where its names stand (FR25).
     private static func newText(of copy: Book, carrying existing: Book) -> DocumentContent? {
         guard !copy.format.isAudio else { return nil }
         let url = TextMouthPaths.contentMarkdownPath(in: copy.tmbDirectory)
@@ -1638,7 +1639,7 @@ enum DuplicateReplacement {
             of: copy, as: choice, access: access, isOpenInReader: { _ in false }
         )
         switch reread {
-        case .refused(let sentence, _):
+        case .refused(let sentence, _, _):
             throw Refusal.copyNotReadAgain(sentence)
         case let .readAgain(update, _, keptCopy):
             for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {

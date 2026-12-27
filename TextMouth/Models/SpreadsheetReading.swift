@@ -21,10 +21,10 @@ enum SpreadsheetPreferences {
     )
 
     /// How a book of `format` added now reads its tables, for its row
-    /// (`Book.tableReading`): nil, as always, unless it is a spreadsheet and
-    /// the switch in `store` is on.
+    /// (`Book.tableReading`): nil, as always, unless its tables may name their
+    /// columns and the switch in `store` is on.
     static func tableReading(ofNew format: BookFormat, in store: UserDefaults) -> TableReading? {
-        format.isSpreadsheet && namesColumns.read(from: store) ? .columnNames : nil
+        format.mayNameColumns && namesColumns.read(from: store) ? .columnNames : nil
     }
 }
 

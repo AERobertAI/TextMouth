@@ -40,46 +40,6 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(texts, [Self.text(reading)], row.title, file: file, line: line)
     }
 
-    /// Has the library of `model` follow the switch in `store`, first turned
-    /// to `names` unless that is nil, and returns what VoiceOver was told by
-    /// the time it had.
-    private func follow(
-        _ store: UserDefaults, turnedTo names: Bool? = nil, in model: LibraryViewModel, atLaunch: Bool = false,
-        access: MaintenanceFileAccess = .live
-    ) async -> [String] {
-        if let names { SpreadsheetPreferences.namesColumns.write(names, to: store) }
-        let heard = await recordingAnnouncementsWhileAwaiting {
-            model.followColumnNamesSwitch(in: store, atLaunch: atLaunch, access: access)
-            await model.columnNamesPass?.value
-        }
-        return heard.announcements.map(\.message)
-    }
-
-    /// Adds a line of the listener's own to `book`'s text, saved while no edit
-    /// was open, and returns the text as it then is.
-    private func addOwnLine(to book: Book) throws -> Data {
-        let text = MarkdownCacheService.cacheURL(for: book)
-        let own = try Data(contentsOf: text) + Data("\nCounted on Tuesday.\n".utf8)
-        try own.write(to: text)
-        return own
-    }
-
-    /// Brings `book` in `model` the reading with column names, as a sync does
-    /// once another device's switch was turned on, and returns what became of
-    /// it.
-    private func syncColumnNames(to book: Book, in model: LibraryViewModel) async -> SyncSharedValueOutcome {
-        await model.syncApplySharedValue(SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("columnNames")))
-    }
-
-    /// The process's own preferences, where the switch, and how far the
-    /// library followed it, are put back when the test ends. The library of
-    /// the app that hosts the tests, which is empty, hears the switch there
-    /// too, so only a test of what reads no other store uses them.
-    private func preservedPreferences() -> UserDefaults {
-        preservePreferences([SpreadsheetPreferences.namesColumns.key, SpreadsheetPreferences.progress.key])
-        return TextMouthRuntime.current.preferences
-    }
-
     // MARK: - The Setting
 
     /// The switch is off until it is turned on. Turning it on in Settings
@@ -150,7 +110,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// column's name, "Amount: 40 metres", and records that; any other book
     /// records nothing. With it off, a row is its cells alone, as always.
     func testASpreadsheetIsAddedAsTheSwitchSays() throws {
-        let store = preservedPreferences()
+        let store = preservedColumnNamesSwitch()
         for names in [true, false] {
             SpreadsheetPreferences.namesColumns.write(names, to: store)
             let sheet = try importedForTest(makeSheetFile(named: "Fabric.csv", Self.fabric)).book
@@ -440,7 +400,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// launch, which goes on with it once its own work on the texts is done,
     /// and passes over what was.
     func testTheLaunchGoesOnWithWhatAQuitLeft() async throws {
-        let store = preservedPreferences()
+        let store = preservedColumnNamesSwitch()
         let done = try makeSheet("Thread", reading: .columnNames), left = try makeSheet("Fabric")
         let model = makeModel(with: [done, left])
         SpreadsheetPreferences.namesColumns.write(true, to: store)
