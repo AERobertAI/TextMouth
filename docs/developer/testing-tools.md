@@ -22,6 +22,13 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
   On a loaded runner every row drew again for every change past three fixed warm-ups (Q54).
 - Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
 
+## Tests of directory order
+<!-- id: tests-directory-order; keys: skipDescendants, directory walk, symbolic link, fixture; src: TextMouthProductionTests/ContentIndexValidationTests.swift -->
+
+Skipping a symbolic link once hid every track in the folder listed just after it.
+A test that assumes the volume lists the link first can pass with the bug still there.
+`ContentIndexValidationTests` adds links or folders until it sees the pair in that order and fails with the listing if it never does.
+
 ## Portable XML differential tests
 <!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
 

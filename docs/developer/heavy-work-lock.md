@@ -40,7 +40,7 @@ The shared list and a remote suite skip the heavy-work lock but still wait for [
 `python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
 
 ## Testing the heavy-work lock
-<!-- id: testing-heavy-work-lock; keys: test discovery, temporary locks; src: Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py, Scripts/agents/tests/heavy_lock_case.py, Makefile -->
+<!-- id: testing-heavy-work-lock; keys: test discovery, temporary locks; src: Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py, Scripts/agents/tests/heavy_lock_case.py, Scripts/agents/tests/test_copy_phases.py, Scripts/agents/tests/test_regenerate_project.py, Makefile -->
 
 `Scripts/agents/tests` holds the tests of the lock, the list, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `make tools-tests`, or one file with `python3 -I -B -m unittest discover -s Scripts/agents/tests -p` and its name.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
