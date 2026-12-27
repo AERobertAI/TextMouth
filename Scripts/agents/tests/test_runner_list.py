@@ -353,6 +353,29 @@ class SlowMacTests(MacCase):
 class ResultTests(MacCase):
     """What a part leaves for its sender."""
 
+    def test_a_candidate_reports_build_memory_even_on_failure(self):
+        """Use the size trial's stand-in and keep the failed verdict. Never sample processes here."""
+        for name, kind, selection, fails in [("mac", "mac-tests", "mac", True), ("units", "iphone-tests", "unit", False),
+                                              ("ui", "iphone-tests", "interface", False)]:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                self.folder = Path(folder)
+
+                def outcome(command):
+                    """Let the candidate's test command fail when asked."""
+                    return 1, int(fails and "--out" in command)
+
+                with mock.patch("runner_size_trial.MemoryWatch") as watch:
+                    watch.return_value.lines.return_value = ["memory, build peak"]
+                    world = self.work({"name": name, "kind": kind, "request": {"candidate": selection}},
+                                      outcome=outcome)
+                self.assertEqual(world.results()[name]["verdict"], "FAILED" if fails else "PASSED")
+                if selection == "interface":
+                    watch.assert_not_called()
+                    continue
+                watch.return_value.start.assert_called_once()
+                watch.return_value.finish.assert_called_once()
+                self.assertTrue(any("memory, build peak" in log.read_text() for log in self.folder.rglob("part.log")))
+
     def test_the_large_result_bundle_is_kept_only_when_the_part_did_not_pass(self):
         for status, kept in ((0, False), (1, True)):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as folder:

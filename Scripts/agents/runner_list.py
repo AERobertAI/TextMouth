@@ -417,10 +417,23 @@ class Job:
         log, request_file = folder / "part.log", folder / "part-request.json"
         request_file.write_text(json.dumps(part.request, indent=1), encoding="utf-8")
         end, status = self.clock() + 60 * part.minutes, 0
-        for command in commands_of(part, self.root, folder, request_file):
-            status = self.run(command, end - self.clock(), log, self.root)
-            if status != 0:
-                break
+        # Measure the two full links on GitHub's Macs only. A build that fails under memory
+        # pressure needs the same record as a passing one (TL22).
+        watch = None
+        if part.request.get("candidate") in ("mac", "unit") and is_hosted_mac(self.environment):
+            import runner_size_trial
+            watch = runner_size_trial.MemoryWatch()
+            watch.start()
+        try:
+            for command in commands_of(part, self.root, folder, request_file):
+                status = self.run(command, end - self.clock(), log, self.root)
+                if status != 0:
+                    break
+        finally:
+            if watch is not None:
+                watch.finish()
+                with log.open("a", encoding="utf-8") as report:
+                    print(*watch.lines(), sep="\n", file=report)
         if log.exists():
             print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-LINES_SHOWN:]))
         if status is None:
