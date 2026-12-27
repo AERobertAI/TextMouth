@@ -144,6 +144,43 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile(bytes: Self.replacing(12..<13, in: good, with: [UInt8(ascii: "[")])))
     }
 
+    /// A missing format is the old default. A non-string format, a
+    /// different page header version or a short table is damage.
+    func testBothPageFileHeadersAndTheEntrySpanAreChecked() throws {
+        let bytes = Self.pageFile(pageMap: "(1,a,1)", positions: [0, 20])
+        let header = try MOBIView(bytes).uint32(4, "page header")
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(header..<(header + 2), in: bytes, with: [0, 2])))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing((header + 4)..<(header + 6), in: bytes, with: [255, 255])))
+        // Eight characters like the string "MOBI_7" including its quotes.
+        let offset = try XCTUnwrap(Data(bytes).range(of: Data("\"MOBI_7\"".utf8)))
+        for other in ["12345678", "null    "] {
+            XCTAssertNil(KindlePageFile(bytes: Self.replacing(offset, in: bytes, with: Array(other.utf8))))
+        }
+    }
+
+    /// The whole map consists of comma-separated tuples. The first
+    /// tuple may follow padding but must still point to a real entry.
+    func testPageMapCannotLeaveJunkOrPointPastTheEntries() {
+        for map in ["", "junk", "x(1,a,1)", "(1,a,1)x", "(1,a,1),", "(1,a,1)(2,r,1)", "(1,a,1),,(2,r,1)",
+                    "(1,a,1),(3,a,1)", "(3,a,1)"] {
+            XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [0, 20])), map)
+        }
+        XCTAssertEqual(labels(Self.pageFile(pageMap: " (1,a,2) , (2,r,3) ", positions: [0, 20])), ["2", "iii"])
+    }
+
+    /// An empty file or one made entirely of padding must not be
+    /// recorded as a companion that made it into the package.
+    func testAFileWithNoPagesIsLeftOutAndNamed() throws {
+        for positions in [[], [0, 0]] {
+            let bytes = Self.pageFile(pageMap: "(3,a,1)", positions: positions)
+            let source = try write(book: [1], named: "Quay.azw3", pageFile: bytes)
+            let copy = try makeSandboxDirectory("KindleEmpty").appendingPathComponent("Quay.azw3")
+            XCTAssertEqual(KindlePageFile.keepCompanion(of: source, besideCopy: copy),
+                           KindlePageFileWording.leftOut(fileName: "Quay.apnx"))
+            XCTAssertNil(KindlePageFile.companion(of: copy))
+        }
+    }
+
     /// Counting a second page from Int.max used to overflow. A regression
     /// here must never take down a test host on a listener's Mac.
     func testPageNumbersCannotOverflowAsTheMapCountsOn() throws {

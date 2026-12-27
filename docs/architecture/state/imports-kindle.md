@@ -195,6 +195,7 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - Layout: the mark 0x00010001, where the page header starts, and a JSON content header; then the page header (a 1, its JSON's length, the number of entries, and their width, 16 or 32 bits), its JSON, and the entries, each the byte a page begins at.
 - The page header's pageMap tuples, (entry, scheme, values), label the entries from their own on: a and r count on from a first number (roman in small numerals up to 3,999), and c names each page.
   Entries before the first tuple are padding (the wiki's example holds 0 there) and are no pages.
+  The reader checks all the entries fit with `MOBIView` before making labels and rejects a map with stray text, a tuple past the entries, or no pages.
 - The content header's format says which text the positions count: MOBI_8 a KF8 book's assembled markup, MOBI_7 or none a MOBI 6 book's text.
   A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
   Neither source names the field, and no real file has confirmed it.

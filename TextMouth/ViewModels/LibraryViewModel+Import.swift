@@ -946,8 +946,8 @@ extension LibraryViewModel {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
                     if asksIfIndexFile {
-                        imported = try FileImportService.importChosenFile(
-                            from: source, toFolder: folderPath, observer: observer, pageFile: source == url ? pageFile : nil)
+                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
+                                                                         pageFile: source == url ? pageFile : nil)
                     } else {
                         var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
                         // A folder import never offers to remove any of its files.
