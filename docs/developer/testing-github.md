@@ -189,7 +189,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 25 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists 23 tests and one class the runner leaves out.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
@@ -202,7 +202,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   - `FormattedTextAccessibilityTreeTests` (the class) and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt` (FR78): they read WebKit's accessibility tree of the formatted text as an accessibility client.
     A page's web process answers a client only if it holds the Accessibility permission, which the runner's test host lacks: train 1207-1453 saw 7 elements and no web area (the cause is read from WebKit's sources, not measured).
     They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
-  - `IntegrationPersistenceTests`, `MenuKeyShortcutTests`, and `LibraryLaunchFilesTests` (1 each): the flaky ones below.
+  - One each from `IntegrationPersistenceTests` and `LibraryLaunchFilesTests`, described below.
   A request that says `"no_skips": true` (sent by hand with `github_run.py`; no train or suite sets it) runs with none of the skips, as a probe of which entries are still needed.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
@@ -244,7 +244,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
 
 ## Flaky or unexplained on the runner
-<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; status: incomplete; issues: Q74; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
+<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
 Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
 The last result counts, and `RETRIED` names tests that failed first, under "Passed on a later try" or "Skipped on a later try".
@@ -261,10 +261,10 @@ Each try counts in the `Executed` and bundle totals, and any failure fails the t
 Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` lines, and the merged page keeps each job's line.
 
 - Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
-- **Left out, cause not found:**
-  - `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` and `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange`: a 5-second wait for the main queue or SwiftUI missed in 3 of 5 and 3 of 4 full runs, the latter before FR22 (Q74).
-    Run 42881292091 recorded the failure at once, published it late.
-  - `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce`: an 8-second wait for queued reads missed in 2 of 12 runs.
+- **Cause unknown**
+  - The runner skips `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` after a five-second wait for the main queue failed in three of five full runs.
+  - It skips `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce` after queued reads took over eight seconds in two of twelve runs.
+  - Repeat the restored `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange` (Q74) with both Library menu tests, since run 51511343337 followed four edits and missed the key given back after removal.
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary` saved a take to be kept for one day under a date in October, so the sweep after each save deleted it, at times before the test looked.
