@@ -313,6 +313,11 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
         XCTAssertNotEqual(first, moves(of: UUID(), from: moving.original, to: moving.moved))
         XCTAssertNotEqual(first, moves(of: id, from: moving.moved, to: moving.moved))
         XCTAssertNotEqual(first, moves(of: id, from: moving.original, to: moving.original))
+
+        // Even with the same places, one rebuild still has a snapshot to discard.
+        let record = PlaceSnapshot.Record(bookID: id, title: "Draft", author: "", places: moving.original, takenAt: .distantPast)
+        let snapshot = PlaceSnapshot(folder: URL(fileURLWithPath: "/Users/reader/copy", isDirectory: true), record: record)
+        XCTAssertNotEqual(first, MovedPlaces(bookID: id, original: moving.original, moved: moving.moved, snapshot: snapshot))
     }
 
     // MARK: - Fixtures
