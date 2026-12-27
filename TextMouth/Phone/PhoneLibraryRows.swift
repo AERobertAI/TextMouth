@@ -128,7 +128,7 @@ final class PhoneLibraryRows: ObservableObject {
         PhoneLibraryEdit.fileRefusal(
             for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
             exporting: BookExportModel.booksBeingExported,
-            cloud: { BookCloudStates.shared.listedState(of: $0) }
+            cloud: { cloudStates.listedState(of: $0) }
         )
     }
 
@@ -159,7 +159,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// How many books and folders the search found, for what is said once
     /// typing stops.
     private(set) var searchCounts = (books: 0, folders: 0)
-    /// How many times the rows were built, for tests.
+    /// How many times the whole list was built. At each new build the screen gives up a title being typed and a key's pending
+    /// command, so what only changes a row by itself doesn't count (`rebuildRows(of:)`).
     private(set) var buildCount = 0
 
     // MARK: - What It Works With
@@ -180,8 +181,12 @@ final class PhoneLibraryRows: ObservableObject {
     private let removalPreferences: @MainActor () -> RemovalPreferences
     /// Which books have a transcript, and which is being transcribed (DR27): the app's store, unless a test gives its own.
     private let transcribedBooks: TranscribedBooks
+    /// Which books are in the cloud, and how far a download has come (FR43): the app's store, unless a test gives its own.
+    private let cloudStates: BookCloudStates
     /// The signature of the list last published.
     private var publishedSignature: Signature?
+    /// What the list last published was built from, for a row that is built again by itself.
+    private var publishedContents: Contents?
     /// The book in reach: the open reader's, else the one last opened.
     private let bookInReach: @MainActor () -> Book?
     /// What was last heard of the open book, or nil before the first word.
@@ -207,6 +212,7 @@ final class PhoneLibraryRows: ObservableObject {
     ///   - transcribedBooks: Which books have a transcript, and which is being
     ///     transcribed, for the rows' notes and commands: the app's own store
     ///     unless a test gives one.
+    ///   - cloudStates: Which books are in the cloud or being downloaded, likewise.
     init(
         library: LibraryViewModel,
         location: LibraryLocation,
@@ -215,7 +221,8 @@ final class PhoneLibraryRows: ObservableObject {
         removalPreferences: @escaping @MainActor () -> RemovalPreferences,
         bookInReach: @escaping @MainActor () -> Book?,
         listening: AnyPublisher<PhoneLibraryListening, Never>,
-        transcribedBooks: TranscribedBooks = .shared
+        transcribedBooks: TranscribedBooks = .shared,
+        cloudStates: BookCloudStates = .shared
     ) {
         self.library = library
         // The app's own, while the library works with the app's engine; a test's engine has its own.
@@ -226,6 +233,7 @@ final class PhoneLibraryRows: ObservableObject {
         self.removalPreferences = removalPreferences
         self.bookInReach = bookInReach
         self.transcribedBooks = transcribedBooks
+        self.cloudStates = cloudStates
 
         // Keep the current search and checks while refiling the list.
         articleObserver = PreferenceObserver(
@@ -256,49 +264,32 @@ final class PhoneLibraryRows: ObservableObject {
             .store(in: &subscriptions)
         // Which audiobooks play a folder of tracks is found off the main thread (`TrackFolderBooks`), after the rows are
         // first built: Edit Manifest… joins a row's commands once it is known (FR84).
-        TrackFolderBooks.shared.$bookIDs
-            .removeDuplicates()
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.rebuild()
-                }
-            }
-            .store(in: &subscriptions)
-        // The keep commands and the kept state follow sync being on and the set kept (FR43); rows are built afresh when they change.
-        // A book's cloud state changing (a download's progress, a book arriving) is read the same way.
-        BookCloudStates.shared.$states
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.rebuild()
-                }
-            }
-            .store(in: &subscriptions)
-        KeptBooks.shared.$syncedBookIDs
-            .removeDuplicates()
-            .combineLatest(SyncCenter.shared.$status.map(\.isOn).removeDuplicates())
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.rebuild()
-                }
-            }
-            .store(in: &subscriptions)
+        follow(TrackFolderBooks.shared.$bookIDs) { $0.symmetricDifference($1) }
+        // A download's progress, a book arriving, and whether the rows say so at all (FR43).
+        follow(cloudStates.$states.combineLatest(cloudStates.$syncIsOn, cloudStates.$libraryLocation.map(\.isCloud))) { before, now in
+            guard before.1 == now.1, before.2 == now.2 else { return nil }
+            // Each holds nearly every book of a synced library, and a download changes one at each step.
+            let changed = now.0.lazy.filter { before.0[$0.key] != $0.value }.map(\.key)
+            return Set(changed).union(before.0.keys.lazy.filter { now.0[$0] == nil })
+        }
+        // The kept state and the keep commands, which are there only with sync on (FR43).
+        follow(
+            KeptBooks.shared.$syncedBookIDs.combineLatest(SyncCenter.shared.$status.map(\.isOn).removeDuplicates())
+        ) { before, now in
+            before.1 == now.1 ? before.0.symmetricDifference(now.0) : nil
+        }
         // A book transcribed, or its transcript deleted, and a transcription beginning or ending (DR27): the row's note
-        // ("Transcribed", "Transcribing") and its commands follow, read a turn later, once the change is in place. A
-        // record that changes nothing (a book transcribed again) builds nothing: each build lists every row afresh.
-        transcribedBooks.$bookIDs
-            .removeDuplicates()
-            .combineLatest(transcribedBooks.$transcribingBookID.removeDuplicates())
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
+        // ("Transcribed", "Transcribing") and its commands follow.
+        follow(transcribedBooks.$bookIDs.combineLatest(transcribedBooks.$transcribingBookID)) { before, now in
+            before.0.symmetricDifference(now.0).union(before.1 == now.1 ? [] : [before.1, now.1].compactMap { $0 })
+        }
+        // "Now Reading", as a book opens or closes while the Library is on the screen.
+        follow(library.$openBookIDs) { $0.symmetricDifference($1) }
+        // "Locked", found or gone as the books' files are looked at for a password, which changes nothing in the library (FR41).
+        library.lockedNotesChanged
+            .sink { [weak self] books in
                 MainActor.assumeIsolated {
-                    self?.rebuild()
+                    self?.rebuildRows(of: books)
                 }
             }
             .store(in: &subscriptions)
@@ -418,6 +409,55 @@ final class PhoneLibraryRows: ObservableObject {
 
     // MARK: - Hearing the Library and the Book
 
+    /// Builds the rows again that a change in one of the app's stores concerns. `store` gives what it holds, now and after each
+    /// change; `changed` says whose rows differ between two of those, or nil for every row. The rows are built a turn of the main
+    /// queue later, once the store itself holds the change.
+    private func follow<Held: Sendable>(
+        _ store: some Publisher<Held, Never>, changed: @escaping (_ before: Held, _ now: Held) -> Set<UUID>?
+    ) {
+        var last: Held?
+        store
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] now in
+                MainActor.assumeIsolated {
+                    let before = last
+                    last = now
+                    if let before { self?.rebuildRows(of: changed(before, now)) }
+                }
+            }
+            .store(in: &subscriptions)
+    }
+
+    /// Builds the rows of the books `bookIDs` again and leaves the others alone; nil builds every row. It is for what a row says
+    /// and offers by itself, such as how far its book's download has come, which moves no row and changes no word around it. In a
+    /// library of a thousand books the whole list takes a large part of a second, in which VoiceOver waits (FU60).
+    private func rebuildRows(of bookIDs: Set<UUID>?) {
+        guard let bookIDs, let contents = publishedContents else {
+            rebuild()
+            return
+        }
+        guard !bookIDs.isEmpty else { return }
+        var built = sections
+        var isChanged = false
+        for section in built.indices {
+            for (place, row) in built[section].rows.enumerated() {
+                guard case .book(let id) = row.id, bookIDs.contains(id), let book = library.bookByID(id) else { continue }
+                // In its feed's own folder an episode has the feed's commands beside the book's.
+                let entry = contents.feeds.folder?.listing.entries.first { entry in
+                    if case .book(let listed, _) = entry { return listed.id == id }
+                    return false
+                }
+                let fresh = bookRow(book, in: contents, feedActions: entry.map(PhoneFeedRows.bookRowActions) ?? [])
+                guard fresh != row else { continue }
+                built[section].rows[place] = fresh
+                isChanged = true
+            }
+        }
+        if isChanged {
+            sections = built
+        }
+    }
+
     /// Builds the rows afresh once a book stops playing, so they say the
     /// place it reached; otherwise only the Continue row changes, as the
     /// book starts playing or another opens.
@@ -474,6 +514,13 @@ final class PhoneLibraryRows: ObservableObject {
     private func libraryChanged() {
         let gathered = gather()
         guard gathered.signature != publishedSignature else {
+            // Two notes of a book change its own row alone: "New", gone once another device has opened it, and what the row says of a
+            // web address, "Couldn't be reloaded" after three failures and "Not loaded on this iPhone yet" until it has come (FR69).
+            let noted = zip(publishedContents?.books ?? [], gathered.contents.books).filter { old, new in
+                old.isUnopened != new.isUnopened || WebSourceWording.rowNote(for: old) != WebSourceWording.rowNote(for: new)
+            }
+            publishedContents = gathered.contents
+            rebuildRows(of: Set(noted.map(\.1.id)))
             // The book in reach may have left the library, or been renamed,
             // with the list itself unchanged.
             let reach = bookInReach()
@@ -671,6 +718,7 @@ final class PhoneLibraryRows: ObservableObject {
         buildCount += 1
         publishedSignature = gathered.signature
         let contents = gathered.contents
+        publishedContents = contents
         feedNoun = contents.feeds.folder?.listing.noun
         let built = sections(of: contents)
         if built != sections {
@@ -806,7 +854,7 @@ final class PhoneLibraryRows: ObservableObject {
     private func bookRow(_ listed: Book, in contents: Contents, feedActions: [FeedItemAction] = []) -> PhoneRowValue {
         let book = library.livePositions.applied(to: listed)
         let inReadingList = contents.inReadingList.contains(book.id)
-        let cloudState = BookCloudStates.shared.listedState(of: book.id)
+        let cloudState = cloudStates.listedState(of: book.id)
         // "Transcribed", or "Transcribing" while its audio is transcribed (DR27), said by the Mac's own row after any
         // cloud note, and shown.
         let transcriptionNote = transcribedBooks.note(for: book.id)
@@ -849,7 +897,7 @@ final class PhoneLibraryRows: ObservableObject {
                 removal: removalPreferences(),
                 isKeptOnAllDevices: isKept,
                 canDownload: cloudState?.canDownload == true,
-                canRemoveDownload: BookCloudStates.shared.canRemoveDownload(book),
+                canRemoveDownload: cloudStates.canRemoveDownload(book),
                 // Edit Text… and Edit Manifest…, by the Mac's rules, as the app's stores know the book (FR84).
                 editCommands: PhoneBookEditCommand.commands(
                     for: book,
