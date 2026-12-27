@@ -29,7 +29,7 @@ enum AudioBuiltInFilter: Equatable, Sendable {
     case reverse
 
     /// The names of the filters TextMouth runs itself, in order.
-    static let names = specs.keys.sorted()
+    static let names: [String] = specs.keys.sorted()
 
     /// `value` as a refusal writes it: without a trailing ".0", so a
     /// frequency of 1000 reads "1000", as it was most likely typed. The
