@@ -161,8 +161,10 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(source.archiveMember, ["South/Orders.txt"])
         XCTAssertFalse(chosen.reloadsInPlace, "the archive cannot stand in for a text file in the reader")
         model.openBookIDs = [chosen.id]
+        XCTAssertNotNil(model.webReloadRefusal(of: chosen), "the Mac's reader window is the listener's to close")
+        // A played book stays open behind the iPhone's Library, where nothing closes it but another book.
         model.closesReaders = true
-        XCTAssertNotNil(model.webReloadRefusal(of: chosen), "a reload must not close an open text reader on the iPhone")
+        XCTAssertNil(model.webReloadRefusal(of: chosen), "the iPhone asked for a book to be closed")
         model.openBookIDs = []
         let reloaded = try FileImportService.reloadArchive(at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil)
         XCTAssertEqual(reloaded.md5Hash, chosen.md5Hash)

@@ -172,9 +172,10 @@ extension LibraryViewModel {
     /// transcribed or exported waits; so does one while the library's
     /// storage work is held or its text is read again. A book open in a
     /// reader does not wait when it reloads there (`reloadsWhileOpen(_:)`,
-    /// FR69). An audiobook open in a reader does, except on the iPhone, which
-    /// closes the reader itself once a changed copy is here
-    /// (`replaceBook(_:with:whileOpenInReader:prepare:)`, B192).
+    /// FR69). An audiobook open in a reader does, and a book out of an
+    /// archive, except on the iPhone, which closes the reader itself once a
+    /// changed copy is here: a played book stays open behind the Library
+    /// there (`replaceBook(_:with:whileOpenInReader:prepare:)`, B192).
     func webReloadRefusal(of book: Book) -> String? {
         let refusal = replacementRefusal(of: book)
         if case .storageBusy(let held)? = refusal {
@@ -184,7 +185,7 @@ extension LibraryViewModel {
             return TextEncodingWording.extractionRefusal
         }
         switch refusal {
-        case .inUse(.openInReader, _)? where (closesReaders && book.format.isAudio) || reloadsWhileOpen(book):
+        case .inUse(.openInReader, _)? where closesReaders || reloadsWhileOpen(book):
             return nil
         case .inUse(let use, _)?:
             return use.refusal(of: RemovalText.quoted(book.title), doing: FeedBookUse.replacingIt, retry: FeedBookUse.tryAgain)
@@ -357,11 +358,13 @@ extension LibraryViewModel {
     /// or schedule during an await. Never install the older settings over
     /// those changes. Ordinary changes of place can still follow the text.
     private func outdatedReload(of book: Book, origin: WebReloadOrigin) -> WebReloadOutcome? {
-        guard let current = bookByID(book.id), current.md5Hash == book.md5Hash,
-              current.webSource == book.webSource, current.standingHTMLReading == book.standingHTMLReading else {
-            return .kept(origin == .scheduled ? "" : WebSourceWording.changedWhileReloading(bookTitle: book.title))
-        }
-        return nil
+        let current = bookByID(book.id)
+        if let current, current.md5Hash == book.md5Hash, current.webSource == book.webSource,
+           current.standingHTMLReading == book.standingHTMLReading { return nil }
+        if origin == .scheduled { return .kept("") }
+        return .kept(
+            current == nil ? TextEncodingWording.bookGoneRefusal : WebSourceWording.changedWhileReloading(bookTitle: book.title)
+        )
     }
 
     /// Whether the copy at `file` is of `book`'s kind, told as the import tells it: an EPUB whose
@@ -543,9 +546,9 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return .kept("")
         }
-        // A reader opened during extraction keeps its text and focus.
-        // Only audio uses the iPhone's existing close-and-replace path.
-        if download.isArchive, !book.format.isAudio, !isFirstLoad, let refusal = webReloadRefusal(of: book) {
+        // A reader opened during extraction keeps its text and focus on
+        // the Mac, and the book has no problem to record for it.
+        if download.isArchive, !isFirstLoad, let refusal = webReloadRefusal(of: book) {
             try? FileImportService.deleteBookPackage(copy)
             return .kept(refusal)
         }

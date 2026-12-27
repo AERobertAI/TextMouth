@@ -206,7 +206,8 @@ The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and th
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
 - A text book open in a reader is reloaded there, and it reads the new text.
   A book being transcribed or exported waits until it is free.
-  Close books from archives and audiobooks first, except that the iPhone closes an audiobook and saves your place.
+  On the Mac, close an audiobook or a book from an archive first.
+  The iPhone closes it itself when the copy has changed, and saves your place.
 - Use the Reload pop-up to choose Only when I ask (the default), Every hour, Every 6 hours, Every 12 hours, Every 24 hours, or Weekly.
   Its hint is "How often TextMouth reloads the book from the web while it runs".
 - Automatic reloads are silent and ask no questions.

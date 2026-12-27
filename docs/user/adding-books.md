@@ -253,6 +253,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A site on the internet that sends TextMouth to an address on your own network is not followed.
 - A ZIP or other archive of several books imports each book for itself.
   Reload from Web fetches the archive and updates only the book you chose, looking for it by name in the same folders and inner archives.
+  A book that is the same in the new archive stays as it is, with your edits.
   If it has moved or disappeared, your copy stays as it was and you hear "TextMouth couldn't find this book in the new archive."
   A TextMouth package inside an archive keeps its own information, including any address it already had.
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.

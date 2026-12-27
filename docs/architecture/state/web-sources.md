@@ -59,7 +59,10 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - `FileImportService.reloadArchive` uses the ordinary archive search and limits, without questions.
   It compares the stored list only with the paths the search found, never opening a path from the record.
   A missing or ambiguous match, a change between a whole archive and a member, or a locked or incomplete copy keeps the old book.
-  Both devices wait for the reader to close before replacing a text book from an archive.
+  So does a file with the book's own checksum (`WebImportOrigin.heldChecksum`), unless it is a DAISY or BARD package, whose checksum leaves out its files' contents.
+  The Mac waits for the reader to close before it replaces a text book from an archive, and the iPhone closes it (`webReloadRefusal`).
+- An archive that turns out the same is marked as checked in each of its books that came from that file (`othersFromTheArchive`), so a turn of the schedule fetches it once.
+  A changed archive is fetched for each scheduled book, on each device.
 
 ## Reload from Web
 <!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouthProductionTests/LostWebBookTests.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
