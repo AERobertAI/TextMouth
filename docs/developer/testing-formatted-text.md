@@ -166,7 +166,7 @@ Nothing here reads the user's library: every book is made by the test or is in `
 - `FormattedBookSourceTests` checks each format's map and files, the document size before extraction, a folder that serves nothing outside it, DAISY 2.02 reading order, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
   That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
   WebKit tests on both platforms check spoken words marked `aria-hidden` and a book element named `tm-wait`.
-  The iPhone also checks that a book cannot turn off pinch zoom in the view's configuration.
+  Both platforms check that the publisher's viewport follows TextMouth's, and the iPhone checks that a book cannot turn off pinch zoom in the view's configuration.
 - `FormattedTextOwnMarkupTests` hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
   - the document shown and painted, its pictures named, its footnote link said, and nothing loaded but the book's files, its script never run;
   - the hidden-word rule against a class's rule, an id's important rule, and an element's own important style;

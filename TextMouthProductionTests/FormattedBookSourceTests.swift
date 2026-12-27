@@ -171,17 +171,25 @@ final class FormattedBookSourceTests: XCTestCase {
 
     // MARK: - A Document in WebKit
 
-    #if os(iOS)
-    /// A publisher's user-scalable=no or maximum-scale=1 cannot take
-    /// pinch zoom away from someone reading the book (FU55).
+    /// The publisher's viewport still follows ours, so it can set the
+    /// layout, but it cannot take away pinch zoom on the iPhone (FU55).
     @MainActor
-    func testABookCannotTurnOffPinchZoom() {
-        let configuration = FormattedTextLockdown.configuration(
-            schemeHandler: FormattedTextSchemeHandler(), messageHandler: FormattedTextMessageRelay()
-        )
-        XCTAssertTrue(configuration.ignoresViewportScaleLimits)
+    func testABookCannotTurnOffPinchZoom() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let publisher = "width=640, user-scalable=no, maximum-scale=1"
+        try await load("""
+            <html><head><meta name="viewport" content="\(publisher)"></head>
+            <body><p>The path crosses the bridge.</p></body></html>
+            """, reading: "The path crosses the bridge.", in: page)
+        let viewports = await page.script("""
+            return Array.from(document.querySelectorAll('meta[name=viewport]'), m => m.getAttribute('content'));
+            """) as? [String]
+        XCTAssertEqual(viewports, [FormattedTextScript.viewport, publisher])
+        #if os(iOS)
+        XCTAssertTrue(page.webView.configuration.ignoresViewportScaleLimits)
+        #endif
     }
-    #endif
 
     /// Serve one book through the app's handler and line up its actual DOM
     /// with the spoken chapter, on both platforms (FU55).
