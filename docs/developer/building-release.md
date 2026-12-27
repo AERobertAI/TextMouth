@@ -109,7 +109,8 @@ All six parts take the same commit.
 - The whole Mac suite, including the golden tests, and the iPhone unit suite each get one full Release build with the [settings a test host needs](#the-release-golden-tests).
   The usual runner skips still apply.
   The Mac candidate sets `TEXTMOUTH_COUNT_VIEW_BODIES` for [the redraw tests](../architecture/state/hosted-test-views.md#redraw-counts) and `TMFF_TEST_MODES` for [the FFmpeg helper's tests](../architecture/state/imports-audio-ffmpeg.md#what-is-written).
-  Both builds use full link-time optimization, which can freeze a development Mac.
+  Both builds use full link-time optimization for the app, which can freeze a development Mac.
+  The test bundles go without it (`LTO_BUT_IN_TESTS`): with it, the Mac bundle's link alone needed over 27 GB and two hours on GitHub.
 - The four shares of the iPhone interface suite use Debug for its launch controls.
   Keep the ordinary Debug suite too, since tests under `#if DEBUG` have no Release counterpart.
 - Use the first run to measure what the builds cost on GitHub.
