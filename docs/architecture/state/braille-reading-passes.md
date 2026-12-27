@@ -118,6 +118,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     An italic sign after a joined "to", "into" or "by" belongs to the next word (EBAE XIII §41c).
     The sign stays "µ" for a word of one letter, a word that follows a number ("5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
     Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
+    `put_mark` writes literary punctuation after µ.
+    At the start of a paragraph, "µ." before another word has the same cells as the italic initial "m." and can read as that initial.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
     The seeded BANA test in `BrailleEmphasisReadingTests` compares the words after allowing for µ and m, liblouis's "±" for "ing" before a hyphen, and known readings of the italic sign.
     For each lower sign in the test, it accepts only the word that sign stands for.

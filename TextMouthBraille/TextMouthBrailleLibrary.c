@@ -6582,7 +6582,14 @@ put_mark(const widechar *print, int count, int contracted, int is_inside, const 
 	const widechar *cells = t->chars + mark.start;
 	int length = mark.end - mark.start;
 	int is_first_stop = print[mark.i] == '.' && mark.next < count && is_print_capital(print[mark.next]) && begins_quotation(print, mark.i);
-	widechar cell = (is_inside || is_first_stop) && length > 0 && mark.next < count ? mark_cell(print[mark.i]) : 0;
+	widechar cell = length > 0 ? mark_cell(print[mark.i]) : 0;
+	/* Use literary punctuation (EBAE I §1) after a bare micro sign.
+	   Otherwise µ. loses its stop, and µ? reads as µth. */
+	if (cell && mark.i > 0 && is_micro(print[mark.i - 1]) && (mark.next == count || is_print_blank(print[mark.next]))) {
+		put_cell(out, cell);
+		return;
+	}
+	if ((!is_inside && !is_first_stop) || mark.next >= count) cell = 0;
 	/* "...the ellipsis should be ... punctuated as a word" (Rule I.7), ⠄⠄⠄⠂, not ⠄⠄⠄⠈⠂. */
 	if (length == 2 && cells[0] == CELL_4 && mark.i > 0 && (print[mark.i - 1] == ELLIPSIS || (print[mark.i - 1] == '.' && mark.i > 1 && print[mark.i - 2] == ELLIPSIS))) {
 		put_cell(out, cells[1]);

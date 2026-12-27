@@ -1324,6 +1324,17 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(units, uncontracted)
     }
 
+    /// The table wrote some marks beside µ as computer symbols. That
+    /// dropped the period in "µ." and read the question mark as "th".
+    func testPunctuationBesideABareMicroSign() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("µ.", ".M4"), ("µ,", ".M1"), ("µ;", ".M2"), ("µ:", ".M3"),
+                ("µ!", ".M6"), ("µ?", ".M8"), ("5 µ.", "#E .M4"),
+            ], table)
+        }
+    }
+
     /// Letters that a hyphen joins have letter signs, a, i, and o too, which liblouis gave none: "the letters a-j" and "t-square"
     /// (Rule II.12.a(4)), "Triple-A" (the manual, 12.1d(1)), "A-team" (British 5.6.7). Beside a slash American braille has none,
     /// "c/o" (Rule II.12.b(1); the manual, 12.1d(3)), and British braille one, "a/c", and in brackets (5.6.2) (B219).
