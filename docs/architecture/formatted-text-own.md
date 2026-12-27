@@ -33,7 +33,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   An HTML book's charset is its record's.
 
 ## Each chapter's document
-<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
 
 `FormattedBookFiles.document(forChapter:of:)` gives a chapter's document, for a book the reader holds as that many chapters; the map is found once and kept by the actor.
 - An EPUB: its reading order's documents, as the import reads them (`EPUBParser.prepareBook`), since only that read tells which documents held no text and made no chapter.
@@ -83,7 +83,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   The iPhone's view, see-through for TextMouth's pages so the box behind shows, is opaque for such a page, so WebKit paints the page's own background; the Mac's view is always opaque.
 
 ## Lining the words up
-<!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift -->
 
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
 - `FormattedTextAlignment.pageText(of:)` joins the nodes with a line feed between nodes of different blocks, which the script counts the same way; a word that a document splits between two elements of one block, as a raised first letter, stays one word.
@@ -99,7 +99,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `testTestDataBooksLineUpWithTheirOwnDocuments` holds the floors on every chapter with words of `TestData/`'s EPUB: alice.epub shows 14 of its 15 chapters, at a lowest score of 0.992, and chapter 0, its cover, has no words.
 
 ## The hidden-word rule
-<!-- id: formatted-text-own-hidden-words; keys: data-tm-shown, setupAligned, important style, display none, visibility, opacity, ownStyleSheet; src: TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
+<!-- id: formatted-text-own-hidden-words; keys: data-tm-shown, setupAligned, important style, display none, visibility, opacity, ownStyleSheet; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
 
 The book's style never hides a word that is read aloud.
 - `setupAligned` looks at each element around a text node with a word that lined up, once, from the outermost in, since showing one changes those inside.
@@ -148,7 +148,8 @@ The lockdown of [The formatted Book content](formatted-text.md#the-lockdown) hol
 - `allowsNavigation(to:isOwnLoad:ownDocument:)` lets the view load its page's address or the document it is loading, with no fragment, and nothing else of the book's: a link within the book is cancelled, and the coordinator moves the view itself.
   A load is the view's own only while one the coordinator asked for awaits its document (`awaitsLoad`, cleared when it commits), so a document's `meta` refresh, which comes after, is refused.
 - TextMouth's style sheet for a document (`FormattedTextScript.ownStyleSheet(usesBookStyle:)`) hides form fields, the document's own buttons, sound, video, frames, objects, and embeds, keeps a picture within the view, and outlines a focused block.
-  With the book's style off it also sets the system's font and colors.
+  `commonRules` sets wrapping, touch gestures and the focus outline on every page.
+  With the book's style off, `plainRules` supplies the same system font, colors and table rules as on a page TextMouth writes.
   With the book's style on, the iPhone's sheet gives the root the system's body font, the family set back, by a rule of no weight (`bookTextSize`): the book's sizes in `em`, `rem`, or percent follow the iPhone's text size, as TextMouth's page does, and a font the book sets on its root stands.
 - `prepare(options)` takes the book's style out when it is off (style elements, style sheet links, and `style` attributes), adds TextMouth's style sheet last, and names the web area Book content.
   It names every picture by its own description, or "Picture" (`BookContentWording.pictureName`) when it has none, unless the book marks it as decoration (`aria-hidden`, or a `presentation` or `none` role); a drawing with a picture or no words in it is one picture too.

@@ -13,6 +13,24 @@ enum FormattedTextScript {
     /// script's functions hang on in its world.
     static let name = "textmouth" // l10n: no (an identifier in the script)
 
+    /// Keep the same gestures, wrapping, link menu and focus outline on
+    /// every page, even one using the publisher's colors and type.
+    private static let commonRules = """
+    html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
+    body{overflow-wrap:break-word}\
+    a{-webkit-touch-callout:none}\
+    [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}
+    """ // l10n: no (a style sheet)
+
+    /// The system appearance for TextMouth's pages and for a book's
+    /// own pages when Use the book's style is off.
+    private static let plainRules = """
+    :root{color-scheme:light dark}\
+    body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}\
+    table{border-collapse:collapse}\
+    th,td{border:1px solid GrayText;padding:.25em .5em;vertical-align:top}
+    """ // l10n: no (a style sheet)
+
     /// The page's style sheet.
     ///
     /// - Each block keeps its white space (`pre-wrap`), which the writer's map
@@ -36,10 +54,7 @@ enum FormattedTextScript {
     /// - A web link (phase 4) has no touch-and-hold menu on the iPhone
     ///   (`-webkit-touch-callout`), as the script gives it no right-click
     ///   menu on the Mac: pressing it, which asks first, is its one way out.
-    static let styleSheet = """
-    :root{color-scheme:light dark}\
-    html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
-    body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5;overflow-wrap:break-word}\
+    static let styleSheet = commonRules + plainRules + """
     p,h1,h2,h3,h4,h5,h6,figcaption,pre,th,td{white-space:pre-wrap;margin:0 0 1em}\
     h1,h2,h3,h4,h5,h6{line-height:1.25}\
     figure{margin:0 0 1em;padding-inline-start:.75em;border-inline-start:3px solid GrayText}\
@@ -50,10 +65,8 @@ enum FormattedTextScript {
     blockquote>:last-child{margin-bottom:0}\
     code,pre{font-family:ui-monospace,monospace;font-size:.9em}\
     pre code{font-size:1em}\
-    table{border-collapse:collapse;margin:0 0 1em}\
-    th,td{border:1px solid GrayText;padding:.25em .5em;text-align:start;vertical-align:top}\
-    a{-webkit-touch-callout:none}\
-    [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
+    table{margin:0 0 1em}\
+    th,td{text-align:start}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
@@ -91,26 +104,16 @@ enum FormattedTextScript {
     /// - With the book's style on, the iPhone's text size is the root's
     ///   (`bookTextSize`).
     static func ownStyleSheet(usesBookStyle: Bool) -> String {
-        let plain = """
-        :root{color-scheme:light dark}\
-        body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}\
-        table{border-collapse:collapse}\
-        th,td{border:1px solid GrayText;padding:.25em .5em;vertical-align:top}
-        """ // l10n: no (a style sheet)
-        let shared = """
-        html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
-        body{overflow-wrap:break-word}\
+        let bookRules = """
         img,svg{max-width:100%}\
         img{height:auto}\
-        a{-webkit-touch-callout:none}\
-        [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
         input,textarea,select,button:not(#\(previousPartID),#\(nextPartID)),audio,video,iframe,object,embed\
         {display:none!important}\
         #\(previousPartID),#\(nextPartID){display:block;margin:1em auto;padding:.4em 1em;font:inherit}\
         [data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}\
         [data-tm-outside]{display:none!important}
         """ // l10n: no (a style sheet)
-        return shared + (usesBookStyle ? bookTextSize : plain) + highlightRules
+        return commonRules + bookRules + (usesBookStyle ? bookTextSize : plainRules) + highlightRules
     }
 
     /// The text size of a book's own document in the book's style. On the

@@ -404,6 +404,17 @@ final class FormattedTextAlignmentTests: XCTestCase {
     func testTheOwnStyleSheet() {
         let styled = FormattedTextScript.ownStyleSheet(usesBookStyle: true)
         let plain = FormattedTextScript.ownStyleSheet(usesBookStyle: false)
+        // Links, focus, touch and wrapping behave alike in all three
+        // layouts. Only the two system layouts set table and body styles.
+        for (sheet, systemStyle) in [(FormattedTextScript.styleSheet, true), (plain, true), (styled, false)] {
+            for rule in ["touch-action:manipulation", "overflow-wrap:break-word", "-webkit-touch-callout:none",
+                         "[tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}"] {
+                XCTAssertEqual(sheet.components(separatedBy: rule).count, 2, rule)
+            }
+            for rule in ["border-collapse:collapse", "th,td{border:", "body{margin:0;padding:16px;"] {
+                XCTAssertEqual(sheet.contains(rule), systemStyle, rule)
+            }
+        }
         for sheet in [styled, plain] {
             XCTAssertTrue(sheet.contains("[data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}"))
             XCTAssertTrue(sheet.contains("[data-tm-outside]{display:none!important}"))
