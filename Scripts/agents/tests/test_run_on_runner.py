@@ -1301,7 +1301,7 @@ class FullSuiteTests(RunnerTestCase):
         self.assertTrue(request["full"])
         self.assertTrue(request["no_warnings"])
         settings = runner.runner_arguments(request, [])
-        self.assertIn("SWIFT_LTO=YES", settings)
+        self.assertIn("SWIFT_LTO=" + runner.size_settings.LTO_BUT_IN_TESTS, settings)
         self.assertIn("ENABLE_TESTABILITY=YES", settings)
         self.assertEqual(settings[settings.index("-configuration") + 1], "Release")
         self.assertNotIn("-internalize-at-link", " ".join(settings))
