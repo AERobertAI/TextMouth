@@ -30,6 +30,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A finding is accepted only when the app cannot change it, or when it is proven false.
   An `Accepted` value matches the audit's type and the element's label (exactly, or by its start when `labelIsPrefix`), and, for some, Apple's own short description of the finding.
   It is kept with the results, with its reason.
+  For Dynamic Type and clipped text the runner also prints `AUDIT_SIZE` with the screen, attempt, finding and frame, so a repeated warning can be identified from the log alone.
   Those that several tests meet are in `TextMouthUITestCase`, in the groups below and the next section; one that a single test meets is declared in that test, as Search in Book's is (see SearchUITests, below).
   - **Parts iOS draws:**
     - `searchField`: the clipped-text finding on "Search books", because the system's search field clips its placeholder at the largest text sizes, and VoiceOver and braille read it whole.
@@ -48,6 +49,7 @@ Part of [TextMouth's documentation](../../README.md).
   - **Large text, by element:** `librarySummary` is the Dynamic Type finding ("partially unsupported") on the Library's summary row, matched by the first words of its label, "1 book."
     The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots), and the cause is unknown.
     The same finding is accepted on Add to Library's later rows and their summaries (`addFeedRow` and the others), and on the choice in force in List and download, whose words `PhoneValueRowTests` measures growing (FU61).
+    `PhoneWholeWordsTests` measures Transcribe Audio's language caption and Download button against the height their words need at the largest size (`TRANSCRIBE_SIZE`).
   - **Large text, with no element**, used only on the audits of `LargeTextUITests`, and matched by an empty label, the kind, and Apple's exact words:
     - `unnamedUnsupported`: "Dynamic Type font sizes are unsupported".
       Probably the system stepper's minus and plus, which iOS does not grow, but this is unproven.

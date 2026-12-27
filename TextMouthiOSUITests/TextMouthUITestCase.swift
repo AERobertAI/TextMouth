@@ -1373,6 +1373,11 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
+                    // The plain runner log otherwise names the attachment
+                    // without saying which size finding came back (FU61).
+                    if kind == .dynamicType || kind == .textClipped {
+                        print("AUDIT_SIZE \(screen) attempt \(attempt) \(key) frame \(String(describing: snapshot?.frame))")
+                    }
                     if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
