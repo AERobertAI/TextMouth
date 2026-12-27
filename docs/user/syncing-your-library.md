@@ -206,6 +206,7 @@ With no network, or with the folder missing, your changes stay on this Mac and g
 
 A book that another device added, and this one hasn't fetched, is a row like any cloud book: it shows and speaks In Cloud, and its context menu and VoiceOver actions offer Download Now.
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
+If TextMouth cannot read a file already on this device, it names the file and stops the download to protect your changes.
 Each file is checked after it arrives, so a book is never half there.
 A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
 If you delete a book's package in Finder, or any of its files inside it, such as one track of an audiobook or its transcript, that does what Remove Download does, once the book's copy is in the sync folder.

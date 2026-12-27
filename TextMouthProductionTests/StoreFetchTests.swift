@@ -1395,6 +1395,60 @@ final class StoreFetchTests: XCTestCase {
         try backup(of: world).back(up: world.placeholder, bookID: bookID).manifest.files.first { $0.path == "book.txt" }?.sha256
     }
 
+    /// Compare a file left behind with no owner read bit before deciding
+    /// whether the download may replace it. A local save must win (B127).
+    func testAnUnreadableLeftoverCanStillBeCheckedForAnEdit() async throws {
+        let world = try makeWorld()
+        let local = file(of: world)
+        let edit = Data("My later edition".utf8)
+        try edit.write(to: local)
+        XCTAssertEqual(chmod(local.path, 0o200), 0)
+        defer { _ = chmod(local.path, 0o600) }
+        try await world.fetch.fetch(package: world.placeholder)
+        XCTAssertEqual(try Data(contentsOf: local), edit)
+        XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: local))
+    }
+
+    /// A hard link could be someone else's original. Do not change
+    /// its permissions in an attempt to read our copy.
+    func testADownloadNeverChangesThePermissionsOfAnotherLink() async throws {
+        let world = try makeWorld()
+        let other = world.placeholder.deletingLastPathComponent().appendingPathComponent("Private.txt")
+        try Data("My other copy".utf8).write(to: other)
+        try FileManager.default.linkItem(at: other, to: file(of: world))
+        XCTAssertEqual(chmod(other.path, 0o200), 0)
+        defer { _ = chmod(other.path, 0o600) }
+        do {
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTFail("the unreadable file was used")
+        } catch {
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal("book.txt")))
+        }
+        let attributes = try FileManager.default.attributesOfItem(atPath: other.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o200)
+    }
+
+    /// Another file can have that name. Leave it and the unfinished
+    /// pointer alone, and say which file kept the download from finishing.
+    func testAnUnreadableDestinationIsNamedAndLeftInPlace() async throws {
+        let world = try makeWorld()
+        let local = file(of: world)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: false)
+        let inside = local.appendingPathComponent("Notes")
+        try Data("Keep me".utf8).write(to: inside)
+        do {
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTFail("the folder holding the notes was taken for an old download")
+        } catch {
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider(
+                "TextMouth couldn't read “book.txt” on this device. It kept the file to protect your changes."
+            ))
+        }
+        XCTAssertEqual(try Data(contentsOf: inside), Data("Keep me".utf8))
+        let entry = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder)?.files.first { $0.path == "book.txt" })
+        XCTAssertFalse(entry.onThisDevice)
+    }
+
     /// A power cut strikes a download whose file had just taken its place, which the pointer doesn't say yet. What is
     /// left isn't a change made here, so the download that goes on replaces it. A person's change stays, and goes up.
     func testADownloadGoesOnOverWhatAPowerCutLeft() async throws {

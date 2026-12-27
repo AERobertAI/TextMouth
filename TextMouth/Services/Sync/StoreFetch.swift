@@ -558,13 +558,31 @@ struct StoreFetch: Sendable {
     /// older version. Keep a copy before installing in that case. Never
     /// publish a possible old download as a fresh edit on every device.
     private func destination(
-        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
+        _ package: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
         listed: inout Set<String>?
     ) throws -> Destination {
-        guard FileManager.default.fileExists(atPath: url.path) else { return .install }
+        let url = package.appendingPathComponent(file.path)
+        var item = stat()
+        guard lstat(url.path, &item) == 0 else {
+            if errno == ENOENT { return .install }
+            throw BookCloudError.provider(SyncWording.fetchUnreadableLocal(url.lastPathComponent))
+        }
         let modified = Self.modified(url)
         if file.role == "record" { return .present(modified: modified) }
-        let digest = try FileDigest.sha256(of: url)
+        // An older copy can lack owner read permission. Restore just that
+        // bit on our own single file, never through a link. Its bytes still
+        // decide whether it was edited since Remove Download (B127).
+        let regular = item.st_mode & S_IFMT == S_IFREG
+        if regular, item.st_mode & S_IRUSR == 0, item.st_uid == geteuid(), item.st_nlink == 1 {
+            let parent = package.deletingLastPathComponent().resolvingSymlinksInPath()
+            let expected = parent.appendingPathComponent(package.lastPathComponent).appendingPathComponent(file.path)
+            if url.resolvingSymlinksInPath().path == expected.path {
+                _ = lchmod(url.path, item.st_mode & ~S_IFMT | S_IRUSR)
+            }
+        }
+        guard regular, let digest = try? FileDigest.sha256(of: url) else {
+            throw BookCloudError.provider(SyncWording.fetchUnreadableLocal(url.lastPathComponent))
+        }
         if digest == file.sha256 { return .present(modified: modified) }
         // One that a power cut emptied is no change (B174).
         if StoreBackup.isEmptied(url, size: file.size) { return .install }
@@ -705,7 +723,7 @@ struct StoreFetch: Sendable {
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
-            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+            var state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
             /// Whether a file changed here can be what a power cut left of it, which only its copy tells (B174).
             func isDoubtful() throws -> Bool {
                 try state == .changedHere
@@ -725,7 +743,7 @@ struct StoreFetch: Sendable {
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
-                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
                     // Nothing tells which version that was. It isn't the one arriving, whose files can be kept too.
