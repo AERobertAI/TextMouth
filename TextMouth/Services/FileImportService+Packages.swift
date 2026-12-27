@@ -97,7 +97,7 @@ extension FileImportService {
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: source.packageURL.lastPathComponent, observer: observer) { run in
-            if let retained = retainedPackage(matching: source),
+            if let retained = try retainedPackage(matching: source),
                let reinstated = try reinstate(retained, for: source, run: &run) {
                 return reinstated
             }
@@ -186,17 +186,20 @@ extension FileImportService {
         let bookID: UUID
         /// The checksum its record keeps, when it still has a record.
         let recordedHash: String?
+        /// A marker's checksum is only a reason to check the packed entries.
+        let markerHash: String?
     }
 
     /// The package Remove from Library Only retained for the book `source`
     /// holds, when the managed library has one: `source` itself, when it
     /// lies in the library and its marker retires its book; otherwise a
     /// retained package for the same book ID, or failing that, one holding
-    /// the same content.
+    /// the same content. A cancelled check of a retained publication's
+    /// entries stops the import before it can create a new copy.
     static func retainedPackage(
         matching source: TMBImportSource,
         libraryDirectory: URL = TextMouthPaths.libraryDir
-    ) -> URL? {
+    ) throws -> URL? {
         if managedFolderPath(of: source.packageURL, libraryDirectory: libraryDirectory) != nil,
            RemovedFromLibraryMarker.retires(source.bookID, in: source.packageURL) {
             return source.packageURL
@@ -205,7 +208,7 @@ extension FileImportService {
         if let sameBook = candidates.first(where: { $0.bookID == source.bookID }) {
             return sameBook.url
         }
-        return candidates.first { holdsSameContent($0, as: source) }?.url
+        return try candidates.first { try holdsSameContent($0, as: source) }?.url
     }
 
     /// Every package in the managed library whose removal marker retires its
@@ -226,9 +229,14 @@ extension FileImportService {
             let markerPath = TextMouthPaths.removedFromLibraryMarkerPath(in: url).path
             guard FileManager.default.fileExists(atPath: markerPath) else { continue }
             let record = try? BookInfo.load(from: url)
-            guard let bookID = record?.metadata.bookID ?? (try? RemovedFromLibraryMarker.read(in: url))?.bookID,
-                  RemovedFromLibraryMarker.retires(bookID, in: url) else { continue }
-            retained.append(RetainedPackage(url: url, bookID: bookID, recordedHash: record?.metadata.md5Hash))
+            // With no record the marker itself supplies the ID, so there
+            // is no second identity to check against it.
+            let marker = record == nil ? (try? RemovedFromLibraryMarker.read(in: url)) : nil
+            guard let bookID = record?.metadata.bookID ?? marker?.bookID,
+                  marker != nil || RemovedFromLibraryMarker.retires(bookID, in: url) else { continue }
+            retained.append(RetainedPackage(
+                url: url, bookID: bookID, recordedHash: record?.metadata.md5Hash, markerHash: marker?.md5Hash
+            ))
         }
         return retained
     }
@@ -239,7 +247,7 @@ extension FileImportService {
     /// is read in full. An RTFD book's folder is compared by its folder
     /// checksum (`contentChecksum(of:format:)`), the checksum its record
     /// would keep, and a folder of audio tracks is matched by book ID only.
-    private static func holdsSameContent(_ candidate: RetainedPackage, as source: TMBImportSource) -> Bool {
+    private static func holdsSameContent(_ candidate: RetainedPackage, as source: TMBImportSource) throws -> Bool {
         if let recordedHash = candidate.recordedHash {
             return recordedHash == source.md5Hash
         }
@@ -249,10 +257,22 @@ extension FileImportService {
         if isRTFDFolder(content) {
             return (try? contentChecksum(of: content, format: .rtfd)) == source.md5Hash
         }
-        guard !FolderContents.isFolder(content),
-              let size = fileSize(of: content),
-              size == fileSize(of: source.contentURL) else { return false }
-        return (try? md5Hash(of: content)) == source.md5Hash
+        guard !FolderContents.isFolder(content) else { return false }
+        if let size = fileSize(of: content), size == fileSize(of: source.contentURL),
+           (try? md5Hash(of: content)) == source.md5Hash { return true }
+
+        // A folder can be packed into two different ZIP files. Check the
+        // entries, and leave both packages alone if either copy has edits
+        // that the other lacks. Never replace a cancelled check with a copy.
+        guard candidate.markerHash == source.md5Hash else { return false }
+        return try inspectionUnlessCancelled {
+            try checkPackageStructure(at: candidate.url)
+            guard try PublicationFolder.contentHash(ofPackedFileAt: content) == source.md5Hash else { return false }
+            let retained = TextMouthPaths.contentMarkdownPath(in: candidate.url)
+            let incoming = TextMouthPaths.contentMarkdownPath(in: source.packageURL)
+            return retained.isExistingFile && incoming.isExistingFile &&
+                FileManager.default.contentsEqual(atPath: retained.path, andPath: incoming.path)
+        } == true
     }
 
     // MARK: - Reinstating a Retained Package
@@ -406,9 +426,7 @@ extension FileImportService {
     /// nothing of the record; taken as a failed one, it would rebuild the
     /// book from its marker, losing its reading position and bookmarks.
     /// - Throws: `ImportCancelled` once the import is cancelled.
-    private static func inspectionUnlessCancelled(
-        _ inspect: () throws -> TMBPackageInspection
-    ) throws -> TMBPackageInspection? {
+    private static func inspectionUnlessCancelled<Value>(_ inspect: () throws -> Value) throws -> Value? {
         do {
             return try inspect()
         } catch let cancelled as ImportCancelled {

@@ -2,6 +2,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A book kept unpacked in a folder imports as the book it is (FR79): the
@@ -456,6 +457,39 @@ final class PublicationFolderImportTests: XCTestCase {
         let actual = try FileImportService.contentHash(of: file, bookID: book.id, recorded: book.md5Hash)
         XCTAssertEqual(actual, try FileImportService.md5Hash(of: file))
         XCTAssertNotEqual(actual, book.md5Hash)
+    }
+
+    /// A second package can be the same publication under a different ID.
+    /// Never take over a package whose text or packed entries have changed.
+    @MainActor
+    func testAnotherPackageFindsTheRetainedFolderOnlyWhileItStillMatches() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Accounts", in: sources)
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let second = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        let source = try FileImportService.identifyTMBPackage(at: copyOfPackage(second, into: "Other"))
+        XCTAssertNotEqual(book.id, source.bookID)
+        let retired = try LibraryPersistenceService.retirePackage(of: book)
+        XCTAssertNil(retired.recordDeletionError)
+        XCTAssertTrue(retired.isPackageMarked)
+
+        /// Limit matching to this test's library folder.
+        func match() throws -> URL? {
+            try FileImportService.retainedPackage(matching: source, libraryDirectory: book.tmbDirectory.deletingLastPathComponent())
+        }
+        XCTAssertEqual(try match()?.standardizedFileURL.path, book.tmbDirectory.standardizedFileURL.path)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try match() }) {
+            XCTAssertTrue($0 is ImportCancelled)
+        }
+
+        let cache = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+        let saved = try Data(contentsOf: cache)
+        try Data("A note in the retained copy.".utf8).write(to: cache)
+        XCTAssertNil(try match())
+        try saved.write(to: cache)
+        try replaceEntry("OEBPS/ch1.xhtml", ofFileAt: book.bookFileURL, with: Data("Another chapter".utf8))
+        XCTAssertNil(try match())
     }
 
     /// The same folder again, here from a copy elsewhere, has the same

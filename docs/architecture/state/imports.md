@@ -222,6 +222,7 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   A check stopped by Cancel is no failed check: read as one, it rebuilt the book from its removal marker, and the book lost its place and bookmarks.
 - The removal marker keeps the book's checksum in its optional `md5Hash` field.
   Identification and reconstruction use a folder's checksum only when the packed entries still give that value.
+  To take back a retained folder book under a different ID by that checksum, the packed entries must match and both copies must hold the same content.md.
   With an older marker or changed entries they use the file's checksum.
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
