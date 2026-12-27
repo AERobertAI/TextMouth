@@ -341,6 +341,22 @@ struct ImportWordsToTell {
     }
 }
 
+/// Imports, feed downloads and library moves report only the highest new
+/// quarter, even if a large step crosses several or the total grows.
+struct QuarterTracker {
+    private var highest = 0
+
+    /// Remember even a silent step. Completion has its own announcement.
+    mutating func reach(_ done: Int, of total: Int) -> Int? {
+        guard done > 0, total > 0 else { return nil }
+        // Keep the whole product even near Int.max. Below completion the quotient fits in 0...3.
+        let quarter = done >= total ? 4 : total.dividingFullWidth(done.multipliedFullWidth(by: 4)).quotient
+        guard quarter > highest else { return nil }
+        highest = quarter
+        return quarter < 4 ? quarter : nil
+    }
+}
+
 /// The progress of the imports under way, as the Library window's import
 /// overlay shows it (`LibraryWindowView.importProgressOverlay(for:at:)`).
 ///
@@ -386,10 +402,7 @@ final class ImportProgress: ObservableObject {
     private var subject: String?
     /// When the import shown began running; nil while none is shown.
     private var startedAt: Date?
-    /// The highest quarter of the batch's books reached so far, 1 for the
-    /// first: each is announced once, or passes silently while the import
-    /// is still short.
-    private var quarterReached = 0
+    private var quarters = QuarterTracker()
 
     /// Progress timed by `now`: the system's clock unless a test passes its
     /// own.
@@ -450,7 +463,7 @@ final class ImportProgress: ObservableObject {
         state = started
         self.subject = subject
         startedAt = date
-        quarterReached = 0
+        quarters = QuarterTracker()
     }
 
     /// Takes the import queue's count of the imports queued or running
@@ -486,11 +499,7 @@ final class ImportProgress: ObservableObject {
     /// the import has run long passes silently, as do those after Cancel;
     /// the last quarter is the batch's end, announced on its own.
     private func announceQuarter(reachedBy done: Int, of total: Int, at date: Date) {
-        guard total > 0 else { return }
-        let quarter = done * 4 / total
-        guard quarter > quarterReached else { return }
-        quarterReached = quarter
-        guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }
+        guard quarters.reach(done, of: total) != nil, !state.isCancelling, hasRunLong(at: date), let subject else { return }
         #if os(iOS)
         // On the phone a quarter is said only while no book plays.
         guard !isBookPlaying() else { return }
@@ -610,7 +619,7 @@ final class ImportProgress: ObservableObject {
         state = cleared
         subject = nil
         startedAt = nil
-        quarterReached = 0
+        quarters = QuarterTracker()
     }
 
     /// For an import of one book that runs on the import queue: shows, on
