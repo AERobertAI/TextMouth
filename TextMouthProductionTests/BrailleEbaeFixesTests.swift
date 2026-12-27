@@ -500,6 +500,13 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--;,B", "X-Ray -- B"), (";,X-,RAY--,J4", "X-Ray -- J.")])
     }
 
+    /// The letter after an ampersand can have a letter sign. It ends
+    /// before the dash. The same sign within "portion" means "tion".
+    func testALetterSignAfterAnAmpersandEndsAtADash() throws {
+        try assertFixed([(",A@&;,B--T", "A&B -- that"), (",A@&;,B--,X", "A&B -- It")])
+        try assertUnchanged([(",A@&;,B--;T", "A&B -- t"), ("POR;N4--X", "portion. -- it")])
+    }
+
     // MARK: - Ellipses
 
     /// The marks beside an ellipsis, which liblouis read as letters or as other marks (B219).

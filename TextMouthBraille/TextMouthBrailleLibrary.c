@@ -4147,6 +4147,9 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 		/* After an apostrophe ⠰ alone, "'n--n--not", or after ⠠⠠, "HA'AF--BUT": before one capital of TextMouth's own, "s'I", liblouis
 		   would read "so'I". */
 		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
+				/* A letter after an ampersand, "&c.--it" and "A&B--but"
+				   (British 7.2.1, EBAE VIII §31d), has a sign of its own. */
+				(cells[i] == CELL_56 && i >= start + 2 && cells[i - 2] == CELL_4 && cells[i - 1] == CELL_AND) ||
 				(cells[i - 1] == CELL_3 && (cells[i] == CELL_56 || is_in_capitals(cells, i, end))));
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
 		/* A letter sign can hold across a hyphen and a capital, as

@@ -99,6 +99,12 @@ final class BritishBrailleTests: XCTestCase {
         try assertReads([("HE--HIS", "he -- his"), ("X--WAS S", "it -- was so"), ("HE--.HIS", "he -- his")])
     }
 
+    /// A letter sign may follow an ampersand (British 7.2.1).
+    /// It left "it" as "x" after a dash.
+    func testALetterSignAfterAnAmpersandEndsAtADash() throws {
+        try assertReads([("@&;C4--X", "&c. -- it"), ("@&;C4--;X", "&c. -- x"), (",A@&;,B--T", "A&B -- that")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {
