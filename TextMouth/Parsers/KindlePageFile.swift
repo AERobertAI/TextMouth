@@ -164,7 +164,7 @@ package struct KindlePageFile: Equatable, Sendable {
         let destination = book.deletingPathExtension().appendingPathExtension(fileExtension)
         guard let data = try? SmallTextFile.data(at: file, byteLimit: maximumFileBytes),
               KindlePageFile(data: data) != nil,
-              (try? data.write(to: destination, options: .atomic)) != nil else {
+              (try? SavedFile.write(data, to: destination)) != nil else {
             return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
         }
         return nil

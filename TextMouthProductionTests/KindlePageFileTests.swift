@@ -708,6 +708,19 @@ final class KindlePageFileTests: XCTestCase {
         try assertHarbourPages(of: book)
     }
 
+    /// A damaged package copy with no read permission must not pass
+    /// that mode on to the new file after the import reports success.
+    func testTheNewPageFileCanBeReadOverAnUnreadableCopy() throws {
+        let bytes = try harbourPages()
+        let source = try write(book: [1], named: "Harbour.mobi", pageFile: bytes)
+        let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Harbour.mobi")
+        let destination = copy.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        try Data().write(to: destination)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: destination.path)
+        XCTAssertNil(KindlePageFile.keepCompanion(of: source, besideCopy: copy))
+        XCTAssertEqual(try Data(contentsOf: destination), Data(bytes))
+    }
+
     func testOnlyAPageFileThatReadsIsKept() throws {
         let source = try write(book: [1, 2, 3], named: "Quay.azw3", pageFile: [0, 1, 0, 1, 9])
         let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Quay.azw3")
