@@ -449,6 +449,13 @@ final class LostWebBookTests: XCTestCase {
         let model = try makeLibrary()
         let book = try addBook(to: model)
         let before = try Data(contentsOf: book.bookFileURL)
+        // Other books can be downloading at the same time. Create one
+        // such folder so even an isolated run checks whose files go.
+        let root = MachineLocalPaths.webDownloads
+        let other = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        let earlier = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
         holdPageOpen()
         var said: [String] = []
         let reload = WebReloadModel(book: book, library: model, network: network, announce: { said.append($0) })
@@ -476,8 +483,9 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(kept.readingPosition, book.readingPosition)
         XCTAssertEqual(kept.bookmarks, book.bookmarks)
         XCTAssertEqual(try Data(contentsOf: kept.bookFileURL), before)
-        let pending = (try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.webDownloads.path)) ?? []
-        XCTAssertTrue(pending.isEmpty)
+        let remaining = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
+        XCTAssertTrue(remaining.contains(other.lastPathComponent))
+        XCTAssertTrue(remaining.subtracting(earlier).isEmpty, "Cancelling left another download folder behind")
 
         // Another Reload must now make a fresh request.
         OnePageServer.page.value = Self.page()
