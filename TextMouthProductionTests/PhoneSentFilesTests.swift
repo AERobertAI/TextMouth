@@ -684,6 +684,12 @@ final class PhoneSentFilesTests: XCTestCase {
         try checkMixedArchive(extras: ["Dune.AAX", "Emma.djvu", "Cover.webp", "folder.gif"])
     }
 
+    /// A mixed archive imports its recordings individually. The playlist
+    /// is the only copy of their order and titles, even for a repeated book.
+    func testMixedArchiveKeepsPlaylistsBesideItsBooks() throws {
+        try checkMixedArchive(extras: ["List.M3U", "Show.m3u8", "Disc.pls", "Concert.XSPF"])
+    }
+
     /// An ordinary download still goes. The readme with no extension, a
     /// stray picture, unrelated JSON and system files aren't companions.
     func testMixedArchiveIgnoresUnrelatedExtras() throws {
@@ -741,7 +747,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let sample = try makeSandboxDirectory("Known").appendingPathComponent("known.wav")
         try known.write(to: sample)
         let hash = try FileImportService.md5Hash(of: sample)
-        var names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE"]
+        var names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE", "List.m3u"]
         var entries = ["One.wav": known, "Two.mp3": known, "Three.wv": known, "Price.mobi": known]
         for name in names { entries[name] = Data("extra".utf8) }
         let inner = try makeTemporaryZip(prefix: "Recordings", entries: entries)

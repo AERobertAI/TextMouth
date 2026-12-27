@@ -277,7 +277,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
 - If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
 - If you remove a book from the library while an archive that holds it too is being imported, the archive stays.
-- A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
+- A playlist, cue sheet (.cue) or cover picture left out of a batch also keeps the archive.
+  To read the tracks in playlist order, unpack the archive and [open the playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists).
   TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
   Other pictures and system files don't keep it.
 - A book in a format TextMouth can't read, such as a protected Audible file (.aax) or a DjVu document, keeps the archive too.

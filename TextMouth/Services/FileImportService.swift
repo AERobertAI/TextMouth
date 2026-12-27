@@ -3784,6 +3784,9 @@ enum FileImportService {
         /// Only extracted files have a path on disk. For members still in a
         /// ZIP, the archive's reader has already checked the XML roots.
         func isBook(_ path: String) -> Bool {
+            // An audiobook of loose tracks keeps the entire extracted folder.
+            // A DAISY or BARD conversion can leave a playlist behind.
+            if entry != nil, M3UPlaylist.fileExtensions.contains((path as NSString).pathExtension.lowercased()) { return true }
             if let root { return BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil }
             return xmlBooks.contains(path) || formatByName(of: path)?.isBookAmongOtherFiles == true
         }

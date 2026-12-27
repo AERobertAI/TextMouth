@@ -512,6 +512,7 @@ final class DAISYPackageImportTests: XCTestCase {
         var misplaced = book
         misplaced["one.mp3"] = misplaced.removeValue(forKey: "audio/one.mp3")
         XCTAssertEqual(left(misplaced), ["one.mp3"], "A name alone cannot make an unrelated track part of this book.")
+        XCTAssertEqual(left(book.merging(["List.m3u": "audio/one.mp3"]) { $1 }), ["List.m3u"])
         XCTAssertEqual(left(book.merging(["two.mp3": "", "afterword.html": ""]) { $1 }), ["afterword.html", "two.mp3"])
         // The whole archive becomes the book's file: its pages are the book's, and an EPUB is not.
         XCTAssertEqual(left(book.merging(["page.html": "", "reader.epub": ""]) { $1 }, takingOnlyAudio: false), ["reader.epub"])
