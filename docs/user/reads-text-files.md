@@ -32,6 +32,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A scanned PDF or comic you are adding is added with the pages read before that, and TextMouth reads the others the next time it starts.
   Until then its reader says "Some pages of this book haven't been read yet, because text recognition stopped working.", once as the book opens and on the screen.
   If recognition works again but still misses a page on the next try, the reader keeps the warning and tells you about Redo Text Extraction.
+  If only the last page fails again, TextMouth checks one earlier page to tell whether recognition still works.
   If you edit the text first, TextMouth keeps your changes and leaves another try to Redo Text Extraction in Storage settings.
   A book with no page read is not added, nor is a Pages, Keynote, or Numbers document of iWork '09, whose pages no later start would read.
 - A book already in the library keeps its words, and gains those of the pages that could be read.
