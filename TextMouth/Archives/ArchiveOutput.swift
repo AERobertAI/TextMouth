@@ -90,7 +90,7 @@ package struct FileArchiveOutput: ArchiveOutput {
         let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | FileLocks.openFlags, 0o600)
         guard descriptor >= 0 else { throw POSIXError(errno: errno) }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        guard renamex_np(making.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+        guard SavedFile.renameWithoutReplacing(making.path, url.path) == 0 else {
             let error = POSIXError(errno: errno)
             unlink(making.path)
             throw error

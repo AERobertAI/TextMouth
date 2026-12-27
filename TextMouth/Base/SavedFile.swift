@@ -73,6 +73,13 @@ package enum SavedFile {
         }
     }
 
+    /// Renames `from` to `to` atomically only if that name is free.
+    /// Returns 0 or -1 with `errno` set. Callers handle a taken name
+    /// or a volume without exclusive renames in different ways.
+    package static func renameWithoutReplacing(_ from: String, _ to: String) -> Int32 {
+        renamex_np(from, to, UInt32(RENAME_EXCL))
+    }
+
     /// Moves `from` to `to`, over the file there if there is one, whose creation date and tags stay, as they don't with
     /// `renameReplacing(_:_:)`. Both files are TextMouth's own, in its library or in its folder for the sync, so it moves and
     /// replaces read-only ones too, as the copies of files on a CD are (B340). Never use it for a place that the listener

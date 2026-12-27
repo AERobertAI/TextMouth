@@ -1920,7 +1920,7 @@ enum BookExportService {
     static func moveExclusively(
         _ source: URL,
         to target: URL,
-        rename: (_ source: URL, _ target: URL) -> Int32 = renameWithoutReplacing
+        rename: (_ source: URL, _ target: URL) -> Int32 = { SavedFile.renameWithoutReplacing($0.path, $1.path) }
     ) throws {
         let original = ItemIdentity(ofItemAt: source)
         guard rename(source, target) != 0 else { return }
@@ -1944,12 +1944,6 @@ enum BookExportService {
         default:
             throw POSIXError(errno: code)
         }
-    }
-
-    /// Renames `source` to `target` unless something is already there
-    /// (`RENAME_EXCL`), atomically. 0 when done, else -1 with `errno` set.
-    private static func renameWithoutReplacing(_ source: URL, _ target: URL) -> Int32 {
-        renamex_np(source.path, target.path, UInt32(RENAME_EXCL))
     }
 
     /// Run the copy between any checks needed for the source and target.
