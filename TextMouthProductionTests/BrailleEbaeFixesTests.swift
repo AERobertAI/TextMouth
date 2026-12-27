@@ -68,6 +68,21 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// The literary dash can touch either end of a computer passage.
+    /// Only the text outside it has word signs or a letter sign.
+    func testDashBesideComputerBrailleKeepsTheWordsOutsideIt() throws {
+        try assertFixed([
+            ("_+WWW.A.ORG_:--)A FR", "www.a.org -- with a friend"),
+            ("_+EXAMPLE_:--;,X-,RAY--B", "example -- X-Ray -- but"),
+            (";,X-,RAY--B--_+.A_:", "X-Ray -- but -- .a"),
+            ("_+ABC DEF_:--HIS FR", "abc def -- his friend"),
+            ("_+;D---;D_:--&!", ";d---;d -- and the"),
+            ("_+IGN_:--;D---;D", "ign -- d --  -- d"),
+            // An ellipsis after a file name leaves the initials alone.
+            ("_+.A_:''',B4,C4", ".a. . .B.C."),
+        ])
+    }
+
     /// In computer braille each cell is the character that braille ASCII has for it,
     /// and ⠸ makes it a capital, or its second sign. The samples in contracted EBAE are
     /// BANA's (Computer Braille Code, 2000, examples 2.3.6, 4.3.2, 4.4.1, 6.3.2, and

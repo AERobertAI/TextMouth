@@ -77,6 +77,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   A shape takes an end sign of its own.
   The k before the label of a key is left out (§§13 and 16).
   Each passage now has ⠸⠬ and ⠸⠱, so `touches_computer_braille` can keep contractions out of it.
+  At a dash beside either indicator, `rewrite_words` reads the words on the literary side separately, so "with a" after an address keeps its space.
 
 ## The EBAE fix pass
 <!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, parenthesis, still, before, micro sign, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->

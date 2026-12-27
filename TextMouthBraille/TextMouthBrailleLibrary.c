@@ -4370,6 +4370,9 @@ typedef void (*word_writer)(const widechar *cells, int start, int end, int n, in
  */
 static widechar *
 rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *count) {
+	static const widechar before_code[] = {CELL_36, CELL_36, CELL_456, CELL_346};
+	static const widechar after_code[] = {CELL_456, CELL_156, CELL_36, CELL_36};
+	int reads_dashes = write == fix_ebae_word || write == end_letter_signs;
 	cell_list out = {malloc(((size_t)n * 6 + 16) * sizeof(widechar)), 0, NULL, 0};
 	int i = 0;
 	/* Whether the cells are in computer braille, between ⠸⠬ and ⠸⠱, where
@@ -4382,7 +4385,15 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 			put_cell(&out, cells[i++]);
 			continue;
 		}
-		while (end < n && cells[end] != CELL_BLANK) end++;
+		/* A dash belongs to the prose on its side of a computer
+		   passage. Without the break, the address would also shelter
+		   "with a" or "X-Ray--but" from the two passes that read them. */
+		while (end < n && cells[end] != CELL_BLANK) {
+			if (reads_dashes && end - i >= 2 && (cells[end] == CELL_36 || cells[end] == CELL_456) &&
+					(has_cells(cells, end - 2, n, before_code, 4) || has_cells(cells, end - 2, n, after_code, 4)))
+				break;
+			end++;
+		}
 		/* Only sign_numbers can skip a whole address within this word
 		   while still reading the marks on its two sides. */
 		int inside = in_computer;
