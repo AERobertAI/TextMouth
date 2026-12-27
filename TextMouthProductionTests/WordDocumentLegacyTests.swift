@@ -602,7 +602,7 @@ final class WordDocumentLegacyTests: XCTestCase {
     func testTheReadingTextOfAnOldDocumentHasItsHeadingsAndNoMarkup() throws {
         var builder = Builder()
         builder.paragraphs = [Paragraph("Title", style: 1), Paragraph(runs: [Run("Some "), Run("bold", sprms: Builder.bold()), Run(" words.")])]
-        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let html = try WordDocumentReader.html(from: builder.build(), includesPages: false)
         let markdown = try HTMLToMarkdownConverter.convert(
             document: SwiftSoup.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: false
         )
