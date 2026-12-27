@@ -22,6 +22,8 @@ enum BookContentAnalysisService {
 
     struct Result {
         var content: DocumentContent
+        /// The index for the record. A reader may show extra pages from
+        /// the original ZIP until maintenance can keep them in the manifest.
         var index: BookContentIndex
         var audioFilePaths: [String]?
         var audioSegments: [AudioSegment]?
@@ -79,12 +81,13 @@ enum BookContentAnalysisService {
             // An audio index's file paths are relative to the book's own path.
             if let (index, original) = savedAudioIndex(of: book, at: url, for: audioPages, isDataless: isDataless) {
                 if let content = index.makeAudioDocumentContent(title: book.title, author: book.author) {
+                    let record = indexForRecord(index, replacing: original, for: audioPages)
                     return Result(
                         content: content,
-                        index: index,
+                        index: record,
                         audioFilePaths: index.resolvedAudioFilePaths(relativeTo: url),
                         audioSegments: index.restoredAudioSegments(),
-                        usedPersistedIndex: original == nil,
+                        usedPersistedIndex: original == nil || original?.version == record.version,
                         cacheFormatVersion: nil,
                         originalAudioIndex: original
                     )
@@ -714,11 +717,13 @@ enum BookContentAnalysisService {
         // row. Check the original only for an installed book. The import
         // staging a new book has just read the very same archive.
         var chapters = parsed.content.chapters
+        var measured: BookContentIndex?
         if index.audioLayout == .segmented, parsed.content.pages.isEmpty,
            book.contentIndexVersion == nil || book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages,
            replaced.isEmpty, url.path == book.filePath, !book.tmbDirectoryName.isEmpty,
            ImportStaging.directory(ofStagedPackage: book.tmbDirectoryName) == nil, pageArchive(of: book) != nil {
             index.version = BookContentIndex.versionBeforeAudioPages
+            measured = index
             index = addingAudioPages(to: index, of: book, for: audioPages, isDataless: isDataless)
             for (position, chapter) in index.chapters.enumerated() {
                 if let pages = chapter.audio?.pages { chapters[position].pages = pages }
@@ -732,7 +737,7 @@ enum BookContentAnalysisService {
         )
         return Result(
             content: indexedContent,
-            index: index,
+            index: indexForRecord(index, replacing: measured, for: audioPages),
             audioFilePaths: parsed.filePaths,
             audioSegments: parsed.segments,
             usedPersistedIndex: false,
@@ -741,6 +746,16 @@ enum BookContentAnalysisService {
     }
 
     // MARK: - Printed Pages in an Earlier Audio Index (PG14)
+
+    /// A reader never writes the manifest. Saving a rebuilt clock or a
+    /// changed transcript must still leave the page check pending. Only
+    /// maintenance can first put the map beyond an older writer's reach.
+    private static func indexForRecord(
+        _ index: BookContentIndex, replacing original: BookContentIndex?, for recovery: AudioPageRecovery?
+    ) -> BookContentIndex {
+        if case .reading = recovery, let original { return original }
+        return index
+    }
 
     /// The main thread can rule out ordinary folders and single files
     /// from the row alone. A synced recording may have a manifest with

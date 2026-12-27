@@ -507,6 +507,10 @@ final class BookContentIndexTests: XCTestCase {
         let read = try BookContentAnalysisService.load(book: book, audioPages: .reading)
         XCTAssertEqual(read.content.pages.breaks.last?.label, "84")
         XCTAssertEqual(read.originalAudioIndex, clock.index)
+        // If opening also rebuilt a transcript, it must attach to the
+        // clock that maintenance will still recognise on the next launch.
+        XCTAssertTrue(read.usedPersistedIndex)
+        XCTAssertEqual(read.index, clock.index)
         XCTAssertEqual(try Data(contentsOf: manifest), before)
     }
 
@@ -857,6 +861,36 @@ final class BookContentIndexTests: XCTestCase {
             XCTAssertEqual(result.content.pages.breaks.last, PageBreak(label: "84", characterOffset: 100))
             XCTAssertEqual(result.index.chapters.first?.audio?.pages, result.content.pages.breaks)
         }
+    }
+
+    /// A reader rebuilding a missing clock can show the pages while
+    /// saving a clock that still asks maintenance to keep them permanently.
+    func testOpeningBeforeMaintenancePreservesThePageRecoveryRequest() throws {
+        let source = try talkingBookSource()
+        let book = try oldTalkingBook(keepingPages: false, source: source)
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let before = try Data(contentsOf: manifest)
+        try FileManager.default.removeItem(at: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        let opened = try BookContentAnalysisService.analyzeAudio(
+            book: book, url: book.bookFileURL,
+            prober: AudioMediaProber { .success($0.lastPathComponent == "a.mp3" ? 9 : 12) },
+            audioPages: .reading
+        )
+        XCTAssertFalse(opened.usedPersistedIndex)
+        XCTAssertEqual(opened.content.pages.breaks.last?.label, "84")
+        XCTAssertEqual(opened.index.version, "1.0.0")
+        XCTAssertNil(opened.index.chapters.first?.audio?.pages)
+        XCTAssertEqual(try Data(contentsOf: manifest), before)
+        let replacement = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: opened.index, cacheFormatVersion: nil
+        ))
+        XCTAssertTrue(LibraryViewModel.needsContentAnalysis(replacement))
+        let recovered = try BookContentAnalysisService.load(book: replacement, audioPages: pageCheck)
+        XCTAssertEqual(recovered.index.version, "1.1.0")
+        XCTAssertEqual(recovered.content.pages, opened.content.pages)
+        try FileManager.default.removeItem(at: source)
+        let again = try BookContentAnalysisService.load(book: replacement, audioPages: .reading)
+        XCTAssertEqual(again.content.pages, opened.content.pages)
     }
 
     /// A plain segmented ZIP has no navigation to wait for. It should
