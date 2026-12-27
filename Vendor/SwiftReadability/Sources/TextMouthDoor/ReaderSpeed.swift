@@ -11,7 +11,7 @@ import Foundation
 /// alive for as long as the entry is.
 ///
 /// The finder keeps what it knows of an element (its score, its text's
-/// length, its link density, whether its table holds data) in dictionaries.
+/// length, the lengths of its links, whether its table holds data) in dictionaries.
 /// It keyed them by `ObjectIdentifier`, an address, which is the element's
 /// only while the element lives: the search removes elements and makes new
 /// ones, a new one can be given a removed one's address, and it then read the

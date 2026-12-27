@@ -169,8 +169,12 @@ final class ArticleGrabber: ProcessorBase {
     // Dictionaries keyed by Element identity
     private var readabilityObjects: [ElementKey: ReadabilityObject] = [:]
     private var readabilityDataTable: [ElementKey: Bool] = [:]
+    // TextMouth (FU36): each link may be weighed for several ancestors.
+    // Its text length belongs to one tree at one version. The density
+    // belongs to a particular caller's measure of the surrounding text.
     private final class LinkDensityCache {
-        var map: [ElementKey: Double] = [:]
+        var map: [ElementKey: Int] = [:]
+        weak var root: Node?
         var textMutationVersion: Int = -1
     }
 
@@ -1062,20 +1066,12 @@ final class ArticleGrabber: ProcessorBase {
         }
     }
 
+    /// The share of this candidate's text in links, with less weight
+    /// for links inside the page. Each caller already measured the text.
     private func getLinkDensity(element: Element,
-                                textLength: Int? = nil,
+                                textLength: Int,
                                 timing: TimingSink? = nil,
                                 cache: LinkDensityCache) -> Double {
-        let currentVersion = element.swiftReadabilityTextMutationVersionToken()
-        if cache.textMutationVersion != currentVersion {
-            cache.map.removeAll(keepingCapacity: true)
-            cache.textMutationVersion = currentVersion
-        }
-        let cacheKey = ElementKey(element)
-        if let cached = cache.map[cacheKey] {
-            return cached
-        }
-        let textLength = textLength ?? getInnerText(element, regEx: regEx).count
         if textLength == 0 { return 0.0 }
         var linkLength = 0.0
         let links: Elements?
@@ -1086,30 +1082,35 @@ final class ArticleGrabber: ProcessorBase {
         } else {
             links = try? element.select("a")
         }
-        if let links {
-            var textCache: [ObjectIdentifier: Int] = [:]
-            textCache.reserveCapacity(links.count)
+        if let links, links.count > 0 {
+            // TextMouth (FU36): SwiftSoup exposes the mutation counter
+            // in this module. The port's fallback hashed the entire text
+            // of this candidate and compared it with another candidate's.
+            let root = element.textMutationRoot()
+            if cache.root !== root || cache.textMutationVersion != root.textMutationVersion {
+                cache.map.removeAll(keepingCapacity: true)
+                cache.root = root
+                cache.textMutationVersion = root.textMutationVersion
+            }
             for link in links {
                 let href = link.attrOrEmptyUTF8(ReadabilityUTF8Arrays.href)
                 // Match Readability.js REGEXPS.hashUrl: /^#.+/ (exclude bare "#").
                 let coefficient: Double = (href.count > 1 && href.first == ReadabilityUTF8Arrays.hash.first) ? 0.3 : 1.0
-                let identifier = ObjectIdentifier(link)
+                let identifier = ElementKey(link)
                 let linkTextLength: Int
-                if let cached = textCache[identifier] {
+                if let cached = cache.map[identifier] {
                     linkTextLength = cached
                 } else {
                     linkTextLength = timing?.measure("grab.getLinkDensity.innerText") {
                         getInnerText(link, regEx: regEx).count
                     } ?? getInnerText(link, regEx: regEx).count
-                    textCache[identifier] = linkTextLength
+                    cache.map[identifier] = linkTextLength
                 }
                 if linkTextLength == 0 { continue }
                 linkLength += Double(linkTextLength) * coefficient
             }
         }
-        let density = linkLength / Double(textLength)
-        cache.map[cacheKey] = density
-        return density
+        return linkLength / Double(textLength)
     }
 
     // MARK: Fourth step: create article content

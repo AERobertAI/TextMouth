@@ -604,6 +604,22 @@ final class MarkupGuardTests: XCTestCase {
         XCTAssertTrue(spaced.html.contains("Entry 200 reports"))
     }
 
+    /// One link contributes to the scores of the paragraph's ancestors.
+    /// Its words count against each candidate's own length (FU36).
+    func testARepeatedLinkKeepsItsWordsInANestedArticle() throws {
+        let link = "the east pier"
+        /// Both articles have the same words. Only one links the pier.
+        func reading(_ pier: String) throws -> String {
+            let entries = (1...16).map { "<p>Entry \($0) lists every departure from \(pier) before noon, in time order.</p>" }
+            let body = "<main><article><section>\(entries.joined())</section></article></main>"
+            let found = try XCTUnwrap(HTMLReaderMode.article(inPage: body))
+            return try MarkupGuard.parse(found.contentHTML).text()
+        }
+        let linked = try reading("<a href='#east'>\(link)</a>")
+        XCTAssertEqual(linked, try reading(link))
+        XCTAssertTrue(linked.contains("Entry 16 lists every departure from the east pier"))
+    }
+
     /// The limit on tags counts everything that takes a node in the tree.
     func testTheLimitOnTagsCountsWhatTakesMemory() throws {
         let limits = MarkupGuard.Limits(deepestNesting: 256, mostMemoryUnits: 1_000, mostAttributesOnATag: 100, mostWork: .max)

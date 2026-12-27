@@ -98,6 +98,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`).
   Blank text between the blocks of a div comes out in one pass (FU36).
   Removing pairs of `<br>` or runs of inline elements can still shift the same siblings repeatedly, so the limit on sibling steps stays.
+  The finder measures each link's text once while the tree is unchanged and uses that length wherever the link counts towards a candidate's score (FU36).
+  SwiftSoup's tree and its text mutation counter say when to forget the lengths.
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
 - `HTMLReaderMode.webReading(of:as:)` takes the title from the original page before the extractor changes it.
   If extraction fails, conversion starts from the original HTML so that anything the extractor removed is still read.
