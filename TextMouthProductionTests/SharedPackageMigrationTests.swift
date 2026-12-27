@@ -289,6 +289,11 @@ final class SharedPackageMigrationTests: XCTestCase {
         }
         var owner = try volume("First")
         let guest = try volume("Second")
+        let chapter = "Chapters/Épisode.txt"
+        let originalChapter = package.appendingPathComponent(chapter)
+        try FileManager.default.createDirectory(at: originalChapter.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let chapterWords = Data("Before the split".utf8)
+        try chapterWords.write(to: originalChapter)
         let text = TextMouthPaths.contentMarkdownPath(in: package)
         let edit = Data("First with corrections".utf8)
         try edit.write(to: text)
@@ -339,6 +344,18 @@ final class SharedPackageMigrationTests: XCTestCase {
         }
         let moved = try XCTUnwrap(library.books.first { $0.id == guest.id })
         let destination = moved.bookFileURL.deletingLastPathComponent()
+        // Only a companion changed while the old index still pointed at the
+        // first folder. Comparing just the entry file would hide this save.
+        let copiedChapter = destination.appendingPathComponent(chapter)
+        let revision = Data("New chapter text".utf8)
+        try revision.write(to: originalChapter)
+        library = Library(books: [guest, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, [guest, owner])
+        XCTAssertEqual(try Data(contentsOf: originalChapter), revision)
+        XCTAssertEqual(try Data(contentsOf: copiedChapter), chapterWords)
+        try chapterWords.write(to: originalChapter)
+
         // A different setting or a new pointer in the published package
         // also rules out replay, even with the same book and source bytes.
         var changed = moved

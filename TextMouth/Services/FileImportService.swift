@@ -838,30 +838,8 @@ struct ZipImportResult {
         books.compactMap { book in
             guard !accepted.contains(book.id), let made = publications[book.id],
                   FileIdentity(itemAt: book.tmbDirectory) == made.directory else { return nil }
-            if let files = made.files, Self.items(in: book.tmbDirectory) != files { return nil }
+            if let files = made.files, FileImportService.packageItems(in: book.tmbDirectory) != files { return nil }
             return ImportedBook(book: book, packageIsOwnCopy: made.files != nil, packageIdentity: made.directory)
-        }
-    }
-
-    /// Include hidden items and empty directories, without following
-    /// links or downloading files. An incomplete listing cannot prove
-    /// that deleting the package is safe.
-    fileprivate static func items(in folder: URL) -> [String: BookExportService.ItemIdentity]? {
-        DatalessFiles.withoutDownloading {
-            var items: [String: BookExportService.ItemIdentity] = [:]
-            var pending = [""]
-            while let prefix = pending.popLast() {
-                let path = folder.appendingPathComponent(prefix, isDirectory: true).path
-                guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
-                for name in names {
-                    let relative = prefix + name
-                    let url = folder.appendingPathComponent(relative, isDirectory: false)
-                    guard let item = BookExportService.ItemIdentity(ofItemAt: url),
-                          items.updateValue(item, forKey: relative) == nil else { return nil }
-                    if item.kind == S_IFDIR { pending.append(relative + "/") }
-                }
-            }
-            return items
         }
     }
 
@@ -1162,6 +1140,28 @@ struct NestedArchiveUnpacking {
 }
 
 enum FileImportService {
+    /// Include hidden items and empty directories, without following
+    /// links or downloading files. An incomplete listing cannot prove
+    /// that it is safe to remove a ZIP copy or resume a split.
+    fileprivate static func packageItems(in folder: URL) -> [String: BookExportService.ItemIdentity]? {
+        DatalessFiles.withoutDownloading {
+            var items: [String: BookExportService.ItemIdentity] = [:]
+            var pending = [""]
+            while let prefix = pending.popLast() {
+                let path = folder.appendingPathComponent(prefix, isDirectory: true).path
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
+                for name in names {
+                    let relative = prefix + name
+                    let url = folder.appendingPathComponent(relative, isDirectory: false)
+                    guard let item = BookExportService.ItemIdentity(ofItemAt: url),
+                          items.updateValue(item, forKey: relative) == nil else { return nil }
+                    if item.kind == S_IFDIR { pending.append(relative + "/") }
+                }
+            }
+            return items
+        }
+    }
+
 
     /// Validate a .tmb package without trusting paths from its metadata.
     /// Package symlinks are rejected so copied content cannot continue to
@@ -3400,7 +3400,7 @@ enum FileImportService {
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
                     if step == .publishing, let identity = FileIdentity(of: directory),
-                       let files = ZipImportResult.items(in: directory) {
+                       let files = packageItems(in: directory) {
                         publication = (identity, files)
                     }
                 }
@@ -4777,18 +4777,20 @@ enum FileImportService {
               access.isGone(TextMouthPaths.contentIndexPath(in: package)), access.isGone(EditedTextTravel.url(in: package)),
               !isSymbolicLink(record), let data = try? access.read(record, { try Data(contentsOf: record) }),
               data == (try? book.makeBookInfo().encodedRecord()) else { return false }
-        // The split copied the original pointer, if any. A later sync
-        // that has taken over the copy can have changed its files too.
+        // Only the record and the two derived files differ by design.
+        // Check every companion too, including any hidden sync pointer.
         let original = book.bookFileURL.deletingLastPathComponent()
-        let pointer = package.appendingPathComponent(StorePointer.fileName)
-        if access.isGone(original.appendingPathComponent(StorePointer.fileName)) {
-            guard access.isGone(pointer) else { return false }
-        } else {
-            guard !isSymbolicLink(pointer), let held = StoreFetch.storedPointer(in: original),
-                  held == StoreFetch.storedPointer(in: package) else { return false }
-        }
+        let derived = [PackageFileNames.contentMarkdownFileName, PackageFileNames.contentIndexFileName]
+        guard let before = packageItems(in: original), let after = packageItems(in: package),
+              Set(before.keys).subtracting(derived) == Set(after.keys) else { return false }
         return DatalessFiles.withoutDownloading {
-            FileManager.default.contentsEqual(atPath: copy.filePath, andPath: book.filePath)
+            after.allSatisfy { path, item in
+                guard item.kind == before[path]?.kind else { return false }
+                if item.kind == S_IFDIR || path == PackageFileNames.bookInfoFileName { return true }
+                return item.kind == S_IFREG && FileManager.default.contentsEqual(
+                    atPath: original.appendingPathComponent(path).path, andPath: package.appendingPathComponent(path).path
+                )
+            }
         }
     }
 
