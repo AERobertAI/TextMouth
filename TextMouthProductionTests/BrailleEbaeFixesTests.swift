@@ -450,6 +450,14 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// Older exports wrote only three cells for the double dash. The
+    /// third cannot be "com" (EBAE XIII §44). The letter after it has
+    /// its own sign even when it looks like the ending "tion".
+    func testALetterAfterAShortenedDoubleDash() throws {
+        try assertFixed([(";D---;D", "d --  -- d"), (";D---;N4", "d --  -- n.")])
+        try assertUnchanged([(";D----;D", "d --  -- d"), (";D--;D", "d -- d")])
+    }
+
     /// A letter sign holds up to a hyphen or a dash with a word after it (British 5.6.7), for letters that go on there have a sign of
     /// their own (Rule II.12.a(4)). liblouis took it on to the blank: "vitamin C -- t is" (B338).
     func testALetterSignEndsBeforeTheNextWord() throws {

@@ -4122,8 +4122,15 @@ is_com(const widechar *cells, int start, int i) {
  */
 static void
 end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+	static const widechar shortened_dash[] = {CELL_36, CELL_36, CELL_36};
 	(void)n;
 	for (int i = start; i < end; i++) {
+		/* Older exports shortened the double dash of "d——d" to three
+		   cells. The third cannot be "com" beside a dash (EBAE XIII §44,
+		   British 8.4.20). Restore the fourth before the letter sign. */
+		if (has_letter_sign && cells[i] == CELL_56 && i + 1 < end && (is_letter_cell(cells[i + 1]) || cells[i + 1] == CELL_6) &&
+				i >= start + 3 && (i == start + 3 || cells[i - 4] != CELL_36) && has_cells(cells, i - 3, i, shortened_dash, 3))
+			put_cell(out, CELL_36);
 		/* After an apostrophe ⠰ alone, "'n--n--not", or after ⠠⠠, "HA'AF--BUT": before one capital of TextMouth's own, "s'I", liblouis
 		   would read "so'I". */
 		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
@@ -6910,7 +6917,9 @@ put_ligature(const widechar *print, int i, int count, settled_print *out) {
  */
 static void
 settle_print(int rules, const widechar *print, int count, settled_print *out) {
+	static const widechar hyphens[] = {'-', '-', '-', '-'};
 	int is_american = rules == RULES_AMERICAN;
+	int typed_dash = is_american ? 4 : 3;
 	for (int i = 0; i < count; i++) {
 		const char *fraction = is_american ? fraction_of(print[i]) : NULL;
 		int is_blank_dropped = is_blank_in_mixed_number(rules, print, i, count);
@@ -6937,6 +6946,15 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 			continue;
 		} else if (put_ligature(print, i, count, out)) {
 			continue;
+		} else if (print[i] == '-' && (i == 0 || print[i - 1] != '-') &&
+				has_cells(print, i, count, hyphens, typed_dash) &&
+				(i + typed_dash == count || print[i + typed_dash] != '-') && !is_in_address(print, i, count)) {
+			/* Four typed hyphens need four cells in American braille
+			   (I §5b, §6). British tables leave three for a typed dash
+			   "---", so its last cell reads as "com" (4.3.6, 8.4.20). */
+			put_print(out, 0x2014, i);
+			if (is_american) put_print(out, 0x2014, i + 2);
+			i += typed_dash - 1;
 		} else if (print[i] == 0x2013) {
 			put_print(out, settled_short_dash(rules, print, i, count), i);
 		} else if (is_blank_dropped) {
@@ -7366,6 +7384,11 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 			if (stand_apart(emphasis->rules, print, piece.i, count, out.cells[written - 1])) put_cell(&out, CELL_BLANK);
 		} else if (in_computer)
 			put_cells(&out, t->chars, piece.start, piece.end);
+		/* Keep both pairs of cells in a double dash (EBAE I §6).
+		   Contracted American braille lost one in "d——d". */
+		else if (is_american && dash_length(print, piece.i, count) == 1 &&
+				(dash_length(print, piece.i - 1, count) == 1 || dash_length(print, piece.next, count) == 1))
+			put_letters(&out, "--");
 		else if (!is_american && fraction_of(print[piece.i]) != NULL)
 			put_fraction(print, t, piece, &out);
 		else if (is_american && print[piece.i] == ELLIPSIS)

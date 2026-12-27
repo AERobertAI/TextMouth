@@ -53,6 +53,12 @@ final class BritishBrailleTests: XCTestCase {
 
     // MARK: - Words
 
+    /// Suppressed letters take an unspaced dash (British 4.3.6).
+    /// A shortened double dash before a letter is no "com" (8.4.20).
+    func testALetterAfterALongDash() throws {
+        try assertReads([(";D----;D", "d --  -- d"), (";D---;D", "d --  -- d"), (";D--;D", "d -- d")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {

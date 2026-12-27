@@ -222,6 +222,8 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   Letters beside an apostrophe have it where they would read as a word, "ha'af" as "ha'after" (`letters_like_a_word`, B334).
 - Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).
   A word drawn out, "so-o-o", is written in its letters too (B324).
+- A double dash in American braille keeps all four cells, as in "d——d" and "d----d" (EBAE I §5b, §6).
+  `settle_print` writes three typed hyphens as a short dash in British braille so the third cannot read as "com".
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
   A leading period before a capital has its own cell, as in ".NET".

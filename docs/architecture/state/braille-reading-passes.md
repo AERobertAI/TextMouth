@@ -94,6 +94,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
     `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
   - `end_letter_signs` ends a letter sign's reach at a hyphen or a dash with a word after it (B338): "al-always" was "al-alw", and "vitamin C--that" was "vitamin C--t".
+    It restores the fourth cell of a double dash shortened to three before a letter sign, since "com" cannot touch a dash (EBAE XIII §44, British 8.4.20).
   - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".

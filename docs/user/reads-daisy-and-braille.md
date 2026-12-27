@@ -205,6 +205,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
 - Words that EBAE writes joined are read as separate words: "of the", "and the", "of a", "with a", "for the", and "with the", where they read run together as "ofthe".
   A name such as Thea, which is the signs for "the" and "a" with a capital, stays one word.
+- In contracted American and British braille, a double dash between letters such as "d——d" no longer adds "com" before the second letter.
 - "ing" before a hyphen or dash is read as "ing": "moving-in", where it read "mov±in".
 - Initials and abbreviations keep their periods, as in "p.b.u.h.", "e.g.", "U.S.", and "Ph.D.", where the table read each period between letters as "dd", or as 4 in uncontracted braille.
 - Brackets inside a word are read as brackets, as in "letter(s)", "u(ni)form", and "(pre-)war", where the table read "gg" or 7.

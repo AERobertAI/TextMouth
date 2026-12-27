@@ -876,6 +876,25 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A ''' PAUSE"])
     }
 
+    /// Two dashes need four cells (EBAE I §6). Contracted American
+    /// braille gave them three and the next letter began with "com".
+    func testAmericanDoubleDashKeepsAllFourCells() throws {
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(
+                try written(["d——d", "d——n", "d—d", "d----d"], table),
+                [";D----;D", ";D----;N", ";D--;D", ";D----;D"], table
+            )
+        }
+        XCTAssertEqual(try written(["----shire"], contracted), ["----%IRE"])
+    }
+
+    /// A typed dash of three hyphens lost its last cell to "com" in
+    /// "them---eh". British 4.3.6 and 8.4.20 distinguish the two dashes.
+    func testBritishTypedDashDoesNotBeginTheNextWord() throws {
+        try skipWithoutBritishTables()
+        XCTAssertEqual(try written(["them---eh", "d---d", "d----d"], british), ["!M--EH", ";D--;D", ";D----;D"])
+    }
+
     /// "No space is left between a mid-sentence dash and the words that immediately precede and follow it, regardless of print
     /// spacing" (the manual, 2.5a, whose own example the first is; British 4.3.2), and "his", "was", and the like are spelled
     /// beside it (Rule XIII.39). liblouis wrote their signs, "--8", which is a question mark there.
