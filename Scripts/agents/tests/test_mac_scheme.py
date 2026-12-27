@@ -103,6 +103,17 @@ class TheMacSchemeTests(unittest.TestCase):
         for action in ("Testing", "Running", "Profiling", "Archiving", "Analyzing"):
             self.assertIn(f'buildFor{action} = "YES"', entry, action)
 
+    def test_both_schemes_pin_english_and_the_united_states_for_tests_only(self):
+        # Tests stay in en_US regardless of the test Mac's locale (TL14), while LaunchAction stays unpinned.
+        for name in ("TextMouth", "TextMouthiOS"):
+            scheme = (ROOT / "TextMouth.xcodeproj" / "xcshareddata" / "xcschemes" / f"{name}.xcscheme").read_text(encoding="utf-8")
+            test_action = section(scheme, "TestAction")
+            launch_action = section(scheme, "LaunchAction")
+            self.assertIn('language = "en"', test_action, name)
+            self.assertIn('region = "US"', test_action, name)
+            self.assertNotIn("language =", launch_action, name)
+            self.assertNotIn("region =", launch_action, name)
+
 
 class TheHostFreeBundleTests(unittest.TestCase):
     """The host-free bundle has no test host in either configuration, and its folder holds its classes."""
