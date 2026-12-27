@@ -44,6 +44,20 @@ package enum PPTXBullet: Equatable {
         case .numbered: return .numbered
         }
     }
+
+    /// The Latin and Roman schemes of DrawingML and their PowerPoint
+    /// 2000 equivalents ([MS-PPT] 2.13.28). Delimiters still distinguish
+    /// separate runs when the counter compares the original schemes.
+    var numberStyle: NumberedListParts.Style? {
+        guard case .numbered(let scheme, _) = self else { return nil }
+        switch scheme {
+        case "alphaLcPeriod", "alphaLcParenBoth", "alphaLcParenR", "0", "8", "9": return .lowerLetter
+        case "alphaUcPeriod", "alphaUcParenBoth", "alphaUcParenR", "1", "10", "11": return .upperLetter
+        case "romanLcPeriod", "romanLcParenBoth", "romanLcParenR", "4", "5", "6": return .lowerRoman
+        case "romanUcPeriod", "romanUcParenBoth", "romanUcParenR", "7", "14", "15": return .upperRoman
+        default: return nil
+        }
+    }
 }
 
 // MARK: - A List Style

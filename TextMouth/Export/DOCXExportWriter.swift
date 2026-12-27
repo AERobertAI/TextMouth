@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Word (.docx) Writer (FMT29)
 
@@ -228,13 +229,26 @@ package struct DOCXExportWriter: TextExportFileWriter {
             }
             return "<w:abstractNum w:abstractNumId=\"\(definition)\"><w:multiLevelType w:val=\"hybridMultilevel\"/>\(levels.joined())</w:abstractNum>\n"
         }
+        // Only add definitions used in this book, in a stable order.
+        // Decimal and bullet lists retain their existing definition numbers.
+        let styles: [(style: NumberedListParts.Style, format: String)] = [
+            (.lowerLetter, "lowerLetter"), (.upperLetter, "upperLetter"), (.lowerRoman, "lowerRoman"), (.upperRoman, "upperRoman"),
+        ]
+        var definitions = levels(2, format: "decimal") { "%\($0 + 1)." }
+        var ids: [NumberedListParts.Style: Int] = [:]
+        for (style, format) in styles where numberings.contains(where: { $0.style == style }) {
+            let id = 3 + ids.count
+            ids[style] = id
+            definitions += levels(id, format: format) { "%\($0 + 1)." }
+        }
         let own = numberings.enumerated().map { place, numbering in
-            "<w:num w:numId=\"\(DOCXBody.firstNumbering + place)\"><w:abstractNumId w:val=\"2\"/><w:lvlOverride w:ilvl=\"\(numbering.level)\">"
+            let id = numbering.style.flatMap { ids[$0] } ?? 2
+            return "<w:num w:numId=\"\(DOCXBody.firstNumbering + place)\"><w:abstractNumId w:val=\"\(id)\"/><w:lvlOverride w:ilvl=\"\(numbering.level)\">"
                 + "<w:startOverride w:val=\"\(numbering.start)\"/></w:lvlOverride></w:num>\n"
         }
         return declaration + "<w:numbering \(wordNamespace)>\n"
             + levels(1, format: "bullet") { _ in "\u{2022}" }
-            + levels(2, format: "decimal") { "%\($0 + 1)." }
+            + definitions
             + "<w:num w:numId=\"\(DOCXBody.bulletNumbering)\"><w:abstractNumId w:val=\"1\"/></w:num>\n"
             + own.joined() + "</w:numbering>\n"
     }

@@ -135,7 +135,7 @@ package enum PPTTextRecords {
             let bullet = automatic ?? (hasBullet == true ? .bulleted : .noBullet)
             let number = numbering == nil || (words.isEmpty && automatic != nil) ? nil : counter.number(of: bullet, atLevel: level)
             if !words.isEmpty {
-                paragraphs.append(.init(text: words, level: level, hasBullet: hasBullet, number: number))
+                paragraphs.append(.init(text: words, level: level, hasBullet: hasBullet, number: number, numberStyle: bullet.numberStyle))
             }
             start = end + 1
         }

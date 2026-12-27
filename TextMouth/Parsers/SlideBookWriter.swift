@@ -92,7 +92,7 @@ package enum SlideBookWriter {
         case .paragraph(let paragraph):
             let text = tidied(paragraph.text)
             guard !text.isEmpty else { return [] }
-            let written = RTFParagraph(inlines: [words(text)], listNumber: paragraph.number)
+            let written = RTFParagraph(inlines: [words(text)], listNumber: paragraph.number, numberStyle: paragraph.numberStyle)
             switch paragraph.list {
             case .none: return [.paragraph(written)]
             case .bulleted: return [.listItem(written, level: max(paragraph.level, 0), numbered: false)]

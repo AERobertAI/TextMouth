@@ -895,6 +895,7 @@ package enum HTMLToMarkdownConverter {
             element.tagName().lowercased() == "li" && !(shown && context.readingFlow.excludes(element))
         }
         var numbers = (ordered ? shownNumbers(of: listElement.children().filter { isItem($0) }, in: listElement) : []).makeIterator()
+        let style = ordered ? (try? listElement.attr("type")).flatMap(NumberedListParts.Style.init(rawValue:)) : nil
         let last = context.lastNumberedList
         var delimiter: Character = "."
         // The number of the item before, nil when it has none.
@@ -917,7 +918,8 @@ package enum HTMLToMarkdownConverter {
             guard isItem(item) else { continue }
             writeBetween()
             let number = numbers.next().flatMap { (0...999_999_999).contains($0) ? $0 : nil }
-            if let number, previous.map({ $0 + 1 }) != number || !last.ends(result) {
+            let beginsPart = number != nil && (previous.map { $0 + 1 } != number || !last.ends(result))
+            if let number, beginsPart {
                 // A Markdown list begins. Past 1 it cannot interrupt a paragraph.
                 delimiter = last.nextDelimiter(in: result)
                 if number != 1 || last.ends(result) { MarkdownMarkerWriter.ensureBlankLine(&result) }
@@ -928,9 +930,13 @@ package enum HTMLToMarkdownConverter {
             // Go through the element entry point so an id on the li itself
             // receives its annotation as well as targets inside the item.
             convertElement(item, into: &itemContent, context: context.forPart())
+            // A comment at the start of a line hides the rest of that
+            // line in CommonMark. Give the style a line of its own.
+            var content = itemContent.trimmingCharacters(in: writtenWhitespace)
+            if beginsPart, let style { content = style.comment + "\n" + content }
             // Every line after the first aligns with the words after the bullet.
             appendLines(
-                of: itemContent.trimmingCharacters(in: writtenWhitespace),
+                of: content,
                 opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
             if number != nil { last.note(delimiter, endOf: result) }
             betweenContext = context.forPart(after: result)

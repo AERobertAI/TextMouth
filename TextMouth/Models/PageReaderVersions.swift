@@ -31,7 +31,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.5", and HTML at "1.0.7" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.6", and HTML at "1.0.8" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -57,7 +57,9 @@ enum PageReaderVersions {
     /// description (FR62), one described by its file's name alone too (FU116).
     /// They come with a numbered list's own numbers (FU113) too. Only a book
     /// whose stored text has such a row, such a picture, or a numbered list is
-    /// read again for them (`changeToldByText(of:)`).
+    /// read again for them (`changeToldByText(of:)`). The following versions
+    /// keep a list's letters and Roman numerals (FU127), so only a book with
+    /// a numbered list needs its source when that alone has changed.
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -89,9 +91,9 @@ enum PageReaderVersions {
     static func current(for format: BookFormat) -> String? {
         switch format {
         case .epub:
-            return "1.0.5"
+            return "1.0.6"
         case .html:
-            return "1.0.7"
+            return "1.0.8"
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
             // gained the lines whose letters touch, small print, and other
@@ -122,7 +124,7 @@ enum PageReaderVersions {
             // DAISY book is read again once more; a DAISY 2.02 book gains such
             // a picture, its line breaks, and a sentence's own number. "1.0.3"
             // is for a picture above its caption (B195, as EPUB's "1.0.5").
-            return "1.0.3"
+            return "1.0.4"
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -369,7 +371,7 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return "1.1.4"
+            return "1.1.5"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -401,7 +403,8 @@ enum PageReaderVersions {
             // picture without one says so (FR62). A PowerPoint
             // paragraph's bullet or number is its file's too (FU17).
             // At "1.1.1" an automatic number in a PowerPoint 2000 file
-            // replaces its old bullet (FU127).
+            // replaces its old bullet, and the XML format can give its
+            // numbered lists letters or Roman numerals (FU127).
             return "1.1.1"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
@@ -491,10 +494,15 @@ enum PageReaderVersions {
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
-        .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
+        .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.4"),
         .docx: ("1.5.0", "1.6.0"),
         .slides: ("1.1.0", "1.1.1"),
         .braille: ("1.5.1", "1.6.0"),
+    ]
+
+    /// The HTML readers that knew a numbered list's start but not its style.
+    private static let decimalReaders: [BookFormat: String] = [
+        .epub: "1.0.5", .html: "1.0.7", .mobi: "1.1.4", .daisy: "1.0.3",
     ]
 
     /// Whether the Word reader of now may write `markdown`, a stored text, in
@@ -523,14 +531,22 @@ enum PageReaderVersions {
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
-              self.reader(named: stamp, of: book) == reader.before,
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        let previous = self.reader(named: stamp, of: book)
+        if previous == decimalReaders[book.format] {
+            return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) }
+        }
+        guard previous == reader.before else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
-        // Only a legacy PowerPoint list could have gained these numbers.
+        // PowerPoint 2000's numbers used to be bullets. Its XML successor
+        // wrote decimal numbers for all schemes, including letters.
         if book.format == .slides {
-            guard ["ppt", "pps", "pot"].contains(book.bookFileURL.pathExtension.lowercased()) else { return { _ in false } }
-            return { $0.range(of: #"(?m)^ *- "#, options: .regularExpression) != nil }
+            switch book.bookFileURL.pathExtension.lowercased() {
+            case "ppt", "pps", "pot": return { $0.range(of: #"(?m)^ *- "#, options: .regularExpression) != nil }
+            case "odp", "otp", "fodp": return { _ in false }
+            default: return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) }
+            }
         }
         // BRF and PEF need their source for the second names. A BRL has
         // no pages. eBraille's own page list already prefers print names.

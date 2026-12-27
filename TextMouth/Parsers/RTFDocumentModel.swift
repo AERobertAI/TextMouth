@@ -106,6 +106,8 @@ package struct RTFParagraph: Equatable {
     /// The number the document gives a list item. Nil for a bullet, or for
     /// an item the writer can count on from the one before.
     package var listNumber: Int?
+    /// A slide's letter or Roman numeral, kept out of its spoken words.
+    package var numberStyle: NumberedListParts.Style?
     /// Whether a line is drawn above, below, or in it: one without words is
     /// that line (`RTFBlock.line`).
     var hasLine = false

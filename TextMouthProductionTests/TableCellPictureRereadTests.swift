@@ -371,6 +371,18 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// The old reader recorded a list's numbers, but only the source can
+    /// say which were letters or Roman numerals. A plain book needs no read.
+    func testListsBeginningAboveOneCanHaveLettersToo() throws {
+        for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3"), (.slides, "1.1.0")] {
+            let book = Book(title: "Talk", format: format, filePath: "/Users/reader/Talk.pptx", md5Hash: "m", pageReaderVersion: version)
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
+            XCTAssertTrue(changed("# Text\n\n> 4. The fourth"), format.rawValue)
+            XCTAssertTrue(changed("- Item\n  20) A part"), format.rawValue)
+            XCTAssertFalse(changed("A note\n\n4\\. Plain\n\n- Item"), format.rawValue)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The pages of the book: a chapter with a picture above its caption, a

@@ -116,6 +116,8 @@ package struct SlideParagraph: Equatable {
     /// program does (PowerPoint's `startAt`, and where a count begins
     /// again); nil when the book counts the items as they follow.
     package var number: Int?
+    /// Letter or Roman label, nil for digits.
+    package var numberStyle: NumberedListParts.Style?
 }
 
 // MARK: - Limits

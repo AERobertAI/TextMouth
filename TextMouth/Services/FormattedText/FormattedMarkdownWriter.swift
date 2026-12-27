@@ -244,6 +244,8 @@ enum FormattedMarkdownWriter {
         private struct List {
             /// Whether it numbers its items.
             var isOrdered: Bool
+            /// The type of label, the same for every part of one list.
+            var style: NumberedListParts.Style?
             /// The number its first item has, or the first of the part
             /// being written (`NumberedListParts`).
             var start: Int
@@ -317,7 +319,7 @@ enum FormattedMarkdownWriter {
         /// closes no numbered list, or one that ends there.
         private func startOfNextPart(after index: Int, in events: [MarkdownStructure.Event]) -> Int? {
             guard open.last?.role == .list, let list = lists.last, list.isOrdered, index + 1 < events.count,
-                  plan.isWritten[index + 1], case .open(.list(true, let start)) = events[index + 1],
+                  plan.isWritten[index + 1], case .open(.list(true, let start, let style)) = events[index + 1], style == list.style,
                   NumberedListParts.goesOn(at: start, afterItems: list.nextNumber - list.start) else { return nil }
             return start
         }
@@ -348,9 +350,9 @@ enum FormattedMarkdownWriter {
                 beginTextBlock(plan.blockOf[index], extra: cellAttributes(columns: columns, rows: rows))
             case .blockQuote:
                 push("<blockquote>", "</blockquote>") // l10n: no (markup)
-            case .list(let ordered, let start):
-                lists.append(List(isOrdered: ordered, start: start, nextNumber: start))
-                push(ordered ? "<ol>" : "<ul>", ordered ? "</ol>" : "</ul>", role: .list) // l10n: no (markup)
+            case .list(let ordered, let start, let style):
+                lists.append(List(isOrdered: ordered, style: style, start: start, nextNumber: start))
+                push(ordered ? NumberedListParts.opening(style: style) : "<ul>", ordered ? "</ol>" : "</ul>", role: .list) // l10n: no (markup)
             case .listItem(let task):
                 push("<li\(itemNumber())>\(task.map(checkbox) ?? "")", "</li>") // l10n: no (markup)
             case .table:

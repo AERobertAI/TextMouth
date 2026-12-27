@@ -222,6 +222,8 @@ A scanned PDF gains those lines only when you [let TextMouth read its pages agai
 The first launch of version 0.6.13 reads every slide deck, spreadsheet, and Pages, Keynote, or Numbers document again, once, in the way just described.
 The headings of slides then have their numbers, long numbers have every digit, and pictures [their descriptions](describing-pictures.md#where-a-description-shows).
 That launch reads an EPUB, HTML, Kindle, or DAISY book again only where its text has a picture without a description, a picture above its caption in a table, or a numbered list; a Kindle book with a page file is always read again.
+The next change to list labels reads those books and PowerPoint presentations again only if they have numbered lists, or bullets in an older PowerPoint file.
+For a PowerPoint text box saved as plain paragraphs, use Redo Text Extraction to pick up a list style set for the whole presentation.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->

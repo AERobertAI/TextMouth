@@ -92,6 +92,8 @@ package enum LegacyPowerPointSlides {
     ) throws -> SlideBlock {
         try budget.spend(text: paragraph.text)
         let list: SlideParagraph.ListKind = paragraph.number != nil ? .numbered : (paragraph.hasBullet == true ? .bulleted : .none)
-        return .paragraph(SlideParagraph(text: paragraph.text, level: paragraph.level, list: list, number: paragraph.number))
+        return .paragraph(SlideParagraph(
+            text: paragraph.text, level: paragraph.level, list: list, number: paragraph.number, numberStyle: paragraph.numberStyle
+        ))
     }
 }

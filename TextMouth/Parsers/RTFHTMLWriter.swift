@@ -82,6 +82,7 @@ package enum RTFHTMLWriter {
         /// next item has when it counts on.
         private struct OpenList {
             let numbered: Bool
+            let style: NumberedListParts.Style?
             var next: Int
 
             /// The tags that close the list and the item open in it.
@@ -151,7 +152,8 @@ package enum RTFHTMLWriter {
                 output += openLists.removeLast().closing
             }
             let open = openLists.count > depth ? openLists[depth] : nil
-            if let open, open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
+            if let open, open.numbered == numbered, open.style == paragraph.numberStyle,
+               !numbered || (paragraph.listNumber ?? open.next) == open.next {
                 // The next item of the same list.
                 output += "</li>\n"
                 openLists[depth].next += 1
@@ -163,8 +165,8 @@ package enum RTFHTMLWriter {
                     output += open.closing
                 }
                 let start = paragraph.listNumber ?? 1
-                openLists.append(OpenList(numbered: numbered, next: start + 1))
-                output += !numbered ? "<ul>\n" : start == 1 ? "<ol>\n" : "<ol start=\"\(start)\">\n"
+                openLists.append(OpenList(numbered: numbered, style: paragraph.numberStyle, next: start + 1))
+                output += numbered ? NumberedListParts.opening(style: paragraph.numberStyle, start: start) + "\n" : "<ul>\n"
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
         }

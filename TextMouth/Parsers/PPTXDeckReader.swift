@@ -843,7 +843,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             let number = counter.number(of: bullet, atLevel: paragraph.level)
             guard !paragraph.text.isEmpty else { return nil }
             return .block(.paragraph(SlideParagraph(
-                text: paragraph.text, level: paragraph.level, list: bullet.listKind, number: number
+                text: paragraph.text, level: paragraph.level, list: bullet.listKind, number: number, numberStyle: bullet.numberStyle
             )))
         }
     }

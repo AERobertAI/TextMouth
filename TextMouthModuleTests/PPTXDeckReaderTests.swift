@@ -319,6 +319,16 @@ final class PPTXDeckReaderTests: XCTestCase {
         ])
     }
 
+    /// Changing schemes starts a new list, even if the number follows.
+    func testListSchemesReachTheSlidesBook() throws {
+        let body = pptxParagraph("First", properties: #"<a:buAutoNum type="alphaLcParenR"/>"#)
+            + pptxParagraph("Second", properties: #"<a:buAutoNum type="romanUcPeriod" startAt="2"/>"#)
+        let read = try XCTUnwrap(deck(slides: [pptxSlideXML(pptxShape(body))]))
+        let html = SlideBookWriter.html(of: read, includesPages: true)
+        XCTAssertTrue(html.contains(#"<ol type="a">"#), html)
+        XCTAssertTrue(html.contains(#"<ol type="I" start="2">"#), html)
+    }
+
     /// Numbers count as PowerPoint counts them: from `startAt`, on past a
     /// deeper level, anew under each item, after a paragraph of the same
     /// level that has none, at another `startAt`, and in another shape.

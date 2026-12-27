@@ -36,6 +36,8 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
         package var hasBullet: Bool?
         /// The automatic number that replaces the bullet, if any.
         package var number: Int?
+        /// The list's non-decimal label, if any.
+        package var numberStyle: NumberedListParts.Style?
     }
 
     /// One thing on a slide, in the author's order.

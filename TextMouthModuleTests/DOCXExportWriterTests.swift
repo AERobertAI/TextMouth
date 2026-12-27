@@ -123,6 +123,14 @@ final class DOCXExportWriterTests: XCTestCase {
         }
     }
 
+    /// Word's numbering definition, not a word in the paragraph, holds the letters.
+    func testLetteredListHasItsOwnNumberingDefinition() throws {
+        let document = try Support.document("3. <!--list:a-->\n   First")
+        let numbering = try Support.part("word/numbering.xml", of: document, by: writer)
+        XCTAssertTrue(numbering.contains(#"<w:numFmt w:val="lowerLetter"/>"#), numbering)
+        XCTAssertTrue(numbering.contains(#"<w:startOverride w:val="3"/>"#), numbering)
+    }
+
     /// An item that begins with a heading has its number on the heading, which stays one; no empty item stands before it.
     func testAnItemsNumberStandsOnItsHeading() throws {
         let document = try Support.document("1. ## Inside\n\n   After.\n2. Two", title: "")
