@@ -1623,12 +1623,16 @@ enum FileImportService {
             try run.begin(.readingSource)
             try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
+            // Only a checksum computed here can share the grade walk's
+            // check that the source stayed put throughout both reads.
+            let beforeHash = format == .braille && checksum == nil ? FileStamp(of: sourceURL) : nil
             let hash = try checksum ?? importHash(of: sourceURL, package: package)
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
             let brailleReading = try format == .braille ? Self.brailleReading(
-                ofImportedBook: sourceURL, fileDigest: original == nil ? hash : nil, run: &run
+                ofImportedBook: sourceURL, fileDigest: original == nil ? hash : nil,
+                beforeHash: beforeHash, run: &run
             ) : nil
             // Only a BARD package imports as braille directly from a ZIP.
             // Read the package once for its names and the list of volumes
@@ -1875,16 +1879,21 @@ enum FileImportService {
     ///   book written in braille codes TextMouth has no table for
     ///   (`EBrailleRefusal.unknownBrailleCode`).
     private static func brailleReading(
-        ofImportedBook url: URL, fileDigest: String?, run: inout ImportRun
+        ofImportedBook url: URL, fileDigest: String?, beforeHash: FileStamp?, run: inout ImportRun
     ) throws -> (table: String, fileCode: String?, origin: BrailleTableOrigin?) {
         guard BrailleBookReader.isEBrailleSource(url) else { return brailleReading(ofImported: url) }
-        let before = FileStamp(of: url)
+        let before = beforeHash ?? FileStamp(of: url)
         let chosen = try EBrailleReader.importTable(ofBookAt: url, settingTable: BraillePreferences.importTable())
         if let structure = chosen.structure {
             // A packed folder's duplicate checksum describes its paths and
             // files. The cache needs the digest of the actual ZIP it read.
-            let digest = try fileDigest ?? md5Hash(of: url)
-            guard let before, before == FileStamp(of: url) else { throw OriginalFileChanged() }
+            // A batch may have read its checksum before the file changed.
+            // Bind the cells to the bytes read now, even if the original
+            // version returns just in time to be copied into the library.
+            let fresh = beforeHash == nil ? nil : fileDigest
+            let digest = try fresh ?? md5Hash(of: url)
+            guard let before, before == FileStamp(of: url),
+                  fileDigest == nil || fileDigest == digest else { throw OriginalFileChanged() }
             run.cacheSource = .gradedBraille(structure, sourceDigest: digest)
         }
         return (chosen.table, nil, chosen.origin)

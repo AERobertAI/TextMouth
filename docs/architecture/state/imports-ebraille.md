@@ -66,6 +66,7 @@ An eBraille book is a `.braille` book.
 - `readMetadata(from:)` reads only the package document.
   A `.epub` saved from eBraille gets one metadata-only read to tell it is eBraille.
   A guess of the English grade walks the documents and passes the cells and pages through `ImportRun.cacheSource` (FU48).
+  If a batch already checked the file for duplicates, the grade walk checks its digest again before handing the cells on.
   `MarkdownCacheService` translates them only if the staged file's fingerprint matches the source.
   For an unpacked folder that comparison uses the packed ZIP's digest, while the duplicate check keeps the folder's checksum.
   Every other choice leaves the walk to the cache.

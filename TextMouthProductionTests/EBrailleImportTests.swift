@@ -180,6 +180,26 @@ final class EBrailleImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), original)
     }
 
+    /// The duplicate check saw the first version. The grade walk sees
+    /// another. Even putting the first version back before copying it
+    /// must not let the other version's cells through the cache check.
+    func testAnEarlierBatchChecksumCannotVouchForLaterCells() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB"]), for: self)
+        let first = try Fixtures.archive(try files(table: grade1, systems: ["UEB"]), for: self)
+        let original = try Data(contentsOf: first)
+        let batchChecksum = try FileImportService.importHash(of: first)
+        XCTAssertNotEqual(try FileImportService.importHash(of: source), batchChecksum)
+        let restore: ImportStepObserver = { step, _ in
+            if step == .copying { try original.write(to: source, options: .atomic) }
+        }
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(
+            from: source, checksum: batchChecksum, toFolder: folderPath, observer: restore
+        )) { error in
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+        XCTAssertEqual(try libraryEntries(), [])
+    }
+
     /// The note under Book Information's Braille Code pop-up of an eBraille
     /// book whose grade was guessed says the grade was guessed and to choose
     /// another grade, never a BRF's advice to choose Unified English Braille,
