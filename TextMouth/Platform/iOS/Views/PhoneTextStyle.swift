@@ -170,6 +170,16 @@ struct PhoneValueRow: View {
         }
     }
 
+    /// A choice whose list and return focus belong to the enclosing screen, even if the row scrolls away.
+    /// Settings can give VoiceOver a fuller label than the name shown in the row.
+    func choiceButton(label: String? = nil, hint: String, isDisabled: Bool, open: @escaping () -> Void) -> some View {
+        Button(action: open) { self }
+            .disabled(isDisabled)
+            .accessibilityLabel(label ?? name)
+            .accessibilityValue(value)
+            .accessibilityHint(hint)
+    }
+
     /// The row read as one element, "Address, https://…". Where the value is said otherwise than it is shown (a
     /// duration), `spokenValue` stands for it.
     func readAsOneElement(spokenValue: String? = nil) -> some View {

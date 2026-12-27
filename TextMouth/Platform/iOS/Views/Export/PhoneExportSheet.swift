@@ -401,16 +401,11 @@ struct PhoneExportSheet: View {
     private var modeSection: some View {
         Section {
             if model.offersSharing {
-                Button {
-                    isChoosingMode = true
-                } label: {
-                    PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
-                }
-                .disabled(model.isExporting)
-                .accessibilityLabel(BookExportWording.modeLabel)
-                .accessibilityValue(model.mode.name)
-                .accessibilityHint(BookExportWording.modeHint)
-                .accessibilityFocused($focus, equals: .mode)
+                PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
+                    .choiceButton(hint: BookExportWording.modeHint, isDisabled: model.isExporting) {
+                        isChoosingMode = true
+                    }
+                    .accessibilityFocused($focus, equals: .mode)
             }
         }
     }
@@ -478,17 +473,12 @@ struct PhoneExportSheet: View {
     private func formatRow(for kind: BookExportKind) -> some View {
         let label = BookExportWording.convertToLabel(for: kind)
         let choice = model.conversionChoice(for: kind)
-        return Button {
-            formatOpener = kind
-            formatSheet = FormatSheet(kind: kind)
-        } label: {
-            PhoneValueRow(name: label, value: choice?.name ?? "")
-        }
-        .disabled(model.isExporting)
-        .accessibilityLabel(label)
-        .accessibilityValue(choice?.name ?? "")
-        .accessibilityHint(choice?.hint ?? "")
-        .accessibilityFocused($focus, equals: .format(kind))
+        return PhoneValueRow(name: label, value: choice?.name ?? "")
+            .choiceButton(hint: choice?.hint ?? "", isDisabled: model.isExporting) {
+                formatOpener = kind
+                formatSheet = FormatSheet(kind: kind)
+            }
+            .accessibilityFocused($focus, equals: .format(kind))
     }
 
     /// The options of the writer chosen beside `kind`, while it takes any:

@@ -67,7 +67,9 @@ struct PhoneBrailleExportRows: View {
     private func draw(_ row: PhoneExportOffer.BrailleRow) -> some View {
         switch row.control {
         case .choice(let which):
-            choiceRow(which, row)
+            PhoneValueRow(name: row.label, value: row.value ?? "")
+                .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
+                .accessibilityFocused(focus, equals: .braille(kind, which))
         case .cellsPerLine:
             stepperRow(row, number: binding.page.cellsPerLine, range: BraillePageFormat.cellsPerLineRange)
         case .linesPerPage:
@@ -84,21 +86,6 @@ struct PhoneBrailleExportRows: View {
         Toggle(row.label, isOn: isOn)
             .disabled(isExporting)
             .accessibilityHint(row.hint)
-    }
-
-    /// A row that shows a choice and opens its sheet: its label, valued with the choice, hinted.
-    private func choiceRow(_ which: PhoneExportOffer.BrailleChoice, _ row: PhoneExportOffer.BrailleRow) -> some View {
-        let value = row.value ?? ""
-        return Button {
-            open(which)
-        } label: {
-            PhoneValueRow(name: row.label, value: value)
-        }
-        .disabled(isExporting)
-        .accessibilityLabel(row.label)
-        .accessibilityValue(value)
-        .accessibilityHint(row.hint)
-        .accessibilityFocused(focus, equals: .braille(kind, which))
     }
 
     /// A stepper that says its label, its value with its unit, and its hint, and shows the first two beside each other.
