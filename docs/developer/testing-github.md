@@ -5,6 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Agents' tests and the merged suite run on GitHub's Macs through [a shared list of parts](testing-github-list.md).
 That page covers sending the list and reading each result.
+[The release candidate](building-release.md#the-release-candidate-on-github) uses a list of its own at each version bump.
 This page covers the common push queue, standalone runs and the limits of a runner.
 
 ## What runs where

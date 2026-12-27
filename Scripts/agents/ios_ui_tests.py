@@ -4,10 +4,12 @@ and its unit tests (TextMouthiOSTests).
 The iPhone job of the GitHub workflow builds the iPhone app and both test bundles, then runs them in the iOS Simulator
 (run-ios-ui-tests.py), in one xcodebuild run. Whether they run, and which classes, is decided here, in one place, for
 every caller: the runner, the standalone suite and their tests. The two bundles are asked for together: a request
-that asks for one asks for the other, except that a request naming classes runs those classes alone.
+that asks for one asks for the other, except that a request naming classes runs those classes alone and a
+release candidate runs one bundle at a time.
 
 A request asks for the iPhone tests in these ways, strongest first:
 
+- `{"candidate": "unit"}` runs the Release unit suite and `{"candidate": "interface"}` the Debug interface suite.
 - `"ios": false` leaves the whole iPhone job out, so nothing runs;
 - `"ios_ui": false` runs none, and `"ios_ui": true` runs the classes named, or every class when none is named (a request
   sent by hand);

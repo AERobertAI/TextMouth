@@ -110,7 +110,7 @@ class SizeSettingsTests(unittest.TestCase):
                          "CLANG_COVERAGE_MAPPING=NO"]:
                 self.assertIn(flag, flags)
 
-    def test_every_other_build_with_the_settings_builds_an_app_and_no_test(self):
+    def test_the_packaging_commands_build_the_app_without_a_test_bundle(self):
         # The iPhone's two builds and the Makefile's rule pass every setting of the profile, -internalize-at-link too.
         app_size = load("app_size", SCRIPTS / "ios" / "app-size.py")
         install = load("install_on_device", SCRIPTS / "ios" / "install-on-device.py")

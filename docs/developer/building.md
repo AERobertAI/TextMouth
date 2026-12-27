@@ -208,8 +208,8 @@ The rules for raising the version are the user's:
   A MINOR section says first what an older TextMouth can no longer do with the library.
 - **The orchestrator** makes the bump, with the script below: `make bump-patch` or `make bump-minor`, committed on its own and recorded in the TODO.
 - **Each version is tagged** `vX.Y.Z`, with an annotated tag on the commit the user is to install: `git tag -a v0.4.3 <commit> -m "TextMouth 0.4.3 (November 9, 2026)"`.
-  The orchestrator makes it with the bump.
-  - A merge that joins the version afterwards, as in the second open case below, moves the tag to that merge, but only while the tag is unpushed.
+  The orchestrator tags only after [the release candidate on GitHub](building-release.md#the-release-candidate-on-github) and the other release checks pass on that commit.
+  - If another merge joins the version afterwards, run those checks again on the merge before moving an unpushed tag.
     A pushed tag stays, and the merge waits for the next version.
   - The orchestrator pushes the tags with main, only at a version bump it judges a fairly stable release (`AGENTS.md`, The user's standing rules): `git push origin --tags`.
   - The tags v0.2.0 to v0.4.2 are each at its version's bump commit.

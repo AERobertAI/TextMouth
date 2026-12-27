@@ -25,6 +25,7 @@ One Mac alone does everything it has time for, and no part belongs to a Mac that
 <!-- id: shared-list-how-to; keys: mac-list, how to send, order of parts, scarce Macs, read results, part.json, status; src: Scripts/agents/mac-list.py, Scripts/agents/tests/test_mac_list.py -->
 
 The orchestrator combines the parts, including those for the full suite on the merged tree.
+Each version bump also has a separate list for [the release candidate](building-release.md#the-release-candidate-on-github).
 The Macs build from nothing once and keep what they built.
 
 1. **Write it** to a folder that git ignores, such as `build/lists/NAME.json` ([the request with a list](#the-request-with-a-list)), and commit what is to be tested.

@@ -3,7 +3,7 @@
 
 Both the Makefile's build rule (the Mac app) and Scripts/ios/app-size.py (the iPhone app's Release build) pass
 these on xcodebuild's command line, so that they reach every target and every Swift package alike: project.yml
-cannot set a package's build settings. They are for Release only; Debug, where the tests run, keeps its own.
+cannot set a package's build settings. Debug keeps its own settings. Release tests take the arguments of testable().
 
 Measured by the study of November 23, 2026 (research/SWIFT-SIZE-FLAGS-2026-11-23.md), one unsigned Release build
 with all of them against the baseline of -Osize alone: the Mac app 22,295,720 to 18,125,080 bytes, the iPhone
@@ -19,7 +19,7 @@ but its compiler takes much memory too: see LIGHT_FLAGS.
 Usage (Python 3 standard library only):
     python3 -I -B Scripts/size_settings.py          # the settings as shell-quoted words, for the Makefile
     python3 -I -B Scripts/size_settings.py --list   # one NAME=VALUE per line
-    python3 -I -B Scripts/size_settings.py --without NAME[,NAME]   # leave settings out (the goldens' build)
+    python3 -I -B Scripts/size_settings.py --without NAME[,NAME]   # leave settings out
     python3 -I -B Scripts/size_settings.py --profile full|light|auto   # the profile (default auto)
     python3 -I -B Scripts/size_settings.py --which  # the profile the build would take: full or light
     python3 -I -B Scripts/size_settings.py --testable  # one argument per line for testing a Release build
@@ -61,7 +61,7 @@ FRONTEND_FLAGS = (
     "-conditional-runtime-records",
     # Make public symbols internal at link time, so the optimizer may drop them. The app links no client of its own
     # public API, so nothing needs them; but the hosted test bundle links against the app's symbols and does, so
-    # Scripts/test/release-goldens.sh leaves this flag out.
+    # testable() leaves this flag out.
     "-internalize-at-link",
 )
 
@@ -186,7 +186,7 @@ def parse(argv):
     know, a --without with no name, or a name that is neither a setting nor a flag, so that no typo can leave a
     setting in without a word; a profile it does not know is refused by `resolved`. A parser of options is not
     used because the flags begin with a dash, which it would read as an option of its own:
-    `--without -internalize-at-link` is the goldens' build's command line."""
+    `--without -internalize-at-link` leaves out the same flag as testable()."""
     list_form, which, profile = False, False, AUTO
     without = []
     index = 0

@@ -42,8 +42,8 @@
 #   STRIP_INSTALLED_PRODUCT=NO   keep the symbols the tests call, which the
 #                                shipped app strips
 #   CLANG_COVERAGE_MAPPING=NO    no coverage data, as in the shipped app
-# What it cannot show: the export trie, dead stripping, and stripping change no
-# code, but they are not in the tested binary; and -internalize-at-link, above.
+# The testable binary keeps its exports and symbols. Only the shipping
+# build uses -internalize-at-link and strips the result.
 #
 # How long: one Release build of the app, its packages, and the tests, then
 # the tests, 14 minutes on the development Mac on November 13, 2026 (129
