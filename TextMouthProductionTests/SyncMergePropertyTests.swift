@@ -1293,6 +1293,56 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// A link in the place of the edits folder, or of anything TextMouth
+    /// keeps in it, leads to another book's edits. They aren't taken for this
+    /// book's, and no change, not even starting over, reaches them or their
+    /// takes (FU134).
+    func testNoChangeReachesAnotherBooksEditsThroughALink() throws {
+        let root = try makeSandboxDirectory("linked-edits")
+        let files = FileManager.default
+        let bookFile = "un.wav"
+        let other = root.appendingPathComponent("other.tmb")
+        let theirs = AudioEditPackage.folder(in: other)
+        for name in ["originals", "takes", "takes-set-aside"] {
+            try files.createDirectory(at: theirs.appendingPathComponent(name), withIntermediateDirectories: true)
+            try Data(name.utf8).write(to: theirs.appendingPathComponent("\(name)/one.caf"))
+        }
+        let second = AudioTimeRange(start: 0, end: 1)
+        var list = AudioEditList(audioFile: bookFile)
+        let take = AudioEditTake(file: "\(AudioEditPackage.takesFolder)/one.caf", range: second)
+        list.record(.replace(second, with: take), at: Date(timeIntervalSince1970: 0))
+        try AudioEditHistoryStore.write(AudioEditHistory(files: [list]), source: .noRecord, toPackage: other, bookFile: bookFile)
+        try Data("[]".utf8).write(to: AudioEditPackage.routesURL(in: other))
+        let paths = try FolderContents.allRegularFilePaths(in: other).sorted()
+        func bytes() throws -> [Data] { try paths.map { try Data(contentsOf: other.appendingPathComponent($0)) } }
+        let before = try bytes()
+
+        for name in ["", "edits.json", "places.json", "originals", "takes", "takes-set-aside"] {
+            let package = root.appendingPathComponent("linked-\(name).tmb")
+            let folder = AudioEditPackage.folder(in: package)
+            let link = name.isEmpty ? folder : folder.appendingPathComponent(name)
+            try files.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: bookFile), .found(AudioEditHistory(), .noRecord), name)
+            try files.createSymbolicLink(at: link, withDestinationURL: name.isEmpty ? theirs : theirs.appendingPathComponent(name))
+
+            XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: bookFile), .linkedElsewhere, name)
+            for startingOver in [false, true] {
+                XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: bookFile, startingOver: startingOver) { history in
+                    history.setList(AudioEditList(audioFile: bookFile))
+                }, name) { error in
+                    XCTAssertEqual(error as? AudioEditError, .fileOutsidePackage, name)
+                }
+            }
+            XCTAssertThrowsError(
+                try AudioEditHistoryStore.write(AudioEditHistory(), source: .noRecord, toPackage: package, bookFile: bookFile), name
+            )
+            XCTAssertThrowsError(try AudioEditHistoryStore.routes(in: package), name)
+            XCTAssertEqual(try FolderContents.allRegularFilePaths(in: other).sorted(), paths, name)
+            XCTAssertEqual(try bytes(), before, name)
+            XCTAssertTrue(FileImportService.isSymbolicLink(link), name)
+        }
+    }
+
     /// A stopped 0.6.14 save names both tracks but lacks the old book
     /// checksum. Keep the cut for late places in a folder. For a single
     /// file the missing checksum would require guessing the source.

@@ -24,7 +24,8 @@ import TextMouthParsers
 ///
 /// Every path a history records is relative to the package, and is used
 /// only when it stays inside it (`url(of:in:)`), however edits.json was
-/// edited.
+/// edited. A link in the place of the folder, or of anything above in it, is
+/// not followed either (`holdsLink(in:)`).
 enum AudioEditPackage {
     /// The folder at the package root holding the audio edit history
     /// (`PackageFileNames.audioEditsFolderName`).
@@ -39,6 +40,11 @@ enum AudioEditPackage {
     /// (`PackageFileNames.audioEditTakesFolderName`).
     static let takesFolderName = PackageFileNames.audioEditTakesFolderName
 
+    /// The file, inside `folderName`, of the routes between saved recordings.
+    private static let routesFileName = "places.json"
+    /// The folder, inside `folderName`, of takes a new history doesn't use.
+    private static let setAsideTakesFolderName = "takes-set-aside"
+
     /// The history's folder in the package at `package`.
     static func folder(in package: URL) -> URL {
         package.appendingPathComponent(folderName, isDirectory: true)
@@ -52,7 +58,7 @@ enum AudioEditPackage {
     /// Older editors rewrite edits.json without members they don't know.
     /// A separate package file survives that rewrite and travels with the sound.
     static func routesURL(in package: URL) -> URL {
-        folder(in: package).appendingPathComponent("places.json")
+        folder(in: package).appendingPathComponent(routesFileName)
     }
 
     /// The takes' folder, as a path inside the package.
@@ -77,6 +83,17 @@ enum AudioEditPackage {
         guard !path.isEmpty, !path.hasPrefix("/") else { return false }
         return path.split(separator: "/", omittingEmptySubsequences: false)
             .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
+    /// Whether a link stands in the place of the history's folder in the
+    /// package at `package`, or of a file or folder TextMouth keeps in it
+    /// (FU134). An import refuses links, so another program or a hand put it
+    /// there. What it leads to may be another book's: its edits would pass for
+    /// this book's, and a change would write there and delete its takes.
+    static func holdsLink(in package: URL) -> Bool {
+        let folder = folder(in: package)
+        let kept = [historyFileName, routesFileName, originalsFolderName, takesFolderName, setAsideTakesFolderName]
+        return ([folder] + kept.map { folder.appendingPathComponent($0) }).contains(where: FileImportService.isSymbolicLink)
     }
 
     /// The URL of `path` inside the package at `package`, or nil when the path
@@ -173,7 +190,7 @@ enum AudioEditPackage {
         _ takes: some Sequence<String>, inPackage package: URL,
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) throws {
-        let kept = package.appendingPathComponent("\(folderName)/takes-set-aside", isDirectory: true)
+        let kept = folder(in: package).appendingPathComponent(setAsideTakesFolderName, isDirectory: true)
         for take in takes {
             guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
             try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
@@ -397,12 +414,9 @@ extension AudioEditHistoryStore {
     /// A missing list means no saved routes. Never write over a list that
     /// is unreadable or still in the cloud.
     static func routes(in package: URL) throws -> [AudioEditPlaces.Change] {
-        // This read also precedes every append. A linked folder would
-        // redirect the write, and a linked file would be replaced.
-        let file = AudioEditPackage.routesURL(in: package)
-        guard !FileImportService.isSymbolicLink(AudioEditPackage.folder(in: package)),
-              !FileImportService.isSymbolicLink(file) else { throw AudioEditError.fileOutsidePackage }
-        switch SavedFile.read(file, using: SavedFile.readWithoutDownloading) {
+        // This read also precedes every append.
+        guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
+        switch SavedFile.read(AudioEditPackage.routesURL(in: package), using: SavedFile.readWithoutDownloading) {
         case .missing: return []
         case .contents(let bytes): return try JSONDecoder().decode([AudioEditPlaces.Change].self, from: bytes)
         case .inCloud: throw AudioEditError.historyInCloud
