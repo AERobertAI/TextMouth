@@ -109,9 +109,10 @@ struct KeptCopiesSheet: View {
     /// Asks for a folder, and copies the files of `copy` there.
     private func export(_ copy: KeptCopiesModel.Copy) {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
-        panel.present(on: NSApp.keyWindow) { [model, confirmations] response in
+        // The panel's answer can arrive after this list has closed.
+        panel.present(on: NSApp.keyWindow) { [model, confirm = confirmations.say] response in
             guard response == .OK, let folder = panel.url else { return }
-            Self.say(in: model, confirmingIn: confirmations) { await model.export(copy, to: folder) }
+            Self.say(in: model, confirming: confirm) { await model.export(copy, to: folder) }
         }
     }
 
@@ -123,15 +124,15 @@ struct KeptCopiesSheet: View {
     /// - Returns: The work, for a test to wait for.
     @discardableResult
     static func say(
-        in model: KeptCopiesModel, confirmingIn sheet: SheetConfirmations? = nil,
+        in model: KeptCopiesModel, confirming confirm: (@MainActor (String) -> Void)? = nil,
         _ command: @escaping @MainActor () async -> String?
     ) -> Task<Void, Never> {
         // Only an export's success is a plain confirmation. Put Back can
         // warn about losing a transcript, and Delete reports a removal.
-        let stillOpen = sheet?.stillOpen
-        return Task {
+        Task {
             if let said = await command() {
-                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: sheet?.window) { stillOpen?() ?? true }
+                if let confirm { confirm(said) }
+                else { VoiceOverAnnouncer.announceAfterSheetCloses(said, from: nil) }
             } else if let problem = model.problem {
                 VoiceOverAnnouncer.announceAfterSheetCloses(problem, from: nil)
                 await model.reload()

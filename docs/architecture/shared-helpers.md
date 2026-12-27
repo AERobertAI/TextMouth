@@ -280,6 +280,7 @@ Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 The iPhone's New Folder confirms in the Library or Move sheet that asked.
 Sort confirms only while the same Library screen still shows that order.
 Book Information confirms a save while the Library or reader that opened it is still on screen.
+Kept Copies on the Mac and Export Interface Text on the iPhone capture the visit before asking where to save.
 Failures and removals still speak.
 Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
 Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.

@@ -106,11 +106,15 @@ final class KeptCopiesSheetTests: XCTestCase {
             spoke.assertForOverFulfill = false
             VoiceOverAnnouncer.poster = { line, _ in
                 heard.append(line.message)
-                spoke.fulfill()
+                if heard.count == 1 { spoke.fulfill() }
             }
-            await KeptCopiesSheet.say(in: model, confirmingIn: screen) { "Exported" }.value
-            let result = KeptCopiesSheet.say(in: model, confirmingIn: command.owner, command.run)
+            let confirm = screen.say
+            await KeptCopiesSheet.say(in: model, confirming: confirm) { "Exported" }.value
+            let report = command.owner?.say
             screen.close()
+            // A folder panel can return after its sheet has closed.
+            await KeptCopiesSheet.say(in: model, confirming: confirm) { "Panel returned late" }.value
+            let result = KeptCopiesSheet.say(in: model, confirming: report, command.run)
             await result.value
             XCTAssertEqual(heard, [], "Said while the question was still closing")
             await fulfillment(of: [spoke], timeout: 10)

@@ -70,8 +70,8 @@ struct PhoneSettingsView: View {
     @State private var logsFailure: String?
     /// The person's own interface lines and what reading their file came to (FR39); the screen is drawn again when it changes.
     @ObservedObject private var overrides = InterfaceTextOverrides.shared
-    /// The export of the interface text, while the system's file exporter is up.
-    @State private var interfaceTextExport: InterfaceTextExportDocument?
+    /// Keep the visit that requested the export through the file picker's reply.
+    @State private var interfaceTextExport: (document: InterfaceTextExportDocument, confirm: @MainActor (String) -> Void)?
     /// Whether the file exporter is up.
     @State private var isExportingInterfaceText = false
     @State private var confirmations = SheetConfirmations()
@@ -208,7 +208,7 @@ struct PhoneSettingsView: View {
         // Export Interface Text…: the system's file exporter, where the person chooses a place for the file.
         .fileExporter(
             isPresented: $isExportingInterfaceText,
-            document: interfaceTextExport,
+            document: interfaceTextExport?.document,
             contentTypes: [.json],
             defaultFilename: InterfaceTextOverrides.exportFileName(language: InterfaceLanguage.current.language),
             onCompletion: { finishInterfaceTextExport(InterfaceTextExportOutcome($0)) },
@@ -808,17 +808,18 @@ struct PhoneSettingsView: View {
             exportFailed = true
             return
         }
-        interfaceTextExport = InterfaceTextExportDocument(data: data)
+        interfaceTextExport = (InterfaceTextExportDocument(data: data), confirmations.say)
         isExportingInterfaceText = true
     }
 
     /// The file exporter finished, or was cancelled: tells how it went (a cancel says nothing), lets go of the document, and
     /// brings focus back to the button, unless an alert is up, whose closing does.
     private func finishInterfaceTextExport(_ outcome: InterfaceTextExportOutcome) {
+        let confirm = interfaceTextExport?.confirm
         interfaceTextExport = nil
         switch outcome {
         case .exported(let fileName):
-            confirmations.say(InterfaceTextOverridesWording.exported(fileName: fileName))
+            confirm?(InterfaceTextOverridesWording.exported(fileName: fileName))
         case .cancelled:
             break
         case .failed(let reason):

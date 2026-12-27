@@ -110,6 +110,28 @@ final class InterfaceTextOverridesIOSTests: XCTestCase {
         XCTAssertEqual(InterfaceTextExportOutcome(.failure(CocoaError(.fileWriteNoPermission))), .failed(reason: "NSCocoaErrorDomain 513"))
     }
 
+    /// A quick return to Settings starts a new visit. Only the picker
+    /// opened there may confirm an export, even if the first replies late.
+    func testAnExportConfirmsOnlyDuringItsOriginalVisit() {
+        let screen = SheetConfirmations()
+        let previous = VoiceOverAnnouncer.poster
+        let results = VoiceOverAnnouncer.results
+        defer {
+            VoiceOverAnnouncer.poster = previous
+            VoiceOverAnnouncer.results = results
+        }
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
+        VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
+        let first = screen.say
+        screen.close()
+        first(InterfaceTextOverridesWording.exported(fileName: "first.json"))
+        let current = InterfaceTextOverridesWording.exported(fileName: "current.json")
+        screen.say(current)
+        XCTAssertTrue(waitUntil(timeout: 5) { heard.contains(current) })
+        XCTAssertEqual(heard, [current])
+    }
+
     /// The document hands the exporter the bytes as they are, as JSON.
     func testTheDocumentHoldsTheExportsBytesAsJSON() {
         let bytes = Data(#"{"version": 1}"#.utf8)
