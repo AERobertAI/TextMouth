@@ -2,15 +2,15 @@
 id: DOC05
 title: Describe the re-run of lost jobs, and split testing-github.md before it passes its size limit
 kind: docs
-status: open
+status: done
 priority: P3
 platform: both
 assignee:
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-27
 found-by: x27review
 branch:
-merged:
+merged: 87c8dc50d
 reason:
 related: TL26
 docs:
@@ -30,3 +30,7 @@ Watch the first re-run. An open upstream bug (actions/download-artifact#491) can
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: `docs/developer/testing-github.md` was split (now 35,899 bytes, with iPhone jobs in `docs/developer/testing-iphone-jobs.md`), and `docs/developer/testing-tools.md` notes `rerun_lost_jobs`. Left: `docs/developer/testing-github.md` still does not describe `rerun_lost_jobs` or the summary line "Jobs lost to GitHub's runner shortage and re-run once".
+
+### 2026-12-27, orchestrator, 1 line
+
+Closed as done: merged in 87c8dc50d.
