@@ -972,14 +972,13 @@ final class VoiceOverLanding: NSObject {
     /// closed Go to Page (`final-panels`). Asked before that, at once, it came back in 34 of 34, and began nothing else on the way.
     /// Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title in 22 (`final-plain`).
     ///
-    /// It is asked a turn after the call, which can come from the middle of VoiceOver's own press of the panel's Jump or Cancel: SwiftUI answers
-    /// such a press with no, as if nothing had been pressed, when it is asked for its elements meanwhile (macOS 27).
+    /// Never put this off to a later turn. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI
+    /// takes the panel away before that press ends: asked then, VoiceOver came back in 12 of 12; asked a turn later, when the button it was on had
+    /// gone, it went to the window's title in 24 of 24 (`final-pressed`). SwiftUI answers a press with no when it is asked for its elements in the
+    /// middle of it, though the button has worked (macOS 27). VoiceOver makes nothing of that: no second press, no click, no word.
     func comeBack(into identifier: String, in window: NSWindow) {
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window else { return }
-            self.begin(in: window, immediately: true, inside: identifier) { window in
-                window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
-            }
+        begin(in: window, immediately: true, inside: identifier) { window in
+            window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
         }
     }
 
