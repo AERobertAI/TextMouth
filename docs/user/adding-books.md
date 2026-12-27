@@ -255,6 +255,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
 - A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
+  For an HTML book still marked as read by the first version of reader mode, TextMouth looks for the article again in the saved file when you next start the app.
+  Choose Whole page in Book Information to hear the rest.
 - A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
   Without one, TextMouth goes by the element it begins with, which tells a TTML, SSML, DTBook, Word 2003 XML, or PEF file; a FictionBook or .fodt file is then refused.
 - Adding from the share sheet (FR73) is not in this version yet.

@@ -77,8 +77,10 @@ enum PageReaderVersions {
     /// HTML's version is ahead of EPUB's. At "1.0.5" an HTML book can be read
     /// in reader mode, its article alone (`HTMLReading`, FR67): a book that
     /// records no reading is read whole, as before, so each HTML book is
-    /// read again once and its content.md is byte for byte as it was. At
-    /// "1.0.4" the decoder every plain
+    /// read again once and its content.md is byte for byte as it was.
+    /// At "1.0.8" an HTML book still at "1.0.5" set to Article only
+    /// gets the longer, repeatable search (FU23, FU36). At "1.0.4"
+    /// the decoder every plain
     /// text and HTML book goes through (`TextFileDecoder`) recognizes UTF-16
     /// in an alphabet and in Chinese, Japanese, and Korean, and UTF-32,
     /// written without a byte-order mark, and reads an HTML file that
@@ -567,6 +569,11 @@ enum PageReaderVersions {
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        // Only 1.0.5 shipped with the first article finder. Its text
+        // cannot say which nodes were dropped, or whether the page was
+        // too costly to search. Check before treating it as 1.0.6 on
+        // the strength of the table setting alone (FU36).
+        if book.format == .html, stamp == "1.0.5", book.htmlArticleRequest != nil { return nil }
         let previous = self.reader(named: stamp, of: book)
         if previous == decimalReaders[book.format] {
             return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || mayJoinLines($0) }

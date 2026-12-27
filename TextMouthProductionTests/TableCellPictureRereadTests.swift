@@ -410,6 +410,41 @@ final class TableCellPictureRereadTests: XCTestCase {
         try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
     }
 
+    /// The first article finder always read this page whole. Its 1,200
+    /// paragraphs alone cost more than the old million sibling steps.
+    /// Nothing in the words stored for it tells where the article ends.
+    @MainActor
+    func testOnlyTheFirstArticleReaderNeedsThePageAgainForFU23() async throws {
+        var book = try makeEmptyBook(format: .html, file: "log.html", tables: nil)
+        let paragraphs = (1...1_200).map { "<p>Entry \($0) in the harbour log records an arrival at the east pier.</p>" }.joined()
+        let html = """
+            <html><head><title>Ferry records</title></head><body>
+            <aside class="sidebar"><p>Other reports</p></aside>
+            <article><h2>Arrivals</h2>\(paragraphs)</article></body></html>
+            """
+        try Data(html.utf8).write(to: book.bookFileURL)
+        let whole = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+        XCTAssertTrue(whole.contains("Other reports"))
+        book.htmlReading = .article
+        let saved = try reading(book, as: whole, byReader: "1.0.5", position: "Entry 501", bookmark: "Entry 802", skipping: "Arrivals")
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), .readAgain)
+        let row = try await launched(saved)
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+        XCTAssertFalse(text.contains("Other reports"))
+        XCTAssertTrue(text.contains("Entry 1200"))
+        try assertPlaces(of: row, position: "Entry 501", bookmark: "Entry 802", skipped: "Arrivals")
+        XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+
+        // The later stamps and the whole-page choice keep the usual
+        // text check. No list, picture or line end here needs the file.
+        for (version, choice) in [("1.0.5", HTMLReading.wholePage), ("1.0.6", .article), ("1.0.7", .article)] {
+            book.pageReaderVersion = version
+            book.htmlReading = choice
+            let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertFalse(change(whole), version)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The pages of the book: a chapter with a picture above its caption, a
@@ -632,7 +667,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// The row of `book` after a launch that found it alone in the library.
     @MainActor
     private func launched(_ book: Book) async throws -> Book {
-        try await launched([book])[0]
+        let books = try await launched([book])
+        return try XCTUnwrap(books.first)
     }
 
     /// The rows of `books` after a launch that found them in the library.
