@@ -537,16 +537,18 @@ package final class RAR29Decoder: RARDecoder {
                 filterLengths.append(length)
             }
 
-            // The global data for this run.
+            // Only the machine uses a run's global data. A standard
+            // filter still has to read it to detect a short record.
+            let filter = filters[filterNumber]
             var global: [UInt8] = []
             if flags & 0x08 != 0 {
                 let count = Int(try bits.readRAR3UInt32())
                 guard count <= RARVM.globalSize - RARVM.fixedGlobalSize else { throw RARError.damaged(.filter) }
-                global = try bits.readBytes(count)
+                let supplied = try bits.readBytes(count)
+                if filter.standard == nil { global = supplied }
             }
 
-            let filter = filters[filterNumber]
-            try window.queueFilter(offset: Int(offset), length: length) { [budget] bytes, position in
+            try window.queueFilter(offset: Int(offset), length: length, globalBytes: global.count) { [budget] bytes, position in
                 try filter.apply(registers: registers, global: global, to: &bytes, position: position, budget: budget)
             }
         } catch RARError.endOfInput {

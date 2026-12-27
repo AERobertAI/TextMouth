@@ -14,6 +14,29 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Count a waiting program's global data with a small window and
+    /// simulated lengths. A solid member inherits both queue and charge.
+    func testRARFiltersCanHoldOnlyOneWindowOfGlobalData() throws {
+        var window = RARWindow(size: 0)
+        let block = 4_096
+        let noChange: RARFilter = { _, _ in }
+        for _ in 0..<(window.size / block) {
+            try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+        }
+        window.startMember(reset: false)
+        XCTAssertThrowsError(try window.queueFilter(offset: 0, length: 1, globalBytes: 1, apply: noChange)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
+        }
+        // A program without global data still fits. Consuming one entry
+        // makes room for exactly the bytes it held.
+        try window.queueFilter(offset: 0, length: 1, apply: noChange)
+        window.removeNextFilter()
+        try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+        XCTAssertThrowsError(try window.queueFilter(offset: 0, length: 1, globalBytes: 1, apply: noChange))
+        window.startMember(reset: true)
+        try window.queueFilter(offset: 0, length: 1, globalBytes: block, apply: noChange)
+    }
+
     /// A stream may define and discard programs throughout a solid run.
     /// The app's decoder must never build a list of past definitions.
     func testRARFilterRecordingIsOffByDefault() {

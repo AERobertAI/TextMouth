@@ -35,6 +35,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   - one `RARVMBudget` bounds all the runs of the whole archive, which `RARArchive` shares among its decoders: one full run to start, plus 512 commands (`commandsPerByte`) for each byte the archive really unpacks, since a stream may queue thousands of runs and an archive thousands of members;
   - the programs a stream holds come to at most 256 KB of code (`RAR29Decoder.maxHeldProgramCode`, past which `tooLarge(.filters)`), and 1,024 programs;
   - at most `maxQueuedFilters` (8,192) filters wait in the window, and at most `maxFiltersPerStretch` (16) are applied over one stretch of output (`tooLarge(.filters)`);
+  - the global data of all waiting RAR 3 programs together may take another dictionary window at most, up to 4 MB, and standard filters keep none of it;
   - a RAR 5 filter covers at most 4 MB (`RAR5Decoder.maxFilterLength`, libarchive's cap), since its stretch is held whole beside the window and a delta filter copies it;
   - a program a stream forgets still counts toward that code while a queued filter may hold it (`machineProgramCode`, counted from the run's start), so forgetting and defining again cannot parse gigabytes.
 - RAR 5 and 7 filters (delta, E8, E8E9, ARM) are Swift too; the ones more than one version uses are in `RARDecoder.swift`.
