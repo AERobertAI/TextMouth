@@ -366,6 +366,11 @@ final class DuplicateReplacementTests: XCTestCase {
                 + "Download the book, then choose Replace Existing again."
         )
         XCTAssertEqual(
+            Refusal.fileListDamaged(title: "Atlas of Tides").sentence,
+            "TextMouth can't tell whether all files of “Atlas of Tides” are on this device, since its list of them for syncing "
+                + "is damaged. Choose Sync Now to repair the list, then try again."
+        )
+        XCTAssertEqual(
             FeedBookUse.transcribing.refusal(of: "“Ep. 368”"),
             "“Ep. 368” is being transcribed, and deleting its download now would lose the transcript. "
                 + "Wait until the transcription ends, or cancel it, then try again."
