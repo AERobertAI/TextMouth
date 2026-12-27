@@ -192,7 +192,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   One only touched keeps it, its new stamp recorded.
   One whose size and date are as recorded, but whose status changed after transcript.json was written here, is read for its digest once (TranscriptAudioSecondLook, whose findings are in Caches).
   For an MP3, transcription and attachment take a second digest in the same pass (`FileFingerprint.mp3PlaybackDigest`, FU108).
-  It leaves out descriptive frames in a plain ID3v2 tag, such as the title and artist, and an ID3v1 tag after two complete MP3 frames.
+  It leaves out descriptive frames in a plain ID3v2 tag, including the title, artist, narrator and series, and an ID3v1 tag after two complete MP3 frames.
   It includes chapter times, comments such as the playback delay, and unfamiliar frames.
   A matching second digest lets a file of the same size keep its transcript after a tag correction.
   Older transcripts and tags the reader cannot check still need a match of the whole file.

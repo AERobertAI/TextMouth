@@ -35,6 +35,34 @@ final class NarrationTranscriptTests: XCTestCase {
         XCTAssertFalse(try fingerprint(sound.dropLast(128), title: "Two").fitsTranscript(of: inside))
     }
 
+    /// The app writes series and narrator as named text frames. Ignore
+    /// those corrections, while still counting an unfamiliar frame of
+    /// exactly the same form and size (FU108).
+    func testMP3BookDetailsCanChangeButOtherCustomTagsStillCount() throws {
+        let url = try makeSandboxDirectory("MP3 details").appendingPathComponent("Talk.MP3")
+        let sound = frame() + frame()
+        // Keep the timestamp and tag length fixed, as a tag editor can.
+        func saved(_ series: String, _ number: String, _ narrator: String, custom: Bool = false) throws -> FileFingerprint {
+            let details = NamedDetails(series: series, number: number, narrators: [narrator])
+            var tag = MP3Tag(details: details).encoded()
+            if custom {
+                let name = try XCTUnwrap("NARRATOR".data(using: .utf16LittleEndian))
+                let range = try XCTUnwrap(tag.range(of: name))
+                tag.replaceSubrange(range, with: try XCTUnwrap("DURATION".data(using: .utf16LittleEndian)))
+            }
+            try (tag + sound).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: url.path)
+            return try XCTUnwrap(FileFingerprint(of: url, hasher: .md5, forTranscript: true))
+        }
+        let original = try saved("Unit 3", "1", "Renée")
+        let corrected = try saved("Unit 4", "2", "Agnès")
+        XCTAssertEqual(original.stamp, corrected.stamp)
+        XCTAssertNotEqual(original.digest, corrected.digest)
+        XCTAssertTrue(corrected.fitsTranscript(of: original))
+        let custom = try saved("Unit 3", "1", "10000", custom: true)
+        XCTAssertFalse(try saved("Unit 3", "1", "15000", custom: true).fitsTranscript(of: custom))
+    }
+
     /// Correcting an MP3 title in place leaves the sentences where they
     /// were. A different delay moves them, even with identical sound bytes.
     func testCorrectingAnMP3TitleKeepsTheTranscriptButChangingTheTimingOrSoundDoesNot() throws {

@@ -283,10 +283,8 @@ package enum OwnAudioTagReader {
             // A tolerant tag reader can mask the top bit of a bad 2.4
             // length. A transcript needs unambiguous frame boundaries.
             if head[3] == 4, body[(header + 4)..<(header + 8)].contains(where: { $0 >= 128 }) { valid = false }
-            let descriptive = field(forFrame: identifier) != nil ||
-                ["TCOM", "TCM", "TPE2", "TP2", "TRCK", "TRK", "APIC", "PIC"].contains(identifier)
             let flagged = head[3] != 2 && (body[header + 8] != 0 || body[header + 9] != 0)
-            if !descriptive || flagged {
+            if flagged || !describesBook(identifier, content: content) {
                 kept.append(contentsOf: body[header..<content.endIndex])
             }
         }
@@ -296,6 +294,21 @@ package enum OwnAudioTagReader {
         kept.append(Data(repeating: 0, count: total - kept.count))
         kept.append(chunk.dropFirst(total))
         return kept
+    }
+
+    /// TextMouth writes the narrator and series as custom text (TXXX).
+    /// Keep any such frame whose name or encoding we don't recognise.
+    private static func describesBook(_ identifier: String, content: ArraySlice<UInt8>) -> Bool {
+        switch identifier {
+        case "TXXX", "TXX":
+            guard let encoding = content.first, encoding <= 3,
+                  let tag = detailTags(forFrame: identifier, holding: content).first else { return false }
+            return AudiobookTags.namesBookDetail(tag.name)
+        case "TCOM", "TCM", "TPE2", "TP2", "TRCK", "TRK", "APIC", "PIC", "MVNM", "MVN", "MVIN", "MVI":
+            return true
+        default:
+            return field(forFrame: identifier) != nil
+        }
     }
 
     /// Visit each complete frame by name, content and header offset. Return
