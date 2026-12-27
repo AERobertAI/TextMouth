@@ -89,9 +89,7 @@ struct SleepTimerView: View {
         let _ = ViewBodyCounter.record("SleepTimerView")
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(Self.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(Self.title).sectionHeading()
 
                 Spacer()
 
@@ -136,10 +134,7 @@ struct SleepTimerView: View {
     /// sheet uses to arm a timer.
     private var currentTimerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.currentTimerHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.currentTimerHeading).sectionHeading(.subheadline, weight: .semibold)
 
             HStack(spacing: 8) {
                 Image(systemName: "moon.fill")
@@ -181,14 +176,9 @@ struct SleepTimerView: View {
     /// Stop At section below.
     private var newTimerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.newTimerHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.newTimerHeading).sectionHeading(.subheadline, weight: .semibold)
 
-            Text(Self.newTimerNote(isActive: sleepTimerService.isActive))
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(Self.newTimerNote(isActive: sleepTimerService.isActive)).secondaryCaption()
 
             // Preset minute durations
             ForEach(Self.presetMinutes, id: \.self) { minutes in
@@ -268,10 +258,7 @@ struct SleepTimerView: View {
     private var stopAtSection: some View {
         let endOfBookHint = Self.endOfBookHint(for: viewModel.effectiveEndOfBookBehavior)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(Self.stopAtHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.stopAtHeading).sectionHeading(.subheadline, weight: .semibold)
 
             Button(Self.endOfHeadingTitle) {
                 setNewTimer(.endOfHeading)

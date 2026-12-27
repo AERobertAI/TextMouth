@@ -122,9 +122,7 @@ struct MetadataEditorView: View {
             // one way to close without saving. A Close button here did the
             // same, so VoiceOver met two controls for it.
             HStack {
-                Text(MetadataEditorWording.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(MetadataEditorWording.sheetTitle).sectionHeading()
                 Spacer()
             }
             .padding()

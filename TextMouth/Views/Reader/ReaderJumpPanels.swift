@@ -374,8 +374,7 @@ struct JumpFieldPanel: View {
                 // The field's name, for the eye; VoiceOver hears it once,
                 // as the field's own label.
                 Text(label)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                     .accessibilityHidden(true)
                 TextField(label, text: $text)
                     .frame(width: fieldWidth)

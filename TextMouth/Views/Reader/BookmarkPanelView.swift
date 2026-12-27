@@ -133,9 +133,7 @@ struct BookmarkPanelView: View {
         Group {
             // Header bar
             HStack {
-                Text(Self.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(Self.title).sectionHeading()
                 Spacer()
 
                 Button {
@@ -170,9 +168,7 @@ struct BookmarkPanelView: View {
                 VStack(spacing: 8) {
                     Text(Self.emptyList)
                         .foregroundColor(.secondary)
-                    Text(Self.emptyListHelp(keys: Self.addBookmarkKeysInForce()))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.emptyListHelp(keys: Self.addBookmarkKeysInForce())).secondaryCaption()
                 }
                 .accessibilityElement(children: .combine)
                 .padding()
@@ -279,9 +275,7 @@ struct BookmarkPanelView: View {
 
     private var addContent: some View {
         VStack(spacing: 16) {
-            Text(Self.addBookmarkTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.addBookmarkTitle).sectionHeading()
 
             noteField(Self.addNoteField)
 
@@ -312,9 +306,7 @@ struct BookmarkPanelView: View {
 
     private func editContent(_ bookmark: Bookmark) -> some View {
         VStack(spacing: 16) {
-            Text(Self.editTitle(number: bookmark.number))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.editTitle(number: bookmark.number)).sectionHeading()
 
             noteField(Self.editNoteField)
 
@@ -690,9 +682,7 @@ struct BookmarkRow: View {
                     .font(.headline)
 
                 if let headingText {
-                    Text(headingText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(headingText).secondaryCaption()
                 }
 
                 if !bookmark.label.isEmpty {
