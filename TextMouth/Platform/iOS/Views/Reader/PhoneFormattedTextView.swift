@@ -19,11 +19,11 @@ import WebKit
 /// the screen's place, loaded already (the book behind, come forward), never
 /// gets the last book's page and the state kept for it.
 ///
-/// Nothing here has run on an iPhone with VoiceOver. Unverified, and on the
-/// hand-check list: where VoiceOver reports its focus inside web content,
-/// what a double tap's click carries, whether the two-finger double tap
-/// plays and pauses from inside the text, and the swipes from the text to
-/// Play in a long chapter.
+/// GitHub's iPhone simulator runs it under VoiceOver, by hand
+/// (`FormattedTextVoiceOverUITests`, `FormattedTextPagesVoiceOverUITests`).
+/// Still for a hand to check: a double tap on a paragraph, the two-finger
+/// double tap from inside the text, and the swipes from the text to Play in a
+/// long chapter (docs/architecture/formatted-text-focus.md).
 struct PhoneFormattedText: View {
     /// The reader's model, through which an activated paragraph plays.
     let model: PhoneReaderModel
