@@ -23,6 +23,8 @@ import Foundation
     private let record: @MainActor () async -> Void
     /// The waiting task, replaced by each change.
     private var waiting: Task<Void, Never>?
+    /// Whether a change still has a recording to come.
+    var isWaiting: Bool { waiting != nil }
 
     /// A recorder that runs `record` two seconds after the last change.
     init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, record: @escaping @MainActor () async -> Void) {
@@ -32,10 +34,25 @@ import Foundation
 
     /// The library changed: record after the delay, counted from now.
     func noteChange() {
+        schedule { [sleep] in try await sleep(Self.delay) }
+    }
+
+    /// A storage hold can end without another edit. Index recovery and a
+    /// returning directory start their own sync, so they need no timer.
+    func retryAfterHold(on boundary: StorageBoundary = .shared) {
+        let seen = boundary.releases
+        guard boundary.heldFor != nil else { return }
+        schedule { await boundary.waitForRelease(after: seen) }
+    }
+
+    /// Only the latest wait may record, even when a storage hold lets several go at once.
+    private func schedule(after wait: @escaping @MainActor () async throws -> Void) {
         guard isOn, !isApplying else { return }
         waiting?.cancel()
-        waiting = Task { [sleep, record] in
-            do { try await sleep(Self.delay) } catch { return }
+        waiting = Task { [weak self] in
+            do { try await wait() } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            waiting = nil
             await record()
         }
     }

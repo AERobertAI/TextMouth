@@ -135,6 +135,8 @@ struct SyncCenterEnvironment {
     private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
+    /// Whether the recorder has arranged another attempt, separately from the sync timer.
+    var isRecordingScheduled: Bool { recorder?.isWaiting == true }
     /// Keep on All Devices changes no row. The next send waits for these commands in the order they came.
     private var keepTask: Task<Void, Never>?
     /// A change taken off the timer that has yet to reach the sync folder, even if a run has tried to send it.
@@ -755,29 +757,26 @@ struct SyncCenterEnvironment {
         return true
     }
 
+    /// A merge, storage hold or recovery tells the recorder when it can try again.
+    private func mayRecord(_ host: any SyncLibraryHost) -> Bool {
+        if recorder?.isApplying == true {
+            recordWantedAfterApply = true
+            return false
+        }
+        guard host.maySyncNow else {
+            recorder?.retryAfterHold()
+            return false
+        }
+        return true
+    }
+
     /// Records this device's changes now, unless a merge is being applied (those values are not this
     /// device's changes) or the library may not sync (index recovery has emptied it): then it waits.
     func recordNow() async {
-        guard let host, status.isOn else { return }
-        if recorder?.isApplying == true {
-            recordWantedAfterApply = true
-            return
-        }
-        guard host.maySyncNow else {
-            // Not now: look again soon, so a library that is whole again is recorded.
-            recorder?.noteChange()
-            return
-        }
+        guard let host, status.isOn, mayRecord(host) else { return }
         guard let engine = await readyEngine() else { return }
         // The engine may have taken a while to open: look again, so nothing recorded meanwhile is a merge's.
-        if recorder?.isApplying == true {
-            recordWantedAfterApply = true
-            return
-        }
-        guard host.maySyncNow else {
-            recorder?.noteChange()
-            return
-        }
+        guard mayRecord(host) else { return }
         // The library is read after the flags are looked at, and nothing awaits in between.
         let library = host.library
         let feeds = host.syncFeeds, rules = host.syncRules
