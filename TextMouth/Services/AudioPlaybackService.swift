@@ -1977,10 +1977,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// with `ffmpeg` (FMT50), which the import reads on its own thread
     /// (`FFmpegAudioConverter.tool`).
     static func extractFullMetadata(from url: URL, ffmpeg: FFmpegAudioConverter.Tool = .bundled) async -> AudioMetadata {
-        var result = AudioMetadata()
-
-        // Set the file format from the extension
-        result.fileFormat = url.pathExtension.uppercased()
+        let fileFormat = url.pathExtension.uppercased()
 
         // An Ogg file is never opened by AVFoundation (see `metadataAsset`):
         // its tags and length are read from its own bytes, as those of an
@@ -1990,18 +1987,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // the report says (`FFmpegReport.bookTags(in:)`).
         guard let asset = metadataAsset(for: url) else {
             if let header = OggHeaderReader.read(at: url) {
-                result.title = header.tags.title
-                result.artist = header.tags.artist
-                result.album = header.tags.album
-                result.genre = header.tags.genre
-                result.year = header.tags.date
-                result.details = header.tags.details
-                result.duration = durationString(header.duration)
-                return result
+                return metadata(header.tags.book, lasting: header.duration, fileFormat: fileFormat)
             }
-            if let movie = MPEG4Tags(at: url) { return metadata(movie.tags, lasting: movie.duration, fileFormat: result.fileFormat) }
-            guard let probed = await FFmpegAudioConverter.tags(of: url, using: ffmpeg) else { return result }
-            return metadata(probed.tags, lasting: probed.duration, fileFormat: result.fileFormat)
+            if let movie = MPEG4Tags(at: url) { return metadata(movie.tags, lasting: movie.duration, fileFormat: fileFormat) }
+            guard let probed = await FFmpegAudioConverter.tags(of: url, using: ffmpeg) else {
+                return AudioMetadata(fileFormat: fileFormat)
+            }
+            return metadata(probed.tags, lasting: probed.duration, fileFormat: fileFormat)
         }
 
         // AVFoundation leaves out some of what an MPEG-4 file says: iTunes'
@@ -2010,7 +2002,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // of an AC-3 or PCM file makes a new one without them (B88).
         let tags = await commonTags(of: asset).filling(from: MPEG4Tags(at: url)?.tags ?? OwnAudioTags())
         let seconds = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? 0
-        return metadata(tags, lasting: seconds.isFinite && seconds > 0 ? seconds : nil, fileFormat: result.fileFormat)
+        return metadata(tags, lasting: seconds.isFinite && seconds > 0 ? seconds : nil, fileFormat: fileFormat)
     }
 
     /// The tags in AVFoundation's common metadata of `asset`, each empty when
