@@ -83,8 +83,9 @@ The standalone jobs below also serve checks on main and requests that ask for a 
 
   `Scripts/agents/test_command.py` supplies both commands and the one `run_suite.py` uses.
   The app is not signed (`CODE_SIGNING_ALLOWED=NO`), as in every test run, since a runner has no signing identity.
-  The job has a token that may only read, no secrets, GitHub's own actions pinned to full commit hashes, a limit of 100 minutes for each job (the runner script stops the tests at 80, so their results are still written), and one run at a time: a newer push cancels the older run.
-  The shared workflow has four jobs: a Linux job that plans the shards, one macOS job per shard, a macOS job that builds the iPhone app and runs its interface tests, and a Linux job that joins the results.
+  Each standalone test job has 100 minutes, of which the Mac runner allows 80 for tests so it can still write the results.
+  Linux plans the [standalone jobs](testing-github.md#how-a-run-goes) and joins their results.
+  Macs run the shards, build and test the iPhone app, and measure sizes when asked.
   The iPhone job (`Scripts/agents/run-ios-build.py`) runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, which compiles the app and both of its test bundles (`TextMouthiOSTests` and `TextMouthiOSUITests`) without signing or running a test.
 It names the runner's own architecture (`ARCHS=arm64`), since both would compile every file twice.
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
@@ -126,7 +127,8 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   Deleting the Mac caches with `gh api -X DELETE repos/AERobertAI/TextMouth/actions/caches?key=<key>` fixed it.
 - **What the user must keep.**
   Actions stays enabled for the repository; the workflow's token needs no setting.
-  The workflow lives on `TestBuild` as pushed, so it works before it is merged into main; `gh run list --workflow` looks a file up on the default branch, which is why `github_run.py` finds the run by workflow name and commit instead.
+  A new run on `TestBuild` needs the workflow files and local actions [already on GitHub's main branch](testing-github-safety.md#safety).
+  `gh run list --workflow` looks up a file on the default branch, so `github_run.py` finds the run by workflow name and commit.
 
 ### A cache made on another runner image
 <!-- id: runner-module-cache-stamp; keys: module cache, toolchain stamp, stale module, module file not found, module.modulemap, ModuleCache.noindex, retry, ImageVersion; src: Scripts/agents/runner_module_cache.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-on-runner.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_bytecode_policy.py -->
