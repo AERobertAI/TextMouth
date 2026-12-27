@@ -92,6 +92,17 @@ final class AudioEngineBehaviorTests: XCTestCase {
         XCTAssertEqual(engine._charOffsetForFrameForTesting(5_000), 200)
     }
 
+    /// A shared frame or offset belongs to the last anchor there. A fraction
+    /// of the next frame or character leaves playback short of that unit.
+    func testMappingResolvesTiesThenTruncatesTheFraction() {
+        let engine = AudioEngineService()
+        engine._configureFrameMapForTesting([(0, 0), (2, 7), (2, 8), (4, 8), (7, 13)], totalFrames: 13)
+        XCTAssertEqual(engine._frameForCharOffsetForTesting(2), 8)
+        XCTAssertEqual(engine._charOffsetForFrameForTesting(8), 4)
+        XCTAssertEqual(engine._frameForCharOffsetForTesting(5), 9)
+        XCTAssertEqual(engine._charOffsetForFrameForTesting(11), 5)
+    }
+
     func testSilencePaddingFrameCountUsesSampleRate() {
         XCTAssertEqual(AudioEngineService.silencePaddingFrameCount(sampleRate: 22_050), 4_410)
         XCTAssertEqual(AudioEngineService.silencePaddingFrameCount(sampleRate: 44_100), 8_820)

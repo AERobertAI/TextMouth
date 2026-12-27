@@ -864,7 +864,9 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// audio, so the audio always carries its signature.
     private(set) var renderedSignature: SpeechRenderSignature?
 
-    private var wordFrameMap: [(charOffset: Int, frame: AVAudioFramePosition)] = []
+    /// One anchor linking a UTF-16 offset to its frame of rendered speech.
+    private typealias WordFrame = (charOffset: Int, frame: AVAudioFramePosition)
+    private var wordFrameMap: [WordFrame] = []
     private var totalFrames: AVAudioFrameCount = 0
 
     /// The frame of the rendered audio where the current play's segment
@@ -1569,8 +1571,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         utf16Length charCount: Int,
         speechFrameCount: Int,
         chunkStarts: [(charOffset: Int, frame: Int)]
-    ) -> [(charOffset: Int, frame: AVAudioFramePosition)] {
-        var map: [(charOffset: Int, frame: AVAudioFramePosition)] = []
+    ) -> [WordFrame] {
+        var map: [WordFrame] = []
         let step = max(1, charCount / 200)
         let ends = chunkStarts.dropFirst() + [(charOffset: charCount, frame: speechFrameCount)]
         for (start, end) in zip(chunkStarts, ends) {
@@ -1593,7 +1595,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     private func install(
         _ audio: RenderedSpeechAudio,
         signature: SpeechRenderSignature?,
-        wordFrameMap map: [(charOffset: Int, frame: AVAudioFramePosition)]
+        wordFrameMap map: [WordFrame]
     ) {
         renderedAudio = audio
         renderedSignature = signature
@@ -2500,43 +2502,35 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Mapping
 
+    /// The frame where a seek to this UTF-16 offset starts.
     private func frameForCharOffset(_ charOffset: Int) -> AVAudioFramePosition {
-        guard !wordFrameMap.isEmpty else { return 0 }
-        var lo = 0, hi = wordFrameMap.count - 1
-        while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if wordFrameMap[mid].charOffset <= charOffset { lo = mid } else { hi = mid - 1 }
-        }
-        let entry = wordFrameMap[lo]
-        if lo + 1 < wordFrameMap.count {
-            let next = wordFrameMap[lo + 1]
-            let charRange = next.charOffset - entry.charOffset
-            if charRange > 0 {
-                let fraction = Double(charOffset - entry.charOffset) / Double(charRange)
-                return entry.frame + AVAudioFramePosition(fraction * Double(next.frame - entry.frame))
-            }
-        }
-        return entry.frame
+        interpolate(charOffset, key: { $0.charOffset }, value: { $0.frame })
     }
 
+    /// The text position at playback's frame, held within the rendered sound.
     private func charOffsetForFrame(_ frame: AVAudioFramePosition) -> Int {
-        guard !wordFrameMap.isEmpty else { return 0 }
         let clamped = max(0, min(frame, AVAudioFramePosition(totalFrames)))
+        return interpolate(clamped, key: { $0.frame }, value: { $0.charOffset })
+    }
+
+    /// Find the last matching anchor, including ties. Truncate only the
+    /// change from it, in either direction through the map.
+    private func interpolate<Key: BinaryInteger, Value: BinaryInteger>(
+        _ target: Key, key: (WordFrame) -> Key, value: (WordFrame) -> Value
+    ) -> Value {
+        guard !wordFrameMap.isEmpty else { return 0 }
         var lo = 0, hi = wordFrameMap.count - 1
         while lo < hi {
             let mid = (lo + hi + 1) / 2
-            if wordFrameMap[mid].frame <= clamped { lo = mid } else { hi = mid - 1 }
+            if key(wordFrameMap[mid]) <= target { lo = mid } else { hi = mid - 1 }
         }
         let entry = wordFrameMap[lo]
-        if lo + 1 < wordFrameMap.count {
-            let next = wordFrameMap[lo + 1]
-            let frameRange = next.frame - entry.frame
-            if frameRange > 0 {
-                let fraction = Double(clamped - entry.frame) / Double(frameRange)
-                return entry.charOffset + Int(fraction * Double(next.charOffset - entry.charOffset))
-            }
-        }
-        return entry.charOffset
+        guard lo + 1 < wordFrameMap.count else { return value(entry) }
+        let next = wordFrameMap[lo + 1]
+        let span = key(next) - key(entry)
+        guard span > 0 else { return value(entry) }
+        let fraction = Double(target - key(entry)) / Double(span)
+        return value(entry) + Value(fraction * Double(value(next) - value(entry)))
     }
 
     // MARK: - Test Support

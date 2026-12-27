@@ -53,18 +53,6 @@ package struct DOCXStyles {
     /// `w:docDefaults`): nil when they say nothing.
     package var documentDefaultsHiding: Bool?
 
-    /// Paragraph style IDs that hide their text.
-    package var hiddenParagraphStyles: Set<String> { Set(paragraphHiding.filter(\.value).keys) }
-
-    /// Character style IDs that hide their text.
-    package var hiddenCharacterStyles: Set<String> { Set(characterHiding.filter(\.value).keys) }
-
-    /// Table style IDs that hide their text.
-    package var hiddenTableStyles: Set<String> { Set(tableHiding.filter(\.value).keys) }
-
-    /// Whether the document defaults hide all text.
-    package var documentDefaultsHide: Bool { documentDefaultsHiding == true }
-
     /// The ID of the default paragraph style (`w:default` on a paragraph
     /// style): the style a paragraph that names none takes. Nil when the
     /// part names none.

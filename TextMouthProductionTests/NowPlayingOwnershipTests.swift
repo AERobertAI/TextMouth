@@ -85,7 +85,7 @@ final class NowPlayingOwnershipTests: XCTestCase {
         first.updateNowPlayingInfo(title: "First", author: "Author", isPlaying: true)
         second.focus()
 
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
 
         XCTAssertEqual(events, ["pause first", "play second"])
         XCTAssertFalse(firstIsPlaying)
@@ -113,7 +113,7 @@ final class NowPlayingOwnershipTests: XCTestCase {
         first.updateNowPlayingInfo(title: "First", author: "Author", isPlaying: true)
         second.focus()
 
-        XCTAssertEqual(coordinator.dispatchPauseCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.pause, isSuppressed: false), .success)
 
         XCTAssertEqual(firstPauseCount, 1)
         XCTAssertEqual(secondPauseCount, 0)
@@ -129,7 +129,7 @@ final class NowPlayingOwnershipTests: XCTestCase {
             isCurrentlyPlaying: { isPlaying }
         )
 
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
         XCTAssertTrue(isPlaying)
         XCTAssertEqual(coordinator.playingOwnerID, session.ownerID)
     }
@@ -137,9 +137,9 @@ final class NowPlayingOwnershipTests: XCTestCase {
     func testCommandFailsWhenNoReaderOwnsMediaControls() {
         let coordinator = NowPlayingService(installsSystemIntegrations: false)
 
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .commandFailed)
-        XCTAssertEqual(coordinator.dispatchPauseCommand(isSuppressed: false), .commandFailed)
-        XCTAssertEqual(coordinator.dispatchToggleCommand(isSuppressed: false), .commandFailed)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .commandFailed)
+        XCTAssertEqual(coordinator.dispatchNow(.pause, isSuppressed: false), .commandFailed)
+        XCTAssertEqual(coordinator.dispatchNow(.togglePlayPause, isSuppressed: false), .commandFailed)
     }
 
     func testClosingFocusedReaderFallsBackToPreviousReader() {
@@ -951,12 +951,12 @@ final class NowPlayingOwnershipTests: XCTestCase {
         XCTAssertEqual(coordinator.activeOwnerID, first.ownerID, "The book that paused does not keep the media controls")
         XCTAssertTrue(first.holdsMediaControls, "The book shown paused does not hold the media controls")
         XCTAssertFalse(second.holdsMediaControls, "The focused reader holds the media controls of the book shown")
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
         XCTAssertEqual(played, ["first"], "The next Play did not reach the book that paused")
 
         // The second reader's window becomes key again: a Play now starts it.
         second.focus()
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
         XCTAssertEqual(played, ["first", "second"], "A window that became key afterwards did not take the focus back")
     }
 
@@ -993,7 +993,7 @@ final class NowPlayingOwnershipTests: XCTestCase {
         first.updateNowPlayingInfo(title: "Tide Tables", author: "Harbour Office", isPlaying: true)
         second.focus()
 
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
         second.updateNowPlayingInfo(title: "Ferry Log", author: "Purser", isPlaying: true)
 
         XCTAssertFalse(firstIsPlaying, "The first book was not paused")
@@ -1047,7 +1047,7 @@ final class NowPlayingOwnershipTests: XCTestCase {
         playing.updateNowPlayingInfo(title: "Ferry Log", author: "Purser", isPlaying: true)
         starting.focus()
 
-        XCTAssertEqual(coordinator.dispatchPlayCommand(isSuppressed: false), .success)
+        XCTAssertEqual(coordinator.dispatchNow(.play, isSuppressed: false), .success)
 
         XCTAssertEqual(paused, ["playing", "held"], "Not every book that says it plays was paused, once, the playing one first")
         XCTAssertFalse(heldPlays, "The book the announcement holds was not paused")

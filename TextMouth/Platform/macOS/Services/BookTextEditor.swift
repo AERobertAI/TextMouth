@@ -24,7 +24,7 @@ import UniformTypeIdentifiers
 /// so the text written from the transcript is the edit from then on; its
 /// open readers show the edited text as the book plays on.
 @MainActor
-final class BookTextEditor {
+final class BookTextEditor: PackageFileEditor {
     /// The app's editor.
     static let shared = BookTextEditor()
 
@@ -99,9 +99,7 @@ final class BookTextEditor {
             open: open,
             isAppActive: isAppActive
         )
-        files.checkAll = { [weak self] in
-            self?.checkEveryBook()
-        }
+        files.editor = self
     }
 
     // MARK: Editing
@@ -291,25 +289,8 @@ final class BookTextEditor {
         sessionTitles[bookID] = nil
     }
 
-    /// Ends every session, as a test does when it ends.
-    func endAll() {
-        for bookID in files.watchedBookIDs {
-            end(bookID)
-        }
-    }
-
-    /// TextMouth became active: says what waited, and checks every book
-    /// being edited for an edit saved meanwhile.
-    func appBecameActive() {
-        files.appBecameActive()
-    }
-
-    /// Checks every book being edited, as TextMouth becoming active does.
-    private func checkEveryBook() {
-        for bookID in sessions.bookIDs {
-            check(bookID)
-        }
-    }
+    /// Activation checks every session, even if its watcher has stopped.
+    var editedBookIDs: Set<UUID> { sessions.bookIDs }
 
     // MARK: What a Check Found
 

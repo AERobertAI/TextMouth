@@ -3,15 +3,16 @@ import Foundation
 
 // MARK: - A Request a Reader Claims
 
-/// A request that waits for a book's reader to claim it: a finished book's
-/// request that the next book start playing (`ReaderAutoplayRequest`), or a
-/// request that a book be read from the reading list
-/// (`ReadingListOpenRequest`, FR09).
+/// A request that waits for a book's reader to claim it, for autoplay,
+/// the reading list, a library search match or a window switch.
 ///
-/// A reader window is identified by its book's ID alone, so neither wish can
+/// A reader window is identified by its book's ID alone, so no request can
 /// ride on the window's value; each waits in a store of its kind
 /// (`ReaderRequestStore`), under the book's ID, for that book's reader.
 protocol ReaderRequest: Equatable, Sendable {
+    /// Each concrete request type owns one store, created on first use.
+    @MainActor static var sharedStore: ReaderRequestStore<Self> { get }
+
     /// The book whose reader claims the request.
     var bookID: UUID { get }
     /// When the request was made.
@@ -38,10 +39,7 @@ extension ReaderRequest {
 
 // MARK: - The Store
 
-/// The requests of one kind that wait for their books' readers: the
-/// autoplay requests (`ReaderAutoplayRequests`) or the reading list's
-/// (`ReadingListOpenRequests`), each kind in a store of its own, which this
-/// one shape serves.
+/// The requests of one kind that wait for their books' readers.
 ///
 /// A book has at most one waiting request; a newer request replaces it.
 /// Claiming a request removes it, so each is used at most once, however many
@@ -55,6 +53,9 @@ extension ReaderRequest {
 /// open for its book can claim it there and then.
 @MainActor
 final class ReaderRequestStore<Request: ReaderRequest> {
+    /// Readers and windows share the store of this kind unless given their own.
+    static var shared: ReaderRequestStore<Request> { Request.sharedStore }
+
     /// How long a request stays usable, in seconds. Opening a book's window
     /// and loading the book normally takes well under a second; the margin
     /// covers a large book whose text must be extracted again. The window

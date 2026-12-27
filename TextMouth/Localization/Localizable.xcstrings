@@ -57458,7 +57458,7 @@
       }
     },
     "audioFilterError.ffmpegFailed" : {
-      "comment" : "Problem said when the ffmpeg program refused a filter chain or the audio. %@ is ffmpeg's own words, in English.",
+      "comment" : "Problem said when an ffmpeg run failed. %@ is ffmpeg's own words in English or the translated reason TextMouth stopped it.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

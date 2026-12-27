@@ -1,6 +1,13 @@
 import XCTest
 @testable import TextMouth
 
+extension ReadingStatsService {
+    /// The expected local day of a listening sample, in Gregorian ASCII digits.
+    nonisolated static func dateKey(_ date: Date, in timeZone: TimeZone = .current) -> String {
+        ListeningDays(timeZone: timeZone).key(for: date)
+    }
+}
+
 /// Listening time is kept by local day under keys that never change with
 /// the user's calendar settings, every second goes to the day it was heard
 /// on across midnight, clock changes, and journeys, and keys saved by

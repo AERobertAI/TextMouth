@@ -20,7 +20,7 @@ import TextMouthParsers
 /// to the library, which refreshes the book's row and its open readers, and
 /// announced: "Manifest updated".
 @MainActor
-final class BookManifestEditor {
+final class BookManifestEditor: PackageFileEditor {
     /// The app's editor.
     static let shared = BookManifestEditor()
 
@@ -73,9 +73,7 @@ final class BookManifestEditor {
             open: open,
             isAppActive: isAppActive
         )
-        files.checkAll = { [weak self] in
-            self?.checkEveryBook()
-        }
+        files.editor = self
     }
 
     // MARK: Editing
@@ -180,25 +178,8 @@ final class BookManifestEditor {
         announcedRefusals[bookID] = nil
     }
 
-    /// Ends every session, as a test does when it ends.
-    func endAll() {
-        for bookID in files.watchedBookIDs {
-            end(bookID)
-        }
-    }
-
-    /// TextMouth became active: says what waited, and checks every book
-    /// being edited for an edit saved meanwhile.
-    func appBecameActive() {
-        files.appBecameActive()
-    }
-
-    /// Checks every book being edited, as TextMouth becoming active does.
-    private func checkEveryBook() {
-        for bookID in sessions.bookIDs {
-            check(bookID)
-        }
-    }
+    /// Activation checks every session, even if its watcher has stopped.
+    var editedBookIDs: Set<UUID> { sessions.bookIDs }
 
     // MARK: Edits Made Outside a Session (FR18)
 
