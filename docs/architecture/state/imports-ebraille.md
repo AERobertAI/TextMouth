@@ -60,11 +60,10 @@ An eBraille book is a `.braille` book.
   The iPhone refuses a book that needs one of the Mac's own tables, as it does a BRF.
 - Guards (FU44): nothing is extracted to disk; links and hidden files are dropped when packing; reads are capped (64 MB per entry, 32 MB per text), and each file read is held to the size its entry records; free space is checked before packing.
   The package guard refuses a package of too many entries or too much once unpacked, before anything is read (`PackageGuard`, [Shared helpers](../shared-helpers.md#packageguard)).
-  The EPUB reader's `openArchive(at:)` calls it, so an eBraille book and an EPUB share it; so does the checksum of a packed folder, `PublicationFolder.contentHash(ofPackedFileAt:)`, which throws now, holds each entry to its recorded size, and stops at Cancel.
+  `EPUBParser.openArchive(at:)` and `PublicationFolder.contentHash(ofPackedFileAt:)` both call it.
 - Cancel: `open(at:)` checks between the archive's open and the package document's read and again after it, `EBrailleReader.structure(of:)` before each content document, and `pageListTitles()` before the navigation document is read.
   `namesEBraille(at:)` and `readMetadata(from:)` ignore it on purpose: if they honoured it, a cancelled import would read an eBraille `.epub` as an EPUB.
-  `readMetadata(from:)` reads the package document alone.
-- The table choice opens a `.ebrl` package and reads its list of documents.
+- `readMetadata(from:)` reads only the package document.
   A `.epub` saved from eBraille gets one metadata-only read to tell it is eBraille.
   A guess of the English grade walks the documents and passes the cells and pages through `ImportRun.cacheSource` (FU48).
   `MarkdownCacheService` translates them only if the staged file's fingerprint matches the source.

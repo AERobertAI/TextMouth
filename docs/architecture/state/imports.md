@@ -74,17 +74,16 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   Cancel calls `cancel()`.
   `endHoldingAnnouncement(_:chapterNaming:)` clears the progress and returns `ImportEndWords` for the caller to deliver or hold with a duplicate.
   The overlay and VoiceOver use `ImportProgressWording.cancelling(_:)` with the same `ImportProgressState.cancelEffect` (B60).
-  - `.atNextStep`, before a book starts or while its kind is uncertain, says "Cancelling...".
+  - `.atNextStep` says "Cancelling..." before a book starts, during a package check or until an EPUB's kind is known.
   - `.stopsNow` says "Cancelling now..." when `BookUnderWay.cancelStopsIt` is true.
   - `.afterThisBook` says "Cancelling after this book..." otherwise.
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
   The queue binds `ImportRun.recognizedFormat` so that each book uses its reader's `stopsAtCancelWhileReadingText` once the kind is known.
   Until then the overlay uses `BookFormat.readingStopsAtCancel(fileNamed:)` for unambiguous names, including compressed files and PDFs.
-  A package check or an EPUB whose format has yet to be read gives no promise about finishing the current book.
   `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
-  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
-  A cancel there throws before the book's package is staged, so nothing is left to discard.
+  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before staging a package.
+
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Services/FileImportService.swift -->
 

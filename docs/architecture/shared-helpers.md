@@ -203,18 +203,14 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
 ## PackageGuard
 <!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; src: TextMouth/Archives/ArchiveBudget.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
-`PackageGuard` checks a ZIP book read in place (FU44).
-- `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
-  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
+- `PackageGuard.admit(_:limits:)` stops at the first entry past 20,000 entries or 2,000,000,000 declared bytes, without inflating any (FU44).
+  `PackageLimits.standard` takes its byte limit from `ArchiveLimits.otherArchiveExpansion`.
   Tests lower the limits with `PackageLimits.$current`.
-- `PackageGuard.admitEntry` counts each ZIP entry or file to be packed with `ArchiveInspection.countEntry`.
-  Only an archive of books needs the names for its audio check, so a book can still stop at its first excess entry without reading the rest of the directory.
-  An unpacked book's folder meets both limits before its checksum and again before packing (FU48).
+- `ArchiveInspection.countEntry` counts ZIP entries and folder files, checked before hashing and packing (FU48).
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
-- A file claiming 10 bytes could inflate to the reader's 64 MB limit.
-  For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
+- For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
   DAISY's `ArchiveFileProvider` does the same with `holdingToDeclaredSizes`.
-- Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
+- Both `PackageGuardRefusal` messages use the interface language and log in English.
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.

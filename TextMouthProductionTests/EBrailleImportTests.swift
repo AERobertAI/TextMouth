@@ -76,7 +76,9 @@ final class EBrailleImportTests: XCTestCase {
         let stop = queue.currentCancellation
         queue.stepObserver = { step, _ in
             guard step == .readingText else { return }
-            DispatchQueue.main.sync {
+            // The step has been queued on main. Observe it there before
+            // the end of this import, then drain both in waitForQueuedImports.
+            DispatchQueue.main.async {
                 XCTAssertEqual(model.importProgress.state.cancelEffect, .stopsNow)
             }
             stop.cancel()
