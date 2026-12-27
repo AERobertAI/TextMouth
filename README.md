@@ -83,7 +83,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [A book's package](docs/user/book-packages.md): the files inside each book's folder.
   - [The diagnostic logs](docs/user/library-logs.md): the log files and where they go.
   - [Folders of this Mac's own](docs/user/this-macs-folders.md): working copies, staging, recordings, and caches.
-  - [Helper programs TextMouth watches](docs/user/helper-programs.md): the converters, textutil, and the braille helper.
+  - [Helper programs TextMouth watches](docs/user/helper-programs.md): the converters and the braille helper.
 - [Keeping your library in the cloud](docs/user/cloud-library.md): iCloud Drive, Dropbox, Google Drive.
 - [Syncing your library between your devices](docs/user/syncing-your-library.md): Set Up Sync and Sync Now.
   - [Syncing on the iPhone](docs/user/syncing-on-iphone.md): the Sync section, and Sync Now.

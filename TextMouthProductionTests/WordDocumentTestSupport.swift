@@ -862,7 +862,7 @@ extension XCTestCase {
 /// The chapter an import makes of the HTML the reader writes for `data`: its
 /// reading text, as a listener hears it, and its headings.
 func wordReadingChapter(of data: Data, speaksNumbers: Bool = WordDocumentReader.speaksListNumbers) throws -> Chapter {
-    let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: false, speaksListNumbers: speaksNumbers))
+    let html = try WordDocumentReader.html(from: data, includesPages: false, speaksListNumbers: speaksNumbers)
     let markdown = try HTMLToMarkdownConverter.convert(
         document: SwiftSoup.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: false
     )

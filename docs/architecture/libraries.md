@@ -53,7 +53,7 @@ Feeds, Search, and Export are peers: none names another's declarations.
 - `Scripts/ios/typecheck.py` builds each layer as a target of its own, for either platform, from the same file.
 
 ## What stays in the apps, and the seams
-<!-- id: libraries-seams; keys: LaunchSeams, DiagnosticLogSink, BrailleTranslating, AudioFileMetadataReading, TextutilConverting, LibrarySearchFileAccess, install at launch; src: TextMouth/App/LaunchSeams.swift, TextMouth/Base/DiagnosticLogSink.swift, TextMouth/Parsers/BrailleTranslation.swift, TextMouth/Search/LibrarySearchFileAccess.swift, TextMouth/Localization/InterfaceLanguageObserver.swift -->
+<!-- id: libraries-seams; keys: LaunchSeams, DiagnosticLogSink, BrailleTranslating, AudioFileMetadataReading, LibrarySearchFileAccess, install at launch; src: TextMouth/App/LaunchSeams.swift, TextMouth/Base/DiagnosticLogSink.swift, TextMouth/Parsers/BrailleTranslation.swift, TextMouth/Search/LibrarySearchFileAccess.swift, TextMouth/Localization/InterfaceLanguageObserver.swift -->
 
 A library never names an app type.
 When it needs what only the app can do, it declares a protocol or a hook, and the app installs its implementation once, first thing at launch, in both apps:
@@ -63,7 +63,6 @@ When it needs what only the app can do, it declares a protocol or a hook, and th
   - the observer of the interface language;
   - the braille translator (`BrailleTranslating`: liblouis in the Mac's helper, or in the iPhone app's own process);
   - the audio file reader (`AudioFileMetadataReading`: AVFoundation and FFmpeg);
-  - and the textutil converter (`TextutilConverting`, which the iPhone refuses).
 - Each app's launch also installs the search's file access (`LibrarySearchFiles.install`, answered by `MaintenanceFileAccess`), which tells a search what is only in the cloud.
 - Until a seam is installed, the library is safe on its own and fails the way a missing helper does: the log holds its lines, a braille translation fails with a log line, a search counts every book as in the cloud, and nothing traps.
   The host-free test bundle sees exactly this, since no app launched ([Testing the libraries](../developer/testing-libraries.md)).

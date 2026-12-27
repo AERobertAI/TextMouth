@@ -256,26 +256,16 @@ final class RefusedRereadTests: XCTestCase {
             .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml, .fictionBook, .email,
         ]
         XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
-        #if os(iOS)
-        XCTAssertTrue(ReaderRefusal.isLasting(PhoneImportRefusal.wordOlderThanSix), "the iPhone has no reader for it")
-        XCTAssertTrue(ReaderRefusal.isLasting(PhoneImportRefusal.conflictingWordVersions))
-        #endif
     }
 
-    /// A Word document whose first bytes are gone is one TextMouth's own reader leaves to textutil. textutil's refusal of it lasts, and
-    /// so does the iPhone's, which has no textutil; a textutil that can't start says nothing of the file.
-    func testAWordDocumentLeftToTextutilIsRefusedOnce() throws {
+    /// A Word document whose first bytes are gone is damaged: its refusal lasts, so it is read once.
+    func testAWordDocumentWithItsFirstBytesGoneIsRefusedOnce() throws {
         var file = CompoundFileBuilder()
         file.streams = [("WordDocument", [UInt8](repeating: 0, count: 4096))]
         let data = file.build().data
-        XCTAssertNil(try WordDocumentReader.html(from: data, includesPages: false), "TextMouth's own reader answered for it")
+        XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: false))
         let book = try makeBook("Zeroed Word", format: .doc, file: data)
         XCTAssertEqual(judgement(of: book), .refused(try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5))))
-        #if os(macOS)
-        var missing = TextutilConverter.Tool.textutil
-        missing.command = { _, _, _ in (URL(fileURLWithPath: "/nonexistent/textutil"), []) }
-        XCTAssertEqual(TextutilConverter.$tool.withValue(missing) { judgement(of: book) }, .passing)
-        #endif
     }
 
     // MARK: - A Book With No Text Here (B79)
@@ -933,8 +923,6 @@ final class RefusedRereadTests: XCTestCase {
              "The book's package holds more than 10 files, more than TextMouth reads from one book."),
             (BrailleFileError.notBrailleASCII(.character("é"), line: 3), "Line 3 holds something that is not braille ASCII."),
             (PageImageError.noText(.archive, pageCount: 2), "No text was found in this comic book archive."),
-            (PhoneImportRefusal.wordOlderThanSix, "It is a Word document older than Word 6, which TextMouth on iPhone does not read."),
-            (PhoneImportRefusal.conflictingWordVersions, "The file lists two different versions of Word."),
         ]
         for (error, words) in reasons {
             XCTAssertEqual(MarkdownCacheService.failureReason(error), words)

@@ -24,7 +24,7 @@ final class WordDocumentSymbolFontTests: XCTestCase {
 
     /// The inner HTML of the body of the document `data` is read as.
     private func body(of data: Data, file: StaticString = #filePath, line: UInt = #line) throws -> String {
-        let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: false), file: file, line: line)
+        let html = try WordDocumentReader.html(from: data, includesPages: false)
         let start = try XCTUnwrap(html.range(of: "<body>\n"), file: file, line: line)
         let end = try XCTUnwrap(html.range(of: "</body>"), file: file, line: line)
         return String(html[start.upperBound..<end.lowerBound])

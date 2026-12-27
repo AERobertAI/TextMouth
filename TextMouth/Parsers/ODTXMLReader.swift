@@ -30,7 +30,7 @@ package class ODTXMLReader: OfficeXMLReader {
     /// read of a part that cannot be read with `unreadable`: by default the
     /// sentence of an OpenDocument text document, and a spreadsheet's reader
     /// gives its own.
-    package init(data: Data, file: String, unreadable: Error = TextutilConverter.Failure.unreadable(.odt)) {
+    package init(data: Data, file: String, unreadable: Error = DocumentReadFailure.unreadable(.odt)) {
         super.init(data: data, file: file, unreadable: unreadable, usualPrefixes: Self.usualPrefixes)
     }
 }

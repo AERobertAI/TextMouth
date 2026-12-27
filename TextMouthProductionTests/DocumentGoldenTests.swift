@@ -14,12 +14,11 @@ import XCTest
 ///
 /// A PDF's text comes from PDFKit and Vision and changes with the macOS
 /// version, so a PDF's golden records the macOS it was made on and is
-/// compared only on a Mac of the same major version. The same holds for the
-/// format samples that macOS's `textutil` reads (RTF, RTFD, Word 97-2003,
-/// OpenDocument, and WordML): they are compared on a Mac of the same major
-/// version too. The other format samples are compared on every Mac. A format
-/// sample's golden is named by its path inside `TestData/format-samples`,
-/// each "/" written as "__", such as `rtf__headings.rtf.golden`.
+/// compared only on a Mac of the same major version, those of the format
+/// samples in the "pdf" folder too. The other format samples are compared on
+/// every Mac. A format sample's golden is named by its path inside
+/// `TestData/format-samples`, each "/" written as "__", such as
+/// `rtf__headings.rtf.golden`.
 final class DocumentGoldenTests: XCTestCase {
 
     // MARK: - The Documents
@@ -76,18 +75,17 @@ final class DocumentGoldenTests: XCTestCase {
         try skipIfRecordedOnAnotherMacOS(skipped)
     }
 
-    /// The format samples that TextMouth's own readers read (Word templates,
-    /// the web archive, SSML, DTBook) match their goldens on every Mac.
+    /// The format samples that TextMouth's own readers read, all but the
+    /// PDFs, match their goldens on every Mac.
     func testFormatSamplesMatchTheirGoldens() throws {
         let names = recordedFormatSampleNames.filter { !TextPipelineFixtures.isMacOSDependentFormatSample($0) }
         _ = try checkOrRecord(try formatSampleDocuments(names), macOSVersion: nil)
     }
 
-    /// The format samples that macOS's `textutil` reads match their goldens
-    /// on the Mac they were recorded on, as the PDFs do. On a Mac whose major
-    /// macOS version differs the comparison is skipped: what Apple's readers
-    /// give changes with macOS.
-    func testTextutilFormatSamplesMatchTheirGoldensOnTheMacTheyWereRecordedOn() throws {
+    /// The format samples whose text depends on the macOS version, the PDFs,
+    /// match their goldens on the Mac they were recorded on, as TestData's do;
+    /// on a Mac whose major macOS version differs the comparison is skipped.
+    func testMacOSDependentFormatSamplesMatchTheirGoldensOnTheMacTheyWereRecordedOn() throws {
         let names = recordedFormatSampleNames.filter { TextPipelineFixtures.isMacOSDependentFormatSample($0) }
         let skipped = try checkOrRecord(try formatSampleDocuments(names), macOSVersion: DocumentDump.currentMacOSVersion)
         try skipIfRecordedOnAnotherMacOS(skipped)
@@ -150,12 +148,10 @@ final class DocumentGoldenTests: XCTestCase {
     }
 
     /// The format samples whose goldens are recorded and compared: all but
-    /// those held back until a reader bug is fixed, and the real OpenDocument
-    /// files from LibreOffice, which `ODTTextutilComparisonTests` compares
-    /// with textutil's reading instead.
+    /// those held back.
     private var recordedFormatSampleNames: [String] {
         TextPipelineFixtures.formatSampleNames.filter {
-            TextPipelineFixtures.formatSamplesHeldBack[$0] == nil && !TextPipelineFixtures.isComparedByODTTests($0)
+            TextPipelineFixtures.formatSamplesHeldBack[$0] == nil
         }
     }
 

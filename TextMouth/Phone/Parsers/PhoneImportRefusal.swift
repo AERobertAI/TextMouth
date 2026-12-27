@@ -2,8 +2,7 @@ import Foundation
 import TextMouthBase
 
 /// Why the iPhone can't import a file, thrown on iOS where the Mac would
-/// start a helper program the phone doesn't have: textutil for a Word
-/// document older than Word 6 or with conflicting version numbers, and Apple's audio converter for sound in a codec
+/// start a helper program the phone doesn't have: Apple's audio converter for sound in a codec
 /// TextMouth's FFmpeg does not decode; and why it can't read a braille book
 /// that needs one of a Mac's own braille tables, which only that Mac has.
 /// (Braille, refused here until November 16, 2026, is translated in the app
@@ -32,11 +31,6 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
     /// decodes them, in its own process on a Mac, and the phone runs Apple's
     /// rarer decoders in no process of its own, so the Mac makes the book.
     case undecodedSound(fileName: String)
-    /// A compound-file Word document older than Word 6, which TextMouth's own
-    /// Word reader leaves to textutil.
-    case wordOlderThanSix
-    /// A Word 6 identifier with a Word 97 or later version number (B87).
-    case conflictingWordVersions
     /// A braille book that needs one of a Mac's own braille tables (a
     /// stored "mac:" value), named by its file name `table`: a book a Mac
     /// read, sent in a TextMouth package or a shared library, or the import
@@ -58,8 +52,6 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
     package var logDescription: String {
         switch self {
         case .undecodedSound: return "Its sound is in a codec TextMouth on iPhone does not decode." // l10n: no (debug log)
-        case .wordOlderThanSix: return "It is a Word document older than Word 6, which TextMouth on iPhone does not read." // l10n: no (debug log)
-        case .conflictingWordVersions: return "The file lists two different versions of Word." // l10n: no (debug log)
         case let .macBrailleTable(table): return "It needs a Mac's braille table “\(table)”, which the iPhone does not have." // l10n: no (debug log)
         case let .missingTracks(count, _): return "Missing audio files: \(count)." // l10n: no (debug log)
         case .indexFile: return "It is the index file of a book kept unpacked, not the book's folder." // l10n: no (debug log)

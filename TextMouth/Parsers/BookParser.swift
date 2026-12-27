@@ -83,8 +83,8 @@ package enum BookParser {
         case .docx:
             return try DOCXParser.parse(url: url)
         case .rtf, .rtfd, .doc, .odt, .wordml:
-            // textutil's formats, read through a child process (FMT13).
-            return try TextutilDocumentReader.parse(url: url, bookFormat: format)
+            // The formats of TextMouth's own document readers (FMT13).
+            return try DocumentHTMLReader.parse(url: url, bookFormat: format)
         case .braille:
             // Read through liblouis in the braille helper (FMT20, FMT21), as
             // the Markdown cache reads it.

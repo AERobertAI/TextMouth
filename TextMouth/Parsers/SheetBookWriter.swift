@@ -40,7 +40,7 @@ package enum SheetBookWording {
 /// failure does (`ImportFailure`).
 package struct SheetReadError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
-        SentenceWording.joined([SheetBookWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
+        SentenceWording.joined([SheetBookWording.unreadable, DocumentReadFailure.damagedOrAnotherKind])
     }
 
     /// The failure in English for the debug log (FR34).

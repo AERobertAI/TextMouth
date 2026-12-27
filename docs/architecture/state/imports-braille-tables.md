@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The table catalog, the pack the bundled tables come from, and the lists of tables are in [Braille table pack](braille-table-pack.md).
 
 ## The translator and the helper
-<!-- id: translator-helper; keys: helper process, subprocess, timeout, memory limit, cancel import, piece cutting; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouthBraille/main.c, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouthProductionTests/BrailleTranslatorTests.swift, TextMouthProductionTests/BrailleHelperProtocolTests.swift -->
+<!-- id: translator-helper; keys: helper process, subprocess, timeout, memory limit, cancel import, piece cutting; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouthBraille/main.c, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouthProductionTests/BrailleTranslatorTests.swift, TextMouthProductionTests/BrailleHelperProtocolTests.swift -->
 
 The translator and the helper: BrailleTranslator.translate(_:table:direction:workingIn:) is the only caller of TextMouthBraille (TextMouthBraille/main.c, a C program that links liblouis, which only it links).
 The folder is VoiceOver's for a table the Mac reads from it (BrailleTableCatalog.readsFromMacFolder, on a Mac only), else the one BrailleTableUnpacker unpacks the table into (Tool.helper.command; see [Braille table pack](braille-table-pack.md#the-unpacker)).
@@ -13,7 +13,7 @@ It
 - refuses a table the catalog lacks, of any direction (requireOfferedTable, Failure.unknownTable), before anything starts,
 - checks one of this Mac's tables before its first use in the session unless the call is the check's own (MacBrailleTableCheck.requireUsable, checksMacTable),
 - cuts each text into pieces of at most 4,000 scalars at word breaks,
-- writes them as protocol 2 says (below) into a hidden `.<UUID>.braille-in.txt` (in a working folder from TextutilDocumentReader.withWorkingFolder(for:): the staged package, else a `TextMouth-textutil-<UUID>` folder), and
+- writes them as protocol 2 says (below) into a hidden `.<UUID>.braille-in.txt` (in a working folder from WorkingFolder.beside(_:): the staged package, else a `TextMouth-work-<UUID>` folder), and
 - runs the helper, with the folder the table is read from, under WatchedProcess (limits(for:bytes:), raised for a Mac table by MacBrailleTableCheck.limits(for:raising:direction:bytes:):
   - braille to print 10 seconds plus a quarter of a second for each MB,
   - print to braille 10 seconds plus 6 for each MB,
@@ -98,11 +98,11 @@ Back mode passes a typeform buffer, or liblouis writes UEB's italic indicator as
 A translation counts only when at least 16 cells of room are left over, else it is retried with more room, since liblouis reports success when its output fills on an escape.
 
 ## The check of this Mac's tables
-<!-- id: check-this-mac-tables; keys: table verdict, Mac table check, memory ceiling, timeout, table refusal, export picker; src: TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouthProductionTests/MacBrailleTableCheckTests.swift, TextMouthProductionTests/BrailleSettingsViewTests.swift -->
+<!-- id: check-this-mac-tables; keys: table verdict, Mac table check, memory ceiling, timeout, table refusal, export picker; src: TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouthProductionTests/MacBrailleTableCheckTests.swift, TextMouthProductionTests/BrailleSettingsViewTests.swift -->
 
 The check of this Mac's tables: MacBrailleTableCheck decides whether one of this Mac's tables is used, because the Mac's tables are written for its own liblouis and the helper runs the bundled one.
 A table is this Mac's when its value is "mac:<file>" or a bare value that only VoiceOver's folder has (BrailleTableCatalog.readsFromMacFolder).
-It runs when BrailleTablePickers takes a choice (verdictOffTheMainThread, in a TextMouth-textutil- working folder) and before a Mac table's first use in a session (requireUsable).
+It runs when BrailleTablePickers takes a choice (verdictOffTheMainThread, in a TextMouth-work- folder) and before a Mac table's first use in a session (requireUsable).
 
 - Runs: three measured runs through BrailleTranslator.RunMeasure, with memory read at the start and each millisecond:
   - loading the table,
@@ -124,7 +124,7 @@ It runs when BrailleTablePickers takes a choice (verdictOffTheMainThread, in a T
 - Verdicts: Verdicts keeps each for the session (the task-local verdicts, which tests bind to their own), except couldNotCheck and tooSlow, which the next choice or import measures again.
 - Each book is decided at its export: an eight-dot cell a table makes from an ordinary character fails that book's export (see [Exports](exports-writers.md#braille-writers)).
 - The helper ends with TextMouth through WatchedProcess's reaper and terminateAll().
-  No launch sweep looks for it, and the textutil folder sweep (OrphanedConversionSweep+Textutil) covers its working folders.
+  No launch sweep looks for it, and the launch's sweep of working folders (OrphanedConversionSweep.sweepWorkingFolders) covers its own.
 
 ## The guess of English Braille, American Edition
 <!-- id: guess-english-braille-american-edition; keys: auto-detect, guessed table, EBAE detection, import guess, braille code switch; src: TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouthProductionTests/BrailleTableGuessTests.swift, TextMouthProductionTests/BrailleGuessReplaceTests.swift, TextMouthProductionTests/BrailleSettingsViewTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, Scripts/test/areas.conf -->

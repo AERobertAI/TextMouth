@@ -1,0 +1,14 @@
+# TextMouth document golden, format 2
+file: rtf__libreoffice-tdf108055.rtf
+format: rtf
+title: libreoffice-tdf108055
+author: Thomas Beck
+chapters: 1
+words: 6
+text length: 35
+text checksum: 20e9c42a33e292e5
+first 300: First Page\n\nSecond Page\n\nThird Page
+last 300: First Page\n\nSecond Page\n\nThird Page
+page: 1 | 0:0 | First Page\n\nSecond Page\n
+page: 2 | 0:12 | Second Page\n\nThird Page
+page: 3 | 0:25 | Third Page

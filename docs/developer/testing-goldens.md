@@ -29,83 +29,37 @@ GitHub's runner can record them too, which is how the macOS-dependent goldens ar
 <!-- id: pdf-golden-macos-version; keys: XCTSkip, isMacOSDependentFormatSample, skipped test, macOS major version, Vision OCR; src: TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
 
 A PDF's golden notes the macOS version it was recorded on, and its test skips on a Mac of another major version, since PDFKit and Vision change what they read with macOS.
-So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ott, and wordml folders (`macOSDependentFormatSampleFolders`); the other format samples are compared on every Mac.
-The list still names the folders other than pdf, though TextMouth's own readers now read nearly all of their samples.
-All 32 of these goldens (2 PDFs and 30 samples) were recorded on macOS 27.0 (GitHub's runner, 27.0.1), the line `macOS: 27.0`; they match on a macOS 27 Mac and skip on any other major version.
-The comparison is by major version only, so this Mac (27.2.1) and the runner share them.
-Recorded again from macOS 26.3, they differed in that line alone, so nothing changed in what the system's readers return across the two.
-A difference between 27.0 and 27.2 in a PDF's text would fail the PDF test on one of the two machines, since a golden holds one recording (Vision's recognition does differ between them, as Tests left out in [Tests on GitHub Actions](testing-github.md) says).
-Whether this Mac's 27.2.1 matches the 27.0 recordings is shown by `make check` here, not yet checked.
+So does the golden of the format sample in the pdf folder (`macOSDependentFormatSampleFolders`).
+TextMouth's own readers read all the other samples, so those are compared on every Mac.
+
+The three PDFs' goldens were recorded on macOS 27.0 (GitHub's runner).
+The comparison is by major version only, so this Mac (27.2.1) and the runner share them: recorded on this Mac they differ in the `macOS:` line alone.
+Vision's recognition does differ between the two systems, as [Tests on GitHub Actions](testing-github.md) says, so a PDF that needs it can't have a golden that passes on both.
 
 ## Format samples with goldens
-<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->
+<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, Scripts/test/update-goldens.sh -->
 
 The format samples in `TestData/format-samples` that TextMouth reads as text have goldens too.
-They are 46 of the 91 samples of the rich text, RTFD, Word, Word 97-2003, Word template, OpenDocument, Word 2003 XML, web archive, SSML, and DTBook folders (and the EPUB and PDF page samples), each named by its path inside that folder with every `/` written `__`, as in `rtf__headings.rtf.golden`.
+They are the samples of the rich text, RTFD, Word, Word 97-2003, Word template, OpenDocument, Word 2003 XML, web archive, SSML, and DTBook folders (and the EPUB and PDF page samples), each named by its path inside that folder with every `/` written `__`, as in `rtf__headings.rtf.golden`.
 `TextPipelineFixtures.formatSampleNames` lists them, and `DocumentGoldenTests` fails when a sample of those folders is missing from it.
 `TextPipelineFixtures.formatSamplesHeldBack` names any sample whose golden is neither recorded nor compared, and why:
 
-- one whose golden showed a reader bug, until the bug is fixed, and
-- the 12 real RTF files from LibreOffice (`rtf/libreoffice-*.rtf`), held back because
-  - `RTFTextutilComparisonTests` compares their reading with textutil's word for word and names every difference, and
-  - a golden of textutil's reading would pin what TextMouth's own reader replaces (textutil refuses three of them outright).
+- one whose golden showed a reader bug, until the bug is fixed,
+- a Word 97-2003 file without any text (`doc/libreoffice-tdf112535.doc`), which an import refuses, and
+- the 9 real DOCX files from LibreOffice (`docx/libreoffice-*.docx`), since `DOCXRealFileTests` asks them, by name, what hidden text, notes, and text boxes read as, where a failure says what changed.
 
-Three more groups are held back or left to a comparison test.
-The 9 real DOCX files from LibreOffice (`docx/libreoffice-*.docx`) are held back because `DOCXRealFileTests` asks them, by name, what hidden text, notes, and text boxes read as, where a failure says what changed.
-The 10 Word 97-2003 files of `TextPipelineFixtures.wordFollowUpSamples` are held back because `WordDocumentReaderTests` and `WordDocumentLegacyTests` pin what each reads as.
-`WordDocumentComparisonTests` (Word 97-2003) or `WordDocumentLegacyComparisonTests` (Word 6 and Word 95) also compares each file's words with textutil's.
-And the 15 real OpenDocument files from LibreOffice (`odt/libreoffice-*.odt`) have no goldens (`TextPipelineFixtures.isComparedByODTTests`, which is not part of `formatSamplesHeldBack`), since `ODTTextutilComparisonTests` compares their reading with textutil's and names every difference.
-The other real .doc and .dot files from LibreOffice are not held back: they have goldens, recorded again for the own reader.
 `Scripts/test/update-goldens.sh` records these goldens with the others.
-Only the Word 95 file `doc/libreoffice-tdf150197_anlv2ListFormat.doc` adds a textutil run; every other format sample is read by TextMouth's own readers and starts no textutil (the odt, ott, and wordml samples among them since 0.4.0).
-
-## Comparison tests for rich text and Word
-<!-- id: comparison-tests-rich-text-word; keys: RTFDocumentReader, reference reader, diff table, OwnDocumentReaders switch, textutil replacement; src: TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Export/RTFExportWriter.swift -->
-
-`RTFTextutilComparisonTests` and `WordDocumentComparisonTests` (Mac only) are the check that let the Mac read rich text and Word 97-2003 with TextMouth's own readers in place of textutil.
-Each reads a sample both ways, textutil with `OwnDocumentReaders.$forcesTextutil` bound to true and the own reader directly, turns both into reading text with the converter an import uses, and compares them.
-Every difference is named in a table in the test, with the reason a listener would accept it; any other difference fails the test and is listed in its message.
-
-- `RTFTextutilComparisonTests`
-  - compares the RTF samples `headings`, `page-breaks`, `word-list-table`, and `word-styles` and the two RTFD samples by their words (runs of letters and digits, in order) and requires every heading of textutil's reading in the own one;
-  - compares pages (every page that textutil finds, the own reading finds before the same words, and it may find more);
-  - compares the output of `RTFExportWriter` the same way; and
-  - tests the routing and the test hook.
-
-  Its `realFiles` table lists the 12 real files, each with its words only textutil has, its words only the own reader has, its headings, its pages, and why.
-  The reasons are that
-  - the own reader reads what textutil drops (the notes, and the words of a text box),
-  - it begins a page at a section break that textutil's plain text loses,
-  - textutil runs a shape's property names into the first word of each text box, and
-  - textutil refuses three files the own reader reads.
-
-  No list's number is in the reading text, so the table names no difference in one.
-- `WordDocumentComparisonTests` reads every sample of the `doc` and `dot` folders.
-  One test requires that the samples the reader leaves to textutil (it answers nil) are exactly `leftToTextutil`, the Word 95 files `libreoffice-tdf150197_anlv2ListFormat.doc` and `poi-Bug51944.doc` (an identifier of 0xA699 and a version of 0x68, a layout of Word 95 or older).
-  The test reads with `readsOldLayout: false`, so these two stay with textutil here, and `WordDocumentLegacyComparisonTests` (see [Word 6 and Word 95 tests](#word-6-and-word-95-tests)) reads them with the old layout.
-  The others compare the words in order, textutil's headings (all must be the reader's, at any level), and the number of pages.
-  Its named differences are tables in the test, each with its sample names and reason in the code:
-  - `wordsOnlyTextutilReads`: the header and footer text that textutil adds at the end of a document and the reader leaves out;
-  - `wordsOnlyTextutilJoins`: the words the reader keeps apart that textutil runs into one, such as the nine one-letter cells of IDENTICAL in a table;
-  - `instructionWordsOnlyTextutilReads`: the field instructions that textutil reads as words (TITLE, SAVEDATE, LASTSAVEDBY, PRINTDATE, MERGEFORMAT, and SHAPE);
-  - `headingsOnlyTextutilFinds`: the headings of textutil's size guess that the reader does not make, since the reader trusts the author's styles and never guesses a heading inside a table that lays the page out; and
-  - `listNumbersOnlyReaderReads`: the numbers the reader would write with `WordDocumentReader.speaksListNumbers` on, which is off (the comparison of the words form takes each off the front of its paragraph, and the samples read as textutil's words by default).
 
 ## Word 6 and Word 95 tests
-<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthModuleTests/WordDocumentLegacyFeatureTests.swift, TextMouthModuleTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthModuleTests/WordDocumentSymbolTests.swift, TextMouthModuleTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
+<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthModuleTests/WordDocumentLegacyFeatureTests.swift, TextMouthModuleTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentSymbolTests.swift, TextMouthModuleTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
 
 Word 6 and Word 95 (0.4.1):
 
-- `WordDocumentLegacyTests` and `WordDocumentLegacyFeatureTests` read documents built in code in the order Word writes them (`WordLegacyTestSupport`),
-- `WordDocumentLegacyHostileTests` gives the old layout hostile files (every FIB field at its extremes, truncations, byte flips, and a loop of styles), and
-- `WordDocumentLegacyComparisonTests` (Mac only) reads the samples of `TestData/format-samples/doc6` and the two old-layout files of `doc` with the reader and with textutil, and compares
-  - their words in order (the code-page rows of its table are the files textutil reads in the wrong code page),
-  - their brackets,
-  - their headings (the reader's must include textutil's), and
-  - their pages (a continuous section break begins none in the reader).
+- `WordDocumentLegacyTests` and `WordDocumentLegacyFeatureTests` read documents built in code in the order Word writes them (`WordLegacyTestSupport`), and
+- `WordDocumentLegacyHostileTests` gives the old layout hostile files (every FIB field at its extremes, truncations, byte flips, and a loop of styles).
 
 `WordDocumentSymbolTests` and `WordDocumentSymbolFontTests` pin the reading of a symbol by its font in both layouts, each WordPerfect code, the picture fonts, the clones of Symbol, and text typed in a symbol font.
-The figures of a real-file comparison against textutil, of 312 old-layout and 340 Word 97 government documents the repository does not hold, are in [Imports: rich text and Word documents](../architecture/state/imports-rtf-and-word.md).
+The figures of a real-file comparison against Apple's textutil, of 312 old-layout and 340 Word 97 government documents the repository does not hold, are in [Imports: rich text and Word documents](../architecture/state/imports-rtf-and-word.md).
 
 ## Reader tests for rich text and Word
 <!-- id: reader-tests-rich-text-word; keys: OLE, CFB, fuzz, performance, numbering; src: TextMouthProductionTests/RTFReaderTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthModuleTests/WordDocumentListTests.swift, TextMouthProductionTests/WordDocumentTestSupport.swift, TextMouthProductionTests/CompoundFileTestSupport.swift, TextMouthModuleTests/CompoundFileTests.swift, TextMouthProductionTests/RTFHostileReaderTests.swift, TextMouthProductionTests/WordDocumentHostileTests.swift -->
@@ -191,7 +145,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 `OwnReaderCancellationTests` pins the shared cancellation check, `ImportCancellation.throwIfCancelled()`, in the rich text, DOCX, OpenDocument, Word 2003 XML, and MOBI readers: it ends a read when an import is cancelled and does nothing outside an import.
 
 ## OpenDocument and Word 2003 XML readers
-<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
+<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
 
 The OpenDocument and Word 2003 XML readers have `ODTReaderTests`, `WordMLReaderTests`, `ODTHostileReaderTests`, and `OfficeXMLGuardTests`.
 `OfficeXMLGuardTests` tests the shared XML base: escaping and name scopes are linear in their input, a document type is found in every encoding, a tag of more than 1,024 attributes is refused and one with a very long attribute is not.
@@ -204,13 +158,6 @@ The readers that ask it (the feed, OPML, SMIL, PEF, and ODT manifest reads) have
 - `MarkdownPageMarkerTests` that 20,000 page markers written in one paragraph take linear time, by a limit checked as it goes.
 
 `make check-ios-plist` and `IOSInfoPlistTests` check the iOS plist (see [Make targets](building.md#make-targets)).
-`ODTTextutilComparisonTests` reads the 15 real files with the reader and with textutil, and requires the same words, textutil's headings, and at least textutil's pages, except for named differences:
-
-- the note bodies and text boxes the reader reads and textutil drops,
-- the footnote marks textutil runs into words,
-- the hidden sections textutil reads, and,
-- in three files, the first and last words of the counted differences are pinned.
-
 `WordMLReaderTests` has no real Word 2003 XML sample: the two samples were written by textutil, and the reader was written from the format and checked on a hand-made document that covers every rule.
 A real sample was not added because the one candidate is over the size preference and has no licence file.
 

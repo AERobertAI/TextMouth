@@ -360,7 +360,7 @@ package final class ODTStylesReader: ODTXMLReader {
     package override func endElement(_ name: String) {
         collector.end(name)
         // A style is added where it ends, so this is where the limit is met.
-        if collector.sheet.count > ODTStyleSheet.maximumStyles { fail(TextutilConverter.Failure.unreadable(.odt)) }
+        if collector.sheet.count > ODTStyleSheet.maximumStyles { fail(DocumentReadFailure.unreadable(.odt)) }
     }
 }
 

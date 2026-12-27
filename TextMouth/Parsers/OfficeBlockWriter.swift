@@ -282,7 +282,7 @@ package final class OfficeBlockWriter {
         for piece in paragraph.pieces {
             switch piece {
             case .text(let words, _), .picture(let words, _):
-                let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
+                let isCounted = words.unicodeScalars.contains(where: PageBreakMarkup.isCounted)
                 // The pages that wait begin at the first letter or digit, a
                 // picture's words among them.
                 if isCounted, pendingBreaks > 0, flow === main {

@@ -39,12 +39,11 @@ enum MarkdownCacheService {
     /// newly written Markdown a second time. Other formats supply Markdown only.
     /// `report` names the chapters the source could not supply; formats that
     /// do not report omissions leave it empty. A document that names its own
-    /// title and author, as a textutil format does in the head of its HTML,
+    /// title and author, as a document reader's does in the head of its HTML,
     /// gives them in `title` and `author`, read from the one conversion that
-    /// made the Markdown; every other format leaves them nil. A textutil
-    /// format whose run for the pages failed says so in `pageRunFailed`
-    /// (PG16), and so do a PDF and pictures of which a page keeps its earlier
-    /// text; every other format, and a run that succeeded, leaves it false.
+    /// made the Markdown; every other format leaves them nil. A PDF and
+    /// pictures of which a page keeps its earlier text say so in
+    /// `pageRunFailed` (PG16); every other format, and a run that succeeded, leaves it false.
     /// A text file read in a guessed encoding (FMT16) names it in
     /// `guessedEncoding`, by its identifier, for the book to record.
     private struct ExtractedCache {
@@ -78,7 +77,7 @@ enum MarkdownCacheService {
         /// caller commits them (`MovedPlaces.discardSnapshot()` after).
         var movedPlaces: MovedPlaces? = nil
         /// The title and author the source document names, nil for a format
-        /// that names none (everything but textutil's formats) and for a
+        /// that names none (everything but the document readers' formats) and for a
         /// document that names none.
         var title: String? = nil
         var author: String? = nil
@@ -710,9 +709,9 @@ enum MarkdownCacheService {
     struct ExtractedText: Equatable {
         /// The Markdown.
         var markdown: String
-        /// Whether pages were asked for and textutil's run for them failed or
-        /// was stopped, so the Markdown has none (PG16); false for every
-        /// other format, and without pages.
+        /// Whether pages were asked for and a page keeps its earlier text, as
+        /// in a PDF or pictures (PG16); false for every other format, and
+        /// without pages.
         var pageRunFailed: Bool
 
         /// The bytes a generation writes for `markdown`: its UTF-8.
@@ -1070,8 +1069,8 @@ enum MarkdownCacheService {
     /// HTML, Markdown, and plain-text files are decoded by `TextFileDecoder`,
     /// as the direct parsers decode them (see `BookParser.parse(url:format:)`).
     /// RTF, RTFD, Word 97-2003, OpenDocument text, and Word 2003 XML are
-    /// read by textutil in a child process (`TextutilDocumentReader`), which
-    /// blocks while it runs: like DOCX's regeneration, this runs off the main
+    /// read by TextMouth's own readers (`DocumentHTMLReader`), which block
+    /// while they read: like DOCX's regeneration, this runs off the main
     /// thread, in the import queue, startup maintenance, Redo Text
     /// Extraction, and the reader's background load.
     /// A braille book (FMT20) is read through liblouis in the braille helper,
@@ -1142,12 +1141,11 @@ enum MarkdownCacheService {
         case .docx:
             markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages)
         case .rtf, .rtfd, .doc, .odt, .wordml:
-            // One conversion gives the Markdown and the names the head of
-            // textutil's HTML holds.
-            let extraction = try TextutilDocumentReader.extract(from: url, bookFormat: format, includesPages: includesPages)
+            // One reading gives the Markdown and the names the head of its
+            // HTML holds.
+            let extraction = try DocumentHTMLReader.extract(from: url, bookFormat: format, includesPages: includesPages)
             return ExtractedCache(
-                markdown: extraction.markdown, title: extraction.title, author: extraction.author,
-                pageRunFailed: extraction.pageRunFailed
+                markdown: extraction.markdown, title: extraction.title, author: extraction.author
             )
         case .braille:
             let table = brailleTable ?? BrailleTableCatalog.defaultTableID

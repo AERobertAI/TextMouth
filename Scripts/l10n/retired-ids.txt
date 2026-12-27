@@ -107,3 +107,6 @@ sync.bothFiles.otherInUse
 sync.bothFiles.ownInUse
 textEncoding.unknownChoice.information
 webSource.askInBookInformation
+phoneImport.conflictingWordVersionsRefusal
+phoneImport.wordOlderThanSixRefusal
+failure.stopped.document

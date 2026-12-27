@@ -22,7 +22,7 @@ package struct WordFileInformationBlock {
     /// Word 95, read by their own layout (`Layout.legacy`).
     private static let firstWord97Version = 0x00C1
     /// The `nFib` of Word 6 (0x0065); Word 95's is 0x0068. An older file is
-    /// Word 5 or before, whose layout this reader does not know.
+    /// Word 5 or before, which no version of Word put in a compound file.
     private static let firstLegacyVersion = 0x0065
     /// The least a Word 6 or Word 95 FIB holds that this reader reads: it
     /// ends with the CLX's offset and size, at 0x160 and 0x164.
@@ -165,35 +165,35 @@ package struct WordFileInformationBlock {
 
     // MARK: Reading
 
-    /// The FIB at the start of `stream`, or nil for a document left to
-    /// textutil. The iPhone refuses conflicting versions here (B87).
-    /// - Throws: `OLEDamage` when the stream does not begin as a FIB or the
-    ///   FIB does not fit it.
-    package static func read(from stream: OLEBytes) throws -> WordFileInformationBlock? {
+    /// The layouts to try, in order, for the FIB at the start of `stream`.
+    /// A file whose identifier is Word 97's (0xA5EC, which [MS-DOC] says
+    /// every Word 97 and later FIB has) is read by that layout whatever its
+    /// version: Word installs a special empty document with an `nFib` of
+    /// 0x00C0. Any other identifier with the version of Word 6 or 95 (Word
+    /// 6's own is 0xA5DC, and some Word for Windows and Macintosh files have
+    /// 0xA697 to 0xA699) has the older layout. Word 6's identifier with the
+    /// version of Word 97 or later is two claims that disagree (B87): the
+    /// version's layout is tried first, then the identifier's.
+    /// - Throws: `OLEDamage` for a version older than Word 6, which no version
+    ///   of Word wrote in a compound file, and for any other identifier with
+    ///   a Word 97 version, which is not a FIB.
+    package static func layouts(of stream: OLEBytes) throws -> [Layout] {
         let ident = try stream.u16(0)
         let version = try stream.u16(2)
-        // A file whose identifier is Word 97's (0xA5EC, which [MS-DOC] says every Word 97 and later
-        // FIB has) is read by that layout whatever its version: Word installs a special empty
-        // document with an `nFib` of 0x00C0. Any other identifier with the version of Word 6 or 95 or
-        // older (Word 6's own is 0xA5DC, and some Word for Windows and Macintosh files have 0xA697 to
-        // 0xA699) has the older layout; any other is not a FIB.
-        if ident != identifier {
-            if version >= firstWord97Version {
-                guard ident == word6Identifier else {
-                    throw OLEDamage(reason: "the WordDocument stream is not a FIB")
-                }
-                // Two layouts disagree. textutil read the Word 97 page
-                // sample with this identifier, so keep the Mac's route.
-                #if os(iOS)
-                throw PhoneImportRefusal.conflictingWordVersions
-                #else
-                return nil
-                #endif
-            }
-            // Word 5 and older keep to textutil; Word 6 and Word 95 are read here.
-            guard version >= firstLegacyVersion else { return nil }
-            return try readLegacy(from: stream, version: version)
+        if ident == identifier { return [.modern] }
+        if version >= firstWord97Version {
+            guard ident == word6Identifier else { throw OLEDamage(reason: "the WordDocument stream is not a FIB") }
+            return [.modern, .legacy]
         }
+        guard version >= firstLegacyVersion else { throw OLEDamage(reason: "nFib \(version) is older than Word 6") }
+        return [.legacy]
+    }
+
+    /// The FIB at the start of `stream`, read by `layout` (one of `layouts(of:)`).
+    /// - Throws: `OLEDamage` when the FIB does not fit the stream.
+    package static func read(from stream: OLEBytes, as layout: Layout) throws -> WordFileInformationBlock {
+        let version = try stream.u16(2)
+        guard layout == .modern else { return try readLegacy(from: stream, version: version) }
         guard version <= lastKnownVersion else { throw OLEDamage(reason: "nFib \(version) is not a Word version") }
 
         // FibBase is 32 bytes; csw (the count of 16-bit values) follows it,

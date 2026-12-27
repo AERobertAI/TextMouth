@@ -68,7 +68,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 - DOCXListCounter (DOCXParser+Numbering.swift) has an additive accessor, startLevels(moreSignificantThan:numId:), that DOCX itself does not call and the Word 97-2003 reader does.
 
 ## OpenDocument text and Word 2003 XML readers
-<!-- id: opendocument-text-word-2003-xml; keys: .odt, OpenDocument 1.3, .ott, Word 2003 XML, wordml, content.xml, office text reader, DOCTYPE refusal; src: TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/OfficeParagraph.swift, TextMouth/Parsers/OfficeBlockWriter.swift, TextMouth/Parsers/OfficeStyleChain.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/ODTXMLReader.swift, TextMouth/Parsers/ODTStyles.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/WordMLStyles.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentModel.swift, TextMouth/Parsers/RTFHTMLWriter.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Base/XMLEscaping.swift -->
+<!-- id: opendocument-text-word-2003-xml; keys: .odt, OpenDocument 1.3, .ott, Word 2003 XML, wordml, content.xml, office text reader, DOCTYPE refusal; src: TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/OfficeParagraph.swift, TextMouth/Parsers/OfficeBlockWriter.swift, TextMouth/Parsers/OfficeStyleChain.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/ODTXMLReader.swift, TextMouth/Parsers/ODTStyles.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/WordMLStyles.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentModel.swift, TextMouth/Parsers/RTFHTMLWriter.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Base/XMLEscaping.swift -->
 
 Own readers of OpenDocument text and Word 2003 XML (FMT27 and FMT53): ODTDocumentReader and WordMLDocumentReader write the HTML of OwnDocumentReaders from the specifications (OpenDocument 1.3; the Office 2003 XML Reference Schemas), with no other reader's code.
 They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder, RTFDocumentModel, RTFHTMLWriter, and RTFSizeHeadings unchanged, so a change to those four reaches both.
@@ -98,7 +98,7 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
 
   A mimetype entry that is damaged, long, or junk is ignored; only the media type of another kind of document refuses.
   A damaged, cut, or oversized styles.xml or meta.xml is reported to a closure (the console and the debug log, tag ODT_DAMAGED_PART) and the body is read; only content.xml or the ZIP refuses.
-  A package whose ZIP entries are encrypted is refused as `PasswordProtectedDocument`, or opened once unlocked ([Password-protected books](protected-books.md)); one encrypted by its own manifest is refused earlier (TextutilSourceCheck.isEncryptedOpenDocument).
+  A package whose ZIP entries are encrypted is refused as `PasswordProtectedDocument`, or opened once unlocked ([Password-protected books](protected-books.md)); one encrypted by its own manifest is refused earlier (DocumentSourceCheck.isEncryptedOpenDocument).
   An empty file is noTextToRead, and a file, content.xml, or text past DocumentByteLimit is DocumentTooLargeError.
 - ODT headings are text:h with text:outline-level, a paragraph whose style has style:default-outline-level, and the styles Title (1), Subtitle (2), and Heading (the base of Writer's headings) when the style names no outline level.
   The size guess (RTFSizeHeadings) runs only when the document names none.
@@ -109,16 +109,16 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   Pages: a style's fo:break-before and fo:break-after, a master page named on a paragraph or table (a paragraph naming one breaks every time), and text:soft-page-break, labelled 1 to N; a soft break between letters adds no space, and one at the start of a paragraph begins a page.
 
 ### Flat OpenDocument text
-<!-- id: flat-opendocument-text; keys: .fodt, FMT59, com.textmouth.fodt, beginsAsMarkup, hasTextBody; src: TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Services/FileImportService.swift, TextMouth/Resources/Info.plist, Scripts/make-xml-book-samples.py -->
+<!-- id: flat-opendocument-text; keys: .fodt, FMT59, com.textmouth.fodt, beginsAsMarkup, hasTextBody; src: TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Services/FileImportService.swift, TextMouth/Resources/Info.plist, Scripts/make-xml-book-samples.py -->
 
 - A `.fodt` (FMT59) is a book of the format `.odt`: the package's markup in one XML file.
-  `TextutilSourceCheck.beginsAsMarkup` tells the two apart by their first bytes, never by the name.
+  `DocumentSourceCheck.beginsAsMarkup` tells the two apart by their first bytes, never by the name.
 - `ODTDocumentReader.html(ofFlatDocument:includesPages:)` reads it in one pass, since the metadata and the styles stand before the body.
 - Damage anywhere refuses it, and so does a file with no text document's body (`hasTextBody`), such as a flat spreadsheet under this name: both are `unreadable(.odt)`.
 - macOS declares no type for the extension, so Info.plist imports `com.textmouth.fodt`, and Open Book offers beside it any type an office suite here declares (`importedXMLTypes`).
 
 ### The Word 2003 XML reader
-<!-- id: word-2003-xml-reader; keys: wordml, w:wordDocument, Word.Insertion, WordMLSectionScanner, hidden row, symbols; src: TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/WordMLStyles.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/TextutilConverter.swift -->
+<!-- id: word-2003-xml-reader; keys: wordml, w:wordDocument, Word.Insertion, WordMLSectionScanner, hidden row, symbols; src: TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/WordMLStyles.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/DocumentReadFailure.swift -->
 
 - WordMLDocumentReader reads symbols (0.4.2) as the DOCX reader does, through WordXMLFonts, with w:h-ansi for w:hAnsi, a run's font taken as direct, else character style, else paragraph style, else w:docDefaults, and the character sets from the w:fonts of the head (w:charset).
   Its tests are the only proof for a symbol in a real Word 2003 XML file: none of the 2,244 documents compared held one.
@@ -128,4 +128,4 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   Word.Deletion annotations, w:delText, w:del, and w:moveFrom are not read, only Word.Insertion; other annotations are skipped, comments unless the listener asks for them; w:txbxContent is read after its paragraph, and w:pict in a hidden run is skipped.
   A list by paragraph style is a list; a row marked w:trPr/w:hidden hides nothing of its own (the hidden row rule of DOCXHiding: ECMA-376 §17.4.20 says Word shows a row any part of which is visible, so the words in it are read unless their runs hide them).
   Pages: w:br of the page type, w:pageBreakBefore, and next-page sections (WordMLSectionScanner, a first pass).
-- Refusals (TextutilConverter.Failure.unreadable(.odt) and (.wordml)): no ZIP or flat document; a media type of another document; no content.xml; a part damaged, cut off, with a document type declaration, nested past 200 elements, or with more than 100,000 styles; a wordml with another root.
+- Refusals (DocumentReadFailure.unreadable(.odt) and (.wordml)): no ZIP or flat document; a media type of another document; no content.xml; a part damaged, cut off, with a document type declaration, nested past 200 elements, or with more than 100,000 styles; a wordml with another root.

@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: rtf__libreoffice-fdo74709.rtf
+format: rtf
+title: libreoffice-fdo74709
+author: Unknown
+chapters: 1
+words: 6
+text length: 35
+text checksum: 00e8d6218d51a24d
+first 300: 1.23, 4.56\n\nfirst word, second word
+last 300: 1.23, 4.56\n\nfirst word, second word
+page: 1 | 0:0 | 1.23, 4.56\n\nfirst word, 

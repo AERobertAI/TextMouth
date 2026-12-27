@@ -6,7 +6,7 @@ import Foundation
 /// number, offset, count, or index the file holds does not fit the file.
 /// The reason is for logs and tests; a listener hears the sentence of the
 /// reader that met it (`WordDocumentReader` turns it into
-/// `TextutilConverter.Failure.unreadable`).
+/// `DocumentReadFailure.unreadable`).
 package struct OLEDamage: Error, Equatable, LocalizedError {
     /// A short phrase saying what did not fit, such as "a chain loops".
     package let reason: String

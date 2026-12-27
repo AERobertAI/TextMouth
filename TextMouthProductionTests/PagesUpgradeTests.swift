@@ -994,35 +994,6 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// A batch that stopped after writing a textutil document's content.md
-    /// with pages leaves it differing from its record. When the next
-    /// launch's run for the pages fails, nothing says whether that text is
-    /// TextMouth's own (PG16 review, findings 2 and 3): the check neither
-    /// takes it for TextMouth's text with pages, to stamp, nor leaves it to
-    /// be taken for an edit saved while TextMouth was closed, but looks again
-    /// at the next launch, whose run, when it works, finds TextMouth's own.
-    func testAStoppedBatchsTextIsCheckedAgainWhenTheRunForPagesFails() throws {
-        // These tests pin textutil's reading of the rich text sample, so the
-        // sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            let world = try makeIntegrationWorld("Pages Upgrade Stopped Textutil")
-            let fixture = try makeBookBeforePages(
-                sample: "rtf/page-breaks.rtf",
-                places: FixturePlaces(position: "First page paragraph one", bookmark: "Third paragraph begins", skippedHeading: nil),
-                in: world
-            )
-            let withPages = Data(try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: fixture.book, includesPages: true)).utf8)
-            XCTAssertNotEqual(withPages, fixture.bytes, "the pages should change content.md")
-            try withPages.write(to: MarkdownCacheService.cacheURL(for: fixture.book), options: .atomic)
-
-            let failedRun = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live)
-            }
-            XCTAssertEqual(failedRun, .tryAgainNextLaunch)
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages)
-        }
-    }
-
     /// A book whose file is missing, or no longer extracts, gives nothing to
     /// compare its text with, nor pages to read (PG16). It keeps content.md
     /// byte for byte, is stamped with a failure note, not recorded as
@@ -1113,73 +1084,6 @@ final class PagesUpgradeTests: XCTestCase {
         await runBatch(in: world)
         XCTAssertEqual(debugLogLines(containing: anySummary).count, afterFirst, "a batch that chose no book summed up pages")
     }
-
-    /// textutil's run for a document's pages can fail or time out (PG16,
-    /// finding 7). The document is then read without pages, and its page
-    /// reader is not recorded as done: the next launch reads it once more.
-    /// When that run fails too, the stamp says so, and no later launch
-    /// reads the book again; when it works, the book gains its pages. Each
-    /// launch's re-read runs this generation on the row it found.
-    func testAFailedTextutilPageRunIsTriedAtOneMoreLaunch() throws {
-        // These tests pin textutil's reading of the rich text sample, so the
-        // sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            // Rich text has a page reader of its own (1.1.0 since FMT47).
-            let rtfReader = try XCTUnwrap(PageReaderVersions.current(for: .rtf))
-            let world = try makeIntegrationWorld("Pages Upgrade Textutil")
-            var book = try world.importBook(from: copyOfFormatSample("rtf/page-breaks.rtf"))
-            book.title = "Pages Upgrade Textutil \(UUID().uuidString)"
-            let failedLine = "PAGES_RUN_FAILED: \(book.title):"
-            let cacheURL = MarkdownCacheService.cacheURL(for: book)
-
-            // The first launch: the run for the pages fails.
-            _ = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &book)
-            }
-            XCTAssertEqual(book.pageReaderVersion, rtfReader + "+failed-once")
-            XCTAssertTrue(PageReaderVersions.notesFailure(book.pageReaderVersion))
-            XCTAssertTrue(try MarkdownCacheService.loadFromCache(for: book).pages.isEmpty)
-            XCTAssertEqual(
-                LibraryViewModel.booksNeedingCacheUpdate([book], access: .live).map(\.id), [book.id],
-                "the next launch would not try again"
-            )
-            // content.md is the file's text without pages, which the next
-            // launch's compare takes for TextMouth's own and reads again.
-            let withoutPages = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: false))
-            XCTAssertEqual(try Data(contentsOf: cacheURL), Data(withoutPages.utf8))
-
-            // The next launch, where the run fails again: no later one tries.
-            var failedAgain = book
-            _ = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &failedAgain)
-            }
-            XCTAssertEqual(failedAgain.pageReaderVersion, rtfReader + "+failed")
-            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([failedAgain], access: .live), [])
-            XCTAssertEqual(debugLogLines(containing: failedLine).count, 2)
-
-            // Or the next launch, where the run works: the book gains its pages.
-            var succeeded = book
-            _ = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &succeeded)
-            XCTAssertEqual(succeeded.pageReaderVersion, rtfReader)
-            XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: succeeded).pages.isEmpty, "the book gained no pages")
-            XCTAssertEqual(debugLogLines(containing: failedLine).count, 2)
-        }
-    }
-
-    /// A stand-in for textutil whose run for a document's pages, its plain
-    /// text, fails at once, while its run for the HTML is Apple's own.
-    private static let failingPageRun: TextutilConverter.Tool = {
-        let real = TextutilConverter.Tool.textutil
-        return TextutilConverter.Tool(
-            command: { input, format, output in
-                output.lastPathComponent.hasSuffix(TextutilConverter.plainTextTemporarySuffix)
-                    ? (URL(fileURLWithPath: "/usr/bin/false"), [])
-                    : real.command(input, format, output)
-            },
-            limits: real.limits,
-            residentMemory: real.residentMemory
-        )
-    }()
 
     /// A batch that wrote a book's content.md with its pages and stopped
     /// before it committed the record, as a quit leaves it, is finished at

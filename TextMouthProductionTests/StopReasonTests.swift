@@ -54,15 +54,10 @@ final class StopReasonTests: XCTestCase {
     /// log.
     func testEveryFailureSaysItsReasonInTheInterfaceLanguage() {
         let conversion = ImportAudioConverter.Failure.killed(fileName: "a.wma", reason: .madeNoProgress(seconds: 20))
-        let document = TextutilConverter.Failure.stopped(reason: .tookTooLong(seconds: 31))
         let braille = BrailleTranslation.Failure.stopped(reason: .wroteTooMuch(bytes: 9 << 20))
         InterfaceLanguage.withScope(language: "de", region: "DE") {
             XCTAssertEqual(
                 conversion.errorDescription, "Das Umwandeln von a.wma wurde gestoppt, weil die Ausgabe 20 Sekunden lang nicht wuchs."
-            )
-            XCTAssertEqual(
-                document.errorDescription,
-                "TextMouth hat das Lesen dieses Dokuments abgebrochen, weil es länger als 31 Sekunden dauerte."
             )
             XCTAssertEqual(
                 braille.errorDescription, "TextMouth hat die Braille-Übersetzung gestoppt, weil die Ausgabe größer als 9 MB wurde."
@@ -72,7 +67,6 @@ final class StopReasonTests: XCTestCase {
                 "der Braille-Helfer wurde gestoppt, weil es länger als 10 Sekunden dauerte"
             )
             XCTAssertEqual(conversion.logDescription, "Converting a.wma was stopped because its output did not grow for 20 seconds.")
-            XCTAssertEqual(document.logDescription, "TextMouth stopped reading this document because it ran longer than 31 seconds.")
             XCTAssertEqual(braille.logDescription, "TextMouth stopped the braille translation because its output passed 9 MB.")
         }
     }

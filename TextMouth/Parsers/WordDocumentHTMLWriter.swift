@@ -21,7 +21,7 @@ import TextMouthBase
 ///   carries no emphasis, since its style makes the whole line bold;
 /// - other paragraphs are `p`, and bold and italic text is `strong` and `em`;
 /// - the paragraphs of a table become `table`, `tr`, and `td`;
-/// - the pages are written as `TextutilPageBreaks` writes textutil's;
+/// - the pages are written as `PageBreakMarkup` writes textutil's;
 /// - the paragraphs in lists (`sprmPIlfo`, directly or through the paragraph's
 ///   style) are counted as Word counts them (`WordListNumbering`), and what
 ///   Word shows before them and does not store in the text is written one of
@@ -83,7 +83,7 @@ package struct WordHTMLWriter {
     private var followsPicture = false
 
     /// A document with more page breaks than this reader numbers has no
-    /// pages (`TextutilPageBreaks.maximumPages`); the writer says so by
+    /// pages (`PageBreakMarkup.maximumPages`); the writer says so by
     /// throwing this, and the caller writes the document again without pages.
     package struct PageLimitExceeded: Error {}
 
@@ -99,9 +99,9 @@ package struct WordHTMLWriter {
     /// The paragraphs that could be headings by their size or weight, if the
     /// document has no real headings: the index of each one's block, its
     /// census, and its inline HTML.
-    private var candidates: [(block: Int, census: SizeCensus<Int>, content: String)] = []
+    private var candidates: [(block: Int, census: SizeCensus, content: String)] = []
     /// The census of every character of the document.
-    private var documentCensus = SizeCensus<Int>()
+    private var documentCensus = SizeCensus()
     /// Whether the document has a heading by style or outline level.
     private var hasRealHeading = false
 
@@ -112,7 +112,7 @@ package struct WordHTMLWriter {
     private var paragraphHasText = false
     /// Its census by size and weight, and the number of characters it holds
     /// (white space between words included) and its first.
-    private var paragraphCensus = SizeCensus<Int>()
+    private var paragraphCensus = SizeCensus()
     private var paragraphLength = 0
     private var paragraphFirst: Unicode.Scalar = " "
     /// Whether the white space that came right after its first character
@@ -359,7 +359,7 @@ package struct WordHTMLWriter {
         // it, and the emphasis that begins opens after it.
         if emphasis.bold != boldIsOpen || emphasis.italic != italicIsOpen { closeEmphasis() }
         // A letter or digit keeps a space between itself and a picture before it.
-        if followsPicture, pendingWhitespace.isEmpty, TextutilPageBreaks.isCounted(scalar) { addWhitespace(" ") }
+        if followsPicture, pendingWhitespace.isEmpty, PageBreakMarkup.isCounted(scalar) { addWhitespace(" ") }
         followsPicture = false
         let needsSeparator = !previousWasSpace && pendingWhitespace.isEmpty
         // White space that begins a paragraph is not written.
@@ -372,7 +372,7 @@ package struct WordHTMLWriter {
             }
         }
         pendingWhitespace = ""
-        if TextutilPageBreaks.isCounted(scalar) {
+        if PageBreakMarkup.isCounted(scalar) {
             wroteCountedCharacter = true
             if waitingMargins.isWaiting { writeWaitingMargins() }
             if !pendingPages.isEmpty { writePendingPages(separated: needsSeparator) }
@@ -409,7 +409,7 @@ package struct WordHTMLWriter {
             paragraph += pendingWhitespace
         }
         pendingWhitespace = ""
-        if words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) {
+        if words.unicodeScalars.contains(where: PageBreakMarkup.isCounted) {
             wroteCountedCharacter = true
             if waitingMargins.isWaiting { writeWaitingMargins() }
             if !pendingPages.isEmpty { writePendingPages(separated: false) }
@@ -472,11 +472,11 @@ package struct WordHTMLWriter {
 
     /// Writes the empty page-break spans of the pages that begin here. Where
     /// the words on either side of the break would run together, one space
-    /// goes in first, as `TextutilPageBreaks` does for textutil's.
+    /// goes in first, as `PageBreakMarkup` does for textutil's.
     private mutating func writePendingPages(separated: Bool) {
         if separated { paragraph += " " }
         for page in pendingPages {
-            paragraph += TextutilPageBreaks.pageBreakSpan(page)
+            paragraph += PageBreakMarkup.pageBreakSpan(page)
         }
         pendingPages.removeAll()
         previousWasSpace = true
@@ -500,7 +500,7 @@ package struct WordHTMLWriter {
     /// Begins a page before the next letter or digit.
     private mutating func beginPage() throws {
         pageBreakCount += 1
-        guard pageBreakCount < TextutilPageBreaks.maximumPages else { throw PageLimitExceeded() }
+        guard pageBreakCount < PageBreakMarkup.maximumPages else { throw PageLimitExceeded() }
         // The first break begins page 2.
         pendingPages.append(pageBreakCount + 1)
     }
@@ -532,7 +532,7 @@ package struct WordHTMLWriter {
     private mutating func writeWaitingMargins() {
         var block = ""
         for line in waitingMargins.take(page: includesPages ? String(pageBreakCount + 1) : nil) {
-            let pages = pendingPages.map(TextutilPageBreaks.pageBreakSpan).joined()
+            let pages = pendingPages.map(PageBreakMarkup.pageBreakSpan).joined()
             pendingPages.removeAll()
             block += "<p>" + pages + XMLEscaping.html(line, escapingQuotes: true) + "</p>\n"
         }
@@ -624,7 +624,7 @@ package struct WordHTMLWriter {
         paragraph = ""
         paragraphHasText = false
         askedPageBreakBefore = false
-        paragraphCensus = SizeCensus<Int>()
+        paragraphCensus = SizeCensus()
         paragraphLength = 0
         pendingWhitespace = ""
         previousWasSpace = true
@@ -776,7 +776,7 @@ package struct WordHTMLWriter {
     /// begins where its number does.
     private static func inserting(_ text: String, into content: String) -> String {
         var index = content.startIndex
-        while content[index...].hasPrefix(TextutilPageBreaks.pageBreakSpanOpening), let close = content[index...].range(of: "</span>") {
+        while content[index...].hasPrefix(PageBreakMarkup.pageBreakSpanOpening), let close = content[index...].range(of: "</span>") {
             index = close.upperBound
         }
         return String(content[..<index]) + text + String(content[index...])
@@ -857,14 +857,14 @@ package struct WordHTMLWriter {
 
     /// The inline HTML of the paragraph `content` without its bullet, when
     /// the paragraph begins with one of textutil's bullet characters
-    /// (`TextutilHTMLStructure.bulletCharacters`) and white space; nil when
+    /// (`OwnDocumentReaders.bulletCharacters`) and white space; nil when
     /// it does not. Word writes a typed bullet as the character, a tab, and
     /// the words. A dash or an asterisk is a bullet only before a tab
     /// (`followedByTab`); a bullet glyph may be followed by a space too.
     /// - Parameter first: the paragraph's first character.
     private static func bulletItem(in content: String, first: Unicode.Scalar, followedByTab: Bool) -> String? {
         let bullet = Character(first)
-        guard TextutilHTMLStructure.bulletCharacters.contains(bullet),
+        guard OwnDocumentReaders.bulletCharacters.contains(bullet),
               !bulletsNeedingATab.contains(bullet) || followedByTab,
               content.first == bullet else { return nil }
         let rest = content.dropFirst()
@@ -948,7 +948,7 @@ package struct WordHTMLWriter {
                 blocks[candidate.block] = "<h\(level)>" + Self.withoutEmphasis(candidate.content) + "</h\(level)>\n"
             }
         }
-        let firstPage = includesPages && wroteCountedCharacter ? TextutilPageBreaks.pageBreakSpan(1) : ""
+        let firstPage = includesPages && wroteCountedCharacter ? PageBreakMarkup.pageBreakSpan(1) : ""
         return firstPage + blocks.joined()
     }
 

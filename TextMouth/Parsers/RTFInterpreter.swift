@@ -233,7 +233,7 @@ package struct RTFInterpreter {
     }
 
     /// Reads the whole document.
-    /// - Throws: `TextutilConverter.Failure.unreadable` for groups nested
+    /// - Throws: `DocumentReadFailure.unreadable` for groups nested
     ///   past `deepestNesting`, `DocumentTooLargeError` for text past the
     ///   limit, and `ImportCancelled` when the import was cancelled: the
     ///   reader runs on the import's thread, so it asks as it goes.
@@ -338,7 +338,7 @@ package struct RTFInterpreter {
     /// begins a style.
     private mutating func startGroup() throws {
         guard stack.count < Self.deepestNesting else {
-            throw TextutilConverter.Failure.unreadable(.rtf)
+            throw DocumentReadFailure.unreadable(.rtf)
         }
         stack.append(state)
         groupJustStarted = true
@@ -1059,7 +1059,7 @@ package struct RTFInterpreter {
         case .body, .note, .box, .comment, .commentAuthor, .listText, .title, .author, .propertyName, .propertyValue,
              .margin, .marginField, .marginFieldCode, .fieldInstruction:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
-               let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
+               let bullet = builder.takeBulletMark(from: OwnDocumentReaders.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without
                 // lists write one (and as textutil's reading finds them).
                 listMarker = bullet
@@ -1283,7 +1283,7 @@ package struct RTFInterpreter {
         case nil:
             // The table does not say: a marker with a letter or digit is a
             // number, and any other (a bullet) is not.
-            let numbered = listMarker?.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) ?? false
+            let numbered = listMarker?.unicodeScalars.contains(where: PageBreakMarkup.isCounted) ?? false
             return .listItem(level: properties.listLevel, numbered: numbered, number: shown)
         }
     }

@@ -1,0 +1,25 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-referencelanguage.odt
+format: odt
+title: libreoffice-referencelanguage
+author: Unknown
+chapters: 1
+words: 151
+text length: 877
+text checksum: 5ef5cd55df243958
+first 300: reference-language\n\nSequence\n\n“A 2. kép az 1. oldalon” („A 2. kép az 1. oldalon” = Picture 2 on page 1).\n\n(1. kép., 2. kép)\n\nChapter\n\n“A 2. fejezet az 1. oldalon” („A 2. fejezet az 1. oldalon” = Chapter 2 on page 1).\n\nParagraph\n\n“Az (5) bekezdés az 1. oldalon” („Az (5) bekezdés az 1. oldalon” = Para
+last 300:  v. on page 2).\n\nitem1\n\nitem2\n\nitem3\n\nitem4\n\nitem5\n\n„Őseinket...”\n\nAz „Őseinket...” fejezetben (Az „Őseinket...” fejezetben)\n\nA fejezetek\n\nA fejezetek (A fejezetek)\n\nAz egyebek\n\nAz egyebek (Az egyebek)\n\n2018-asok\n\nA 2018-asok (A 2018-asok)\n\n50-esek\n\nAz 50-esek (Az 50-esek)\n\nIsten\n\nA Isten (Az Isten)
+heading: 1 | reference-language
+heading: 1 | Sequence
+heading: 1 | Chapter
+heading: 1 | Paragraph
+heading: 1 | Paragraph II
+heading: 1 | Paragraph III
+heading: 1 | „Őseinket...”
+heading: 1 | A fejezetek
+heading: 1 | Az egyebek
+heading: 1 | 2018-asok
+heading: 1 | 50-esek
+heading: 1 | Isten
+page: 1 | 0:0 | reference-language\n\nSequ
+page: 2 | 0:615 | item4\n\nitem5\n\n„Őseinket.

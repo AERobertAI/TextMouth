@@ -122,7 +122,7 @@ package enum AsyncBridge {
     /// seconds for a folder of hundreds of files; five minutes is far
     /// beyond that and still short of waiting for good. The error reaches
     /// the reader's or the import's failure message as any read error does.
-    /// The bridge's other users (audio-edit renders, conversions, textutil)
+    /// The bridge's other users (audio-edit renders and conversions)
     /// keep no limit: a render or conversion can honestly run for an hour,
     /// and each has its own cancel or watchdog.
     package static let audioAnalysisTimeLimit: Duration = .seconds(300)
