@@ -430,13 +430,14 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertFalse(BrailleCodeDetector.looksLikeEBAE(fileAt: file, fileCode: nil))
     }
 
-    /// A ZIP of volumes whose recorded sizes (ZIP64, written into the central
-    /// directory as a crafted archive writes them) together pass the limit is
-    /// refused from those sizes before any volume is read, as folders are.
+    /// Each declared 17 MiB fits alone. The reader must add the ZIP64
+    /// sizes before reading the volumes, whose actual contents are tiny.
     func testZIP64VolumeSizesTogetherPastTheLimitAreRefusedBeforeAnyIsRead() throws {
         let zip = try packageZip()
-        try setRecordedZIP64Values(sizes: ["salt-v1.brf": 1 << 40, "salt-v2.brf": 1 << 40], in: zip)
-        XCTAssertThrowsError(try BardBraillePackage.open(at: zip).readPages(code: .northAmerican)) {
+        let size: UInt64 = 17 * 1_048_576
+        try setRecordedZIP64Values(sizes: ["salt-v1.brf": size, "salt-v2.brf": size], in: zip)
+        let package = try BardBraillePackage.open(at: zip)
+        XCTAssertThrowsError(try package.readPages(code: .northAmerican)) {
             XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
         }
     }
