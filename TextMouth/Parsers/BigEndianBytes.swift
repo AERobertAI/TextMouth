@@ -24,10 +24,23 @@ package enum BigEndianBytes {
         value(bytes, at: offset)
     }
 
-    /// The `Value` whose `Value.bitWidth / 8` bytes start at `offset`, most
-    /// significant first.
-    private static func value<Value: FixedWidthInteger & UnsignedInteger>(_ bytes: [UInt8], at offset: Int) -> Value {
-        bytes[offset..<(offset + Value.bitWidth / 8)].reduce(0) { $0 << 8 | Value($1) }
+    /// Read an already checked field, which can start between word boundaries.
+    fileprivate static func value<T: FixedWidthInteger & UnsignedInteger>(_ bytes: [UInt8], at offset: Int) -> T {
+        bytes[offset..<(offset + MemoryLayout<T>.size)].withUnsafeBytes { T(bigEndian: $0.loadUnaligned(as: T.self)) }
+    }
+}
+
+extension Array where Element == UInt8 {
+    /// An unsigned field, most significant byte first. Check by subtraction
+    /// so even an offset of Int.max is rejected without overflowing.
+    func bigEndian<T: FixedWidthInteger & UnsignedInteger>(_ type: T.Type, at offset: Int) -> T? {
+        guard offset >= 0, count - offset >= MemoryLayout<T>.size else { return nil }
+        return BigEndianBytes.value(self, at: offset)
+    }
+
+    /// The same field with its least significant byte first.
+    func littleEndian<T: FixedWidthInteger & UnsignedInteger>(_ type: T.Type, at offset: Int) -> T? {
+        bigEndian(type, at: offset)?.byteSwapped
     }
 }
 

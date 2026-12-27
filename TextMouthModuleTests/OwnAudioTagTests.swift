@@ -5,6 +5,19 @@ import XCTest
 /// (`OwnAudioTagReader`): APEv2, ID3v2, and ID3v1, read by hand, and the
 /// arithmetic between a reader and the encoder (`OwnAudioSamples`).
 final class OwnAudioTagTests: XCTestCase {
+    /// Fields need no alignment but must fit in full, in either byte order.
+    func testIntegerBoundsAndByteOrder() {
+        let bytes: [UInt8] = [0, 0x81, 2, 3, 0xFF]
+        XCTAssertEqual(bytes.bigEndian(UInt32.self, at: 1), 0x8102_03FF)
+        XCTAssertEqual(OwnAudioLittleEndian.uint32(bytes, 1), 0xFF03_0281)
+        XCTAssertEqual(OwnAudioLittleEndian.uint16(bytes, 3), 0xFF03)
+        for offset in [Int.min, -1, 2, Int.max] {
+            XCTAssertNil(bytes.bigEndian(UInt32.self, at: offset))
+            XCTAssertNil(bytes.littleEndian(UInt32.self, at: offset))
+        }
+        XCTAssertNil([UInt8]().littleEndian(UInt64.self, at: 0))
+    }
+
     // MARK: - Builders
 
     /// A little-endian 32-bit number as four bytes.

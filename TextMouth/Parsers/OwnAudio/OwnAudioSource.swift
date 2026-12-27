@@ -229,15 +229,12 @@ package final class OwnAudioBytes: Sendable {
 package enum OwnAudioLittleEndian {
     /// The unsigned 16-bit number at `offset`.
     package static func uint16(_ bytes: [UInt8], _ offset: Int) -> UInt16? {
-        guard offset >= 0, bytes.count >= 2, offset <= bytes.count - 2 else { return nil }
-        return UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
+        bytes.littleEndian(UInt16.self, at: offset)
     }
 
     /// The unsigned 32-bit number at `offset`.
     package static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
-        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else { return nil }
-        return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
-            | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
+        bytes.littleEndian(UInt32.self, at: offset)
     }
 
     /// Whether `bytes` holds the ASCII text `text` at `offset`.
