@@ -145,7 +145,7 @@ Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
 
 ## Back from the percent, page and time panels
-<!-- id: voiceover-back-from-panels; keys: B291, comeBack, WayBack, closePanel, jump-panel, isInside, NSCell, window toolbar; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
+<!-- id: voiceover-back-from-panels; keys: B291, B354, comeBack, WayBack, closePanel, jump-panel, wayToStay, keyboardIsInside; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
 
 The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no sheet's rule gives VoiceOver back.
 As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
@@ -156,7 +156,10 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
   A turn after such a press SwiftUI has taken the panel away, and VoiceOver had gone to the window's title in 24 of 24.
   Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
   SwiftUI answers a press with no when it is asked for its elements in the middle of it, though the button has worked: a test expects that (`pressButton(named:in:saysYes:)`).
-- VoiceOver is asked only while it is in the panel, or hasn't come to it yet: a listener who has gone on elsewhere stays there.
+- A listener who has taken VoiceOver out of the open panel stays where they are (B354), by `wayToStay`.
+  Where the keyboard has gone along, as to a button, nothing is asked.
+  A text can't have the keyboard, which stays in the panel's field and takes VoiceOver along as that goes.
+  So `closePanel` asks at once for what VoiceOver is on (`isOutside(_:in:)`, `keyboardIsInside(_:in:)`).
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
 
 ## VoiceOver in a web page
