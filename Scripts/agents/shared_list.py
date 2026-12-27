@@ -58,6 +58,8 @@ LIST_KEY, JOBS_KEY = "list", "list_jobs"
 PART_KEYS = frozenset({"name", "kind", "minutes", "request", "slice", "version"})
 # The key of a letter that says which run it is for, and the branch that letters come by. Only who may write to the repository can push.
 MAIL_KEY, MAILBOX = "mail_to", "refs/heads/TestBuild"
+# The key of a letter that ends its run: it lists the parts at work alone, and the Macs begin no other (TL112).
+END_KEY = "list_ends"
 # The kinds of parts, and how many minutes one takes at most unless it says so itself (runner_list.py has their commands):
 #   speed         how fast the Mac is (probes/machine-speed.swift), about two minutes;
 #   voiceover     a place of the VoiceOver bench (runner_voiceover_focus.py), whose job had 100 minutes in tests.yml;
@@ -102,6 +104,10 @@ MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
 JOB_NAME = re.compile(r"work through the list \(job (\d+) of \d+\)$")
 # How many minutes each Mac of a new run needs for its first build before its first part's tests run (TL108).
 FIRST_BUILD_MINUTES = 10
+# How many minutes sooner a new run must finish all that is left before the sender ends a run that GitHub gave too few Macs
+# (TL112). The estimate counts each part's most minutes, and the new run may get too few Macs as well, so a small gain isn't
+# worth giving up the Macs at hand.
+END_GAIN_MINUTES = 30
 
 
 class ActiveMac(NamedTuple):
@@ -192,14 +198,19 @@ def from_letter(letter, run, known, done=()):
     """The list that `letter`, the request file at the mailbox's tip, has for the run with the number `run`, whose jobs have the list
     `known` and know the parts in `done` to be finished; None when it is no letter to that run. ValueError when it can't be used:
     the list goes on as it is then. The letter keeps every part the run has had so jobs agree, and at most MOST_PARTS may remain
-    unfinished."""
+    unfinished. A letter with END_KEY is the exception: it may leave out parts, which the run then doesn't begin. Those in `done`
+    stay on the list all the same, since a job may still have their results to send again."""
     if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
         return None
     listed = letter.get(LIST_KEY)
     found = parts({LIST_KEY: listed}, most=None)
-    changed = [entry["name"] for entry in known if entry not in listed]
+    ends = bool(letter.get(END_KEY))
+    names = {part.name for part in found}
+    changed = [entry["name"] for entry in known if entry not in listed and not (ends and entry["name"] not in names)]
     if changed:
         raise ValueError(f"it leaves out or changes {', '.join(changed)}")
+    if ends:
+        return [entry for entry in known if entry in listed or entry["name"] in done] + [e for e in listed if e not in known]
     if runner_for(found) != runner_for(parts({LIST_KEY: known}, most=None)):
         raise ValueError("it has a part that needs a Mac, which only the next run gets")
     if sum(part.name not in done for part in found) > MOST_PARTS:
