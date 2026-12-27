@@ -4,9 +4,8 @@ import TextMouthBase
 // MARK: - Writing the HTML
 
 /// Writes the HTML document of a Rich Text Format document that was read
-/// (FMT47), in the form `OwnDocumentReaders` describes: `h1` to `h6`, `p`,
-/// `em` and `strong`, `ul`, `ol`, and `li`, `table`, `tr`, and `td`, every
-/// text escaped, and, when pages are wanted, the empty page-break spans
+/// (FMT47), in the form `OwnDocumentReaders` describes, every text escaped,
+/// and, when pages are wanted, with the empty page-break spans
 /// `TextutilPageBreaks` writes into textutil's.
 package enum RTFHTMLWriter {
 
@@ -70,7 +69,9 @@ package enum RTFHTMLWriter {
             case .paragraph(let paragraph), .heading(let paragraph, _), .listItem(let paragraph, _, _):
                 return [paragraph]
             case .table(let table):
-                return table.rows.flatMap { $0.flatMap { $0 } }
+                return table.rows.flatMap { $0.flatMap(paragraphs(of:)) }
+            case .line:
+                return []
             }
         }
     }
@@ -122,6 +123,8 @@ package enum RTFHTMLWriter {
                 output += "<\(tag)>\(inline(paragraph, emphasis: false))</\(tag)>\n"
             case .table(let table):
                 write(table, to: &output)
+            case .line:
+                output += "<hr>\n"
             case .paragraph, .listItem:
                 break
             }
@@ -180,9 +183,7 @@ package enum RTFHTMLWriter {
             picturesAfterItem = ""
         }
 
-        /// Writes a table: a cell holds a paragraph for each of its own, and
-        /// a cell's list items are lists, with the numbers or bullets they
-        /// have outside a table.
+        /// Writes a table, whose cells hold what the body does.
         private func write(_ table: RTFTable, to output: inout String) {
             output += "<table>\n"
             for row in table.rows {
@@ -195,17 +196,16 @@ package enum RTFHTMLWriter {
             output += "</table>\n"
         }
 
-        /// The HTML inside one cell. A cell's paragraphs are written as `p`
-        /// except for list items, which go through a writer of their own
-        /// (a list cannot continue out of its cell into the next).
-        private func html(ofCell paragraphs: [RTFParagraph]) -> String {
+        /// The HTML inside one cell, with a writer of its own: a list cannot
+        /// go on out of its cell into the next.
+        private func html(ofCell blocks: [RTFBlock]) -> String {
             var cellWriter = BlockWriter(writesPages: writesPages)
             var markup = ""
-            for paragraph in paragraphs {
-                if let item = paragraph.listItem {
-                    cellWriter.writeListItem(paragraph, level: item.level, numbered: item.numbered, to: &markup)
-                } else {
+            for block in blocks {
+                if case .paragraph(let paragraph) = block {
                     cellWriter.write(paragraph, to: &markup)
+                } else {
+                    cellWriter.write(block, to: &markup)
                 }
             }
             cellWriter.closeLists(in: &markup)
@@ -217,14 +217,24 @@ package enum RTFHTMLWriter {
         /// as `br`, and the page breaks as spans when pages are written.
         private func inline(_ paragraph: RTFParagraph, emphasis: Bool) -> String {
             var html = ""
+            // A change of emphasis doesn't end the link. A break does:
+            // the shared converter can mark a label on one line only.
+            var openLink: String?
+            func changeLink(to address: String?) {
+                guard address != openLink else { return }
+                if openLink != nil { html += "</a>" }
+                if let address { html += "<a href=\"\(XMLEscaping.attribute(address))\">" }
+                openLink = address
+            }
             // The last character written, so that a picture's words and the
             // words beside it stay apart, and whether a picture was last.
             var last: Unicode.Scalar?
             var followsPicture = false
             for part in paragraph.inlines {
                 switch part {
-                case .text(let words, let bold, let italic, _):
+                case .text(let words, let bold, let italic, _, let link):
                     if followsPicture, let first = words.first, first.isLetter || first.isNumber { html += " " }
+                    changeLink(to: link)
                     followsPicture = false
                     last = words.unicodeScalars.last ?? last
                     let escaped = XMLEscaping.text(words)
@@ -240,20 +250,26 @@ package enum RTFHTMLWriter {
                     if bold { marked = "<strong>\(marked)</strong>" }
                     html += marked
                 case .lineBreak:
+                    changeLink(to: nil)
                     html += "<br>"
                     last = nil
                     followsPicture = false
-                case .picture(let words):
+                case .picture(let words, let link):
                     // The note at one without a description brings its own spaces.
                     let isDescribed = !PictureMarkdown.isUnsaid(words)
                     if isDescribed, let last, !last.properties.isWhitespace { html += " " }
+                    changeLink(to: link)
                     html += PictureMarkdown.element(words)
-                    if isDescribed { last = nil }
+                    if isDescribed { last = words.unicodeScalars.last }
                     followsPicture = isDescribed
                 case .pageBreak(let number):
-                    if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
+                    if writesPages {
+                        changeLink(to: nil)
+                        html += RTFHTMLWriter.pageBreakSpan(number)
+                    }
                 }
             }
+            changeLink(to: nil)
             return html
         }
     }

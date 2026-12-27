@@ -188,23 +188,28 @@ package struct RTFExportWriter: TextExportFileWriter {
     /// `list` as a paragraph for each item's mark and first paragraph, and
     /// paragraphs for the rest of the item. An item is set 360 twips in for
     /// each list around it, its first line hanging back by the mark's width.
+    ///
+    /// The mark is typed, since Apple's readers leave the marks of RTF's own
+    /// lists out of the text. Its group begins with a word no other program
+    /// knows, so all show what follows; TextMouth's reader knows a list's
+    /// item by it, at the level `\ilvl` gives, and doesn't read the mark.
     private static func listLines(_ list: ExportList, indent: Look.Indent) -> [String] {
         let itemIndent = indent.inItems(of: list)
         let itemFormatting = #"\s0\sa60\li\#(itemIndent.total)"# + #"\f0\fs\#(Look.bodySize)"#
         var lines: [String] = []
 
         for (item, number) in zip(list.items, list.numbers) {
-            let mark = Look.mark(of: number, in: list)
+            let mark = #"{\tmlisttext "# + escaped(Look.mark(of: number, in: list)) + #"\tab}"#
             var blocks = item.blocks[...]
 
             // The mark and a tab begin the item's first paragraph; an item
             // that does not begin with a paragraph has them alone.
-            let markFormatting = #"\s0\sa60\li\#(itemIndent.total)\fi-\#(Look.listStep)\f0\fs\#(Look.bodySize)"#
+            let markFormatting = #"\s0\sa60\ilvl\#(Look.listLevel(list))\li\#(itemIndent.total)\fi-\#(Look.listStep)\f0\fs\#(Look.bodySize)"#
             if case .paragraph(let runs)? = blocks.first {
-                lines.append(paragraphLine(markFormatting, escaped(mark) + #"\tab "# + runsText(runs)))
+                lines.append(paragraphLine(markFormatting, mark + runsText(runs)))
                 blocks = blocks.dropFirst()
             } else {
-                lines.append(paragraphLine(markFormatting, escaped(mark) + #"\tab"#))
+                lines.append(paragraphLine(markFormatting, mark))
             }
 
             // The rest of the item: its paragraphs under the first, closer

@@ -112,6 +112,15 @@ final class DOCXMarginTests: XCTestCase {
         )
     }
 
+    /// The words of a link in a header stay apart from those beside it, though
+    /// the space stands among the link's own (B344).
+    func testALinkInAHeaderIsKeptApart() throws {
+        let link = "<w:hyperlink w:anchor=\"harbour\">\(docxRun(" the harbour "))</w:hyperlink>"
+        let header = marginXML("<w:p>\(docxRun("See"))\(link)\(docxRun("office"))</w:p>")
+        let body = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("header", "top"))</w:sectPr>"
+        XCTAssertEqual(try heard(markdown(body, margins: ["top": header], as: .headersAndFooters)), ["Header: See the harbour office", "Words"])
+    }
+
     // MARK: - Where a header is read
 
     /// A header that goes on is read once; one that changes is read where the

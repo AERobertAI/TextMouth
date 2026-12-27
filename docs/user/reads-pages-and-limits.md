@@ -182,7 +182,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   An empty cell, or one holding only a no-break space, adds nothing.
   A picture alone in a cell is a paragraph of its own after its row, read as [any picture is](describing-pictures.md#where-a-description-shows).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
-- Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
+  In Word, rich text and OpenDocument, a cell's headings, lists and paragraphs are read on one line, and only a table in it stands apart.
+- Rich text and OpenDocument books already in the library get the commas when 0.6.15 reads them again.
+  All others read their tables as before: cells one space apart, or, in Word 97-2003, Word 2003 XML and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
   Use it on the device where you want to read the tables again.
   It also reads the other text books on that device, so check the warning about any text you edited.

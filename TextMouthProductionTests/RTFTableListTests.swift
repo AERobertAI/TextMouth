@@ -7,11 +7,11 @@ import SwiftSoup
 
 /// A list item inside a table cell of a rich text document is a list item
 /// as it is outside a table: the cell writes it in a list (HTML's `ol` or
-/// `ul`), so that the Markdown, and the exports made from it, have the list
-/// as they have a list outside a table, and the item's words stay in their
-/// cell. The reading text leaves every list's number out, in a table and
-/// out of one, in every format (`docs/user/what-textmouth-reads.md`), so this
-/// changes no word a listener hears.
+/// `ul`), and the item's words stay in their cell. The Markdown has them
+/// alone: a cell of its tables fits on one line, as in a Word document. The
+/// reading text leaves every list's number out, in a table and out of one, in
+/// every format (`docs/user/what-textmouth-reads.md`), so a listener hears the
+/// same words either way.
 final class RTFTableListTests: XCTestCase {
 
     /// The list table and override table of the sample documents below: a
@@ -23,11 +23,17 @@ final class RTFTableListTests: XCTestCase {
         {\*\listoverridetable{\listoverride\listid10\ls1}{\listoverride\listid20\ls2}}
         """#
 
-    /// The Markdown the reading text has for the rich text `body`, set after
-    /// the list tables.
+    /// The Markdown the import makes of the reader's `html`.
+    private func markdown(of html: String) throws -> String {
+        try HTMLToMarkdownConverter.convert(
+            document: MarkupGuard.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), fromRichDocument: true
+        )
+    }
+
+    /// The Markdown the import makes of the rich text `body`, set after the
+    /// list tables.
     private func markdown(_ body: String) throws -> String {
-        let html = try rtfHTML("{\\rtf1\\ansi" + lists + body + "}")
-        return try HTMLToMarkdownConverter.convert(html, includesPages: true)
+        try markdown(of: rtfHTML("{\\rtf1\\ansi" + lists + body + "}"))
     }
 
     /// A numbered item in a cell, ended by `\cell` alone (as Word writes
@@ -48,10 +54,9 @@ final class RTFTableListTests: XCTestCase {
         }
     }
 
-    /// The Markdown has the list of a list item in a cell as it has one outside
-    /// a table. (It is the Markdown that has the number: the reading text
-    /// leaves it out of both.)
-    func testTheMarkdownHasTheListAsOutsideATable() throws {
+    /// The Markdown has a list's numbers outside a table, and the words of
+    /// its items alone in a cell. The reading text has no number of either.
+    func testTheMarkdownHasTheListOutsideATableAndItsWordsInACell() throws {
         let inCell = try markdown(#"""
             \trowd\cellx3000
             \pard\intbl\ls1\ilvl0{\listtext 1.\tab}First\par
@@ -61,14 +66,13 @@ final class RTFTableListTests: XCTestCase {
             \pard\ls1\ilvl0{\listtext 1.\tab}First\par
             \pard\ls1\ilvl0{\listtext 2.\tab}Second\par
             """#)
-        XCTAssertTrue(inCell.contains("1. First"), inCell)
-        XCTAssertTrue(inCell.contains("2. Second"), inCell)
+        XCTAssertTrue(inCell.contains("| First Second |"), inCell)
         XCTAssertTrue(outside.contains("1. First"), outside)
         XCTAssertTrue(outside.contains("2. Second"), outside)
         // What a listener hears is the same with or without the list
         let heard = { (markdown: String) in try MarkdownDocParser.parseChapter(markdown: markdown).text }
-        XCTAssertFalse(try heard(inCell).contains("1."), "The number is not heard")
-        XCTAssertTrue(try heard(inCell).contains("First"))
+        XCTAssertEqual(try heard(inCell), "First Second")
+        XCTAssertEqual(try heard(outside), "First\n\nSecond")
     }
 
     /// Words in a table cell that no `\cell` or `\row` ever closed are in a
@@ -129,14 +133,15 @@ final class RTFTableListTests: XCTestCase {
         XCTAssertEqual(try cells.map { try $0.text() }, ["Left", "Right"])
     }
 
-    /// The real LibreOffice file with a numbered item in a cell reads the
-    /// number and keeps the item in its cell.
+    /// The real LibreOffice file with a numbered item in a cell keeps the item
+    /// in its cell, and the Markdown its words alone.
     func testTheRealSampleReadsItsNumberedCell() throws {
         let html = try rtfSampleHTML("rtf/libreoffice-tdf146489.rtf")
         let items = try rtfBody(html).select("td ol > li").array().map { try $0.text() }
         XCTAssertEqual(items.count, 1, html)
         XCTAssertTrue(try XCTUnwrap(items.first).hasSuffix("para"), "\(items)")
-        let markdown = try HTMLToMarkdownConverter.convert(html, includesPages: true)
-        XCTAssertTrue(markdown.contains("1. "), markdown)
+        let markdown = try markdown(of: html)
+        XCTAssertTrue(markdown.contains("para |"), markdown)
+        XCTAssertFalse(markdown.contains("1. "), markdown)
     }
 }

@@ -8,10 +8,13 @@ import Foundation
 package enum RTFDestination: Equatable {
     /// The body of the document: text becomes paragraphs.
     case body
-    /// Read by nobody: objects, footnote separators, field instructions, and
+    /// Read by nobody: objects, footnote separators, stray field instructions, and
     /// every `\*` destination not known here. Headers, footers and comments
     /// too, unless the reader was asked for them (`MarginReading`).
     case skipped
+    /// A field's instruction, which can give what the field shows a link, but
+    /// is never run or read as part of the document.
+    case fieldInstruction
     /// A picture or file that Cocoa's writer attaches to the text
     /// (`\NeXTGraphic`, `\NeXTPlainFile`): read by nobody, and followed in
     /// the text around it by one character that stands for it.
@@ -43,8 +46,9 @@ package enum RTFDestination: Equatable {
     case author
     /// The list table and the list override table.
     case listTable
-    /// The number or bullet a list item shows (`\listtext`, `\pntext`),
-    /// read only to learn which kind of list it is, and never read aloud.
+    /// The number or bullet a list item shows (`\listtext`, `\pntext`, and
+    /// `\tmlisttext` of TextMouth's own export), read only to learn which
+    /// kind of list it is and the item's number, and never read aloud.
     case listText
     /// The text of a shape's text box (`\shptxt`, `\dptxbxtext`): the body of the
     /// document set in a frame, read right after the paragraph that holds the
@@ -104,7 +108,7 @@ package enum RTFDestination: Equatable {
             "rtf": .body, "field": .body, "fldrslt": .body,
             "fonttbl": .fontTable, "stylesheet": .styleSheet, "info": .info,
             "listtable": .listTable, "listoverridetable": .listTable,
-            "listtext": .listText, "pntext": .listText,
+            "listtext": .listText, "pntext": .listText, "tmlisttext": .listText,
             "NeXTGraphic": .attachment, "NeXTPlainFile": .attachment,
             "shp": .shape, "shpgrp": .shape, "do": .shape,
             "pict": .picture, "shppict": .picture
@@ -121,7 +125,7 @@ package enum RTFDestination: Equatable {
             "latentstyles", "xmlnstbl", "rsidtbl", "revtbl", "protusertbl", "userprops",
             "pgdsctbl", "template", "tc", "tcn", "xe", "txe", "rxe", "ftnsep", "ftnsepc",
             "ftncn", "aftnsep", "aftnsepc", "aftncn", "pn", "pntxta", "pntxtb",
-            "nesttableprops", "nonesttables", "wgrffmtfilter", "mmathPr", "mathPr",
+            "nonesttables", "wgrffmtfilter", "mmathPr", "mathPr",
             "listpicture", "stylerestrictions", "sp", "shpinst"
         ]
         for name in skippedNames { table[name] = .skipped }
@@ -142,8 +146,11 @@ package struct RTFParagraphProperties: Equatable {
     package var listOverride: Int?
     /// The paragraph's level in its list, `\ilvlN`.
     package var listLevel = 0
-    /// Whether the paragraph is in a table, `\intbl` or `\itapN`.
-    package var inTable = false
+    /// How deep in tables the paragraph is, `\itapN`: 0 outside them, 1 in a
+    /// cell (`\intbl`), 2 in a cell of a table in a cell.
+    package var tableDepth = 0
+    /// Whether a line is drawn above or below the paragraph, `\brdrt` and `\brdrb`.
+    var hasLine = false
 }
 
 /// Everything a group inherits from the group around it and gives back when
@@ -152,8 +159,13 @@ package struct RTFParagraphProperties: Equatable {
 package struct RTFGroupState: Equatable {
     /// Where the group's text goes.
     package var destination = RTFDestination.body
+    /// Whether the group is in a field, `\field`, beside what the field shows.
+    var isInField = false
     /// Whether the group is in what a field shows, `\fldrslt`.
     package var isInFieldResult = false
+    /// The enclosing hyperlink's address, inherited by its result's groups
+    /// even across a reset of character formatting.
+    var link: String?
     /// Bold, `\b`.
     package var isBold = false
     /// Italic, `\i`.

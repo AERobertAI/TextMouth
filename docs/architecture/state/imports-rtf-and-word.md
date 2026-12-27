@@ -35,22 +35,24 @@ The router switches on the format as reading(of:) found it, not as the book's na
   Nothing in the app sets it.
 
 ### What the readers hand back
-<!-- id: what-readers-hand-back; keys: HTML contract, page markers, Markdown conversion, ReadingFlow, page limit, escaping, metadata, headings; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: what-readers-hand-back; keys: HTML contract, page markers, Markdown conversion, ReadingFlow, page limit, escaping, metadata, headings; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 What the reader hands back: one HTML document in the form OwnDocumentReaders describes.
 Its head names the title (title) and the author (meta name author) the file gives, which TextutilDocumentReader.metadata(in:) reads as it reads textutil's.
-Its body holds h1 to h6, p, em and strong, ul, ol, and li, and table, tr, and td, all text escaped.
+Its body holds h1 to h6, p, em and strong, ul, ol, and li, and table, tr, and td, all text escaped, and for rich text and OpenDocument text also a (a link), hr (a drawn line), and an ol's start.
 When includesPages is true, it also holds an empty span with role doc-pagebreak and an aria-label of the page's number before each page's first letter or digit, page 1 at the start of the body of a document that holds a letter or digit.
 A document with 100,000 breaks or more (TextutilPageBreaks.maximumPages, which is MarkdownPageMarker.maximumPagesPerBook) is written without pages.
 
 - Source.isOwnReading: markdown(from:source:fileName:includesPages:) sends the HTML straight to HTMLToMarkdownConverter.convert(document:readingFlow:includesPages:), with the reading flow of PublicationSemantics.ReadingFlow(source: source.html).
   It skips TextutilHTMLStructure.restore (the pictures, field instructions, bullets, and size headings that restore finds in textutil's HTML) and TextutilPageBreaks.insertPageBreaks, since the reader's markup holds its headings, lists, and pages already.
-  An own reading runs no second pass for pages, so Source.plainText is nil and pageRunFailed false: its book never gets a "+failed" stamp (PageReaderVersions).
+- Source.isRichDocument, true for rich text and OpenDocument text by the file's bytes, has the converter read this markup as a Word document is read (`fromRichDocument`).
+  Every table then goes through `DocumentTable` (`ContentMarkdown.swift`), the one place where a table of a .docx, .rtf, or .odt becomes Markdown: a Markdown table, or a paragraph for each row when a cell holds a table.
+- An own reading runs no second pass for pages, so Source.plainText is nil and pageRunFailed false: its book never gets a "+failed" stamp (PageReaderVersions).
 
 ### The page reader
 <!-- id: page-reader; keys: reader version, version stamp, re-read, outdated book, upgrade, semantic version, launch re-read, stale pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/SemanticVersion.swift -->
 
-The page reader: PageReaderVersions.current(for:) is "1.3.0" for rtf, "1.4.0" for rtfd, doc, and wordml, "1.5.0" for docx, "1.2.0" for odt, and "1.0.0" for kfx.
+The page reader: PageReaderVersions.current(for:) is "1.4.0" for rtf, doc, and wordml, "1.5.0" for rtfd, "1.6.0" for docx, "1.3.0" for odt, and "1.0.0" for kfx.
 The launch re-read (launchRereadIsOn) reads again once each such book whose stamp is behind its format's line or missing; a book stamped without a failure note skips PG16's compare of its text (V05), and one with no stamp goes through it.
 A book stamped "1.2.0" by a newer TextMouth is not outdated for an older one (SemanticVersion.isOutdated compares the three numbers), which leaves the book as it is.
 
@@ -67,8 +69,8 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    It skips the bytes of a \binN, and a \binN that claims more bytes than remain ends the document.
 3. RTFInterpreter walks the tokens with its own array for the group stack, so no recursion follows the file's depth; a nesting of more than 10,000 groups (deepestNesting) throws Failure.unreadable(.rtf).
    Each group carries an RTFGroupState.
-   Its destination (RTFDestination: what the group holds, such as body, note, picture, font table, title, or skipped), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and table flag.
-   Text goes only to the body and to what follows it: a skipped destination (an object, a field's instructions, a bookmark, and every unknown starred destination) reads nothing, and a picture only its description.
+   Its destination (RTFDestination: what the group holds, such as body, note, picture, font table, title, or skipped), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and how deep in tables it is.
+   Text goes only to the body and to what follows it: a skipped destination (an object, a bookmark, and every unknown starred destination) reads nothing, and a picture only its description.
    Headers, footers, and comments are skipped too, unless the listener asks for them (see [The switches](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments)).
    Hidden text (\v) and deleted text (\deleted, which includes a moved-away \mvf; \revised is read) read nothing: RTFGroupState.isDeleted sits beside the hidden flag, isUnreadRun is true for either, and it governs text, \line, \page, and a bullet and tab.
    Both \plain and \deleted0 undo \deleted, as the group's end does.
@@ -80,7 +82,8 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    - an unterminated note is closed at the document's end, and
    - a note nested in a note, or in a header, title, or list marker, is skipped.
    A shape's text box (\shptxt, \dptxbxtext) is read by the same swap, except in a header or footer, whose own words it joins when those are read, and its blocks wait in the interpreter (RTFBlockBuilder's text boxes) and are written right after the paragraph or cell that holds its anchor.
-   A field's \fldrslt is read and its \fldinst is not.
+   A field's \fldrslt is read, and so are words that stand beside its parts.
+   Its \fldinst is never words: a HYPERLINK's address goes to the result's words, if `DocumentLink.destination(_:)` takes it (a web or mail address of at most 16 KB).
    The \info group gives the title and the author.
 
 ### The rich text reader's code page, styles, and blocks
@@ -94,14 +97,18 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
 5. RTFStyleSheet records each paragraph style (at most 100,000) with its name, outline level, \sbasedon, and \pagebb.
    RTFStyleSheet.headingLevel(ofStyle:) follows the chain in a loop to the first style that says anything, and a loop or an undefined style gives no heading.
    An outline level of 0 to 8 is level 1 to 6 (deeper is 6) and wins over a name; "heading 1" to "heading 9" are the names, "Title" level 1, and "Subtitle" level 2.
-   RTFListTable maps \lsN through \listid to the \levelnfc of each level (23 is a bullet, 255 none), at most 10,000 lists.
-   A paragraph is a list item when it has a list or a \listtext or \pntext marker; the marker's text is never read; a bullet and a tab at the start of a paragraph make one too.
-   A paragraph in a table cell carries its RTFListPosition, and the cell is written through the same list writer as the body, so an item in a cell is a list in the Markdown (an export shows its number), and no list's number is in the reading text.
+   RTFListTable reads the list table and its overrides (at most 10,000 of each) into a DOCXNumbering, and counts a paragraph of \lsN with the DOCX reader's counter.
+   The number that the paragraph's own marker shows wins over the count.
+   A paragraph is a list item when it has a list or a \listtext or \pntext marker; the marker's text is never read as words; a bullet and a tab at the start of a paragraph make one too.
+   An item in a table cell is a list in the HTML, but the cell is one line of the Markdown, which has the item's words without its number.
+   No list's number is in the reading text.
 6. RTFBlockBuilder
    - gathers the paragraphs, runs of one style joined;
    - places the page breaks;
-   - groups cells into rows and tables (a table in which no cell holds a word is dropped; the words of a nested table stay in the cell around it); and
-   - keeps the budget: the limit in bytes, charged the text's bytes, 16 for each piece of text, 64 for each paragraph, and 81 for each cell (64 and its word's 17), past which DocumentTooLargeError (a table of about 790,000 cells, 5.5 MB of rich text, is the most a document may hold).
+   - groups cells into rows and tables by the depth \itap gives each paragraph (a table in which no cell holds a word is dropped, and the words of one nested more than 8 deep, `deepestTable`, stay in the cell around it);
+   - moves the cells after a wide one to their columns where every row of the table gives its cells' right edges (\cellx, `DocumentTable.aligned`);
+   - writes a line (`RTFBlock.line`) for a paragraph outside tables without words that has a border above or below or holds a horizontal rule, one for several in a row; and
+   - keeps the budget: the limit in bytes, charged the text's bytes, 16 for each piece of text, 64 for each paragraph and each table, and 81 for each cell (64 and its word's 17), past which DocumentTooLargeError (a table of about 790,000 cells, 5.5 MB of rich text, is the most a document may hold).
    A \page, a \pagebb (directly, or by its style), and a \sect whose section starts a page (\sbkpage, \sbkeven, \sbkodd, and \sectd's default; not \sbknone or \sbkcol) each add a pending break, written before the next letter or digit; a \pagebb or style break before any letter or digit adds none.
 7. When no paragraph is a heading by a style or an outline level, RTFSizeHeadings.apply guesses them by TextutilHTMLStructure's rule over the RTFBlocks.
    Its census counts each paragraph's characters that are not white space with `String.forEachCharacter(_:)`.
@@ -109,7 +116,8 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    The answer is the whole text's, and `RTFSizeHeadingsTests` compares both with the old expressions (see [Shared helpers: readers and markup guards](../shared-helpers-parsers.md)).
    (the body size by characters, a paragraph of 1 to 120 characters that is not one letter, larger sizes by rank, bold at the body size unless the body is mostly bold).
    Never in a table or a list.
-8. RTFHTMLWriter writes the HTML (a heading carries no emphasis; consecutive list items share their lists by level; a list can begin no deeper than one level below the open list).
+8. RTFHTMLWriter writes the HTML (a heading carries no emphasis; consecutive list items share their lists by level; a list can begin no deeper than one level below the open list, and an item whose number is not the next begins another).
+   A picture alone between two items is part of the first, and a link over a line break is one link on each side of it.
 - Limits: DocumentByteLimit for the file, the budget above for the text, 10,000 groups of nesting, 100,000 fonts, 100,000 styles, 10,000 lists, names and list text of at most 1,000 characters.
   The cancellation check is above, under Cancel.
 
