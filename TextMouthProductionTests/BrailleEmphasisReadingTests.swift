@@ -240,10 +240,16 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         }
     }
 
-    /// Count words for II §10b. A dash or ellipsis leaves the period
-    /// ambiguous. Contracted "to the" counts twice despite having no blank.
+    /// Count words for II §10b. A dash alone adds no word, but the
+    /// words on either side still count when there are no blanks.
     func testAmericanClosingItalicCountsWordsInsteadOfSpaces() throws {
         for table in [ebaeUncontracted, ebaeContracted] {
+            try assertReads([
+                ("..old cat--old .doc sat", #"*old cat \-\- old doc* sat"#),
+                ("..he saw his--.dog run", #"*he saw his \-\- dog* run"#),
+                ("..cat_/dog food .guide", #"*cat\/dog food guide*"#),
+                ("..old dog toy_/.kit", #"*old dog toy\/kit*"#),
+            ], table)
             try assertReadsWords([
                 ("..one -- two .cat", "one  --  two .cat"),
                 ("..one ''' two .cat", "one . . . two .cat"),

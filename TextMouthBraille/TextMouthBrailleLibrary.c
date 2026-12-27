@@ -1274,6 +1274,7 @@ static int spells(const widechar *cells, int from, int end, const char *letters)
 static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
 static int dash_or_slash(const widechar *cells, int i, int end);
 static int is_digit_cell(widechar cell);
+static int counts_in_italic_passage(const widechar *cells, int start, int end, int contracted);
 static int end_of_computer_braille(const widechar *cells, int i, int n, int *after);
 
 /* A dash or slash ends this word. The marks beside it may already have
@@ -1636,6 +1637,9 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 			*passage &= ~closing;
 			count = keep(kept, bits, count, cells + i, length, *passage);
 			i += length;
+			/* The words on both sides of a dash or slash count
+			   separately for the closing italic sign (II §10b). */
+			if (*italic_words && counts_in_italic_passage(cells, i, end, emphasis->contracted)) (*italic_words)++;
 			word = closing = 0;
 			ended = in_number = 0;
 			sign_may_follow = 1;
@@ -1667,18 +1671,15 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 	return count;
 }
 
-/* A dash, slash or ellipsis on its own cannot supply the fourth word
-   that would turn an apparent period into an italic sign (II §10b).
+/* Does the part before the next dash or slash contain a word? An
+   isolated mark cannot supply the fourth word of a passage (II §10b).
    Count letters and digits, and in contracted braille also upper signs
-   and the standalone lower words be, enough, were, his, in and was. */
+   and the six lower words. */
 static int
 counts_in_italic_passage(const widechar *cells, int start, int end, int contracted) {
 	if (contracted && is_lower_word(cells, start, end)) return 1;
 	for (int i = start; i < end; i++) {
-		if (dash_or_slash(cells, i, end)) {
-			i++;
-			continue;
-		}
+		if (dash_or_slash(cells, i, end)) break;
 		if (contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) return 1;
 	}
 	return 0;

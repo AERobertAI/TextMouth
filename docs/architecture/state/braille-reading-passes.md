@@ -34,7 +34,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   In contracted EBAE, `is_lower_word` recognizes the six lower signs for "be", "enough", "were", "his", "in" and "was" when only an italic or capital sign touches them (XIII §39).
   `is_italic_word` keeps the period of ".com" or ".exe" unless the sign closes a passage at its fourth word or later (II §10b).
   A word beginning with m follows the rules for the micro sign below.
-  counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
+  `counts_in_italic_passage` counts the words on either side of a dash or slash, even with no blank between them.
+  A dash or an ellipsis alone adds no word, and a joined "to the" counts as two.
   Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, and ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">").
