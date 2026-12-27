@@ -15,6 +15,7 @@ Every version's decoder is built on the same five types:
 - `RARWindow` is the sliding dictionary and the queue of filters over its output;
 - `RARDecoder` is the protocol one version's decoder meets, and `RARDecoderVersion` names the version a member's header asks for;
 - `RARUnpacker` drives one decoder over one window and passes the bytes on in order.
+  A member of unknown size that reaches its limit may still end with filters that produce no more bytes.
 
 One unpacker serves one solid run: the tables and the dictionary carry from a member to the next, so a solid member is decoded to its end even when it is skipped.
 The decoders are `RAR15Decoder` (RAR 1.5), `RAR20Decoder` (2.0 and 2.6, with its sound mode), `RAR29Decoder` (RAR 3 and 4, with PPMd and the virtual machine), and `RAR5Decoder` (RAR 5 and 7).

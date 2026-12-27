@@ -14,6 +14,22 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// With no declared size a filter can leave the output exactly at
+    /// the limit. A later byte must still count after the empty piece.
+    func testEmptyFilteredOutputDoesNotExceedTheRARLimit() throws {
+        /// Discard the second byte of a member whose first byte fills the limit.
+        func unpack(_ bytes: [UInt8]) throws -> [UInt8] {
+            let decoder = ScriptedRARDecoder(members: [[
+                .filter(offset: 1, length: 1) { stretch, _ in stretch.removeAll() },
+                .literal(bytes)
+            ]])
+            let unpacker = RARUnpacker(decoder: decoder, version: .v50, windowSize: 0, solidArchive: false)
+            return try RARScript.unpack(unpacker, unpackedSize: nil, limit: 1)
+        }
+        XCTAssertEqual(try unpack([7, 8]), [7])
+        XCTAssertThrowsError(try unpack([7, 8, 9])) { XCTAssertEqual($0 as? RARError, .tooLarge(.member)) }
+    }
+
     /// A failed read is temporary, whether it happens in the header or
     /// later in the packed bytes. A real end of file still means damage.
     func testASevenZipReadFailureNamesTheArchiveAndCanBeRetried() throws {
