@@ -165,6 +165,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let label = "FU50 \(sample) pitch=\(pitch) late=\(lateMix)"
         let first = try copyOfFormatSample(sample)
         let next = try copyOfFormatSample(sample)
+        guard AudioPitchTap.isTestRecording(first), AudioPitchTap.isTestRecording(next) else {
+            return XCTFail("\(label) unexpected recording type")
+        }
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         playback.setVolume(0)

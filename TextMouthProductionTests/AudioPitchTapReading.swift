@@ -1,6 +1,5 @@
 import AVFoundation
 @testable import TextMouth
-@testable import TextMouthParsers
 
 // The pitch tests' reader (FU49): a file the tests wrote, read through a
 // pitch tap's audio mix into memory, as a player would play it, and never
@@ -19,7 +18,7 @@ extension AudioPitchTap {
     /// nothing, or stopped before the end.
     enum OfflineReadFailure: Error {
         /// The file is not of a kind the tests write
-        /// (`readableExtensions`), so Apple's reader never sees it: an Ogg
+        /// (`isTestRecording`), so Apple's reader never sees it: an Ogg
         /// file, which Apple's decoder once locked up on, never reaches it.
         case notATestFile(String)
         /// The file holds no audio track.
@@ -27,12 +26,6 @@ extension AudioPitchTap {
         /// The reader stopped with this status and named no error.
         case stopped(AVAssetReader.Status)
     }
-
-    /// Generated tones only. Check the bytes as well as the extension,
-    /// including the app's check for Ogg under another name.
-    static let readableExtensions: [String: AudioContentSniffer.Kind] = [
-        "wav": .wave, "m4a": .mpeg4, "m4b": .mpeg4, "mp3": .mpegLayerIII,
-    ]
 
     /// The first channel of the audio file at `url` as this tap shifts it:
     /// read through the tap's audio mix by an `AVAssetReaderAudioMixOutput`,
@@ -53,8 +46,7 @@ extension AudioPitchTap {
         shifting: Bool = true,
         framesRead: ((Int) -> Void)? = nil
     ) async throws -> [[Float]] {
-        guard let kind = Self.readableExtensions[url.pathExtension.lowercased()],
-              AudioContentSniffer.kind(of: url) == kind, !ImportAudioConverter.isNeverDecodedInApp(url) else {
+        guard Self.isTestRecording(url) else {
             throw OfflineReadFailure.notATestFile(url.lastPathComponent)
         }
         let asset = AVURLAsset(url: url)

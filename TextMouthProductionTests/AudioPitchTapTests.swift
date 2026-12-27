@@ -1,5 +1,19 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
+
+extension AudioPitchTap {
+    /// Only the kinds of recording the tests make. Require the expected
+    /// bytes as well as the name, and refuse disguised Ogg before opening
+    /// an asset. Keep all file identification outside the asset reader.
+    static func isTestRecording(_ url: URL) -> Bool {
+        let kinds: [String: AudioContentSniffer.Kind] = [
+            "wav": .wave, "m4a": .mpeg4, "m4b": .mpeg4, "mp3": .mpegLayerIII,
+        ]
+        guard let kind = kinds[url.pathExtension.lowercased()] else { return false }
+        return AudioContentSniffer.kind(of: url) == kind && !ImportAudioConverter.isNeverDecodedInApp(url)
+    }
+}
 
 /// The pitch tap (FR81), measured without a sound: a generated tone is read
 /// through the tap's own audio mix by `AVAssetReaderAudioMixOutput`, as the
@@ -302,6 +316,11 @@ final class AudioPitchTapTests: XCTestCase {
     /// a player (B06). An allowed extension with no matching audio bytes
     /// also fails here, before the asset reader is created.
     func testTheReaderOpensOnlyTheKindsOfFileTheTestsWrite() async throws {
+        // Exercise the byte check alone, so even a regression cannot
+        // take a mislabeled Ogg file to Apple's reader.
+        let disguised = try makeSandboxDirectory("PitchKinds").appendingPathComponent("book.mp3")
+        try Data("OggS".utf8).write(to: disguised)
+        XCTAssertFalse(AudioPitchTap.isTestRecording(disguised))
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AudioPitchTapTests-none")
         for name in ["book.ogg", "book.OGA", "book.opus", "book.mp3", "book.m4b", "book"] {
