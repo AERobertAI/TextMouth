@@ -775,7 +775,7 @@ final class GoToPageTests: XCTestCase {
         for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
-                // Who is asked is read after the press: SwiftUI answers a press with no when it is asked for an element in the middle of it, as `comeBack` knows.
+                // Who is asked is read after the press, which would be answered with no for a question to SwiftUI's button in the middle of it.
                 var asked: [AnyObject] = []
                 VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
@@ -802,9 +802,11 @@ final class GoToPageTests: XCTestCase {
                     VoiceOverLanding.shared.voiceOverLanded(on: isInText ? text : percent)
                     reader.requestGoToPage()
                     XCTAssertTrue(waitUntil(timeout: 5) { isOpen(in: view) }, "no panel: \(what)")
-                    try pressButton(named: button, in: view)
+                    // Bringing VoiceOver back looks for the text in the middle of the press.
+                    try pressButton(named: button, in: view, saysYes: !isInText)
+                    // A turn later VoiceOver has lost the button it was on, and goes to the window's title.
+                    XCTAssertEqual(asked.isEmpty, !isInText, "asked too late, or needlessly: \(what)")
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
-                    if isInText { XCTAssertTrue(waitUntil(timeout: 5) { !asked.isEmpty }, "VoiceOver wasn't asked: \(what)") }
                     // On a slow Mac it is asked twice before it can follow here.
                     let names = asked.map { $0.accessibilityIdentifier?() ?? "no identifier" }
                     XCTAssertEqual(Set(names), isInText ? [ReaderTextArea.accessibilityID] : [], what)
