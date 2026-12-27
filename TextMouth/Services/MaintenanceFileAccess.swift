@@ -635,7 +635,19 @@ struct BookFileReading: Equatable, Sendable {
         if tracks.isEmpty { return book.audioTrackSourceHash }
         var parts = [(path: "", digest: book.audioTrackSourceHash)]
         for track in tracks {
-            guard let hash = track.checksum ?? AudioEditPackage.checksum(of: track.path, in: book.tmbDirectory) else { return nil }
+            let hash: String
+            if let saved = track.checksum {
+                hash = saved
+            } else {
+                // An old edit list can name a missing track or a link.
+                // Never read a different file to fill in its checksum.
+                let package = book.tmbDirectory
+                guard track.path.hasPrefix(book.fileInPackage + "/"),
+                      let file = AudioEditPackage.url(of: track.path, in: package),
+                      AudioEditPackage.path(of: file, in: package) == track.path,
+                      let read = AudioEditPackage.checksum(of: track.path, in: package) else { return nil }
+                hash = read
+            }
             parts.append((track.path, hash))
         }
         return ContentChecksum.folderHash(ofDigests: parts)

@@ -558,6 +558,22 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(offered(restored, to: other).isEmpty)
     }
 
+    /// Only a legacy edit without a digest needs to read its track. A
+    /// redirected path must never give another file's bytes to the book.
+    func testAnOlderTrackWithoutAChecksumStaysInsideItsFolder() throws {
+        let folder = try makeSandboxDirectory("older-edit")
+        let source = folder.appendingPathComponent("été.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: source, sampleRate: 8_000)
+        try ToneWriting.writeWAVE([.silence(1)], to: folder.appendingPathComponent("b.wav"), sampleRate: 8_000)
+        let book = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        let track = AudioEditedFile(path: "audio/été.wav")
+        XCTAssertNotNil(BookFileReading.checksum(of: [track], in: book))
+        let link = book.bookFileURL.appendingPathComponent("again.wav")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        XCTAssertNil(BookFileReading.checksum(of: [.init(path: "audio/again.wav")], in: book))
+        XCTAssertNil(BookFileReading.checksum(of: [.init(path: "audio/missing.wav")], in: book))
+    }
+
     /// A save must not read unrelated files after writing the new track.
     /// A cover without permission used to leave an unfinished save here.
     /// Each track contributes once, until its own last edit is undone.
