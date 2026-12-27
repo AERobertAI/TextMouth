@@ -113,7 +113,10 @@ extension FileImportService {
         guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
         var web = web
         web.reloadingArchive = true
-        let cancelled: ImportCancellationCheck = ImportCancellation.current?.check ?? { false }
+        // Check before even opening the archive and carry the same queue
+        // cancellation to work that may leave the importing thread.
+        try ImportCancellation.throwIfCancelled()
+        let cancelled: ImportCancellationCheck = { [current = ImportCancellation.current] in current?.isCancelled == true }
         let collection = try CollectionArchive(of: url, questions: nil, isCancelled: cancelled)
         defer { collection.remove() }
         let imported = try importCollection(

@@ -189,6 +189,18 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
+    /// A reload already cancelled in the queue must not try to open the
+    /// downloaded file. It may already have been swept.
+    func testCancelledArchiveReloadStopsBeforeOpeningTheFile() throws {
+        let file = try makeSandboxDirectory("Cancelled archive").appendingPathComponent("gone.zip")
+        let origin = try WebImportOrigin(source: WebSource(address: server.url("/gone.zip"))).inArchive(at: [])
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try FileImportService.reloadArchive(at: file, web: origin, toFolder: "", observer: nil)
+        }) { XCTAssertTrue($0 is ImportCancelled) }
+    }
+
     /// A whole DAISY ZIP and a batch of books are different sources,
     /// including when one of the batch's books is another DAISY book.
     func testAnArchiveOfOneDAISYBookKeepsItsAddressAndRefusesABatch() async throws {
