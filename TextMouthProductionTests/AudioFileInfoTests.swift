@@ -230,6 +230,24 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertFalse(info.isLossless)
     }
 
+    /// HE-AAC in the shape afinfo prints it: a track of plain AAC in one
+    /// channel, with the formats it decodes to, the richest first. Only
+    /// parametric stereo ("aacp") has more channels than its track: a mono
+    /// HE-AAC recording ("aach") keeps its one, and AAC of six channels its six.
+    func testParametricStereoHasTheTwoChannelsItDecodesTo() throws {
+        /// The channels read of a track of `channels`, whose formats are `formats`: each one's codec and channels.
+        func channels(_ channels: String, _ formats: [(type: String, channels: String)]) throws -> Int {
+            let listed = formats.map { "<format><num_channels>\($0.channels)</num_channels><format_type>\($0.type)</format_type></format>" }
+            let extra = "<format_list>\(listed.joined())</format_list>"
+            return try XCTUnwrap(AudioFileInfo.parse(xml: xml(
+                tracks: track(channels: channels, format: "aac ", bitDepth: "0", extra: extra)))).channels
+        }
+        XCTAssertEqual(try channels("1", [("aacp", "2"), ("aach", "1"), ("aac ", "1")]), 2)
+        XCTAssertEqual(try channels("1", [("aach", "1"), ("aac ", "1")]), 1)
+        XCTAssertEqual(try channels("6", [("aac ", "6")]), 6)
+        XCTAssertEqual(try channels("2", []), 2)
+    }
+
     /// A codec's four characters keep their spaces ("aac "), and a file name
     /// with an ampersand ("&amp;") does not upset the parser.
     func testKeepsTheSpacesOfAFormatAndReadsEscapedFileNames() throws {

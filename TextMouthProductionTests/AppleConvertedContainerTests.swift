@@ -26,7 +26,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
         ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
         ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
-        ("format-samples/w64/tones.w64", .wave64),
+        ("format-samples/caf/tones-he-aac-v2.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
     ]
 
     /// The containers of this group, in the order the type declares them.

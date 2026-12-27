@@ -29,6 +29,8 @@ final class AppleConvertedImportTests: XCTestCase {
         /// Whether the source's codec keeps every bit (so the .m4a is Apple
         /// Lossless), and the bits of its samples then.
         var bits: Int?
+        /// The channels of the source and of the .m4a.
+        var channels = 1
         /// The book's chapters; nil for one chapter named as the book is.
         var chapters: [String]?
         /// The book's title and author; nil for the file's name and no author.
@@ -63,8 +65,9 @@ final class AppleConvertedImportTests: XCTestCase {
     /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, Opus,
     /// IMA ADPCM, and iLBC (the last two with afconvert's packet table, which
     /// FFmpeg reads through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
-    /// decodes to two channels; and Wave64. Each is mono. The lengths are
-    /// afinfo's, read in December 2026 (macOS 27.2).
+    /// decodes to two channels; and Wave64. Each is mono but the CAF of
+    /// HE-AAC's version 2, whose one stored channel holds stereo. The lengths
+    /// are afinfo's, read in December 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
             Expected(sample: "audio/ogg-vorbis-tone.ogg", codec: "aac", sampleRate: 22_050, seconds: 2),
@@ -88,6 +91,7 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/caf/tones-ima4.caf", codec: "aac", sampleRate: 22_050, seconds: 3),
             Expected(sample: "format-samples/caf/tones-ilbc.caf", codec: "aac", sampleRate: 8_000, seconds: 3),
             Expected(sample: "format-samples/caf/tones-he-aac.caf", codec: "aac", sampleRate: 44_100, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-he-aac-v2.caf", codec: "aac", sampleRate: 44_100, seconds: 3, channels: 2),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
         ]
     }
@@ -111,11 +115,11 @@ final class AppleConvertedImportTests: XCTestCase {
         return tool
     }
 
-    /// The .m4a the Mac's rules make of a mono source that says these facts,
-    /// in a file of `bytes` bytes: what both apps must have written.
+    /// The .m4a the Mac's rules make of a source that says these facts, in a
+    /// file of `bytes` bytes: what both apps must have written.
     private func target(for expected: Expected, bytes: Int64) -> ImportAudioConverter.Target {
         let info = ImportAudioConverter.SourceInfo(
-            sampleRate: expected.sampleRate, channels: 1, duration: expected.seconds, formatID: expected.codec,
+            sampleRate: expected.sampleRate, channels: expected.channels, duration: expected.seconds, formatID: expected.codec,
             bitsPerSample: expected.bits, isLossless: expected.bits != nil)
         return ImportAudioConverter.target(for: info, bytes: bytes)
     }
@@ -139,7 +143,7 @@ final class AppleConvertedImportTests: XCTestCase {
     // MARK: - Converting
 
     /// Each sample becomes an .m4a beside it, named for it, of the codec,
-    /// channel, and sample rate the Mac's rules give its source, at the bit
+    /// channels, and sample rate the Mac's rules give its source, at the bit
     /// rate those rules give the same file (`ImportAudioConverter.target(for:bytes:)`),
     /// lasting as long as the source to within the import's own tolerance,
     /// and carrying the source's title and artist; the source is untouched and
@@ -167,8 +171,8 @@ final class AppleConvertedImportTests: XCTestCase {
             ]
             let stem = (expected.name as NSString).deletingPathExtension
             let rules = [
-                "\(stem).m4a", expected.codec, "1", String(expected.sampleRate), String(describing: wanted.bitRate),
-                expected.title ?? "", expected.author ?? "",
+                "\(stem).m4a", expected.codec, String(expected.channels), String(expected.sampleRate),
+                String(describing: wanted.bitRate), expected.title ?? "", expected.author ?? "",
             ]
             if found != rules { mismatches.append("\(expected.name): \(found), not \(rules)") }
             if (wanted.appleLosslessBitDepth == nil) != (expected.codec == "aac") {

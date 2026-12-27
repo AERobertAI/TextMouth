@@ -35,6 +35,7 @@ A CAF book is, and `finishingImport(afterNaming:)` lets its conversion finish af
 <!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 ImportAudioConverter reads a source's facts from OggHeaderReader for Ogg (Vorbis, Opus, or FLAC), and from AudioFileInfo for the rest: afinfo -x -r, run by WatchedProcess.runCapturingOutput, gives the container, codec, channels, sample rate, bit depth, length, and whether it names a channel layout.
+The channels are the track's own count, but for parametric stereo (HE-AAC's version 2), whose track counts the one channel that is stored: there it is the count of the richest format afinfo lists, the two that afconvert writes.
 No Apple audio API opens the source in TextMouth's process.
 AudioFileInfo.parse(xml:) first replaces every byte sequence that is not UTF-8 with U+FFFD.
 afinfo prints a path with a letter outside ASCII as bytes that are not UTF-8 in the alert of a property it could not read, and XMLParser would refuse the whole answer for a book in a folder named "Café".
