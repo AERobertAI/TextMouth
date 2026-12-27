@@ -5,7 +5,7 @@ import TextMouthParsers
 // MARK: - Subscription Lists (FR03)
 
 /// One subscription an OPML file lists (FR03): the feed's address, its
-/// title as the file gives it, and its web site.
+/// title as the file gives it, its web site and its enclosing folders.
 package struct OPMLSubscription: Equatable, Sendable {
     /// The feed's title, as the outline's title or text gives it, or the
     /// address's host when it gives neither.
@@ -14,6 +14,9 @@ package struct OPMLSubscription: Equatable, Sendable {
     package var feedURL: URL
     /// The feed's web site, when the outline names one.
     package var siteURL: URL?
+    /// The named outlines around this subscription, outermost first.
+    /// These are names, never a path to open on disk (FMT38).
+    package var folders: [String] = []
 }
 
 /// A subscription as TextMouth writes it into an OPML file (FR03): what
@@ -114,61 +117,83 @@ package enum FeedOPML {
         if let problem = XMLInputGuard.problemLeavingDefinitions(with: data) {
             throw .damaged(problem: XMLInputGuard.reason(for: problem), line: 1)
         }
-        let strict = OPMLStrictReading(data: data)
-        switch strict.read() {
-        case .read(let outlines):
-            return try subscriptions(from: outlines)
+        let subscriptions: [OPMLSubscription]
+        switch OPMLStrictReading(data: data).read() {
+        case .read(let result):
+            subscriptions = result
         case .notOPML:
             throw .notOPML
         case let .fault(code, line):
-            guard let outlines = tidiedOutlines(of: data) else {
+            guard let result = tidiedSubscriptions(in: data) else {
                 throw .damaged(problem: PackageSAXParser.problem(forCode: code), line: line)
             }
-            return try subscriptions(from: outlines)
+            subscriptions = result
+        }
+        guard !subscriptions.isEmpty else { throw .noFeeds }
+        return subscriptions
+    }
+
+    /// Both XML readers visit outlines in document order. Keep their
+    /// nesting on a stack, so an empty group makes no folder and siblings
+    /// cannot inherit a group that has already ended.
+    fileprivate struct Outlines {
+        private(set) var subscriptions: [OPMLSubscription] = []
+        private var seen: Set<String> = []
+        private var folders: [String] = []
+        /// One entry per open outline, including feeds and ignored links.
+        private var openedFolder: [Bool] = []
+
+        /// A feed's first occurrence wins, including its containing folders.
+        /// Some writers mark a group as rss but give it no address. A
+        /// link, an inclusion or an invalid address never names a folder.
+        mutating func begin(_ attributes: [String: String]) {
+            let fields = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
+            let type = fields["type"]?.lowercased()
+            if let address = fields["xmlurl"] {
+                openedFolder.append(false)
+                guard let url = FeedAddress.normalized(address),
+                      seen.insert(FeedAddress.comparisonKey(url)).inserted else { return }
+                let site = fields["htmlurl"].flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                subscriptions.append(OPMLSubscription(
+                    title: Self.name(fields["title"], fields["text"]) ?? url.host ?? url.absoluteString,
+                    feedURL: url,
+                    siteURL: site.flatMap { FeedTransport.isWebAddress($0) ? $0 : nil },
+                    folders: folders
+                ))
+            } else if fields["url"] == nil, type != "link", type != "include",
+                      let name = Self.name(fields["text"], fields["title"]) {
+                openedFolder.append(true)
+                folders.append(name)
+            } else {
+                openedFolder.append(false)
+            }
+        }
+
+        /// Leave exactly the outline whose closing tag we reached.
+        mutating func end() {
+            if openedFolder.popLast() == true { _ = folders.popLast() }
+        }
+
+        /// The first nonblank spelling. A folder's name is its outline
+        /// text. A subscription still prefers the feed's own title.
+        private static func name(_ preferred: String?, _ other: String?) -> String? {
+            [preferred, other].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
         }
     }
 
-    /// The subscriptions `outlines` name, each address once, or none.
-    /// - Throws: `OPMLReadError.noFeeds` when no outline names a feed
-    ///   TextMouth can subscribe to.
-    private static func subscriptions(from outlines: [[String: String]]) throws(OPMLReadError) -> [OPMLSubscription] {
-        var seen = Set<String>()
-        var found: [OPMLSubscription] = []
-        for attributes in outlines {
-            guard let subscription = subscription(from: attributes),
-                  seen.insert(FeedAddress.comparisonKey(subscription.feedURL)).inserted else { continue }
-            found.append(subscription)
-        }
-        guard !found.isEmpty else { throw .noFeeds }
-        return found
-    }
-
-    /// The subscription an outline's attributes name, or nil when they name
-    /// no feed TextMouth fetches: attribute names in any letter case, the
-    /// address as a listener would type it (`FeedAddress.normalized`).
-    package static func subscription(from attributes: [String: String]) -> OPMLSubscription? {
-        let lowered = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
-        guard let address = lowered["xmlurl"], let feedURL = FeedAddress.normalized(address) else { return nil }
-        let named = [lowered["title"], lowered["text"]]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
-        let site = lowered["htmlurl"].flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return OPMLSubscription(
-            title: named ?? (feedURL.host ?? feedURL.absoluteString),
-            feedURL: feedURL,
-            siteURL: site.flatMap { FeedTransport.isWebAddress($0) ? $0 : nil }
-        )
-    }
-
-    /// The attributes of every outline after repair, in document order.
-    /// Returns nil when even that reading finds no OPML document.
-    private static func tidiedOutlines(of data: Data) -> [[String: String]]? {
+    /// The subscriptions after repair. A nil on the work stack closes
+    /// an outline after its children, without recursing into damaged XML.
+    private static func tidiedSubscriptions(in data: Data) -> [OPMLSubscription]? {
         guard let root = PortableXMLDocument(repairingFeed: data)?.rootElement(),
               root.name?.lowercased() == "opml" else { return nil }
-        var outlines: [[String: String]] = []
-        var elements = [root]
+        var outlines = Outlines()
+        var elements: [PortableXMLElement?] = [root]
         // Depth first, in document order: children before later siblings.
-        while let element = elements.popLast() {
+        while let item = elements.popLast() {
+            guard let element = item else {
+                outlines.end()
+                continue
+            }
             if element.name?.lowercased() == "outline" {
                 var attributes: [String: String] = [:]
                 for attribute in element.attributes ?? [] {
@@ -176,12 +201,14 @@ package enum FeedOPML {
                         attributes[name] = value
                     }
                 }
-                outlines.append(attributes)
+                outlines.begin(attributes)
+                elements.append(nil)
             }
-            let children = (element.children ?? []).compactMap { $0 as? PortableXMLElement }
-            elements.append(contentsOf: children.reversed())
+            for case let child as PortableXMLElement in (element.children ?? []).reversed() {
+                elements.append(child)
+            }
         }
-        return outlines
+        return outlines.subscriptions
     }
 
     /// Whether `byte` is XML whitespace.
@@ -239,13 +266,13 @@ package enum FeedOPML {
 // MARK: - The Strict Reading
 
 /// Reads an OPML document with `XMLParser`, never loading an external
-/// entity, keeping the attributes of every outline, or the first fault in
+/// entity, keeping the subscriptions and folders, or the first fault in
 /// its markup.
 private final class OPMLStrictReading: NSObject, XMLParserDelegate {
     /// How the reading ended.
     enum Outcome {
-        /// The document is OPML: each outline's attributes, in order.
-        case read([[String: String]])
+        /// The subscriptions of this OPML document, in order.
+        case read([OPMLSubscription])
         /// The document's root is not OPML's.
         case notOPML
         /// The markup is not well-formed, at the line given; `code` is
@@ -255,8 +282,8 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
 
     /// The document.
     private let data: Data
-    /// Each outline's attributes, in order.
-    private var outlines: [[String: String]] = []
+    /// The subscriptions and their enclosing groups.
+    private var outlines = FeedOPML.Outlines()
     /// Whether the root element has been seen, and whether it was OPML's.
     private var rootIsOPML: Bool?
     /// The first fault the parser reported.
@@ -286,9 +313,10 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
             )
             return .fault(code: fault.code, line: fault.line)
         }
-        return rootIsOPML == true ? .read(outlines) : .notOPML
+        return rootIsOPML == true ? .read(outlines.subscriptions) : .notOPML
     }
 
+    /// Check the root before taking any outlines.
     func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
@@ -305,8 +333,15 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
             }
         }
         if name == "outline" {
-            outlines.append(attributeDict)
+            outlines.begin(attributeDict)
         }
+    }
+
+    /// End a folder before reading the outline beside it.
+    func parser(
+        _ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?
+    ) {
+        if elementName.lowercased() == "outline" { outlines.end() }
     }
 
     /// Keeps the first fault, which names the damage itself.

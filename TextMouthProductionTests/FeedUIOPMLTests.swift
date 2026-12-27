@@ -34,6 +34,65 @@ final class FeedUIOPMLTests: XCTestCase {
         ])
         XCTAssertEqual(subscriptions.first?.siteURL?.absoluteString, "https://atlas.example/")
         XCTAssertNil(subscriptions.last?.siteURL)
+        XCTAssertEqual(subscriptions.map(\.folders), [["Podcasts"], ["Podcasts", "Ships"], []])
+    }
+
+    /// A folder is named by its text, even if marked rss. The first
+    /// address keeps its title and group, an empty group supplies nothing,
+    /// and neither a link nor an unnamed outline adds a level.
+    func testNestedOPMLGroupsAndRepeatedAddresses() throws {
+        let data = Data("""
+        <opml><body>
+          <outline text=" Café &amp; Co " title="Wrong">
+            <outline type="rss" TEXT="朝">
+              <outline title="First" text="Caption" XMLURL="https://one.example/feed"/>
+            </outline>
+            <outline text="Empty"/>
+            <outline text=" " title=" Archives ">
+              <outline xmlUrl="https://two.example/feed"/>
+            </outline>
+          </outline>
+          <outline text="Other">
+            <outline text="Second copy" xmlUrl="http://ONE.example/feed/"/>
+            <outline type="link" url="https://page.example/" text="Not a folder">
+              <outline><outline text="Three" xmlUrl="https://three.example/"/></outline>
+            </outline>
+          </outline>
+          <outline text="Four" xmlUrl="https://four.example/"/>
+        </body></opml>
+        """.utf8)
+        let subscriptions = try FeedOPML.subscriptions(in: data)
+        XCTAssertEqual(subscriptions.map(\.title), ["First", "two.example", "Three", "Four"])
+        XCTAssertEqual(subscriptions.map(\.folders), [
+            ["Café & Co", "朝"], ["Café & Co", "Archives"], ["Other"], []
+        ])
+    }
+
+    /// A bare ampersand sends the document through the repair reader.
+    /// Both readers must close every group at the right sibling.
+    func testRepairedOPMLKeepsTheSameGroupingAsWellFormedXML() throws {
+        let damaged = """
+        <opml><head><title>Music & words</title></head><body>
+          <outline text="Programmes"><outline text="En français">
+            <outline text="One" xmlUrl="https://one.example/"/>
+          </outline><outline text="Two" xmlUrl="https://two.example/"/></outline>
+          <outline text="Three" xmlUrl="https://three.example/"/>
+        </body></opml>
+        """
+        let clean = damaged.replacingOccurrences(of: "&", with: "&amp;")
+        let repaired = try FeedOPML.subscriptions(in: Data(damaged.utf8))
+        XCTAssertEqual(repaired, try FeedOPML.subscriptions(in: Data(clean.utf8)))
+        XCTAssertEqual(repaired.map(\.folders), [["Programmes", "En français"], ["Programmes"], []])
+    }
+
+    /// The format sample includes an rss group without an address, which
+    /// shares its parents with two other subscriptions.
+    func testTheFormatSampleKeepsEveryContainingFolder() throws {
+        let file = try requireFile("format-samples/opml/subscriptions.opml")
+        let read = try FeedOPML.subscriptions(in: Data(contentsOf: file))
+        XCTAssertEqual(read.map(\.folders), [
+            ["Podcasts"], ["Podcasts", "Fiction"], ["Podcasts", "Fiction", "Nested again"], ["News"], []
+        ])
     }
 
     /// A list whose markup is not well-formed, as with a bare "&" in a
