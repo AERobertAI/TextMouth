@@ -806,8 +806,25 @@ struct LibraryFolderOption: Hashable {
         where includes: (BookFolder) -> Bool = { _ in true }
     ) -> [LibraryFolderOption] {
         let root = includingRoot ? [LibraryFolderOption(label: rootLabel, path: "")] : []
-        return root + library.folders.sortedTreeOrder().filter(includes).map {
-            LibraryFolderOption(label: $0.fullPath, path: $0.fullPath)
+        return root + library.folders.sortedTreeOrder().compactMap { folder in
+            guard includes(folder) else { return nil }
+            let path = folder.fullPath
+            return LibraryFolderOption(label: path, path: path)
+        }
+    }
+
+    /// Offer destinations outside the moving tree that can hold its deepest
+    /// subfolder. Move Contents leaves out the level of the folder deleted.
+    static func destinations(in library: Library, moving path: String, contentsOnly: Bool) -> [LibraryFolderOption] {
+        let depth = FolderSubtree.components(of: path).count
+        var deepest = depth
+        for folder in library.folders where Library.isPath(folder.fullPath, inTreeAt: path) {
+            deepest = max(deepest, folder.depth)
+        }
+        let height = deepest - depth + (contentsOnly ? 0 : 1)
+        let parentLimit = BookFolder.maxDepth - height
+        return options(in: library, includingRoot: parentLimit >= 0) {
+            !Library.isPath($0.fullPath, inTreeAt: path) && $0.depth <= parentLimit
         }
     }
 }
@@ -1348,22 +1365,6 @@ struct MoveFolderToParentSheet: View {
     /// Whether the folder is moving now.
     @State private var isWorking = false
 
-    /// Valid destinations: all folders except the folder itself, its descendants, and its current parent
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            // Exclude: the folder itself, its descendants, and check depth limit
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            // Check that moving here wouldn't exceed max depth
-            let newDepth = (f.fullPath.isEmpty ? 0 : f.fullPath.components(separatedBy: "/").count) + 1
-            if newDepth > BookFolder.maxDepth { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
         VStack(spacing: 16) {
             Text(LibrarySheetWording.moveTitle(folderName: folder.name))
@@ -1371,7 +1372,7 @@ struct MoveFolderToParentSheet: View {
                 .accessibilityAddTraits(.isHeader)
 
             Picker(LibrarySheetWording.newParentFolder, selection: $selectedParent) {
-                ForEach(validDestinations, id: \.path) { option in
+                ForEach(LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: false), id: \.path) { option in
                     Text(option.label).tag(option.path)
                 }
             }
@@ -1430,18 +1431,6 @@ struct DeleteFolderMoveContentsSheet: View {
     /// Whether the contents are moving now.
     @State private var isWorking = false
 
-    /// Valid destinations: all folders except the folder being deleted and its descendants
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
         VStack(spacing: 16) {
             Text(LibrarySheetWording.moveContentsTitle(folder.name))
@@ -1453,7 +1442,7 @@ struct DeleteFolderMoveContentsSheet: View {
                 .foregroundColor(.secondary)
 
             Picker(LibrarySheetWording.moveContentsTo, selection: $selectedDestination) {
-                ForEach(validDestinations, id: \.path) { option in
+                ForEach(LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: true), id: \.path) { option in
                     Text(option.label).tag(option.path)
                 }
             }
