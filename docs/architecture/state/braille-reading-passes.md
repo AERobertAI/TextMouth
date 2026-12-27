@@ -114,7 +114,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     The table read the two cells as "}", so "(because it" came back "}can it".
   - The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
     In both grades the word is italic when the sign comes after any opening marks and ⠍ begins two cells or more before any mark that may end the word.
-    The sign stays "µ" for a word of one letter, a word that follows a number (follows_number: "5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
+    A dash can start a new word, so an italic "mom" after a dash reads as "mom".
+    The sign stays "µ" for a word of one letter, a word that follows a number ("5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
     Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
     The seeded BANA test in `BrailleEmphasisReadingTests` compares the words after allowing for µ and m, liblouis's "±" for "ing" before a hyphen, and known readings of the italic sign.

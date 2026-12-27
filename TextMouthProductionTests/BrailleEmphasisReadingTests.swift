@@ -127,6 +127,12 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             try assertReads([
                 (".cat", "*cat*"), (".kite", "*kite*"), (".me", "*me*"),
                 ("..cat sat on .dog now .kite", "*cat sat on dog* now *kite*"),
+                // A dash starts a word, but the number before a dash
+                // is still evidence for a unit of measure.
+                ("dog--.mama", #"dog \-\- *mama*"#),
+                ("..he saw his--.mom run .home", #"*he saw his \-\- mom* run *home*"#),
+                ("#e--.me", #"5 \-\- µe"#), ("#e--.m;g", #"5 \-\- µg"#),
+                ("dog--.m@6", #"dog \-\- µ\!"#), ("dog--.m@3", #"dog \-\- µ\:"#),
                 (".k", #"\="#), (".k#b", #"\=2"#), ("#c.e", #"3\.5"#),
                 ("7.k7_/notes", #"\(\=\)\/notes"#),
             ], table)

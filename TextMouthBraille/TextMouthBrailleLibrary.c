@@ -1257,19 +1257,6 @@ next_word_is_capitalized(const widechar *cells, int end, int n) {
 	return next < n && cells[next] == CELL_6;
 }
 
-/*
- * Whether the word of `cells[0..end)` that holds the cell `at` follows a
- * number: the blank-delimited word before it begins with the number sign ⠼,
- * after any marks that open it ("5 µm").
- */
-static int
-follows_number(const widechar *cells, int at) {
-	int first, end;
-	while (at > 0 && cells[at - 1] != CELL_BLANK) at--;
-	first = word_before(cells, at, &end);
-	return first < end && cells[first] == CELL_3456;
-}
-
 static int spells(const widechar *cells, int from, int end, const char *letters);
 static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
 static int dash_or_slash(const widechar *cells, int i, int end);
@@ -1309,11 +1296,20 @@ is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
 	if (cells[next + 1] == CELL_56 || cells[next + 1] == CELL_6 || cells[next + 1] == CELL_5) return 0;
 	int last = italic_word_end(cells, next, end);
 	if (last == next + 1 || spells(cells, next + 1, last, "mol")) return 0;
-	/* The sign begins the word, after the marks that open it. */
-	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
+	/* liblouis can write punctuation beside µ as in computer braille
+	   (.M. and .M?), or prefix the mark with ⠈ (.M@6 and .M@3).
+	   None supplies the second letter of a word. */
+	if (last == next + 2 && is_one_of(cells[next + 1], ".@?")) return 0;
+	/* A dash (EBAE I §6) can begin a word. Keep a single hyphen
+	   and a slash within a possible unit, as in "km/µs". */
+	while (start > 0 && cells[start - 1] != CELL_BLANK &&
+			!(start >= 2 && cells[start - 2] == CELL_36 && cells[start - 1] == CELL_36)) start--;
 	for (int k = start; k < sign; k++)
 		if (!is_leading_mark(cells[k]) && cells[k] != CELL_6) return 0;
-	return !follows_number(cells, next);
+	/* The preceding number still argues for a unit, even at a dash. */
+	int before;
+	int first = word_before(cells, start, &before);
+	return first >= before || cells[first] != CELL_3456;
 }
 
 /* The signs that put an address in computer braille (`is_in_address`).
