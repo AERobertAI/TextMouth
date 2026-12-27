@@ -433,6 +433,11 @@ final class KindlePageFileTests: XCTestCase {
             let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [position]).first)
             XCTAssertEqual(words(from: 0, of: chapter), "am Ufer.", "byte \(position) of \((first + second).utf8.count)")
         }
+        // This word is inside a fragment in the second document, whose
+        // byte base includes the first document's multibyte character.
+        let withinSecond = try offset(of: "fer.", in: first + second)
+        let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [withinSecond]).first)
+        XCTAssertEqual(words(from: 0, of: chapter), "Ufer.")
     }
 
     /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the

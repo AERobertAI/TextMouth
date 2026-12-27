@@ -32,6 +32,25 @@ final class KF8LayoutTests: XCTestCase {
         return String(decoding: try layout.markup(of: layout.parts[0], in: bytes, anchors: anchors), as: UTF8.self)
     }
 
+    /// A malformed second join must not run when the listener stops
+    /// after the first document's page has been placed.
+    func testCancelDuringPagePlacementPrecedesTheNextJoin() throws {
+        let first = part(skeleton: 0..<2, [(1, 2..<3)])
+        let broken = part(skeleton: 3..<5, [(9, 5..<6)])
+        var layout = KF8Layout(parts: [first, broken])
+        let text = Array("abaabc".utf8)
+        var checks = 0
+        XCTAssertThrowsError(try layout.textPositions(ofJoined: [1, 4], in: text, encoding: 65001) {
+            checks += 1
+            if checks == 2 { throw CancellationError() }
+        }) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(checks, 2)
+        let prepared = try XCTUnwrap(layout.parts.first)
+        XCTAssertEqual(prepared.joinedPieces, [0..<1, 2..<3, 1..<2])
+        XCTAssertEqual(try layout.markup(of: prepared, in: text, anchors: []), Array("aab".utf8))
+        XCTAssertNil(layout.parts.last?.joinedPieces)
+    }
+
     // MARK: - The order of insertion
 
     func testFragmentsGoBackWhereTheirPlacesSayInTheOrderTheyAreRead() throws {

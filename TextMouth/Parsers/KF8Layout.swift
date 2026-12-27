@@ -51,10 +51,13 @@ package struct KF8Layout {
         package let skeleton: Range<Int>
         /// The fragments that go into the skeleton, in the order they go in.
         package let fragments: [Fragment]
+        /// Keep the ranges built for printed pages for the later markup
+        /// pass. No second copy of the joined document is held here.
+        var joinedPieces: [Range<Int>]?
     }
 
     /// The book's documents, in reading order.
-    package let parts: [Part]
+    package private(set) var parts: [Part]
     /// The flows of the text, from the flow table (FDST): the first is the
     /// markup, and the others are style sheets, SVG pictures, and the like.
     /// Empty for a layout made from parts alone; one flow (the whole text)
@@ -258,6 +261,7 @@ package struct KF8Layout {
     /// its fragments are put back (see `markup(of:in:anchors:)`, which writes their bytes).
     /// - Throws: as `markup(of:in:anchors:)` does.
     private func pieces(of part: Part) throws -> [Range<Int>] {
+        if let prepared = part.joinedPieces { return prepared }
         // The pieces in order, and the length they make together.
         var pieces: [Range<Int>] = [part.skeleton]
         var length = part.skeleton.count
@@ -308,42 +312,44 @@ package struct KF8Layout {
     /// as long as its skeleton and fragments together.
     /// - Parameter encoding: the text's, as `MOBIText.decode` takes it.
     /// - Throws: as `markup(of:in:anchors:)` does, for a part that holds a position.
-    package func textPositions(ofJoined positions: [Int], in text: [UInt8], encoding: Int) throws -> [Int?] {
+    package mutating func textPositions(
+        ofJoined positions: [Int], in text: [UInt8], encoding: Int, checkCancellation: () throws -> Void
+    ) throws -> [Int?] {
         var found = [Int?](repeating: nil, count: positions.count)
-        // The positions in ascending order, each with its index in `positions`.
-        let ascending = positions.enumerated().sortedStably { $0.element < $1.element }
-        for part in parts {
+        // The page reader has checked the order of the positions, and
+        // the documents run end to end. Walk both just once.
+        var next = 0
+        for index in parts.indices {
+            guard next < positions.count else { break }
+            try checkCancellation()
+            let part = parts[index]
             let start = part.skeleton.lowerBound
             let end = start + part.skeleton.count + part.fragments.reduce(0) { $0 + $1.range.count }
-            // The first position in the part, found by halving.
-            var low = 0
-            var high = ascending.count
-            while low < high {
-                let middle = (low + high) / 2
-                if ascending[middle].element < start { low = middle + 1 } else { high = middle }
-            }
-            guard low < ascending.count, ascending[low].element < end else { continue }
+            while next < positions.count, positions[next] < start { next += 1 }
+            let first = next
+            while next < positions.count, positions[next] < end { next += 1 }
+            guard next > first else { continue }
             // A word, reference or tag may cross a fragment boundary. Choose
             // the page's place in reading order before mapping back to storage.
             let ranges = try pieces(of: part)
+            parts[index].joinedPieces = ranges
             let joined = Self.bytes(of: ranges, in: text, anchors: [])
-            let pages = ascending[low...].prefix { $0.element < end }
             // An anchor in the head would disappear, and one before the XML
             // declaration would change which parser reads the document. One
             // after `</body>` would be outside the body, and its page lost.
             let body = KF8Book.bodyRange(of: joined)
-            let offsets = pages.map { min(max(body.lowerBound, $0.element - start), body.upperBound) }
+            let offsets = positions[first..<next].map { min(max(body.lowerBound, $0 - start), body.upperBound) }
             let anchors = MOBIMarkup.anchors(for: offsets, in: joined, atWordStarts: true, encoding: encoding)
             // One walk over the part's pieces places every position in it, in order.
             var pieceStart = 0
             var remaining = ranges[...]
-            for (page, anchor) in zip(pages, anchors) {
+            for (page, anchor) in zip(first..<next, anchors) {
                 let place = anchor.position
                 while let piece = remaining.first, pieceStart + piece.count <= place {
                     pieceStart += piece.count
                     remaining = remaining.dropFirst()
                 }
-                if let piece = remaining.first { found[page.offset] = piece.lowerBound + (place - pieceStart) }
+                if let piece = remaining.first { found[page] = piece.lowerBound + (place - pieceStart) }
             }
         }
         return found

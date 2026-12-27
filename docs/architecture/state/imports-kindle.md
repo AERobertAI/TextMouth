@@ -200,7 +200,8 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
   A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
   Neither source names the field, and no real file has confirmed it.
 - KF8 positions count bytes with the fragments put back.
-  `KF8Layout.textPositions(ofJoined:in:encoding:)` limits each position to the body of its joined document, then maps the anchor back to the stored bytes.
+  `KF8Layout.textPositions(ofJoined:in:encoding:checkCancellation:)` checks Cancel before each document, limits each position to its body and maps the anchor back to the stored bytes.
+  The markup pass reuses each paged document's piece ranges.
   KF8 checks for generated contents before inserting anchors.
   At a calibre cut the join ignores the anchors and puts page markers inside the joined paragraph.
 - For MOBI 6 and KF8, `MOBIMarkup.anchors` moves a page inside a tag to the tag's start and one in a word to the word's start, keeping characters and character references whole.
