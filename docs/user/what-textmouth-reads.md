@@ -272,14 +272,14 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Text in the Symbol font is read as Greek letters and mathematical signs.
 
 ### Word 6 and Word 95 emphasis, notes, tables, and lists
-<!-- id: word-6-word-95-emphasis; keys: bold, italic, hidden text, tracked deletion, footnote, list numbering; src: TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentLegacySprm.swift; status: incomplete; issues: DR21 -->
+<!-- id: word-6-word-95-emphasis; keys: bold, italic, hidden text, tracked deletion, footnote, list numbering; src: TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentLegacySprm.swift -->
 
 - Bold and italic keep their emphasis and the marks that show it are never spoken.
 - Hidden text and tracked deletions are not read, and a note is read only if its reference is shown.
 - Footnotes, endnotes, and text boxes follow the main text.
 - A table is a table.
-- A paragraph that Word numbers or bullets is a real list item, with its number silent.
-- A numbering that a style carries is not followed, so a numbered heading reads without its number.
+- A paragraph that Word numbers or bullets, by itself or by its style, is a real list item, with its number silent.
+  A numbered heading stays a heading, and its number is silent too.
 - A field's result is read and its instruction never.
 
 ### What Word 6 and Word 95 reading leaves out
@@ -289,10 +289,11 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Text typed in Wingdings reads as the letters of its bytes.
 - A custom note mark (an asterisk, say) is read as typed.
 
-### Word 1 and Word 2 documents
-<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, refused, not a compound file, unreadable; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
+### Word documents from before Word 6
+<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, Word for DOS, Word 5 for the Mac, refused, LibreOffice; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/DocumentReadFailure.swift; status: incomplete; issues: FMT65 -->
 
-- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Import progress and errors](import-progress-and-errors.md)).
+- TextMouth can't read a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac.
+  It says so, and that another program can save it as a .docx file, which TextMouth reads (see [Import progress and errors](import-progress-and-errors.md#documents-textmouths-own-readers-cant-read)).
 
 ### Word 6 and Word 95 file type
 <!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->

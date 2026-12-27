@@ -257,7 +257,11 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   Reading its text failed: This file could not be read as a Word 97-2003 document.
   It may be damaged, or another kind of file."
 - The kind is "a rich text document", "a rich text document with attachments", "a Word 97-2003 document", "an OpenDocument text document", or "a Word 2003 XML document".
-- A Word 6 or Word 95 document, which TextMouth's own reader reads since version 0.4.1, is named as a Word 97-2003 one, as is a Word 1 or Word 2 document, which is a bare stream and not a compound file.
+- A Word 6 or Word 95 document, which TextMouth's own reader reads since version 0.4.1, is named as a Word 97-2003 one.
+- A Word document from before Word 6 isn't damaged, and TextMouth says what to do with it.
+  "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read.
+  Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy."
+  TextMouth knows such a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac by its first bytes.
 - The same sentence covers each way a file can be unreadable:
   - A file that is not rich text, though it is named so: its first bytes, after a byte-order mark and white space, are not {\rtf.
     - An .rtfd folder that holds no TXT.rtf, or only a link in its place, says "a rich text document with attachments".

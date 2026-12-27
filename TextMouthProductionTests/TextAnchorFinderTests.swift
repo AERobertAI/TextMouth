@@ -563,31 +563,36 @@ final class TextAnchorFinderTests: XCTestCase {
 
     /// A place whose words are found nowhere (its paragraph rewritten) goes
     /// to the same share of its chapter when the chapter's old length is
-    /// known, else to its saved offset held within the chapter, at a word
-    /// start; for a chapter the book no longer has, to the same share of
-    /// the book.
+    /// known, else to its saved offset held within the chapter; for a chapter
+    /// the book no longer has, to the same share of the book. It stands at the
+    /// start of the sentence there (FU63), and one held at its chapter's end
+    /// at that end. In a chapter as long as it was, only its letters are
+    /// others, as by another encoding, and the place stays at its word.
     func testAPlaceWhoseWordsAreGoneIsGuessedAtTheSameShare() throws {
-        let rewritten = "A completely different account of that morning: rain, a stalled lorry, and a dog asleep on the pavement outside the canteen."
+        let rewritten = "A completely different account of that morning. Rain fell on a stalled lorry, whose driver slept. "
+            + "A dog lay outside the canteen until ten. Then somebody brought it a bone, and it carried that across the yard."
         let new = [depotOne, rewritten, depotThree]
         let saved = try place(of: "pastries were gone", inChapter: 1, of: depot)
 
         let byShare = try find(saved, from: depot, in: new, savedChapterLength: depotTwo.utf16.count)
-        let share = Double(saved.offset) / Double(depotTwo.utf16.count)
-        let target = Int(share * Double(rewritten.utf16.count))
-        XCTAssertEqual(byShare.place, TextPlace(chapter: 1, offset: ReaderViewModel.snappedWordStart(in: rewritten, at: target)))
-        XCTAssertEqual(byShare.finding, .guessed(.sameShare))
+        XCTAssertEqual(byShare, .init(place: try place(of: "A dog lay", inChapter: 1, of: new), finding: .guessed(.sameShare)))
 
         let byOffset = try find(saved, from: depot, in: new)
-        let held = min(saved.offset, rewritten.utf16.count)
-        XCTAssertEqual(byOffset.place, TextPlace(chapter: 1, offset: ReaderViewModel.snappedWordStart(in: rewritten, at: held)))
-        XCTAssertEqual(byOffset.finding, .guessed(.sameShare))
+        XCTAssertEqual(byOffset, .init(place: try place(of: "Then somebody", inChapter: 1, of: new), finding: .guessed(.sameShare)))
 
         let anchor = try XCTUnwrap(TextAnchor(capturingAt: saved, in: BookWords(texts: depot)))
-        let shorter = [rewritten]
-        let chapterGone = TextAnchorFinder(texts: shorter).find(anchor, savedAt: saved)
-        let shareOfBook = Int(anchor.fraction * Double(rewritten.utf16.count))
-        XCTAssertEqual(chapterGone.place, TextPlace(chapter: 0, offset: ReaderViewModel.snappedWordStart(in: rewritten, at: shareOfBook)))
-        XCTAssertEqual(chapterGone.finding, .guessed(.sameShare))
+        let chapterGone = TextAnchorFinder(texts: [rewritten]).find(anchor, savedAt: saved)
+        XCTAssertEqual(chapterGone, .init(place: try place(of: "A dog lay", of: [rewritten]), finding: .guessed(.sameShare)))
+
+        let shorter = "Rain fell on a stalled lorry. Its driver slept."
+        let held = try find(saved, from: depot, in: [depotOne, shorter, depotThree])
+        XCTAssertEqual(held, .init(place: TextPlace(chapter: 1, offset: shorter.utf16.count), finding: .guessed(.sameShare)))
+
+        let otherLetters = String(String.UnicodeScalarView(depotTwo.unicodeScalars.compactMap {
+            $0.properties.isAlphabetic ? Unicode.Scalar($0.value + 0x3D0) : $0
+        }))
+        let asLong = try find(saved, from: depot, in: [depotOne, otherLetters, depotThree], savedChapterLength: depotTwo.utf16.count)
+        XCTAssertEqual(asLong, .init(place: saved, finding: .guessed(.sameShare)), otherLetters)
     }
 
     /// Odd input never traps: an empty book, places out of range, an anchor

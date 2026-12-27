@@ -23,6 +23,16 @@ final class DocumentReadFailureTests: XCTestCase {
         }
     }
 
+    /// A document from before Word 6 isn't damaged, so its sentence says what
+    /// it is and what to do with it, on both apps alike (FMT65).
+    func testADocumentFromBeforeWord6SaysWhatToDo() {
+        XCTAssertEqual(
+            DocumentReadFailure.olderWord.errorDescription,
+            "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. "
+                + "Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy."
+        )
+    }
+
     /// A page begins at a letter or a number, never at a space, a mark, or
     /// punctuation.
     func testOnlyLettersAndNumbersAreCounted() {

@@ -220,6 +220,45 @@ final class DAISYAudioFileTests: XCTestCase {
         return folder
     }
 
+    // MARK: - Timed Words
+
+    /// The words a recording reads come from the file of the book's text by
+    /// way of another reader than the text does. In a book whose lines end
+    /// inside its sentences both leave out the same spaces, so each timed
+    /// sentence stands in the text, where a place in one is found in the other
+    /// (B360).
+    func testEachTimedSentenceStandsInTheBooksText() throws {
+        let sentences = ["春は曙。やうやう白くなりゆく山ぎは、", "少し明りて、紫だちたる雲の細くたなびきたる。"]
+        let files = Self.navigation(.daisy3).merging([
+            "Son/\u{C9}tape 1.mp3": "first", "Son/\u{C9}tape 2.mp3": "second",
+            "livre.smil": """
+            <smil><body><seq>
+            <par id="p1"><text src="livre.xml#s1"/><audio src="Son/\u{C9}tape 1.mp3" clipBegin="0s" clipEnd="4s"/></par>
+            <par id="p2"><text src="livre.xml#s2"/><audio src="Son/\u{C9}tape 2.mp3" clipBegin="0s" clipEnd="6s"/></par>
+            </seq></body></smil>
+            """,
+            "livre.xml": """
+            <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/"><book><bodymatter><level1><h1>枕草
+            子</h1><p>
+              <sent id="s1">春は曙。やうやう
+                白くなりゆく<em>山ぎは</em>、</sent>
+              <sent id="s2">少し明りて、紫だちたる
+                <em>雲
+                の</em>細くたなびきたる。</sent>
+            </p></level1></bodymatter></book></dtbook>
+            """,
+        ]) { _, new in new }
+        let zip = try makeTemporaryZip(prefix: "DAISYTimedWords", entries: files.mapValues { Data($0.utf8) })
+        addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+
+        let recording = try DAISYAudioConverter.convert(from: provider, version: .daisy3, toDirectory: makeSandboxDirectory("DAISYTimedWords"))
+        let text = try MarkdownDocParser.parseChapter(markdown: DAISYParser.extractMarkdown(from: zip)).text
+
+        XCTAssertEqual(recording.phrases.map { $0.passages.map(\.text).joined() }, sentences)
+        XCTAssertEqual(text, "枕草子\n\n" + sentences.joined())
+    }
+
     // MARK: - Finding a Track
 
     /// A book whose tracks have accents in their names converts whole, however

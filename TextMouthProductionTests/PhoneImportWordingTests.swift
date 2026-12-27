@@ -240,6 +240,13 @@ final class PhoneImportWordingTests: XCTestCase {
         }
     }
 
+    /// A document from before Word 6 is refused on both, in the words that say
+    /// what to do with it (FMT65).
+    func testADocumentFromBeforeWordSixIsRefusedWithWhatToDo() throws {
+        let sentence = try XCTUnwrap(DocumentReadFailure.olderWord.errorDescription)
+        try assertImportRefused(copyOfFormatSample("doc6/poi-word2.doc"), saying: sentence)
+    }
+
     /// The refusal before a conversion throws for no format (FMT55): not
     /// for no files, and not for an Ogg file, which the iPhone converts.
     func testRefuseConversionRefusesNoFormat() throws {

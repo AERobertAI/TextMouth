@@ -129,19 +129,27 @@ final class WordStartTests: XCTestCase {
         }
     }
 
-    /// A place whose words an edit took away goes to the start of the word at its share of the chapter; one whose
-    /// chapter is gone too, at its share of the book.
-    func testAPlaceWhoseWordsAreGoneGoesToAWordsStart() {
+    /// A place whose words an edit took away goes to the start of the sentence at its share of the chapter; one whose
+    /// chapter is gone too, at its share of the book (FU63). After a stretch without the end of a sentence, too long to
+    /// go back through, it goes to the start of its word.
+    func testAPlaceWhoseWordsAreGoneGoesToASentencesStart() {
+        let stretch = String(repeating: "word ", count: TextAnchorFinder.localityMinimum / 5)
         for paragraph in UnspacedParagraph.all {
-            let finder = TextAnchorFinder(texts: [paragraph.text])
+            let unended = stretch + paragraph.text.replacingOccurrences(of: "。", with: "，")
             for (word, range) in paragraph.words {
-                let inside = range.upperBound - 1
-                let share = (Double(inside) + 0.5) / Double(paragraph.text.utf16.count)
-                let gone = TextAnchor(before: "words the edit took", after: "and the ones after them", fraction: share)
-                let start = TextAnchorFinder.Result(
-                    place: TextPlace(chapter: 0, offset: range.lowerBound), finding: .guessed(.sameShare))
-                XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 0, offset: inside)), start, word)
-                XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 4, offset: 0)), start, "\(word), by its share")
+                let before = paragraph.text.utf16.prefix(range.lowerBound)
+                let sentence = before.lastIndex(of: 0x3002).map { before.distance(from: before.startIndex, to: $0) + 1 } ?? 0
+                for (text, inside, start) in [
+                    (paragraph.text, range.upperBound - 1, sentence),
+                    (unended, stretch.utf16.count + range.upperBound - 1, stretch.utf16.count + range.lowerBound),
+                ] {
+                    let finder = TextAnchorFinder(texts: [text])
+                    let share = (Double(inside) + 0.5) / Double(text.utf16.count)
+                    let gone = TextAnchor(before: "words the edit took", after: "and the ones after them", fraction: share)
+                    let guess = TextAnchorFinder.Result(place: TextPlace(chapter: 0, offset: start), finding: .guessed(.sameShare))
+                    XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 0, offset: inside)), guess, word)
+                    XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 4, offset: 0)), guess, "\(word), by its share")
+                }
             }
         }
     }

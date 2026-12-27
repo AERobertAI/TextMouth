@@ -408,7 +408,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     }
 
     /// Only an old text that may hold such a space goes back to the file.
-    /// In an EPUB the next paragraph's saved places follow its words.
+    /// In an EPUB and a DAISY 3 book (B360) the next paragraph's saved places
+    /// follow its words.
     @MainActor
     func testAChineseSourceBreakNeedsTheFileAndKeepsThePlacesAfterIt() async throws {
         for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3")] {
@@ -419,20 +420,23 @@ final class TableCellPictureRereadTests: XCTestCase {
             XCTAssertFalse(change("出発\n\n停車場"), format.rawValue)
             XCTAssertFalse(change("도서관 앞에서"), format.rawValue)
         }
-        let file = try PictureBookFixtures.makeEPUB(
-            documents: [(path: "text.xhtml", body: "<h1>Arrival</h1><p>停\n车场。</p><p>One ticket at the desk.</p>")],
-            files: [], addingWords: false
-        )
-        defer { try? FileManager.default.removeItem(at: file) }
-        let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
-        try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
-        let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
-        XCTAssertTrue(new.contains("停车场"))
-        let old = new.replacingOccurrences(of: "停车场", with: "停 车场")
-        let saved = try reading(empty, as: old, byReader: "1.0.5", position: "ticket", bookmark: "desk", skipping: "Arrival")
-        let row = try await launched(saved)
-        XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), new)
-        try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+        let body = "<h1>Arrival</h1><p>停\n车场。</p><p>One ticket at the desk.</p>"
+        let epub = try PictureBookFixtures.makeEPUB(documents: [(path: "text.xhtml", body: body)], files: [], addingWords: false)
+        defer { try? FileManager.default.removeItem(at: epub) }
+        let dtbook = Data("<dtbook><book><bodymatter><level1>\(body)</level1></bodymatter></book></dtbook>".utf8)
+        for (format, name, version, file) in [
+            (BookFormat.epub, "source.epub", "1.0.5", try Data(contentsOf: epub)), (.daisy, "source.xml", "1.0.3", dtbook),
+        ] {
+            let empty = try makeEmptyBook(format: format, file: name, tables: nil)
+            try file.write(to: empty.bookFileURL)
+            let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertTrue(new.contains("停车场"), name)
+            let old = new.replacingOccurrences(of: "停车场", with: "停 车场")
+            let saved = try reading(empty, as: old, byReader: version, position: "ticket", bookmark: "desk", skipping: "Arrival")
+            let row = try await launched(saved)
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), new, name)
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+        }
     }
 
     /// The first article finder always read this page whole. Its 1,200
