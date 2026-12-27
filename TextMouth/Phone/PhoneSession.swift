@@ -321,10 +321,7 @@ final class PhoneSession: ObservableObject {
         }
         waitingPlay = nil
         if let listening, listening.bookID == row.id {
-            // The book behind comes forward; the one on screen gives way.
-            if let current { close(current, leavingTimerTo: listening) }
-            setListening(nil)
-            setCurrent(listening)
+            closeOnScreen(current, bringingForward: listening)
             rememberForReopening()
             return listening.reader
         }
@@ -541,9 +538,7 @@ final class PhoneSession: ObservableObject {
         // A press that waited for a password is given up with its panel.
         waitingPlay = nil
         if let listening {
-            close(current, leavingTimerTo: listening)
-            setListening(nil)
-            setCurrent(listening)
+            closeOnScreen(current, bringingForward: listening)
         } else if !current.isEngaged, !current.reader.carriesSleepTimerOnAMove {
             close(current)
             setCurrent(nil)
@@ -612,11 +607,7 @@ final class PhoneSession: ObservableObject {
             close(behind, leavingTimerTo: current)
         } else if let onScreen = current, onScreen.bookID == bookID {
             if let behind = listening {
-                // Closed first, then the book behind takes its place, as in
-                // `leaveReader`.
-                close(onScreen, leavingTimerTo: behind)
-                setListening(nil)
-                setCurrent(behind)
+                closeOnScreen(onScreen, bringingForward: behind)
             } else {
                 setCurrent(nil)
                 close(onScreen)
@@ -625,6 +616,13 @@ final class PhoneSession: ObservableObject {
             return
         }
         rememberForReopening()
+    }
+
+    /// Hand over the timer before publishing the book behind as the only reader.
+    private func closeOnScreen(_ onScreen: OpenReader?, bringingForward behind: OpenReader) {
+        if let onScreen { close(onScreen, leavingTimerTo: behind) }
+        setListening(nil)
+        setCurrent(behind)
     }
 
     /// Closes the reader of the book `bookID` as `closeBook(id:)` does, but

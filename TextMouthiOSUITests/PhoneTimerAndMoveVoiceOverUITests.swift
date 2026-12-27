@@ -188,6 +188,10 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
             }
         }
         XCTAssertEqual(slider.value as? String, "2.5 seconds", "The swipe did not adjust the time window by one step")
+
+        // A swipe down on the same adjustable element must undo exactly one step.
+        record.action("swipe down on \(name)") { slider.swipeDown() }
+        try waitForValue("2 seconds", of: slider, in: app)
     }
 
     /// Cancel in the reader, while the audio is converted that Play asked for, takes VoiceOver to Play as the strip goes,

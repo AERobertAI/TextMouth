@@ -287,8 +287,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Delete downloads after playing", "Never delete played downloads", "Download on cellular",
             "Confirm before removing a book",
         ], in: elements)
-        // Each Feeds stepper is one element that says its value, the defaults here (`SteppedAdjustment`): a stepper read
-        // as its words and two buttons, as SwiftUI's own is, would say none.
+        // `adjustableElement` lets each Feeds stepper say its default value as one element.
+        // With SwiftUI's separate buttons the row itself would have no value.
         let steppers = [("Refresh feeds every", "1 hour"), ("How many of the newest", "5 items"), ("Delete downloads after playing", "1 day")]
         for (label, value) in steppers {
             let stepper = elements.first { $0.label == label }

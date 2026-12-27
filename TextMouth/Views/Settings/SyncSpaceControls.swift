@@ -111,19 +111,12 @@ struct SyncSpaceControls: View {
                     Text(spoken)
                 }
             }
-            // One adjustable element, as the app's other steppers are (`PhoneSteppedAdjustment`): VoiceOver reads its
-            // label, value, and hint once, and each step it adjusts says the new value once, by reading the value
-            // itself; the model says nothing more for such a step.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SyncWording.removeAfterLabel)
-            .accessibilityValue(spoken)
-            .accessibilityHint(SyncWording.removeAfterHint)
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: days.wrappedValue = Self.step(days.wrappedValue, by: 1) ?? 0
-                case .decrement: days.wrappedValue = Self.step(days.wrappedValue, by: -1) ?? 0
-                @unknown default: break
-                }
+            // VoiceOver reads the new value itself, so the model stays silent for this step, which changes the
+            // same draft as the Stepper's own arrows: a shorter wait is saved only when the setting is left.
+            .adjustableElement(
+                label: SyncWording.removeAfterLabel, value: spoken, hint: SyncWording.removeAfterHint
+            ) { step in
+                days.wrappedValue = Self.step(days.wrappedValue, by: step) ?? 0
             }
             .savingDownloadDays(draft, in: daysBinding)
         }

@@ -68,7 +68,7 @@ struct PhoneBrailleExportRows: View {
         switch row.control {
         case .choice(let which):
             PhoneValueRow(name: row.label, value: row.value ?? "")
-                .exportChoice(hint: row.hint, isExporting: isExporting) { open(which) }
+                .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
                 .accessibilityFocused(focus, equals: .braille(kind, which))
         case .cellsPerLine:
             stepperRow(row, number: binding.page.cellsPerLine, range: BraillePageFormat.cellsPerLineRange)
@@ -98,18 +98,9 @@ struct PhoneBrailleExportRows: View {
             PhoneValueRow(name: row.label, value: value)
         }
         .disabled(isExporting)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.label)
-        .accessibilityValue(value)
-        .accessibilityHint(row.hint)
-        .accessibilityAdjustableAction { direction in
-            // A dimmed row does nothing, even by this action.
-            guard !isExporting else { return }
-            switch direction {
-            case .increment: number.wrappedValue = min(range.upperBound, number.wrappedValue + 1)
-            case .decrement: number.wrappedValue = max(range.lowerBound, number.wrappedValue - 1)
-            @unknown default: break
-            }
+        .adjustableElement(label: row.label, value: value, hint: row.hint, isEnabled: !isExporting) { step in
+            let next = number.wrappedValue + step
+            number.wrappedValue = step > 0 ? min(range.upperBound, next) : max(range.lowerBound, next)
         }
     }
 }

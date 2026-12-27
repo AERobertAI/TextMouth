@@ -54,7 +54,7 @@ struct PhoneSpeechExportRows: View {
             switch row.control {
             case .choice(let which):
                 PhoneValueRow(name: row.label, value: row.value ?? "")
-                    .exportChoice(hint: row.hint, isExporting: isExporting) { open(which) }
+                    .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
                     .accessibilityFocused(focus, equals: .speech(which))
             case .speed:
                 slider(

@@ -309,16 +309,22 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     func testTheFoldersMovesHoldAtTheLargestText() throws {
         let app = try launchIntoTheReader(textSize: Self.largestText)
         let elements = try elementsInOrder(of: app)
-        assertOrder(["Book Actions", "Previous in Folder", "Next in Folder", "Show text as"], in: elements)
+        assertOrder(ReaderUITests.controls, in: elements)
+        // The same layout stacks the skips around Play and the controls in the grid.
+        let back = try XCTUnwrap(elements.first { $0.label.hasPrefix("Skip backward") })
+        let play = try XCTUnwrap(elements.first { $0.label == "Play" })
+        let forward = try XCTUnwrap(elements.first { $0.label.hasPrefix("Skip forward") })
+        XCTAssertGreaterThanOrEqual(play.frame.minY, back.frame.maxY)
+        XCTAssertGreaterThanOrEqual(forward.frame.minY, play.frame.maxY)
         for move in Self.moves.prefix(2) {
             // A button is read twice by XCUITest, as the button and as the text of its label, so the buttons alone are counted.
             let found = elements.filter { $0.label == move && $0.type == .button }
             XCTAssertEqual(found.count, 1, "\(move) is not one button: \(Self.describe(elements))")
         }
-        // One to a row: Next in Folder starts below Previous in Folder.
+        // The gap within a stacked row is the column's 12 points, allowing for pixel rounding.
         let previous = try XCTUnwrap(elements.first { $0.label == "Previous in Folder" && $0.type == .button })
         let next = try XCTUnwrap(elements.first { $0.label == "Next in Folder" && $0.type == .button })
-        XCTAssertGreaterThanOrEqual(next.frame.minY, previous.frame.maxY, "The two share a row at the largest text size")
+        XCTAssertEqual(next.frame.minY - previous.frame.maxY, 12, accuracy: 1)
     }
 
     // MARK: - Support
@@ -340,7 +346,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
 
     /// The speed or pitch named `label` among a place's own settings, as
     /// VoiceOver is given it: one adjustable element with the row's name and
-    /// value (`PhoneSteppedAdjustment`). XCUITest counts such an element as
+    /// value (`adjustableElement`). XCUITest counts such an element as
     /// `Other`; the slider inside it has no name, so `sliders[label]` finds
     /// nothing, whether the row shows or not (train 1221-1947).
     private func adjustable(_ label: String, in app: XCUIApplication) -> XCUIElement {
