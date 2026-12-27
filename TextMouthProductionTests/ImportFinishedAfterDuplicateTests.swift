@@ -474,6 +474,47 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "a skipped copy said it finished importing: \(heard.map(\.words))")
     }
 
+    /// A save replaces the book's checksum. The original from another
+    /// path must still ask before joining the library, and never count as
+    /// a file already kept for purposes of deleting the source (FU126).
+    func testAnEditedRecordingsOriginalFromAnotherFolderStillAsks() async throws {
+        let sources = try makeSandboxDirectory("original-audio")
+        let original = sources.appendingPathComponent("Minutes.wav")
+        let copy = try makeSandboxDirectory("second-audio").appendingPathComponent("Meeting.wav")
+        try ToneWriting.writeWAVE([.silence(3)], to: original, sampleRate: 8_000)
+        try FileManager.default.copyItem(at: original, to: copy)
+        model.importFiles(urls: [original], toFolder: folderPath)
+        waitForQueuedImports(in: self.model)
+        let first = try XCTUnwrap(model.library.books.first)
+        do {
+            let session = try await AudioEditSession.open(bookID: first.id, in: model)
+            defer { session.close() }
+            for end in [2.0, 1.0] {
+                try await session.perform(.trimEnd(at: end))
+                _ = try await session.save()
+            }
+        }
+        let saved = try XCTUnwrap(model.bookByID(first.id))
+        XCTAssertNotEqual(saved.md5Hash, first.md5Hash)
+        XCTAssertEqual(saved.audioImportHash, first.md5Hash)
+        XCTAssertEqual(try BookInfo.load(from: saved.tmbDirectory).metadata.audioImportHash, first.md5Hash)
+        let library = model
+        let verified = await OffMainWork.run { library.lookForFile(withChecksum: first.md5Hash) }
+        XCTAssertEqual(verified, .none)
+        model.importFiles(urls: [copy], toFolder: folderPath)
+        waitForQueuedImports(in: self.model)
+        XCTAssertEqual(model.library.books.count, 1)
+        XCTAssertEqual(model.importDecisions.waiting.count, 1)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(model.bookByID(first.id)?.md5Hash, saved.md5Hash)
+        XCTAssertEqual(try FileImportService.md5Hash(of: copy), first.md5Hash)
+        // A copy actually held still comes first, even when listed last.
+        let exact = first.withID(UUID())
+        model.library.books.append(exact)
+        XCTAssertEqual(model.duplicateMatch(for: first.withID(UUID()))?.id, exact.id)
+    }
+
     // MARK: - A Duplicate Kept
 
     /// Add Anyway (Keep Both) says the import finished once, after the copy

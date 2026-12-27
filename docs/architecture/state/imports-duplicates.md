@@ -268,6 +268,11 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 
 - A row's checksum says which books may be the same, never that they are: `LibraryViewModel.lookForFile(withChecksum:)` reads the book's own files (`BookFileReading`) and answers `.held`, `.none` or `.unproven`.
   A row whose checksum is certainly another file's gets its own (`correctChecksum(of:to:)`, log tag `CHECKSUM_CORRECTED`).
+- The first save that changes an audiobook's checksum keeps the import's in `Book.audioImportHash`, in its row and package record (FU126).
+  Sync sends the pair as `audioChecksums`, a `bookValue` with the backup's stamp.
+  An older reader would drop an extra field in the content entry and send the result back.
+  `duplicateMatch(for:)` asks about the original even from a different folder, giving a copy with matching current bytes precedence.
+  This extra checksum can never justify skipping a file or deleting an original.
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
 - Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
   An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.

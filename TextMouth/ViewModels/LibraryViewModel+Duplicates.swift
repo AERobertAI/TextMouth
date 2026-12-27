@@ -90,7 +90,12 @@ extension LibraryViewModel {
         // Only the library's own books: a feed's item may carry the same file
         // as a book, as two shows can carry one file (FR11).
         let others = library.libraryBooks.lazy.filter { $0.id != book.id }
-        return others.first { $0.md5Hash == book.md5Hash } ?? others.first(where: isFromSameSource)
+        // An edited recording can still be this import's earlier copy.
+        // Only the question uses this evidence, never lookForFile or Delete.
+        if let exact = others.first(where: { $0.md5Hash == book.md5Hash }) { return exact }
+        if book.format.isAudio, !book.md5Hash.isEmpty,
+           let edited = others.first(where: { $0.format.isAudio && $0.audioImportHash == book.md5Hash }) { return edited }
+        return others.first(where: isFromSameSource)
             ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
     }
 

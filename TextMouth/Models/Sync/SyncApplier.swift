@@ -241,7 +241,7 @@ private struct SyncApplier {
         // The manifest's name is read first, so a book whose version stands costs no decoding.
         guard let entry = entries[.book(id, .content)],
               let manifest = entry.value["manifest"]?.stringValue, manifest != held[id]?.manifest,
-              let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) else { return }
+              let content = SyncContent.read(entry.value, checksums: entries[.audioChecksums(id)]?.value) else { return }
         contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
     }
 
@@ -520,14 +520,14 @@ private struct SyncApplier {
                 continue
             }
             guard let contentEntry = group[.book(id, .content)],
-                  let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
+                  let content = SyncContent.read(contentEntry.value, checksums: group[.audioChecksums(id)]?.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
             if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) {
                 checksumsHeldHere.insert(content.md5Hash)
                 continue
             }
             let made = applyAside(to: Book(
-                id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
+                id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash, audioImportHash: content.audioImportHash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration
             ))
             candidates.append((SyncNewBook(book: made.book, content: content), made.keys.union([.book(id, .content)]), made.records))

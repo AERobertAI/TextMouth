@@ -231,7 +231,7 @@ extension LibraryViewModel {
         haveSharingBooksFollow(library.books[row], toFile: saved.bookFilePath, index: analysis, editedHash: saved.hash)
         library.books[row].filePath = saved.bookFilePath
         if let hash = saved.hash {
-            library.books[row].md5Hash = hash
+            library.books[row].takeEditedAudioHash(hash)
         }
         library.books[row].applyContentAnalysis(analysis, cacheFormatVersion: nil)
         // The save that finishes now may have had the library written before

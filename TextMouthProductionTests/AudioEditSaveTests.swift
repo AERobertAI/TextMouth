@@ -197,6 +197,7 @@ final class AudioEditSaveTests: XCTestCase {
             XCTAssertEqual(saved.title, original.title)
             XCTAssertEqual(saved.bookFileURL, outcome.book.bookFileURL)
             XCTAssertEqual(saved.md5Hash, hash)
+            XCTAssertEqual(saved.audioImportHash, original.md5Hash)
             XCTAssertEqual(try XCTUnwrap(saved.audioDuration), 2, accuracy: 0.03)
         }
     }

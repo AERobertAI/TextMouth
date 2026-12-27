@@ -104,6 +104,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var format: BookFormat
         var filePath: String = ""
         var md5Hash: String = ""
+        var audioImportHash: String?
         var folderPath: String = ""
         var dateAdded: Date
         var lastOpened: Date? = nil
@@ -168,6 +169,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.author = author
             c.filePath = filePath
             c.md5Hash = md5Hash
+            c.audioImportHash = audioImportHash
             c.folderPath = folderPath
             c.lastOpened = lastOpened
             c.readingPosition = readingPosition
@@ -261,6 +263,20 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         get { storage.md5Hash }
         set { makeUnique(); storage.md5Hash = newValue }
         _modify { makeUnique(); yield &storage.md5Hash }
+    }
+    /// The file as imported, once an audio edit changes its checksum.
+    /// It can prompt a duplicate question, never prove a copy is kept.
+    var audioImportHash: String? {
+        get { storage.audioImportHash }
+        set { makeUnique(); storage.audioImportHash = newValue }
+    }
+
+    /// Keep the first checksum across successive edits, including saves
+    /// that finish on the next launch and rows sharing the file (FU126).
+    mutating func takeEditedAudioHash(_ hash: String) {
+        guard hash != md5Hash else { return }
+        if audioImportHash == nil, !md5Hash.isEmpty { audioImportHash = md5Hash }
+        md5Hash = hash
     }
     /// e.g. "Fiction/Sci-Fi" or "" for root
     var folderPath: String {
@@ -761,6 +777,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
+        case audioImportHash
         case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, marginReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
@@ -798,6 +815,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encode(storage.format, forKey: .format)
         try container.encode(storage.filePath, forKey: .filePath)
         try container.encode(storage.md5Hash, forKey: .md5Hash)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.audioImportHash, .audioImportHash, to: &container)
         try container.encode(storage.folderPath, forKey: .folderPath)
         try container.encode(storage.dateAdded, forKey: .dateAdded)
         try container.encodeIfPresent(storage.lastOpened, forKey: .lastOpened)
@@ -858,6 +876,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.format == rhs.storage.format
             && lhs.storage.filePath == rhs.storage.filePath
             && lhs.storage.md5Hash == rhs.storage.md5Hash
+            && lhs.storage.audioImportHash == rhs.storage.audioImportHash
             && lhs.storage.folderPath == rhs.storage.folderPath
             && lhs.storage.dateAdded == rhs.storage.dateAdded
             && lhs.storage.lastOpened == rhs.storage.lastOpened
@@ -957,6 +976,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         format: BookFormat,
         filePath: String,
         md5Hash: String,
+        audioImportHash: String? = nil,
         folderPath: String = "",
         dateAdded: Date = Date(),
         lastOpened: Date? = nil,
@@ -1017,6 +1037,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.format = format
         storage.filePath = filePath
         storage.md5Hash = md5Hash
+        storage.audioImportHash = audioImportHash
         storage.folderPath = folderPath
         storage.dateAdded = dateAdded
         storage.lastOpened = lastOpened
@@ -1083,7 +1104,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
                  .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .marginReading, .webSource,
-                 .formattedTextScope:
+                 .formattedTextScope, .audioImportHash:
                 unreadable[key.stringValue] = raw
             default: break
             }
@@ -1097,6 +1118,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.format = try container.decode(BookFormat.self, forKey: .format)
         storage.filePath = try container.decode(String.self, forKey: .filePath)
         storage.md5Hash = try container.decode(String.self, forKey: .md5Hash)
+        storage.audioImportHash = fields.optionalValue(.audioImportHash) { $0.isEmpty ? nil : $0 }
         storage.folderPath = try container.decode(String.self, forKey: .folderPath)
         storage.dateAdded = try container.decode(Date.self, forKey: .dateAdded)
         storage.lastOpened = try container.decodeIfPresent(Date.self, forKey: .lastOpened)
@@ -2134,6 +2156,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.metadata.tableReading = tableReading
         info.metadata.marginReading = marginReading
         info.metadata.details = details.stored
+        info.metadata.audioImportHash = audioImportHash
         info.metadata.webSource = webSource
         return info
     }
@@ -2166,6 +2189,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             format: metadata.format,
             filePath: filePath,
             md5Hash: metadata.md5Hash,
+            audioImportHash: metadata.audioImportHash,
             folderPath: folderPath,
             dateAdded: metadata.dateAdded,
             lastOpened: metadata.lastOpened,

@@ -196,6 +196,10 @@ extension Book {
         // Read from another file, the ISBN would make another edition a copy in Find Duplicate Books, which reads the new
         // file's once the row has none.
         if md5Hash != content.md5Hash { epubISBN = nil }
+        // An older device can send these same files without the original's checksum.
+        if !format.isAudio || md5Hash != content.md5Hash || content.audioImportHash != nil {
+            audioImportHash = format.isAudio ? content.audioImportHash : nil
+        }
         if !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
         totalWordCount = content.totalWordCount ?? totalWordCount
         audioDuration = content.audioDuration ?? audioDuration

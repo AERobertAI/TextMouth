@@ -260,6 +260,13 @@ actor SyncEngine {
             if let key = pair.key.audioPlaceKey, pair.value["audioPlace"] != nil || registers.entries[key] != nil {
                 companions.append(SyncEntry(key: key, value: pair.value["audioPlace"] ?? .null, stamp: stamp, byHand: false))
             }
+            // The same stamp as the backup, so this hint can never bring
+            // back a removed book that the backup itself wouldn't.
+            if case .book(let id, .content) = pair.key, let original = pair.value["audioImportHash"],
+               let file = pair.value["md5Hash"] {
+                let hashes = JSONValue.object(["audioImportHash": original, "md5Hash": file])
+                companions.append(SyncEntry(key: .audioChecksums(id), value: hashes, stamp: stamp, byHand: false))
+            }
             return entry
         }
         outgoing += companions
@@ -647,7 +654,7 @@ actor SyncEngine {
 
     /// The winning content of every book in the registers: the version of each book the store holds now.
     func contents() -> [UUID: SyncContent] {
-        Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) })
+        Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) }, entries: registers.entries)
     }
 
     /// The winning content of every book that no device removed, for the library to bring back a book whose package
@@ -666,11 +673,12 @@ actor SyncEngine {
     }
 
     /// The contents among `values`, by book.
-    private static func contents<Values: Sequence>(in values: Values) -> [UUID: SyncContent]
+    private static func contents<Values: Sequence>(in values: Values, entries: [SyncKey: SyncEntry] = [:]) -> [UUID: SyncContent]
     where Values.Element == (key: SyncKey, value: JSONValue) {
         var found: [UUID: SyncContent] = [:]
         for (key, value) in values {
-            if case .book(let id, .content) = key, let content = SyncValueCoding.decode(SyncContent.self, from: value) {
+            if case .book(let id, .content) = key,
+               let content = SyncContent.read(value, checksums: entries[.audioChecksums(id)]?.value) {
                 found[id] = content
             }
         }

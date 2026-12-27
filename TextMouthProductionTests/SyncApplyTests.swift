@@ -198,6 +198,27 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(removed.booksToAdd.isEmpty)
     }
 
+    /// A synced edit remembers its import in a new row and in a row
+    /// whose files are updated. Only a different book loses it (FU126).
+    func testTheOriginalChecksumFollowsTheEditedFile() throws {
+        var original = Fixtures.book(format: .audio, md5: "import")
+        var edited = original
+        edited.takeEditedAudioHash("edited")
+        let content = SyncContent(manifest: "edit", of: edited)
+        let versions = Fixtures.presence(of: edited, wall: 1) + [
+            Fixtures.entry(.book(edited.id, .content), SyncValueCoding.json(content), wall: 2)
+        ]
+        let new = try XCTUnwrap(apply(versions, to: Library()).booksToAdd.first?.book)
+        XCTAssertEqual(new.audioImportHash, original.md5Hash)
+        XCTAssertEqual(new.md5Hash, edited.md5Hash)
+        original.takeFiles(of: content)
+        XCTAssertEqual(original.audioImportHash, new.audioImportHash)
+        original.takeFiles(of: Fixtures.content(of: edited, manifest: "older reader"))
+        XCTAssertEqual(original.audioImportHash, "import")
+        original.takeFiles(of: Fixtures.content(of: Fixtures.book(format: .audio, md5: "other")))
+        XCTAssertNil(original.audioImportHash)
+    }
+
     /// A book this library has under another ID (imported on both) stays one book. The merge names its checksum, for the
     /// library to look whether its own file really has it (B269).
     func testBookImportedOnBothStaysOne() {

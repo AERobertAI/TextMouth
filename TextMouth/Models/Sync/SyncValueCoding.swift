@@ -128,11 +128,36 @@ extension SyncKey {
         return .bookValue(id, name: "audioPlace" + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
     }
 
-    /// No marker belongs in an older reader's bookmark, even in the baseline.
+    /// An older version projects content through the fields it knows, so
+    /// any extra field there would be lost and sent back as a new backup.
+    static func audioChecksums(_ id: UUID) -> SyncKey {
+        .bookValue(id, name: "audioChecksums")
+    }
+
+    /// Keep the old wire fields even in the baseline.
     func wireValue(_ value: JSONValue) -> JSONValue {
-        guard case .bookmark = self, case .object(var fields) = value, fields["audioPlace"] != nil else { return value }
-        fields["audioPlace"] = nil
+        let name: String
+        switch self {
+        case .bookmark: name = "audioPlace"
+        case .book(_, .content): name = "audioImportHash"
+        default: return value
+        }
+        guard case .object(var fields) = value, fields[name] != nil else { return value }
+        fields[name] = nil
         return .object(fields)
+    }
+}
+
+extension SyncContent {
+    /// Read the import checksum only for the corresponding recording.
+    /// An older device can upload a new transcript or cover without
+    /// repeating the companion. A replacement changes the audio checksum.
+    static func read(_ value: JSONValue, checksums: JSONValue?) -> SyncContent? {
+        guard var content = SyncValueCoding.decode(Self.self, from: value) else { return nil }
+        if content.format.isAudio, checksums?["md5Hash"]?.stringValue == content.md5Hash {
+            content.audioImportHash = checksums?["audioImportHash"]?.stringValue
+        }
+        return content
     }
 }
 
