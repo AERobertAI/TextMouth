@@ -252,6 +252,8 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
   - Persian, Cantonese, Taiwanese and Ethiopic: signs from the rule books of each, which the file's comments name (B317).
 - A table whose sign for an unknown character has eight dots, as the Swedish, Sami, and Lithuanian ones have, gets the character's code instead (`spell_unknown_characters`, B316).
   So does each character that the tables of Persian, Ethiopic and Chinese write in eight dots (`computer_signs`, B317), but Latin letters have the six-dot alphabet (`put_latin_letter`).
+- In 23 other tables @ has six dots except in computer braille.
+  `mend_computer_addresses` writes the ASCII characters of an eight-dot address in the six-dot code its indicators name, American or British (B349).
 - Persian print is settled before liblouis has it (`settle_persian`): Latin words get the sign that sets them off, and a half-space (U+200C) becomes a blank or nothing.
   `BrailleTranslator.prepared` takes out characters that nobody sees, but not a Persian text's half-space before a letter.
 - Taiwan's phonetic letters are joined into syllables, whose cells have no sign of their own in the tables (`settle_zhuyin`).

@@ -304,6 +304,26 @@ final class BrailleDocumentWriterTests: XCTestCase {
             .filter { !$0.isEmpty }
     }
 
+    /// An address in the imprint used to stop both exports at @ (B349). Check
+    /// the contents of each file, including the paragraphs on either side.
+    func testOneEmailAddressDoesNotStopTheBook() throws {
+        #if os(macOS)
+        let table = "mac:hi.tbl"
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no Hindi table")
+        #else
+        let table = "hi.tbl"
+        #endif
+        let blocks = ["one", "info@example.org", "two"].map { BrailleBlock.paragraph(text: $0) }
+        let settings = options(table)
+        let brf = try BrailleDocumentWriter.brf(of: blocks, options: settings, workingIn: work)
+        let pef = try BrailleDocumentWriter.pef(of: blocks, metadata: sampleMetadata, options: settings, workingIn: work)
+        assertWorkFolderEmpty()
+        for row in ["ONE", "_+INFO@EXAMPLE.ORG_:", "TWO"] {
+            XCTAssertTrue(String(decoding: brf, as: UTF8.self).contains(row), row)
+            XCTAssertTrue(String(decoding: pef, as: UTF8.self).contains(try cells(row)), row)
+        }
+    }
+
     /// TextMouth reads back the BRF and the PEF it writes for characters a
     /// table lacks (review finding M6). With Grade 2, liblouis writes
     /// Cyrillic, Chinese, and an emoji as escapes whose backslash is the

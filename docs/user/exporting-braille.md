@@ -99,13 +99,15 @@ While the check runs, the Export button's hint is "Exports the checked items onc
 The export then writes with the table the pop-ups show once the check has passed, or the one they went back to.
 
 ## Eight-dot braille characters
-<!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 Braille characters already in a book's text are written as themselves with nearly every table, and eight-dot ones as their six-dot part.
-A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
+If a table still writes an ordinary character as an eight-dot cell, the export stops and names the character.
 When no one character is to blame, the sentence names the cell's dots.
-Some tables, among them the Welsh ones, Korean without contractions, and most of India's, write an address with @ or a capital in it, "info@example.org", in eight-dot computer braille, so a book holding one fails to export with them; the other books export.
-Outside such an address, letters, brackets, quotation marks, and dashes fail no book: TextMouth writes them in six dots with every table.
+
+An address with @ or a capital, such as "Reader@example.org", no longer stops a book's export in Welsh, uncontracted Korean, most of India's languages and several other codes.
+TextMouth uses the six-dot signs of the computer code the table chose for the address.
+If you add the file back to TextMouth, some tables read the address in the book's own alphabet.
 
 ## The braille layout
 <!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines; src: TextMouth/Services/Export/BrailleExportWriters.swift -->

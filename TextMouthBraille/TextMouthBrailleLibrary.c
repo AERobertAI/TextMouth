@@ -7262,6 +7262,33 @@ put_british_address(const widechar *print, int start, int end, cell_list *out) {
 }
 
 /*
+ * Writes one printable ASCII character in American computer braille
+ * (BANA, Computer Braille Code, 2000, §§2.2, 4.2–4.4 and pp. 53–60).
+ * A shift changes @ to a grave accent, [ to { and so on. Two capitals
+ * take a lock, even with digits or punctuation between them.
+ */
+static void
+put_american_sign(const widechar *print, int i, int end, int *capitals, cell_list *out) {
+	widechar c = print[i];
+	if (is_print_capital(c)) {
+		if (!*capitals) {
+			int next = i + 1;
+			while (next < end && print[next] <= '~' && !is_print_letter(print[next])) next++;
+			*capitals = next < end && print[next] >= 'A' && print[next] <= 'Z';
+			put_letters(out, *capitals ? "_>" : "_");
+		}
+		c |= 0x20;
+	} else if (is_print_letter(c) && *capitals) {
+		put_letters(out, "_<");
+		*capitals = 0;
+	} else if (c == '_' || c == '`' || c > 'z') {
+		put_cell(out, CELL_456);
+		if (c != '_') c -= 0x20;
+	}
+	put_cell(out, letter_cell((char)c));
+}
+
+/*
  * Writes a file or expression like ".cat" or "=it", whose first cells
  * liblouis also gives to italic "cat" or "kit". Keep the whole name in
  * computer braille (EBAE Appendix C §3), leaving literary marks outside
@@ -7280,16 +7307,7 @@ put_literal_word(const widechar *print, int i, int count, cell_list *out) {
 	put_letters(out, "_+");
 	for (; i < end; i++) {
 		out->at = i;
-		/* Shift one capital, or lock two or more until release (§3f). */
-		int capital = is_print_capital(print[i]);
-		if (capital && !capitals) {
-			capitals = i + 1 < end && is_print_capital(print[i + 1]);
-			put_letters(out, capitals ? "_>" : "_");
-		} else if (!capital && capitals) {
-			put_letters(out, "_<");
-			capitals = 0;
-		}
-		put_cell(out, letter_cell((char)(capital ? print[i] | 0x20 : print[i])));
+		put_american_sign(print, i, end, &capitals, out);
 	}
 	put_letters(out, "_:");
 	return end;
@@ -7397,6 +7415,63 @@ end_mending(const cell_list *out, translation *t) {
 	free(t->chars);
 	t->chars = out->cells;
 	t->length = out->count;
+}
+
+/*
+ * In 23 tables @ already has six dots in prose (B349). In an address
+ * liblouis selects computer braille (compbrl) and writes @ with dot 7.
+ * B316's code for an unknown character doesn't apply. Use the six-dot
+ * signs of the code the table chose, American ⠸⠬ … ⠸⠱ or British ⠠⠬ … ⠠⠬
+ * (CBC §11.1 and British Braille §5.3). Both cells of each indicator have
+ * one place in print, unlike a literal "_:" in an address. Return 0 on
+ * allocation failure, leaving t empty.
+ */
+static int
+mend_computer_addresses(const widechar *print, int count, translation *t) {
+	cell_list out = {0};
+	int copied = 0, next = 0;
+	for (int i = 0; i + 1 < t->length; i++) {
+		widechar prefix = t->chars[i];
+		int british = prefix == CELL_6;
+		if ((!british && prefix != CELL_456) || t->chars[i + 1] != CELL_346 || t->input_pos[i] != t->input_pos[i + 1]) continue;
+		int start = t->input_pos[i], first = i + 2, stop = first;
+		int eight = 0;
+		/* Grade 3 can put two words between one pair of indicators,
+		   as in "one A-b@c.org". A blank does not end the code. */
+		for (; stop + 1 < t->length; stop++) {
+			if (t->chars[stop] == prefix && t->chars[stop + 1] == (british ? CELL_346 : CELL_156) &&
+					t->input_pos[stop] == t->input_pos[stop + 1]) break;
+			if ((t->chars[stop] & OWN_DOTS) && t->chars[stop] != CELL_ESCAPE) eight = 1;
+		}
+		i = stop;
+		if (!eight || stop + 1 >= t->length) continue;
+		/* The print spans must be disjoint and fit in the record. */
+		if (start < next || t->input_pos[stop] < start || t->input_pos[stop] >= count) continue;
+		int end = t->input_pos[stop] + 1;
+		/* Keep everything but the failed address, including its indicators
+		   and the table's own non-ASCII letters. The longest replacement
+		   is a two-cell change of case and one letter. */
+		if (!out.cells && !begin_mending(&out, (size_t)t->length + 3 * (size_t)count, t)) return 0;
+		put_cells(&out, t->chars, copied, first);
+		int capitals = 0;
+		for (int at = start, k = first; at < end; at++) {
+			int from = k;
+			while (k < stop && t->input_pos[k] <= at) k++;
+			if (print[at] <= ' ' || print[at] > '~') put_cells(&out, t->chars, from, k);
+			else if (!british) put_american_sign(print, at, end, &capitals, &out);
+			else if (!put_computer_sign(print[at], &capitals, &out)) put_cells(&out, t->chars, from, k);
+		}
+		next = end;
+		copied = stop;
+	}
+	if (out.cells) {
+		put_cells(&out, t->chars, copied, t->length);
+		end_mending(&out, t);
+		/* As with spell_unknown_characters, only the old cells had positions. */
+		free(t->input_pos);
+		t->input_pos = NULL;
+	}
+	return 1;
 }
 
 /* The letters of "com". */
@@ -7951,7 +8026,7 @@ mend_ueb_cells(const widechar *print, int count, translation *t) {
 static int
 mend(const char *table, const table_emphasis *emphasis, const widechar *print, int count, translation *t, int *starts) {
 	switch (emphasis->rules) {
-	case RULES_OTHER: return 1;
+	case RULES_OTHER: return mend_computer_addresses(print, count, t);
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
 	default:
 		if (!mend_addresses(emphasis->rules, print, count, t) || !spell_com(print, count, t)) return 0;

@@ -324,6 +324,7 @@ final class BrailleExportSignsTests: XCTestCase {
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
             + "\u{2039}\u{203A}\u{20AC}\u{2610}\u{1F642}"
         let prints = marks.flatMap { mark in ["\(mark)", "a\(mark)b", "a \(mark) b", "1\(mark)", "\(mark)1", "(\(mark))", "a\(mark)\u{2013}b"] }
+            + ["info@example.org", "Reader_1@example.org", "www.example.org/Q"]
         var tables = BrailleTableCatalog.bundledAll.map(\.id)
         #if os(macOS)
         let names = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl", "zh_HK.tbl", "zh_TW.tbl"]
@@ -336,6 +337,40 @@ final class BrailleExportSignsTests: XCTestCase {
                 XCTFail("\(table) wrote eight dots for \(text) in \(row)")
             }
         }
+    }
+
+    /// With ".org" liblouis uses computer braille, where these tables gave @ and
+    /// capitals dot 7. Keep the indicators even when @ is first or last, and the
+    /// literary sign outside them (B349). Test the caps lock across a number
+    /// and all three hyphens even in Grade 3 (CBC §§2, 4 and British §§2.7, 5.3).
+    func testAddressesUseTheSixDotSignsOfTheirComputerCode() throws {
+        let print = [
+            "info@example.org @", "@site.org", "site.org@", "Reader_1@example.org", "a@b.org/1?q=a",
+            "A2B@a.org", "A---a@b.org", "x@a.org @ b@c.org",
+        ]
+        for name in ["hi.tbl", "ko-g1.ctb", "grc-international-en.utb"] {
+            XCTAssertEqual(try written(print, tableOfThisDevice(name)), [
+                "_+INFO@EXAMPLE.ORG_: @A", "_+@SITE.ORG_:", "_+SITE.ORG@_:", "_+_READER__1@EXAMPLE.ORG_:", "_+A@B.ORG/1?Q=A_:",
+                "_+_>A2B@_<A.ORG_:", "_+_A---A@B.ORG_:", "_+X@A.ORG_: @A _+B@C.ORG_:",
+            ], name)
+        }
+        for name in ["cy-cy-g1.utb", "cy.tbl", "en-g3.ctb"] {
+            XCTAssertEqual(try written(print, tableOfThisDevice(name)), [
+                ",+INFO!EXAMPLE4ORG,+ !", ",+!SITE4ORG,+", ",+SITE4ORG!,+", ",+,R;EADER+*!EXAMPLE4ORG,+", ",+A!B4ORG/*5Q7A,+",
+                ",+,A<B!;A4ORG,+", ",+,A---;A!B4ORG,+", ",+X!A4ORG,+ ! ,+B!C4ORG,+",
+            ], name)
+        }
+        // Grade 3 puts the word before this address inside the same pair of indicators.
+        XCTAssertEqual(try written(["one A-b@c.org"], tableOfThisDevice("en-g3.ctb")), [",+ONE ,A-;B!C4ORG,+"])
+    }
+
+    /// Only ASCII signs in a failed address change. Keep the table's multiple
+    /// cells for a Korean syllable and a literal eight-dot cell in the print.
+    func testAddressKeepsTheTablesOtherLettersAndTheReadersCells() throws {
+        try assertCells([
+            ("한글@cd.org", brailleCells("_+J<3@[1@CD.ORG_:")),
+            ("x@b.org⡈", brailleCells("_+X@B.ORG") + "⡈" + brailleCells("_:")),
+        ], tableOfThisDevice("ko-g1.ctb"))
     }
 
     /// These tables gave @ and ^ eight dots. Keep the same code liblouis writes for
