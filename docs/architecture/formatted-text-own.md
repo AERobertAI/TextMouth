@@ -21,9 +21,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `bookPath(of:)` is the one door from an address to a path.
   It takes only the page's scheme, the host `book`, and the prefix `/own/`, and undoes each name's escapes once.
   A name that is empty, `.` or `..`, or holds a slash, a backslash, or a control character (`isSafeName`) makes no path, so `%2e%2e`, `%2F`, and `%5C` are refused as their plain forms are; a name escaped twice stays a literal name, which no book holds.
-- `resource(at:)` checks the path again (`isInsideTheBook`) and refuses an audio file.
+- `resource(at:maximumBytes:)` checks the path again (`isInsideTheBook`) and refuses an audio file.
 - An EPUB opens through `EPUBParser.openArchive`, which refuses a locked archive and one too large unpacked, and is read under `ArchiveEntryLimits`; a DAISY 2.02 book is a folder or a ZIP archive.
-- In a folder, `admit(_:in:)` follows symbolic links and refuses a file outside the folder, one that is no plain file, and one over its entry's limit.
+- In a folder, `admit(_:in:maximumBytes:)` follows symbolic links and refuses a file outside the folder, one that is no plain file, and one over its limit.
 - An HTML book serves its own file alone, never what is beside it in its package.
 - A web archive serves its main page as `page.html`, and its pictures and style sheets by number, as `web/<n>`, up to 32 MB in all (`maximumWebFileBytes`, an estimate).
   Nothing else of the archive is read, and no address in it is fetched.
@@ -73,7 +73,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.
 - `refuseOwnPage(why:)` logs `FORMATTED_ALIGNMENT: chapter=N generated=WHY`, remembers the chapter's text in `ownRefused`, and loads TextMouth's page of the chapter.
-  `WHY` is one fixed word: `document` (no map, or no address), `load` (the load failed: the file is missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (the words lined up poorly), `setup` (`setupAligned` failed), `page`, or `process`.
+  `WHY` is one fixed word: `document` (no map, an oversized web archive page, or no address), `load` (the load failed: the file is missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (the words lined up poorly), `setup` (`setupAligned` failed), `page`, or `process`.
   `page` is a page shown alone with none of the document's words, and refuses only that page.
   `process` is a document whose web process ended again before its reload was ready: TextMouth's lighter page takes its place, and only that page's process ending too leaves the chapter unshown.
 - A failed load of a book's document is no bug, unlike one of TextMouth's pages: it logs no `FORMATTED_LOAD_FAILED`.
@@ -137,12 +137,13 @@ A turn takes about 30 ms on a Mac, and lining up alone about 190 ms in a 2 MB do
 - A page with none of the document's words is shown as TextMouth writes it, and only that page (`refuseOwnPage(why:keepsTrying:)`).
 
 ## The second policy and the script's part
-<!-- id: formatted-text-own-lockdown; keys: ownContentSecurityPolicy, maximumDocumentBytes, allowsNavigation, ownDocument, awaitsLoad, meta refresh, prepare, link message; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
+<!-- id: formatted-text-own-lockdown; keys: ownContentSecurityPolicy, maximumDocumentBytes, allowsNavigation, ownDocument, awaitsLoad, meta refresh, prepare, link message; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
 
 The lockdown of [The formatted Book content](formatted-text.md#the-lockdown) holds for a book's document: the content rules, no page script, the non-persistent store, and the navigation rule.
 - A book's file is served with its own policy, `ownContentSecurityPolicy(usesBookStyle:)`: `default-src 'none'; img-src textmouth-page: data:`, and with the book's style on `style-src 'unsafe-inline' textmouth-page:; font-src textmouth-page: data:`, off `style-src 'unsafe-inline'`.
   So no script, sound, video, frame, object, or fetch loads from anywhere; pictures, style sheets, and fonts come from the book alone.
-- The document itself is held to 2 MB (`maximumDocumentBytes`, an estimate), checked once the file is read; a larger one fails its load.
+- The reader checks the document's 2 MB limit (`FormattedBookFiles.maximumDocumentBytes`, an estimate) against the file size or ZIP entry's unpacked size before reading, then checks the bytes it read.
+  A web archive gives its page's size only once the property list opens, so the reader checks it then, before keeping any pictures or style sheets.
 - `allowsNavigation(to:isOwnLoad:ownDocument:)` lets the view load its page's address or the document it is loading, with no fragment, and nothing else of the book's: a link within the book is cancelled, and the coordinator moves the view itself.
   A load is the view's own only while one the coordinator asked for awaits its document (`awaitsLoad`, cleared when it commits), so a document's `meta` refresh, which comes after, is refused.
 - TextMouth's style sheet for a document (`FormattedTextScript.ownStyleSheet(usesBookStyle:)`) hides form fields, the document's own buttons, sound, video, frames, objects, and embeds, keeps a picture within the view, and outlines a focused block.

@@ -240,6 +240,11 @@ actor FormattedBookFiles {
     /// before its number among those the archive holds.
     static let webFilePrefix = "web/" // l10n: no (a path)
 
+    /// The most bytes a book's own document may hold and still be shown:
+    /// about ten times the 200,000 characters of a page for its markup.
+    /// A larger one is shown as TextMouth writes it.
+    static let maximumDocumentBytes = 2_000_000
+
     /// The most bytes of a web archive's pictures and style sheets that
     /// are kept for its page: 32 MB (an estimate, for the iPhone's
     /// memory). The files past it are not served, and their places in the
@@ -381,21 +386,31 @@ actor FormattedBookFiles {
         }
     }
 
-    /// The file at `path` of the book.
+    /// The file at `path` of the book. Check a document's size before
+    /// reading it and again for a file that grew or an inexact ZIP size.
     /// - Throws: `Refusal`, or the error reading the file threw.
-    func resource(at path: String) throws -> Resource {
+    func resource(at path: String, maximumBytes: Int = .max) throws -> Resource {
         try Self.checkPath(path)
-        return try DatalessFiles.withoutDownloading { try read(path) }
+        let file = try DatalessFiles.withoutDownloading { try read(path, maximumBytes: maximumBytes) }
+        guard file.data.count <= maximumBytes else { throw Refusal.tooLarge }
+        return file
     }
 
     /// Reads the file at `path`, a path inside the book.
-    private func read(_ path: String) throws -> Resource {
+    private func read(_ path: String, maximumBytes: Int) throws -> Resource {
         switch source.kind {
         case .htmlFile:
             // The book is its one file: nothing beside it in its package
             // (the book's record, its text) is the book's own.
             guard path == source.fileURL.lastPathComponent else { throw Refusal.noSuchFile }
-            return resource(path, try DocumentByteLimit.contents(of: source.fileURL))
+            let limit = min(Int64(maximumBytes), DocumentByteLimit.current)
+            do {
+                return try DocumentByteLimit.$current.withValue(limit) {
+                    resource(path, try DocumentByteLimit.contents(of: source.fileURL))
+                }
+            } catch is DocumentTooLargeError {
+                throw Refusal.tooLarge
+            }
         case .webArchive:
             guard let page = openedWebPage() else { throw Refusal.noSuchFile }
             if path == Self.webPageName { return page }
@@ -406,7 +421,9 @@ actor FormattedBookFiles {
         case .epub, .daisy:
             guard let provider = openedProvider() else { throw Refusal.noSuchFile }
             if let folder = provider as? DirectoryFileProvider {
-                try Self.admit(path, in: folder.baseURL)
+                try Self.admit(path, in: folder.baseURL, maximumBytes: maximumBytes)
+            } else if maximumBytes != .max, let size = provider.byteCount(of: path), size > maximumBytes {
+                throw Refusal.tooLarge
             }
             return resource(path, try provider.readFile(at: path))
         }
@@ -426,13 +443,14 @@ actor FormattedBookFiles {
     /// once its symbolic links are followed, or that holds more than
     /// TextMouth reads from one file (`ArchiveEntryLimits`), which an
     /// archive's reader checks for itself.
-    static func admit(_ path: String, in base: URL) throws {
+    static func admit(_ path: String, in base: URL, maximumBytes: Int = .max) throws {
         let root = base.resolvingSymlinksInPath().path
         let target = base.appendingPathComponent(path).resolvingSymlinksInPath()
         guard target.path.hasPrefix(root.hasSuffix("/") ? root : root + "/") else { throw Refusal.outsideTheBook }
         let values = try target.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard values.isRegularFile == true else { throw Refusal.noSuchFile }
-        guard Int64(values.fileSize ?? 0) <= ArchiveEntryLimits.current.limit(forEntryAt: path) else {
+        let limit = min(Int64(maximumBytes), ArchiveEntryLimits.current.limit(forEntryAt: path))
+        guard Int64(values.fileSize ?? 0) <= limit else {
             throw Refusal.tooLarge
         }
     }
@@ -480,7 +498,8 @@ actor FormattedBookFiles {
     /// nothing else of the archive (its scripts, its frames) is read, and
     /// no address in it is ever fetched.
     ///
-    /// Nil for a main page of plain text (`webPageType`).
+    /// Nil for plain text or a page past the limit. The size of the
+    /// embedded page is known only after opening the property list.
     private func openedWebPage() -> Resource? {
         if let webPage { return webPage }
         var page: Resource?
@@ -488,6 +507,7 @@ actor FormattedBookFiles {
            let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
            let main = root["WebMainResource"] as? [String: Any], // l10n: no (a property list's key)
            let bytes = main["WebResourceData"] as? Data, // l10n: no (a property list's key)
+           bytes.count <= Self.maximumDocumentBytes,
            let type = Self.webPageType(main["WebResourceMIMEType"] as? String) { // l10n: no (a property list's key)
             let charset = (main["WebResourceTextEncodingName"] as? String) // l10n: no (a property list's key)
                 .flatMap { $0.isEmpty ? nil : $0 }

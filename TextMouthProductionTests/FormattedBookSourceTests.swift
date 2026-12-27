@@ -144,7 +144,7 @@ enum FormattedOwnBookFixtures {
 // MARK: - The Tests
 
 /// A book's own files for the formatted Book content (FR78's phase 5),
-/// with no web view: which document each chapter was read from, the map
+/// including which document each chapter was read from, the map
 /// kept in the Caches folder, the files as they are served, the files that
 /// are never served (outside the book, beside a one-file book, audio), and
 /// how the documents of the books in `TestData/` line up with their
@@ -312,6 +312,8 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertNil(chapter, "a document of several chapters names none of them")
         let page = try await files.resource(at: "content.html")
         XCTAssertEqual(page.contentType, "text/html")
+        let refused = await refusal { try await files.resource(at: "content.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
         let picture = try await files.resource(at: "images/dot.png")
         XCTAssertEqual(picture.data, Fixtures.dot)
 
@@ -361,6 +363,22 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertNil(unknown, "Without an order the page must not be guessed by name")
     }
 
+    /// The chapter limit applies before extraction. If the reader opens
+    /// the entry first, it sees the bad checksum instead of the limit.
+    func testTheDocumentLimitIsCheckedBeforeUnpacking() async throws {
+        let zip = try makeTemporaryZip(prefix: "OwnLimit", orderedEntries: [
+            TestZIPEntry("chapter.html", Data("<p>A long chapter.</p>".utf8)),
+            TestZIPEntry("dot.png", Fixtures.dot)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try setRecordedChecksum(of: "chapter.html", in: zip, to: 0)
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: zip), maps: try mapCache())
+        let refused = await refusal { try await files.resource(at: "chapter.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
+        let picture = try await files.resource(at: "dot.png")
+        XCTAssertEqual(picture.data, Fixtures.dot)
+    }
+
     /// A DAISY 2.02 book's ZIP archive that counts a file too few still
     /// shows the book's own document, as a sound one does: only an import
     /// refuses it (B76). An archive with a password shows none.
@@ -403,6 +421,10 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(document, FormattedBookFiles.Document(path: "story.html", isShared: false))
         let page = try await files.resource(at: "story.html")
         XCTAssertEqual(page.contentType, "text/html; charset=windows-1251")
+        let exact = try await files.resource(at: "story.html", maximumBytes: page.data.count)
+        XCTAssertEqual(exact, page)
+        let refused = await refusal { try await files.resource(at: "story.html", maximumBytes: 10) }
+        XCTAssertEqual(refused, .tooLarge)
         let record = await refusal { try await files.resource(at: "bookInfo.json") }
         XCTAssertEqual(record, .noSuchFile)
     }
@@ -452,6 +474,27 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertNil(FormattedBookFiles.webFileType("text/html"))
         XCTAssertNil(FormattedBookFiles.webFileType(nil))
         XCTAssertEqual(FormattedBookFiles.webFileType("IMAGE/SVG+XML"), "image/svg+xml")
+    }
+
+    /// The page alone counts, even in an archive larger than the limit.
+    /// A page a byte over has no map and keeps no pictures.
+    func testAWebArchiveChecksOnlyItsPageAgainstTheDocumentLimit() async throws {
+        let folder = try makeSandboxDirectory("WebPageLimit")
+        for size in [2_000_000, 2_000_001] {
+            let file = folder.appendingPathComponent("page\(size).webarchive")
+            let archive: [String: Any] = [
+                "WebMainResource": ["WebResourceData": Data(repeating: 32, count: size), "WebResourceMIMEType": "text/html"],
+                "WebSubresources": [
+                    ["WebResourceData": Fixtures.dot, "WebResourceURL": "dot.png", "WebResourceMIMEType": "image/png"]
+                ]
+            ]
+            try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
+            let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
+            let page = await files.document(forChapter: 0, of: 1)
+            let media = await files.webArchiveFiles()
+            XCTAssertEqual(page != nil, size == 2_000_000)
+            XCTAssertEqual(media != nil, size == 2_000_000)
+        }
     }
 
     /// A web archive whose main page is plain text has no document of its
