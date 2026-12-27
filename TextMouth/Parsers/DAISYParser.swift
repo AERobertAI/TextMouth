@@ -546,7 +546,7 @@ package enum DAISYParser {
             ?? url.deletingPathExtension().lastPathComponent
         let author = metadata.flatMap { $0.author.isEmpty ? nil : $0.author } ?? AuthorPlaceholder.unknownAuthor
 
-        let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: title, tables: TableExtraction.current?.lines())
         return DocumentContent(title: title, author: author, chapters: content.chapters)
     }
 

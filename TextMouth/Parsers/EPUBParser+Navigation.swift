@@ -465,7 +465,7 @@ extension EPUBParser {
             ?? (!documentTitle.isEmpty && documentTitle != bookTitle.whitespaceCollapsed
                 ? documentTitle : "Chapter \(document.number)") // l10n: no (stored id: a chapter title the book keeps as written, question 9)
         let chapter = try MarkdownDocParser.parseChapter(
-            markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true
+            markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true, tables: TableExtraction.current?.lines()
         )
         // A broken fragment can name a chapter with no headings. A later
         // section must keep its own target without also naming the start.

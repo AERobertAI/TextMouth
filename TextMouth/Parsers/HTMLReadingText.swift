@@ -92,6 +92,11 @@ package struct HTMLReadingText {
     /// Whether a block needing lines of its own (`ownLineTags`) was read,
     /// when this reading notes it (`notesOwnLineBlocks`).
     private var holdsOwnLineBlock = false
+    /// The rules of the document whose tables' cells are read after their
+    /// columns' names (FR25); nil in a reading that says no names.
+    private let namedFlow: PublicationSemantics.ReadingFlow?
+    /// What is said before the cells of the table being read.
+    private var columnNames: [ObjectIdentifier: String] = [:]
 
     /// Elements other than headings that the converter writes as plain text.
     private static let flattenedTags: Set<String> = ["pre", "code"]
@@ -108,11 +113,17 @@ package struct HTMLReadingText {
     /// A reading laid out as `layout`. The direct reader also records the
     /// headings it passes, placing each where its label begins. A reading
     /// that is given `leavingOut` skips those elements (and what they
-    /// hold), wherever they stand below the node it reads.
-    package init(layout: Layout = .flowing, recordsHeadings: Bool = false, leavingOut: [Element] = []) {
+    /// hold), wherever they stand below the node it reads. One that is given
+    /// `namingColumnsIn`, the rules of the document it reads, says the names
+    /// of its tables' columns where the extraction asks for them (FR25).
+    package init(
+        layout: Layout = .flowing, recordsHeadings: Bool = false, leavingOut: [Element] = [],
+        namingColumnsIn flow: PublicationSemantics.ReadingFlow? = nil
+    ) {
         self.layout = layout
         self.recordsHeadings = recordsHeadings
         leftOut = Set(leavingOut.map(ObjectIdentifier.init))
+        namedFlow = flow.flatMap { TableExtraction.current?.namesColumns == true ? $0 : nil }
     }
 
     // MARK: - Shared Readings
@@ -338,6 +349,12 @@ package struct HTMLReadingText {
             breakLine()
         case "img":
             appendFlowing(Self.alternativeText(of: element) ?? "")
+        case "table" where namedFlow != nil && flattenedDepth == 0:
+            // Those of the table this one stands in go on after it.
+            let outer = columnNames
+            columnNames = namedFlow.map { HTMLTableNames(of: element, flow: $0).labels } ?? [:]
+            appendElement(element, tag: tag)
+            columnNames = outer
         default:
             appendElement(element, tag: tag)
         }
@@ -392,7 +409,7 @@ package struct HTMLReadingText {
         TableExtraction.current?.noteTable()
         var hasWords = false
         for child in element.getChildNodes() {
-            var cell = HTMLReadingText(recordsHeadings: recordsHeadings)
+            var cell = HTMLReadingText(recordsHeadings: recordsHeadings, namingColumnsIn: namedFlow)
             cell.leftOut = leftOut
             cell.flattenedDepth = flattenedDepth
             cell.notesOwnLineBlocks = true
@@ -407,6 +424,7 @@ package struct HTMLReadingText {
                 hasWords = false
             } else if !words.text.isEmpty {
                 if hasWords { write(SheetBookWriter.cellSeparator) }
+                write(columnNames[ObjectIdentifier(child)] ?? "")
                 appendWords(words, headings: cell.headings)
                 hasWords = true
             }

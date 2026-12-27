@@ -311,6 +311,9 @@ package enum HTMLToMarkdownConverter {
         /// What the cells of the outermost row being converted hold; nil
         /// outside the rows read with commas, where nothing asks.
         var tally: Tally?
+        /// What is said before the cells of the table being converted (FR25);
+        /// empty outside a table whose columns are named.
+        var columnNames: [ObjectIdentifier: String] = [:]
 
         /// This context for a buffer of its own, with memories of its own: one
         /// that is to stand at the end of `buffer`, or, without it, inside an
@@ -495,6 +498,12 @@ package enum HTMLToMarkdownConverter {
         case "table" where context.fromRichDocument:
             result += documentTable(element, context: context).markdown ?? ""
 
+        // A table whose cells follow the names that its header gives their columns.
+        case "table" where TableExtraction.current?.namesColumns == true:
+            var inner = context
+            inner.columnNames = HTMLTableNames(of: element, flow: context.readingFlow).labels
+            convertNode(element, into: &result, context: inner)
+
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
         case "tr" where TableExtraction.current != nil:
@@ -620,7 +629,10 @@ package enum HTMLToMarkdownConverter {
             local.tally = tally
             let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
-            joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
+            joined.append(
+                cell, label: context.columnNames[ObjectIdentifier(child)] ?? "",
+                readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result
+            )
             context.lastNumberedList.take(local.lastNumberedList, endOf: cell, in: result)
         }
         joined.finish(&result)
