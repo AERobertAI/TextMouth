@@ -189,7 +189,9 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// off, the row's value says Off, the count line counts one fewer on,
     /// and so does the Text row of Settings when the screen is left.
     func testARuleIsTurnedOffFromItsMenuAndTheCountsFollow() throws {
-        let app = try launch(sendingTheBook: false)
+        // Only the menu's commands and the new values matter. With motion XCTest can wait a minute on each
+        // side of the same open menu, even though the long press is well past the launch's first touch.
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         try openTheTextScreen(in: app)
         let rule = app.buttons[Self.firstStandardRule]
         XCTAssertTrue(rule.appears(within: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")

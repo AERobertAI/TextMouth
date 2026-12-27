@@ -12,6 +12,9 @@ import XCTest
 /// though the iPhone tests run on GitHub's runners only.
 @MainActor
 final class SpanishUITests: TextMouthUITestCase {
+    /// Both tests read the words of a sheet once it is open.
+    override class var showsAnimations: Bool { false }
+
     /// The launch arguments that start the app in Spanish, with Spain's formats.
     static let spanish = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
 
