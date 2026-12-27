@@ -319,6 +319,19 @@ package enum ArchiveEntryReader {
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 
+    /// Returns the bytes only when they match the archive's checksum.
+    /// Use this for whole parts unless the reader handles a mismatch itself.
+    package static func checkedData(
+        _ entry: ArchiveEntry,
+        in archive: Archive,
+        limit: Int64? = nil,
+        holdingToDeclaredSize: Bool = false
+    ) throws -> Data {
+        let (data, checksum) = try read(entry, in: archive, limit: limit, holdingToDeclaredSize: holdingToDeclaredSize)
+        guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
+        return data
+    }
+
     /// Reads `entry` of `archive` wholly into memory and returns its bytes
     /// with the checksum of the bytes read, which the caller may hold to
     /// the one the archive stores (`ArchiveEntry.matches(_:)`).

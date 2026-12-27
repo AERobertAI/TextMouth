@@ -120,7 +120,7 @@ package enum IWorkPackage {
     private static func read(_ entry: ArchiveEntry, in archive: Archive) throws -> Data {
         let limit = ArchiveEntryLimits.current.text
         do {
-            return try ArchiveEntryReader.read(entry, in: archive, limit: limit).data
+            return try ArchiveEntryReader.checkedData(entry, in: archive, limit: limit)
         } catch is ArchiveEntryOverflow {
             throw DocumentTooLargeError(limit: limit)
         } catch {

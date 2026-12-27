@@ -368,7 +368,7 @@ package enum DOCXParser {
             // A margin also has a shared budget across its parts. Keep
             // the ordinary limit for this entry even when that is lower.
             let bound = limit.map { min($0, ArchiveEntryLimits.current.limit(forEntryAt: entry.path)) }
-            return try ArchiveEntryReader.read(entry, in: archive.archive, limit: bound).data
+            return try ArchiveEntryReader.checkedData(entry, in: archive.archive, limit: bound)
         } catch let overflow as ArchiveEntryOverflow {
             throw DOCXParserError.malformedXML(file: path, reason: overflow.reason)
         } catch {

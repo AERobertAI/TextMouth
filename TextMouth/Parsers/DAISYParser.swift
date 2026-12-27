@@ -265,7 +265,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
-            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
+            try ArchiveEntryReader.checkedData(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes)
         }
     }
 
