@@ -412,10 +412,10 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         bytes += newDocument
         let directoryOffset = bytes.count
         bytes += PPTDeckBuilder.record(
-            PPTRecordType.persistDirectoryAtom, LegacyOfficeBytes.joined(LegacyOfficeBytes.u32(1 | 1 << 20), LegacyOfficeBytes.u32(documentOffset))
+            PPTRecordType.persistDirectoryAtom, joinedBytes(LegacyOfficeBytes.u32(1 | 1 << 20), LegacyOfficeBytes.u32(documentOffset))
         )
         // The edit: the version, the edit before it, its directory, the document's identifier, the next free one, the view.
-        let editData = LegacyOfficeBytes.joined(
+        let editData = joinedBytes(
             LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(built.layout.editOffset), LegacyOfficeBytes.u32(directoryOffset),
             LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
         )
@@ -456,11 +456,11 @@ final class LegacyPowerPointDeckTests: XCTestCase {
             let afterHeader = position * 16 + 8
             // The slide's record runs to the drawing's end; its first child
             // runs to the drawing's start.
-            bytes += LegacyOfficeBytes.joined(
+            bytes += joinedBytes(
                 LegacyOfficeBytes.u16(0x000F), LegacyOfficeBytes.u16(PPTRecordType.slide),
                 LegacyOfficeBytes.u32(headersLength + drawing.count - afterHeader)
             )
-            bytes += LegacyOfficeBytes.joined(
+            bytes += joinedBytes(
                 LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0x0001), LegacyOfficeBytes.u32(headersLength - afterHeader - 8)
             )
         }
@@ -469,7 +469,7 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         // The document record: a slide list with an entry for each slide.
         var slideList: [UInt8] = []
         for position in 0..<count {
-            slideList += PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+            slideList += PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, joinedBytes(
                 LegacyOfficeBytes.u32(2 + position), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
                 LegacyOfficeBytes.u32(0x100 + position), LegacyOfficeBytes.u32(0)
             ))
@@ -490,7 +490,7 @@ final class LegacyPowerPointDeckTests: XCTestCase {
     /// before it, its directory, the document's identifier (1), the next
     /// free identifier, and the view.
     private static func editData(directoryOffset: Int, previousEditOffset: Int) -> [UInt8] {
-        LegacyOfficeBytes.joined(
+        joinedBytes(
             LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(previousEditOffset), LegacyOfficeBytes.u32(directoryOffset),
             LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
         )
@@ -517,7 +517,7 @@ final class LegacyPowerPointDeckTests: XCTestCase {
             PPTDeckBuilder.Slide(shapes: [.textbox(Text(PPTRawText.otherType, "Kept"))]), notesIdentifier: 0
         )
         let documentOffset = bytes.count
-        let entry = PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+        let entry = PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, joinedBytes(
             LegacyOfficeBytes.u32(2), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0x100), LegacyOfficeBytes.u32(0)
         ))
         bytes += PPTDeckBuilder.container(PPTRecordType.document, PPTDeckBuilder.container(PPTRecordType.slideListWithText, entry))

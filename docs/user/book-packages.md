@@ -329,6 +329,7 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
 TextMouth never deletes these copies, nor takes-set-aside.
 A history written by a later version of TextMouth is left alone.
+TextMouth doesn't follow a link in the place of this folder or of anything above in it: the book's audio can't be edited until the link is gone.
 Earlier versions of TextMouth leave the folder alone.
 
 ## removedFromLibrary.json

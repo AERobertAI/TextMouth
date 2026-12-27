@@ -13,10 +13,9 @@ private typealias GestureWords = MiscellaneousSettingsWording
 /// as it does on the Mac. Every decision is in `PhoneSettingsModel` and its
 /// neighbors, where tests can see it; this view only draws them.
 ///
-/// Nothing here has run on iOS. What can only be known from a first run is on
-/// the report's hand-check list: that focus comes back to each row, that a
-/// dimmed adjustable control says "dimmed" and doesn't move, and that a flick
-/// on an adjustable control says the new value, not the last one.
+/// `ScreenOrderUITests` checks the rows and their values. With VoiceOver, check
+/// that focus returns to each opener, a dimmed control stays put and says
+/// "dimmed", and a flick on an enabled control speaks its new value.
 struct PhoneSettingsView: View {
     /// The settings shown and changed: the app's one model, handed in.
     @ObservedObject private var settings: SettingsViewModel
@@ -81,6 +80,8 @@ struct PhoneSettingsView: View {
     @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
     /// Rechecked when the listener comes back from the system's Settings.
     @StateObject private var feedPermission = PhoneFeedPermission()
+    /// Keep the draft on the screen, so scrolling a row away cannot save it.
+    @StateObject private var deletionDays = DownloadDaysDraft()
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -197,6 +198,7 @@ struct PhoneSettingsView: View {
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
         .onDisappear { preview?.stop() }
+        .savingDownloadDays(deletionDays, in: settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
         .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
@@ -335,7 +337,8 @@ struct PhoneSettingsView: View {
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
             ChoicePicker(RecentlyDeletedWording.keep, selection: $retention, choices: PhoneSettingsModel.retentionChoices)
             .accessibilityHint(RecentlyDeletedWording.warning(retention))
-            readableCaption(RecentlyDeletedWording.warning(retention))
+            // Keep the warning available with hints off and on a braille display.
+            readableCaption(SentenceWording.joined([RecentlyDeletedWording.warning(retention), RemovalWording.syncExplanation]))
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
@@ -372,17 +375,10 @@ struct PhoneSettingsView: View {
     /// since the hint would say to do what can't be done. `hint` takes the
     /// place of the row's own for a row whose hint follows its value.
     private func choiceRow(_ row: PhoneSettingsRow, value: String, hint: String? = nil, isEnabled: Bool = true) -> some View {
-        Button {
-            open(row)
-        } label: {
-            PhoneValueRow(name: row.title, value: value)
-        }
-        .disabled(!isEnabled)
-        .accessibilityLabel(row.label)
-        .accessibilityValue(value)
-        .accessibilityHint(isEnabled ? hint ?? row.hint ?? "" : "")
-        .accessibilityFocused($focusedRow, equals: row)
-        .id(row)
+        PhoneValueRow(name: row.title, value: value)
+            .choiceButton(label: row.label, hint: isEnabled ? hint ?? row.hint ?? "" : "", isDisabled: !isEnabled) { open(row) }
+            .accessibilityFocused($focusedRow, equals: row)
+            .id(row)
     }
 
     /// A slider, with its value above it and its caption below it for the eye (`PhoneSliderRow`).
@@ -499,7 +495,7 @@ struct PhoneSettingsView: View {
             .feedDeleteDownloadsDays,
             off: .neverDeletePlayedDownloads,
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
-            value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
+            value: noted(deletionDays.editing(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)))
         )
         // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
         // the iPhone since phase F4 gave its Feed Info the feed's settings.
@@ -632,6 +628,16 @@ struct PhoneSettingsView: View {
 
     // MARK: - The Sheets
 
+    /// A plain list that applies the choice immediately, then redraws the changed row.
+    private func choiceSheet<ID: Hashable>(
+        _ row: PhoneSettingsRow, choices: [PhoneChoice<ID>], selected: ID, set: @escaping (ID) -> Void
+    ) -> some View {
+        PhoneChoiceSheet(title: row.title, choices: choices, selected: selected) { choice in
+            set(choice)
+            noteChange()
+        }
+    }
+
     /// What `row` opens: a sheet of choices, or the share sheet. Reading
     /// statistics is pushed, so it never comes here.
     @ViewBuilder
@@ -651,26 +657,15 @@ struct PhoneSettingsView: View {
             }
             .phoneSheetEscape { openRow = nil }
         case .language:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.languageChoices(settings.availableLanguages),
-                selected: settings.selectedLanguage
-            ) { code in
-                PhoneSettingsModel.chooseLanguage(code, in: settings)
-                noteChange()
-            }
+            choiceSheet(
+                row, choices: PhoneSettingsModel.languageChoices(settings.availableLanguages), selected: settings.selectedLanguage
+            ) { PhoneSettingsModel.chooseLanguage($0, in: settings) }
         case .voice:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: voiceOffer.choices,
-                selected: settings.selectedVoiceID
-            ) { identifier in
-                settings.selectedVoiceID = identifier
-                noteChange()
-            }
+            choiceSheet(row, choices: voiceOffer.choices, selected: settings.selectedVoiceID) { settings.selectedVoiceID = $0 }
         case .textNavigationUnit, .audioNavigationUnit:
             PhoneSkipSettingsSheet(row: row, changeCount: $changeCount)
         case .gestureStep(let index):
+            // The pattern's binding already counts the change if the step still exists.
             let step = gesturePattern.bindingForStep(index)
             PhoneChoiceSheet(
                 title: row.title,
@@ -678,22 +673,12 @@ struct PhoneSettingsView: View {
                 selected: step.wrappedValue
             ) { step.wrappedValue = $0 }
         case .rewindTo:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.rewindChoices,
-                selected: settings.rewindOnResumeUnit
-            ) { unit in
-                settings.rewindOnResumeUnit = unit
-                noteChange()
+            choiceSheet(row, choices: PhoneSettingsModel.rewindChoices, selected: settings.rewindOnResumeUnit) {
+                settings.rewindOnResumeUnit = $0
             }
         case .endOfBook:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.endOfBookChoices,
-                selected: settings.endOfBookBehavior
-            ) { behavior in
-                settings.endOfBookBehavior = behavior
-                noteChange()
+            choiceSheet(row, choices: PhoneSettingsModel.endOfBookChoices, selected: settings.endOfBookBehavior) {
+                settings.endOfBookBehavior = $0
             }
         case .interfaceLanguage:
             PhoneChoiceSheet(
@@ -715,33 +700,18 @@ struct PhoneSettingsView: View {
                 noteChange()
             }
         case .bookContentHeight:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.bookContentHeightChoices,
-                selected: bookContentHeight
-            ) { height in
-                PhoneDefaults.setBookContentHeight(height, in: TextMouthRuntime.current.preferences)
-                noteChange()
+            choiceSheet(row, choices: PhoneSettingsModel.bookContentHeightChoices, selected: bookContentHeight) {
+                PhoneDefaults.setBookContentHeight($0, in: TextMouthRuntime.current.preferences)
             }
         case .brailleFileCode:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.brailleFileCodeChoices,
-                selected: settings.brailleFileCode
-            ) { id in
-                settings.brailleFileCode = id
-                noteChange()
+            choiceSheet(row, choices: PhoneSettingsModel.brailleFileCodeChoices, selected: settings.brailleFileCode) {
+                settings.brailleFileCode = $0
             }
         case .feedItemPolicy:
             let policy = settings.feedSettings.itemPolicy
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.feedItemPolicyChoices(newestCount: policy.newestCount),
-                selected: policy.choice
-            ) { choice in
-                settings.feedSetting(\.itemPolicy.choice).wrappedValue = choice
-                noteChange()
-            }
+            choiceSheet(
+                row, choices: PhoneSettingsModel.feedItemPolicyChoices(newestCount: policy.newestCount), selected: policy.choice
+            ) { settings.feedSetting(\.itemPolicy.choice).wrappedValue = $0 }
         case .shareLogs:
             if let logsFile {
                 PhoneShareSheet(files: [logsFile]) { openRow = nil }

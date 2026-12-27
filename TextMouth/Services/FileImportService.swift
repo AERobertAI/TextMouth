@@ -48,6 +48,16 @@ struct WebImportOrigin: Equatable, Sendable {
     /// Whether an EPUB its publisher narrated becomes an audiobook (FMT46).
     /// A reload of a book read as text says no, so the book stays one.
     var takesNarration = true
+    /// A successful reading can have no title. Only an unread page needs a lookup.
+    var page: WebPageText.Reading?
+
+    /// Name a web book by its page's own title. HTML found after unpacking
+    /// a compressed file was never read for a page digest.
+    fileprivate func pageTitle(of file: URL, format: BookFormat) -> String? {
+        guard format == .html else { return nil }
+        if let page { return page.title }
+        return WebPageText.title(ofPageAt: file)
+    }
 }
 
 /// A book an import produced, with the report of what its source could not
@@ -260,9 +270,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     static func scan(_ data: Data, for element: String = "text") -> [String] {
         guard XMLInputGuard.problem(with: data) == nil else { return sourcesWithoutParsing(data, of: element) }
         let scanner = SMILTextSources(element: element)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = scanner
+        let parser = XMLParser.untrusted(data, delegate: scanner)
         parser.parse()
         return scanner.sources
     }
@@ -276,6 +284,9 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
         sources.append(source)
     }
 
+    // Archive imports ask for these two elements in every timing file.
+    private static let sourcePatterns = ["text": sourcePattern(of: "text"), "audio": sourcePattern(of: "audio")]
+
     /// The start tag of an `element`, its prefix allowed (`smil:text`), up to
     /// its `src` attribute in either kind of quotation mark. The white space
     /// after the name is looked at but not consumed (`(?=\s)`), so a `src`
@@ -283,8 +294,8 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     /// attributes are passed over by `[^<>]*?`, which never crosses the start
     /// or the end of another tag, so a file made of unclosed tags is read in
     /// one pass, not once for each. Group 1 and 2 are the source.
-    private static func sourcePattern(of element: String) -> String {
-        #"<(?:[^\s<>:/]+:)?\#(element)(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#
+    private static func sourcePattern(of element: String) -> NSRegularExpression? {
+        try? NSRegularExpression(pattern: #"<(?:[^\s<>:/]+:)?\#(element)(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
     }
 
     /// The `src` of each `element` in `data`, found as text and not as
@@ -294,7 +305,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     /// markup in any ASCII-compatible encoding reads as it is written.
     private static func sourcesWithoutParsing(_ data: Data, of element: String) -> [String] {
         guard let markup = String(data: data, encoding: .isoLatin1),
-              let expression = try? NSRegularExpression(pattern: sourcePattern(of: element)) else { return [] }
+              let expression = sourcePatterns[element, default: sourcePattern(of: element)] else { return [] }
         return expression.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)).compactMap { match in
             [1, 2].lazy.compactMap { Range(match.range(at: $0), in: markup) }.first.map { String(markup[$0]) }
         }
@@ -1638,7 +1649,7 @@ enum FileImportService {
             let metadata = try ImportedFileMetadata.readForImport(
                 from: package?.entryURL ?? sourceURL,
                 format: format,
-                fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
+                fallbackTitle: package?.untitledName ?? web?.pageTitle(of: sourceURL, format: format),
                 bard: bard,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
@@ -1827,17 +1838,6 @@ enum FileImportService {
         // The folder holds more than the book's file, and is the reader's own.
         imported.isFromFolder = true
         return imported
-    }
-
-    /// The title a page fetched from a web address is named by (FR67): the
-    /// page's own, where it names one, in place of the name its file was
-    /// given from the address. A reload's copy is named so too, and the book
-    /// takes it where the listener edited no title, as Replace Existing
-    /// gives a book its new copy's title. Nil for any other file, which
-    /// keeps its own name.
-    private static func webPageTitle(of file: URL, format: BookFormat, web: WebImportOrigin?) -> String? {
-        guard web != nil, format == .html else { return nil }
-        return WebPageText.title(ofPageAt: file)
     }
 
     /// The braille file characters the import of the braille book whose file
@@ -4624,9 +4624,11 @@ enum FileImportService {
                 .appendingPathComponent(key.name, isDirectory: true)
             // A copied link can still point at the original's text. A linked
             // parent would put the new package in somebody else's folder.
+            // Standardized, since the top folder's empty path leaves a
+            // second slash, and no two such paths would be equal.
             guard access.presence(of: sharedPackage) != .absent, DatalessFiles.withoutDownloading({
                 sharedPackage.resolvingSymlinksInPath().path == root.appendingPathComponent(key.folder, isDirectory: true)
-                    .appendingPathComponent(key.name, isDirectory: true).path
+                    .appendingPathComponent(key.name, isDirectory: true).standardizedFileURL.path
             }) else { continue }
 
             // The package's owner, as its record names it; nil when there is

@@ -28,9 +28,9 @@ final class FFmpegHelperProtocolTests: XCTestCase {
     /// that denies every operation): the file it holds still reads, and the
     /// hosts file is not opened and no network connection is made, both refused by the sandbox
     /// (EPERM), and the processor features FFmpeg found before it (which its
-    /// sysctl calls could not find after) are kept. The Debug helper's own proof of it (`confinement`, which a
-    /// Release helper does not have) says so, and exits 0 only when all
-    /// four are as they must be; the decode tests that follow it in this
+    /// sysctl calls could not find after) are kept. The test helper's `confinement`
+    /// command exits 0 only when all four checks pass.
+    /// The decode tests that follow it in this
     /// class and `FFmpegImportRealTests` show FFmpeg works confined.
     ///
     /// Fenced to the Mac: the confinement is the helper program's own
@@ -237,8 +237,8 @@ final class FFmpegHelperProtocolTests: XCTestCase {
     }
 
     /// The bounds of the conversion of sound that changes its form (FU-FFMPEG2), checked on frames
-    /// made up in memory, no file read: the Debug helper's `formcheck` mode (which a Release helper
-    /// does not have) runs each check and writes "name=status frames=N largest=B changes=C" (the
+    /// made up in memory. The test helper's `formcheck` mode reads no file.
+    /// Each check writes "name=status frames=N largest=B changes=C" (the
     /// status the check ended with, the frames it wrote, the most bytes one frame it wrote held,
     /// and how many resamplers it opened).
     /// - **The rate ratio:** 16 to 1 is converted, both ways, and 17 to 1 ends with 7 (the sentence
@@ -253,7 +253,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
     /// - **The changes:** 1,000 changes away from the first form and back are converted; the
     ///   1,001st ends with 7.
     ///
-    /// Fenced to the Mac: `formcheck` is the Debug helper program's mode, and the iPhone
+    /// Fenced to the Mac: `formcheck` is the helper program's test mode, and the iPhone
     /// compiles the same session.c, whose conversion it checks, with no program to ask.
     #if os(macOS)
     func testTheBoundsOfTheConversionOnMadeUpFrames() async throws {

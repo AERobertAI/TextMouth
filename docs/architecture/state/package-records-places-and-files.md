@@ -38,7 +38,8 @@ DAISY text books (.daisy) take words like any text book; DAISY books with audio 
 <!-- id: how-others-observe-anchors; keys: find place by words, fuzzy match, word hash, word matching, place recovery; src: TextMouth/Models/TextAnchor.swift, TextMouth/Models/TextAnchorFinder.swift, TextMouth/Models/FineWords.swift -->
 
 How others observe it: TextAnchor.stands(at:in:) is the direct check, the anchor's text standing exactly around the saved numbers, compared unit for unit.
-TextAnchorFinder (Models/TextAnchorFinder.swift), a pure Sendable value built once per book's text, off the main thread and only when a direct check fails, finds a place again by its words, read as fine words (FineWords and BookWords, Models/FineWords.swift).
+TextAnchorFinder (Models/TextAnchorFinder.swift), a Sendable value built off the main thread, finds a place again by its words, read as fine words (FineWords and BookWords, Models/FineWords.swift).
+It indexes the words' positions on the first search, so a diff that settles every place can leave both texts unindexed.
 Fine words are runs of letters or digits, ending where letters meet digits and where a small letter meets a capital, compared in lower case, each keyed by a 64-bit FNV-1a hash, the one word rule every way of finding a place shares.
 In Chinese and Japanese each character is a word, compared together with the one after it (B159).
 It tries these, in order:

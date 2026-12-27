@@ -31,6 +31,35 @@ final class XMLInputGuardTests: XCTestCase {
         "<?xml version=\"1.0\" encoding=\"\(name)\"?><r/>"
     }
 
+    // MARK: - The parser and its input
+
+    /// Processing namespace names must never opt a reader into loading entities.
+    func testUntrustedParserKeepsEntityResolutionOffInBothNamespaceModes() {
+        final class Reader: NSObject, XMLParserDelegate {}
+        let data = Data("<a/>".utf8)
+        let reader = Reader()
+        let plain = XMLParser.untrusted(data, delegate: reader)
+        let namespaced = XMLParser.untrusted(data, delegate: reader, namespaces: true)
+        XCTAssertFalse(plain.shouldProcessNamespaces)
+        XCTAssertTrue(namespaced.shouldProcessNamespaces)
+        for parser in [plain, namespaced] {
+            XCTAssertTrue(parser.delegate === reader)
+            XCTAssertFalse(parser.shouldResolveExternalEntities)
+            XCTAssertFalse(parser.shouldReportNamespacePrefixes)
+        }
+    }
+
+    /// Form feed separates HTML attributes only. A high scalar must not
+    /// become XML whitespace by losing its high byte.
+    func testXMLWhitespaceInBytesAndScalars() {
+        for byte in UInt8.min...UInt8.max {
+            let space = [0x09, 0x0A, 0x0D, 0x20].contains(byte)
+            XCTAssertEqual(XMLEscaping.isWhitespace(byte), space, "byte \(byte)")
+            XCTAssertEqual(XMLEscaping.isWhitespace(Unicode.Scalar(byte)), space, "scalar \(byte)")
+        }
+        XCTAssertFalse(XMLEscaping.isWhitespace("\u{2020}"))
+    }
+
     // MARK: - Counting attributes
 
     /// The limit is on the count: 1,024 are read, 1,025 refused, in a root
@@ -394,6 +423,8 @@ final class XMLInputGuardTests: XCTestCase {
         </smil:par></smil:smil>
         """.utf8)
         XCTAssertEqual(SMILTextSources.scan(tricky), ["one.html#a", "two.html#b"])
+        XCTAssertEqual(SMILTextSources.scan(tricky, for: "audio"), ["no.mp3"])
+        XCTAssertEqual(SMILTextSources.scan(tricky, for: "textual"), ["no.html"])
         // Unclosed start tags are read in one pass.
         let unclosed = Data("<!DOCTYPE x [<!ENTITY e \"x\">]>".utf8) + Data(String(repeating: "<text ", count: 200_000).utf8)
         let (scanned, elapsed) = ThreadCPUClock.measure { SMILTextSources.scan(unclosed) }

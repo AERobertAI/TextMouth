@@ -60,7 +60,7 @@ final class DocumentGoldenTests: XCTestCase {
     /// golden for them exists, and are never recorded.
     func testEveryDocumentMatchesItsGolden() throws {
         let required = Set(TextPipelineFixtures.testDataBookNames)
-        let documents = try TextPipelineFixtures.testDataBooks().filter { document in
+        let documents = try TextPipelineFixtures.booksInTestData().filter { document in
             required.contains(document.name)
                 || (!Self.isRecording && FileManager.default.fileExists(atPath: Self.goldenURL(for: document.name).path))
         }

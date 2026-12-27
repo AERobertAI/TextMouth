@@ -55,6 +55,10 @@ enum AudioEditHistoryStore {
         /// A history that cannot be used, for the reason given; it was
         /// preserved beside itself.
         case unusable(String)
+        /// A link stands in the place of the history's folder or of something
+        /// in it (`AudioEditPackage.holdsLink(in:)`), so nothing was read:
+        /// not even starting over may write where it leads.
+        case linkedElsewhere
     }
 
     /// The tag of the debug log's line about a history that cannot be used,
@@ -88,6 +92,7 @@ enum AudioEditHistoryStore {
         using reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) -> Lookup {
+        guard !AudioEditPackage.holdsLink(in: package) else { return .linkedElsewhere }
         let url = AudioEditPackage.historyURL(in: package)
         switch SavedFile.read(url, using: reader) {
         case .inCloud:
@@ -181,6 +186,8 @@ enum AudioEditHistoryStore {
     /// more than its take keeps it in its origin record; otherwise edits.json
     /// is written, replacing any there atomically, and the origin record, if
     /// it still holds the take, no longer does.
+    /// - Throws: `AudioEditError.fileOutsidePackage` where a link leads the
+    ///   history elsewhere, or the write's error.
     static func write(
         _ history: AudioEditHistory,
         source: Source,
@@ -188,6 +195,7 @@ enum AudioEditHistoryStore {
         bookFile: String,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) throws {
+        guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
         if case .recordingOrigin(var origin) = source,
            case .take(let take) = originRecord(of: history, bookFile: bookFile) {
             origin.originalTake = take
@@ -260,8 +268,8 @@ enum AudioEditHistoryStore {
     /// - Parameter keepUnusable: Makes sure of the copy of a history that
     ///   can't be used; a test makes it fail, as a full disk does.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
-    ///   `.historyInCloud`, `.historyFromNewerVersion`, or
-    ///   `.historyUnusable` when the history cannot be read; whatever
+    ///   `.historyInCloud`, `.historyFromNewerVersion`, `.historyUnusable`,
+    ///   or `.fileOutsidePackage` when the history cannot be read; whatever
     ///   `change` throws, writing nothing; or the error of a copy or of the
     ///   write.
     static func update<Result>(
@@ -417,6 +425,8 @@ enum AudioEditHistoryStore {
         case .unusable(let reason):
             guard startingOver else { throw AudioEditError.historyUnusable(reason) }
             return (AudioEditHistory(), .editsFile)
+        case .linkedElsewhere:
+            throw AudioEditError.fileOutsidePackage
         }
     }
 

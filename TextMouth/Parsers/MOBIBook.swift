@@ -422,14 +422,7 @@ package struct MOBIBook {
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .split(separator: "\n", omittingEmptySubsequences: true)
-            .map { line in
-                // Only the three characters that would read as markup.
-                let escaped = line
-                    .replacingOccurrences(of: "&", with: "&amp;")
-                    .replacingOccurrences(of: "<", with: "&lt;")
-                    .replacingOccurrences(of: ">", with: "&gt;")
-                return "<p>\(escaped)</p>"
-            }
+            .map { "<p>\(XMLEscaping.html($0, escapingQuotes: false))</p>" }
         // The soft hyphens (U+00AD, which Windows-1252 has at 0xAD) are left out, as they are of a book of markup.
         // Run after the escaping above, so that the text "&shy;" (now "&amp;shy;") stays as the author typed it.
         return Section(

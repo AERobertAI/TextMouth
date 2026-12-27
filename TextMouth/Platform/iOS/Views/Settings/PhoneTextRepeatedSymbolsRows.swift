@@ -20,7 +20,7 @@ import TextMouthBase
 /// Each control says its label, value, and hint; the explanation is static
 /// text VoiceOver and braille read where it stands. VoiceOver's focus comes
 /// back to the style row when its sheet closes, and moves nowhere else.
-/// Nothing here has run on a phone.
+/// `PhoneTextRulesUITests` checks that the field and stepper give distinct values under the same label.
 struct PhoneTextRepeatedSymbolsRows: View {
     /// The service keeping the settings, which speech preparation reads.
     @ObservedObject private var service: TextSubstitutionService
@@ -136,21 +136,11 @@ struct PhoneTextRepeatedSymbolsRows: View {
                     EmptyView()
                 }
                 .labelsHidden()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Mac.thresholdLabel)
-                .accessibilityValue(Mac.thresholdValue(threshold.wrappedValue))
-                .accessibilityHint(Mac.thresholdStepperHint)
-                .accessibilityAdjustableAction { direction in
-                    // Dimmed, it doesn't move, even by an action `.disabled` isn't documented to stop.
-                    guard !neverCollapses else { return }
-                    switch direction {
-                    case .increment:
-                        threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: 1)
-                    case .decrement:
-                        threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: -1)
-                    @unknown default:
-                        break
-                    }
+                .adjustableElement(
+                    label: Mac.thresholdLabel, value: Mac.thresholdValue(threshold.wrappedValue),
+                    hint: Mac.thresholdStepperHint, isEnabled: !neverCollapses
+                ) { step in
+                    threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: step)
                 }
             }
         }

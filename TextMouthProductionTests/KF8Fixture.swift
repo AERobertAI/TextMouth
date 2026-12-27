@@ -260,8 +260,10 @@ struct KF8Fixture {
             for item in exth { body += MOBIFixture.be32(item.type) + MOBIFixture.be32(item.data.count + 8) + item.data }
             let length = 12 + body.count
             let padding = (4 - length % 4) % 4
-            record += Array("EXTH".utf8) + MOBIFixture.be32(length + padding) + MOBIFixture.be32(exth.count)
-                + body + [UInt8](repeating: 0, count: padding)
+            record += joinedBytes(
+                Array("EXTH".utf8), MOBIFixture.be32(length + padding), MOBIFixture.be32(exth.count), body,
+                [UInt8](repeating: 0, count: padding)
+            )
         }
         let name = Array(fullName.utf8)
         MOBIFixture.put32(&record, 84, record.count)
@@ -397,7 +399,7 @@ struct KF8Fixture {
     /// kept) unless there are none.
     static func index(tags: [Tag], rows: [Row], strings: [String]) -> [[UInt8]] {
         let tagBytes: [[UInt8]] = tags.map { [UInt8($0.number), UInt8($0.valuesPerCount), UInt8($0.mask), 0] } + [[0, 0, 0, 1]]
-        let tagx = Array("TAGX".utf8) + MOBIFixture.be32(12 + tagBytes.count * 4) + MOBIFixture.be32(1) + tagBytes.flatMap { $0 }
+        let tagx = joinedBytes(Array("TAGX".utf8), MOBIFixture.be32(12 + tagBytes.count * 4), MOBIFixture.be32(1), tagBytes.flatMap { $0 })
 
         var header = [UInt8](repeating: 0, count: 192)
         header.replaceSubrange(0..<4, with: Array("INDX".utf8))

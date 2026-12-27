@@ -19,6 +19,8 @@ extension PhoneImportRefusal: LocalizedError {
             return PhoneImportWording.undecodedSoundRefusal(fileName: fileName)
         case .wordOlderThanSix:
             return PhoneImportWording.wordOlderThanSixRefusal(name)
+        case .conflictingWordVersions:
+            return PhoneImportWording.conflictingWordVersionsRefusal(name)
         case let .macBrailleTable(table):
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
         case let .missingTracks(count, first):

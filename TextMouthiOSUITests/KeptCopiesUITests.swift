@@ -8,6 +8,7 @@ final class KeptCopiesUITests: TextMouthUITestCase {
     /// Book Information offers none.
     func testACopyIsPutBackAndDeletedFromAListThatStaysOpen() throws {
         try requireSound("Typing the edit")
+        holdFirstBookMenu = true
         let (app, copy) = try openKeptCopies()
         let list = app.navigationBars["Kept Copies"]
         assertStaysOpen(list, in: app)

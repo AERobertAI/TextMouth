@@ -55,7 +55,7 @@ Revisions.
   Whether an analysis still applies is decided by the book's content (below).
 
 ## Analysis-owned fields
-<!-- id: analysis-owned-fields; keys: word count, extraction progress, analysis result, text extraction; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift -->
+<!-- id: analysis-owned-fields; keys: word count, extraction progress, analysis result, text extraction; src: TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
 
 Analysis-owned fields.
 
@@ -78,6 +78,7 @@ Analysis-owned fields.
   A re-read writes that decision into the record with its new text before the row takes it, so a row a stop left behind catches up when its analysis is recovered.
   A row that holds a guess of its own otherwise keeps it; a recovered summary takes the pair only from the book's own record (Text files in other encodings, in [Imports](imports-text-encodings.md)).
   `LibraryViewModel.textExtraction` owns the batch's progress separately to limit redraws.
+  On the iPhone, `PhoneTextExtractionProgress` observes that progress in the Library and in Storage for both launch updates and manual extraction.
   `TextExtractionProgress.redo` also runs manual extraction for both apps, holding background time on the phone and keeping the result in `lastRedo` across Settings presentations.
 
 ## Metadata reader version

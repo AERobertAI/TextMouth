@@ -107,6 +107,8 @@ After its first sync they say In Cloud, with your places, bookmarks and choices,
 
 The Sync section, once sync is on, has the Mac's three settings with the iPhone's first values: Books on this device is Books you open or keep, Remove unopened downloads after is 7 days, and Automatic syncing uses is Wi-Fi only.
 The days are one adjustable element: VoiceOver reads its label, value, and hint, and each step says the new value once.
+A shorter wait takes effect when the row leaves the screen or you put the app in the background.
+More days and Off take effect at once.
 
 After them, and before Sync Now, is the switch "Keep the reading list's books on this iPhone", which is on until you turn it off.
 It is the Mac's Keep these books on this Mac, which the Mac shows above its Reading List; each device chooses for itself.

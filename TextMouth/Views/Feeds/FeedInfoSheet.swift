@@ -90,6 +90,14 @@ final class FeedInfoModel: ObservableObject, Identifiable {
         set { center.setDeleteDownloadsDaysAfterPlayed(newValue, of: feedID) }
     }
 
+    /// Closing Feed Info must never give a feed its own days again after
+    /// the listener or sync put it back on the global setting.
+    var ownDays: Binding<Int> {
+        Binding(get: { self.deleteDaysAfterPlaying }, set: { days in
+            if !self.deletesAfterGlobalDays { self.deleteDaysAfterPlaying = days }
+        })
+    }
+
     // MARK: The Feed's Listening Options (FR19)
 
     /// The feed's listening options as its record holds them: the standard
@@ -215,6 +223,8 @@ struct FeedInfoSheet: View {
     @State private var confirmation: FeedConfirmation?
     /// Why the last folder could not be made.
     @State private var folderFailure: String?
+    /// No other device should see an interval passed on the way.
+    @StateObject private var deletionDays = DownloadDaysDraft()
     /// Whether the folder picker's New Folder fields are shown, while
     /// Escape closes them, through their Cancel New Folder, rather than
     /// pressing Done (REV13 app 5).
@@ -290,7 +300,7 @@ struct FeedInfoSheet: View {
                 .accessibilityHint(FeedWording.deleteFeedHint)
                 .disabled(model.feed == nil)
                 Spacer()
-                // Escape presses Done: every change is kept as it is made,
+                // Escape presses Done: every change is kept when we leave,
                 // and Return stays with the number fields, which it enters,
                 // or with the picker's Create while its fields are shown.
                 // While they are shown, Done gives Escape up, so only their
@@ -304,6 +314,7 @@ struct FeedInfoSheet: View {
         }
         .padding()
         .frame(width: 520, height: 600)
+        .savingDownloadDays(deletionDays, in: model.ownDays, followsGlobal: model.deletesAfterGlobalDays)
         .navigationTitle(FeedWording.feedInfoTitle)
         // From a number field too, it closes the New Folder fields first.
         .escapeInFieldsPressesCancel()
@@ -417,7 +428,7 @@ struct FeedInfoSheet: View {
             FeedThresholdControl(
                 rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
                 wording: .deleteDownloadsAfterPlaying,
-                value: $model.deleteDaysAfterPlaying,
+                value: deletionDays.editing(model.ownDays),
                 isDisabled: model.deletesAfterGlobalDays
             )
             listeningControls(noun: ListeningOptionsWording.Noun(noun))

@@ -814,6 +814,7 @@ final class MarkdownPageMarkerTests: XCTestCase {
         XCTAssertEqual(markdown.filter { $0 == "\n" }.count, 1)
     }
 
+    /// A blank line is needed only after an existing block of text.
     func testABlankLineIsEnsuredOnlyWhenMissing() {
         var markdown = ""
         MarkdownMarkerWriter.ensureBlankLine(&markdown)
@@ -822,6 +823,20 @@ final class MarkdownPageMarkerTests: XCTestCase {
             markdown = start
             MarkdownMarkerWriter.ensureBlankLine(&markdown)
             XCTAssertEqual(markdown, expected)
+        }
+    }
+
+    /// DOCX counts the LF in CR LF. Other readers see the pair as one
+    /// character and keep two separate line feeds after it in the cache.
+    func testDOCXCountsTheLineFeedOfACarriageReturnPair() {
+        for start in ["a\r\n", "a\r\n\n"] {
+            var markdown = start
+            MarkdownMarkerWriter.ensureBlankLine(&markdown, countingCRLF: true)
+            XCTAssertEqual(markdown, "a\r\n\n", start.debugDescription)
+
+            var other = start
+            MarkdownMarkerWriter.ensureBlankLine(&other)
+            XCTAssertEqual(other, "a\r\n\n\n", start.debugDescription)
         }
     }
 }

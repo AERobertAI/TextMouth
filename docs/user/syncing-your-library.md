@@ -255,6 +255,8 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   Books you open or keep downloads only kept books, the reading list's, and the books you open.
 - Remove unopened downloads after: Off, or 1 to 30 days.
   It is Off on the Mac at first, and shows only under Books you open or keep.
+  A shorter wait takes effect when you leave the tab or quit TextMouth, so stepping through 1 day on the way to 7 keeps your downloads.
+  More days and Off take effect at once.
   A download goes once its book has gone unopened that long, counting from its last opening on any device, its last play here, the day its files arrived, or the day you turned this on, whichever is latest.
   Choosing Books you open or keep removes nothing at once.
   A text that [Search Library](search-library.md#books-in-the-cloud) downloaded goes after the same number of days, counted from its arrival; it is no download of the book and isn't counted in the summary.

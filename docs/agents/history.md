@@ -1055,7 +1055,7 @@ The dates, run numbers, and measurements behind the rules in `docs/developer/tes
 - TimeRemainingTally's duplicate, the Library bar's own computeTimeRemaining, went in the audit's C7 on November 13, 2026.
 - The performance tests' frozen oracles are the code that the changes of October 3, 2026 replaced.
 - The feed, OPML, and SSML code began to use XMLEscaping on November 13, 2026.
-- BrailleFileWriter.escaped, the one copy left, came from team export on October 19, 2026, and the PEF writer of October 20, 2026 joined it.
+- The export team added the braille writer's XML escaper on October 19, 2026, and the PEF writer followed on October 20, 2026.
 
 ## From The two apps and the platform folders
 

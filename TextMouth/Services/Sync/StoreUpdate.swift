@@ -974,7 +974,7 @@ extension StoreFetch {
                 case .found(let history, _):
                     let used = history.takesInUse
                     plan.remove.removeAll { $0.hasPrefix(takes) && used.contains($0) }
-                case .inCloud, .unsupportedVersion, .unusable:
+                case .inCloud, .unsupportedVersion, .unusable, .linkedElsewhere:
                     // An unreadable list kept here could still use any take.
                     plan.remove.removeAll { $0.hasPrefix(takes) }
                 }

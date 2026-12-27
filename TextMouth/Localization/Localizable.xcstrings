@@ -75433,6 +75433,162 @@
         }
       }
     },
+    "bookContent.link.leadsNowhere" : {
+      "comment" : "Announced by VoiceOver when a link pressed in a book's text, such as a footnote's number or an entry of the contents page, points to a place that the book doesn't have, so nothing happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وجهة هذا الرابط غير موجودة في نص الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই লিঙ্কের গন্তব্য বইয়ের লেখায় নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Ziel dieses Links kommt im Text des Buchs nicht vor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link's destination isn't in the book's text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El destino de este enlace no está en el texto del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مقصد این پیوند در متن کتاب نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destination de ce lien ne se trouve pas dans le texte du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "היעד של הקישור הזה אינו נמצא בטקסט הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस लिंक का गंतव्य पुस्तक के टेक्स्ट में नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tujuan tautan ini tidak ada di teks buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destinazione di questo link non è nel testo del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このリンクの移動先はブックのテキストにありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 링크의 대상이 책 텍스트에 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestemming van deze link staat niet in de tekst van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Miejsca, do którego prowadzi to łącze, nie ma w tekście książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O destino deste link não está no texto do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Места, на которое ведёт эта ссылка, нет в тексте книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Länkens mål finns inte i bokens text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปลายทางของลิงก์นี้ไม่อยู่ในข้อความของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu bağlantının hedefi kitabın metninde yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Місця, на яке веде це посилання, немає в тексті книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس لنک کی منزل کتاب کے متن میں نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đích của liên kết này không có trong văn bản của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此链接的目标不在图书文本中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此連結的目的地不在書籍文字中。"
+          }
+        }
+      }
+    },
     "bookContent.link.mailQuestion" : {
       "comment" : "Title of an alert, asked when an email link is pressed in a book's text. %@ is the email address the link writes to, such as \"someone@example.com\". The alert's buttons are \"Cancel\" and \"Open\".",
       "extractionState" : "manual",
@@ -599233,6 +599389,162 @@
         }
       }
     },
+    "phoneImport.conflictingWordVersionsRefusal" : {
+      "comment" : "The Word file names two different file format versions. %@ is its quoted name, or \"This file\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يذكر %@ إصدارين مختلفين من Word."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এ Word-এর দুটি ভিন্ন সংস্করণের উল্লেখ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ gibt zwei verschiedene Word-Versionen an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lists two different versions of Word."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica dos versiones distintas de Word."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در %@ دو نسخهٔ متفاوت از Word ذکر شده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indique deux versions différentes de Word."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב־%@ מצוינות שתי גרסאות שונות של Word."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ में Word के दो अलग-अलग संस्करण दिए गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ mencantumkan dua versi Word yang berbeda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica due versioni diverse di Word."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@には、異なる2つのバージョンのWordが記載されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에 서로 다른 두 Word 버전이 표시되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vermeldt twee verschillende versies van Word."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ podaje dwie różne wersje programu Word."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica duas versões diferentes do Word."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ содержит два разных номера версии Word."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ anger två olika versioner av Word."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ระบุเวอร์ชันของ Word ไว้สองเวอร์ชันที่ต่างกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ iki farklı Word sürümü belirtiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ містить два різні номери версії Word."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ میں Word کے دو مختلف ورژن درج ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ghi hai phiên bản Word khác nhau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 标明了两个不同的 Word 版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 標示了兩個不同的 Word 版本。"
+          }
+        }
+      }
+    },
     "phoneImport.correctionFile" : {
       "comment" : "%1$@ is a quoted name without the extension. Keep .wv unchanged.",
       "extractionState" : "manual",
@@ -715593,6 +715905,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "removal.settings.sync" : {
+      "comment" : "In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عند تشغيل المزامنة، قد تؤدي إزالة كتاب هنا إلى حذفه من أجهزتك الأخرى أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু থাকলে এখান থেকে কোনো বই সরালে সেটি আপনার অন্য ডিভাইসগুলো থেকেও মুছে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn die Synchronisierung aktiviert ist, kann ein Buch, das du hier entfernst, auch auf deinen anderen Geräten gelöscht werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When sync is on, removing a book here can delete it on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la sincronización está activada, al quitar un libro aquí también se puede eliminar de tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگر همگام‌سازی روشن باشد، ممکن است کتابی که اینجا برمی‌دارید از دستگاه‌های دیگر شما هم حذف شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la synchronisation est activée, un livre que vous retirez ici peut aussi être supprimé de vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהסנכרון פועל, ספר שתסיר כאן עלול להימחק גם מהמכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू होने पर यहाँ से कोई पुस्तक हटाने से वह आपके दूसरे डिवाइस से भी मिट सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika sinkronisasi aktif, buku yang Anda buang di sini juga bisa terhapus dari perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se la sincronizzazione è attiva, un libro che rimuovi qui può essere eliminato anche dagli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンの場合、ここでブックを取り除くと、ほかのデバイスからも削除されることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있을 때 여기에서 책을 제거하면 다른 기기에서도 삭제될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als synchronisatie aanstaat, kan een boek dat je hier weghaalt ook van je andere apparaten worden verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy synchronizacja jest włączona, usunięcie książki tutaj może ją też usunąć z Twoich pozostałych urządzeń."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com a sincronização ativada, um livro que você remove aqui também pode ser excluído dos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если синхронизация включена, книга, которую вы уберёте здесь, может быть удалена и с других ваших устройств."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När synkronisering är på kan en bok som du tar bort här även raderas från dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อเปิดการซิงค์ ถ้าคุณนำหนังสือออกที่นี่ หนังสือเล่มนั้นอาจถูกลบออกจากอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açıkken burada kaldırdığınız bir kitap diğer aygıtlarınızdan da silinebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо синхронізацію ввімкнено, книгу, яку ви вилучите тут, може бути видалено й з інших ваших пристроїв."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہو تو یہاں سے کوئی کتاب ہٹانے پر وہ آپ کے دوسرے آلات سے بھی حذف ہو سکتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi tính năng đồng bộ đang bật, sách bạn gỡ ở đây có thể cũng bị xóa khỏi các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开同步后，你在这里移除的图书也可能会从你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟同步後，你在這裡移除的書籍也可能會從你的其他裝置上刪除。"
           }
         }
       }

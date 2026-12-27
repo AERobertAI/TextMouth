@@ -394,7 +394,7 @@ struct WordDocumentBuilder {
                 properties = word.count
                 word += Self.le16(modifiers.count) + modifiers
             }
-            sectionTable += Self.le16(0) + Self.le32(properties) + Self.le16(0) + Self.le32(0)
+            sectionTable += joinedBytes(Self.le16(0), Self.le32(properties), Self.le16(0), Self.le32(0))
         }
         table += sectionTable
         while table.count % 4 != 0 { table.append(0) }
@@ -616,7 +616,7 @@ struct WordDocumentBuilder {
         // and fields this reader does not read.
         var stshi = Self.le16(styles.count) + Self.le16(10)
         // Then the flags and versions, and the default fonts (the ASCII one first, 12 bytes in).
-        stshi += Self.le16(0) + Self.le16(0) + Self.le16(0) + Self.le16(0) + Self.le16(defaultFont) + [UInt8](repeating: 0, count: 4)
+        stshi += joinedBytes(Self.le16(0), Self.le16(0), Self.le16(0), Self.le16(0), Self.le16(defaultFont), [UInt8](repeating: 0, count: 4))
         var bytes = Self.le16(stshi.count) + stshi
         for (index, style) in styles.enumerated() {
             guard let style else {
@@ -689,7 +689,7 @@ struct WordDocumentBuilder {
         // The number's character properties (hidden or not) follow the LVLF, then the text.
         let characterProperties: [UInt8] = level.numberIsHidden ? modifier(WordSprm.hidden, 1) : []
         bytes += [UInt8(characterProperties.count), 0, UInt8(level.restartLimit ?? 0), 0] as [UInt8]
-        return bytes + characterProperties + le16(units.count) + units.flatMap { le16(Int($0)) }
+        return joinedBytes(bytes, characterProperties, le16(units.count), units.flatMap { le16(Int($0)) })
     }
 
     /// The `PlfLst` (a count and an `LSTF` for each list) and, apart, the
@@ -806,10 +806,10 @@ struct WordDocumentBuilder {
     /// The SummaryInformation stream with the title and author.
     private func summaryBytes() -> [UInt8] {
         // The property set: a code page (Windows-1252), then the strings.
-        var properties: [(identifier: Int, value: [UInt8])] = [(1, Self.le16(2) + Self.le16(0) + Self.le16(1252) + Self.le16(0))]
+        var properties: [(identifier: Int, value: [UInt8])] = [(1, joinedBytes(Self.le16(2), Self.le16(0), Self.le16(1252), Self.le16(0)))]
         func string(_ text: String) -> [UInt8] {
             let bytes = Array(text.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) }) + [0]
-            var value = Self.le16(0x1E) + Self.le16(0) + Self.le32(bytes.count) + bytes
+            var value = joinedBytes(Self.le16(0x1E), Self.le16(0), Self.le32(bytes.count), bytes)
             while value.count % 4 != 0 { value.append(0) }
             return value
         }
@@ -825,7 +825,7 @@ struct WordDocumentBuilder {
         set += body
         set.replaceSubrange(0..<4, with: Self.le32(set.count))
         // The header: byte order, version, system, class ID, one set at offset 48.
-        var stream = Self.le16(0xFFFE) + Self.le16(0) + Self.le32(0) + [UInt8](repeating: 0, count: 16) + Self.le32(1)
+        var stream = joinedBytes(Self.le16(0xFFFE), Self.le16(0), Self.le32(0), [UInt8](repeating: 0, count: 16), Self.le32(1))
         stream += [UInt8](repeating: 0, count: 16) + Self.le32(48)
         return stream + set
     }

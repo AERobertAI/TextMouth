@@ -31,6 +31,8 @@ struct FeedSettingsView: View {
     @State private var isRefreshing = false
     /// Whether TextMouth may post notifications, as last asked.
     @State private var notificationAuthorization: FeedNotificationAuthorization?
+    /// Only the final shorter interval reaches the engine and config.json.
+    @StateObject private var deletionDays = DownloadDaysDraft()
 
     var body: some View {
         Form {
@@ -61,7 +63,7 @@ struct FeedSettingsView: View {
                 FeedThresholdControl(
                     rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
                     wording: .deleteDownloadsAfterPlaying,
-                    value: binding(\.deleteDownloadsDaysAfterPlayed)
+                    value: deletionDays.editing(binding(\.deleteDownloadsDaysAfterPlayed))
                 )
                 Text(FeedSettingsWording.perFeedNote).secondaryCaption(wraps: true, hierarchical: true)
             } header: {
@@ -82,6 +84,7 @@ struct FeedSettingsView: View {
             }
         }
         .padding()
+        .savingDownloadDays(deletionDays, in: binding(\.deleteDownloadsDaysAfterPlayed))
         .task {
             notificationAuthorization = await notifier.authorization()
         }

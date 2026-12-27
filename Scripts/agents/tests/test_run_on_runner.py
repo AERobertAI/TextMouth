@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import repo_paths  # noqa: E402
 import test_command  # noqa: E402
 import test_results  # noqa: E402
@@ -37,11 +38,8 @@ SUMMARY_FAILED = ("Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at
 
 
 def setUpModule():
-    """The tree stays as it is meanwhile, so its test files are read once for all these tests. Read anew for each request, more
-    than three seconds of an idle Mac, they made this file the longest of the tools tests by far (TL93)."""
-    reading = runner.ios_ui_tests.one_reading()
-    reading.__enter__()
-    unittest.addModuleCleanup(reading.__exit__, None, None, None)
+    """Read the checkout once for the runner's requests, leaving edited fixtures live."""
+    read_checkout_once(runner.ios_ui_tests)
 
 
 class RunnerTestCase(unittest.TestCase):
@@ -784,6 +782,20 @@ class StaleCacheTests(RunnerTestCase):
 class WatchdogTests(RunnerTestCase):
     """Exercise one watchdog tick with a fixed log age and no real process signals."""
 
+    def test_the_candidate_watchdog_targets_only_the_release_host(self):
+        """A stalled candidate must leave a Debug host from another part alone."""
+        log = self.folder / "run.log"
+        log.write_text("Test Suite 'A' started at x")
+        finished = mock.Mock()
+        finished.wait.side_effect = [False, True]
+        with mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + 900), \
+                mock.patch.object(runner.subprocess, "run") as stop:
+            runner.watch_for_a_hung_run(log, finished, self.folder, "Release")
+        pattern = stop.call_args.args[0][-1]
+        host = str(self.folder / "Build/Products/Release/TextMouth.app/Contents/MacOS/TextMouth")
+        self.assertRegex(host, pattern)
+        self.assertNotRegex(host.replace("/Release/", "/Debug/"), pattern)
+
     def test_silence_only_stops_the_current_host_or_an_already_finished_build(self):
         """Wait through a compile, a stalled test, and a build that lingered past its last test."""
         log = self.folder / "run.log"
@@ -1272,6 +1284,46 @@ class ShardTests(RunnerTestCase):
 
 class FullSuiteTests(RunnerTestCase):
     """A request for the full suite, whose output is its log."""
+
+    def test_the_candidate_runs_the_whole_mac_suite_with_the_testable_full_profile(self):
+        """The list asks for the whole optimized suite. An ordinary run keeps Debug."""
+        self.write_request({"candidate": "mac"})
+        request = runner.read_request(self.request)
+        self.assertTrue(request["full"])
+        self.assertTrue(request["no_warnings"])
+        settings = runner.runner_arguments(request, [])
+        self.assertIn("SWIFT_LTO=YES", settings)
+        self.assertIn("ENABLE_TESTABILITY=YES", settings)
+        self.assertEqual(settings[settings.index("-configuration") + 1], "Release")
+        self.assertNotIn("-internalize-at-link", " ".join(settings))
+        self.assertNotIn("-configuration", runner.runner_arguments({"areas": [], "classes": [], "full": True}, []))
+
+    def test_the_mac_candidate_can_count_redraws_without_enabling_debug(self):
+        """ReadingListViewTests and the other window tests require positive draw counts even in Release."""
+        flag = "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_COUNT_VIEW_BODIES"
+        self.write_request({"candidate": "mac"})
+        self.assertIn(flag, runner.runner_arguments(runner.read_request(self.request), []))
+        self.assertNotIn(flag, runner.runner_arguments({"full": True}, []))
+        self.assertNotIn(flag, runner.size_settings.testable())
+
+    def test_only_the_mac_candidate_adds_the_ffmpeg_helpers_test_modes_to_release(self):
+        """Four Mac tests need confinement, formcheck and signalcheck. Leave the shipped helper and iPhone alone."""
+        flag = "OTHER_CFLAGS=$(inherited) -DTMFF_TEST_MODES=1"
+        self.write_request({"candidate": "mac"})
+        self.assertIn(flag, runner.runner_arguments(runner.read_request(self.request), []))
+        self.assertNotIn(flag, runner.runner_arguments({"full": True}, []))
+        self.assertNotIn(flag, runner.size_settings.testable(runner.size_settings.FULL))
+        self.assertNotIn(flag, runner.size_settings.settings(profile=runner.size_settings.FULL))
+
+    def test_the_candidate_cannot_start_a_full_link_on_a_development_mac(self):
+        """Fail before any build or system settings. No test ever runs the command."""
+        self.write_request({"candidate": "mac"})
+        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "false"}), \
+                mock.patch.object(runner, "run_tests", side_effect=AssertionError("started a candidate")), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            status, _ = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("GitHub", error.getvalue())
 
     def test_the_full_suite_is_run_with_the_shared_command_and_its_log_is_summarised(self):
         self.write_request({"areas": [], "classes": [], "full": True})

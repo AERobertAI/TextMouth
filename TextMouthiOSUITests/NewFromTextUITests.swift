@@ -54,18 +54,6 @@ final class NewFromTextUITests: TextMouthUITestCase {
     /// The screen's title, the Mac's sheet's.
     private static let screenTitle = "New Book from Text"
 
-    /// The audit's one finding of train 1213-0654 on this screen: "Text clipped" on the Title field, whose frame was
-    /// 330 by 22 points holding "Paste 2026-12-13 12:36", a value of 22 characters at the default text size, so the
-    /// text fits and the finding reads as the UIKit text field's, as the New Recording screen's Title field is
-    /// accepted (`clippedField`). Matched by the label "Title", the clipped-text kind, and Apple's exact short
-    /// description; the Author field and any other finding still fail. The cause is not known: this is the
-    /// train-fixer's reading of the frame, not a confirmed one.
-    private static let titleFieldClipped = Accepted(
-        type: .textClipped, label: "Title",
-        why: "the Title field's value fits its 330-point frame at the default size, and its whole text is read by VoiceOver and braille",
-        description: "Text clipped"
-    )
-
     /// The folder line (B106) and its two words, whose Dynamic Type the audit called "partially unsupported" in run
     /// 50559522959, as it does other plain rows' for a cause not known (`Accepted.librarySummary`). The line is the row every
     /// other value on the iPhone has (`PhoneValueRow`), in the body style, and `LargeTextUITests` shows that row growing in
@@ -102,7 +90,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         try audit(app, screen: "New Book from Text screen", accepting: [
             .navigationTitle(Self.screenTitle), .barItem("Cancel"), .dimmedButton("Add to Library"),
             .swiftUITextField("Title"), .swiftUITextField("Author"), .swiftUITextField(Self.newBookTextArea),
-            Self.titleFieldClipped,
+            try measuredTitleField(in: app, on: Self.screenTitle),
         ] + Self.folderLine)
 
         app.buttons["Cancel"].tap()

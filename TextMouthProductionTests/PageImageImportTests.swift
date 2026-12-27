@@ -19,6 +19,10 @@ final class PageImageImportTests: XCTestCase {
     /// Skips the test when Vision's text recognition cannot run in this test
     /// host, as the PDF recognizer's tests skip.
     private func requireTextRecognition() throws {
+        // Synchronous XCTest methods run on the main thread. Keep the
+        // Vision tests async so both this probe and the import run off it,
+        // as the Library's queued imports do (FU43).
+        XCTAssertFalse(Thread.isMainThread, "Text recognition would block the main thread")
         let probe = try PageImageFixtures.picture(width: 400, height: 120, lines: ["Quay"], fontSize: 60)
         do {
             _ = try VisionTextRecognition.lines(in: probe)
@@ -62,7 +66,7 @@ final class PageImageImportTests: XCTestCase {
     // MARK: - The Samples
 
     /// The opaque PNG is one page of text, listed by its file's name.
-    func testThePNGSampleImportsAsAPictureOfOnePage() throws {
+    func testThePNGSampleImportsAsAPictureOfOnePage() async throws {
         let (book, content, report) = try importSample("png/page-one.png")
 
         XCTAssertEqual(book.format, .picture)
@@ -77,14 +81,14 @@ final class PageImageImportTests: XCTestCase {
 
     /// The PNG of black text on a transparent background, which Vision reads
     /// nothing in as it is, is read once it is flattened onto white.
-    func testTheTransparentPNGSampleIsReadOnWhite() throws {
+    func testTheTransparentPNGSampleIsReadOnWhite() async throws {
         let (_, content, _) = try importSample("png/page-one-transparent.png")
 
         assertText(of: content, holds: ["The Harbour Office", "leaves at half past nine"], "page-one-transparent.png")
     }
 
     /// The JPEG and HEIC samples read as the PNG does.
-    func testTheJPEGAndHEICSamplesImport() throws {
+    func testTheJPEGAndHEICSamplesImport() async throws {
         for sample in ["jpeg/page-one.jpg", "heic/page-one.heic"] {
             let (book, content, _) = try importSample(sample)
             XCTAssertEqual(book.format, .picture, sample)
@@ -94,7 +98,7 @@ final class PageImageImportTests: XCTestCase {
     }
 
     /// The two-page TIFF is a chapter for each page, with its pages.
-    func testTheTwoPageTIFFSampleIsAChapterAPage() throws {
+    func testTheTwoPageTIFFSampleIsAChapterAPage() async throws {
         let (book, content, report) = try importSample("tiff-multipage/two-pages.tiff")
 
         XCTAssertEqual(book.format, .picture)
@@ -112,7 +116,7 @@ final class PageImageImportTests: XCTestCase {
 
     /// The comic book archive is a book of its two pictures, named by its
     /// ComicInfo.xml, its first page the front cover.
-    func testTheCBZSampleIsABookOfPages() throws {
+    func testTheCBZSampleIsABookOfPages() async throws {
         let (book, content, report) = try importSample("cbz/harbour-notices.cbz")
 
         XCTAssertEqual(book.format, .comic)
@@ -129,7 +133,7 @@ final class PageImageImportTests: XCTestCase {
     /// Lines of 4 to 24 words are all read, whatever this Mac's copy of
     /// Vision's models is like: some copies lose lines of about 50 to 100
     /// letters, which `LostRows` then reads in parts (B56).
-    func testLinesOfEveryLengthAreRead() throws {
+    func testLinesOfEveryLengthAreRead() async throws {
         try requireTextRecognition()
         let words = "the harbour office opens at nine and shuts at noon on market days when the ferry brings cattle across".split(separator: " ")
         let lines = stride(from: 4, through: 24, by: 2).map { count in
@@ -143,7 +147,7 @@ final class PageImageImportTests: XCTestCase {
 
     /// A picture with no text imports nothing, and the alert says so in the
     /// step's words.
-    func testAPictureWithoutTextImportsNothing() throws {
+    func testAPictureWithoutTextImportsNothing() async throws {
         try requireTextRecognition()
         let blank = try PageImageFixtures.encoded(PageImageFixtures.picture(width: 600, height: 400), as: .png)
         let url = try PageImageFixtures.write(blank, named: "blank.png", for: self)
@@ -158,7 +162,7 @@ final class PageImageImportTests: XCTestCase {
 
     /// The import of a book of several pages tells its observer, and so the
     /// overlay, how many pages are read, after it begins reading the text.
-    func testTheImportReportsThePagesRead() throws {
+    func testTheImportReportsThePagesRead() async throws {
         try requireTextRecognition()
         var steps: [ImportStep] = []
         let imported = try FileImportService.importFileWithReport(
@@ -176,7 +180,7 @@ final class PageImageImportTests: XCTestCase {
 
     /// A step observer that stops the import at a page's report stops it
     /// there, as a failure of reading the text, with nothing published.
-    func testAnObserverStoppingAtAPageFailsTheImportThere() throws {
+    func testAnObserverStoppingAtAPageFailsTheImportThere() async throws {
         try requireTextRecognition()
         struct Stop: Error {}
         let source = try copyOfFormatSample("tiff-multipage/two-pages.tiff")

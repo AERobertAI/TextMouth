@@ -403,21 +403,21 @@ final class TextEncodingGuesserTests: XCTestCase {
         func guess(_ bytes: [UInt8]) -> TextEncodingGuesser.Guess? { TextEncodingGuesser.guessSevenBit(Data(bytes)) }
 
         XCTAssertEqual(guess(toKanji + kanji + toASCII)?.text, "亜")
-        XCTAssertEqual(guess(Array("A ".utf8) + toKanji + kanji + kanji + toASCII + Array(" B\n".utf8))?.text, "A 亜亜 B\n")
+        XCTAssertEqual(guess(joinedBytes(Array("A ".utf8), toKanji, kanji, kanji, toASCII, Array(" B\n".utf8)))?.text, "A 亜亜 B\n")
         // JIS X 0208-1978's escape, and JIS Roman's.
         XCTAssertEqual(guess([0x1B, 0x24, 0x40] + kanji + [0x1B, 0x28, 0x4A])?.text, "亜")
-        XCTAssertEqual(guess([0x1B, 0x28, 0x4A, 0x41] + toKanji + kanji + [0x1B, 0x28, 0x4A])?.text, "A亜")
+        XCTAssertEqual(guess(joinedBytes([0x1B, 0x28, 0x4A, 0x41], toKanji, kanji, [0x1B, 0x28, 0x4A]))?.text, "A亜")
 
         XCTAssertNil(guess(Array("Plain ASCII text\n".utf8)))
         XCTAssertNil(guess(toASCII), "an escape for ASCII alone shifts nowhere")
-        XCTAssertNil(guess(escape + Array("[31mred".utf8) + escape + Array("[0m".utf8)), "a terminal's color escapes")
+        XCTAssertNil(guess(joinedBytes(escape, Array("[31mred".utf8), escape, Array("[0m".utf8))), "a terminal's color escapes")
         XCTAssertNil(guess(Array("A".utf8) + [0x1B, 0x24]), "a truncated escape")
-        XCTAssertNil(guess([0x1B, 0x25, 0x42] + toKanji + kanji + toASCII), "an escape ISO-2022-JP does not have")
+        XCTAssertNil(guess(joinedBytes([0x1B, 0x25, 0x42], toKanji, kanji, toASCII)), "an escape ISO-2022-JP does not have")
         XCTAssertNil(guess(toKanji + [0x30] + toASCII), "an odd byte in a pair")
         XCTAssertNil(guess(toKanji + kanji), "ends inside a kanji run")
-        XCTAssertNil(guess([0xE9] + toKanji + kanji + toASCII), "a byte above ASCII")
-        XCTAssertNil(guess([0x0E] + toKanji + kanji + toASCII), "a shift-out")
-        XCTAssertNil(guess(toKanji + kanji + [0x0A] + kanji + toASCII), "a line ending inside a kanji run")
+        XCTAssertNil(guess(joinedBytes([0xE9], toKanji, kanji, toASCII)), "a byte above ASCII")
+        XCTAssertNil(guess(joinedBytes([0x0E], toKanji, kanji, toASCII)), "a shift-out")
+        XCTAssertNil(guess(joinedBytes(toKanji, kanji, [0x0A], kanji, toASCII)), "a line ending inside a kanji run")
         XCTAssertNil(guess(toKanji + [0x30, 0x21, 0x1B, 0x24, 0x42, 0x30] + toASCII), "a shift in the middle of a pair")
     }
 

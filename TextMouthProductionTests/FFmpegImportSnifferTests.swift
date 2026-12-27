@@ -77,6 +77,12 @@ final class FFmpegImportSnifferTests: XCTestCase {
 
     // MARK: - Signatures Made Here
 
+    /// The fixture builder keeps every byte, including repeated and empty fields.
+    func testJoinedHeaderBytesKeepTheirOrder() {
+        let header = joinedBytes(Array("RIFF".utf8), [0xFF, 0], [], [0xFF, 0], Array("AVI ".utf8))
+        XCTAssertEqual(header, [82, 73, 70, 70, 255, 0, 255, 0, 65, 86, 73, 32])
+    }
+
     /// The shortest signatures that tell a format, including Musepack's two stream
     /// versions (7 in the low four bits of "MP+"'s fourth byte, 7.1 too,
     /// and "MPCK"), an old RealAudio file, and an AVI's RIFF form; a
@@ -559,12 +565,6 @@ extension XCTestCase {
         return asfObject(ASFHeader.headerExtensionID, body: fields + objects)
     }
 
-    /// `parts` joined in order: one array of bytes, made without a chain of
-    /// `+`, whose many literals the type checker can take too long to settle.
-    func joinedBytes(_ parts: [UInt8]...) -> [UInt8] {
-        parts.flatMap { $0 }
-    }
-
     /// The ASF file `bytes` with `object` added at the end of its Header
     /// object, the header's size and count raised to match, and the packets
     /// after it as they were: the new header, and the whole new file.
@@ -693,6 +693,6 @@ extension XCTestCase {
         let tracksElement = tracks.isEmpty ? [] : ebmlElement([0x16, 0x54, 0xAE, 0x6B], entries)
         let children = clusterFirst ? padding + cluster + tracksElement : padding + tracksElement + cluster
         let segmentSize: [UInt8] = unknownSegmentSize ? [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF] : ebmlSize(children.count)
-        return header + [0x18, 0x53, 0x80, 0x67] + segmentSize + children
+        return joinedBytes(header, [0x18, 0x53, 0x80, 0x67], segmentSize, children)
     }
 }

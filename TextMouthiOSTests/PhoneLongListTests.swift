@@ -69,6 +69,31 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { shows(path, in: window) }, "The list didn't reach the row by its identity")
     }
 
+    /// The Library itself gains one progress row during a launch update.
+    /// Leaving Settings closed must not keep that progress out of reach.
+    func testTheLibraryShowsAndClearsTheLaunchTextProgress() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Index")])
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .folders, folderPath: "")
+        let window = try phoneWindow(showing: NavigationStack { PhoneLibraryView(model: model, location: location) })
+        defer { window.isHidden = true }
+
+        /// Count every section, independent of the current view and its headings.
+        func rows() -> Int {
+            guard let list = collection(in: window) else { return 0 }
+            return (0..<list.numberOfSections).reduce(0) { $0 + list.numberOfItems(inSection: $1) }
+        }
+        settle(window, passes: 10, of: 0.1) { rows() > 0 }
+        let idle = rows()
+        XCTAssertGreaterThan(idle, 0)
+        library.textExtraction.begin("Updating text cache", total: 2)
+        let shown = eventually(within: Self.patience) { rows() == idle + 1 }
+        XCTAssertTrue(shown, "Expected one progress row above \(idle) library rows, found \(rows())")
+        library.textExtraction.advance()
+        library.textExtraction.end()
+        XCTAssertTrue(eventually(within: Self.patience) { rows() == idle }, "The progress row stayed after the batch ended")
+    }
+
     /// A folder shown for one of its rows, as the folder of a book whose audio editor has closed (FU28), opens with that row
     /// on screen, however far down it is: VoiceOver can't be sent to one below it. The wish is taken once.
     func testAFolderOpensAtTheRowItIsShownFor() throws {

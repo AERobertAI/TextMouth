@@ -62,6 +62,23 @@ class JobTests(unittest.TestCase):
         """The parts in the order they were begun."""
         return [name for name, *_ in sorted(world.done, key=lambda each: each[2])]
 
+    def test_only_an_unchanged_loose_ref_can_spare_the_poll_a_git_call(self):
+        """A packed branch and a changed one must still ask Git for the current commit."""
+        branch, tip = "refs/heads/TestBuild", "a" * 40
+        reads = unittest.mock.Mock(return_value={branch: tip})
+        hub = GitHub(types.SimpleNamespace(remote=self.work, pushed_refs=reads), jobs=1)
+        hub.tip = tip
+        hub.notice()
+        reads.assert_called_once_with()
+        ref = self.work / branch
+        ref.parent.mkdir(parents=True)
+        ref.write_text(tip + "\n")
+        hub.notice()
+        reads.assert_called_once_with()
+        ref.write_text("b" * 40 + "\n")
+        hub.notice()
+        self.assertEqual(reads.call_count, 2)
+
     def test_an_added_part_is_done_by_its_importance_before_old_ones_that_nobody_has_begun(self):
         old = [practice(name) for name in NAMES[:4]]
         world = list_world.World(self.work, {"list": old})
@@ -209,7 +226,14 @@ class GitHub:
 
     def notice(self):
         """Does what a push does, once the branch has another tip."""
-        tip = self.case.pushed_refs().get("refs/heads/TestBuild")
+        # The eleven-hour rehearsal polls over 4,000 times for four pushes. If the loose
+        # ref still names the commit Git gave us, avoid another process. Leave every
+        # change and other ref storage (packed refs or reftable) to Git.
+        branch = "refs/heads/TestBuild"
+        ref = self.case.remote / branch
+        if self.tip and ref.is_file() and ref.read_text().strip() == self.tip:
+            return
+        tip = self.case.pushed_refs().get(branch)
         if tip == self.tip:
             return
         self.tip, case = tip, self.case

@@ -30,7 +30,7 @@ final class FormattedChapterWriterTests: XCTestCase {
     /// whole and in a window cut from its middle.
     func testEveryChapterOfEveryTestDataBookKeepsItsReadingText() throws {
         var chapters = 0
-        for fixture in try TextPipelineFixtures.testDataBooks() {
+        for fixture in try TextPipelineFixtures.booksInTestData() {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard !book.format.isAudio else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")

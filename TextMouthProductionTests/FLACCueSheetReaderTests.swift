@@ -157,7 +157,7 @@ final class FLACCueSheetReaderTests: XCTestCase {
     static func cueSheetBlock(
         _ tracks: [(offset: UInt64, number: UInt8, isAudio: Bool, points: [(UInt8, UInt64)])]
     ) -> [UInt8] {
-        var block = [UInt8](repeating: 0, count: 128) + bigEndian(0, 8) + [0] + [UInt8](repeating: 0, count: 258)
+        var block = joinedBytes([UInt8](repeating: 0, count: 128), bigEndian(0, 8), [0], [UInt8](repeating: 0, count: 258))
         block.append(UInt8(tracks.count))
         for track in tracks {
             block += bigEndian(track.offset, 8) + [track.number] + [UInt8](repeating: 0, count: 12)
