@@ -38,9 +38,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shard  # noqa: E402
 import project_sources  # noqa: E402  (the one reader of project.yml's sources, TL61)
-# Scripts/test, for the lints' Swift masker (difflint.mask_swift), appended so a module of this folder always wins.
+# Use the lints' Swift masker (it knows regular expressions) and the link map reader's conditional branches.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "test"))
 import difflint  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[1] / "ios"))
+import mac_only_screens  # noqa: E402
 
 # The repository's root, and the folders holding the two bundles' tests (each folder is named for its bundle).
 ROOT = Path(__file__).resolve().parents[2]
@@ -334,43 +336,21 @@ def shared_files(root=ROOT):
 
 
 def without_mac_only(text, *, release=False):
-    """Leave out the shared tests fenced off for the Mac and, for a Release candidate, the Debug-only ones.
-    Follow nested conditions so the outer else branch still counts."""
-    kept, skipped = [], 0
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if skipped:
-            if stripped.startswith("#if"):
-                skipped += 1
-            elif stripped.startswith("#endif"):
-                skipped -= 1
-            elif stripped.startswith("#else") and skipped == 1:
-                skipped = 0
-                kept.append("#if true")
-            continue
-        if re.fullmatch(r"#if\s+os\(macOS\)", stripped) or (release and re.fullmatch(r"#if\s+DEBUG", stripped)):
-            skipped = 1
-            continue
-        kept.append(line)
-    return "\n".join(kept)
+    """Keep the Simulator's branches. Mask strings and comments first so a quoted directive or test never counts."""
+    conditions = {**mac_only_screens.CONDITIONS, "targetEnvironment(simulator)": True, "DEBUG": not release}
+    return mac_only_screens.for_the_iphone("\n".join(difflint.mask_swift(text).code), conditions)
 
 
 # A brace of the masked code (see _scope_runs).
 _BRACE = re.compile(r"[{}]")
 
 
-def _masked(text):
-    """`text` with its comments and string literals blanked (difflint.mask_swift's code view), every offset kept, so a
-    brace or a declaration inside them counts for nothing."""
-    return "\n".join(difflint.mask_swift(text).code)
-
-
 def _scope_runs(code):
-    """The stretches of the masked `code` (`_masked`) each class or extension holds itself, as [(start, end, name)] in
+    """The stretches of the masked `code` each class or extension holds itself, as [(start, end, name)] in
     file order, `name` None outside them all. A scope's stretch runs from its declaration to its closing brace. A scope
     declared inside another (a helper class inside a test class) holds only its own braces, and the outer one's stretch
     resumes after them, so the tests after a nested helper still count for the class they are in. A scope whose closing
-    brace never comes runs to the end. The offsets index the unmasked text too."""
+    brace never comes runs to the end."""
     # Each opening brace's end: the offset just after its closing brace. A closing brace with none open is passed over.
     ends, opened = {}, []
     for brace in _BRACE.finditer(code):
@@ -409,8 +389,7 @@ def _counts_of(files, base, *, release=False):
     something else) adds to none, and a class nested in a test class holds only its own braces (`_scope_runs`). The
     runner checks that at least this many results came back (a run that returns fewer
     has lost tests)."""
-    texts = [without_mac_only(path.read_text(encoding="utf-8", errors="replace"), release=release) for path in files]
-    codes = [_masked(text) for text in texts]
+    codes = [without_mac_only(path.read_text(encoding="utf-8", errors="replace"), release=release) for path in files]
     # First every test class of the files, so an extension may come before its class or in another file. A class that
     # inherits one found already is found in a later pass, so the order of the files does not matter.
     declared = [(match.group("class"), match.group("base").split(".")[-1])
@@ -424,11 +403,11 @@ def _counts_of(files, base, *, release=False):
                 counts[name] = 0
                 bases.add(name)
                 grown = True
-    for text, code in zip(texts, codes):
+    for code in codes:
         for start, end, name in _scope_runs(code):
             if name in counts:
                 # pos and endpos, not a slice: `^` still matches only where a line of the file begins.
-                counts[name] += len(TEST_METHOD.findall(text, start, end))
+                counts[name] += len(TEST_METHOD.findall(code, start, end))
     return counts
 
 
@@ -503,7 +482,7 @@ def methods_of(name, root=ROOT):
     methods = []
     for path in files:
         text = without_mac_only(path.read_text(encoding="utf-8", errors="replace"))
-        for start, end, scope in _scope_runs(_masked(text)):
+        for start, end, scope in _scope_runs(text):
             if scope == name:
                 methods += TEST_METHOD.findall(text, start, end)
     return methods

@@ -2083,6 +2083,16 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
         self.assertEqual(uitests.only_testing([]), ["-only-testing:TextMouthiOSTests", "-only-testing:TextMouthiOSUITests"])
 
+    def test_a_candidate_class_absent_in_debug_is_still_named_in_the_unit_bundle(self):
+        """The command must use the candidate's bundle even when a class is fenced by !DEBUG."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(uitests, "ROOT", Path(folder)):
+            units = Path(folder) / self.UNIT
+            units.mkdir()
+            (units / "Release.swift").write_text("#if !DEBUG\nclass ReleaseTests: XCTestCase {\n"
+                                                  "    func testBook() {}\n}\n#endif\n")
+            names = uitests.ios_ui_tests.wanted({"candidate": "unit"}, Path(folder))
+            self.assertEqual(uitests.only_testing(names, (self.UNIT,)), ["-only-testing:TextMouthiOSTests/ReleaseTests"])
+
     def test_the_settle_line_says_how_long_the_wait_was_and_why_it_ended(self):
         limit = uitests.SettleLimit(780.0, "23 minutes after the boot is the longest wait")
         self.assertEqual(uitests.settle_line(uitests.Settled(240.0, True, 12.44), limit, 840.0, 2100.0),

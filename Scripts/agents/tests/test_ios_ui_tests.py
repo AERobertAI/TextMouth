@@ -231,6 +231,26 @@ class TheUnitTestsTests(TreeCase):
         self.assertIn("LaunchTests", ui.unit_counts(root))
         self.assertEqual(ui.wanted({"candidate": "interface"}, root), ui.ui_classes(root))
 
+    def test_candidate_follows_commented_and_compound_conditions_in_the_simulator(self):
+        """A comment on a directive or a second condition must not demand a Debug test in Release."""
+        root = self.with_units(One="""class BranchTests: XCTestCase {
+    #if DEBUG // a test hook
+    func testDebug() {}
+    #endif
+    #if os(macOS)
+    func testMac() {}
+    #elseif os(iOS) && DEBUG
+    func testPhoneDebug() {}
+    #elseif targetEnvironment(simulator)
+    func testPhoneRelease() {}
+    #else
+    func testDevice() {}
+    #endif
+}
+""")
+        self.assertEqual(ui.unit_counts(root, release=True), {"BranchTests": 1})
+        self.assertEqual(ui.methods_of("BranchTests", root), ["testDebug", "testPhoneDebug"])
+
     def test_a_class_names_its_bundle_and_an_unknown_one_none(self):
         root = self.with_units(One=self.UNIT)
         self.assertEqual(ui.bundle_of("IOSRuntimeTests", root), "TextMouthiOSTests")

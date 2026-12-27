@@ -154,12 +154,12 @@ def masked(text):
     return "".join(out) + text[position:]
 
 
-def condition_value(condition):
-    """True, False, or None (unknown) for an `#if` condition in a Release build for an iPhone: CONDITIONS, joined by
-    `&&`, `||`, and `!`. A condition with parentheses around a part of it is unknown."""
+def condition_value(condition, conditions=CONDITIONS):
+    """True, False, or None (unknown) for an `#if` expression in the given build. The device build in Release
+    supplies the defaults. A condition with parentheses around a part of it is unknown."""
     def joined(parts, settles):
         """The value of `parts` when one that is `settles` decides them all: False for `&&`, True for `||`."""
-        values = [condition_value(part) for part in parts]
+        values = [condition_value(part, conditions) for part in parts]
         if settles in values:
             return settles
         return None if None in values else not settles
@@ -170,23 +170,23 @@ def condition_value(condition):
     if "&&" in condition:
         return joined(condition.split("&&"), False)
     if condition.startswith("!"):
-        value = condition_value(condition[1:])
+        value = condition_value(condition[1:], conditions)
         return None if value is None else not value
-    return CONDITIONS.get(condition.replace(" ", ""))
+    return conditions.get(condition.replace(" ", ""))
 
 
-def for_the_iphone(text):
-    """The masked `text` without the lines of the `#if` branches a Release build for an iPhone does not compile."""
+def for_the_iphone(text, conditions=CONDITIONS):
+    """The masked `text` without branches this iPhone build omits. The test runner supplies Simulator conditions."""
     out = []
     # For each open #if: [this branch is compiled, a branch before it is known to be the one].
     stack = []
     for line in text.split("\n"):
-        word, _, condition = line.strip().partition(" ")
+        word, _, condition = line.strip().replace("\t", " ").partition(" ")
         if word == "#if":
-            value = condition_value(condition)
+            value = condition_value(condition, conditions)
             stack.append([value is not False, value is True])
         elif word == "#elseif" and stack:
-            value = condition_value(condition)
+            value = condition_value(condition, conditions)
             stack[-1] = [not stack[-1][1] and value is not False, stack[-1][1] or value is True]
         elif word == "#else" and stack:
             stack[-1][0] = not stack[-1][1]

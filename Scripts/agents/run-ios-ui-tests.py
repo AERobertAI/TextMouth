@@ -558,6 +558,10 @@ def only_testing(classes, bundles=BUNDLES):
     classes = list(classes)  # read twice below: once for the bundles, once in order
     if not classes:
         return [f"-only-testing:{bundle}" for bundle in bundles]
+    # A planned run already has its bundle. Looking it up again in the Debug
+    # sources would give a Release-only class an empty bundle name.
+    if len(bundles) == 1:
+        return [f"-only-testing:{bundles[0]}/{name}" for name in classes]
     found = ios_ui_tests.bundles_of(classes, ROOT)
     return [f"-only-testing:{found[name]}/{name}" for name in classes]
 
