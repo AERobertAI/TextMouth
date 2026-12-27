@@ -559,7 +559,7 @@ final class BookContentIndexTests: XCTestCase {
         )]
         LibraryPersistenceService.saveBookInfo(for: newer)
         let saved = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
-            for: book, index: result.index, cacheFormatVersion: nil
+            for: book, index: result.index, cacheFormatVersion: nil, replacingAudioIndex: old
         ))
         XCTAssertEqual(saved.readingPosition?.characterOffset, 127)
         XCTAssertEqual(saved.bookmarks, newer.bookmarks)
@@ -568,6 +568,30 @@ final class BookContentIndexTests: XCTestCase {
         let again = try BookContentAnalysisService.load(book: saved)
         XCTAssertTrue(again.usedPersistedIndex)
         XCTAssertEqual(again.content.pages, result.content.pages)
+    }
+
+    /// Editing a chapter in place keeps the ID, package path and source
+    /// hash. A page check started before that edit must let the new index
+    /// stand, whether its save has reached the disk yet or is waiting.
+    func testAudioPageRecoveryYieldsToAnEditedIndex() throws {
+        for pending in [true, false] {
+            let book = try oldTalkingBook(keepingPages: true)
+            let old = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
+            let result = try BookContentAnalysisService.load(book: book)
+            XCTAssertFalse(result.content.pages.isEmpty)
+            var edited = old
+            _ = try XCTUnwrap(edited.chapters.first)
+            edited.chapters[0].title = "Étoffe"
+            LibraryPersistenceService.saveBookInfo(for: book, contentIndex: edited)
+            if !pending { LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id) }
+            let stale = try LibraryPersistenceService.saveContentAnalysis(
+                for: book, index: result.index, cacheFormatVersion: nil, replacingAudioIndex: old
+            )
+            LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+            XCTAssertNil(stale)
+            XCTAssertEqual(book.storedBookInfo()?.contentIndex, edited)
+            XCTAssertEqual(book.ownStoredRecord()?.state.readingPosition?.characterOffset, 115)
+        }
     }
 
     /// A cloud-only clip defers the whole rereading. The usual cached

@@ -1860,11 +1860,13 @@ final class ReaderViewModel: ObservableObject {
             audioTags: audioTags,
             // Never for a protected book, whose headings stay out of its record (FR41), nor of a saved text read without
             // the book's file, which may not be the text the record describes (FR115).
-            shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
-                || transcriptIndexChanged
-                || book.contentIndexVersion != index.version
-                || (!format.isAudio
-                    && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
+            // Only the statistics pass replaces a compatible audio index
+            // for pages alone. It compares the original at the write, so
+            // an edit or conversion during the load cannot be undone.
+            shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText
+                && (transcriptIndexChanged || (analysis.originalAudioIndex == nil
+                    && (!analysis.usedPersistedIndex || book.contentIndexVersion != index.version
+                        || (!format.isAudio && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)))),
             cacheFormatVersion: analysis.cacheFormatVersion,
             movedPlaces: movedPlaces,
             // The manifest is read afresh, so a load from the saved index

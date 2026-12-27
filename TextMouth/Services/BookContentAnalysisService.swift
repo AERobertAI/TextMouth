@@ -26,6 +26,9 @@ enum BookContentAnalysisService {
         /// with the analysis (`LibraryPersistenceService.saveContentAnalysis`),
         /// which also discards the copy of the old text they were moved from.
         var movedPlaces: MovedPlaces? = nil
+        /// The clock and chapters a page upgrade used. A later edit of
+        /// either must win over the upgrade when it reaches the save queue.
+        var originalAudioIndex: BookContentIndex? = nil
     }
 
     /// Load `book`'s content with its index. The index saved in the book's
@@ -68,7 +71,8 @@ enum BookContentAnalysisService {
                         audioFilePaths: index.resolvedAudioFilePaths(relativeTo: url),
                         audioSegments: index.restoredAudioSegments(),
                         usedPersistedIndex: index.version == saved.version,
-                        cacheFormatVersion: nil
+                        cacheFormatVersion: nil,
+                        originalAudioIndex: index.version == saved.version ? nil : saved
                     )
                 }
             }

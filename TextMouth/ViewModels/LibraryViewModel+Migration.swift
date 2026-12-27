@@ -653,7 +653,8 @@ extension LibraryViewModel {
                     for: book,
                     index: analysis.index,
                     cacheFormatVersion: analysis.cacheFormatVersion,
-                    movedPlaces: analysis.movedPlaces
+                    movedPlaces: analysis.movedPlaces,
+                    replacingAudioIndex: analysis.originalAudioIndex
                 ) else { return nil }
                 return ContentAnalysisSummary(committed: committed, movedPlaces: analysis.movedPlaces)
             } }
