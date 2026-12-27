@@ -307,12 +307,7 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// An address in the imprint used to stop both exports at @ (B349). Check
     /// the contents of each file, including the paragraphs on either side.
     func testOneEmailAddressDoesNotStopTheBook() throws {
-        #if os(macOS)
-        let table = "mac:hi.tbl"
-        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no Hindi table")
-        #else
-        let table = "hi.tbl"
-        #endif
+        let table = try tableOfThisDevice("hi.tbl")
         let blocks = ["one", "info@example.org", "two"].map { BrailleBlock.paragraph(text: $0) }
         let settings = options(table)
         let brf = try BrailleDocumentWriter.brf(of: blocks, options: settings, workingIn: work)

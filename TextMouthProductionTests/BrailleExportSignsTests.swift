@@ -2,6 +2,20 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// The device's table for the cell and file tests. A Mac needs its
+    /// VoiceOver copy. The iPhone carries the table in its pack.
+    func tableOfThisDevice(_ name: String) throws -> String {
+        #if os(macOS)
+        let table = "mac:" + name
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
+        return table
+        #else
+        return name
+        #endif
+    }
+}
+
 /// What TextMouth puts right in the braille that liblouis writes with the American (EBAE), British, and UEB tables, for
 /// the books it exports (B169 and B219, December 2026; `mend_cells` and `mend_ueb_cells` in
 /// `TextMouthBraille/TextMouthBrailleLibrary.c`).
@@ -65,17 +79,6 @@ final class BrailleExportSignsTests: XCTestCase {
     private func skipWithoutBritishTables() throws {
         #if os(macOS)
         try XCTSkipIf(BrailleTableCatalog.table(withID: british) == nil, "This Mac has no VoiceOver braille tables")
-        #endif
-    }
-
-    /// The ID of the table `name`, which is VoiceOver's on the Mac and the pack's on the iPhone. Skips a test on a Mac without it.
-    private func tableOfThisDevice(_ name: String) throws -> String {
-        #if os(macOS)
-        let table = "mac:" + name
-        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
-        return table
-        #else
-        return name
         #endif
     }
 
