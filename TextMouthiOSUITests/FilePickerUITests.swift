@@ -18,7 +18,7 @@ final class FilePickerUITests: TextMouthUITestCase {
     /// opened it again each time.
     func testEachFilePickerOpensAndCloses() throws {
         let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let app = try launchIntoTheReader(sendingBookAt: book, settingsAt: .sync)
 
         // Attach Transcript…, in the reader's Book Actions.
         let attach = app.buttons["Attach Transcript…"]
