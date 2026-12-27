@@ -220,6 +220,22 @@ final class WebSourceSyncTests: XCTestCase {
         XCTAssertTrue(copy.awaitsFirstLoad)
     }
 
+    /// An older TextMouth sends an interval without the path, which stays.
+    /// A book replaced on another device by a file with an address of its
+    /// own must lose it, or every reload here would refuse that file.
+    func testAPathInAnArchiveStaysOnlyWithItsAddress() throws {
+        var book = webBook(reloadEvery: 6)
+        book.webSource?.archiveMember = ["North/Log.txt"]
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: Self.address, reload: 24)), in: &book))
+        XCTAssertEqual(book.webSource?.archiveMember, ["North/Log.txt"], "an older device's interval took the path")
+        XCTAssertEqual(book.webSource?.reloadHours, 24)
+
+        let file = try XCTUnwrap(URL(string: "https://news.example/log.txt"))
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: file, reload: 24)), in: &book))
+        XCTAssertEqual(book.webSource?.address, file)
+        XCTAssertNil(book.webSource?.archiveMember, "a plain file kept the path in the archive before it")
+    }
+
     /// The interval a person sets on one device reaches the book on the
     /// other: manual to scheduled takes it off that device's backup too,
     /// and back to manual puts it on again; its own server's record stays.

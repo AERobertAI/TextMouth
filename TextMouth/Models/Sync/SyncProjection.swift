@@ -103,10 +103,13 @@ enum SyncBookValues {
         if value == .null { return true }
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
-        source.address = decoded.address
         // An older device can change the interval without knowing about
-        // members. Such an edit must not erase the book's path.
-        if let member = decoded.archiveMember { source.archiveMember = member }
+        // members. Such an edit must not erase the book's path. Another
+        // address means that the book was replaced there, by a plain file.
+        if decoded.archiveMember != nil || source.comparisonKey != WebSource.comparisonKey(of: decoded.address) {
+            source.archiveMember = decoded.archiveMember
+        }
+        source.address = decoded.address
         // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
         source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
         book.webSource = source
