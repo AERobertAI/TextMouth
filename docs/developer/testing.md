@@ -165,7 +165,8 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   The helper ends itself with _exit on a fatal signal, which should leave no crash report, but that is only tried on a runner.
   The type-select probe uses it too, though for a beep and not a crash.
   StackProbe (TextMouthProductionTests/StackProbe.swift) measures a walk's stack use instead of surviving an overflow: it runs the code on a thread of 8 MiB whose unused stack it filled with a pattern, and says how far the code wrote past a margin.
-  A fix for a crash is shown by a break proof on GitHub: a scratch branch with the fix removed, sent by hand, never run on the Mac.
+  Prove a crash fix on GitHub with [two parts of the same list](testing-github-list.md#what-to-put-on-a-list-and-in-which-order), one with the fix and one with it removed.
+  Never run the crash test on this Mac.
 - **No test may let a real liblouis call be abandoned.**
   An abandoned call can overlap the next test's call, and liblouis is unsafe to run concurrently.
   `BrailleBatchLimitsTests` substitutes `Tool.libraryCall` on a private engine, stalls only the second batch and releases the stand-in after checking the whole translation's time limit.

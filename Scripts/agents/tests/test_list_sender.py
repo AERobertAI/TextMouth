@@ -227,8 +227,11 @@ class ListSenderTests(remote_case.RemoteTestCase):
 
     def test_a_break_and_its_fix_share_one_push_and_the_failed_part_is_not_repeated(self):
         """TL82: keep both verdicts for the same class, alongside another sender's part."""
-        broken = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
-        fixed = self.commit("App/Fix.swift")
+        # Make siblings so pushing either version alone cannot bring the other along as an ancestor.
+        common = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        broken = self.commit("App/Value.swift", "let value = 0")
+        self.git("checkout", "-q", "--detach", common)
+        fixed = self.commit("App/Value.swift", "let value = 1")
         self.deals("OneTests")
         versions = [("broken", broken), ("fixed", fixed)]
         parts = [{"name": name, "version": version, "kind": "mac-tests", "request": {"classes": ["OneTests"]}}

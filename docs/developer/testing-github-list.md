@@ -184,8 +184,9 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Let the quick check of a version end before you add its part: a part keeps its version, and can't be taken back.
   One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
-- A comparison goes in pairs, the new version and the known faulty one, next to each other.
-  Without the second, a test that passes may be one that can't fail.
+- To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
+  Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
+  Without that version, a test that passes may be one that can't fail.
 - Read which test failed in a part that must fail, and why.
   One such part had only run out of its minutes while it compiled, which proves nothing.
 
