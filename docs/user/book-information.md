@@ -232,6 +232,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   A copy that looks wrong is kept, and Book Information says why.
   After a failure it waits a whole interval, even over a restart.
   After three failures in a row the book's row says "Couldn't be reloaded".
+  If you stop an automatic reload with Cancel Import, TextMouth tries again at the next check without counting a failure.
 - When a book that reloads by itself has lost its files here, opening it fetches the page again, and your place and bookmarks go to their words in it.
   If the page looks wrong, the reader says so, and Reload from Web asks you.
 - Reload from Web is also in the Book menu, in a Library row's menu and VoiceOver actions on the Mac, and in Book Actions on the iPhone.
