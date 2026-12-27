@@ -712,25 +712,25 @@ package final class LibrarySearchPreparingGate: Sendable {
     /// cancelled search never waits for another's parse to end (the review
     /// of November 13, finding 3).
     package func enter(_ size: Int, isCancelled: () -> Bool) -> Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        while true {
-            if isCancelled() { return false }
-            let admitted = state.withLock { used -> Bool in
-                guard used == 0 || used + size <= budget else { return false }
-                used += size
-                return true
+        condition.withLock {
+            while true {
+                if isCancelled() { return false }
+                let admitted = state.withLock { used -> Bool in
+                    guard used == 0 || used + size <= budget else { return false }
+                    used += size
+                    return true
+                }
+                if admitted { return true }
+                _ = condition.wait(until: Date(timeIntervalSinceNow: Self.cancelPollInterval))
             }
-            if admitted { return true }
-            _ = condition.wait(until: Date(timeIntervalSinceNow: Self.cancelPollInterval))
         }
     }
 
     /// Counts `size` bytes out, and wakes those waiting.
     package func leave(_ size: Int) {
-        condition.lock()
-        state.withLock { $0 -= size }
-        condition.broadcast()
-        condition.unlock()
+        condition.withLock {
+            state.withLock { $0 -= size }
+            condition.broadcast()
+        }
     }
 }

@@ -53,11 +53,14 @@ final class KFXContainerTests: XCTestCase {
         XCTAssertTrue(fragments[1].localFieldNames.isEmpty)
     }
 
+    /// A media payload holds the resource bytes directly, without Ion.
     func testARawResourceIsItsBytesAfterTheEntityHeader() throws {
         let container = try KFXContainer(bytes: sampleBuilder().build())
         let resource = try XCTUnwrap(container.entities.last)
-        let raw = try container.rawBytes(of: resource)
-        XCTAssertEqual(Array(raw.bytes[raw.range]), [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let raw = try container.payload(of: resource)
+        let expected: [UInt8] = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]
+        XCTAssertEqual(raw.count, expected.count)
+        XCTAssertTrue(raw.hasPrefix(expected, at: 0))
     }
 
     func testAFragmentAnnotatedWithItsOwnTypeIsUnwrapped() throws {

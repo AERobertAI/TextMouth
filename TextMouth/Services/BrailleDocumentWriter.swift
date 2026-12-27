@@ -79,16 +79,6 @@ struct BrailleExportOptions: TextExportOptions {
 /// in by Phase B) produces it. The layout and the file writers are pure, so
 /// only the translation runs a process, the watched helper, in `folder`.
 enum BrailleDocumentWriter {
-    /// The pages `blocks` make as braille, their print with no emphasis:
-    /// `pages(of:options:workingIn:)` of print blocks, which this is.
-    static func pages(
-        of blocks: [BrailleBlock],
-        options: BrailleExportOptions,
-        workingIn folder: URL
-    ) throws -> [[String]] {
-        try pages(of: blocks.map { BraillePrintBlock($0) }, options: options, workingIn: folder)
-    }
-
     /// The pages `blocks` make as braille: each block's print translated
     /// with `options.table` and the emphasis the helper can read back,
     /// keeping its kind and its level or depth, then
@@ -258,11 +248,6 @@ enum BrailleDocumentWriter {
         )
     }
 
-    /// `brf(of:options:workingIn:)` of blocks whose print has no emphasis.
-    static func brf(of blocks: [BrailleBlock], options: BrailleExportOptions, workingIn folder: URL) throws -> Data {
-        try brf(of: blocks.map { BraillePrintBlock($0) }, options: options, workingIn: folder)
-    }
-
     /// `blocks` (print) as the bytes of a PEF file: the pages of `pages(of:…)`
     /// under `metadata`, in a volume the size of `options.page`. No blocks
     /// give a PEF with no `page`.
@@ -277,16 +262,5 @@ enum BrailleDocumentWriter {
         try BrailleFileWriter.pef(
             pages: try pages(of: blocks, options: options, workingIn: folder), metadata: metadata, format: options.page
         )
-    }
-
-    /// `pef(of:metadata:options:workingIn:)` of blocks whose print has no
-    /// emphasis.
-    static func pef(
-        of blocks: [BrailleBlock],
-        metadata: PEFMetadata,
-        options: BrailleExportOptions,
-        workingIn folder: URL
-    ) throws -> Data {
-        try pef(of: blocks.map { BraillePrintBlock($0) }, metadata: metadata, options: options, workingIn: folder)
     }
 }

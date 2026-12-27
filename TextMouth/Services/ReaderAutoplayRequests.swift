@@ -17,6 +17,9 @@ import Foundation
 /// A sleep timer set while its book loads makes one too, for that book itself
 /// (`isForSleepTimer`, B148).
 struct ReaderAutoplayRequest: ReaderRequest {
+    /// The app's store for this request alone.
+    @MainActor static let sharedStore = ReaderAutoplayRequests()
+
     /// The book that should start playing.
     let bookID: UUID
     /// The book that finished and continued to it, or the book itself, for
@@ -59,16 +62,7 @@ struct ReaderAutoplayRequest: ReaderRequest {
 /// one shape every reader request takes (`ReaderRequestStore`).
 typealias ReaderAutoplayRequests = ReaderRequestStore<ReaderAutoplayRequest>
 
-/// The store readers use unless they were created with their own, made on
-/// the main actor at its first use.
-@MainActor private let sharedAutoplayRequests = ReaderAutoplayRequests()
-
 extension ReaderRequestStore where Request == ReaderAutoplayRequest {
-    /// The store readers use unless they were created with their own.
-    static var shared: ReaderAutoplayRequests {
-        sharedAutoplayRequests
-    }
-
     /// Ask that `bookID` start playing once its reader is ready, replacing
     /// any request already waiting for that book.
     ///

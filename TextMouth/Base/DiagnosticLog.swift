@@ -521,9 +521,7 @@ extension DiagnosticLog {
 
         /// The sink lines go to now, or nil before one is installed.
         package var installedSink: (any DiagnosticLogSink)? {
-            lock.lock()
-            defer { lock.unlock() }
-            return sink
+            lock.withLock { sink }
         }
 
         /// Makes `sink` where this gate's lines go, after writing through it,
@@ -532,13 +530,12 @@ extension DiagnosticLog {
         /// lines directly once none is left waiting, so the order holds.
         package func install(_ sink: any DiagnosticLogSink) {
             while true {
-                lock.lock()
-                let waiting = held
-                held = []
-                if waiting.isEmpty {
-                    self.sink = sink
+                let waiting = lock.withLock {
+                    let waiting = held
+                    held = []
+                    if waiting.isEmpty { self.sink = sink }
+                    return waiting
                 }
-                lock.unlock()
                 guard !waiting.isEmpty else { return }
                 for line in waiting {
                     write(line, through: sink)
@@ -583,13 +580,11 @@ extension DiagnosticLog {
         /// The installed sink; or nil, having held `line` for the sink to come
         /// while fewer than `heldLineLimit` lines wait.
         private func sinkOrHold(_ line: PendingLine) -> (any DiagnosticLogSink)? {
-            lock.lock()
-            defer { lock.unlock() }
-            if let sink { return sink }
-            if held.count < DiagnosticLog.heldLineLimit {
-                held.append(line)
+            lock.withLock {
+                if let sink { return sink }
+                if held.count < DiagnosticLog.heldLineLimit { held.append(line) }
+                return nil
             }
-            return nil
         }
 
         /// Applies the content rules to `line` against `sink`'s data
@@ -607,10 +602,10 @@ extension DiagnosticLog {
 
         /// Ask `category`'s rate limit about one trace line arriving now.
         private func admit(_ category: Category) -> TraceRateLimiter.Admission {
-            lock.lock()
-            defer { lock.unlock() }
-            let fresh = TraceRateLimiter(linesPerSecond: traceLinesPerSecond, reportInterval: reportInterval)
-            return limiters[category, default: fresh].admit(at: now())
+            lock.withLock {
+                let fresh = TraceRateLimiter(linesPerSecond: traceLinesPerSecond, reportInterval: reportInterval)
+                return limiters[category, default: fresh].admit(at: now())
+            }
         }
     }
 }

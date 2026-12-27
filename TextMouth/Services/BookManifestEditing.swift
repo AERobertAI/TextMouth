@@ -209,11 +209,11 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
-        writes.lock()
-        defer { writes.unlock() }
-        try SavedFile.write(data, to: location.url)
-        if let bookID, let stamp = FileStamp(of: location.url) {
-            sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
+        try writes.withLock {
+            try SavedFile.write(data, to: location.url)
+            if let bookID, let stamp = FileStamp(of: location.url) {
+                sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
+            }
         }
     }
 
@@ -237,21 +237,21 @@ enum BookManifestFile {
         ifStill expected: Data? = nil,
         _ change: (inout [String: Any]) -> Void
     ) throws -> Bool {
-        writes.lock()
-        defer { writes.unlock() }
-        let data = try Data(contentsOf: location.url)
-        if let expected, data != expected { return false }
-        guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {
-            return false
+        try writes.withLock {
+            let data = try Data(contentsOf: location.url)
+            if let expected, data != expected { return false }
+            guard var object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any] else {
+                return false
+            }
+            let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            let before = try JSONSerialization.data(withJSONObject: object, options: options)
+            change(&object)
+            let after = try JSONSerialization.data(withJSONObject: object, options: options)
+            guard after != before else { return false }
+            if let expected, try Data(contentsOf: location.url) != expected { return false }
+            try write(data: after, at: location, of: bookID, sessions: sessions)
+            return true
         }
-        let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let before = try JSONSerialization.data(withJSONObject: object, options: options)
-        change(&object)
-        let after = try JSONSerialization.data(withJSONObject: object, options: options)
-        guard after != before else { return false }
-        if let expected, try Data(contentsOf: location.url) != expected { return false }
-        try write(data: after, at: location, of: bookID, sessions: sessions)
-        return true
     }
 
     /// Renames the track `old` to `new`, both as the manifest spells them,

@@ -236,9 +236,8 @@ extension ReaderViewModel {
     ///
     /// A forward skip from the book's end, where a finished book rests
     /// (`cursorRestsAtEnd`, TODO P07), has nowhere to go, and the cursor
-    /// stays there, finished. Every skip by time or by words stops one unit,
-    /// or one word, inside the last chapter, so it would otherwise move the
-    /// cursor back off the end, and the book would read as finished no more.
+    /// stays there, finished. A timed skip could otherwise land on the last
+    /// word or audio tick and move the cursor back off the end.
     ///
     /// The play a backward skip starts from the end replays the finished
     /// book's end (`replaysFinishedEnd`, TODO P07): the end it plays on to
@@ -416,32 +415,11 @@ extension ReaderViewModel {
             .map(\.element)
     }
 
-    // MARK: - Sentence Navigation
+    // MARK: - Sentence and Paragraph Navigation
 
-    /// Jump forward to the start of the next sentence after the current position
-    /// (`nextSentenceStart(in:after:)`).
-    /// Crosses chapter boundaries if no next sentence is found in the current chapter.
+    /// Move to the next sentence, crossing a chapter boundary if needed.
     func nextSentence() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
-        let text = content.chapters[currentChapterIndex].text
-        if let newOffset = Self.nextSentenceStart(in: text, after: currentCharacterOffset) {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: newOffset)
-            announceToVoiceOver(Self.nextSentenceAnnouncement)
-            return
-        }
-
-        // No next sentence in current chapter — advance to start of next non-empty chapter
-        var nextChapter = currentChapterIndex + 1
-        while nextChapter < content.chapters.count &&
-              content.chapters[nextChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            nextChapter += 1
-        }
-        if nextChapter < content.chapters.count {
-            navigateTo(chapterIndex: nextChapter, characterOffset: 0)
-            announceSectionCrossing(forward: true)
-        }
+        moveForward(by: Self.nextSentenceStart(in:after:), saying: Self.nextSentenceAnnouncement)
     }
 
     /// Jump backward to the start of the sentence being read, or from its
@@ -450,38 +428,35 @@ extension ReaderViewModel {
         moveBack(by: Self.sentenceStart(in:before:), saying: Self.previousSentenceAnnouncement)
     }
 
-    // MARK: - Paragraph Navigation
-
-    /// Jump forward to the start of the next paragraph after the current position.
-    /// Scans for double-newline paragraph breaks.
-    /// Crosses chapter boundaries if no next paragraph is found in the current chapter.
+    /// Move to the next paragraph, crossing a chapter boundary if needed.
     func nextParagraph() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
-        let text = content.chapters[currentChapterIndex].text
-        if let newOffset = Self.nextParagraphStart(in: text, after: currentCharacterOffset) {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: newOffset)
-            announceToVoiceOver(Self.nextParagraphAnnouncement)
-            return
-        }
-
-        // No next paragraph in current chapter — advance to next non-empty chapter
-        var nextChapter = currentChapterIndex + 1
-        while nextChapter < content.chapters.count &&
-              content.chapters[nextChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            nextChapter += 1
-        }
-        if nextChapter < content.chapters.count {
-            navigateTo(chapterIndex: nextChapter, characterOffset: 0)
-            announceSectionCrossing(forward: true)
-        }
+        moveForward(by: Self.nextParagraphStart(in:after:), saying: Self.nextParagraphAnnouncement)
     }
 
     /// Jump backward to the start of the paragraph being read, or from its
     /// start to the paragraph before (`moveBack(by:saying:)`).
     func previousParagraph() {
         moveBack(by: Self.paragraphStart(in:before:), saying: Self.previousParagraphAnnouncement)
+    }
+
+    /// Test the same scalars as trimming whitespace and newlines, without
+    /// making a trimmed copy. A picture note still counts as text here.
+    private nonisolated static func chapterHasText(_ chapter: Chapter) -> Bool {
+        !chapter.text.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains)
+    }
+
+    /// Say the unit only inside this chapter. Across a boundary say the
+    /// section instead, and at the end leave the cursor and speech alone.
+    private func moveForward(by startOf: (String, Int) -> Int?, saying announcement: @autoclosure () -> String) {
+        let chapter = currentChapterIndex
+        guard let chapters = content?.chapters, chapters.indices.contains(chapter) else { return }
+        if let start = startOf(chapters[chapter].text, currentCharacterOffset) {
+            navigateTo(chapterIndex: chapter, characterOffset: start)
+            announceToVoiceOver(announcement())
+        } else if let next = chapters[(chapter + 1)...].firstIndex(where: Self.chapterHasText) {
+            navigateTo(chapterIndex: next, characterOffset: 0)
+            announceSectionCrossing(forward: true)
+        }
     }
 
     // MARK: - Moving Back
@@ -557,7 +532,7 @@ extension ReaderViewModel {
         guard place.chapter > 0 else { return nil }
         let chapter = isAudioBook
             ? place.chapter - 1
-            : chapters[..<place.chapter].lastIndex { $0.text.nonBlank != nil } ?? 0
+            : chapters[..<place.chapter].lastIndex(where: Self.chapterHasText) ?? 0
         let text = chapters[chapter].text
         let last = Self.previousStart(in: text, before: text.utf16Length, by: startOf) ?? 0
         return TextPlace(chapter: chapter, offset: last)
@@ -721,108 +696,14 @@ extension ReaderViewModel {
         return 0
     }
 
-    /// Skip forward or backward by a number of words, scanning actual word boundaries
-    /// in the text. Handles cross-chapter boundaries.
-    func skipWords(count: Int) {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-        // A skip to or past where the heading this reader's End of heading
-        // sleep timer waits for ends, ends the timer (finding #787).
-        defer { endSleepTimerIfMoveReachedHeadingEnd() }
-
-        let wasPlaying = speechService.isSpeaking && !speechService.isPaused
-
-        DiagnosticLog.trace(.playback, "skipWords count=\(count) currentOffset=\(currentCharacterOffset) chapter=\(currentChapterIndex)")
-
-        var chapIdx = currentChapterIndex
-        var remainingWords = abs(count)
-        let forward = count > 0
-
-        // Start from current position and scan word boundaries, crossing chapters as needed
-        var charOffset = currentCharacterOffset
-
-        while remainingWords > 0 {
-            let chapterText = content.chapters[chapIdx].text
-
-            if forward {
-                // Scan forward through word boundaries in this chapter
-                let newOffset = Self.offsetAfterSkippingWords(in: chapterText, from: charOffset, wordCount: remainingWords)
-                let wordsSkipped = Self.countWordsBetween(in: chapterText, from: charOffset, to: newOffset)
-                remainingWords -= wordsSkipped
-
-                if remainingWords > 0 {
-                    // Hit end of chapter — advance to next
-                    if chapIdx + 1 < content.chapters.count {
-                        chapIdx += 1
-                        charOffset = 0
-                    } else {
-                        // At last chapter — clamp to end
-                        charOffset = max(0, chapterText.utf16Length - 1)
-                        break
-                    }
-                } else {
-                    charOffset = newOffset
-                }
-            } else {
-                // Scan backward through word boundaries in this chapter
-                let newOffset = Self.offsetAfterSkippingWords(in: chapterText, from: charOffset, wordCount: -remainingWords)
-                let wordsSkipped = Self.countWordsBetween(in: chapterText, from: newOffset, to: charOffset)
-                remainingWords -= wordsSkipped
-
-                if remainingWords > 0 && newOffset == 0 {
-                    // Hit start of chapter — go to previous
-                    if chapIdx > 0 {
-                        chapIdx -= 1
-                        charOffset = content.chapters[chapIdx].text.utf16Length
-                    } else {
-                        charOffset = 0
-                        break
-                    }
-                } else {
-                    charOffset = newOffset
-                }
-            }
-        }
-
-        let seeksInPlace = canSeekLoadedSpeech(toChapter: chapIdx, offset: charOffset, whilePlaying: wasPlaying)
-
-        DiagnosticLog.trace(.playback, "skipWords result -> chapter=\(chapIdx) offset=\(charOffset) seeksInPlace=\(seeksInPlace)")
-
-        // Whether speech still plays after the skip. Restarting it ends the
-        // book instead when nothing speakable remains from the new cursor.
-        var isStillPlaying = wasPlaying
-        if seeksInPlace {
-            // Same chapter: seek without re-rendering.
-            // If engine has rendered audio, this is an instant buffer seek.
-            // If still in direct mode, this restarts direct speech from the new offset
-            // without cancelling the in-progress engine render.
-            currentCharacterOffset = charOffset
-            seekSpeechService(toOriginalOffset: charOffset)
-        } else {
-            // Different chapter, or silent text after the new cursor while
-            // playing — invalidate stale callbacks before changing state
-            chapterPlaybackGeneration += 1
-            // Cancel stale pre-rendered chapter
-            discardLookAhead()
-
-            speechService.stop()
-
-            // Now safe to update chapter/offset — no stale callback can overwrite
-            currentChapterIndex = chapIdx
-            currentCharacterOffset = charOffset
-
-            if wasPlaying {
-                isStillPlaying = speakCurrentChapter()
-            }
-        }
-
-        if isStillPlaying {
-            nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: true
-            )
-        }
-
-        savePosition()
+    /// Resolve a skip using the book's indexed UTF-16 lengths. Going before
+    /// the book stops in chapter zero even when it is empty. Landing exactly
+    /// at zero passes over leading empty chapters, as any boundary does.
+    nonisolated static func normalizedPlace(chapterIndex: Int, offset: Int, in content: DocumentContent) -> TextPlace {
+        let global = content.chapterStartOffset(chapterIndex).clampedPlus(offset)
+        guard global >= 0 else { return TextPlace(chapter: 0, offset: 0) }
+        let target = content.location(forGlobalOffset: global)
+        return TextPlace(chapter: target.chapterIndex, offset: target.localOffset)
     }
 
     /// Skip forward or backward by a number of seconds for TTS text books.
@@ -848,32 +729,12 @@ extension ReaderViewModel {
 
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
-        var chapIdx = currentChapterIndex
-        var charOffset = currentCharacterOffset + charDelta
-
-        // Handle cross-chapter navigation
-        if charOffset < 0 {
-            while charOffset < 0 && chapIdx > 0 {
-                chapIdx -= 1
-                charOffset += content.chapters[chapIdx].text.utf16Length
-            }
-            charOffset = max(0, charOffset)
-        } else {
-            while chapIdx < content.chapters.count && charOffset >= content.chapters[chapIdx].text.utf16Length {
-                charOffset -= content.chapters[chapIdx].text.utf16Length
-                chapIdx += 1
-            }
-            if chapIdx >= content.chapters.count {
-                chapIdx = content.chapters.count - 1
-                charOffset = max(0, content.chapters[chapIdx].text.utf16Length - 1)
-            }
-        }
-
-        // Snap to nearest word boundary so playback doesn't start mid-word
-        let text = content.chapters[chapIdx].text
-        charOffset = Self.snappedWordStart(in: text, at: charOffset)
-
-        let seeksInPlace = canSeekLoadedSpeech(toChapter: chapIdx, offset: charOffset, whilePlaying: wasPlaying)
+        let place = Self.normalizedPlace(
+            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(charDelta), in: content
+        )
+        // Only speech snaps to the word at this place. Audio keeps the exact tick.
+        let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
+        let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
         // book instead when nothing speakable remains from the new cursor.
@@ -886,7 +747,7 @@ extension ReaderViewModel {
             discardLookAhead()
 
             speechService.stop()
-            currentChapterIndex = chapIdx
+            currentChapterIndex = place.chapter
             currentCharacterOffset = charOffset
 
             if wasPlaying {
@@ -912,28 +773,10 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        var chapIdx = currentChapterIndex
-        var charOffset = currentCharacterOffset + count
-
-        // Handle cross-chapter navigation
-        if charOffset < 0 {
-            while charOffset < 0 && chapIdx > 0 {
-                chapIdx -= 1
-                charOffset += content.chapters[chapIdx].text.utf16Length
-            }
-            charOffset = max(0, charOffset)
-        } else {
-            while chapIdx < content.chapters.count && charOffset >= content.chapters[chapIdx].text.utf16Length {
-                charOffset -= content.chapters[chapIdx].text.utf16Length
-                chapIdx += 1
-            }
-            if chapIdx >= content.chapters.count {
-                chapIdx = content.chapters.count - 1
-                charOffset = max(0, content.chapters[chapIdx].text.utf16Length - 1)
-            }
-        }
-
-        moveAudioCursor(to: chapIdx, offset: charOffset)
+        let place = Self.normalizedPlace(
+            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(count), in: content
+        )
+        moveAudioCursor(to: place.chapter, offset: place.offset)
         savePosition()
     }
 
@@ -1077,84 +920,6 @@ extension ReaderViewModel {
         let chapterLength = content.chapters[chapterIndex].text.utf16Length
         let characterOffset = min(max(0, characterOffset), max(0, chapterLength - 1))
         return (chapterIndex, characterOffset)
-    }
-
-    /// Find the character offset after skipping a given number of words forward (positive)
-    /// or backward (negative) from a starting offset. Scans actual word boundaries in the text
-    /// rather than using a fixed chars-per-word estimate.
-    nonisolated static func offsetAfterSkippingWords(in text: String, from startOffset: Int, wordCount: Int) -> Int {
-        guard !text.isEmpty else { return 0 }
-        let clampedStart = max(0, min(startOffset, text.utf16Length))
-
-        if wordCount > 0 {
-            // Scan forward: find the start of the Nth next word
-            var idx = text.index(atUTF16Offset: clampedStart)
-            var wordsFound = 0
-
-            // Skip the rest of the current word (if we're in one)
-            while idx < text.endIndex && !text[idx].isWhitespace {
-                idx = text.index(after: idx)
-            }
-
-            while wordsFound < wordCount && idx < text.endIndex {
-                // Skip whitespace between words
-                while idx < text.endIndex && text[idx].isWhitespace {
-                    idx = text.index(after: idx)
-                }
-                if idx < text.endIndex {
-                    wordsFound += 1
-                }
-                // If more words to skip, advance past this word
-                if wordsFound < wordCount {
-                    while idx < text.endIndex && !text[idx].isWhitespace {
-                        idx = text.index(after: idx)
-                    }
-                }
-            }
-            return text.utf16Offset(of: idx)
-        } else {
-            // Scan backward: find the start of the Nth previous word
-            let targetWords = abs(wordCount)
-            var idx = text.index(atUTF16Offset: clampedStart)
-            var wordsFound = 0
-
-            while wordsFound < targetWords && idx > text.startIndex {
-                // Skip whitespace backward
-                while idx > text.startIndex && text[text.index(before: idx)].isWhitespace {
-                    idx = text.index(before: idx)
-                }
-                // Skip word characters backward
-                while idx > text.startIndex && !text[text.index(before: idx)].isWhitespace {
-                    idx = text.index(before: idx)
-                }
-                wordsFound += 1
-            }
-            return text.utf16Offset(of: idx)
-        }
-    }
-
-    /// Count the number of word boundaries between two offsets in a text.
-    /// Used to determine how many words were actually skipped within a chapter.
-    nonisolated static func countWordsBetween(in text: String, from startOffset: Int, to endOffset: Int) -> Int {
-        guard !text.isEmpty, startOffset < endOffset else { return 0 }
-        let start = text.index(atUTF16Offset: max(0, min(startOffset, text.utf16Length)))
-        let end = text.index(atUTF16Offset: max(0, min(endOffset, text.utf16Length)))
-        guard start < end else { return 0 }
-
-        // Count transitions from whitespace to non-whitespace (word starts) in the range
-        var count = 0
-        var inWhitespace = true
-        var idx = start
-        while idx < end {
-            if text[idx].isWhitespace {
-                inWhitespace = true
-            } else if inWhitespace {
-                count += 1
-                inWhitespace = false
-            }
-            idx = text.index(after: idx)
-        }
-        return count
     }
 
     /// Convert a time skip into the character delta used by the reader's
