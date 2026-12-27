@@ -10,8 +10,7 @@ import Foundation
 /// starts in the member's unpacked bytes.
 package typealias RARFilter = (_ bytes: inout [UInt8], _ position: Int64) throws -> Void
 
-/// How a decoder's window of bytes grows as it is written: the one rule
-/// RAR's window (`RARWindow`) and Zstandard's (`ZstdWindow`) both keep.
+/// How RAR, Zstandard, LZMA and LZMA2 grow their windows as they write.
 ///
 /// A header may declare a window of a gigabyte for a stream of a few bytes,
 /// so a window takes memory only as it is written: its bytes double while

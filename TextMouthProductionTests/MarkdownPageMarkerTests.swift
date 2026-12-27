@@ -25,6 +25,14 @@ final class MarkdownPageMarkerTests: XCTestCase {
         return markdown
     }
 
+    /// Only ASCII hex bytes make up an escape, including both letter cases.
+    func testEscapeDigitsRejectEveryOtherByte() {
+        for byte in UInt8.min...UInt8.max {
+            let expected = UInt8(String(Unicode.Scalar(byte)), radix: 16)
+            XCTAssertEqual(Ascii.hexValue(byte), expected, "byte \(byte)")
+        }
+    }
+
     // MARK: - Writing
 
     func testOrdinaryLabelsAreWrittenAsTheyAre() {
@@ -41,12 +49,27 @@ final class MarkdownPageMarkerTests: XCTestCase {
         XCTAssertEqual(marker("a\u{2028}b").label, "a b")
     }
 
+    /// Substrings, mixed breaks and a space bearing an accent exercise the
+    /// different whitespace rules for comparison and stored page labels.
+    func testWhitespaceInPageLabelsKeepsCombiningMarks() {
+        let label = "=\u{A0}Page\r\n \u{2028}12\t\u{A0}"
+        XCTAssertEqual(label.dropFirst().whitespaceCollapsed, "Page 12")
+        XCTAssertTrue(MarkdownPageMarker.isPageNumber(String(label.dropFirst())))
+        XCTAssertEqual(marker(String(label.dropFirst())).label, "12")
+        XCTAssertEqual(marker("A \u{301}B").label, "A \u{301}B")
+        XCTAssertEqual("\r\n\u{A0}\t".whitespaceCollapsed, "")
+    }
+
     func testALongLabelIsCutToThirtyTwoCharacters() {
         let letters = String(repeating: "a", count: 40)
         XCTAssertEqual(marker(letters).label, String(repeating: "a", count: 32))
         // Characters count, not scalars or bytes: a book emoji is one.
         let books = String(repeating: "📖", count: 40)
         XCTAssertEqual(marker(books).label, String(repeating: "📖", count: 32))
+        // A line break becomes a space. The preceding Arabic number sign
+        // and the following accent then share that space's character.
+        let joined = String(repeating: "\u{0600}\r\n\u{301}", count: 80)
+        XCTAssertEqual(marker("Page: " + joined).label, String(repeating: "\u{0600} \u{301}", count: 32))
         // A cut that ends just after spaces is trimmed again.
         let spaced = String(repeating: "a", count: 31) + "b" + "   more text"
         XCTAssertEqual(marker(spaced).label, String(repeating: "a", count: 31) + "b")

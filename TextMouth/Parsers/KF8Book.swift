@@ -261,7 +261,7 @@ package enum KF8Book {
     /// when it holds nothing to read.
     private static func readableLabel(_ label: String) -> String {
         let unescaped = (try? Entities.unescape(label)) ?? label
-        return ParserUtilities.removingSoftHyphens(unescaped).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return ParserUtilities.removingSoftHyphens(unescaped).whitespaceCollapsed
     }
 
     // MARK: A Contents Page Made for the Book
@@ -377,9 +377,8 @@ package enum KF8Book {
         let start = position
         while position < tag.upperBound, position - start < 16 {
             let byte = markup[position]
-            guard (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")) || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
-                    || (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")) || byte == UInt8(ascii: ":") else { break }
-            name.append(Character(Unicode.Scalar(lower(byte))))
+            guard Ascii.isLetterOrDigit(byte) || byte == UInt8(ascii: ":") else { break }
+            name.append(Character(Unicode.Scalar(Ascii.lowercased(byte))))
             position += 1
         }
         guard position > start else { return nil }
@@ -424,7 +423,7 @@ package enum KF8Book {
         while position + wanted.count < tag.upperBound {
             let before = markup[position - 1]
             guard before == 0x20 || before == 0x0A || before == 0x09 || before == 0x0D,
-                  markup[position..<(position + wanted.count)].elementsEqual(wanted, by: { lower($0) == $1 }) else {
+                  markup[position..<(position + wanted.count)].elementsEqual(wanted, by: { Ascii.lowercased($0) == $1 }) else {
                 position += 1
                 continue
             }
@@ -448,10 +447,6 @@ package enum KF8Book {
             return Attribute(name: position, value: valueStart..<end)
         }
         return nil
-    }
-
-    private static func lower(_ byte: UInt8) -> UInt8 {
-        byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z") ? byte + 32 : byte
     }
 
     // MARK: Putting Back What The Converters Took
@@ -481,8 +476,7 @@ package enum KF8Book {
         var edits: [(range: Range<Int>, replacement: [UInt8])] = []
         MOBIMarkup.forEachTag(in: markup, within: 0..<markup.count) { tag in
             // Start tags only.
-            guard tag.count > 2, lower(markup[tag.lowerBound + 1]) >= UInt8(ascii: "a"),
-                  lower(markup[tag.lowerBound + 1]) <= UInt8(ascii: "z") else { return }
+            guard tag.count > 2, Ascii.isLetter(markup[tag.lowerBound + 1]) else { return }
             if let src = attribute(srcName, in: markup, tag: tag),
                let svg = svgFlow(named: markup[src.value], layout: layout, text: text, inlinedFlows: &inlinedFlows) {
                 edits.append((range: tag, replacement: svg))
@@ -535,7 +529,7 @@ package enum KF8Book {
         let marker = svgOpening
         var start = head.lowerBound
         while start + marker.count < head.upperBound,
-              !(text[start] == UInt8(ascii: "<") && text[start..<(start + marker.count)].elementsEqual(marker, by: { lower($0) == $1 })
+              !(text[start] == UInt8(ascii: "<") && text[start..<(start + marker.count)].elementsEqual(marker, by: { Ascii.lowercased($0) == $1 })
                 && (text[start + marker.count] == 0x20 || text[start + marker.count] == UInt8(ascii: ">")
                     || text[start + marker.count] == UInt8(ascii: "/") || text[start + marker.count] == 0x0A)) {
             start += 1
@@ -547,9 +541,10 @@ package enum KF8Book {
 
     /// The value of the digit `byte` in base 32 (0 to 9, then A to V), or nil.
     private static func base32Digit(_ byte: UInt8) -> Int? {
-        switch lower(byte) {
+        let digit = Ascii.lowercased(byte)
+        switch digit {
         case UInt8(ascii: "0")...UInt8(ascii: "9"): return Int(byte - UInt8(ascii: "0"))
-        case UInt8(ascii: "a")...UInt8(ascii: "v"): return Int(lower(byte) - UInt8(ascii: "a")) + 10
+        case UInt8(ascii: "a")...UInt8(ascii: "v"): return Int(digit - UInt8(ascii: "a")) + 10
         default: return nil
         }
     }
@@ -712,7 +707,7 @@ package enum KF8Book {
         let tailStart = max(0, markup.count - 600)
         let closing = paragraphClosing
         guard let end = (tailStart..<markup.count).last(where: { index in
-            markup[index] == UInt8(ascii: "<") && markup[index...].prefix(closing.count).elementsEqual(closing, by: { lower($0) == $1 })
+            markup[index] == UInt8(ascii: "<") && markup[index...].prefix(closing.count).elementsEqual(closing, by: { Ascii.lowercased($0) == $1 })
         }), end > tailStart else { return false }
         // Where the book's text before it ends, before any anchors the reader wrote there.
         var textEnd = end
@@ -757,7 +752,7 @@ package enum KF8Book {
     /// chapter in particular) or is "Unknown", which calibre writes for a document whose title is blank.
     private static func displayTitle(of title: String?, differentFrom bookTitle: String) -> String? {
         guard let title, title.lowercased() != "unknown",
-              title.caseInsensitiveCompare(bookTitle.split(whereSeparator: \.isWhitespace).joined(separator: " ")) != .orderedSame
+              title.caseInsensitiveCompare(bookTitle.whitespaceCollapsed) != .orderedSame
         else { return nil }
         return title
     }
@@ -766,7 +761,7 @@ package enum KF8Book {
     private static func containsInAnyCase(_ word: [UInt8], in bytes: ArraySlice<UInt8>) -> Bool {
         guard bytes.count >= word.count else { return false }
         return (bytes.startIndex...(bytes.endIndex - word.count)).contains { start in
-            bytes[start..<(start + word.count)].elementsEqual(word, by: { lower($0) == $1 })
+            bytes[start..<(start + word.count)].elementsEqual(word, by: { Ascii.lowercased($0) == $1 })
         }
     }
 
@@ -778,7 +773,7 @@ package enum KF8Book {
         var position = start
         while position + wanted.count <= bytes.endIndex {
             var matches = true
-            for (offset, expected) in wanted.enumerated() where lower(bytes[position + offset]) != expected {
+            for (offset, expected) in wanted.enumerated() where Ascii.lowercased(bytes[position + offset]) != expected {
                 matches = false
                 break
             }

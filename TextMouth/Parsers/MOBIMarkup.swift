@@ -94,7 +94,7 @@ package enum MOBIMarkup {
               markup[(end - closing.count)..<end].elementsEqual(closing) else { return nil }
         let digitsEnd = end - closing.count
         var digitsStart = digitsEnd
-        while digitsStart > opening.count, isDigit(markup[digitsStart - 1]) { digitsStart -= 1 }
+        while digitsStart > opening.count, Ascii.isDigit(markup[digitsStart - 1]) { digitsStart -= 1 }
         let start = digitsStart - opening.count
         guard digitsStart < digitsEnd, markup[start..<digitsStart].elementsEqual(opening) else { return nil }
         return start
@@ -127,7 +127,7 @@ package enum MOBIMarkup {
 
     /// Whether `byte`, right after a `<`, makes it the start of a tag.
     private static func startsTag(_ byte: UInt8) -> Bool {
-        isLetter(byte) || byte == UInt8(ascii: "/") || byte == UInt8(ascii: "!") || byte == UInt8(ascii: "?")
+        Ascii.isLetter(byte) || byte == UInt8(ascii: "/") || byte == UInt8(ascii: "!") || byte == UInt8(ascii: "?")
     }
 
     /// Where the tag that starts at `start` ends: just after its `>`, or
@@ -160,7 +160,7 @@ package enum MOBIMarkup {
             } else if byte == UInt8(ascii: ">") {
                 return position + 1
             }
-            if !isSpace(byte) { previous = byte }
+            if !Ascii.isTagSpace(byte) { previous = byte }
             position += 1
         }
         return limit
@@ -210,19 +210,19 @@ package enum MOBIMarkup {
         while position + name.count < tag.upperBound {
             // The name starts an attribute: after a space. (One inside another
             // attribute's quoted value, such as title="filepos=7", is no attribute.)
-            guard isSpace(text[position - 1]), matches(name, in: text, at: position) else {
+            guard Ascii.isTagSpace(text[position - 1]), matches(name, in: text, at: position) else {
                 position += 1
                 continue
             }
             var cursor = position + name.count
-            while cursor < tag.upperBound, isSpace(text[cursor]) { cursor += 1 }
+            while cursor < tag.upperBound, Ascii.isTagSpace(text[cursor]) { cursor += 1 }
             guard cursor < tag.upperBound, text[cursor] == UInt8(ascii: "=") else { position += 1; continue }
             cursor += 1
-            while cursor < tag.upperBound, isSpace(text[cursor]) { cursor += 1 }
+            while cursor < tag.upperBound, Ascii.isTagSpace(text[cursor]) { cursor += 1 }
             if cursor < tag.upperBound, text[cursor] == UInt8(ascii: "\"") || text[cursor] == UInt8(ascii: "'") { cursor += 1 }
             var value = 0
             var digits = 0
-            while cursor < tag.upperBound, isDigit(text[cursor]), digits <= 10 {
+            while cursor < tag.upperBound, Ascii.isDigit(text[cursor]), digits <= 10 {
                 value = value * 10 + Int(text[cursor] - UInt8(ascii: "0"))
                 digits += 1
                 cursor += 1
@@ -339,7 +339,7 @@ package enum MOBIMarkup {
     private static func isSpaceReference(_ name: ArraySlice<UInt8>) -> Bool {
         guard name.first == UInt8(ascii: "#") else { return spaceNames.contains { name.elementsEqual($0) } }
         var digits = name.dropFirst()
-        let isHex = digits.first.map { lowercase($0) == UInt8(ascii: "x") } ?? false
+        let isHex = digits.first.map { Ascii.lowercased($0) == UInt8(ascii: "x") } ?? false
         if isHex { digits = digits.dropFirst() }
         // `UInt32` would read a sign too.
         guard digits.first != UInt8(ascii: "+"), let number = UInt32(String(decoding: digits, as: UTF8.self), radix: isHex ? 16 : 10),
@@ -475,7 +475,7 @@ package enum MOBIMarkup {
                 }
                 // A picture's description counts.
                 if !inHead, byte == UInt8(ascii: "a"), matches(altEquals, in: markup, at: position),
-                   position > 0, isSpace(markup[position - 1]) {
+                   position > 0, Ascii.isTagSpace(markup[position - 1]) {
                     let valueStart = position + altEquals.count + (position + altEquals.count < markup.count
                         && (markup[position + altEquals.count] == UInt8(ascii: "\"") || markup[position + altEquals.count] == UInt8(ascii: "'")) ? 1 : 0)
                     var cursor = valueStart
@@ -510,7 +510,7 @@ package enum MOBIMarkup {
     /// Whether `byte` is a letter or digit of ASCII, or a byte of a multibyte
     /// character (which is a letter, a digit, or a symbol; a book of only symbols is not one anyone reads).
     private static func isAlphanumeric(_ byte: UInt8) -> Bool {
-        isLetter(byte) || isDigit(byte) || byte >= 0x80
+        Ascii.isLetterOrDigit(byte) || byte >= 0x80
     }
 
     // MARK: Bytes
@@ -521,27 +521,11 @@ package enum MOBIMarkup {
     private static func matches(_ word: [UInt8], in text: [UInt8], at position: Int, limit: Int? = nil, endsName: Bool = false) -> Bool {
         let end = limit ?? text.count
         guard position >= 0, position + word.count <= end else { return false }
-        for (index, expected) in word.enumerated() where lowercase(text[position + index]) != expected {
+        for (index, expected) in word.enumerated() where Ascii.lowercased(text[position + index]) != expected {
             return false
         }
         guard endsName else { return true }
         let after = position + word.count
-        return after >= end || isSpace(text[after]) || text[after] == UInt8(ascii: "/") || text[after] == UInt8(ascii: ">")
-    }
-
-    private static func lowercase(_ byte: UInt8) -> UInt8 {
-        (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) ? byte + 32 : byte
-    }
-
-    private static func isLetter(_ byte: UInt8) -> Bool {
-        (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(lowercase(byte))
-    }
-
-    private static func isDigit(_ byte: UInt8) -> Bool {
-        (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
-    }
-
-    private static func isSpace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D || byte == 0x0C
+        return after >= end || Ascii.isTagSpace(text[after]) || text[after] == UInt8(ascii: "/") || text[after] == UInt8(ascii: ">")
     }
 }

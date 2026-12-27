@@ -59,51 +59,31 @@ package enum SevenZipProperty {
 
 // MARK: - Reading fields
 
-/// A header's bytes, read field by field. Every read checks what is left
-/// and throws `damaged(.header)` instead of trapping.
-package struct SevenZipCursor {
-    private let bytes: [UInt8]
-    package private(set) var index = 0
+/// A 7z header starts at zero, and a short field is header damage.
+package typealias SevenZipCursor = ArchiveHeaderBytes<SevenZipError>
 
+extension ArchiveHeaderBytes where Failure == SevenZipError {
     /// A cursor at the start of `bytes`.
     package init(_ bytes: [UInt8]) {
-        self.bytes = bytes
+        self.init(bytes[...], shortError: .damaged(.header))
     }
+
+    /// The next field's position in the header.
+    package var index: Int { rest.startIndex }
 
     /// The bytes not yet read.
-    package var remaining: Int { bytes.count - index }
+    package var remaining: Int { rest.count }
 
-    /// The next byte.
-    package mutating func byte() throws -> UInt8 {
-        guard index < bytes.count else { throw SevenZipError.damaged(.header) }
-        defer { index += 1 }
-        return bytes[index]
-    }
-
-    /// The next `count` bytes.
-    package mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
-        guard count >= 0, count <= remaining else { throw SevenZipError.damaged(.header) }
-        defer { index += count }
-        return bytes[index..<(index + count)]
-    }
-
-    /// Passes over `count` bytes.
+    /// Pass over a property only if its full unsigned length fits.
     package mutating func skip(_ count: UInt64) throws {
         guard count <= UInt64(remaining) else { throw SevenZipError.damaged(.header) }
-        index += Int(count)
+        _ = try bytes(Int(count))
     }
 
-    /// Moves to `position`, the end of a property whose size the header
-    /// gave; a property read past its own end is damage.
+    /// Move to a property's end. Reading past it is damage.
     package mutating func move(toEndAt position: Int) throws {
-        guard position >= index, position <= bytes.count else { throw SevenZipError.damaged(.header) }
-        index = position
-    }
-
-    /// A little-endian number of `count` bytes, eight at most.
-    package mutating func littleEndian(_ count: Int) throws -> UInt64 {
-        let bytes = try take(count)
-        return bytes.littleEndian(at: bytes.startIndex, count: bytes.count)
+        guard position >= index else { throw SevenZipError.damaged(.header) }
+        _ = try bytes(position - index)
     }
 
     /// A number in 7z's own form: the count of leading 1 bits in the first
@@ -139,7 +119,7 @@ package struct SevenZipCursor {
 
     /// `count` bits, the highest bit of each byte first.
     package mutating func bits(_ count: Int) throws -> [Bool] {
-        let packed = try take((count + 7) / 8)
+        let packed = try bytes((count + 7) / 8)
         return (0..<count).map { packed[packed.startIndex + $0 / 8] & (0x80 >> UInt8($0 % 8)) != 0 }
     }
 
@@ -353,7 +333,7 @@ extension SevenZipFolder {
             // Bits 6 and 7 are reserved, or name alternative methods no
             // writer has used.
             guard flags & 0xC0 == 0 else { throw SevenZipError.unsupported(.coderLayout) }
-            var coder = SevenZipCoder(method: try cursor.take(Int(flags & 0x0F)).reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
+            var coder = SevenZipCoder(method: try cursor.bytes(Int(flags & 0x0F)).reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
             if flags & 0x10 != 0 {
                 let inputs = Int(clamping: try cursor.number())
                 let outputs = try cursor.number()
@@ -365,7 +345,7 @@ extension SevenZipFolder {
             if flags & 0x20 != 0 {
                 let size = Int(clamping: try cursor.number())
                 guard size <= SevenZipLimits.coderProperties else { throw SevenZipError.damaged(.coderProperties) }
-                coder.properties = Array(try cursor.take(size))
+                coder.properties = Array(try cursor.bytes(size))
             }
             coders.append(coder)
         }
@@ -482,7 +462,7 @@ package struct SevenZipListing {
                 isAnti = try cursor.bits(emptyCount)
             case SevenZipProperty.names:
                 guard try cursor.byte() == 0 else { throw SevenZipError.unsupported(.coderLayout) }
-                names = try Self.names(in: try cursor.take(end - cursor.index), count: count)
+                names = try Self.names(in: try cursor.bytes(end - cursor.index), count: count)
             case SevenZipProperty.attributes:
                 let isDefined = try cursor.bitsOrAllSet(count)
                 guard try cursor.byte() == 0 else { throw SevenZipError.unsupported(.coderLayout) }

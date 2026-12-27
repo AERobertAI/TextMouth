@@ -668,7 +668,7 @@ enum BookExportService {
         return ordered.enumerated().map { number, entry in
             let base = (entry.path as NSString).lastPathComponent
             let title = entry.title?.nonBlank ?? (base as NSString).deletingPathExtension
-            let numberText = String(repeating: "0", count: max(0, width - String(number + 1).count)) + String(number + 1)
+            let numberText = (number + 1).zeroPadded(toDigits: width)
             let name = "\(numberText) - \(safeFileName(title, fallback: numberText))"
             let ext = (entry.path as NSString).pathExtension
             return (path: entry.path, name: ext.isEmpty ? name : "\(name).\(ext)", title: title)

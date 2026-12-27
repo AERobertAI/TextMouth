@@ -165,7 +165,7 @@ package enum ZipCentralDirectory {
         guard isShort else { return nil }
         // Every entry the directory holds was listed, and only the count is wrong.
         let isWhole = total == listed && position + 4 <= directory.count
-            && [endSignature, zip64EndSignature, directorySignatureSignature].contains(directory.u32(position))
+            && [endSignature, zip64EndSignature, directorySignatureSignature].contains(directory.littleEndianWord32(at: position))
         return isWhole ? nil : .brokenDirectory
     }
 
@@ -270,9 +270,9 @@ package enum ZipCentralDirectory {
                 let position = start + UInt64(offset)
                 return zip64EndRecord(before: position, in: source) ?? EndRecord(
                     position: position,
-                    count: UInt64(bytes.u16(offset + 10)),
-                    directorySize: UInt64(bytes.u32(offset + 12)),
-                    directoryOffset: UInt64(bytes.u32(offset + 16))
+                    count: UInt64(bytes.littleEndianWord16(at: offset + 10)),
+                    directorySize: UInt64(bytes.littleEndianWord32(at: offset + 12)),
+                    directoryOffset: UInt64(bytes.littleEndianWord32(at: offset + 16))
                 )
             }
             guard anywhere, start > 0 else { return nil }
@@ -293,11 +293,12 @@ package enum ZipCentralDirectory {
     /// where the locator says.
     private static func zip64EndRecord(before position: UInt64, in source: Source) -> EndRecord? {
         guard position >= 76, let bytes = source.read(at: position - 76, count: 76),
-              bytes.u32(56) == zip64LocatorSignature else { return nil }
-        let candidates = [Array(bytes.prefix(56)), source.read(at: bytes.u64(64), count: 56)]
-        guard let record = candidates.compactMap({ $0 }).first(where: { $0.u32(0) == zip64EndSignature }) else { return nil }
+              bytes.littleEndianWord32(at: 56) == zip64LocatorSignature else { return nil }
+        let candidates = [Array(bytes.prefix(56)), source.read(at: bytes.littleEndianWord64(at: 64), count: 56)]
+        guard let record = candidates.compactMap({ $0 }).first(where: { $0.littleEndianWord32(at: 0) == zip64EndSignature }) else { return nil }
         return EndRecord(
-            position: position, count: record.u64(32), directorySize: record.u64(40), directoryOffset: record.u64(48), isZip64: true
+            position: position, count: record.littleEndianWord64(at: 32), directorySize: record.littleEndianWord64(at: 40),
+            directoryOffset: record.littleEndianWord64(at: 48), isZip64: true
         )
     }
 
@@ -308,7 +309,8 @@ package enum ZipCentralDirectory {
     private static func findEndRecord(in bytes: [UInt8], followedBy following: Int) -> Int? {
         var offset = bytes.count - 22
         while offset >= 0 {
-            if bytes.u32(offset) == endSignature, offset + 22 + Int(bytes.u16(offset + 20)) <= bytes.count + following {
+            if bytes.littleEndianWord32(at: offset) == endSignature,
+               offset + 22 + Int(bytes.littleEndianWord16(at: offset + 20)) <= bytes.count + following {
                 return offset
             }
             offset -= 1
@@ -350,28 +352,28 @@ package enum ZipCentralDirectory {
     /// it, or nil when no whole header lies there.
     private static func record(in directory: [UInt8], at position: inout Int) -> ZipDirectoryRecord? {
         let start = position
-        guard start + headerSize <= directory.count, directory.u32(start) == headerSignature else { return nil }
-        let nameEnd = start + headerSize + Int(directory.u16(start + 28))
-        let extraEnd = nameEnd + Int(directory.u16(start + 30))
-        let end = extraEnd + Int(directory.u16(start + 32))
+        guard start + headerSize <= directory.count, directory.littleEndianWord32(at: start) == headerSignature else { return nil }
+        let nameEnd = start + headerSize + Int(directory.littleEndianWord16(at: start + 28))
+        let extraEnd = nameEnd + Int(directory.littleEndianWord16(at: start + 30))
+        let end = extraEnd + Int(directory.littleEndianWord16(at: start + 32))
         guard end <= directory.count else { return nil }
-        let flags = directory.u16(start + 8)
+        let flags = directory.littleEndianWord16(at: start + 8)
         let extra = Data(directory[nameEnd..<extraEnd])
         var record = ZipDirectoryRecord(
             name: name(
                 from: Data(directory[(start + headerSize)..<nameEnd]),
                 isMarkedUTF8: flags & ZipDirectoryRecord.utf8Bit != 0, extra: extra
             ),
-            versionMadeBy: directory.u16(start + 4),
-            modTime: directory.u16(start + 12),
-            modDate: directory.u16(start + 14),
-            externalAttributes: directory.u32(start + 38),
+            versionMadeBy: directory.littleEndianWord16(at: start + 4),
+            modTime: directory.littleEndianWord16(at: start + 12),
+            modDate: directory.littleEndianWord16(at: start + 14),
+            externalAttributes: directory.littleEndianWord32(at: start + 38),
             flags: flags,
-            method: directory.u16(start + 10),
-            checksum: directory.u32(start + 16),
-            compressedSize: UInt64(directory.u32(start + 20)),
-            uncompressedSize: UInt64(directory.u32(start + 24)),
-            localHeaderOffset: UInt64(directory.u32(start + 42)),
+            method: directory.littleEndianWord16(at: start + 10),
+            checksum: directory.littleEndianWord32(at: start + 16),
+            compressedSize: UInt64(directory.littleEndianWord32(at: start + 20)),
+            uncompressedSize: UInt64(directory.littleEndianWord32(at: start + 24)),
+            localHeaderOffset: UInt64(directory.littleEndianWord32(at: start + 42)),
             extra: extra
         )
         applyZip64Extra(to: &record)
@@ -389,7 +391,7 @@ package enum ZipCentralDirectory {
         func next() -> UInt64? {
             guard cursor + 8 <= field.count else { return nil }
             defer { cursor += 8 }
-            return field.u64(cursor)
+            return field.littleEndianWord64(at: cursor)
         }
         if record.uncompressedSize == 0xFFFF_FFFF, let value = next() { record.uncompressedSize = value }
         if record.compressedSize == 0xFFFF_FFFF, let value = next() { record.compressedSize = value }
@@ -401,8 +403,8 @@ package enum ZipCentralDirectory {
         let bytes = [UInt8](extra)
         var position = 0
         while position + 4 <= bytes.count {
-            let id = bytes.u16(position)
-            let length = Int(bytes.u16(position + 2))
+            let id = bytes.littleEndianWord16(at: position)
+            let length = Int(bytes.littleEndianWord16(at: position + 2))
             guard position + 4 + length <= bytes.count else { return nil }
             if id == identifier { return Array(bytes[(position + 4)..<(position + 4 + length)]) }
             position += 4 + length
@@ -448,7 +450,7 @@ package enum ZipCentralDirectory {
     /// over, as the format asks (APPNOTE 4.6.9).
     private static func unicodePath(replacing stored: Data, in extra: Data) -> String? {
         guard let field = extraField(0x7075, in: extra), field.count > 5, field[0] == 1,
-              field.u32(1) == stored.crc32(checksum: 0) else { return nil }
+              field.littleEndianWord32(at: 1) == stored.crc32(checksum: 0) else { return nil }
         return String(bytes: field.dropFirst(5), encoding: .utf8)
     }
 
@@ -469,23 +471,4 @@ extension String.Encoding {
     static let dosLatinUS = String.Encoding(
         rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue))
     )
-}
-
-// MARK: - Little-Endian Reads
-
-extension Array where Element == UInt8 {
-    /// The 16-bit little-endian number at `offset`, which must lie inside the array.
-    package func u16(_ offset: Int) -> UInt16 {
-        UInt16(self[offset]) | UInt16(self[offset + 1]) << 8
-    }
-
-    /// The 32-bit little-endian number at `offset`, which must lie inside the array.
-    package func u32(_ offset: Int) -> UInt32 {
-        UInt32(u16(offset)) | UInt32(u16(offset + 2)) << 16
-    }
-
-    /// The 64-bit little-endian number at `offset`, which must lie inside the array.
-    package func u64(_ offset: Int) -> UInt64 {
-        UInt64(u32(offset)) | UInt64(u32(offset + 4)) << 32
-    }
 }

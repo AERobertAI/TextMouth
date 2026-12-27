@@ -71,10 +71,11 @@ package struct KFXMetadata {
         if entries[Self.auditCategory]?["file_creator"]?.compactMap(\.stringValue).first == Self.flippingCreator {
             authors = authors.map(Self.unflipped)
         }
+        let author = authors.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : authors.joined(separator: ", ")
         return MOBIBook.Metadata(
-            title: Self.cleaned(text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? ""),
-            author: Self.cleaned(authors.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : authors.joined(separator: ", ")),
-            language: Self.cleaned(text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").nonEmpty
+            title: (text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? "").whitespaceCollapsed,
+            author: author.whitespaceCollapsed,
+            language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty
         )
     }
 
@@ -86,11 +87,6 @@ package struct KFXMetadata {
             .map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return name }
         return parts[1] + " " + parts[0]
-    }
-
-    /// `text` with its white space made single spaces and trimmed.
-    private static func cleaned(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     // MARK: Books to refuse

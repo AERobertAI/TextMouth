@@ -24,3 +24,15 @@ package extension Optional where Wrapped == String {
         }
     }
 }
+
+extension BinaryInteger {
+    /// ASCII digits for file formats and stored keys, independent of locale.
+    /// Keep every digit, and count a minus sign in the width if present.
+    @inlinable
+    package func zeroPadded(toDigits width: Int, hexadecimal: Bool = false) -> String {
+        let digits = String(self, radix: hexadecimal ? 16 : 10, uppercase: true)
+        let count = digits.utf8.count
+        guard width > count else { return digits }
+        return String(repeating: "0", count: width - count) + digits
+    }
+}

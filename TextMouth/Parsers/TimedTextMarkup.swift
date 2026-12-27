@@ -54,13 +54,13 @@ package enum TimedTextTimestamp {
     private static func secondsAndMilliseconds(
         of field: some Collection<UInt8>
     ) -> (whole: Int, milliseconds: Int)? {
-        let secondsDigits = field.prefix(while: TimedTextMarkup.Byte.isDigit)
+        let secondsDigits = field.prefix(while: Ascii.isDigit)
         guard let whole = number(secondsDigits, digitCounts: 1...2), whole < 60 else { return nil }
         let rest = field[secondsDigits.endIndex...]
         guard let separator = rest.first else { return (whole, 0) }
         let fraction = rest.dropFirst()
         guard separator == TimedTextMarkup.Byte.period || separator == TimedTextMarkup.Byte.comma,
-              !fraction.isEmpty, fraction.allSatisfy(TimedTextMarkup.Byte.isDigit) else { return nil }
+              !fraction.isEmpty, fraction.allSatisfy(Ascii.isDigit) else { return nil }
         // The first three digits are tenths, hundredths, and thousandths;
         // any after them are finer than a transcript's times, and are dropped.
         let milliseconds = zip([100, 10, 1], fraction).reduce(0) { sum, pair in
@@ -72,7 +72,7 @@ package enum TimedTextTimestamp {
     /// The value of `digits` when they are ASCII digits alone, as many as
     /// `digitCounts` allows; nil otherwise, an empty field included.
     private static func number(_ digits: some Collection<UInt8>, digitCounts: ClosedRange<Int>) -> Int? {
-        guard digitCounts.contains(digits.count), digits.allSatisfy(TimedTextMarkup.Byte.isDigit) else { return nil }
+        guard digitCounts.contains(digits.count), digits.allSatisfy(Ascii.isDigit) else { return nil }
         return digits.reduce(0) { $0 * 10 + Int($1 - TimedTextMarkup.Byte.zero) }
     }
 }
@@ -98,7 +98,6 @@ package enum TimedTextMarkup {
 
     /// The ASCII characters the readers look for, as UTF-8 bytes.
     package enum Byte {
-        package static let tab = UInt8(ascii: "\t")
         package static let lineFeed = UInt8(ascii: "\n")
         package static let space = UInt8(ascii: " ")
         package static let numberSign = UInt8(ascii: "#")
@@ -107,7 +106,6 @@ package enum TimedTextMarkup {
         package static let comma = UInt8(ascii: ",")
         package static let period = UInt8(ascii: ".")
         package static let zero = UInt8(ascii: "0")
-        package static let nine = UInt8(ascii: "9")
         package static let colon = UInt8(ascii: ":")
         package static let semicolon = UInt8(ascii: ";")
         package static let lessThan = UInt8(ascii: "<")
@@ -120,22 +118,6 @@ package enum TimedTextMarkup {
         package static let rightBracket = UInt8(ascii: "]")
         package static let leftBrace = UInt8(ascii: "{")
         package static let rightBrace = UInt8(ascii: "}")
-
-        /// Whether `byte` is a space or a tab: the white space of a line
-        /// that both formats allow around their parts.
-        package static func isSpaceOrTab(_ byte: UInt8) -> Bool {
-            byte == space || byte == tab
-        }
-
-        /// Whether `byte` is an ASCII digit, "0" through "9".
-        package static func isDigit(_ byte: UInt8) -> Bool {
-            (zero...nine).contains(byte)
-        }
-
-        /// Whether `byte` is an ASCII letter, in either case.
-        package static func isLetter(_ byte: UInt8) -> Bool {
-            (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte | 0x20)
-        }
     }
 
     // MARK: Lines
@@ -209,13 +191,13 @@ package enum TimedTextMarkup {
 
     /// Whether `line` is blank: empty, or nothing but spaces and tabs.
     package static func isBlank(_ line: Line) -> Bool {
-        line.allSatisfy(Byte.isSpaceOrTab)
+        line.allSatisfy(Ascii.isSpaceOrTab)
     }
 
     /// `text` without the spaces and tabs at either end.
     package static func trimmingSpacesAndTabs(_ text: Line) -> Line {
-        let leading = text.drop(while: Byte.isSpaceOrTab)
-        guard let last = leading.lastIndex(where: { !Byte.isSpaceOrTab($0) }) else {
+        let leading = text.drop(while: Ascii.isSpaceOrTab)
+        guard let last = leading.lastIndex(where: { !Ascii.isSpaceOrTab($0) }) else {
             return leading[leading.endIndex...]
         }
         return leading[...last]
@@ -263,8 +245,8 @@ package enum TimedTextMarkup {
         guard let arrowStart = arrowStart(in: line) else { return nil }
         let start = trimmingSpacesAndTabs(line[..<arrowStart])
         let end = line[(arrowStart + arrow.count)...]
-            .drop(while: Byte.isSpaceOrTab)
-            .prefix(while: { !Byte.isSpaceOrTab($0) })
+            .drop(while: Ascii.isSpaceOrTab)
+            .prefix(while: { !Ascii.isSpaceOrTab($0) })
         return Timing(
             start: TimedTextTimestamp.milliseconds(utf8: start),
             end: TimedTextTimestamp.milliseconds(utf8: end)
@@ -361,8 +343,8 @@ package enum TimedTextMarkup {
         let afterName = content.dropFirst()
         // The name is `v` alone: a space, a tab, a class's ".", or the tag's
         // end comes next.
-        if let next = afterName.first, !Byte.isSpaceOrTab(next), next != Byte.period { return nil }
-        guard let gap = afterName.firstIndex(where: Byte.isSpaceOrTab) else {
+        if let next = afterName.first, !Ascii.isSpaceOrTab(next), next != Byte.period { return nil }
+        guard let gap = afterName.firstIndex(where: Ascii.isSpaceOrTab) else {
             return afterName[afterName.endIndex...]
         }
         return afterName[(gap + 1)...]
