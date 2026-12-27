@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Record
 
@@ -618,7 +619,7 @@ private struct StoredEntry: Encodable {
             try container.encode(keys)
             return
         }
-        var container = encoder.container(keyedBy: ShortcutJSONKey.self)
+        var container = encoder.container(keyedBy: AnyCodingKey.self)
         try container.encode(keys, forKey: .keys)
         try container.encode(worksIn.rawValue, forKey: .worksIn)
     }
@@ -641,7 +642,7 @@ private struct LenientStoredKeys: Decodable {
             scopeName = nil
             return
         }
-        let object = try? decoder.container(keyedBy: ShortcutJSONKey.self)
+        let object = try? decoder.container(keyedBy: AnyCodingKey.self)
         keys = try? object?.decode([KeyBinding].self, forKey: .keys)
         scopeName = try? object?.decode(String.self, forKey: .worksIn)
     }
@@ -658,7 +659,7 @@ extension ShortcutEdits {
         for entry in skipped {
             StoredValueRepair.log(
                 source: source,
-                codingPath: [ShortcutJSONKey(field)] + (entry.name.map { [ShortcutJSONKey($0)] } ?? []),
+                codingPath: [AnyCodingKey(field)] + (entry.name.map { [AnyCodingKey($0)] } ?? []),
                 detail: entry.reason
             )
         }
@@ -680,7 +681,7 @@ extension ShortcutEdits {
             } ?? "shared \"\(shared.key.configText)\" with \"\(shared.keeper.rawValue)\""
             StoredValueRepair.log(
                 source: source,
-                codingPath: [ShortcutJSONKey(field), ShortcutJSONKey(shared.loser.rawValue)],
+                codingPath: [AnyCodingKey(field), AnyCodingKey(shared.loser.rawValue)],
                 detail: "\(clash), which keeps it; \"\(shared.loser.rawValue)\" goes without it"
             )
         }
@@ -701,46 +702,17 @@ extension ShortcutEdits {
             guard let entry = leftOut[action] else { continue }
             StoredValueRepair.log(
                 source: source,
-                codingPath: [ShortcutJSONKey(field), ShortcutJSONKey(action.rawValue)],
+                codingPath: [AnyCodingKey(field), AnyCodingKey(action.rawValue)],
                 detail: "\(entry.reason); keeping its shortcuts"
             )
         }
     }
 }
 
-/// A key of a JSON object, named by text (FR12): a field of a shortcut
-/// entry written as an object, "keys" or "worksIn", in the preferences store
-/// or in config.json, or a field or an entry a repair log line names, the
-/// parts of "keyboardShortcuts.Show Bookmarks".
-struct ShortcutJSONKey: CodingKey, Equatable {
-    /// The field of an entry written as an object holding its keys.
-    static let keys = ShortcutJSONKey("keys")
-    /// The field of an entry written as an object naming the kind of window
-    /// its keys work in (FR12's branch E).
-    static let worksIn = ShortcutJSONKey("worksIn")
-
-    let stringValue: String
-    var intValue: Int? { nil }
-
-    /// The name `name`.
-    init(_ name: String) {
-        stringValue = name
-    }
-
-    init(stringValue: String) {
-        self.stringValue = stringValue
-    }
-
-    /// Entries are named by text, never by position.
-    init?(intValue: Int) {
-        nil
-    }
-
-    /// The name as config.json's field names are compared: in lower case,
-    /// without spaces, so "Works In" is "worksIn".
-    var comparableName: String {
-        stringValue.lowercased().filter { !$0.isWhitespace }
-    }
+/// Both preferences and config.json use these fields for a scoped shortcut (FR12).
+extension AnyCodingKey {
+    static let keys = AnyCodingKey("keys")
+    static let worksIn = AnyCodingKey("worksIn")
 }
 
 // MARK: - Helpers

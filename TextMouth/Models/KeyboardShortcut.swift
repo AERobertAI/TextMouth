@@ -891,7 +891,7 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// and without "the" before it or "window" or "windows" after it. No two
     /// scopes' names compare alike (a test checks).
     private static func comparableName(_ name: String) -> String {
-        var compared = name.lowercased().filter { !$0.isWhitespace }
+        var compared = name.compactShortcutName
         if compared.hasPrefix("the") { // l10n: no (config.json's word)
             compared.removeFirst("the".count) // l10n: no (config.json's word)
         }
@@ -2218,13 +2218,14 @@ enum ShortcutListing: Codable, Equatable, Sendable, ExpressibleByArrayLiteral, E
     /// null; each field named in any letter case, with spaces or without, as
     /// "Works In". An object without keys cannot be read.
     private static func object(from decoder: Decoder) throws -> ShortcutListing {
-        let object = try decoder.container(keyedBy: ShortcutJSONKey.self)
+        let object = try decoder.container(keyedBy: AnyCodingKey.self)
         // The object's own spelling of `field`, if it has the field.
-        func spelling(of field: ShortcutJSONKey) -> ShortcutJSONKey? {
-            object.allKeys.first { $0.comparableName == field.comparableName }
+        func spelling(of field: AnyCodingKey) -> AnyCodingKey? {
+            let wanted = field.stringValue.compactShortcutName
+            return object.allKeys.first { $0.stringValue.compactShortcutName == wanted }
         }
         guard let keysField = spelling(of: .keys) else {
-            throw DecodingError.keyNotFound(ShortcutJSONKey.keys, DecodingError.Context(
+            throw DecodingError.keyNotFound(AnyCodingKey.keys, DecodingError.Context(
                 codingPath: decoder.codingPath,
                 debugDescription: "An entry written as an object lists its keys" // l10n: no (a decoding error for the log)
             ))
@@ -2250,11 +2251,16 @@ enum ShortcutListing: Codable, Equatable, Sendable, ExpressibleByArrayLiteral, E
             var container = encoder.singleValueContainer()
             try container.encode(words)
         case .object(let shortcuts, let worksIn):
-            var container = encoder.container(keyedBy: ShortcutJSONKey.self)
+            var container = encoder.container(keyedBy: AnyCodingKey.self)
             try container.encode(shortcuts, forKey: .keys)
             try container.encodeIfPresent(worksIn, forKey: .worksIn)
         }
     }
+}
+
+private extension String {
+    /// Config ignores case and whitespace in scope and field names such as "Works In".
+    var compactShortcutName: String { lowercased().filter { !$0.isWhitespace } }
 }
 
 extension ShortcutAction {
