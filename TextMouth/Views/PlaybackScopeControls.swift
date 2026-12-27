@@ -145,7 +145,7 @@ struct PlaybackScopeControls: View {
             Button(PlaybackScopeWording.removeConfirmation, role: .destructive) {
                 model.removeOwnSettings(of: exceptions)
             }
-            Button(FeedWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { exceptions in
             Text(PlaybackScopeWording.removeMessage(exceptions.count))
         }

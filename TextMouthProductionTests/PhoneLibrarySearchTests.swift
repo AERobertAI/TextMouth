@@ -179,7 +179,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(BookSearchWording.matchCaseLabel, "Match Case")
         XCTAssertEqual(LibrarySearchWording.regexLabel, "Regular Expression")
         XCTAssertEqual(LibrarySearchWording.progressLabel, "Search progress")
-        XCTAssertEqual(LibrarySearchWording.stopButton, "Stop")
+        XCTAssertEqual(CommonWording.stop, "Stop")
         XCTAssertEqual(LibrarySearchWording.stopHint, "Stops the search, keeping the matches found so far")
         XCTAssertEqual(LibrarySearchWording.matchHint, "Opens the book at this match")
         XCTAssertEqual(LibrarySearchWording.showAllHint, "Lists up to 500 of this book's matches here")

@@ -645,7 +645,7 @@ struct PhoneSettingsView: View {
                     .navigationTitle(row.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { openRow = nil }
+                        PhoneSheetButton(title: CommonWording.done) { openRow = nil }
                     }
             }
             .phoneSheetEscape { openRow = nil }

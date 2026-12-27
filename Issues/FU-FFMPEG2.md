@@ -46,3 +46,7 @@ ffmpegleft, branch formats/ffmpeg-leftovers at 342d0fc16 (train 1118-0221 PASSED
 ### 2026-11-18, orchestrator, 1 line
 
 Part merged c5e4c226c on November 18, 2026: the helper's signal-guard self-test (a Debug-only signalcheck mode, run on GitHub only). Still open here: a workflow cache of FFmpeg's build, a .github change held for a release push.
+
+### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
+
+Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: mid-stream rate/channel/format conversion with libswresample (`TextMouthFFmpeg/Session/session.c`, `swr_alloc_set_opts2`), large-frame/PCM/decoder-error tests, and shared `build/ffmpeg/` source in `Scripts/vendor/ffmpeg/build.py` (branch `formats/ffmpeg-form`). Left: Debug-only signal-guard self-test, `.github/workflows` cache for FFmpeg builds, and the LGPL 2.1 / App Store distribution question.

@@ -59,7 +59,7 @@ struct PhoneAudioEditorView: View {
             .navigationTitle(model.windowTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: AudioEditorWording.closeButton) { hub.requestClose() }
+                PhoneSheetButton(title: CommonWording.close) { hub.requestClose() }
             }
         }
         // Escape and VoiceOver's scrub ask about unsaved edits as Close does.
@@ -283,7 +283,7 @@ private struct PhoneAudioEditorSheets: ViewModifier {
                 Button(AudioEditorWording.revertButton, role: .destructive) {
                     Task { await model.revertToOriginal() }
                 }
-                Button(AudioEditorWording.cancelButton, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: {
                 Text(AudioEditorWording.revertExplanation(model.session.list.cursor, markers: model.markers.count))
             }
@@ -291,13 +291,13 @@ private struct PhoneAudioEditorSheets: ViewModifier {
             .alert(
                 AudioEditorWording.closeQuestion(book: model.bookTitle), isPresented: .droppingRepeats(hub, \.isAskingAboutUnsavedEdits)
             ) {
-                Button(AudioEditorWording.saveButton) {
+                Button(CommonWording.save) {
                     Task { await hub.answerUnsavedEdits(.save) }
                 }
                 Button(AudioEditorWording.discardButton, role: .destructive) {
                     Task { await hub.answerUnsavedEdits(.discard) }
                 }
-                Button(AudioEditorWording.cancelButton, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: {
                 Text(AudioEditorWording.closeExplanation)
             }

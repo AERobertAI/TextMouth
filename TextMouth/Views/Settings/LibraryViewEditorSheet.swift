@@ -117,18 +117,18 @@ struct LibraryViewEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(Wording.cancel, systemImage: "xmark", action: leave)
+                    Button(CommonWording.cancel, systemImage: "xmark", action: leave)
                         .keyboardShortcut(.phoneCancelButton)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(Wording.save, systemImage: "checkmark", action: onSave)
+                    Button(CommonWording.save, systemImage: "checkmark", action: onSave)
                         .keyboardShortcut("s", modifiers: .command)
                 }
             }
             .onAppear { if initial == nil { initial = model.inputs } }
             .alert(PhoneFileEditorWording.discardTitle, isPresented: $asksToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
-                Button(Wording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             }
             .alert(model.problem ?? "", isPresented: .droppingRepeats(
                 get: { model.problem != nil },
@@ -140,8 +140,7 @@ struct LibraryViewEditorSheet: View {
         #else
         VStack(spacing: 0) {
             Text(model.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+                .sectionHeading()
                 .padding()
             Form {
                 nameSection
@@ -163,9 +162,9 @@ struct LibraryViewEditorSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Button(Wording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button(Wording.save, action: onSave)
+                Button(CommonWording.save, action: onSave)
                     .keyboardShortcut(.defaultAction)
             }
             .padding()

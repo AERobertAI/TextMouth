@@ -44,12 +44,6 @@ enum AudioFilterPresetsWording {
         InterfaceText.line("audioFilterPresets.resetAllHint", "Puts back TextMouth's premade presets, removing the ones you added.")
     }
 
-    /// The button that closes the sheet.
-    static var doneButton: String {
-        // Translators: Button that closes a sheet, such as the filter presets sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// Shown when there are no presets.
     static var noPresets: String {
         // Translators: Shown in the filter presets sheet when the list is empty.
@@ -82,17 +76,6 @@ enum AudioFilterPresetsWording {
     static var chainHint: String {
         // Translators: Hint of the chain field of a filter preset. ffmpeg is the name of a program.
         InterfaceText.line("audioFilterPresets.chainHint", "Filters in ffmpeg's syntax, separated by commas; options follow an equals sign, separated by colons.")
-    }
-
-    /// The editor's buttons.
-    static var saveButton: String {
-        // Translators: Button that saves what a sheet or window edited, such as a filter preset or the audio editor's edits.
-        InterfaceText.line("common.save", "Save")
-    }
-
-    static var cancelButton: String {
-        // Translators: Button that closes a sheet or dialog without making its change.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 
     /// A preset's row, as VoiceOver reads it: its name, its chain, and
@@ -189,8 +172,7 @@ enum AudioFilterPresetCommand: CaseIterable {
     var title: String {
         switch self {
         case .edit:
-            // Translators: Name of a filter preset's Edit button, also its VoiceOver action and context menu item.
-            return InterfaceText.line("common.edit", "Edit")
+            return CommonWording.edit
         case .reset:
             // Translators: Name of a premade filter preset's Reset button, also its VoiceOver action and context menu item: puts the preset back as it came.
             return InterfaceText.line("common.reset", "Reset")
@@ -201,8 +183,7 @@ enum AudioFilterPresetCommand: CaseIterable {
             // Translators: Name of a filter preset's Move Down button, also its VoiceOver action and context menu item.
             return InterfaceText.line("common.moveDown", "Move Down")
         case .delete:
-            // Translators: Name of a filter preset's Delete button, also its VoiceOver action and context menu item.
-            return InterfaceText.line("common.delete", "Delete")
+            return CommonWording.delete
         }
     }
 
@@ -308,13 +289,8 @@ struct AudioFilterPresetsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(AudioFilterPresetsWording.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(AudioFilterPresetsWording.explanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioFilterPresetsWording.title).sectionHeading()
+            Text(AudioFilterPresetsWording.explanation).secondaryCaption(wraps: true)
             HStack {
                 Button(AudioFilterPresetsWording.addButton) {
                     draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
@@ -356,7 +332,7 @@ struct AudioFilterPresetsView: View {
             }
             HStack {
                 Spacer()
-                Button(AudioFilterPresetsWording.doneButton, action: close)
+                Button(CommonWording.done, action: close)
                     .keyboardShortcut(.cancelAction)
             }
         }
@@ -372,7 +348,7 @@ struct AudioFilterPresetsView: View {
             AudioFilterPresetsWording.resetAllButton,
             message: AudioFilterPresetsWording.resetAllHint,
             isPresented: $isAskingToReset,
-            cancel: AudioFilterPresetsWording.cancelButton,
+            cancel: CommonWording.cancel,
             answer: AudioFilterPresetsWording.resetAllButton
         ) {
             change {
@@ -532,8 +508,7 @@ struct AudioFilterPresetEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(draft.isNew ? AudioFilterPresetsWording.newTitle : AudioFilterPresetsWording.editTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+                .sectionHeading()
             TextField(AudioFilterPresetsWording.nameLabel, text: $name)
                 .accessibilityLabel(AudioFilterPresetsWording.nameLabel)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
@@ -541,10 +516,7 @@ struct AudioFilterPresetEditor: View {
                 .font(.system(.body, design: .monospaced))
                 .accessibilityLabel(AudioFilterPresetsWording.chainLabel)
                 .accessibilityHint(AudioFilterPresetsWording.chainHint)
-            Text(AudioFilterPresetsWording.chainCheck(chain))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioFilterPresetsWording.chainCheck(chain)).secondaryCaption(wraps: true)
             if !problem.isEmpty {
                 Text(problem)
                     .foregroundColor(.red)
@@ -553,9 +525,9 @@ struct AudioFilterPresetEditor: View {
             }
             HStack {
                 Spacer()
-                Button(AudioFilterPresetsWording.cancelButton, action: cancel)
+                Button(CommonWording.cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
-                Button(AudioFilterPresetsWording.saveButton) {
+                Button(CommonWording.save) {
                     problem = save(AudioFilterPresetDraft(id: draft.id, name: name, chain: chain, isNew: draft.isNew)) ?? ""
                 }
                 .keyboardShortcut(.defaultAction)

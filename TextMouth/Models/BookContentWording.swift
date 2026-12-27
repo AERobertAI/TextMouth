@@ -293,9 +293,6 @@ enum BookContentWording {
         InterfaceText.line("bookContent.link.open", "Open")
     }
 
-    /// The button that leaves the link unopened: the app's Cancel.
-    static var cancelLinkTitle: String { AddToLibraryWording.cancel }
-
     // MARK: - What the Commands Say
 
     /// What Control-Tab says in a reader whose text is hidden: "Book content

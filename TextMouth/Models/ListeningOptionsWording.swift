@@ -70,8 +70,7 @@ enum ListeningOptionsWording {
         case .playBookBelow: return playBelow(noun)
         case .playBookAbove: return playAbove(noun)
         case .stop:
-            // Translators: A choice of the pop-up button that sets what happens when an item ends: stop when it ends.
-            return InterfaceText.line("common.stop", "Stop")
+            return CommonWording.stop
         }
     }
 

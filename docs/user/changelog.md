@@ -50,7 +50,7 @@ Bookmarks, notes and your place stay at their words.
 - On the Mac, importing an unpacked book folder stops and names a folder inside it that can't be opened. Before, the book came in without those files.
 - Reading chapter names from a rare kind of FLAC file, or transcribing one, no longer closes TextMouth. It says that it can't read the file's audio.
 - On the iPhone, typing a title in the Library works while a book downloads, and the Library answers sooner meanwhile.
-- The iPhone app takes almost half a megabyte less space.
+- Both apps are about 0.2 MB smaller, even with everything new in them.
 
 ## 0.6.14 (December 26, 2026)
 

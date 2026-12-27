@@ -72,16 +72,11 @@ struct FeedItemPolicyControls: View {
             // hears it as the pop-up menu's hint, so it is hidden here rather
             // than read twice.
             Text(hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .secondaryCaption(wraps: true, hierarchical: true)
                 .accessibilityHidden(true)
             // When a change takes effect, which nothing else says: read by
             // VoiceOver as it is shown.
-            Text(FeedWording.itemPolicyQuietNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(FeedWording.itemPolicyQuietNote).secondaryCaption(wraps: true, hierarchical: true)
         }
     }
 

@@ -60,8 +60,8 @@ final class PhoneErrorAlertPlanTests: XCTestCase {
     /// The Mac's words are the phone's: the plan takes them from the Mac's
     /// alert value and the shared wording, never a copy of its own.
     func testTheWordsAreTheMacs() {
-        XCTAssertEqual(PhoneAppWording.cancel, "Cancel")
-        XCTAssertEqual(PhoneAppWording.errorDismiss, "OK")
+        XCTAssertEqual(CommonWording.cancel, "Cancel")
+        XCTAssertEqual(CommonWording.ok, "OK")
         XCTAssertEqual(ReaderViewModel.ErrorAlert(title: "t", message: "m", offersRetry: true).retryTitle, "Retry")
     }
 

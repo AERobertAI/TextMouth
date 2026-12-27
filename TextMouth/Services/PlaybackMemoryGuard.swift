@@ -312,8 +312,7 @@ final class PlaybackMemoryGuard {
             do {
                 try marker.write()
             } catch {
-                let error = error as NSError
-                DiagnosticLog.event(.app, "AUDIO_MEMORY_QUIT_MARKER_FAILED: error=\(error.domain) \(error.code)")
+                DiagnosticLog.event(.app, "AUDIO_MEMORY_QUIT_MARKER_FAILED: error=\(error.logSummary)")
             }
         }
         /// Saves the library and every pending write; called on the main
@@ -460,8 +459,7 @@ final class PlaybackMemoryGuard {
             // Translators: Title of the alert at launch telling that TextMouth quit at its last run because its memory grew too large while a book played.
             alert.messageText = InterfaceText.line("playbackMemoryGuard.quitProtectMac", "TextMouth Quit to Protect Your Mac")
             alert.informativeText = marker.announcement()
-            // Translators: Button that dismisses an alert, here the one that tells TextMouth quit to protect the Mac.
-            alert.addEscapeButton(withTitle: InterfaceText.line("common.ok", "OK"))
+            alert.addEscapeButton(withTitle: CommonWording.ok)
             alert.runModal()
         }
 #else

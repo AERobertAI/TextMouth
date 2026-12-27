@@ -3,12 +3,8 @@ import Combine
 import TextMouthBase
 import TextMouthParsers
 
-/// The words of the Library window's frame, and the buttons and alert words
-/// every Library sheet shares (FR34): Cancel, Save, the error alert's title,
-/// its OK button, and its message when nothing more is known. The Mac's views
-/// say them through here, since no file outside the iPhone's folders may name
-/// an iPhone type (`IOSBranchTests`); the iPhone's `PhoneAppWording` says the
-/// same words with the same keys.
+/// The Library window's progress overlay and the fallback wording for
+/// errors. The Mac and iPhone share the buttons through `CommonWording`.
 enum LibraryWindowWording {
     /// The title of the overlay shown while the library's text is extracted.
     static var extractingTextTitle: String {
@@ -16,28 +12,10 @@ enum LibraryWindowWording {
         InterfaceText.line("libraryWindow.extractingTextTitle", "Extracting Text")
     }
 
-    /// The button that closes a sheet or answers a question with nothing done.
-    static var cancel: String {
-        // Translators: Button that closes a sheet or answers a question without doing or changing anything.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
-    /// The button that saves the changes made in a sheet.
-    static var save: String {
-        // Translators: Button that saves the changes made in a sheet.
-        InterfaceText.line("common.save", "Save")
-    }
-
     /// The title of the alert about a problem, when it has no more specific title.
     static var errorTitle: String {
         // Translators: Title of an alert about a problem, when the problem has no more specific title.
         InterfaceText.line("common.error", "Error")
-    }
-
-    /// The button that dismisses an alert about a problem.
-    static var errorDismiss: String {
-        // Translators: Button that dismisses an alert about a problem.
-        InterfaceText.line("common.ok", "OK")
     }
 
     /// The message of an alert about a problem, when nothing more is known about it.
@@ -206,7 +184,7 @@ struct LibraryWindowView: View {
             }
         }
         .alert(libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle, isPresented: $libraryViewModel.showError) {
-            Button(LibraryWindowWording.errorDismiss, role: .cancel) {}
+            Button(CommonWording.ok, role: .cancel) {}
         } message: {
             Text(libraryViewModel.errorMessage ?? LibraryWindowWording.unknownError)
         }
@@ -236,7 +214,7 @@ struct LibraryWindowView: View {
                     }
                 }
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 libraryViewModel.pendingRemoveBooks = []
             }
         } message: {
@@ -507,7 +485,7 @@ struct LibraryWindowView: View {
         let origin = ImportOrigin(window: hostWindow)
         let addsToReadingList = shownView.addsImportedBooksToReadingList
         let viewModel = libraryViewModel
-        let importChosenFolders: (NSApplication.ModalResponse) -> Void = { response in
+        panel.present(on: hostWindow) { response in
             guard response == .OK else { return }
             viewModel.importDAISYFolders(
                 panel.urls,
@@ -515,11 +493,6 @@ struct LibraryWindowView: View {
                 from: origin,
                 addingToReadingList: addsToReadingList
             )
-        }
-        if let hostWindow {
-            panel.beginSheetModal(for: hostWindow, completionHandler: importChosenFolders)
-        } else {
-            panel.begin(completionHandler: importChosenFolders)
         }
         #else
         // Importing folders on iPhone is phase 1's: there is no folder
@@ -588,9 +561,7 @@ struct ProgressOverlay: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(title).sectionHeading()
 
             // VoiceOver can reach a bar directly, without reading the
             // heading or the status of the group it belongs to.
@@ -612,21 +583,17 @@ struct ProgressOverlay: View {
             }
 
             if !message.isEmpty {
-                Text(message)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(message).secondaryCaption()
             }
 
             // By position: two details never repeat, but a line's words
             // change as the import moves, and its place stays the same.
             ForEach(Array(details.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(line).secondaryCaption()
             }
 
             if let onCancel {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(cancelShortcut)
                     .accessibilityLabel(cancelLabel)
                     .accessibilityHint(cancelHint)

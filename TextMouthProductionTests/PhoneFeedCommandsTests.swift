@@ -144,9 +144,11 @@ final class PhoneFeedCommandsTests: XCTestCase {
         try OPMLExport.of(world.center).data.write(to: file)
         await presenter.opmlFileChosen(.success(file), in: context, parentPath: world.folder.path)?.value
         let model = try XCTUnwrap(presenter.opmlImport)
+        XCTAssertEqual(model.subscriptions.map(\.folders), [[world.folder.path], []])
         XCTAssertTrue(model.canStart)
         XCTAssertFalse(model.hasEnded)
         let requestsBefore = world.server.requests(to: "/atlas.xml").count
+        let foldersBefore = world.library.library.folders
 
         await model.start()?.value
 
@@ -154,6 +156,7 @@ final class PhoneFeedCommandsTests: XCTestCase {
         XCTAssertEqual(model.summary?.alreadySubscribed.sorted(), ["Harbour Notes", "The Tactile Atlas"])
         XCTAssertEqual(model.summary?.sentence, "No feed was subscribed to. 2 were subscribed already.")
         XCTAssertEqual(world.center.feeds.count, 2, "a feed was subscribed to twice")
+        XCTAssertEqual(world.library.library.folders, foldersBefore, "reimporting added a folder")
         XCTAssertEqual(world.server.requests(to: "/atlas.xml").count, requestsBefore, "a feed subscribed to already was fetched again")
         XCTAssertTrue(model.hasEnded)
         XCTAssertFalse(model.canStart, "an ended import can start again")

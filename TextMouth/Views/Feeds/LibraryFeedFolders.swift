@@ -101,15 +101,19 @@ final class LibraryFeedFolders: ObservableObject {
     /// two with one title, the one whose ID sorts first, so the choice never
     /// depends on the order the records happen to be in.
     nonisolated static func feedIDsByFolderID(of feeds: [Feed]) -> [UUID: UUID] {
-        let byTitle = feeds.sortedStably {
-            let order = $0.title.localizedStandardCompare($1.title)
-            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        // Each subscription in an OPML import publishes another snapshot.
+        // Only two owners of the same folder need a title comparison.
+        var owners: [UUID: (id: UUID, title: String)] = [:]
+        owners.reserveCapacity(feeds.count)
+        for feed in feeds {
+            if let owner = owners[feed.folderID] {
+                let order = feed.title.localizedStandardCompare(owner.title)
+                guard order == .orderedAscending ||
+                    (order == .orderedSame && feed.id.uuidString < owner.id.uuidString) else { continue }
+            }
+            owners[feed.folderID] = (feed.id, feed.title)
         }
-        var map: [UUID: UUID] = [:]
-        for feed in byTitle where map[feed.folderID] == nil {
-            map[feed.folderID] = feed.id
-        }
-        return map
+        return owners.mapValues { $0.id }
     }
 }
 

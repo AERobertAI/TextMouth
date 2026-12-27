@@ -1145,10 +1145,7 @@ enum FileImportService {
     /// holds a symbolic link, so nothing copied from it can depend on files
     /// outside the package.
     static func checkPackageStructure(at packageURL: URL) throws {
-        var isDirectory: ObjCBool = false
-        guard packageURL.pathExtension.lowercased() == "tmb",
-              FileManager.default.fileExists(atPath: packageURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
+        guard packageURL.pathExtension.lowercased() == "tmb", packageURL.isFolder else {
             throw TMBPackageImportError.invalidPackage("the selected item is not a .tmb directory")
         }
 
@@ -1190,11 +1187,9 @@ enum FileImportService {
             throw TMBPackageImportError.invalidPackage("the referenced content file is missing")
         }
 
-        var contentIsDirectory: ObjCBool = false
-        FileManager.default.fileExists(atPath: contentURL.path, isDirectory: &contentIsDirectory)
         // A folder is a folder of tracks unless it is an RTFD, a document
         // that happens to be a folder: that is checked below like a file.
-        if contentIsDirectory.boolValue && !isRTFDFolder(contentURL) {
+        if contentURL.isFolder && !isRTFDFolder(contentURL) {
             guard info.metadata.format.isAudio else {
                 throw TMBPackageImportError.invalidPackage("only audiobook content may be a directory")
             }
@@ -1425,7 +1420,7 @@ enum FileImportService {
     /// "books.tar.gz"), and starting as a gzip, bzip2, xz, or Zstandard
     /// stream does. A file only named so is imported, or refused, as itself.
     static func isCompressedFile(_ url: URL) -> Bool {
-        guard TarArchive.singleFileName(of: url.lastPathComponent) != nil, !isFolder(url),
+        guard TarArchive.singleFileName(of: url.lastPathComponent) != nil, !FolderContents.isFolder(url),
               let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         let start = (try? handle.read(upToCount: StreamCompression.signatureLength)) ?? Data()
@@ -1575,7 +1570,7 @@ enum FileImportService {
             // folder, which this import neither copies nor checks as one
             // file: it is refused before anything is read, with how to get
             // the book out of its app.
-            if let kind = IWorkKind(format), isFolder(sourceURL) {
+            if let kind = IWorkKind(format), FolderContents.isFolder(sourceURL) {
                 throw IWorkUnreadableError(kind: kind)
             }
             // A folder named like a single-file format ("Guide.epub") whose
@@ -1585,7 +1580,7 @@ enum FileImportService {
             // folder is a book in are let through.
             // (A folder named like an eBraille file is the same: a real
             // eBraille folder was imported above, packed.)
-            if isFolder(sourceURL), !format.canBeKeptAsFolder || BrailleBookReader.isEBraille(sourceURL) {
+            if FolderContents.isFolder(sourceURL), !format.canBeKeptAsFolder || BrailleBookReader.isEBraille(sourceURL) {
                 throw unsupportedSourceError(for: sourceURL)
             }
 
@@ -1614,8 +1609,9 @@ enum FileImportService {
             )
             // A small part may have ended before the next periodic check.
             if format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
-            let bookID = UUID()
-            let dateAdded = Date()
+            // Keep the text import's original date even if the narration
+            // takes time to try and then falls back to text.
+            let identity = (id: UUID(), dateAdded: Date())
             try refuseProtectedKindleBook(at: sourceURL, format: format)
 
             // An EPUB its publisher narrated becomes an audiobook with its
@@ -1633,14 +1629,9 @@ enum FileImportService {
                 }
             }
 
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: metadata.title,
-                author: metadata.author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: metadata.title, author: metadata.author, folderPath: folderPath, identity: identity
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -1932,12 +1923,6 @@ enum FileImportService {
         try ContentChecksum.md5Hash(of: url)
     }
 
-    /// `ContentChecksum.md5Hash(of:readingChunksWith:)`, for a test that
-    /// makes a read fail.
-    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
-        try ContentChecksum.md5Hash(of: url, readingChunksWith: readChunk)
-    }
-
     /// Whether the item at `url` is an RTFD: a folder named .rtfd, the one
     /// kind of folder, besides a folder of audio tracks, that a book's
     /// content can be. A plain file with that name is not (it is read and
@@ -1953,15 +1938,7 @@ enum FileImportService {
     /// top-level link is resolved for an import.
     static func resolvingLinkedFolder(_ url: URL) -> URL {
         let resolved = AudioBookParser.resolvingALinkedFolder(url)
-        return resolved != url && isFolder(resolved) ? resolved : url
-    }
-
-    /// Whether the item at `url` is a folder (a package such as an .rtfd
-    /// included). Internal so the cue sheet import tells a sheet's file from
-    /// a folder named like one (`isCueSheetFile(_:)`). Asked of
-    /// `FolderContents`.
-    static func isFolder(_ url: URL) -> Bool {
-        FolderContents.isFolder(url)
+        return resolved != url && FolderContents.isFolder(resolved) ? resolved : url
     }
 
     /// The paths, inside `folder`, of the regular files anywhere in it, by
@@ -2154,13 +2131,11 @@ enum FileImportService {
     /// folder of a book here: it is imported as a package, not as a file.
     private static func unsupportedSourceError(for source: URL) -> Error {
         let ext = source.pathExtension.lowercased()
-        var isDirectory: ObjCBool = false
         // A package folder of a refused format (an old Pages document is
         // one) is that document, not a folder of files: it is told as the
         // single file is, with its advice (FMT02).
         if ext != "tmb", RefusedFormatAdvice.advice(forExtension: ext) == nil,
-           FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory),
-           isDirectory.boolValue {
+           source.isFolder {
             return FolderWithoutBookError(folderName: source.lastPathComponent, files: filesHeld(by: source))
         }
         if ext == "xml" {
@@ -2208,10 +2183,7 @@ enum FileImportService {
     static func isFolderOfTracks(_ linkOrFolder: URL) -> Bool {
         let source = resolvingLinkedFolder(linkOrFolder)
         guard source.pathExtension.lowercased() != "tmb", BookFormat.detect(from: source) == nil else { return false }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return false
-        }
+        guard source.isFolder else { return false }
         // The folder is searched for DAISY books only once it is known to hold audio.
         guard !((try? AudioBookParser.audioFiles(in: source, scan: .importing)) ?? []).isEmpty else { return false }
         return !holdsDAISYBookBeneath(source)
@@ -2270,17 +2242,9 @@ enum FileImportService {
                 paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
             }
             let hash = try folderHash(of: paths, in: folder)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: folder.lastPathComponent,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2371,9 +2335,7 @@ enum FileImportService {
     /// Whether `source` is a playlist file (`M3UPlaylist.isPlaylist`): a
     /// folder that happens to be named like one is not.
     static func isPlaylistFile(_ source: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        let isFolder = FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        return M3UPlaylist.isPlaylist(source) && !isFolder
+        M3UPlaylist.isPlaylist(source) && !source.isFolder
     }
 
     /// Imports the audio files the playlist `playlist` (M3U or M3U8) lists
@@ -2414,17 +2376,9 @@ enum FileImportService {
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent
             let hash = try folderHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: bookTitle,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: bookTitle, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2508,17 +2462,9 @@ enum FileImportService {
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: fileName, observer: observer) { run in
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: title,
-                author: author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: title, author: author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
@@ -2543,6 +2489,20 @@ enum FileImportService {
     }
 
     // MARK: - Staged Imports
+
+    /// Starts a new package with the same ID and date its book will record.
+    /// The caller defers `staging.discard()` immediately so every exit before
+    /// publication, including cancellation, removes the partial package.
+    static func beginStaging(
+        _ run: inout ImportRun, title: String, author: String, folderPath: String,
+        identity: (id: UUID, dateAdded: Date) = (UUID(), Date())
+    ) throws -> (staging: ImportStaging, bookID: UUID, dateAdded: Date) {
+        try run.begin(.preparingPackage)
+        let destination = try destinationPackageURL(
+            title: title, author: author, dateAdded: identity.dateAdded, bookID: identity.id, folderPath: folderPath
+        )
+        return (try ImportStaging.makeEmpty(publishingTo: destination), identity.id, identity.dateAdded)
+    }
 
     /// Where an import publishes a book's package: in the library folder
     /// `folderPath`, whose directory is created first if needed, under the
@@ -2805,9 +2765,7 @@ enum FileImportService {
     /// which is no damage and is told as it is.
     private static func describedAudioFailure(_ error: any Error, of book: Book) -> any Error {
         if (error as? AudioParseError)?.refusesAValidFile == true { return error }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: book.filePath, isDirectory: &isDirectory),
-              !isDirectory.boolValue else { return error }
+        guard FolderContents.exists(atPath: book.filePath, asFolder: false) else { return error }
         return FileImportError.unplayableAudio(
             AudioPlaybackFailure(reason: .fileUnreadable, url: book.bookFileURL, underlyingError: error)
         )
@@ -3109,7 +3067,7 @@ enum FileImportService {
         var found = ImportCandidates()
         var extras: [URL] = []
         for case let url as URL in entries {
-            if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            if FolderContents.isFolder(url) {
                 if entries.skipFinderMetadataFolder(url, isDirectory: true) { continue }
                 // An RTFD is a folder that stands for one document, and a
                 // TextMouth package a folder holding one book with its
@@ -3177,7 +3135,7 @@ enum FileImportService {
     /// its record (`importSupportedFiles`). A plain file with that name is
     /// not one.
     static func isTMBPackageFolder(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "tmb" && isFolder(url)
+        url.pathExtension.lowercased() == "tmb" && FolderContents.isFolder(url)
     }
 
     /// `PackageFileNames.liesInTMBPackage(_:)`.
@@ -3381,7 +3339,7 @@ enum FileImportService {
                 // contents. The same applies to a BARD ZIP, which may also
                 // hold a separate book beside the volumes (B261).
                 if package != nil || DAISYParser.isPackageEntryFile(fileURL)
-                    || (isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
+                    || (FolderContents.isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
                     skippedUnproven = true
                 } else if fileURL.pathExtension.lowercased() == "zip", BardBraillePackage.isPackageZip(url: fileURL) {
                     skippedUnproven = true
@@ -3593,11 +3551,7 @@ enum FileImportService {
     /// link nor a folder whose name merely begins like the data
     /// directory's (Library2 beside Library) can mislead it.
     static func reasonToKeepOriginal(at url: URL, dataDirectory: URL = TextMouthPaths.root) -> String? {
-        // `fileExists(atPath:isDirectory:)` follows a symbolic link, so a link
-        // to a folder counts as a folder, which is wanted.
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-           isDirectory.boolValue {
+        if url.isFolder {
             return "is a folder, which an import never deletes" // l10n: no (debug log)
         }
         let item = url.resolvingSymlinksInPath()
@@ -3702,17 +3656,9 @@ enum FileImportService {
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
             )
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: metadata.title,
-                author: metadata.author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: metadata.title, author: metadata.author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.convertingAudio, in: staging.directory)
@@ -4093,17 +4039,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: hashed)
             let zipName = ArchiveInspection.baseName(ofArchive: shown)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: zipName,
-                author: Book.unknownAuthor,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: zipName, author: Book.unknownAuthor, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.extractingArchive, in: staging.directory)
@@ -4736,7 +4674,7 @@ enum FileImportService {
                         // copied: the book waits for it, as it is.
                         skips?.record(book)
                     } else {
-                        print("Failed to separate shared package for \(book.title): \(error)")
+                        DiagnosticLog.event(.storage, "SHARED_PACKAGE_SEPARATE_FAILED: \(error.logSummary)")
                     }
                 }
             }
@@ -4756,13 +4694,13 @@ enum FileImportService {
                         try fm.removeItem(at: cache)
                     }
                 } catch {
-                    print("Failed to invalidate unowned shared package for \(repaired.title): \(error)")
+                    DiagnosticLog.event(.storage, "SHARED_PACKAGE_INVALIDATE_FAILED: \(error.logSummary)")
                 }
             }
         }
 
         if separated > 0 {
-            print("Separated \(separated) book(s) from shared legacy .tmb packages")
+            DiagnosticLog.event(.storage, "SHARED_PACKAGE_SEPARATED: \(separated)")
         }
         return separated
     }
@@ -4853,13 +4791,12 @@ enum FileImportService {
                     .appendingPathComponent(fileName).path
                 relocated += 1
             } catch {
-                // Move failed — leave the book where it is
-                print("Failed to relocate \(book.tmbDirectoryName): \(error)")
+                DiagnosticLog.event(.storage, "PACKAGE_RELOCATE_FAILED: \(error.logSummary)")
             }
         }
 
         if relocated > 0 {
-            print("Relocated \(relocated) misplaced .tmb package(s) to correct folders")
+            DiagnosticLog.event(.storage, "PACKAGES_RELOCATED: \(relocated)")
         }
         return relocated
     }
@@ -4928,7 +4865,7 @@ enum FileImportService {
         /// depth, is one a kept row owns.
         func holdsSomethingKept(_ directory: URL, at path: String) throws -> Bool {
             let key = equivalence.comparisonKey(for: path)
-            if keptFolderKeys.contains(where: { $0 == key || $0.hasPrefix(key + "/") }) { return true }
+            if keptFolderKeys.contains(where: { Library.isPath($0, inTreeAt: key) }) { return true }
             return try items(in: directory).contains { item in
                 guard item.isDirectory else { return false }
                 let name = item.url.lastPathComponent
@@ -5008,7 +4945,7 @@ enum FileImportService {
 
             var unknownFolders: [URL] = []
             while let url = enumerator.nextObject() as? URL {
-                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                guard FolderContents.isFolder(url) else { continue }
                 // A book's package, not a folder of the library.
                 if isManagedPackageName(url.lastPathComponent) {
                     enumerator.skipDescendants()
@@ -5143,7 +5080,7 @@ enum FileImportService {
             while let url = enumerator.nextObject() as? URL {
                 // Only look at .tmb directories
                 guard url.pathExtension == "tmb",
-                      (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                      FolderContents.isFolder(url)
                 else { continue }
 
                 // Don't recurse into .tmb packages
@@ -5287,7 +5224,7 @@ enum FileImportService {
             }
 
             if adopted > 0 {
-                print("Adopted \(adopted) orphaned .tmb package(s) into library")
+                DiagnosticLog.event(.storage, "ORPHANS_ADOPTED: \(adopted)")
             }
             return adopted
         }

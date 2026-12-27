@@ -19,9 +19,7 @@ struct AudioEditorProgressSheet: View {
     var body: some View {
         let fraction = model.progress?.fraction ?? 0
         VStack(alignment: .leading, spacing: 12) {
-            Text(model.progress?.title ?? AudioEditorWording.savingTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.progress?.title ?? AudioEditorWording.savingTitle).sectionHeading()
             Text(model.progress?.detail ?? "")
                 .fixedSize(horizontal: false, vertical: true)
             ProgressView(value: fraction)
@@ -68,9 +66,7 @@ struct AudioEditorExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AudioEditorWording.exportTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.exportTitle).sectionHeading()
             ChoicePicker(AudioEditorWording.formatLabel, selection: $format, values: formats, named: \.title)
                 .pickerStyle(.menu)
                 .accessibilityLabel(AudioEditorWording.formatLabel)
@@ -81,13 +77,10 @@ struct AudioEditorExportSheet: View {
                 .accessibilityHint(
                     model.labelEntries.isEmpty ? AudioEditorWording.exportLabelsNothingHint : AudioEditorWording.exportLabelsHint
                 )
-            Text(AudioEditorWording.exportButtonHint)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioEditorWording.exportButtonHint).secondaryCaption(wraps: true)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.cancelButton) { model.sheet = nil }
+                Button(CommonWording.cancel) { model.sheet = nil }
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else
@@ -202,9 +195,7 @@ struct AudioEditorInfoSheet: View {
     var body: some View {
         let session = model.session
         VStack(alignment: .leading, spacing: 10) {
-            Text(AudioEditorWording.infoTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.infoTitle).sectionHeading()
             fact(AudioEditorWording.lengthLabel, AudioEditorWording.spoken(model.duration))
             fact(AudioEditorWording.fileLabel, (session.audioFile as NSString).lastPathComponent)
             fact(AudioEditorWording.savedAsLabel, model.saveFormatName ?? "…")
@@ -241,12 +232,10 @@ struct AudioEditorInfoSheet: View {
                 .accessibilityValue(AudioEditingSettingsWording.days(days))
             }
             Text(AudioEditorWording.policyChanged(model.session.policyOverride, global: model.globalPolicy))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .secondaryCaption(wraps: true)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.closeButton) { model.sheet = nil }
+                Button(CommonWording.close) { model.sheet = nil }
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else

@@ -96,9 +96,7 @@ struct FeedRow: View, Equatable {
                         FeedBadge(text: FeedWording.folderMissingNote, color: .red)
                     }
                 }
-                Text(content.countsText)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(content.countsText).secondaryCaption()
                 Text(content.check.visible)
                     .font(.caption)
                     .foregroundColor(content.check.failed ? .red : .secondary)
@@ -303,19 +301,13 @@ struct FeedItemRow: View, Equatable {
                 // The place and bookmarks kept: "42%", "16:00 left", "2
                 // bookmarks".
                 ForEach(content.kept?.shownParts ?? [], id: \.self) { part in
-                    Text(part)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(part).secondaryCaption()
                 }
                 if let date = content.dateText {
-                    Text(date)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(date).secondaryCaption()
                 }
                 if let duration = content.duration {
-                    Text(TimeFormatting.format(duration))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(TimeFormatting.format(duration)).secondaryCaption()
                 }
                 Spacer()
             }

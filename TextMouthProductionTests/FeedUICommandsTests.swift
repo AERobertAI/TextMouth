@@ -615,7 +615,7 @@ final class FeedUICommandsTests: XCTestCase {
             makingFolder: true
         )
         withHostedView(sheet, size: NSSize(width: 560, height: 680), until: {
-            !self.accessibilityElements(labelled: FeedWording.doneTitle, in: $0).isEmpty
+            !self.accessibilityElements(labelled: CommonWording.done, in: $0).isEmpty
         }) { hosting in
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
             XCTAssertEqual(dones, 1)

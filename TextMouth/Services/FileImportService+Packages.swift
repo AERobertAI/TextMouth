@@ -221,7 +221,7 @@ extension FileImportService {
 
         var retained: [RetainedPackage] = []
         for case let url as URL in entries {
-            guard url.pathExtension.lowercased() == "tmb", isDirectory(url) else { continue }
+            guard url.pathExtension.lowercased() == "tmb", FolderContents.isFolder(url) else { continue }
             entries.skipDescendants()
             let markerPath = TextMouthPaths.removedFromLibraryMarkerPath(in: url).path
             guard FileManager.default.fileExists(atPath: markerPath) else { continue }
@@ -249,7 +249,7 @@ extension FileImportService {
         if isRTFDFolder(content) {
             return (try? contentChecksum(of: content, format: .rtfd)) == source.md5Hash
         }
-        guard !isDirectory(content),
+        guard !FolderContents.isFolder(content),
               let size = fileSize(of: content),
               size == fileSize(of: source.contentURL) else { return false }
         return (try? md5Hash(of: content)) == source.md5Hash
@@ -473,7 +473,7 @@ extension FileImportService {
         // An audio book keeps its content as a folder (of tracks), which has
         // no tags of its own to read; an RTFD book keeps its document as a
         // folder too, but it is a document, read as any RTFD is.
-        let isTracksFolder = isDirectory(content) && !isRTFDFolder(content)
+        let isTracksFolder = FolderContents.isFolder(content) && !isRTFDFolder(content)
         let format: BookFormat
         if isTracksFolder {
             format = .audio
@@ -588,16 +588,11 @@ extension FileImportService {
     /// checksum (`contentChecksum(of:format:)`), as an import computes it.
     static func contentHash(of content: URL, bookID: UUID) throws -> String {
         if isRTFDFolder(content) { return try contentChecksum(of: content, format: .rtfd) }
-        guard isDirectory(content) else { return try md5Hash(of: content) }
+        guard FolderContents.isFolder(content) else { return try md5Hash(of: content) }
         return "package-\(bookID.uuidString.lowercased())"
     }
 
     // MARK: - File Facts
-
-    /// Whether `url` is a directory, not a file or a symbolic link to one.
-    private static func isDirectory(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-    }
 
     /// The size in bytes of the file at `url`, or nil when it cannot be read.
     private static func fileSize(of url: URL) -> Int? {

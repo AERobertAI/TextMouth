@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // How the audio editor's log lines name an error, defined once for both apps.
 // The launcher's steps are shared (AudioEditorOpening.swift), and each app adds
@@ -16,7 +17,6 @@ extension AudioEditorLauncher {
             }
             return edit.caseName
         }
-        let failure = error as NSError
-        return "\(failure.domain) \(failure.code)"
+        return error.logSummary
     }
 }

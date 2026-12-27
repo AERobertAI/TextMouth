@@ -269,12 +269,14 @@ final class PhoneFeedsHubTests: XCTestCase {
         var feed = Feed(feedURL: feedURL, folderID: UUID(), subscribedDate: Date())
         feed.title = "The Tactile Atlas"
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneFeedsHubTests-\(UUID().uuidString).opml")
-        try FeedOPML.document(listing: [feed], title: "Mine", date: Date()).write(to: file)
+        let groups = ["Café", "Maps & routes"]
+        try FeedOPML.document(listing: [feed], title: "Mine", date: Date(), folders: { _ in groups }).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
 
         await hub.presenter.opmlFileChosen(.success(file), in: context, parentPath: "Podcasts")?.value
 
         XCTAssertEqual(hub.presenter.opmlImport?.subscriptions.map(\.title), ["The Tactile Atlas"])
+        XCTAssertEqual(hub.presenter.opmlImport?.subscriptions.first?.folders, groups)
         XCTAssertEqual(hub.presenter.opmlImport?.parentPath, "Podcasts")
         XCTAssertNil(hub.presenter.notice)
     }
@@ -297,6 +299,41 @@ final class PhoneFeedsHubTests: XCTestCase {
             XCTAssertNil(hub.presenter.notice)
             XCTAssertEqual(try FeedOPML.subscriptions(in: OPMLExportDocument(export).data).count, subscribed)
         }
+    }
+
+    /// The actual iPhone exporter follows the feed's folder ID after a
+    /// rename. Its enclosing folders, without the feed's own folder,
+    /// reach the file supplied to Files.
+    func testOPMLExporterUsesTheCurrentParentFolders() async throws {
+        let model = library(folders: ["Talk"])
+        let parent = try XCTUnwrap(model.library.folders.first)
+        let group = try model.library.createFolderThrowing(name: "夜", parentPath: parent.fullPath)
+        let leaf = try model.library.createFolderThrowing(name: "Weekly", parentPath: group.fullPath)
+        let sandbox = try makeSandboxDirectory("PhoneOPMLFolders")
+        var environment = FeedEnvironment.app
+        environment.records = .folder(sandbox.appendingPathComponent("Records"))
+        environment.fetchStateFolder = nil
+        environment.downloadsFolder = sandbox.appendingPathComponent("Downloads")
+        environment.resumeFolder = sandbox.appendingPathComponent("Resume")
+        environment.preferences = makeSandboxedPreferences("PhoneOPMLFolders")
+        environment.finishedBooksSource = nil
+        environment.worksOnItsOwn = false
+        environment.transfers = nil
+        let center = makeFeedEngine(on: environment)
+        model.feedEngine = center
+        await center.start(library: model)?.value
+        let address = try XCTUnwrap(URL(string: "https://example.test/weekly"))
+        var feed = Feed(feedURL: address, folderID: leaf.id, subscribedDate: Date())
+        feed.title = "Weekly"
+        center.store.add(FeedRecord(feed: feed))
+        try model.library.renameFolderThrowing(id: parent.id, to: "Café")
+
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        hub.presenter.chooseOPMLDestination(in: hub.context(in: model))
+        let export = try XCTUnwrap(hub.presenter.opmlExportRequest)
+        let read = try FeedOPML.subscriptions(in: OPMLExportDocument(export).data)
+        XCTAssertEqual(read.map(\.folders), [["Café", "夜"]])
+        XCTAssertEqual(read.map(\.feedURL), [address])
     }
 
     /// A file written into the test's own temporary folder, removed when the test ends.

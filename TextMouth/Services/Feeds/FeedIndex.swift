@@ -223,7 +223,7 @@ enum FeedIndexFiles {
         var contents: [UUID: Contents] = [:]
         for name in names.sortedStably() {
             guard let feedID = FeedPaths.feedID(ofItemsFolderNamed: name),
-                  isFolder(feedsFolder.appendingPathComponent(name, isDirectory: true)) else { continue }
+                  feedsFolder.appendingPathComponent(name, isDirectory: true).isFolder else { continue }
             contents[feedID] = read(feedID: feedID, in: root, fromPackages: fromPackages, reader: reader)
         }
         return contents
@@ -289,7 +289,7 @@ enum FeedIndexFiles {
                 isLeftAlone = true
                 DiagnosticLog.event(
                     .feeds,
-                    "FEED_INDEX_NEWER: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is of layout "
+                    "FEED_INDEX_NEWER: \(feedID.logTag): \(indexURL.lastPathComponent) is of layout "
                         + "\(newer.formatVersion), which a newer TextMouth wrote; it is left as it is, and the feed's rows "
                         + "are read from its packages"
                 )
@@ -301,7 +301,7 @@ enum FeedIndexFiles {
             Task { @MainActor in SavedFile.requestDownload(of: indexURL) }
             DiagnosticLog.event(
                 .feeds,
-                "FEED_INDEX_IN_CLOUD: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is only in the cloud, "
+                "FEED_INDEX_IN_CLOUD: \(feedID.logTag): \(indexURL.lastPathComponent) is only in the cloud, "
                     + "so it was not read; asked the sync service for it, and until a launch reads it the feed's rows "
                     + "are read from its packages and its index is not written"
             )
@@ -313,7 +313,7 @@ enum FeedIndexFiles {
         if indexBytes != nil, !unlisted.isEmpty {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_INDEX: \(feedID.uuidString.prefix(8)): took \(CountWording.phrase(unlisted.count, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)
+                "FEED_INDEX: \(feedID.logTag): took \(CountWording.phrase(unlisted.count, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)
                     + "its index did not list from their records"
             )
         }
@@ -376,12 +376,6 @@ enum FeedIndexFiles {
             in: .feeds,
             standIn: "the rows of feed \(feedID.uuidString) are read from its packages" // l10n: no (debug log text, which stays English)
         )
-    }
-
-    /// Whether a folder is at `url`.
-    private static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: Placing Rows

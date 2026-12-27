@@ -74,7 +74,7 @@ struct PhoneAddFeedSheet: View {
                 .navigationTitle(FeedWording.addFeedTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    PhoneSheetButton(title: FeedWording.cancelTitle, action: leave)
+                    PhoneSheetButton(title: CommonWording.cancel, action: leave)
                 }
                 // A subscription under way can't be swiped away: Cancel stops it.
                 .interactiveDismissDisabled(model.isWorking)

@@ -233,8 +233,7 @@ extension LibraryViewModel {
             try fetch(file)
             return nil
         } catch {
-            let nsError = error as NSError
-            return "\(DataDirectoryPaths.relativeName(of: file, in: root)): \(nsError.domain) \(nsError.code)"
+            return "\(DataDirectoryPaths.relativeName(of: file, in: root)): \(error.logSummary)"
         }
     }
 

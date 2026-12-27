@@ -997,7 +997,7 @@ final class LibraryCloudCommands {
                 // Said once for each book, and never with a title or a path (a package's names hold the title).
                 if unopenedLogged.insert(book.id).inserted {
                     let reason = (error as? BookCloudError)?.logReason ?? "an unexpected error" // l10n: no (debug log text)
-                    DiagnosticLog.event(.storage, "UNOPENED_DOWNLOAD_KEPT: book \(book.id.uuidString.prefix(8)): \(reason)")
+                    DiagnosticLog.event(.storage, "UNOPENED_DOWNLOAD_KEPT: book \(book.id.logTag): \(reason)")
                 }
                 // Files that did not match, or would not go, are looked at again tomorrow, not at each sync.
                 if case .syncRemoval(let refusal)? = error as? BookCloudError, Self.isCostly(refusal) {

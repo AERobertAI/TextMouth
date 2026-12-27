@@ -45,18 +45,9 @@ extension DAISYParser {
     /// directory or holds no book at its top level: a folder whose book lies
     /// in a folder inside it is not itself a book.
     package static func packageEntryPoints(in directory: URL) -> [URL] {
-        let fileManager = FileManager.default
-        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return [] }
-
-        /// Whether `name` in `directory` is a file, not a folder named like one.
-        func isFile(_ name: String) -> Bool {
-            var isDirectory: ObjCBool = false
-            return fileManager.fileExists(atPath: directory.appendingPathComponent(name).path, isDirectory: &isDirectory)
-                && !isDirectory.boolValue
-        }
-
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
         let entryNames = names
-            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && isFile($0) }
+            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && directory.appendingPathComponent($0).isExistingFile }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         let books = entryNames.first(where: isNCCFileName).map { [$0] } ?? entryNames
         return books.map { directory.appendingPathComponent($0) }
@@ -267,7 +258,7 @@ package struct DAISYPackageInventory {
     /// - Throws: as `make(for:)`.
     package static func ofSource(_ source: URL) throws -> DAISYPackageInventory? {
         guard source.pathExtension.lowercased() != "tmb",
-              isDirectory(source) || DAISYParser.isPackageEntryFile(source) else { return nil }
+              source.isFolder || DAISYParser.isPackageEntryFile(source) else { return nil }
         return try make(for: source)
     }
 
@@ -322,7 +313,7 @@ package struct DAISYPackageInventory {
     /// is an OPF or ncc.html, or the one such file at the top of the folder
     /// `url`.
     private static func entryFile(for url: URL) throws -> URL {
-        guard isDirectory(url) else {
+        guard url.isFolder else {
             guard DAISYParser.isPackageEntryFile(url) else { throw DAISYPackageError.notAPackage }
             return url
         }
@@ -432,12 +423,6 @@ package struct DAISYPackageInventory {
     package static func pathPrecedes(_ first: String, _ second: String) -> Bool {
         first.precomposedStringWithCanonicalMapping.utf8
             .lexicographicallyPrecedes(second.precomposedStringWithCanonicalMapping.utf8)
-    }
-
-    /// Whether `url` is a folder, following a symbolic link to one.
-    private static func isDirectory(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: DAISY 3

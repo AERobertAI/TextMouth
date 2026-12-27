@@ -31,18 +31,10 @@ extension FileImportService {
     ) throws -> ImportedBook {
         let fileName = TextImportPolicy.fileName(for: title, extension: "m4a")
         return try ImportRun.perform(importing: fileName, observer: observer) { run in
-            let bookID = UUID()
-            let dateAdded = Date()
             let author = Self.recordingAuthor
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: title,
-                author: author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: title, author: author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)

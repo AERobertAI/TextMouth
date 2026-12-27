@@ -414,7 +414,7 @@ final class TMBPackageImportTests: XCTestCase {
         let opened = OpenedBooks(recordingFor: model)
 
         model.importFiles(urls: [package.url], toFolder: "")
-        drainImports(of: model)
+        waitForQueuedImports(in: model)
 
         let book = try XCTUnwrap(model.library.books.first, model.errorMessage ?? "no book was added")
         // The copy the import made in the library goes when the test ends.
@@ -442,7 +442,7 @@ final class TMBPackageImportTests: XCTestCase {
         let opened = OpenedBooks(recordingFor: model)
 
         model.importFiles(urls: [package.url], toFolder: shelf.path, addingToReadingList: true)
-        drainImports(of: model)
+        waitForQueuedImports(in: model)
 
         // The move into the folder runs off the main actor, then the book
         // joins the list and opens.
@@ -471,7 +471,7 @@ final class TMBPackageImportTests: XCTestCase {
         let opened = OpenedBooks(recordingFor: model)
 
         model.importFiles(urls: [first.url, second.url, third.url], toFolder: "")
-        drainImports(of: model)
+        waitForQueuedImports(in: model)
 
         XCTAssertEqual(Set(model.library.books.map(\.id)), [first.bookID, second.bookID, third.bookID])
         for book in model.library.books {
@@ -700,22 +700,6 @@ final class TMBPackageImportTests: XCTestCase {
             files[name] = try Data(contentsOf: package.appendingPathComponent(name))
         }
         return files
-    }
-
-    /// Waits until every import `model` has queued so far has run, then
-    /// until the main queue has run the work those imports sent it. Each
-    /// expectation is fulfilled once; a second fulfilment, were one ever to
-    /// come, is let pass rather than abort the test host.
-    @MainActor
-    private func drainImports(of model: LibraryViewModel) {
-        let imported = expectation(description: "the import queue ran everything queued before")
-        imported.assertForOverFulfill = false
-        model.importOperationQueue.enqueue { imported.fulfill() }
-        wait(for: [imported], timeout: 60)
-        let mainQueue = expectation(description: "the main queue ran what the imports sent it")
-        mainQueue.assertForOverFulfill = false
-        DispatchQueue.main.async { mainQueue.fulfill() }
-        wait(for: [mainQueue], timeout: 10)
     }
 
     /// The staged package names in the library's top level.

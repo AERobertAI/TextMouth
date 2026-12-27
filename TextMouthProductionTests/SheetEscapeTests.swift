@@ -64,7 +64,7 @@ final class SheetEscapeTests: XCTestCase {
         let model = try await openRamp(seconds: 4, loadsPreview: false).model
         model.markers = [AudioEditMarker(id: UUID(), time: 1, name: "Intro")]
         model.sheet = .markers
-        let rename = AudioEditorWording.rowButton(AudioEditorWording.renameButton, AudioEditorWording.markerSubject(1))
+        let rename = AudioEditorWording.rowButton(CommonWording.rename, AudioEditorWording.markerSubject(1))
 
         try withSheetOnScreen(AudioEditorMarkersSheet(model: model)) { sheet, content, stage in
             for (key, name) in [(KeyEquivalent.escape, "Intro"), (.return, "Coda")] {

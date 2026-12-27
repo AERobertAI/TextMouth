@@ -247,12 +247,6 @@ final class SleepTimerService: ObservableObject {
         DiagnosticLog.log(level, .playback, message(), in: .sleepTimer)
     }
 
-    /// Short owner tokens make multi-window routing diagnosable without
-    /// filling every event with a full UUID.
-    private static func ownerToken(_ ownerID: UUID?) -> String {
-        ownerID.map { String($0.uuidString.prefix(8)) } ?? "none"
-    }
-
     /// Record `event` at `level` together with the state needed to
     /// reconstruct timer behavior after the fact. The state is described
     /// only when the line is written.
@@ -262,7 +256,7 @@ final class SleepTimerService: ObservableObject {
             "\(event) active=\(isActive) duration=\(duration?.logName ?? "none") "
                 + "remaining=\(remainingSeconds) fading=\(isFadingOut) "
                 + "countdownPaused=\(isCountdownPausedByPlayback) "
-                + "owner=\(Self.ownerToken(ownerID)) generation=\(generation)"
+                + "owner=\(ownerID.logTag) generation=\(generation)"
         )
     }
 
@@ -499,7 +493,7 @@ final class SleepTimerService: ObservableObject {
         guard isCarriable(by: previousOwnerID) else {
             timerLog(
                 .event,
-                "TRANSFER_IGNORED from=\(Self.ownerToken(previousOwnerID)) to=\(Self.ownerToken(newOwnerID))"
+                "TRANSFER_IGNORED from=\(previousOwnerID.logTag) to=\(newOwnerID.logTag)"
             )
             return false
         }
@@ -511,7 +505,7 @@ final class SleepTimerService: ObservableObject {
         registry.noteTimerChange()
         timerLog(
             .event,
-            "TRANSFERRED from=\(Self.ownerToken(previousOwnerID)) to=\(Self.ownerToken(newOwnerID))"
+            "TRANSFERRED from=\(previousOwnerID.logTag) to=\(newOwnerID.logTag)"
         )
         return true
     }
@@ -617,7 +611,7 @@ final class SleepTimerService: ObservableObject {
         askedBookID = nil
         registry.forgetExpiredMarks(ofSerial: serial)
         registry.noteTimerChange()
-        timerLog(.event, "HELD for=\(Self.ownerToken(bookID)) from=\(Self.ownerToken(owner))")
+        timerLog(.event, "HELD for=\(bookID.logTag) from=\(owner.logTag)")
         registry.noteHold(of: self, forBook: bookID)
         armHoldDeadline(forBook: bookID, generation: generation, after: deadline)
     }
@@ -792,7 +786,7 @@ final class SleepTimerService: ObservableObject {
         }
         guard source.isAsked(forBook: bookID), let previous = source.heldFromOwnerID,
               source.isCarriable(by: previous), let carriedDuration = source.duration else {
-            timerLog(.event, "TAKE_IGNORED for=\(Self.ownerToken(bookID)) to=\(Self.ownerToken(newOwnerID))")
+            timerLog(.event, "TAKE_IGNORED for=\(bookID.logTag) to=\(newOwnerID.logTag)")
             return false
         }
         // Read before the source stops, which clears it all.
@@ -819,7 +813,7 @@ final class SleepTimerService: ObservableObject {
         registry.noteTimerChange()
         timerLog(
             .event,
-            "TRANSFERRED from=\(Self.ownerToken(previous)) to=\(Self.ownerToken(newOwnerID)) window=another"
+            "TRANSFERRED from=\(previous.logTag) to=\(newOwnerID.logTag) window=another"
         )
         if wasCounting {
             startCountdown()
@@ -954,19 +948,19 @@ final class SleepTimerService: ObservableObject {
         // keep the dedicated timer log focused on actual timer sessions.
         guard isActive else { return }
         guard self.ownerID == callerID else {
-            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=owner-mismatch caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=owner-mismatch caller=\(callerID.logTag)")
             return
         }
         guard case .minutes = duration else {
-            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=non-minute-duration caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=non-minute-duration caller=\(callerID.logTag)")
             return
         }
         guard !isFadingOut else {
-            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=fade-in-progress caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=fade-in-progress caller=\(callerID.logTag)")
             return
         }
         guard let activeTimer = timer else {
-            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=countdown-not-armed caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_PAUSE_IGNORED reason=countdown-not-armed caller=\(callerID.logTag)")
             return
         }
         activeTimer.invalidate()
@@ -977,7 +971,7 @@ final class SleepTimerService: ObservableObject {
         haltPhoneDeadline()
         #endif
         isCountdownPausedByPlayback = true
-        timerLog(.event, "COUNTDOWN_PAUSED caller=\(Self.ownerToken(callerID))")
+        timerLog(.event, "COUNTDOWN_PAUSED caller=\(callerID.logTag)")
     }
 
     /// Resume a previously-paused countdown with its preserved remaining
@@ -988,19 +982,19 @@ final class SleepTimerService: ObservableObject {
         // event and should not obscure the sessions under investigation.
         guard isActive else { return }
         guard self.ownerID == callerID else {
-            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=owner-mismatch caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=owner-mismatch caller=\(callerID.logTag)")
             return
         }
         guard isCountdownPausedByPlayback else {
-            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=not-paused caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=not-paused caller=\(callerID.logTag)")
             return
         }
         guard case .minutes = duration else {
-            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=non-minute-duration caller=\(Self.ownerToken(callerID))")
+            timerLog(.event, "COUNTDOWN_RESUME_IGNORED reason=non-minute-duration caller=\(callerID.logTag)")
             return
         }
         isCountdownPausedByPlayback = false
-        timerLog(.event, "COUNTDOWN_RESUMED caller=\(Self.ownerToken(callerID))")
+        timerLog(.event, "COUNTDOWN_RESUMED caller=\(callerID.logTag)")
         startCountdown()
     }
 
@@ -1033,7 +1027,7 @@ final class SleepTimerService: ObservableObject {
     @discardableResult
     func expireAtHeadingEnd(by callerID: UUID) -> Bool {
         guard waitsForHeadingEnd(ownedBy: callerID) else { return false }
-        timerLog(.event, "HEADING_END_REACHED caller=\(Self.ownerToken(callerID))")
+        timerLog(.event, "HEADING_END_REACHED caller=\(callerID.logTag)")
         stop(reason: "heading-end-reached")
         endedByItselfAt = .now
         return true
@@ -1083,7 +1077,7 @@ final class SleepTimerService: ObservableObject {
         ) else { return false }
         timerLog(
             .event,
-            "CHAPTER_END_REACHED caller=\(Self.ownerToken(callerID)) "
+            "CHAPTER_END_REACHED caller=\(callerID.logTag) "
                 + "endingTheHeading=\(endingTheHeading) endingTheBook=\(endingTheBook)"
         )
         stop(reason: "chapter-end-reached")

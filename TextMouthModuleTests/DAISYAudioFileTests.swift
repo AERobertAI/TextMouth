@@ -7,6 +7,219 @@ import ZIPFoundation
 /// versions of DAISY.
 final class DAISYAudioFileTests: XCTestCase {
 
+    // MARK: - A Talking Book's Printed Pages
+
+    /// Page targets share the heading map's vocabulary. Keep the two lists
+    /// separate and use the printed label before the numeric fallback.
+    func testNCXKeepsPageLabelsAndDestinationsApartFromHeadings() throws {
+        let ncx = """
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/">
+          <navMap><navPoint><navLabel><text>Notes</text></navLabel>
+            <content src="one.smil#notes"/></navPoint></navMap>
+          <pageList>
+            <navLabel><text>Pages</text></navLabel>
+            <pageTarget type="front" value="4"><navLabel><text> iv </text></navLabel>
+              <content src="one.smil#preface"/></pageTarget>
+            <pageTarget type="normal" value="84"><navLabel><audio src="number.mp3"/></navLabel>
+              <content src="two.smil#number"/></pageTarget>
+            <pageTarget type="special" value="1"><navLabel><text>A &amp; B</text></navLabel>
+              <content src="two.smil#plate"/></pageTarget>
+          </pageList>
+          <navList><navTarget><navLabel><text>Figure 3</text></navLabel>
+            <content src="two.smil#figure"/></navTarget></navList>
+        </ncx>
+        """
+        let parser = DAISYNCXParser(data: Data(ncx.utf8), file: "book.ncx")
+        let headings = try parser.parse()
+        XCTAssertEqual(headings.map(\.label), ["Notes"])
+        XCTAssertEqual(headings.map(\.contentSrc), ["one.smil#notes"])
+        XCTAssertEqual(parser.pages.map(\.label), ["iv", "84", "A & B"])
+        XCTAssertEqual(parser.pages.map(\.href), ["one.smil#preface", "two.smil#number", "two.smil#plate"])
+    }
+
+    /// Both navigation formats find the same page times. The second phrase
+    /// joins the first, the plate is silent, the narration revisits a track,
+    /// and a page can begin in the following section. The broken links, and
+    /// the silence after all narration, supply no stop.
+    func testPrintedPagesFollowTheirOwnPhrasesThroughJoiningAndSilence() throws {
+        for version in Self.versions {
+            let book = try pagedBook(version)
+            let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: book)?.manifest)
+            let sections = try XCTUnwrap(manifest.segments)
+            XCTAssertEqual(sections.map(\.title), ["Binding", "Sewing"], "\(version)")
+            XCTAssertEqual(sections.first?.clips.map(\.file), ["a.mp3", "b.mp3", "a.mp3"], "\(version)")
+            XCTAssertEqual(sections.first?.pages, [
+                .init(label: "iv", clipIndex: 0, startTime: 2),
+                .init(label: "84", clipIndex: 0, startTime: 5.5),
+                .init(label: "Plate A", clipIndex: 1, startTime: 4),
+                .init(label: "84", clipIndex: 2, startTime: 13)
+            ], "\(version)")
+            XCTAssertEqual(sections.last?.pages, [.init(label: "85", clipIndex: 0, startTime: 17)], "\(version)")
+        }
+    }
+
+    /// 7.25 seconds of the first track and 6.25 of the second put the
+    /// return at 13.5, whatever the original files' clocks said.
+    func testPrintedPagesCountOnlyPlayedTimeAtTenCharactersPerSecond() async throws {
+        let prober = AudioMediaProber { url in .success(url.lastPathComponent == "b.mp3" ? 10.25 : 21) }
+        for version in Self.versions {
+            let folder = try pagedBook(version)
+            let parsed = try await AudioBookParser.parseDirectory(url: folder, prober: prober)
+            XCTAssertEqual(parsed.content.pages.breaks, [
+                PageBreak(label: "iv", characterOffset: 0),
+                PageBreak(label: "84", characterOffset: 35),
+                PageBreak(label: "Plate A", characterOffset: 72),
+                PageBreak(label: "84", characterOffset: 135),
+                PageBreak(label: "85", chapterIndex: 1, characterOffset: 0)
+            ], "\(version)")
+            XCTAssertEqual(parsed.content.totalCharacterCount, 215, "Pages must never lengthen the book")
+
+            // The saved index must restore both single and multiple clips
+            // with the same pages, even with no access to the original ZIP.
+            let index = BookContentIndex.build(
+                from: parsed.content, format: .audio, audioFilePaths: parsed.filePaths,
+                audioSegments: parsed.segments, audioBaseURL: folder
+            )
+            let data = try JSONEncoder().encode(index)
+            let saved = try JSONDecoder().decode(BookContentIndex.self, from: data)
+            XCTAssertNil(saved.validationFailure(for: .audio, audioBaseURL: folder))
+            XCTAssertEqual(saved.version, "1.1.0")
+            XCTAssertEqual(saved.chapters.map { $0.audio?.pages?.count }, [4, 1])
+            let restored = try XCTUnwrap(saved.makeAudioDocumentContent(title: "Binding", author: ""))
+            XCTAssertEqual(restored.pages, parsed.content.pages, "\(version)")
+            XCTAssertEqual(restored.totalCharacterCount, parsed.content.totalCharacterCount)
+            XCTAssertEqual(saved.totalAudioDuration, 21.5)
+        }
+    }
+
+    /// Untrusted times and clip numbers must not move good pages or trap
+    /// a conversion to Int. A page in the final fraction remains reachable.
+    func testBadPageTimesLeaveTheOtherPagesInPlace() {
+        var section = AudioSegment(title: "Sewing", file: "a.mp3", startTime: 1.1, endTime: 2.36)
+        section.pages = [
+            .init(label: "3", clipIndex: 0, startTime: 1.2),
+            .init(label: "4", clipIndex: -1, startTime: 1.3),
+            .init(label: "5", clipIndex: .max, startTime: 1.3),
+            .init(label: "6", clipIndex: 0, startTime: .greatestFiniteMagnitude),
+            .init(label: "7", clipIndex: 0, startTime: 0),
+            .init(label: "8", clipIndex: 0, startTime: 2.34)
+        ]
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 6), [
+            PageBreak(label: "3", characterOffset: 1), PageBreak(label: "8", characterOffset: 11)
+        ])
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 1).map(\.label), ["3"])
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 2).map(\.label), ["3", "8"])
+    }
+
+    /// A bad line in a hand-edited manifest cannot hide a later page,
+    /// consume its place in the limit, or leave a blank spoken label.
+    func testManifestKeepsPagesAroundAnUnreadableEntry() throws {
+        let text = """
+        {"title":"Sewing","file":"one.mp3","startTime":0,"endTime":5,"pages":[
+          {"label":"iv","clipIndex":0,"startTime":0},null,{"label":"85","clipIndex":"0","startTime":1},
+          {"label":"  ","clipIndex":0,"startTime":1},{"label":"86","clipIndex":0,"startTime":2}
+        ]}
+        """
+        let section = try JSONDecoder().decode(AudioSegment.self, from: Data(text.utf8))
+        XCTAssertEqual(section.pageBreaks(characterCount: 50, duration: 5, limit: 2), [
+            PageBreak(label: "iv", characterOffset: 0), PageBreak(label: "86", characterOffset: 20)
+        ])
+    }
+
+    /// An old import can reread just the navigation. Check the resulting
+    /// positions against an ordinary conversion in both DAISY formats.
+    func testReadingJustThePageMapGivesTheSameSectionsAsImport() throws {
+        for version in Self.versions {
+            let archive = try pagedArchive(version)
+            let fresh = try pagedBook(version, archive: archive)
+            let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: fresh)?.manifest)
+            XCTAssertEqual(try DAISYAudioConverter.pageSections(in: archive), manifest.segments)
+        }
+    }
+
+    /// The printed page, heading and ZIP may all spell one SMIL name
+    /// differently. The same file lookup must lead them to one clock.
+    func testAPlayAndAPageCanUseDifferentSpellingsOfOneSMILName() throws {
+        for version in Self.versions {
+            let zip = try pagedArchive(version, varyingCase: true)
+            let section = try XCTUnwrap(DAISYAudioConverter.pageSections(in: zip).first)
+            XCTAssertTrue(section.pages.contains { $0.label == "84" && $0.startTime == 5.5 })
+        }
+    }
+
+    /// A DAISY book as the publisher sends it, with stand-in tracks.
+    private func pagedArchive(_ version: DAISYVersion, varyingCase: Bool = false) throws -> URL {
+        let targets = [
+            ("normal", "Page 84", varyingCase ? "ONE%20PART.smil#t84" : "one%20part.smil#t84"),
+            ("normal", "86", "one%20part.smil#missing"),
+            ("front", "iv", "one%20part.smil#opening"),
+            ("special", "Plate A", "one%20part.smil#silent"),
+            ("normal", "84", "one%20part.smil#return"),
+            ("normal", "85", "one%20part.smil#pause"),
+            ("normal", "87", "two.smil#end"),
+            ("normal", "88", "missing.smil#opening"),
+            ("normal", "89", "two.smil")
+        ]
+        var files = [
+            "a.mp3": "first track", "b.mp3": "second track",
+            "one part.smil": """
+            <smil><body><seq>
+            <par id="opening"><audio src="a.mp3" clip-begin="npt=2s" clip-end="npt=5.5s"/></par>
+            <par><audio src="a.mp3" clipBegin="0:00:05.500" clipEnd="0:00:09.250"/><text id="t84" src="ncc.html#p"/></par>
+            <par id="silent"><audio src="a.mp3" clipBegin="9.25s" clipEnd="9.25s"/></par>
+            <par><audio src="b.mp3" clipBegin="4s"/></par>
+            <par id="return"><audio src="a.mp3" clipBegin="13s" clipEnd="17s"/></par>
+            <par id="pause"><audio src="a.mp3" clipBegin="17s" clipEnd="17s"/></par>
+            </seq></body></smil>
+            """,
+            "two.smil": """
+            <smil><body><seq>
+            <par id="sewing"><audio src="a.mp3" clipBegin="17s" clipEnd="21s"/></par>
+            <par id="end"><text src="ncc.html#end"/></par>
+            </seq></body></smil>
+            """
+        ]
+        switch version {
+        case .daisy202:
+            let spans = targets.map { type, label, href in
+                "<span class=\"page-\(type)\"><a href=\"\(href)\">\(label)</a></span>"
+            }
+            files["ncc.html"] = """
+            <html><body><h1><a href="one%20part.smil#opening">Binding</a></h1>
+            \(spans.joined())<h1><a href="two.smil#sewing">Sewing</a></h1></body></html>
+            """
+        case .daisy3:
+            let entries = targets.map { type, label, href in
+                "<pageTarget type=\"\(type)\"><navLabel><text>\(label)</text></navLabel><content src=\"\(href)\"/></pageTarget>"
+            }
+            files["book.opf"] = """
+            <package><manifest><item id="a" href="one%20part.smil" media-type="application/smil"/>
+            <item id="b" href="two.smil" media-type="application/smil"/></manifest>
+            <spine><itemref idref="a"/><itemref idref="b"/></spine></package>
+            """
+            files["book.ncx"] = """
+            <ncx><navMap>
+            <navPoint><navLabel><text>Binding</text></navLabel><content src="one%20part.smil#opening"/></navPoint>
+            <navPoint><navLabel><text>Sewing</text></navLabel><content src="two.smil#sewing"/></navPoint>
+            </navMap><pageList>\(entries.joined())</pageList></ncx>
+            """
+        }
+        if varyingCase { files["One Part.SMIL"] = files.removeValue(forKey: "one part.smil") }
+        let zip = try makeTemporaryZip(prefix: "DAISYPages", entries: files.mapValues { Data($0.utf8) })
+        addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
+        return zip
+    }
+
+    /// Convert a talking book into its audio folder as the app does.
+    private func pagedBook(_ version: DAISYVersion, archive: URL? = nil) throws -> URL {
+        let zip = try archive ?? pagedArchive(version)
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+        let folder = try makeSandboxDirectory("DAISYPages")
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: version, toDirectory: folder)
+        try JSONEncoder().encode(manifest).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        return folder
+    }
+
     // MARK: - Finding a Track
 
     /// A book whose tracks have accents in their names converts whole, however

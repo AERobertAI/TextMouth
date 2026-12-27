@@ -234,7 +234,7 @@ struct DataDirectoryUnavailableView: View {
             ) {
                 onOpenWithoutAwaitedFile?()
             }
-            Button(LibraryFileWaitWording.cancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { awaited in
             Text(LibraryFileWaitWording.confirmationMessage(for: awaited.file, in: awaited.provider))
         }

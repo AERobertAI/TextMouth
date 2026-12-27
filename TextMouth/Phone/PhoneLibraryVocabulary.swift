@@ -67,7 +67,7 @@ enum PhoneLibraryVocabulary {
     /// localized static, read here rather than copied (FR35).
     static var metadataUpdated: String { ReaderViewModel.metadataUpdatedAnnouncement }
 
-    // MARK: Book Info of an EPUB or an Audiobook (the Mac's MetadataEditorView)
+    // MARK: Book Info of an EPUB or an Audiobook (the Mac's two metadata editors)
 
     /// An EPUB's publisher field, its visible name and spoken label.
     static var publisherField: String { MetadataEditorWording.publisherField }

@@ -152,10 +152,13 @@ final class OPMLImportModel: ObservableObject, Identifiable {
     @discardableResult
     func start() -> Task<Void, Never>? {
         guard work == nil, summary == nil else { return nil }
-        let choice = FeedFolderChoice.newFolder(inParentPath: parentPath)
+        let parent = parentPath
         let work = Task {
             var summary = OPMLImportSummary()
             for (index, subscription) in subscriptions.enumerated() {
+                // A whole list of known addresses makes no network call.
+                // Let Stop and VoiceOver get a turn on the main actor too.
+                if index > 0, index.isMultiple(of: 64) { await Task.yield() }
                 if Task.isCancelled {
                     summary.stopped = true
                     break
@@ -169,6 +172,9 @@ final class OPMLImportModel: ObservableObject, Identifiable {
                     }
                     continue
                 }
+                // Resolve the groups only when a new feed is ready to
+                // subscribe, after discovery, redirects and duplicate checks.
+                let choice = FeedFolderChoice.newFolder(inParentPath: parent, groups: subscription.folders)
                 await subscribe(subscription, into: choice, recordingIn: &summary)
             }
             progress = nil
@@ -271,9 +277,7 @@ struct OPMLImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(FeedWording.importTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.importTitle).sectionHeading()
             Text(FeedWording.importLists(fileName: model.fileName, count: model.subscriptions.count))
                 .fixedSize(horizontal: false, vertical: true)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
@@ -302,7 +306,7 @@ struct OPMLImportSheet: View {
 
             HStack {
                 if model.summary == nil {
-                    Button(FeedWording.cancelTitle) {
+                    Button(CommonWording.cancel) {
                         model.stop()
                         onClose()
                     }
@@ -319,7 +323,7 @@ struct OPMLImportSheet: View {
                     .disabled(model.isRunning)
                 } else {
                     Spacer()
-                    Button(FeedWording.doneTitle, action: onClose)
+                    Button(CommonWording.done, action: onClose)
                         .keyboardShortcut(.defaultAction)
                         // Only the summary has Done. Earlier Escape belongs
                         // to Cancel New Folder or the import's Cancel.
@@ -367,11 +371,21 @@ struct OPMLExport: Equatable, Sendable {
     /// Every subscription of `center`, as an OPML document dated now.
     @MainActor
     static func of(_ center: FeedCenter) -> OPMLExport {
-        let feeds = center.feeds.filter(\.isSubscribed)
+        let all = center.feeds
+        let feeds = all.filter(\.isSubscribed)
+        let folders = center.library?.libraryFoldersByID() ?? [:]
+        // Use the current library path, including moves since import.
+        // The feed itself is the leaf outline. Making its own folder a
+        // group too would add a level on every round trip.
+        let data = FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()) { feed in
+            guard let folder = folders[feed.folderID], folder.depth <= BookFolder.maxDepth,
+                  BookFolder.isValidLibraryPath(folder.parentPath) else { return [] }
+            return FolderSubtree.components(of: folder.parentPath)
+        }
         return OPMLExport(
-            data: FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()),
+            data: data,
             count: feeds.count,
-            unsubscribedCount: center.feeds.count - feeds.count
+            unsubscribedCount: all.count - feeds.count
         )
     }
 }
@@ -413,11 +427,7 @@ extension LibraryFeedsPresenter {
             guard response == .OK, let url = panel.url else { return }
             self?.readOPMLFile(url, in: context, parentPath: parentPath)
         }
-        if let window = context.window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
-        }
+        panel.present(on: context.window, completion: finish)
         #else
         opmlFileRequest = OPMLFileRequest(parentPath: parentPath)
         #endif
@@ -510,11 +520,7 @@ extension LibraryFeedsPresenter {
             guard response == .OK, let url = panel.url else { return }
             self?.exportOPML(to: url, in: context)
         }
-        if let window = context.window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
-        }
+        panel.present(on: context.window, completion: finish)
         #else
         // The exporter writes the subscriptions as they are when it is asked for.
         opmlExportRequest = OPMLExport.of(context.center)

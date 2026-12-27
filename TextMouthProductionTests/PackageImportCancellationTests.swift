@@ -404,10 +404,7 @@ final class PackageImportCancellationTests: XCTestCase {
         }
         defer { queue.stepObserver = nil }
         model.importSingleFileAsync(from: url, toFolder: folderName)
-        let settled = expectation(description: "finished importing \(url.lastPathComponent)")
-        settled.assertForOverFulfill = false
-        model.enqueueImport { DispatchQueue.main.async { settled.fulfill() } }
-        wait(for: [settled], timeout: 30)
+        waitForQueuedImports(in: model, timeout: 30)
 
         XCTAssertTrue(cancellation.isCancelled, "Never reached Cancel for \(url.lastPathComponent)")
         XCTAssertFalse(model.showError, model.errorMessage ?? url.lastPathComponent)

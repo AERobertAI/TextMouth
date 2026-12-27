@@ -773,7 +773,7 @@ extension StoreFetch {
         var old = old, new = new
         while !old.isEmpty, !new.isEmpty {
             if old != new, rename(package.appendingPathComponent(old).path, package.appendingPathComponent(new).path) != 0 {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw POSIXError(errno: errno)
             }
             old = (old as NSString).deletingLastPathComponent
             new = (new as NSString).deletingLastPathComponent
