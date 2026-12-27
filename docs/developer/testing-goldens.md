@@ -29,13 +29,12 @@ GitHub's runner can record them too, which is how the macOS-dependent goldens ar
 <!-- id: pdf-golden-macos-version; keys: XCTSkip, isMacOSDependentFormatSample, skipped test, macOS major version, Vision OCR; src: TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
 
 A PDF's golden notes the macOS version it was recorded on, and its test skips on a Mac of another major version, since PDFKit and Vision change what they read with macOS.
-So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ott, and wordml folders (`macOSDependentFormatSampleFolders`); the other format samples are compared on every Mac.
-The list still names the folders other than pdf, though TextMouth's own readers now read nearly all of their samples.
-All 32 of these goldens (2 PDFs and 30 samples) were recorded on macOS 27.0 (GitHub's runner, 27.0.1), the line `macOS: 27.0`; they match on a macOS 27 Mac and skip on any other major version.
-The comparison is by major version only, so this Mac (27.2.1) and the runner share them.
-Recorded again from macOS 26.3, they differed in that line alone, so nothing changed in what the system's readers return across the two.
-A difference between 27.0 and 27.2 in a PDF's text would fail the PDF test on one of the two machines, since a golden holds one recording (Vision's recognition does differ between them, as Tests left out in [Tests on GitHub Actions](testing-github.md) says).
-Whether this Mac's 27.2.1 matches the 27.0 recordings is shown by `make check` here, not yet checked.
+So does the golden of the format sample in the pdf folder (`macOSDependentFormatSampleFolders`).
+TextMouth's own readers read all the other samples, so those are compared on every Mac.
+
+The three PDFs' goldens were recorded on macOS 27.0 (GitHub's runner).
+The comparison is by major version only, so this Mac (27.2.1) and the runner share them: recorded on this Mac they differ in the `macOS:` line alone.
+Vision's recognition does differ between the two systems, as [Tests on GitHub Actions](testing-github.md) says, so a PDF that needs it can't have a golden that passes on both.
 
 ## Format samples with goldens
 <!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, Scripts/test/update-goldens.sh -->
@@ -45,7 +44,8 @@ They are the samples of the rich text, RTFD, Word, Word 97-2003, Word template, 
 `TextPipelineFixtures.formatSampleNames` lists them, and `DocumentGoldenTests` fails when a sample of those folders is missing from it.
 `TextPipelineFixtures.formatSamplesHeldBack` names any sample whose golden is neither recorded nor compared, and why:
 
-- one whose golden showed a reader bug, until the bug is fixed, and
+- one whose golden showed a reader bug, until the bug is fixed,
+- a Word 97-2003 file without any text (`doc/libreoffice-tdf112535.doc`), which an import refuses, and
 - the 9 real DOCX files from LibreOffice (`docx/libreoffice-*.docx`), since `DOCXRealFileTests` asks them, by name, what hidden text, notes, and text boxes read as, where a failure says what changed.
 
 `Scripts/test/update-goldens.sh` records these goldens with the others.
