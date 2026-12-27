@@ -4023,16 +4023,19 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 
 /*
  * Whether the reach of a letter sign ends before the part of a word at `cells[at]`, after a hyphen or a dash and before `end`:
- * a letter there has a sign of its own. It goes on over letters drawn out, which have none (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, and
- * over capitals after a hyphen, whose sign may be TextMouth's: "AB-CD" (`repeat_capitals`) and "Chapters V-X". "a", "i", and
- * "o" are no word signs, and liblouis may capitalize them alone.
+ * a letter there has a sign of its own. It goes on over letters drawn out, which have none (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, over
+ * capitals after a hyphen, whose sign may be TextMouth's: "AB-CD" (`repeat_capitals`) and "Chapters V-X", and over a letter with a
+ * full stop, which liblouis writes without one as if it were an initial (Rule II.12.b(1)): "F--J." and "x-y." "a", "i", and "o" are
+ * no word signs, and liblouis may capitalize them alone.
  */
 static int
 ends_letter_sign(const widechar *cells, int at, int end) {
 	spoken_part part = part_at(cells, at, end);
-	int is_alone = only_trailing_marks(cells, at + 1, part.end);
+	int is_alone = only_trailing_marks(cells, part.first + 1, part.end);
 	if (part.first == part.end) return 0;
-	if (part.first > at) return cells[at] == CELL_56 || cells[at - 2] == CELL_36;
+	if (cells[at] == CELL_56) return 1;
+	if (is_alone && part.first + 1 < part.end && cells[part.first + 1] == CELL_256) return 0;
+	if (part.first > at) return cells[at - 2] == CELL_36;
 	return is_upper_sign(cells[at]) && !(is_alone && (cells[at] == cells[at - 2] || is_one_of(cells[at], "aio")));
 }
 
