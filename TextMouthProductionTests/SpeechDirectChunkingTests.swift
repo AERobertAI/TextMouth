@@ -130,6 +130,28 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
     // MARK: - Queueing
 
+    /// A background callback can release the last reference. The start
+    /// watchdog used to be cancelled and the keeper stopped on that thread.
+    func testSpeechReleasedOffMainEndsItsWatchdogOnMain() async throws {
+        let timers = ManualWatchdogTimers()
+        let holder = autoreleasepool {
+            let (speech, _) = makeDirectSpeech(watchdogTimers: timers)
+            speech.speak(Self.longText)
+            return OSAllocatedUnfairLock<SpeechService?>(initialState: speech)
+        }
+        let timer = try XCTUnwrap(timers.running.first)
+        let releasedOffMain = await OffMainWork.run {
+            holder.withLock { value in
+                weak var released = value
+                value = nil
+                return released == nil && !Thread.isMainThread
+            }
+        }
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(releasedOffMain, "The test did not free speech on the worker")
+        XCTAssertEqual(timer.cancelledOnMainThread, true)
+    }
+
     /// A voice that arrives while the system voice speaks must get the next
     /// words. There used to be another 5,000 units already in the queue.
     func testALateVoiceTakesOverAtTheEndOfTheShortPassageWithoutLosingAWord() throws {
@@ -2607,14 +2629,15 @@ final class ManualWatchdogTimers {
         /// What the timer calls at each tick.
         let tick: @Sendable () -> Void
         /// Whether the watchdog cancelled it.
-        private(set) var isCancelled = false
+        private(set) var cancelledOnMainThread: Bool?
+        var isCancelled: Bool { cancelledOnMainThread != nil }
 
         init(tick: @escaping @Sendable () -> Void) {
             self.tick = tick
         }
 
         func cancel() {
-            isCancelled = true
+            cancelledOnMainThread = Thread.isMainThread
         }
     }
 

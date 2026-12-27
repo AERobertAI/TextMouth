@@ -3481,16 +3481,21 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the plain engine.
     var _makeAudioEngineForTesting: (() -> AudioEngineService)?
 
-    /// Stops speech, and has its keeper let go of what speech's synthesizers
-    /// may still report (`SynthesizerKeeper.letGoAsTheOwnerGoes()`): a
-    /// synthesizer refuses a stop sent before it has started what it was
-    /// handed, and speaks it all the same (B53), and with speech gone nothing
-    /// else would stop it, nor outlive it as its delegate (FU38). While a
-    /// recorder stands in for the synthesizer
-    /// (`_directUtteranceRecorderForTesting`), the keeper holds nothing.
+    /// The final reference can go on a worker. Only the resources need
+    /// stopping, all on the main thread. Do not call stop() on the worker
+    /// or capture a service that is already being freed.
     deinit {
-        stop()
         synthesizerKeeper.letGoAsTheOwnerGoes()
+        let timers = MainThreadBound(value: (
+            watchdogs: [directStartWatchdogTimer, directPlaybackWatchdogTimer, letGoStartCheckTimer],
+            position: positionTimer
+        ))
+        SynthesizerKeeper.onMainThread { [engine = madeAudioEngine] in
+            for timer in timers.value.watchdogs { timer?.cancel() }
+            timers.value.position?.invalidate()
+            engine?.cancelRender()
+            engine?.stop()
+        }
     }
 }
 

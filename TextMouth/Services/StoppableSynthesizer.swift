@@ -172,7 +172,7 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
 
     /// Runs `body` on the main thread: at once when called there, and
     /// otherwise on the next turn of the main queue.
-    private static func onMainThread(_ body: @escaping @Sendable () -> Void) {
+    static func onMainThread(_ body: @escaping @Sendable () -> Void) {
         if Thread.isMainThread {
             body()
         } else {
