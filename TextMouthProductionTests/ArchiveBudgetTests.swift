@@ -14,6 +14,24 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Even a one-byte file must fit with its ZIP headers and directory.
+    /// Shrink the allowance instead of creating a large protected book.
+    func testProtectedStandInIncludesTheDirectoryInItsMemoryLimit() throws {
+        #if os(iOS)
+        XCTAssertEqual(ArchiveStandIn.largestInMemory, 256 << 20)
+        #else
+        XCTAssertEqual(ArchiveStandIn.largestInMemory, 512_000_000)
+        #endif
+        let bytes = RAR5Builder.archive([RAR5Builder.file("x", data: [1])])
+        let archive = try RARSamples.open(volumeBytes: [bytes])
+        // Header and name, data, descriptor, directory and name, end record.
+        let exact: Int64 = 31 + 1 + 16 + 47 + 22
+        XCTAssertEqual(try ArchiveStandIn.plainArchive(of: archive, limit: exact).count, Int(exact))
+        XCTAssertThrowsError(try ArchiveStandIn.plainArchive(of: archive, limit: exact - 1)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.member))
+        }
+    }
+
     /// Count a waiting program's global data with a small window and
     /// simulated lengths. A solid member inherits both queue and charge.
     func testRARFiltersCanHoldOnlyOneWindowOfGlobalData() throws {

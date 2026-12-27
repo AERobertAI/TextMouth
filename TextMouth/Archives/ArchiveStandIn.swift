@@ -120,6 +120,8 @@ package enum ArchiveStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
     package static let largestArchive: Int64 = 0xFFFF_0000
+    /// The complete plain ZIP of a protected book must fit on this device.
+    package static let largestInMemory = min(Int64(ZipDecryptor.largestArchive), ArchiveReaderLimits.standard.memory)
     /// The most entries a stand-in may hold, for the same reason.
     package static let largestEntryCount = 0xFFFF
 
@@ -154,7 +156,7 @@ package enum ArchiveStandIn {
     /// with `password`, as it was typed and then in each Unicode form.
     /// - Throws: the archive's own error (`OwnArchiveError`): a wrong
     ///   password when no form of the password opens it, too large past what
-    ///   a protected archive may hold in memory (`ZipDecryptor.largestArchive`).
+    ///   a protected archive may hold in memory (`largestInMemory`).
     package static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
         try withEachForm(of: password) { form in
             try plainArchive(of: OwnArchives.open(at: url, password: form))
@@ -162,9 +164,10 @@ package enum ArchiveStandIn {
     }
 
     /// The stand-in of `archive`, opened with its password, made in memory.
-    private static func plainArchive<Source: OwnArchive>(of archive: Source) throws -> Data {
+    /// Tests may supply a smaller limit.
+    static func plainArchive<Source: OwnArchive>(of archive: Source, limit: Int64 = largestInMemory) throws -> Data {
         var output = MemoryArchiveOutput()
-        try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
+        try write(archive, to: &output, limit: min(limit, largestInMemory), passwordGiven: true)
         return output.data
     }
 
@@ -445,6 +448,10 @@ package enum ArchiveStandIn {
     ) throws {
         guard archive.members.count <= largestEntryCount else { throw Source.Failure.tooManyMembers }
         var entries: [Entry] = []
+        // Reserve the directory as we go. Checking just before appending
+        // it misses the second copy of every name and the end record.
+        var directoryBytes = Int64(endRecordSize)
+        guard limit >= directoryBytes else { throw Source.Failure.memberTooLarge }
         // The bytes unpacked so far, kept or dropped. A file that fails is
         // cut from the stand-in, and a RAR 5 file may declare no size, which
         // no budget then counts: without this count, an archive of files
@@ -458,6 +465,9 @@ package enum ArchiveStandIn {
             let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
             guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
             let start = output.count
+            directoryBytes += Int64(centralHeaderSize + name.count)
+            let dataEnd = limit - directoryBytes - Int64(dataDescriptorSize)
+            guard start + Int64(localHeaderSize + name.count) <= dataEnd else { throw Source.Failure.memberTooLarge }
             try output.append(localHeader(name: name)[...])
             var checksum: UInt32 = 0
             var size: Int64 = 0
@@ -467,7 +477,7 @@ package enum ArchiveStandIn {
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
                         unpacked += Int64(piece.count)
-                        guard unpacked <= limit, output.count + Int64(piece.count) <= limit else {
+                        guard unpacked <= limit, output.count + Int64(piece.count) <= dataEnd else {
                             throw Source.Failure.memberTooLarge
                         }
                         try output.append(piece)
@@ -488,7 +498,7 @@ package enum ArchiveStandIn {
             try output.append(dataDescriptor(checksum: checksum, size: UInt32(size))[...])
             entries.append(Entry(name: name, checksum: checksum, size: UInt32(size), offset: UInt32(start)))
         }
-        guard output.count <= limit else { throw Source.Failure.memberTooLarge }
+        guard output.count <= limit - directoryBytes else { throw Source.Failure.memberTooLarge }
         try output.append(centralDirectory(of: entries, at: UInt32(output.count))[...])
     }
 

@@ -317,6 +317,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   A locked book's row says "Locked".
   TextMouth holds a protected ZIP-based book in memory to unlock it.
   If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
+  For a password-protected .cbr or .cb7 comic on the iPhone, the unpacked copy must fit in 256 MiB.
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.

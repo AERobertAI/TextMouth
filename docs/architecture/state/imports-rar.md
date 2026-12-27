@@ -94,6 +94,7 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
   ARCHIVE_STAND_IN_REMOVED logs each temporary name and size.
   If Cancel stops the writer, it removes the partial file and leaves no entry in `RecentStandIn`.
   A protected archive's stand-in is made in memory, as a protected ZIP's is.
+  A protected comic's whole ZIP, including its directory, must fit within both 512,000,000 bytes and the device's dictionary limit (`ArchiveStandIn.largestInMemory`).
 - The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.
 - A RAR archive found inside a ZIP batch is unpacked as a ZIP inside is.
 
