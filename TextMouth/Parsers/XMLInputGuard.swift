@@ -2,9 +2,9 @@ import Foundation
 import TextMouthBase
 
 extension XMLParser {
-    /// Never let an input document name a local file or network resource
-    /// for the parser to load. Each reader still checks its own byte limits
-    /// and declarations before parsing and keeps its delegate alive.
+    /// Never load a file or network resource named by an external entity.
+    /// The caller must keep the delegate alive. Input limits and declaration
+    /// checks, including those in delegate callbacks, belong to each reader.
     package static func untrusted(_ data: Data, delegate: any XMLParserDelegate, namespaces: Bool = false) -> XMLParser {
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false
