@@ -3156,7 +3156,9 @@ reaches_a_wordsign(const widechar *cells, int i, int end) {
 	while (i < end && (is_closing_mark(cells[i]) || cells[i] == CELL_6)) i++;
 	first = i;
 	while (i < end && is_letter_cell(cells[i])) i++;
-	return i > first && i <= first + 3 && (i == end || is_closing_mark(cells[i]));
+	/* The letters ch after the dash are already spelled out. The
+	   word "child" there is a single ⠡ (Rule XI §36). */
+	return i > first && i <= first + 3 && (i == end || is_closing_mark(cells[i])) && !spells(cells, first, i, "ch");
 }
 
 /*

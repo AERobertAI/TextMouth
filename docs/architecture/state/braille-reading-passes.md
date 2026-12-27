@@ -91,6 +91,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - spell_inside_word: `spell_be` spells ⠆⠋ and ⠆⠎ at the start of a word, or of its part after a hyphen, as "bef" and "bes" where more of the word follows: "befuddled" was "beforeuddled", and "besieged" "besideieged".
     `is_before_compound` keeps "beforehand" and "beforetime".
     `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
+    The letters "ch" after a dash need no contraction, so the T of "DON'T—ch" can keep its capital.
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
     `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
   - `end_letter_signs` ends a letter sign's reach at a hyphen or a dash with a word after it (B338): "al-always" was "al-alw", and "vitamin C--that" was "vitamin C--t".

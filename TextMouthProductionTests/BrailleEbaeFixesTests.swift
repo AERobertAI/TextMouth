@@ -353,6 +353,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             (",,K+',S ,,H1D", "KING'S HEAD"), ("8,,DON',T0", "\"DON'T\""), (",I',M", "I'M"), (",,%E',,LL G", "SHE'LL go"), (",,X',S", "IT'S"),
             (",,Y',,RE", "YOU'RE"), (",,P',S1", "PEOPLE'S,"), (",O',,NEIL',S", "O'NEIL'S"),
+            // The two letters "ch" are no word sign. They leave the
+            // capitals before the dash alone.
+            (",,DON'T--CH", "DON'T -- ch"), (",,I'M--CH", "I'M -- ch"), ("O',T--CH", "o'T -- ch"),
             // A letter sign would reach over the dash, to the "It" after it.
             (",,DON',T--,X IS", "DON't -- It is"),
         ])
