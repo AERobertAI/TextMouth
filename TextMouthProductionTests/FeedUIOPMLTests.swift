@@ -408,6 +408,23 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertFalse(world.library.library.folders.contains { $0.parentPath == feed.fullPath })
     }
 
+    /// A hidden group could be taken for an interrupted library rename
+    /// at the next launch. An ordinary hidden leaf also evades a scan.
+    func testOPMLNamesCannotBeMistakenForTemporaryLibraryFolders() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLHidden")
+        let parent = world.folder.path
+        let id = try world.library.makeFeedFolder(
+            named: ".Weekly", inParentPath: parent, groups: [".textmouth-rename-Radio"]
+        )
+        let path = "_.textmouth-rename-Radio/_.Weekly"
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: id), "\(parent)/\(path)")
+        TextMouthPaths.undoStoppedRespellings(in: [""], libraryDirectory: world.folder.url)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: world.folder.url.appendingPathComponent(path).path))
+        XCTAssertEqual(FeedFolderNaming.groupName(for: " .\u{301}New "), "_.\u{301}New")
+        XCTAssertEqual(FeedFolderNaming.groupName(for: "."), "_.")
+        XCTAssertEqual(FeedFolderNaming.groupName(for: ".."), "_..")
+    }
+
     /// Reuse the existing spelling on an insensitive volume. A missing
     /// accent is a different name even when both names ignore capitals.
     func testOPMLGroupsUseTheVolumeRuleForCapitalsAndKeepAccents() throws {

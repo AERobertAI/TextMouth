@@ -64,6 +64,7 @@ TextMouth keeps the spelling of a folder you already have.
 On a disk that ignores capitals, CAFÉ and Café share a folder, and Cafe has its own.
 If a feed already has that folder to itself, the new folder gets a number after its name.
 TextMouth also adds a number to a group name reserved for the library or ending in .tmb.
+If a group or feed name starts with a period, TextMouth puts an underscore before it to keep the folder visible.
 If a symbolic link stands in the way of a new folder, the import leaves that feed out and reports the failure.
 TextMouth skips empty folders and only makes a folder when it can subscribe to a feed there.
 The library allows four levels, counting the feed's own folder.

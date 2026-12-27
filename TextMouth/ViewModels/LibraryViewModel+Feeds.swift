@@ -590,7 +590,11 @@ enum FeedFolderNaming {
     /// which turns "/" into "-"), cut to `maximumLength` characters at a
     /// word where it can be, or "Feed" for a title no folder name can hold.
     static func baseName(for title: String) -> String {
-        guard let normalized = BookFolder.normalizedName(title) else { return "Feed" } // l10n: no (a folder name made on disk, stored as made)
+        guard let name = BookFolder.normalizedName(title) else { return "Feed" } // l10n: no (a folder name made on disk, stored as made)
+        // A leading dot hides the folder from a scan. Some hidden names
+        // belong to interrupted library operations. Test the scalar even
+        // when the dot has a combining mark in the same Character.
+        let normalized = name.unicodeScalars.first == "." ? "_" + name : name
         let cut = normalized.prefix(maximumLength).droppingMarksAFileNameRefuses().fileNamePrefix(within: roomForName)
         guard cut != normalized else { return normalized }
         // Cut at the last space, unless that leaves too little of the title.
