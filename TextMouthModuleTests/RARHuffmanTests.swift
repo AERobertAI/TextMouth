@@ -16,7 +16,7 @@ final class RARHuffmanTests: XCTestCase {
         return try (0..<count).map { _ in try table.readSymbol(&reader) }
     }
 
-    /// A stream of the 20 four-bit lengths of a length table, given as
+    /// A stream of the four-bit lengths of a length table, given as
     /// nibbles, followed by `symbols`.
     private func lengthStream(nibbles: [Int], symbols: String) -> RARBitReader {
         var writer = RARBitWriter()
@@ -131,6 +131,16 @@ final class RARHuffmanTests: XCTestCase {
     }
 
     // MARK: - Code-length tables
+
+    /// RAR 2.0 uses two bits for repeats. Both zero runs stop at the
+    /// active table's end, leaving later channels' lengths untouched.
+    func testRAR20RepeatAndZeroRuns() throws {
+        let codes = [0, 2] + [Int](repeating: 0, count: 14) + [2, 2, 2]
+        var reader = lengthStream(nibbles: codes, symbols: "00 01 01 10 000 11 0000000")
+        var lengths = [UInt8](repeating: 2, count: 11)
+        try RARCodeLengths.read20(into: &lengths, count: 10, from: &reader)
+        XCTAssertEqual(lengths, [3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 2])
+    }
 
     func testACodeLengthTableWithLiteralLengthsAndARunOfZeros() throws {
         // Length symbols 3 and 18 get the codes 0 and 1; the fourteen

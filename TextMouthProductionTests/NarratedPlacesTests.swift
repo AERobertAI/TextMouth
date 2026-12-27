@@ -343,6 +343,18 @@ final class NarratedPlacesTests: XCTestCase {
         })
         XCTAssertEqual(existing.skippedHeadings?.map(\.label), ["A Note on Bells", "The Crossing"])
 
+        // A heading can wrap differently in the text. Keep its original spelling while it waits,
+        // but match, announce and sync it with each run of white space counted as one space.
+        var wrapped = existing
+        wrapped.setSkippedHeadings(existing.skippedHeadings?.map {
+            var skip = $0
+            skip.label = skip.label.replacingOccurrences(of: " ", with: "\u{a0}\r\n")
+            return skip
+        })
+        let moved = try NarratedPlaces.moved(
+            placesOf: wrapped, to: { try NarratedPlaces.narration(of: copy) }, oldText: text, oldIndex: nil
+        )
+
         let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy), replaced = preparation.book
 
         let recording = try XCTUnwrap(BookInfo.load(from: replaced.tmbDirectory).contentIndex)
@@ -352,6 +364,10 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(
             preparation.putNear.sentence, "TextMouth couldn't find where to skip “A Note on Bells” in the recording."
         )
+        XCTAssertEqual(moved.places.skippedHeadings.map(\.id), [crossing.id])
+        XCTAssertEqual(moved.places.waitingSkippedHeadings.map(\.label), ["A\u{a0}\r\nNote\u{a0}\r\non\u{a0}\r\nBells"])
+        XCTAssertEqual(moved.putNear.sentence, preparation.putNear.sentence)
+        XCTAssertEqual(SyncSkippedHeadingsValue(wrapped).labels, SyncSkippedHeadingsValue(replaced).labels)
     }
 
     /// The same file, read as text by an earlier TextMouth and now an audiobook whose recording reads no words, as a picture

@@ -1057,7 +1057,7 @@ final class PDFPageComposer {
 
     /// `text` on one line: every run of white space, line ends included, one space.
     private static func oneLine(_ text: String) -> String {
-        withoutSoftHyphens(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        withoutSoftHyphens(text).whitespaceCollapsed
     }
 
     /// `text` without its soft hyphens, which say where a word may be parted at

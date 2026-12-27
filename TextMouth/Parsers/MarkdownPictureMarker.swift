@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The mark content.md carries after a picture whose words came from the
 /// book's picture descriptions (`PictureDescriptionRecord`), written as an
@@ -70,8 +71,7 @@ package struct MarkdownPictureMarker: Equatable, Sendable {
     /// The marker of the note `text`, which says that `count` pictures have
     /// no description.
     package static func undescribed(count: Int, text: String) -> MarkdownPictureMarker {
-        let digits = String(max(0, count))
-        let digest = String(repeating: "0", count: max(0, digestLength - digits.count)) + digits
+        let digest = max(0, count).zeroPadded(toDigits: digestLength)
         return MarkdownPictureMarker(source: .undescribed, digest: digest, textCheck: check(of: text))
     }
 

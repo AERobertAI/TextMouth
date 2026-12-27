@@ -75,7 +75,7 @@ package enum SubRipReader {
     /// around them allowed.
     private static func isCueNumber(_ line: TimedTextMarkup.Line) -> Bool {
         let number = TimedTextMarkup.trimmingSpacesAndTabs(line)
-        return !number.isEmpty && number.allSatisfy(TimedTextMarkup.Byte.isDigit)
+        return !number.isEmpty && number.allSatisfy(Ascii.isDigit)
     }
 
     /// Whether `line` is a timing line whose start and end both read.

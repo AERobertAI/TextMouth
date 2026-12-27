@@ -218,6 +218,31 @@ package final class RARKeys {
 
 // MARK: - Cipher and MAC
 
+/// CBC state for one encrypted RAR header, member or 7z stream.
+/// Pieces can end anywhere, including partway through a block.
+struct ArchiveCBC {
+    private let key: [UInt8]
+    private var iv: [UInt8]
+    private var carried: [UInt8] = []
+
+    /// Start a new chain at this header's or stream's IV.
+    init(key: [UInt8], iv: [UInt8]) {
+        self.key = key
+        self.iv = iv
+    }
+
+    /// Decrypt complete blocks, keeping the last encrypted block as the
+    /// next IV and any trailing bytes for the following piece.
+    mutating func decrypt(_ piece: [UInt8]) throws -> [UInt8] {
+        if carried.isEmpty { carried = piece } else { carried += piece }
+        guard carried.count >= RARCrypto.blockSize else { return [] }
+        let plain = try RARCrypto.decryptCBC(carried[...], key: key, iv: iv)
+        iv = Array(carried.prefix(plain.count).suffix(RARCrypto.blockSize))
+        carried = Array(carried.dropFirst(plain.count))
+        return plain
+    }
+}
+
 /// The cipher and MAC steps of RAR's encryption.
 package enum RARCrypto {
     /// AES's block size, which encrypted data comes in whole numbers of.

@@ -9,53 +9,6 @@ import TextMouthBase
 // "multimedia" mode that predicts sound samples. The stream holds no end
 // marker for a member: it ends when the size its header declares is out.
 
-// MARK: - Code lengths
-
-/// Reads RAR 2.0's code-length table (rardecode's `readCodeLengthTable20`).
-private enum RAR20CodeLengths {
-    /// How many symbols the table of code lengths has.
-    private static let lengthSymbolCount = 19
-
-    /// Reads one code length for each of the first `count` elements of
-    /// `lengths`. Each length read is added to the one already there,
-    /// modulo 16; a block that starts afresh has zeroed them first.
-    static func read(into lengths: inout [UInt8], count: Int, from reader: inout RARBitReader) throws {
-        var lengthLengths = [UInt8](repeating: 0, count: lengthSymbolCount)
-        for index in 0..<lengthSymbolCount {
-            lengthLengths[index] = UInt8(truncatingIfNeeded: try reader.readBits(4))
-        }
-        let lengthTable = RARHuffman(codeLengths: lengthLengths[...])
-
-        let end = min(count, lengths.count)
-        var index = 0
-        // Every pass reads a symbol, so the input bounds the loop.
-        while index < end {
-            let symbol = try lengthTable.readSymbol(&reader)
-            if symbol < 16 {
-                lengths[index] = (lengths[index] &+ UInt8(symbol)) & 0x0F
-                index += 1
-            } else if symbol == 16 {
-                // Repeat the length before, 3 to 6 times.
-                guard index > 0 else { throw RARError.damaged(.lengthTable) }
-                let runEnd = min(index + (try reader.readBits(2)) + 3, end)
-                let value = lengths[index - 1]
-                while index < runEnd {
-                    lengths[index] = value
-                    index += 1
-                }
-            } else {
-                // Zeros: 3 to 10 of them for 17, 11 to 138 for 18.
-                let run = symbol == 17 ? try reader.readBits(3) + 3 : try reader.readBits(7) + 11
-                let runEnd = min(index + run, end)
-                while index < runEnd {
-                    lengths[index] = 0
-                    index += 1
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Lempel-Ziv blocks
 
 /// The Lempel-Ziv half of RAR 2.0 (rardecode's `lz20Decoder`).
@@ -75,7 +28,7 @@ private struct RAR20LZ {
     /// Reads a block's tables into the member's code lengths, and builds
     /// them (rardecode's `lz20Decoder.init`).
     mutating func start(_ reader: inout RARBitReader, codeLengths: inout [UInt8]) throws {
-        try RAR20CodeLengths.read(into: &codeLengths, count: Self.tableSize, from: &reader)
+        try RARCodeLengths.read20(into: &codeLengths, count: Self.tableSize, from: &reader)
         mainTable.build(codeLengths: codeLengths[0..<Self.mainSize])
         offsetTable.build(codeLengths: codeLengths[Self.mainSize..<Self.mainSize + Self.offsetSize])
         lengthTable.build(codeLengths: codeLengths[Self.mainSize + Self.offsetSize..<Self.tableSize])
@@ -175,7 +128,7 @@ private struct RAR20Audio {
     mutating func start(_ reader: inout RARBitReader, codeLengths: inout [UInt8]) throws {
         channelCount = try reader.readBits(2) + 1
         if currentChannel >= channelCount { currentChannel = 0 }
-        try RAR20CodeLengths.read(into: &codeLengths, count: Self.tableSize * channelCount, from: &reader)
+        try RARCodeLengths.read20(into: &codeLengths, count: Self.tableSize * channelCount, from: &reader)
         for channel in 0..<channelCount {
             tables[channel].build(codeLengths: codeLengths[channel * Self.tableSize..<(channel + 1) * Self.tableSize])
         }
