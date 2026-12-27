@@ -114,7 +114,7 @@ Books open in a reader are read first, and each such reader then quietly shows t
 An EPUB's page-break element keeps its words: its own text is skipped only when it is no more than its page's label, the page's number and perhaps a caption of up to 32 characters, and any longer or other text in it is read, after its page marker.
 An element with no aria-label or title that holds more than that begins no page.
 DAISY 2.02 follows the same rule for what a page entry points at.
-A Word 6 or Word 95 document, which textutil read until version 0.4.1, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
+A Word 6 or Word 95 document, read by version 0.4.1 or later, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
 
 ### How the launch that adds pages treats your text
 <!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift -->
@@ -135,13 +135,12 @@ A page of a scanned PDF that text recognition can't read again, or reads with cl
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
-A Word document older than Word 6, which textutil reads, whose pages textutil couldn't read is tried again at the next launch, then keeps its text without pages until Redo Text Extraction.
 The debug log records a PAGES_REPLACED_TEXT line naming each copy kept, a PAGES_SKIPPED_CHANGED_TEXT line for each book that keeps its text, and one PAGES_UPGRADE_SUMMARY line counting the books given pages, replaced keeping a copy, kept as changed, skipped, and failed.
 
 ### Rich text and Word books read again
 <!-- id: rich-text-word-books-read; keys: .doc, .docx, RTF, OpenDocument, page reader version; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-A rich text, rich text with attachments, or Word 97-2003 book was read again once at the first launch of version 0.3.1, when TextMouth's own reader replaced textutil for it, and gained the headings and pages that reader finds.
+A rich text, rich text with attachments, or Word 97-2003 book was read again once at the first launch of version 0.3.1, when TextMouth's own reader replaced Apple's textutil for it, and gained the headings and pages that reader finds.
 At the first launch of version 0.4.0, every rich text, rich text with attachments, Word 97-2003, Word, OpenDocument text, and Word 2003 XML book is read again once more, for what the readers now find:
 
 - hidden text and tracked deletions left out,

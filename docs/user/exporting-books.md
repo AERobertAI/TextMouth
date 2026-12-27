@@ -290,7 +290,7 @@ The document's properties hold the book's title, its author when the library has
   One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, textutil, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
 
 Word 97-2003 (.doc) is made by Apple's writer from TextMouth's RTF, so it holds the same text.
 Its headings are larger and bold but plain text, so Word's navigation pane does not list them.
