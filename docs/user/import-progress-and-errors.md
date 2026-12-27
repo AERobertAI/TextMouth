@@ -117,20 +117,20 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - Once the library with the book is saved, TextMouth removes the sent file by itself.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift -->
 
-- Cancel says at once what it will do, on the overlay, and VoiceOver says it:
-  - "Cancelling..." before the first book is under way;
-  - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
-  - "Cancelling after this book..." when that book finishes first.
+- When you press Cancel, VoiceOver reads the same line the overlay shows.
+  - You hear "Cancelling..." before the first book starts, while checking a package or while identifying an EPUB.
+  - "Cancelling now..." means the current book will stay out of the library.
+  - "Cancelling after this book..." means the current book finishes first.
 - For a single file, VoiceOver then says "Import cancelled." or, if the book came in, "Finished importing…".
 - Files, packages, and web pages that still wait when you press Cancel are not imported.
   On the iPhone this includes files still being copied or waiting for the picker to close.
   Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
-- Which is said follows the file's name and its step.
-  - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
+- Once TextMouth knows the book's format, it follows that format even when the name suggests another.
+  - "Cancelling now..." applies while unpacking an archive or a compressed file, converting audio, or reading a PDF or other book page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, saved emails, TTML, and comic and picture books.
-  - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, WebVTT, SubRip, LRC, and an audio file TextMouth plays as it is.
+  - An EPUB, plain text, Markdown, HTML, a web archive, SSML, WebVTT, SubRip, LRC and an audio file TextMouth plays as it is finish first.
 - Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
   It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
 - Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
@@ -138,8 +138,8 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - For an archive cancelled partway through a batch, the alert says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   While copying DAISY audio, TextMouth checks for Cancel before each track and at the end of the conversion.
-- Known wrong (FU48): the name is only a guide.
-  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
+- An eBraille book named .epub stops when you cancel it.
+  An EPUB opened from its .opf file finishes reading its text.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 - On the iPhone, while an import runs, Speak Import Progress is in the reader's Book Actions, and the button Progress in the toolbar of Settings opens a sheet that offers it.

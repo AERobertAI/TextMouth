@@ -270,12 +270,19 @@ extension LibraryViewModel {
     /// private, so a recording's save queues the same way
     /// (LibraryViewModel+Recording).
     func enqueueImport(_ operation: @escaping @Sendable () -> Void) {
+        let progress = importProgress
         importOperationQueue.enqueue(whileHeld: { [weak self] in
             guard let self else { return }
             DispatchQueue.main.async {
                 self.importProgress.show(Self.importWaitingForMoveMessage)
             }
-        }, operation)
+        }) {
+            // Keep the format in step order on the same queue as the
+            // book's start and its progress, including inside a batch.
+            ImportRun.$recognizedFormat.withValue({ format in
+                DispatchQueue.main.async { progress.recognized(format) }
+            }, operation: operation)
+        }
     }
 
     /// A recording or typed book has no other source to import again.

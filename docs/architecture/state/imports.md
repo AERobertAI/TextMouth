@@ -45,7 +45,7 @@ An import in progress.
   Only the import checks; every later read is lenient (AudioManifest.read(inAudioFolder:)).
 
 ## Import progress
-<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift -->
 
 Import progress (FR10): what the import overlay shows, and what VoiceOver hears of an import.
 
@@ -73,13 +73,14 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
   Cancel calls `cancel()`.
   `endHoldingAnnouncement(_:chapterNaming:)` clears the progress and returns `ImportEndWords` for the caller to deliver or hold with a duplicate.
-  What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
-  - `.atNextStep`, before any book is under way: "Cancelling...";
-  - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
-  - `.afterThisBook`, otherwise: "Cancelling after this book...".
+  The overlay and VoiceOver use `ImportProgressWording.cancelling(_:)` with the same `ImportProgressState.cancelEffect` (B60).
+  - `.atNextStep`, before a book starts or while its kind is uncertain, says "Cancelling...".
+  - `.stopsNow` says "Cancelling now..." when `BookUnderWay.cancelStopsIt` is true.
+  - `.afterThisBook` says "Cancelling after this book..." otherwise.
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
-  Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
-  Judging by the file's name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
+  The queue binds `ImportRun.recognizedFormat` so that each book uses its reader's `stopsAtCancelWhileReadingText` once the kind is known.
+  Until then the overlay uses `BookFormat.readingStopsAtCancel(fileNamed:)` for unambiguous names, including compressed files and PDFs.
+  A package check or an EPUB whose format has yet to be read gives no promise about finishing the current book.
   `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
   For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.

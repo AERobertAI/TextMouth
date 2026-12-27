@@ -65,6 +65,29 @@ final class EBrailleImportTests: XCTestCase {
 
     // MARK: - The Book a File Makes
 
+    /// A real queued import must tell the overlay when the package
+    /// document overrides .epub. Stop just before reading the staged text.
+    @MainActor
+    func testCancelOfBrailleNamedEPUBStopsThisBook() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB grade 2"]), named: "Reports.epub", for: self)
+        let model = LibraryViewModel(initializeServices: false)
+        let queue = model.importOperationQueue
+        let stop = queue.currentCancellation
+        queue.stepObserver = { step, _ in
+            guard step == .readingText else { return }
+            DispatchQueue.main.sync {
+                XCTAssertEqual(model.importProgress.state.cancelEffect, .stopsNow)
+            }
+            stop.cancel()
+        }
+        defer { queue.stepObserver = nil }
+        model.importSingleFileAsync(from: source, toFolder: folderPath)
+        waitForQueuedImports(in: model)
+        XCTAssertTrue(stop.isCancelled)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+    }
+
     /// A packaged `.ebrl` file imports as a braille book titled and written by
     /// its package, read with the table the package names rather than the
     /// Braille setting's, with no braille file characters, and offered the

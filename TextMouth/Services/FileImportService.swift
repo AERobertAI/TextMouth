@@ -1566,6 +1566,7 @@ enum FileImportService {
             // specification warns may not be recognized (§4.7), is a braille
             // book, not an EPUB (FMT40): its package document says so.
             let format = BookFormat.promotingEBraille(detected, at: sourceURL)
+            ImportRun.recognizedFormat?(format)
             // A Pages, Keynote, or Numbers document kept as a package is a
             // folder, which this import neither copies nor checks as one
             // file: it is refused before anything is read, with how to get
@@ -2719,6 +2720,8 @@ enum FileImportService {
             return ReadableContent(index: analysis.index)
         }
 
+        // A .tmb can first reveal its reader here, after identification.
+        ImportRun.recognizedFormat?(book.format)
         try run.begin(.readingText, in: book.tmbDirectory)
         // A book read page by page (pictures of pages, FMT34) says how many
         // of its pages are read, which the overlay counts as it counts the
