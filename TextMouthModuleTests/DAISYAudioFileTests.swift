@@ -279,6 +279,20 @@ final class DAISYAudioFileTests: XCTestCase {
 
     // MARK: - A Large Track
 
+    /// A text file just past the bound is a size refusal on both devices.
+    func testASmallTextLimitNamesTheFileAndLimit() throws {
+        let zip = try makeTemporaryZip(prefix: "DAISYSize", entries: ["track.smil": Data(count: 11)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+        let limits = ArchiveEntryLimits(audio: 100, text: 10)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(limits) {
+            try provider.readFile(at: "track.smil")
+        }) { error in
+            XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "track.smil", limit: 10))
+            XCTAssertEqual(error.localizedDescription, "“track.smil” is too large. TextMouth reads up to \(ArchiveFigures.size(10)) per file.")
+        }
+    }
+
     /// A track may be larger than a file that is read whole: it is copied a
     /// part at a time, and never held in memory (B190).
     func testATrackMayBeLargerThanAFileReadWhole() throws {

@@ -3433,6 +3433,162 @@
         }
       }
     },
+    "archiveEntry.tooLarge" : {
+      "comment" : "A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حجم الملف «%@» كبير جدًا. يقرأ TextMouth ما يصل إلى %@ لكل ملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ফাইলটি খুব বড়। TextMouth প্রতি ফাইলে সর্বোচ্চ %@ পড়তে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ ist zu groß. TextMouth liest bis zu %@ pro Datei."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is too large. TextMouth reads up to %@ per file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» es demasiado grande. TextMouth lee hasta %@ por archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اندازهٔ «%@» بیش از حد بزرگ است. TextMouth از هر فایل حداکثر %@ می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » est trop volumineux. TextMouth lit jusqu’à %@ par fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ ״%@״ גדול מדי. TextMouth יכול לקרוא עד %@ לכל קובץ."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” बहुत बड़ी है। TextMouth हर फ़ाइल में ज़्यादा से ज़्यादा %@ पढ़ सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” terlalu besar. TextMouth dapat membaca hingga %@ per file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» è troppo grande. TextMouth legge fino a %@ per file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は大きすぎます。TextMouth が読み込めるのは、ファイルごとに %@ までです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” 파일이 너무 큽니다. TextMouth는 파일당 최대 %@까지 읽을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’ is te groot. TextMouth leest maximaal %@ per bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik „%@” jest za duży. TextMouth czyta do %@ na plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” é grande demais. O TextMouth lê até %@ por arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» слишком велик. TextMouth читает до %@ на файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” är för stor. TextMouth läser upp till %@ per fil."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” มีขนาดใหญ่เกินไป TextMouth อ่านได้สูงสุด %@ ต่อไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” çok büyük. TextMouth her dosyada en fazla %@ okuyabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» завеликий. TextMouth читає до %@ на файл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ بہت بڑی ہے۔ TextMouth ہر فائل میں زیادہ سے زیادہ %@ پڑھ سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” quá lớn. TextMouth đọc được tối đa %@ cho mỗi tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”过大。TextMouth 每个文件最多可读取 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」太大。TextMouth 每個檔案最多可讀取 %@。"
+          }
+        }
+      }
+    },
     "asyncBridge.readingThisAudio" : {
       "comment" : "The work of an audio read, as the object of \"TextMouth stopped\": \"TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.\"",
       "extractionState" : "manual",

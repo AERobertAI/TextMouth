@@ -672,13 +672,10 @@ final class DAISYMalformedXMLTests: XCTestCase {
             "ZIPFoundation's own error is logged once: \(lines)"
         )
 
-        // A file past its limit: damage, with its own reason, nothing logged as a ZIP error.
+        // A file past its limit keeps its own error, with nothing logged as ZIP damage.
         let overflow = ArchiveEntryOverflow.pastLimit(path: marker, limit: 10)
         XCTAssertThrowsError(try provider.withinBounds(of: entry, { () throws -> Void in throw overflow })) { error in
-            XCTAssertEqual(
-                error.localizedDescription,
-                DAISYParserError.malformedXML(file: marker, reason: overflow.reason).localizedDescription
-            )
+            XCTAssertEqual(error as? ArchiveEntryOverflow, overflow)
         }
     }
 

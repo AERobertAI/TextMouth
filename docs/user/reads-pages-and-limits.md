@@ -213,6 +213,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
   A KFX book's pictures count toward the 64 MB; the parts in a .kfx-zip may hold 64 MB each, and 256 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
+  If one is larger, the message names the file and gives the limit.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
   In a ZIP that a password protects, an audio file may hold up to 256 MB.
   If the book stays locked in the library, TextMouth can unlock up to 512 MB in all.

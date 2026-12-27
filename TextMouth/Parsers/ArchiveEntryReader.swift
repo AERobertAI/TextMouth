@@ -38,12 +38,27 @@ package enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
     }
 
     package var errorDescription: String? {
-        PackageDamage.message(file: path, reason: reason, container: .archive)
+        if case .pastLimit(let file, let limit) = self {
+            return ArchiveEntryWording.tooLarge(file, limit: limit)
+        }
+        return PackageDamage.message(file: path, reason: reason, container: .archive)
     }
 
     /// The error in English for the debug log (FR34).
     package var logDescription: String {
-        PackageDamage.logMessage(file: path, reason: reason, container: .archive)
+        if case .pastLimit(let file, let limit) = self {
+            return "“\(file)” is too large. TextMouth reads up to \(limit) bytes per file." // l10n: no (debug log)
+        }
+        return PackageDamage.logMessage(file: path, reason: reason, container: .archive)
+    }
+}
+
+/// A size refusal applies even to an intact copy of the file.
+private enum ArchiveEntryWording {
+    /// Names the entry and the limit for its kind.
+    static func tooLarge(_ file: String, limit: Int64) -> String {
+        // Translators: A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.
+        InterfaceText.line("archiveEntry.tooLarge", "“\(file)” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file.")
     }
 }
 
