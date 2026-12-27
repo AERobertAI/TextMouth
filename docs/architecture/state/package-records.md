@@ -159,8 +159,9 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
 
 - How others observe it: the launch metadata refresh never replaces a recorded field (the metadata reader's version, above).
   MetadataEditorWording.fieldLabel(_:for:in:) (Views/Reader/MetadataEditorView.swift) adds MetadataEditorWording.editedByHand, "edited by hand", to the accessibility label of a recorded field's control, as in "Book title, edited by hand".
-  EPUBMetadataEditor and AudioMetadataEditor take the recorded fields in `editedByHand`. LibraryBookInfoSheet reads them from its book.
-  The Library window passes the fields to both editors. ReaderBookInfoSheet (Views/Reader/ReaderView.swift) observes the reader and passes the fields from its copy of the book, which every save of the row brings up to date.
+  The Library window passes the recorded fields to EPUBMetadataEditor and AudioMetadataEditor in `editedByHand`.
+  LibraryBookInfoSheet reads the fields from its book.
+  ReaderBookInfoSheet (Views/Reader/ReaderView.swift) observes the reader and passes the fields from its copy of the book, which every save of the row brings up to date.
   For an episode or article in its feed (Book.hasReadOnlyBookInfo) it shows the read-only FeedItemBookInfoSheet, and for any other plain text, Markdown, or HTML book LibraryBookInfoSheet, which reads the reader's copy.
 
 ## The reading state of a record and its row
