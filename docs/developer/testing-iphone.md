@@ -46,9 +46,9 @@ Tests that act as a person does find what tests of the parts miss.
   `PhoneLifeCycleReopeningTests` checks from the life cycle that the crashed book's key is gone after the verdict (see The crash guard in [The two apps and the platform folders](../architecture/platforms.md)).
 
 ### Running the phone area
-<!-- id: running-phone-area; keys: make test-area, run-area.py, train request, os(iOS), Mac build; src: Scripts/test/run-area.py, Scripts/test/areas.conf, Makefile -->
+<!-- id: running-phone-area; keys: make test-area, run-area.py, os(iOS), Mac build; src: Scripts/test/run-area.py, Scripts/test/areas.conf, Makefile -->
 
-- It runs like any area: `make test-area AREAS="phone"`, `Scripts/test/run-area.py phone`, or a train request with `--areas phone` (see [Reusable test tools](testing-tools.md)).
+- `make test-area AREAS="phone"` and `Scripts/test/run-area.py phone` both run the area.
 - It tests the Mac's build.
   A rule written under `#if os(iOS)` that has no plain type behind it is not reached here.
 
@@ -212,18 +212,17 @@ The rule:
   What else sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
 
 ## Type-checks and tests
-<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock, build train; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/PhoneVoiceModelTests.swift -->
+<!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/PhoneVoiceModelTests.swift -->
 
 - `make typecheck-ios` and `make typecheck-mac` build the app's sources alone, in a package of their own.
   They compile no test file.
 - `make typecheck-tests` compiles the Mac's hosted tests too.
   It builds the app and `TextMouthProductionTests` (the folder of that name and the files of `TextMouthTests/Sources/Tests` that `project.yml` lists for it) with SwiftPM and `swift build --target TextMouthProductionTests`.
   It links each test bundle, so one that does not link fails the run, and runs nothing.
-  Run it, once for a batch and after committing, before asking the build train for a build.
   `make typecheck-tests REF=<commit>` checks that commit from any worktree.
   It takes the heavy-work lock itself, so never wrap it in `run_locked.py`.
   A run takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait for the lock.
-  Its errors read as the train's do (file, line, message), and its summary is in `build/typecheck/results/` of the main checkout.
+  The summary in `build/typecheck/results/` of the main checkout gives the file, line and message for each error.
 - `TextMouthiOSUITests` can be type-checked on this Mac without the iOS runtime, because Xcode's iPhone Simulator SDK and its XCTest are enough (`xcrun --sdk iphonesimulator --show-sdk-path`).
   It touches nothing and builds no app.
   Run it under the heavy-work lock:
@@ -233,10 +232,7 @@ The rule:
   It would have found the unterminated string of run 42947183810 in seconds.
   `make typecheck-ios` does not cover these files, nor `TextMouthiOSTests`: it builds the app's sources alone.
 - `make typecheck-ios-tests` compiles `TextMouthiOSTests` for iOS, with the Mac test files it shares (see [Mac tests the iPhone shares](testing-iphone-shared.md)), and the interface bundle `TextMouthiOSUITests`, so the `swiftc` step above is not needed when it runs.
-- So, apart from those two targets and that command, a compile error in a test file is found only by a build that builds the tests.
-  - For `TextMouthProductionTests`, `make typecheck-tests` finds it before a train does, and the build train finds it otherwise.
-  - For `TextMouthiOSTests` and `TextMouthiOSUITests`, `make typecheck-ios-tests` does.
-- After changing a test file, run `make typecheck-tests` before requesting a train for it.
-  Do not take a clean `make typecheck-mac` or `make typecheck-ios` as a sign that its tests compile.
+- A clean `make typecheck-mac` or `make typecheck-ios` says nothing about tests.
+  Agents use [the quick check](testing-github-list.md#an-agents-parts) on every platform that builds the changed tests.
 
 The Mac test files the iPhone's unit bundle shares, their fences, the census, and the planner are in [Mac tests the iPhone shares](testing-iphone-shared.md).

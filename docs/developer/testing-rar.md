@@ -5,7 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 The reader is described in [Imports: RAR archives](../architecture/state/imports-rar.md).
 
 - The classes are in the `rar` area of `Scripts/test/areas.conf`.
-  Run it with `python3 Scripts/test/run-area.py rar`, and ask for it by `--areas rar` in a train.
+  Run it with `python3 Scripts/test/run-area.py rar`.
 - The shared parts have a class each: `RARBitReaderTests`, `RARHuffmanTests`, `RARWindowTests`, `RARUnpackerTests`, and `RARFiltersTests`.
   The legacy decoders have `RARLegacyDecoderTests`, `RARPPMdModelTests`, `RARVMTests`, and `RAR3FilterTests`.
 - The container and its crypto are `RARArchiveTests` and `RARCryptoTests`, and the app's half is `RARImportTests`: the stand-in, a .cbr comic, a protected archive through the unlock flow, and a RAR archive of books.

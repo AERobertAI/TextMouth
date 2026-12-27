@@ -1,7 +1,7 @@
 """Tests of testkit.parse_areas: how Scripts/test/areas.conf is read.
 
 areas.conf merges as a union (.gitattributes), so two branches that each add the same class to one area leave it listed
-twice there; such a repeat must count once rather than make every train and run-area.py refuse the file (November 25,
+twice there; such a repeat must count once rather than make run-area.py refuse the file (November 25,
 2026: a merged sync branch listed SyncFormatTests twice in [sync]).
 """
 import tempfile

@@ -85,7 +85,7 @@ MISSING_MARKER = "module file ... not found"
 MISSING_SCAN = re.compile(r"Failed to query serialized dependencies at '[^'\n]*\.scan'[^\n]*No such file or directory")
 # What a retry's note and a summary call the missing-scan failure.
 MISSING_SCAN_MARKER = "Failed to query serialized dependencies ... .scan ... No such file or directory"
-# What a train's summary says when the iPhone build's only errors are a cache failure (any kind).
+# What the standalone suite says when the iPhone build's only errors are a cache failure (any kind).
 STALE_SENTENCE = ("the runner's module cache failed the build (it was stale, made on another runner image, or lacked a module "
                   "or a dependency scan its build database claims), not this branch's code; nothing to fix in any file")
 # How long a call to xcodebuild or xcode-select may take, in seconds.

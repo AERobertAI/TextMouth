@@ -45,9 +45,8 @@ undefined symbols or its last lines.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
 XCTest and nothing of the app), in a second build of the same package: a compile
-error in an interface test is then found here, not first on GitHub, where it fails
-a whole train. The one command covers both iPhone bundles, so no train request
-can skip the interface tests' check. Do this before asking the build train for a build.
+error in an interface test is then found before the run on GitHub.
+The one command checks both iPhone bundles.
 
 The census (`--census`, iOS only) reads `import AppKit` as `import UIKit` in
 the copy, so that every AppKit name a file uses is reported, instead of the
@@ -59,7 +58,7 @@ With `--worktree` the copy is made from the working tree's tracked and new files
 checked before it is committed; `--ref` still checks a commit.
 
 Every run takes the Mac's heavy-work lock first (Scripts/agents/heavy_lock.py),
-which the build train takes too, so no two heavy jobs ever run at once. A run
+so heavy jobs run one at a time. A run
 takes about two minutes. Its results go to the main checkout's gitignored
 build/typecheck/results/, one folder per run: summary.md and errors.txt.
 
@@ -90,7 +89,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-# The heavy-work lock, shared with the build train, and the main checkout's finder:
+# The heavy-work lock and the main checkout's finder:
 # Scripts/agents/heavy_lock.py and repo_paths.py beside this script's own folder
 # (python3 -I leaves both out of sys.path).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
@@ -931,11 +930,8 @@ let package = Package(
 """)
 
 
-# What a Mac check's summary says above the warnings it lists. make check fails on any Swift warning in the Mac app and
-# its tests, and so does the build train (TL56), which compile what the Mac checks compile; neither reads the iPhone
-# build's warnings, so the iPhone's checks do not say it.
-MAC_WARNINGS_FAIL = ("Any Swift warning fails make check and the build train (TL56), so fix each one; warnings.txt "
-                     "lists them all.")
+# Only the Mac warning check follows the release gate (TL56).
+MAC_WARNINGS_FAIL = "Any Swift warning fails make check. Fix each one listed in warnings.txt."
 
 
 def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, platform="ios"):
@@ -1400,12 +1396,11 @@ def main(argv):
     tree_choice.add_argument("--worktree", action="store_true",
                              help="check the working tree's tracked and new files instead of a commit (uncommitted work too)")
     parser.add_argument("--agent", default=os.environ.get("BBS_AGENT", "someone"), help="who runs it, for the lock and the results' folder")
-    # Three hours, as run_locked.py waits: since November 8, 2026 heavy jobs run strictly one
-    # after the other, with an hourly train first in line, so a wait of an hour could run out.
+    # Allow for earlier callers holding the heavy lock, as run_locked.py does.
     parser.add_argument("--wait", type=float, default=180, help="minutes to wait for the heavy-work lock")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--ios-target", default="26.0")
-    parser.add_argument("--no-lock", action="store_true", help="for a caller that already holds the lock (the build train)")
+    parser.add_argument("--no-lock", action="store_true", help="for a caller that already holds the lock")
     parser.add_argument("--quiet", action="store_true", help="print only the summary")
     args = parser.parse_args(argv)
     if args.census and args.platform != "ios":
@@ -1465,7 +1460,7 @@ def main(argv):
                 print(f"typecheck: {advice}", file=sys.stderr)
             return 3
     if args.no_lock and (advice := disk_advice()):
-        # A caller holding the lock itself (the train) skipped the start guard, so look here.
+        # A caller holding the lock itself skipped the start guard, so look here.
         print(f"typecheck: {advice}", file=sys.stderr)
     # The folders this run uses are marked from here, so that a holder waiting for disk never removes them.
     marks = contextlib.ExitStack()

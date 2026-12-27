@@ -11,7 +11,7 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 - [`.claude/skills/doc-library/SKILL.md`](.claude/skills/doc-library/SKILL.md): find and check a doc section; `doclib affected` for a branch.
 - [`.claude/skills/agent-bbs/SKILL.md`](.claude/skills/agent-bbs/SKILL.md): the message board the agents coordinate through.
 - [`.claude/skills/issue-library/SKILL.md`](.claude/skills/issue-library/SKILL.md): the issue tracker, one file per issue in `Issues/`.
-- [`docs/agents/working-with-agents.md`](docs/agents/working-with-agents.md): the board, and making each train count.
+- [`docs/agents/working-with-agents.md`](docs/agents/working-with-agents.md) covers the board and the line for heavy work.
 - [`docs/agents/history.md`](docs/agents/history.md): earlier campaigns' status, and the stories behind these rules.
 - [`TODO-2026-09-04.md`](TODO-2026-09-04.md): the record of every merge; the open items are in `Issues/`.
 - [`AGENT-NOTES-2026-10-04.md`](AGENT-NOTES-2026-10-04.md): what agents left unverified; read it before a documentation pass.
@@ -24,7 +24,7 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 ## The user's standing rules
 
 - Never run `make install` or `make install-ios`: the user runs them when told.
-- Task agents never push, except to `TestBuild` through the train tools.
+- Task agents never push, except to `TestBuild` through the list's tools.
   Only the orchestrator pushes main and its version tags, and only at a version bump it judges a fairly stable release: a green full Mac suite on that tree, `make check` passed, and nothing private in the commits (no path under `build/`, `humanQuestions/`, or `humanReports/`).
 - `github_run.py`'s workflow guard is on: a change to `.github/workflows/` or `.github/actions/` runs on `TestBuild` only after it is on GitHub's main, so it ships with a release push after an outside review.
 - Nothing on this Mac may start an iPhone simulator: the iPhone tests run on GitHub, and `make typecheck-ios` needs only Xcode's SDK.
@@ -59,23 +59,22 @@ The agent:
    It reads this file, its brief, its issue (`issuelib show ID`), and the documents the brief names.
    It registers on the board as its slug with `python3 .claude/skills/agent-bbs/scripts/bbs.py register <slug> --role "<one line>" --branch <branch> --files <paths or 'quoted globs'>`, which prints the rules in force, then runs `bbs claims` and `bbs read --last 10`.
    `bbs protocol` prints the full rules.
-2. Reads its inbox (`bbs inbox <slug> --unread`) before every commit, train request, and report.
+2. Reads its inbox (`bbs inbox <slug> --unread`) before every commit, compile, and report.
    It posts what another agent has to act on, and no commits: a `finding` with `--file <path>` for a problem in files it does not own (never fixing it), and a `question` when a decision touches another agent's work.
    It ends with `done: <branch>` and `bbs release <slug> --all`; posts are short, and the board's topic limit is 200 characters.
    In `Issues/` it may comment on any existing issue (`issuelib comment ID TEXT --as <slug>`), and set its own in-progress or blocked.
-3. Tests through the build train and never builds on its own: it commits, runs `make typecheck-tests REF=<commit>`, and queues `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming everything its change could break.
-   A new screen needs an interface test that opens and leaves it: one without closed by itself.
-   It waits with one background `python3 -I Scripts/agents/wait-for-result.py --agent <slug>`.
-   [Making each train count](docs/agents/working-with-agents.md) has the rest; [Tests on GitHub Actions](docs/developer/testing-github.md) says how to read a result.
-   A new test file needs `make generate` and the committed `project.pbxproj`, which the train regenerates and so never notices missing.
+3. Commits, compiles with the quick check in its brief and prepares [its parts of the shared list](docs/developer/testing-github-list.md#an-agents-parts).
+   The orchestrator sends the list.
+   A new screen needs an interface test that opens and leaves it.
+   A new test file needs `make generate` and the committed `project.pbxproj`.
 4. Commits one logical change at a time, each message ending with the attribution the session's own instructions give, and leaves files outside its task alone except for a hook its brief names.
    A line a person reads or hears is an `InterfaceText.line` call in a `…Wording` enum, then `make l10n-sync`, and translates it into all 24 languages (`l10n.py todo`, `apply`) before merging: [Localizing TextMouth's code](docs/developer/localization.md).
    It edits no `*.md` file, with two exceptions: it fixes the citations of any page its change leaves stale, when the change renames or removes a path or type that page cites (`doclib stale` lists them), and it adds one line to the doc-library `SKILL.md` for a new subcommand.
    The rest of the docs stay the documentation pass's, from the agent's report.
 5. Before reporting, rebases onto `main`, keeping both sides of adjacent-line conflicts (common in `ConfigService`, `SettingsViewModel`, `MenuCommands`, and the config test fixtures).
-   It type-checks the tests, requests one last train naming every area its change touches, records that train's exact `Executed N tests, with S tests skipped and F failures` line, and releases its claims.
-   When its change could alter the Release build or the app's size, it also runs `make check` (The make check gate, in [Building TextMouth](docs/developer/building.md)).
-6. Reports: the branch; the commits with hashes and subjects; the files changed; the train's exact result; what it could not verify; its decisions and assumptions; what the iPhone got, or why not; and its findings posted on the board.
+   It checks the final commit, updates the parts file and releases its claims.
+   It flags any change to the Release build or the app's size for the orchestrator's [`make check` gate](docs/developer/building.md).
+6. Reports its branch, commits with hashes and subjects, files changed, checks, parts file, results to date, what it could not verify, decisions and assumptions, what the iPhone got or why not, and any findings posted on the board.
    It also reports the documentation wording its changes need, naming the page under `docs/` each sentence belongs on, and the sections `doclib affected` lists for its branch.
 
 ## Lessons that cost time

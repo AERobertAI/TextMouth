@@ -11,12 +11,11 @@ output folder, which the workflow uploads and the Mac downloads:
                     minutes, the reason when the build could not run at all, and a "Retried:" line when the build
                     ran twice (see below)
   ios-errors.txt    each compile or link error on a line of its own, "path:line:col: error: message", with the path
-                    relative to the repository root, as the Mac train's iOS census lists its errors (build-train.py
-                    reads both files)
+                    relative to the repository root
   ios.log           xcodebuild's whole output (both tries', when it ran twice)
 
-When the request asks for the app's size ("ios_size": true in .github/test-request.json, which `build-train.py request
---ios-size` and `run_suite.py --remote` set), the script then also builds the Release app for a device (Scripts/ios/app-size.py
+When the request asks for the app's size ("ios_size": true in .github/test-request.json),
+the script then also builds the Release app for a device (Scripts/ios/app-size.py
 says how) in the folder "device" inside the derived-data folder, which the workflow's cache keeps, and adds the measurement
 to ios-summary.txt as lines starting "Size: " (the headlines) and "Size detail: ". A device build that fails or outlives
 --size-limit-minutes adds one "Size: not measured" line and changes nothing else: the Simulator build's verdict stands.

@@ -76,7 +76,7 @@ An app that begins to use one of them (a widget, a Shortcuts action, the photo p
 - To learn whether a failure comes from a service that is off, send the same request with `"ios_services": "all"`.
 
 ## SpringBoard's crash and the second try
-<!-- id: springboard-crash-second-try; keys: TL49, RETRIED, Critical process SpringBoard crashed, DiagnosticReports, RERUN_SPRINGBOARD, SPRINGBOARD_REPORT, ios-ui-rerun.xcresult, install progress; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/merge_ios_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py -->
+<!-- id: springboard-crash-second-try; keys: TL49, RETRIED, Critical process SpringBoard crashed, DiagnosticReports, RERUN_SPRINGBOARD, SPRINGBOARD_REPORT, ios-ui-rerun.xcresult, install progress; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/merge_ios_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py -->
 
 On GitHub the simulator's SpringBoard can crash in Apple's own code for an app install's progress, before TextMouth runs, and XCTest then fails the running test with "Critical process SpringBoard crashed" (TL49).
 No fix is published, so `Scripts/agents/run-ios-ui-tests.py` gives such a test one more run, by name, after all the runs, when all of these hold:

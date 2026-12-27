@@ -254,11 +254,10 @@ class LocatedFatalErrorTests(unittest.TestCase):
         self.assertEqual(ios.parse_errors(MISSING_HEADER + "\n", RUNNER_ROOT),
                          ["TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'liblouis.h' file not found"])
 
-    def test_the_file_of_a_located_fatal_error_is_found_by_files_of_and_by_the_joined_count_a_train_reports(self):
+    def test_a_located_fatal_error_has_the_same_file_in_a_single_job_and_the_joined_count(self):
         errors = ios.parse_errors(MISSING_HEADER + f"\n{RUNNER_ROOT}/A.swift:1:2: error: x\n", RUNNER_ROOT)
         self.assertEqual(ios.files_of(errors), ["A.swift", "TextMouthBraille/TextMouthBrailleLibrary.c"])
-        # A train reports the count of the joined iPhone jobs (merge_ios_shards.join_build), which finds each error's
-        # file with a pattern of its own; the train's other readers (run_suite, build-train) take the same form.
+        # merge_ios_shards.join_build and run_suite need to count the same files.
         lines, joined = ios.merge_ios_shards.join_build({1: ["iOS build: FAILED"]}, {1: errors}, 1)
         self.assertEqual(joined, errors)
         self.assertIn("Errors in the app: 2 in 2 files", lines)
@@ -677,7 +676,7 @@ class SizeTests(unittest.TestCase):
             self.assertTrue(sizes[2].startswith(f"Size: iPhone app ({profile} build) App Store download, estimated"), sizes)
             self.assertIn("device build for the app's size", (out / "ios.log").read_text())
 
-    def test_the_lines_are_the_ones_the_trains_and_the_joins_read_back(self):
+    def test_the_join_reads_the_size_lines_back(self):
         summary, _, _ = self.run_main('{"ios_size": true}')
         sys.path.insert(0, str(AGENTS))
         import merge_ios_shards

@@ -66,8 +66,8 @@ A translation more than three times as long as an English of at least 12 charact
 - After a cut, `check` fails until the strings the code no longer has are gone.
   `prune` deletes the stale strings that hold no translation in any language and prints each ID; `prune --all` deletes every stale string, and `prune --dry-run` lists them and writes nothing.
   Each ID it deletes goes to `Scripts/l10n/retired-ids.txt`, so no later line is given it again.
-- `reach [--base REF] [--explain]` prints the hosted test classes that the branch's localization could break, for `build-train.py request --classes`.
-  The first line holds the Mac classes, comma-separated; the iPhone unit test classes follow on a line of their own, since a train names them by the area `phone`.
+- `reach [--base REF] [--explain]` prints the classes a branch's localization could break for [the shared list](testing-github-list.md#an-agents-parts).
+  The Mac classes come first, comma-separated, and the iPhone unit test classes follow on their own line.
   It finds the classes whose files hold an English text the branch localized (cut at its first interpolation, 12 characters or more), name a converted file (they read its source), or are what `run-area.py --changed` finds; `--explain` gives each reason.
 - `scan.py show FILE` lists, apart from the interface literals that are no call, each call whose note is missing or misplaced: a `comment:` argument, a call with no `// Translators:` line directly above it, and a line that holds two calls; `lint` refuses each.
 
@@ -207,7 +207,7 @@ A person or an agent follows these steps from the start.
 10. Check the whole:
     - `python3 -I -B Scripts/l10n/verify_packs.py`: the engine's lookup equals Apple's for every ID in the new language;
     - `python3 -I -B Scripts/l10n/l10n.py check` and the l10n tests (`make l10n-check` runs the first and `verify_packs.py`);
-    - an iPhone train that names `InterfaceTextShippedPackTests`;
+    - an `iphone-tests` part naming `InterfaceTextShippedPackTests`,
     - the full Mac suite;
     - `make check`, for the app's size against the limit (see [Building](building.md), the make check gate).
 11. Name the language in the opening of this page, in the list in [Settings](../user/settings.md) (the interface language), and in the changelog.
