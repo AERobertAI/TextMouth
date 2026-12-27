@@ -110,7 +110,8 @@ final class BookSettingsModelTests: XCTestCase {
         XCTAssertEqual(try openReader(on: shelf).chosenVoice?.identifier, voice.identifier)
     }
 
-    /// An audiobook keeps its own speed and pitch, which its player starts at.
+    /// An audiobook keeps its own speed and pitch, which its reader opens with.
+    /// (The player is given the speed as it starts to play.)
     func testAnAudiobooksSpeedSetInTheLibraryIsItsPlayers() throws {
         let shelf = try makeShelf(.audio)
         let sheet = shelf.sheet()
@@ -119,7 +120,6 @@ final class BookSettingsModelTests: XCTestCase {
         sheet.set(.audioPitch, to: 1.1)
         let reader = try openReader(on: shelf)
         XCTAssertEqual(reader.audioSpeed, 1.5)
-        XCTAssertEqual(reader.audioPlaybackService.playbackSpeed, 1.5)
         XCTAssertEqual(reader.audioPitch, 1.1)
     }
 

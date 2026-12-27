@@ -108,7 +108,7 @@ struct PhoneLibraryView: View {
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
     @State private var afterSheet: (@MainActor () -> Void)?
-    /// New Folder, Sort and Book Settings confirm only while this screen is here.
+    /// New Folder and Sort confirm only while this screen is here.
     @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.

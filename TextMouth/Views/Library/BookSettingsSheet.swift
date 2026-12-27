@@ -188,10 +188,12 @@ struct BookSettingsSheet: View {
         }
     }
 
-    /// One speed or pitch. An audiobook's speed is where VoiceOver lands.
+    /// One speed or pitch. An audiobook's speed is where VoiceOver lands: it
+    /// says whose settings these are, a sentence of its own, before its own hint.
     private func slider(_ slider: PlaybackScopeSlider) -> some View {
         let row = Row.slider(slider)
-        let hints = [row == landing ? model.openingHint : nil, slider.hint].compactMap { $0 }.filter { !$0.isEmpty }
+        let owner = row == landing ? model.openingHint.map(SentenceWording.endingSentence) : nil
+        let hints = [owner, slider.hint].compactMap { $0 }.filter { !$0.isEmpty }
         return PlaybackSlider(
             slider, words: slider.words(for: model.value(of: slider)), hint: SentenceWording.joined(hints),
             value: Binding(get: { model.value(of: slider) }, set: { model.set(slider, to: $0) }),

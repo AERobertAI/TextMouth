@@ -95,6 +95,7 @@ private struct MetadataEditorChrome<Fields: View>: View {
         }
         .frame(width: 450, height: 480)
         .navigationTitle(SentenceWording.labelled(BookSettingsWording.editDetails, title))
+        .escapeInFieldsPressesCancel()
         .background { VoiceOverFocus(returnsVoiceOverOnClose: true) }
     }
 
