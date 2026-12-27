@@ -166,7 +166,7 @@ The originals, and the original policy.
   It writes AUDIO_ORIGINALS_SWEPT, and AUDIO_ORIGINAL_REMOVAL_FAILED for an original the next sweep tries again.
 
 ## The filter presets
-<!-- id: filter-presets; keys: audio-filters.json, Apply Filter, Filter Presets, premade presets, ffmpeg chain, AudioFilterPreset, reset to defaults; src: TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift -->
+<!-- id: filter-presets; keys: audio-filters.json, Apply Filter, Filter Presets, premade presets, ffmpeg chain, AudioFilterPreset, reset to defaults; src: TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneFilterPresetsView.swift -->
 
 The filter presets.
 
@@ -177,6 +177,7 @@ The filter presets.
   A file that can't be used is preserved beside itself.
   One that arrives from another Mac while the premade presets stand in takes their place, the change made meanwhile refused (AudioFilterPresetError.fileArrived).
   The editor's Apply Filter (AudioEditorFilterSheet) and Storage settings' Filter Presets… (AudioFilterPresetsView) each make one, reading the file as they open.
+  On the iPhone, PhoneFilterPresetEditor uses a UITextField with smart quotes and dashes off for the chain, so the keyboard preserves its syntax.
   The file is looked up at each read and write (TextMouthPaths.audioFiltersFile), unless a test chose one, so a Filter Presets pane left open through a data-directory move writes the library then in use.
   A save made while a move copies the library is provisional ([Holding storage work](data-directory.md)).
   It registers the bytes it wrote with StorageBoundary.isProvisionalSave, and the move writes them again in the moved library, even if the pane has closed, so a first save, which has no file for the copy to take, is not lost.

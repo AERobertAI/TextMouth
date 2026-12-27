@@ -242,11 +242,14 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         try audit(app, screen: "New Filter Preset", informing: .dynamicType, accepting: [
             .navigationTitle(StorageScreen.newPreset), .barItem("Cancel"), .barItem("Save"),
         ])
-        let chain = "highpass=f=90,volume=3dB"
+        // Filter syntax needs straight quotes. Check both the keyboard's
+        // result and the saved preset's label, even on a fresh phone (B132).
+        let chain = "highpass=f=90,volume='3dB'"
         try type("Kitchen", intoFieldLabeled: "Name", in: app)
         // The keyboard is up for the name, so the typing helper would not tap the chain's field, which is tapped here.
         app.textFields["Chain"].tap()
         try type(chain, intoFieldLabeled: "Chain", in: app)
+        XCTAssertEqual(app.textFields["Chain"].value as? String, chain)
         XCTAssertTrue(
             app.staticTexts["TextMouth's own filters run this chain."].appears(within: Self.patience),
             "The chain typed is not one TextMouth runs:\n\(app.debugDescription)"
