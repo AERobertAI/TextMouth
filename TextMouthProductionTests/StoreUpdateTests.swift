@@ -2336,6 +2336,61 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The power went as another device's version came in, and a later one followed before the package held it. What was there
+    /// of either version is no change made here. It went up as one: older pictures came back on every device, so did a
+    /// transcript that had been deleted, a second file of the book lay beside the one in use, and each track was kept twice.
+    func testWhatCameOfAVersionIsNoChangeOnceALaterOneFollowedADamagedPointer() async throws {
+        let corrected = "The book, corrected.", second = "Second Edition.txt", third = "Third Edition.txt"
+        let tracks = (1...4).map { "disc/0\($0).mp3" }, capitals = "disc/01.MP3"
+        /// What each version writes or, where there are no words, deletes; and which file of the first had come.
+        let cases: [(first: [String: String?], came: String, later: [String: String?])] = [
+            ([Name.book: corrected, Name.descriptions: "{\"pictures\":2}"], Name.descriptions, [Name.descriptions: "{\"pictures\":3}"]),
+            ([Name.book: corrected, Name.descriptions: "{\"pictures\":2}"], Name.book, [Name.book: "The book, corrected again."]),
+            ([Name.book: corrected, Name.transcript: "{\"segments\":[]}"], Name.transcript, [Name.transcript: nil]),
+            ([Name.book: nil, second: "The second edition."], second, [second: nil, third: "The third edition."]),
+            ([tracks[0]: "Trimmed.", tracks[1]: "Trimmed too."], tracks[0], [tracks[0]: "Trimmed again."]),
+            // The first track has only its name in other capitals: taken for two files, one went, and with it the track.
+            ([tracks[0]: nil, capitals: "The same.", tracks[1]: "Trimmed.", tracks[2]: "Trimmed."], capitals, [tracks[1]: "Trimmed again."]),
+        ]
+        for (first, came, later) in cases {
+            // The first sync can have had to put the update off, as where the disk is full. The pointer is written by then.
+            for isPutOff in [false, true] {
+                let world = try await makeWorld(), told = "\(came) had come, put off: \(isPutOff)"
+                /// The next version, which writes and deletes what `changes` says. It deletes first: a volume that ignores
+                /// capitals has one file for two names that differ in them.
+                func version(_ changes: [String: String?]) throws -> String {
+                    try nextVersion(world) { package in
+                        for (name, words) in changes where words == nil {
+                            try FileManager.default.removeItem(at: package.appendingPathComponent(name))
+                        }
+                        for (name, words) in changes { if let words { try self.write(words, as: name, in: package) } }
+                    }.manifestName
+                }
+                for package in [world.first, world.second] {
+                    try FileManager.default.createDirectory(at: package.appendingPathComponent("disc"), withIntermediateDirectories: true)
+                }
+                let start = try version(Dictionary(uniqueKeysWithValues: tracks.map { ($0, "The same.") }))
+                _ = try await world.fetch.update(package: world.second, to: start, takesDerivedText: false)
+
+                let middle = try version(first)
+                if came == capitals { try respell(tracks[0], as: came, in: world.second) }
+                try write(XCTUnwrap(first[came] ?? nil), as: came, in: world.second)
+                try damagePointer(in: world.second)
+                if isPutOff { try await world.fetch.mendPointer(in: world.second, of: bookID, newest: middle) }
+                let newest = try version(later)
+                if !isPutOff { try await world.fetch.mendPointer(in: world.second, of: bookID, newest: newest) }
+
+                let outcome = try await world.fetch.update(package: world.second, to: newest, takesDerivedText: false)
+                XCTAssertFalse(outcome.keptBothFiles, told)
+                for name in Set(tracks).union(first.keys).union(later.keys) {
+                    XCTAssertEqual(text(of: name, in: world.second), text(of: name, in: world.first), "\(name), where \(told)")
+                }
+                XCTAssertEqual(try keptFiles(in: world.second), [])
+                XCTAssertEqual(try world.secondBackup.back(up: world.second, bookID: bookID).manifestName, newest, "went up, where \(told)")
+            }
+        }
+    }
+
     /// The power went after this device's next version was copied and before it was recorded. That version is no other
     /// device's, and what it changed is still to go up.
     func testAVersionThatWasNeverRecordedStaysAChangeAfterADamagedPointer() async throws {
@@ -2349,6 +2404,25 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(look(world.first, world), .changed)
         let next = try world.backup.back(up: world.first, bookID: bookID)
         XCTAssertEqual(next.manifest.files.first { $0.path == Name.book }?.sha256, try FileDigest.sha256(of: world.first.appendingPathComponent(Name.book)))
+    }
+
+    /// Both devices made a version of the first one, and the other device's counts, which left the book's file as it was. The
+    /// file changed here stays in use and goes up again (FU20), also where the pointer that knew of it is damaged.
+    func testAVersionThatLostStaysAChangeAfterADamagedPointer() async throws {
+        let ours = "The book, corrected here."
+        for isDamaged in [false, true] {
+            let world = try await makeWorld()
+            _ = try nextVersion(of: bookID, in: world.second, by: world.secondBackup) { try self.write(ours, as: Name.book, in: $0) }
+            let theirs = try nextVersion(world) { try self.write("{\"pictures\":2}", as: Name.descriptions, in: $0) }.manifestName
+            if isDamaged {
+                try damagePointer(in: world.second)
+                try await world.fetch.mendPointer(in: world.second, of: bookID, newest: theirs)
+            }
+            let outcome = try await world.fetch.update(package: world.second, to: theirs, takesDerivedText: false)
+            XCTAssertEqual(outcome.changedPaths, [Name.descriptions], "\(isDamaged)")
+            XCTAssertEqual(text(of: Name.book, in: world.second), ours, "\(isDamaged)")
+            XCTAssertEqual(look(world.second, world, recorded: theirs, held: theirs), .changed, "\(isDamaged)")
+        }
     }
 
     /// The book's files were freed, or never downloaded, and its pointer is damaged. The book is In Cloud again, and a
