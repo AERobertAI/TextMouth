@@ -410,18 +410,18 @@ package final class TranscriptText: Sendable {
         AudioBookParser.characterOffset(forTime: chapterTime(atTextOffset: offset, inChapter: chapterIndex))
     }
 
-    /// The last index of `sentences`, which are in order, at which
+    /// The last index of ordered sentences or chapters at which
     /// `isBefore` holds, found by halving: `isBefore` holds for a leading
     /// run of them and for none after. Nil when it holds for none.
-    private static func lastIndex(
-        in sentences: [BookContentSentenceIndex],
-        where isBefore: (BookContentSentenceIndex) -> Bool
+    package static func lastIndex<Element>(
+        in entries: [Element],
+        where isBefore: (Element) -> Bool
     ) -> Int? {
         var low = 0
-        var high = sentences.count
+        var high = entries.count
         while low < high {
             let middle = (low + high) / 2
-            if isBefore(sentences[middle]) {
+            if isBefore(entries[middle]) {
                 low = middle + 1
             } else {
                 high = middle

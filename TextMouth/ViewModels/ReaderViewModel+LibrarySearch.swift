@@ -225,6 +225,7 @@ extension ReaderViewModel {
                 options: request.options,
                 in: corpus,
                 limit: limit,
+                includeTimeResult: false,
                 isCancelled: { Task.isCancelled }
             )
         }

@@ -480,6 +480,38 @@ final class TranscriptSearchTests: XCTestCase {
 
     // MARK: - Timed Results
 
+    /// Selecting a typed time follows the same route as selecting a word.
+    /// The reader can return to the exact place before the search.
+    func testSearchingByTimeJumpsToTheSentenceAndBack() async throws {
+        let reader = try await transcribedReader("Search Clock")
+        let corpus = try XCTUnwrap(reader.searchCorpus)
+        let found = try XCTUnwrap(matches("0:02", in: corpus).first)
+        XCTAssertTrue(found.matchedText.contains("pier"))
+        XCTAssertEqual(found.time, 1.5)
+        XCTAssertEqual(try matches("0:03", in: corpus).first?.chapterIndex, 1)
+        reader.navigateTo(chapterIndex: 1, characterOffset: 8)
+        reader.goToSearchResult(chapterIndex: found.chapterIndex, characterOffset: found.characterOffset, inTranscript: true)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, 15)
+        XCTAssertNotNil(reader.pendingJumpAnnouncement)
+        reader.goBack()
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, 8)
+    }
+
+    /// A Search Library result whose text went missing must never be
+    /// relocated to words heard at the time that text happens to name.
+    func testFindingAMovedLibraryMatchStillSearchesOnlyText() async throws {
+        let reader = try await transcribedReader("Library Clock")
+        let corpus = try XCTUnwrap(reader.searchCorpus)
+        let request = LibrarySearchJumpRequest(
+            bookID: reader.book.id, createdAt: Date(), query: "0:03", options: TextSearchOptions(),
+            chapterIndex: 0, characterOffset: 0, globalOffset: 0, matchedText: "0:03"
+        )
+        let outcome = await ReaderViewModel.searchWholeBook(for: request, in: corpus, limit: 500).value
+        XCTAssertEqual(outcome, .matches([], isTruncated: false))
+    }
+
     /// A search with timing gives each result its time and a spoken label
     /// that ends with it; one without timing is as it always was.
     func testResultsOfATimedSearchSayWhenTheyAreHeard() async throws {

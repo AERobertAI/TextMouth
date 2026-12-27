@@ -158,6 +158,90 @@ final class PhoneBookSearchTests: XCTestCase {
         let source = PhoneBookSearchSource(corpus: corpus, totalCharacterCount: layer.totalCharacterCount,
                                            totalWordCount: layer.totalWordCount, wordsPerMinute: 200)
         XCTAssertTrue(source.row(for: result).label.hasSuffix(TimeFormatting.spoken(2.375)))
+
+        // Search keeps the preceding sentence in the pause, even though
+        // following playback there would already show the next one.
+        for query in ["0:00", "0:01", "0:02", "0:02.374"] {
+            let found = try XCTUnwrap(results(for: query, in: corpus).first, query)
+            XCTAssertEqual(found.matchedText, "Ticket 🎫.", query)
+            XCTAssertEqual(found.time, 0.321, query)
+        }
+        for query in ["0:02.375", "０：０３", "99:59"] {
+            let found = try XCTUnwrap(results(for: query, in: corpus).first, query)
+            XCTAssertEqual(found.contextSnippet, "Check here.", query)
+            XCTAssertEqual(found.characterOffset, result.characterOffset, query)
+            XCTAssertEqual(found.time, result.time, query)
+            XCTAssertTrue(source.row(for: found).label.hasSuffix(TimeFormatting.spoken(2.375)))
+        }
+        for query in ["2", "2.375", "1:60", "0:60:00", "at 0:03"] {
+            XCTAssertTrue(try results(for: query, in: corpus).isEmpty, query)
+        }
+    }
+
+    /// A clock reading leads the usual literal matches, even across an
+    /// entirely silent chapter. The row reports when the sentence began.
+    func testTimePrecedesLiteralMatchesAndSharesTheirLimit() async throws {
+        let parts: [TranscriptTextBuilder.ChapterTranscript] = [
+            .init(title: "Log", sentences: [
+                .init(text: "At 1:03:45 or 63:45.", startMilliseconds: 0, endMilliseconds: 2_000),
+                .init(text: "0:15", startMilliseconds: 15_000, endMilliseconds: 16_000),
+            ]),
+            .init(title: "Intermission", sentences: [], bookStartMilliseconds: 3_000_000),
+            .init(title: "Return", sentences: [
+                .init(text: "We boarded.", startMilliseconds: 224_500, endMilliseconds: 226_000),
+            ], bookStartMilliseconds: 3_600_000),
+        ]
+        let built = try XCTUnwrap(TranscriptTextBuilder.text(of: parts, bookTitle: "Trip", bookAuthor: ""))
+        let stamp = TranscriptFixtures.fingerprint()
+        let layer = TranscriptTextBuilder.index(
+            of: built, from: TranscriptFixtures.transcript([]), fingerprint: TextCacheFingerprint(source: stamp, cache: stamp)
+        )
+        let text = TranscriptText(chapters: built.chapters, index: layer)
+        var corpus = BookSearchCorpus(
+            chapterTexts: text.chapters.map(\.text), chapterTitles: parts.map(\.title), headings: [], bookTitle: "Trip",
+            timing: BookSearchTiming(transcript: text, chapterStarts: [0, 3_000, 3_600])
+        )
+        let source = PhoneBookSearchSource(corpus: corpus, totalCharacterCount: layer.totalCharacterCount,
+                                           totalWordCount: layer.totalWordCount, wordsPerMinute: 200)
+        let model = source.makeModel(typingPause: Self.shortPause) { _ in }
+        let target = try XCTUnwrap(results(for: "We boarded.", in: corpus).first)
+        for clock in ["1:03:45", "63:45"] {
+            model.query = clock
+            await model.searchTask?.value
+            XCTAssertEqual(model.results.map(\.matchedText), ["We boarded.", clock])
+            XCTAssertEqual(model.results.map(\.chapterIndex), [2, 0])
+            XCTAssertEqual(model.results.first?.globalOffset, target.globalOffset)
+            XCTAssertEqual(model.results.first?.locationTitle, target.locationTitle)
+            XCTAssertEqual(model.results.first?.time, 3_824.5)
+        }
+        for clock in ["55:00", "1:03:44"] {
+            XCTAssertEqual(try results(for: clock, in: corpus).map(\.matchedText), ["0:15"])
+        }
+        let both = try results(for: "0:15", in: corpus)
+        XCTAssertEqual(both.map(\.matchedText), ["0:15", "0:15"])
+        XCTAssertEqual(Set(both.map(\.id)).count, 2, "A time and the same text need separate rotor entries")
+        XCTAssertEqual(try results(for: "45", in: corpus).map(\.matchedText), ["45", "45"])
+        for limit in [0, 1] {
+            let outcome = try BookSearchEngine.search(query: "63:45", useRegex: false, in: corpus, limit: limit)
+            guard case .matches(let rows, let truncated) = outcome else { return XCTFail("No results") }
+            XCTAssertTrue(truncated)
+            XCTAssertEqual(rows.map(\.matchedText), limit == 0 ? [] : ["We boarded."])
+        }
+        corpus.timing = nil
+        XCTAssertEqual(try results(for: "63:45", in: corpus).map(\.matchedText), ["63:45"])
+    }
+
+    /// A second per sentence for thirty hours still needs only a few
+    /// comparisons to locate a sentence between two starts.
+    func testFindingASentenceHalvesTheRange() {
+        let starts = (0..<(30 * 3_600)).map { $0 * 1_000 }
+        var comparisons = 0
+        let found = TranscriptText.lastIndex(in: starts) { start in
+            comparisons += 1
+            return start <= 107_998_750
+        }
+        XCTAssertEqual(found, 107_998)
+        XCTAssertLessThanOrEqual(comparisons, 17)
     }
 
     /// A transcript's result reads the exact time it is heard, and shows it.
@@ -330,6 +414,16 @@ final class PhoneBookSearchTests: XCTestCase {
     }
 
     // MARK: - Support
+
+    /// The same search the phone runs, without waiting for a typing pause.
+    private func results(for query: String, in corpus: BookSearchCorpus) throws -> [BookSearchResult] {
+        let outcome = try BookSearchEngine.search(query: query, useRegex: false, in: corpus)
+        guard case .matches(let found, _) = outcome else {
+            XCTFail("A literal search failed for \(query)")
+            return []
+        }
+        return found
+    }
 
     /// A result in a book of `totalCharacters`, at `globalOffset`, whose
     /// context reads "...the ferry left late...".
