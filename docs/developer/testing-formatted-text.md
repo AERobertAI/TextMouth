@@ -77,6 +77,7 @@ The classes of the area `formatted` that phase 2 added or grew:
   A try whose key reached the app twice (Q75) is left out and counted.
   With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
   After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
+  One more test (`formatted-way-pages`) turns the page by a skip's key while VoiceOver is on a control, and moves VoiceOver back from there to the new page's paragraph (B357).
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.

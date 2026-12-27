@@ -56,6 +56,10 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
   Any other landing makes it unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
   If no landing follows, VoiceOver was there, and a paused skip's sentence is said (`sayIfVoiceOverStays`), except on a new page (`pageIsNew`).
   [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
+- VoiceOver lists the elements around its place as a screen opens, before the page has any, and WebKit on iOS tells nobody of a loaded page.
+  So the view tells it of each page that comes in while it is outside the text (`pageCameIn`), by a changed layout, which has no sound.
+  The notice names no element, so VoiceOver stays where it is.
+  Without it VoiceOver went from Skip backward to the title, past the whole text (B357).
 - iOS doesn't tell of every swipe, so VoiceOver can have left the paragraph it is taken to be on.
   While the book plays, a skip asks it there all the same (`land()`, B286): VoiceOver that never left says nothing.
   Paused, it isn't asked, since the sentence that the skip came to would wait for the answer.

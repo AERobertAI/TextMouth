@@ -62,6 +62,34 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         XCTAssertEqual(after, before, "VoiceOver left its button as pages turned")
     }
 
+    /// The page turned by a skip while VoiceOver is on a control: moved back from there, VoiceOver finds the new page's paragraph
+    /// (B357).
+    func testVoiceOverFindsThePageThatASkipFromTheControlsTurnedTo() throws {
+        try requireSound("A skip by its key")
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "formatted-way-pages")
+        let app = try openTheBook()
+        try turnOn(service, record: record)
+        let control = VoiceOverProbeUITests.focusControl
+        var tries = 0, failures: [String] = []
+        while tries < 6, record.secondsLeft > Leaves.lastReadingSeconds {
+            tries += 1
+            record.action("tap \(control)") { app.buttons[control].tap() }
+            let before = leafShown(in: app)
+            app.typeKey("l", modifierFlags: [])
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            var found: Int?
+            for step in 1...12 where found == nil {
+                found = Leaves.leaf(in: record.speech("back \(step)") { try service.moveBackward() })
+            }
+            let shown = leafShown(in: app)
+            record.note("try \(tries): page \(before ?? 0) turned to \(shown ?? 0), VoiceOver found \(found ?? 0)")
+            if found == nil || found != shown || shown == before { failures.append("page \(shown ?? 0): found \(found ?? 0)") }
+        }
+        XCTAssertEqual(failures, [], "VoiceOver passed over a page that had come in")
+        XCTAssertGreaterThanOrEqual(tries, 4, "Too few tries")
+    }
+
     /// Go to Page from inside the text, the book paused. Apart from the skips, so that a fault of the sheet's costs them no try.
     func testVoiceOverGoesAlongWithGoToPagePaused() throws {
         try tryTheMoves([.goToPage], playing: false)

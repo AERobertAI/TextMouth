@@ -451,6 +451,40 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(host.focusRequests, 2)
     }
 
+    // MARK: - A Page That Has Come In (B357)
+
+    /// A page that comes in while the listener is outside the text is told
+    /// of, once, which is how the iPhone's VoiceOver learns that it is there:
+    /// the book's first, another chapter's, and one whose waiting focus was
+    /// dropped. A page that a focus leads to isn't, nor one that comes in
+    /// under VoiceOver, nor one that cannot be shown.
+    func testAPageIsToldOfToAListenerOutsideTheText() async throws {
+        let host = FormattedTextHost(chapters: twoChapters())
+        defer { host.takeDown() }
+        var told = 0
+        host.coordinator.pageCameIn = { told += 1 }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(told, 1, "the book's first page")
+
+        guard await focusAskedDuringALoad(in: host, then: {}) != nil else { return }
+        XCTAssertEqual(told, 1, "a page that a waiting focus led to")
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(told, 2, "another chapter's page")
+        guard await focusAskedDuringALoad(in: host, then: { host.coordinator.focusWentElsewhere() }) != nil else { return }
+        XCTAssertEqual(told, 3, "a page whose waiting focus was dropped")
+
+        host.focusIsInView = true
+        host.following.movesVoiceOver = true
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(told, 3, "a page under VoiceOver")
+
+        host.focusIsInView = false
+        let latest = try XCTUnwrap(host.coordinator.navigation)
+        host.coordinator.webView(host.coordinator.webView, didFail: latest, withError: URLError(.cannotDecodeContentData))
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertEqual(told, 3, "a page that cannot be shown")
+    }
+
     // MARK: - Activation
 
     /// A click with `detail` 0, which is what VoiceOver's press sends, and a
@@ -526,6 +560,8 @@ final class FormattedTextScriptTests: XCTestCase {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
         defer { host.takeDown() }
+        var told = 0
+        host.coordinator.pageCameIn = { told += 1 }
         host.coordinator.write = { chapter, window, _ in
             var written = FormattedChapterWriter.write(chapter, range: window)
             // The first block's map made one unit longer than its text.
@@ -539,6 +575,7 @@ final class FormattedTextScriptTests: XCTestCase {
 
         XCTAssertEqual(host.settled, [false])
         XCTAssertEqual(host.coordinator.problem, .cannotFollow)
+        XCTAssertEqual(told, 1, "VoiceOver can read the page all the same")
         XCTAssertFalse(host.coordinator.isReady)
         host.coordinator.show(place(sample.mark("second").lowerBound))
         let state = await host.coordinator.scriptState()
