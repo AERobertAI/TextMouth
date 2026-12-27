@@ -1,17 +1,17 @@
 import XCTest
 
-/// Feed Info…, Move to Library…, and the commands on every feed on the iPhone,
+/// Feed Settings…, Move to Library…, and the commands on every feed on the iPhone,
 /// as XCUITest reads them in the simulator (FR53, phase F4): the order
-/// VoiceOver moves through Feed Info in, what each of its controls says, and
+/// VoiceOver moves through Feed Settings in, what each of its controls says, and
 /// the list of folders its folder row opens; an episode moved into the library
-/// from its row; a downloaded episode's read-only Book Information (FU62); and
+/// from its row; a downloaded episode's read-only details in Book Settings (FU62); and
 /// the three commands that end Settings' Feeds section, with what Export OPML…
 /// says while there is nothing to export.
 ///
 /// **No network.** The feed is the app's own stand-in (`FeedUITestSupport.swift`).
 ///
-/// **Sound.** Subscribing types the feed's address, so the tests of Feed Info,
-/// of Move to Library…, and of an episode's Book Information run only where
+/// **Sound.** Subscribing types the feed's address, so the tests of Feed Settings,
+/// of Move to Library…, and of an episode's Book Settings run only where
 /// nobody is listening (`requireSound`); none presses Play. The test of Settings types nothing
 /// and plays nothing. None opens the system's file picker, which belongs to
 /// another process.
@@ -19,7 +19,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// Read settled details, choices and commands. Keep motion for both ways to move an episode out of a feed.
     override class var showsAnimations: Bool { false }
 
-    // MARK: - What Feed Info Says
+    // MARK: - What Feed Settings Says
 
     /// The folder row's label, which also titles the list of folders it opens.
     private static let folderLabel = "Folder the feed's downloads go to"
@@ -43,7 +43,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     private static let skipFinished = "Skip finished episodes"
     private static let downloadNext = "Download the next episode before this one ends"
 
-    /// The sheet's elements as they stand, from its title's bar on. Feed Info shows the feed's title again further down, as
+    /// The sheet's elements as they stand, from its title's bar on. Feed Settings shows the feed's title again further down, as
     /// the value of the folder row (a folder is named for its feed), and `elementsOfSheet` begins at the last element so
     /// titled, which cut every row above that one away (train 1213-1423: the order began at the folder's caption). So the
     /// sheet begins at the last title before its first "Address" row, the first row it has, when that is in the read; and
@@ -56,52 +56,23 @@ final class FeedInfoUITests: TextMouthUITestCase {
         return Array(everything[start...])
     }
 
-    /// Every element of the sheet titled `title`, which is longer than the display: the sheet as it stands, then moved
-    /// on a quarter of the screen at a time until a move moves nothing, which is the sheet's end, at most `limit`
-    /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
-    /// joins at the end, so the whole is in the order the sheet was met.
-    ///
-    /// Each move is a drag that carries no momentum (the press before it keeps it from flinging the form on, as in
-    /// `scrollToTheRun`), and shorter than the screen, so no row passes between two reads unread. A swipe's momentum
-    /// ends in a different place from run to run, and can carry a row past the screen before it is ever read, which
-    /// the order would then report as missing. The end is known by the screen standing still, never by a read that
-    /// adds nothing: a move across a tall row, the description, adds nothing and is not the end.
-    private func elementsOfLongSheet(titled title: String, in app: XCUIApplication, limit: Int = 40) throws -> [Element] {
-        /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
-        func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
-        var all = try elementsOfFeedInfo(titled: title, in: app)
-        var met = Set(all.map(key))
-        // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        var still = try waitUntilStill(app)
-        for _ in 0..<limit {
-            from.press(forDuration: 0.1, thenDragTo: to)
-            let moved = try waitUntilStill(app)
-            if moved == still { break }
-            still = moved
-            all.append(contentsOf: try elementsOfFeedInfo(titled: title, in: app).filter { met.insert(key($0)).inserted })
-        }
-        return all
-    }
-
-    /// Subscribes to the stand-in feed and opens Feed Info… from its row's menu, as a person holding the row down does;
+    /// Subscribes to the stand-in feed and opens Feed Settings… from its row's menu, as a person holding the row down does;
     /// VoiceOver finds the same command on the row's Actions rotor.
     private func openFeedInfo(in app: XCUIApplication) throws {
         let feed = try subscribeToTheStandInFeed(in: app)
         feed.press(forDuration: 1.5)
-        let command = app.buttons["Feed Info…"]
-        XCTAssertTrue(command.appears(within: Self.patience), "The feed's row has no Feed Info…:\n\(app.debugDescription)")
+        let command = app.buttons["Feed Settings…"]
+        XCTAssertTrue(command.appears(within: Self.patience), "The feed's row has no Feed Settings…:\n\(app.debugDescription)")
         command.tap()
         XCTAssertTrue(
             app.navigationBars[StandInFeed.title].waitForExistence(timeout: Self.patience),
-            "Feed Info never opened:\n\(app.debugDescription)"
+            "Feed Settings never opened:\n\(app.debugDescription)"
         )
     }
 
-    // MARK: - Feed Info
+    // MARK: - Feed Settings
 
-    /// Feed Info reads the feed's title, Done, what the feed says of itself, its description, the folder its downloads
+    /// Feed Settings reads the feed's title, Done, what the feed says of itself, its description, the folder its downloads
     /// go to, the feed's two exceptions under their heading, each begun by the switch naming the global setting it
     /// follows, then the listening choices and finally Unsubscribe and Delete Feed…. Each control says its value for the
     /// feed's episodes. The folder row opens the list of folders under its own title, and Cancel closes it. Types the
@@ -118,7 +89,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
         // fails here with its element's label, type, and frame, and is then accepted, or fixed, for what it is.
         try audit(
             app,
-            screen: "Feed Info",
+            screen: "Feed Settings",
             informing: .dynamicType,
             accepting: [.navigationTitle(StandInFeed.title), .barItem("Done"), Self.descriptionHeading]
         )
@@ -129,8 +100,8 @@ final class FeedInfoUITests: TextMouthUITestCase {
         let addressLabel = "Address, \(StandInFeed.address)"
         let address = app.descendants(matching: .any)[addressLabel]
         try swipeThroughTheList(of: app, towardTheEnd: false) { address.exists }
-        XCTAssertTrue(address.exists, "Missing Feed Info address after the audit:\n\(app.debugDescription)")
-        let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
+        XCTAssertTrue(address.exists, "Missing Feed Settings address after the audit:\n\(app.debugDescription)")
+        let elements = try elementsOfLongSheet(in: app) { try elementsOfFeedInfo(titled: StandInFeed.title, in: app) }
         let details = [
             addressLabel, "Web site, https://feeds.textmouth.test/", "Episodes, 2 episodes…", "Last check, …",
             "Subscribed, …",
@@ -170,7 +141,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
             XCTAssertEqual(control?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
         XCTAssertFalse(elements.contains { $0.label.hasPrefix("Open the next episode in") })
-        keepScreenshot(of: app, named: "Feed Info, its end")
+        keepScreenshot(of: app, named: "Feed Settings, its end")
         checkListeningChoices(in: app)
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
@@ -190,11 +161,11 @@ final class FeedInfoUITests: TextMouthUITestCase {
         )
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "Cancel changed the folder")
 
-        // Done closes Feed Info, with the feed still subscribed to.
+        // Done closes Feed Settings, with the feed still subscribed to.
         app.buttons["Done"].tap()
         XCTAssertTrue(
             app.navigationBars[StandInFeed.title].waitForNonExistence(timeout: Self.patience),
-            "Done left Feed Info open:\n\(app.debugDescription)"
+            "Done left Feed Settings open:\n\(app.debugDescription)"
         )
         XCTAssertTrue(button(beginning: "\(StandInFeed.title), Feed", in: app).exists, "Done took the feed away")
     }
@@ -280,58 +251,52 @@ final class FeedInfoUITests: TextMouthUITestCase {
         app.buttons["Move"].tap()
         XCTAssertTrue(app.navigationBars[heading].disappears(within: Self.patience), app.debugDescription)
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The paused reader was lost")
-        tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions after moving")
+        tap(app.buttons["Book Actions"], until: app.buttons["Book Settings"], in: app, what: "Book Actions after moving")
         XCTAssertFalse(app.buttons["Move to Library…"].exists, "The reader still offers to move a library book")
     }
 
-    // MARK: - An Episode's Book Information
+    // MARK: - An Episode's Book Settings
 
-    /// The line under an episode's read-only Book Information, in the Mac's words: why nothing can be changed, and the
+    /// The line over an episode's details in Book Settings, in the Mac's words: why they can't be changed, and the
     /// way out.
     private static let episodeWhyReadOnly = "An episode's details come from its feed; Move to Library… makes it a book you can edit."
 
-    /// A downloaded episode's Book Information only shows its details, as on the Mac (FU62). From its reader, it reads
-    /// the heading, Done, the line saying why nothing can be changed, then each detail as one element that says the
-    /// detail and its value ("Title, A map you can touch"). It offers no Cancel, no Save, and nothing to type into; it
-    /// passes the audit; and Done closes it, back to the reader. Types the feed's address, so it runs only where nobody
-    /// listens; Play is never pressed.
-    func testADownloadedEpisodesBookInformationOnlyShowsItsDetails() throws {
+    /// A downloaded episode's Book Settings only show its details, as on the Mac (FU62). From its reader, the sheet reads
+    /// its speed and pitch, then under Details the line saying why these can't be changed, and each detail as one element
+    /// that says the detail and its value ("Title, A map you can touch"). It offers no Edit Details…, and nothing to type
+    /// into; it passes the audit; and Done closes it, back to the reader. Types the feed's address, so it runs only where
+    /// nobody listens; Play is never pressed.
+    func testADownloadedEpisodesBookSettingsOnlyShowItsDetails() throws {
         try requireSound("Typing the feed's address")
         let app = try launchWithTheStandInFeed()
         _ = try openTheNewestEpisode(in: app)
 
-        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Done", in: app)
-        assertOrder(
-            [
-                "Book Information", "Done", Self.episodeWhyReadOnly,
-                "Title, \(StandInFeed.newestEpisode)", "Feed, \(StandInFeed.title)", "Duration, …", "Format, …", "Added, …",
-            ],
-            in: elements
-        )
-        keepScreenshot(of: app, named: "An episode's Book Information")
-
-        // Nothing to change: no Cancel or Save, and no field takes typing.
-        let editing = elements.filter { element in
-            element.type == .textField || element.type == .textView
-                || (element.type == .button && ["Cancel", "Save"].contains(element.label))
-        }
-        XCTAssertTrue(editing.isEmpty, "An episode's Book Information offers editing: \(Self.describe(editing))")
+        try openBookSettings(in: app)
+        keepScreenshot(of: app, named: "An episode's Book Settings")
 
         // Accepted: only the two findings every sheet of the app is known to draw (the bar's title, which iOS truncates
         // and VoiceOver reads whole; the bar's Done, which iOS shows in the Large Content Viewer). Dynamic Type is
         // reported and not failed, as for every sheet.
         try audit(
             app,
-            screen: "An episode's Book Information",
+            screen: "An episode's Book Settings",
             informing: .dynamicType,
-            accepting: [.navigationTitle("Book Information"), .barItem("Done")]
+            accepting: Accepted.bookSettings(under: "Audio"), acceptingTextCutByTheScroll: true
         )
 
-        app.buttons["Done"].tap()
-        XCTAssertTrue(
-            app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
-            "Done left the episode's Book Information open:\n\(app.debugDescription)"
+        let elements = try elementsOfSheet(titled: "Book Settings", scrolling: true, in: app)
+        assertOrder(
+            [
+                "Book Settings", "Done", "Audio", "Audio speed", "Audio pitch", "Details", Self.episodeWhyReadOnly,
+                "Title, \(StandInFeed.newestEpisode)", "Feed, \(StandInFeed.title)", "Duration, …", "File", "Format, …", "Added, …",
+            ],
+            in: elements
         )
+        // Nothing to edit: no button that opens the text fields, and no field takes typing.
+        let editing = elements.filter { $0.type == .textField || $0.type == .textView || $0.label == "Edit Details…" }
+        XCTAssertTrue(editing.isEmpty, "An episode's Book Settings offer editing: \(Self.describe(editing))")
+
+        closeSheet(titled: "Book Settings", with: "Done", in: app)
         XCTAssertTrue(app.buttons["Play"].exists, "Done did not return to the reader:\n\(app.debugDescription)")
     }
 

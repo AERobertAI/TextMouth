@@ -707,7 +707,7 @@ class TextMouthUITestCase: XCTestCase {
     /// The failure names both queries, since reading a missing element's label fails on its own.
     ///
     /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
-    /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
+    /// hittable and a tap does nothing (run 50984201056: Feed Settings' folder row, tapped three times).
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
         /// Where the room for the rows begins: at the bottom of the front screen's bar, the last one in the tree, or at the top
         /// of the window when no screen has one.
@@ -984,6 +984,35 @@ class TextMouthUITestCase: XCTestCase {
         return Array(elements[start...])
     }
 
+    /// Every element of a sheet longer than the display, one read of which `read` gives: the sheet as it stands, then moved
+    /// on a quarter of the screen at a time until a move moves nothing, which is the sheet's end, at most `limit`
+    /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
+    /// joins at the end, so the whole is in the order the sheet was met.
+    ///
+    /// Each move is a drag that carries no momentum (the press before it keeps it from flinging the form on, as in
+    /// `scrollToTheRun`), and shorter than the screen, so no row passes between two reads unread. A swipe's momentum
+    /// ends in a different place from run to run, and can carry a row past the screen before it is ever read, which
+    /// the order would then report as missing. The end is known by the screen standing still, never by a read that
+    /// adds nothing: a move across a tall row, the description, adds nothing and is not the end.
+    func elementsOfLongSheet(in app: XCUIApplication, limit: Int = 40, read: () throws -> [Element]) throws -> [Element] {
+        /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
+        func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
+        var all = try read()
+        var met = Set(all.map(key))
+        // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        var still = try waitUntilStill(app)
+        for _ in 0..<limit {
+            from.press(forDuration: 0.1, thenDragTo: to)
+            let moved = try waitUntilStill(app)
+            if moved == still { break }
+            still = moved
+            all.append(contentsOf: try read().filter { met.insert(key($0)).inserted })
+        }
+        return all
+    }
+
     // MARK: - The Search in Book Sheet
 
     /// The search field's label, which the sheet's order reads.
@@ -1226,10 +1255,10 @@ class TextMouthUITestCase: XCTestCase {
         /// The Sleep Timer sheet's custom minutes field.
         static let sleepTimerField = swiftUITextField("Custom minutes")
 
-        /// Book Information's fields: title, author, series, its number,
+        /// The fields of Edit Details: title, author, series, its number,
         /// publisher, and date (a hand-edited field's label goes on, so each
         /// is matched by its start).
-        static let bookInformationFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
+        static let editDetailsFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
 
         /// The Search in Book sheet's field.

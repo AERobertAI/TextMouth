@@ -141,7 +141,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
 
     /// The Reading List's own voice, speed, and pitch, from its options to a
     /// book: switched on there, they count in a book opened from the list,
-    /// whose Voice sheet says so and lets the book keep its own. The options
+    /// whose Book Settings say so and let the book keep its own. The options
     /// then count that book, and one question gives it back to the list. The
     /// options pass the audit with the settings showing. Every tap is silent.
     func testTheReadingListsOwnSettingsCountInABookUntilItKeepsItsOwn() throws {
@@ -170,7 +170,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         // The book follows the list, and says so at Speed and where its voice is chosen.
         tap(row, until: app.navigationBars["Reading List: \(Self.bookTitle)"], in: app, what: "the book's row at the Reading List")
         try assertSpeedIs("for the Reading List", in: app)
-        _ = try openReaderSheet("Voice", titled: "Voice & Speed", waitingFor: "Close", in: app)
+        try openBookSettings(in: app)
         XCTAssertTrue(
             app.staticTexts["Changes here are for the Reading List"].appears(within: Self.patience),
             "The sheet does not say whose settings it changes:\n\(app.debugDescription)"
@@ -180,11 +180,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
             app.staticTexts["Changes here are for this book only"].appears(within: Self.patience),
             "The sheet does not say that the book keeps its own:\n\(app.debugDescription)"
         )
-        app.buttons["Close"].tap()
-        XCTAssertTrue(
-            app.navigationBars["Voice & Speed for This Book"].disappears(within: Self.patience),
-            "Close never closed the sheet"
-        )
+        closeSheet(titled: "Book Settings", with: "Done", in: app)
         try assertSpeedIs("for this book only", in: app)
 
         // The list counts it, and gives it back after one question.
