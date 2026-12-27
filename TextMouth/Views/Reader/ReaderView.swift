@@ -513,23 +513,12 @@ struct ReaderBookContent: View {
         if let window = viewModel.hostWindow, VoiceOverLanding.shared.isLeavingText(in: window) { return false }
         #endif
         switch shownMode {
-        case .plain: return voiceOverIsInPlainText
+        case .plain: return ReaderTextArea.holdsVoiceOver(of: viewModel)
         // A focus that waits for a loading page counts: the person asked
         // for focus in the text (B57).
         case .formatted: return viewModel.formattedText.map { $0.focusIsInView() || $0.owesFocus } ?? false
         case .hidden: return false
         }
-    }
-
-    /// Whether VoiceOver is in the plain text. It lands on the text inside
-    /// the scroll area, never on the area itself, so whether the area has it
-    /// was always answered no, and Control-Tab never led to Play (B249).
-    private var voiceOverIsInPlainText: Bool {
-        #if os(macOS)
-        return viewModel.hostWindow.map { VoiceOverLanding.shared.isInside(ReaderTextArea.accessibilityID, in: $0) } ?? false
-        #else
-        return false
-        #endif
     }
 
     /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
@@ -602,6 +591,27 @@ struct ReaderTextArea: View {
 
     /// The scroll area's accessibility identifier, by which VoiceOver is known to be in the text and is brought to it.
     nonisolated static let accessibilityID = "book-plain-text"
+
+    /// Whether VoiceOver is in the plain text of `reader`'s window. It lands
+    /// on the text inside the scroll area, never on the area itself, so
+    /// whether the area has it was always answered no, and Control-Tab never
+    /// led to Play (B249).
+    static func holdsVoiceOver(of reader: ReaderViewModel) -> Bool {
+        #if os(macOS)
+        return reader.hostWindow.map { VoiceOverLanding.shared.isInside(accessibilityID, in: $0) } ?? false
+        #else
+        return false
+        #endif
+    }
+
+    /// Takes VoiceOver back into the plain text of `reader`'s window, from a
+    /// panel that closes there (B291).
+    static func takeBackVoiceOver(of reader: ReaderViewModel) {
+        #if os(macOS)
+        guard let window = reader.hostWindow else { return }
+        VoiceOverLanding.shared.comeBack(into: accessibilityID, in: window)
+        #endif
+    }
 
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderTextArea")
@@ -1676,10 +1686,10 @@ struct BookInfoBar: View {
         case time
     }
 
-    /// Whether Go to Page… was asked for from inside formatted text. Closing
-    /// the panel then takes VoiceOver back there: a jump to the page's first
-    /// paragraph, and Cancel to the one it came from (B291).
-    @State private var pageAskedFromText = false
+    /// The text that Go to Page… was asked for from inside of, formatted or
+    /// plain; nil from anywhere else. Closing the panel takes VoiceOver back
+    /// there (`returnIntoText(hasJumped:)`).
+    @State private var pageAskedFrom: BookContentMode?
 
     var body: some View {
         let _ = ViewBodyCounter.record("BookInfoBar")
@@ -1700,11 +1710,11 @@ struct BookInfoBar: View {
                     focusRequests: viewModel.goToPageRequests,
                     onJump: {
                         expandedPanel = nil
-                        if pageAskedFromText { viewModel.returnIntoText() }
+                        returnIntoText(hasJumped: true)
                     },
                     onCancel: {
                         expandedPanel = nil
-                        if pageAskedFromText { viewModel.formattedText?.focusLastOrSpokenBlock() }
+                        returnIntoText(hasJumped: false)
                     }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1723,13 +1733,36 @@ struct BookInfoBar: View {
         // request made while it is open puts the keyboard back in its field.
         .onChange(of: viewModel.goToPageRequests) { _, _ in
             // Asked again from the open panel, it still came from the text.
-            if expandedPanel != .page { pageAskedFromText = viewModel.formattedText?.holdsListener == true }
+            if expandedPanel != .page { pageAskedFrom = textWithListener }
             withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = .page }
         }
         // A book that no longer has pages to move by has no page panel to
         // leave open.
         .onChange(of: viewModel.hasSeveralPages) { _, hasSeveralPages in
             if !hasSeveralPages && expandedPanel == .page { expandedPanel = nil }
+        }
+    }
+
+    /// The text the listener is in as Go to Page… is asked for, if any.
+    private var textWithListener: BookContentMode? {
+        if viewModel.formattedText?.holdsListener == true { return .formatted }
+        return ReaderTextArea.holdsVoiceOver(of: viewModel) ? .plain : nil
+    }
+
+    /// The page panel has closed: VoiceOver goes back into the text it was
+    /// asked for from (B291). In formatted text a jump takes it to the page's
+    /// first paragraph, and Cancel to the one it came from; plain text is one
+    /// element, which begins at the reading position in both cases.
+    private func returnIntoText(hasJumped: Bool) {
+        switch pageAskedFrom {
+        case .formatted where hasJumped:
+            viewModel.returnIntoText()
+        case .formatted:
+            viewModel.formattedText?.focusLastOrSpokenBlock()
+        case .plain:
+            ReaderTextArea.takeBackVoiceOver(of: viewModel)
+        case .hidden, nil:
+            break
         }
     }
 
@@ -1838,7 +1871,7 @@ struct BookInfoBar: View {
     /// Mutual-exclusion expand/collapse with a small animation. Tapping
     /// the same panel that's already open collapses it.
     private func togglePanel(_ panel: ExpandedPanel) {
-        pageAskedFromText = false
+        pageAskedFrom = nil
         withAnimation(.easeInOut(duration: 0.15)) {
             if expandedPanel == panel {
                 expandedPanel = nil
