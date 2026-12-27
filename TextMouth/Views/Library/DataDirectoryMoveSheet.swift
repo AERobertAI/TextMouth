@@ -59,10 +59,7 @@ struct DataDirectoryMoveSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(DataDirectoryMoveWording.title)
-                .font(.title2)
-                .fontWeight(.bold)
-                .accessibilityAddTraits(.isHeader)
+            Text(DataDirectoryMoveWording.title).sectionHeading(.title2, weight: .bold)
             Text(move.destinationText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

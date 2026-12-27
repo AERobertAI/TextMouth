@@ -187,9 +187,7 @@ struct FolderSettingsSheet: View {
     /// chosen.
     private var listeningOptions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(FolderSettingsWording.listeningHeading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FolderSettingsWording.listeningHeading).sectionHeading()
 
             ContinuationPicker(noun: noun, selection: $model.continuation, global: model.globalEndOfBookBehavior)
             NextBookWindowPicker(
@@ -241,9 +239,7 @@ struct PlaceSettingsFrame<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let heading {
-                Text(heading)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(heading).sectionHeading()
             }
             // A fixed frame with a scrolling body: a sheet that outgrows its
             // window would crash a hosted test.

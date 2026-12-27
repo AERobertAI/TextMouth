@@ -59,9 +59,7 @@ struct FeedItemBookInfoSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(FeedItemBookInfoWording.heading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedItemBookInfoWording.heading).sectionHeading()
             // Why nothing here can be changed, read before the details.
             Text(FeedItemBookInfoWording.whyReadOnly(isArticle: !book.format.isAudio))
                 .fixedSize(horizontal: false, vertical: true)

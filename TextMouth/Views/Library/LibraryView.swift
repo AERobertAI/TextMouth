@@ -1081,9 +1081,7 @@ struct LibraryView: View {
                         .truncationMode(.tail)
                     Spacer()
                     if let timeText = Self.continueTimeText(for: lastBook, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio) {
-                        Text(timeText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(timeText).secondaryCaption()
                     }
                 }
                 .padding(.horizontal)

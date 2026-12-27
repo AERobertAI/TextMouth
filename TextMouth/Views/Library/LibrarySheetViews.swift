@@ -304,9 +304,7 @@ struct LibraryBookInfoSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.bookInformation)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.bookInformation).sectionHeading()
 
             Form {
                 // Each label says "edited by hand" when the user typed the
@@ -746,9 +744,7 @@ struct NewFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.newFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.newFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $folderName)
                 .textFieldStyle(.roundedBorder)
@@ -1157,9 +1153,7 @@ struct MoveFolderSheet: View {
     var body: some View {
         let _ = ViewBodyCounter.record("MoveFolderSheet")
         VStack(spacing: 16) {
-            Text(headerTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(headerTitle).sectionHeading()
 
             // What moving does, as Move to Library… says it (FR11, branch
             // D), read in order after the heading.
@@ -1311,9 +1305,7 @@ struct RenameFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.renameFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.renameFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $newName)
                 .textFieldStyle(.roundedBorder)
@@ -1403,8 +1395,7 @@ private struct FolderDestinationSheet: View {
         let choices = LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: contentsOnly)
         VStack(spacing: 16) {
             Text(contentsOnly ? Wording.moveContentsTitle(folder.name) : Wording.moveTitle(folderName: folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+                .sectionHeading()
 
             if contentsOnly {
                 Text(Wording.moveContentsExplanation(folder.name))

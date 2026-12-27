@@ -253,9 +253,7 @@ struct AddFromURLSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(AddFromURLWording.sheetTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AddFromURLWording.sheetTitle).sectionHeading()
 
             Text(AddFromURLWording.addressLabel)
                 .accessibilityHidden(true)
@@ -266,10 +264,7 @@ struct AddFromURLSheet: View {
                 .accessibilityLabel(AddFromURLWording.addressLabel)
                 .accessibilityHint(AddFromURLWording.addressHelp)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { addressFocused = true }))
-            Text(AddFromURLWording.addressHelp)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AddFromURLWording.addressHelp).secondaryCaption(wraps: true, hierarchical: true)
 
             ForEach(model.notes, id: \.self) { note in
                 Text(note)
