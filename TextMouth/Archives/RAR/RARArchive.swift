@@ -217,7 +217,10 @@ package final class RARArchive {
                     break blocks
                 }
             }
-            guard let needsNext else { break }
+            // A missing end block or an unfinished member in a single
+            // archive gives no reason to open the book next to it. The
+            // final check below still refuses an unfinished member.
+            guard let needsNext, reader.isMultiVolume else { break }
             guard volumes.count < limits.volumes else { throw RARError.tooLarge(.count) }
             // Its headers are read: the volume is opened again for its data.
             volume.releaseHandle()

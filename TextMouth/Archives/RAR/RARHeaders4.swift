@@ -120,11 +120,7 @@ package struct RARHeaders4: RARHeaderReader {
     /// `nextBlock`).
     private mutating func nextCheckedBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
         while true {
-            guard var header = try readHeader(&cursor) else {
-                // A single archive can omit the end block too. Its neighbour
-                // is never a volume, even if its name has the next number.
-                return isMultiVolume ? .endOfData : .end(continues: false)
-            }
+            guard var header = try readHeader(&cursor) else { return .endOfData }
             switch header.type {
             case Self.fileBlock:
                 return .file(try fileBlock(from: &header))

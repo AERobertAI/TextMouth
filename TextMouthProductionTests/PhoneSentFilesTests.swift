@@ -988,6 +988,18 @@ final class PhoneSentFilesTests: XCTestCase {
         }
     }
 
+    /// A split member cannot turn a single archive into a set. Leave
+    /// the neighboring book unopened even when the member wants more.
+    func testAnUnfinishedMemberOfASingleRARCannotTakeItsNeighbor() throws {
+        let split = RAR5Builder.file("list.txt", data: [1], flags: 0x0010)
+        let singles = try folder(of: ["Book 1.rar": RAR5Builder.archive([split]), "Book 2.rar": RAR5Builder.archive([])])
+        let files = RARFileVolumes(first: singles.appendingPathComponent("Book 1.rar"))
+        XCTAssertThrowsError(try RARArchive(volumes: files)) {
+            XCTAssertEqual($0 as? RARError, .missingVolume)
+        }
+        XCTAssertEqual(files.urls.map(\.lastPathComponent), ["Book 1.rar"])
+    }
+
     /// Of a set chosen together, each volume the archive was read from is told of as the archive is. A file that only its
     /// name makes a volume of the set is imported by itself: an archive of its own comes in, and a volume of another set
     /// is refused by its own name, with the archive that is whole without it.
