@@ -295,12 +295,16 @@ final class FeedStore: ObservableObject {
         firstFeed(among: subscriptions.ids(at: url))
     }
 
+    #if DEBUG
     /// Count title sorts so a test can catch a lookup sorting every subscription.
     private(set) var titleSortCount = 0
+    #endif
 
     /// Every subscription, by title.
     var feeds: [Feed] {
+        #if DEBUG
         titleSortCount += 1
+        #endif
         return records.values.map(\.feed).sortedStably {
             $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
