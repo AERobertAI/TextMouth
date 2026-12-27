@@ -41,7 +41,7 @@ Every line is a call, written in a `…Wording` enum so that a test can name it:
 - `python3 -I -B Scripts/l10n/ids.py suggest FILE:LINE` proposes an ID for the call on that line by these rules, clear of every ID in use and every retired one.
 
 ## Plural lines
-<!-- id: localization-plural-lines; keys: plural, one, other, few, many, l10n.py plural, count sentence, PluralRules; status: incomplete; issues: TL14; src: Scripts/l10n/l10n.py, Scripts/l10n/translate.py, TextMouth/Base/InterfaceText/PluralRules.swift, TextMouth/Base/CountWording.swift -->
+<!-- id: localization-plural-lines; keys: plural, one, other, few, many, l10n.py plural, count sentence, PluralRules; status: incomplete; issues: TL14; src: Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/translate.py, Scripts/l10n/pack.py, TextMouth/Base/InterfaceText/PluralRules.swift, TextMouth/Base/CountWording.swift -->
 
 A sentence with a count is one whole sentence with `\(number: n)`, never a noun glued on (`noun + "s"`), since languages agree words with the count in their own ways.
 Its forms live in the catalog: write the English ones with
@@ -49,6 +49,7 @@ Its forms live in the catalog: write the English ones with
     python3 -I -B Scripts/l10n/l10n.py plural <ID> --lang en --one "%lld book" --other "%lld books"
 
 and the translators add each language's forms, as many as `PluralRules` gives the language.
+A form that selects a single exact integer (`one` where it means only 1, Arabic `zero` and `two`, Hebrew `two`) may leave out the number placeholder; every other form must keep it (`catalog.plural_form_is_exact`).
 The engine uses the first number among the call's arguments to pick the form, and the English forms from the pack too: a call's own English may be any form, usually `one`.
 Give every count sentence English `one` and `other`, even one that never says one, since `apply` refuses plural forms for an ID whose English has none.
 That limit and `plural`'s refusal of a plural that agrees with a second number are TL14.
@@ -96,13 +97,13 @@ This pack's magic is `TMSP` and its format is 2: the header's version is 2, and 
   `Scripts/ios/typecheck.py` and `Scripts/l10n/verify_packs.py` pass it, and `verify_packs.py` compiles `PackContainer.swift` with the engine.
 
 ## The interface language
-<!-- id: localization-interface-language; keys: InterfaceLanguageChoice, choose, select, observer, didChange, followsInterfaceLanguage, WindowTitleFollower, AppleLanguages; src: TextMouth/Base/InterfaceText/InterfaceLanguage.swift, TextMouth/Base/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
+<!-- id: localization-interface-language; keys: InterfaceLanguageChoice, choose, select, observer, didChange, followsInterfaceLanguage, WindowTitleFollower, AppleLanguages; src: TextMouth/Base/InterfaceText/InterfaceLanguage.swift, TextMouth/Base/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, project.yml -->
 
 `InterfaceLanguage.current` is the language and the locale every lookup reads: one immutable value behind a lock, swapped whole by a switch.
 The person's choice (`InterfaceLanguageChoice`) is System or one of the 25 languages, kept in the app's own preferences domain, under the key AppleLanguages: a language writes `[code]` and System removes the key, which is what the system's per-app language setting writes too.
 A stored value the app does not carry reads as System.
 Under System the language is the first of `Bundle.main.preferredLocalizations` that the app carries, and the locale is `Locale.autoupdatingCurrent`.
-Under hosted tests System is English with `en_US`, so the suite does not follow the Mac it runs on.
+Under hosted tests System is English with `en_US`, and both schemes (`TextMouth` and `TextMouthiOS` in `project.yml`) pin `language: en` and `region: US` on their test actions, so no test target follows the Mac or simulator it runs on.
 
 - `InterfaceLanguage.choose(_:)` saves the choice and switches at once through `select`.
   The picker's `InterfaceLanguagePicker.apply` calls it and announces the new language through VoiceOver in that language; see [the picker](../user/settings.md#the-language-of-the-interface).
